@@ -193,7 +193,7 @@ final readonly class VideoProbeResult implements JsonSerializable
             videoStartTime: is_numeric($videoStream['start_time'] ?? null) ? (float) $videoStream['start_time'] : null,
             videoTimeBase: $videoStream['time_base'] ?? null,
             videoEnd: $videoEnd,
-            chapters: self::normalizeChapters(
+            chapters: ProbedChapters::normalize(
                 $raw['chapters'] ?? [],
                 $sourceTimestampOrigin ?? (float) ($format['start_time'] ?? 0.0),
                 $videoEnd ?? (float) ($format['duration'] ?? 0.0) - ($sourceTimestampOrigin ?? 0.0),
@@ -425,36 +425,6 @@ final readonly class VideoProbeResult implements JsonSerializable
         }
 
         return $rational;
-    }
-
-    /**
-     * @param mixed $chapters
-     * @return list<array{start: float, end: float, title: string}>
-     */
-    private static function normalizeChapters(mixed $chapters, float $origin, float $duration): array
-    {
-        if (!is_array($chapters) || !is_finite($duration) || $duration <= 0.0) {
-            return [];
-        }
-        $result = [];
-        foreach (array_slice($chapters, 0, 1000) as $chapter) {
-            if (!is_array($chapter)) {
-                continue;
-            }
-            $start = self::finiteTimestamp($chapter['start_time'] ?? null);
-            $end = self::finiteTimestamp($chapter['end_time'] ?? null);
-            if ($start === null || $end === null || $end <= $start || $end <= $origin || $start - $origin >= $duration) {
-                continue;
-            }
-            $result[] = [
-                'start' => max(0.0, $start - $origin),
-                'end' => min($duration, $end - $origin),
-                'title' => is_string($chapter['tags']['title'] ?? null) ? $chapter['tags']['title'] : '',
-            ];
-        }
-        usort($result, static fn(array $a, array $b): int => $a['start'] <=> $b['start']);
-
-        return $result;
     }
 
     private static function finiteTimestamp(mixed $value): ?float

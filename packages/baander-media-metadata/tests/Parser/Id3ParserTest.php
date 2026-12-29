@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\MediaMetadata\Tests\Parser;
 
+use Baander\MediaMetadata\Model\Chapter;
 use Baander\MediaMetadata\Parser\Id3Parser;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -108,6 +109,25 @@ final class Id3ParserTest extends TestCase
         $this->assertSame(['V1 Album'], $parser->getTags()['ALBUM']);
         $this->assertSame(['1999'], $parser->getTags()['YEAR']);
         $this->assertSame(['5'], $parser->getTags()['TRACKNUMBER']);
+    }
+
+    /** A tag of the first version has 30 bytes of comment and no track number. */
+    public function testReadsNoTrackNumberFromACommentThatFillsItsField(): void
+    {
+        $tag = 'TAG' . str_pad('the_raven', 90) . '2005' . str_pad('Read aloud', 30) . 'e';
+
+        $tags = $this->parse($this->tempFile($tag, 'id3v1.mp3'))->getTags();
+
+        $this->assertSame(['Read aloud'], $tags['COMMENT']);
+        $this->assertArrayNotHasKey('TRACKNUMBER', $tags);
+    }
+
+    public function testKeepsTheTrackNumberOutOfAnId3v1Comment(): void
+    {
+        $tags = $this->parse($this->buildId3v1File(comment: 'Read aloud', track: 5))->getTags();
+
+        $this->assertSame(['Read aloud'], $tags['COMMENT']);
+        $this->assertSame(['5'], $tags['TRACKNUMBER']);
     }
 
     public function testId3v1PadsFieldsToExactLength(): void
@@ -318,6 +338,31 @@ final class Id3ParserTest extends TestCase
         $this->assertArrayNotHasKey('TXXX', $tags);
     }
 
+    /** A slash belongs to the title of a series, although it separates artists in this version. */
+    public function testReadsTheFramesOfAudiobookTools(): void
+    {
+        $frames = $this->buildFrame('TXXX', "\x00Series\x00Day/Night") . $this->buildFrame('TXXX', "\x00series-part\x002.5")
+            . $this->buildFrame('TXXX', "\x00NARRATOR\x00Noor Vale") . $this->buildFrame('MVNM', "\x00Harbour Nights") . $this->buildFrame('MVIN', "\x003/4");
+
+        $tags = $this->parse($this->buildId3v2File($frames))->getTags();
+
+        $this->assertSame(
+            ['SERIES' => ['Day/Night'], 'SERIES-PART' => ['2.5'], 'NARRATOR' => ['Noor Vale'], 'MVNM' => ['Harbour Nights'], 'MVIN' => ['3/4']],
+            $tags,
+        );
+    }
+
+    /** The sizes of the frames inside a chapter are plain numbers in this version and not syncsafe ones. */
+    public function testReadsTheChapterOfAnId3v23Tag(): void
+    {
+        $title = str_repeat('Lamp Room ', 30) . 'at night';
+        $chapter = "chp0\x00" . pack('NNNN', 1500, 9000, 0xFFFFFFFF, 0xFFFFFFFF) . $this->buildFrame('TIT2', "\x00" . $title);
+
+        $chapters = $this->parse($this->buildId3v2File($this->buildFrame('CHAP', $chapter) . $this->buildFrame('CHAP', "short\x00")))->getChapters();
+
+        $this->assertEquals([new Chapter($title, 1.5, 9.0)], $chapters);
+    }
+
     public function testReadsTheTextOfAUtf16CommentAfterItsDescription(): void
     {
         $frame = "\x01eng" . $this->utf16('A') . "\x00\x00" . $this->utf16('Liner note');
@@ -413,8 +458,8 @@ final class Id3ParserTest extends TestCase
             . str_pad(substr($album, 0, 30), 30, "\x00")
             . str_pad(substr($year, 0, 4), 4, "\x00")
             . str_pad(substr($comment, 0, 28), 28, "\x00")
+            . "\x00"    // marks an ID3v1.1 track number after it
             . chr($track)
-            . "\x00"    // padding (ID3v1.1)
             . "\xFF";   // genre
 
         $this->assertSame(128, strlen($tag));

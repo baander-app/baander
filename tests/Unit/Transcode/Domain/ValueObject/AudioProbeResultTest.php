@@ -94,6 +94,46 @@ final class AudioProbeResultTest extends TestCase
         self::assertNull($emptySpan->length());
     }
 
+    public function testChaptersAreInTheOrderOfTimeAndEndWithTheAudio(): void
+    {
+        $probe = AudioProbeResult::fromProbeOutput([
+            'format' => ['format_name' => 'mp3', 'start_time' => '0.046'],
+            'streams' => [['index' => 0, 'codec_type' => 'audio', 'codec_name' => 'mp3', 'duration' => '12.0']],
+            'chapters' => [
+                ['start_time' => '4.0', 'end_time' => '15.0', 'tags' => ['title' => 'Ferry']],
+                ['start_time' => '0.0', 'end_time' => '4.0', 'tags' => ['title' => 'Harbour']],
+            ],
+        ]);
+
+        self::assertSame([['start' => 0.0, 'end' => 4.0, 'title' => 'Harbour'], ['start' => 4.0, 'end' => 12.0, 'title' => 'Ferry']], $probe->chapters);
+    }
+
+    /** The encoder's delay that a length header names moves the first packet past zero. */
+    public function testOnlyAnMp3ThatBeginsAtZeroHasAnEstimatedLength(): void
+    {
+        $probe = static fn (string $format, string $codec, string $start): AudioProbeResult => AudioProbeResult::fromProbeOutput([
+            'format' => ['format_name' => $format, 'start_time' => $start],
+            'streams' => [['index' => 0, 'codec_type' => 'audio', 'codec_name' => $codec, 'duration' => '14.05']],
+        ]);
+
+        self::assertTrue($probe('mp3', 'mp3', '0.000000')->lengthIsEstimated());
+        self::assertFalse($probe('mp3', 'mp3', '0.025057')->lengthIsEstimated());
+        self::assertFalse($probe('flac', 'flac', '0.000000')->lengthIsEstimated());
+        self::assertFalse($probe('mov,mp4,m4a,3gp,3g2,mj2', 'mp3', '0.000000')->lengthIsEstimated());
+    }
+
+    /** A frame has 1,152 samples from 32 kHz on and 576 below. */
+    public function testTheNumberOfPacketsGivesTheLengthOfAnMp3(): void
+    {
+        $length = static fn (string $rate): ?float => AudioProbeResult::fromProbeOutput([
+            'format' => ['format_name' => 'mp3', 'start_time' => '0.0'],
+            'streams' => [['index' => 0, 'codec_type' => 'audio', 'codec_name' => 'mp3', 'sample_rate' => $rate, 'duration' => '99.0']],
+        ], 1000)->length();
+
+        self::assertSame(24.0, $length('48000'));
+        self::assertSame(24.0, $length('24000'));
+    }
+
     public function testMissingAbsoluteIndexIsRejected(): void
     {
         $this->expectException(\UnexpectedValueException::class);

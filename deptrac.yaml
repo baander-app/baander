@@ -87,7 +87,7 @@ deptrac:
     - name: 'Media Metadata Values'
       collectors:
         - type: classLike
-          value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt)$'
+          value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|CueSheet)$'
     - name: 'Media Metadata Readers'
       collectors:
         - type: bool
@@ -96,7 +96,7 @@ deptrac:
               value: '^Baander\\MediaMetadata\\'
           must_not:
             - type: classLike
-              value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt)$'
+              value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|CueSheet)$'
     # =============================================
     # Shared kernel
     # =============================================
@@ -606,7 +606,7 @@ deptrac:
     - name: 'Library Files Discovered Contract'
       collectors:
         - type: classLike
-          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\LibraryFiles(IngestInterface|Import))$'
+          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface))$'
 
     - name: 'Library Disc Backup Contract'
       collectors:
@@ -664,7 +664,7 @@ deptrac:
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryContentStatsInterface$'
             - type: classLike
-              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\LibraryFiles(IngestInterface|Import))$'
+              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface))$'
             - type: classLike
               value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
             - type: classLike
@@ -2276,11 +2276,20 @@ deptrac:
       - 'Shared Domain'
     'SpokenAudio Application':
       - Core
+      - 'Library Files Discovered Contract'
+      - 'Library Media Files Contract'
+      - 'Library Type Contract'
+      - 'Media Image Contract'
       - 'SpokenAudio Domain'
       - 'Shared Domain'
       - 'Shared Application'
     'SpokenAudio Infrastructure':
       - Core
+      - 'Library Media Files Contract'
+      - 'Media Metadata Readers'
+      - 'Media Metadata Values'
+      - 'Transcode Probe Contract'
+      - 'Transcode Sound Picture Contract'
       - 'SpokenAudio Application'
       - 'SpokenAudio Domain'
       - 'Shared Domain'

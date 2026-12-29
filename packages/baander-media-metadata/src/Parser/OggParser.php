@@ -15,8 +15,11 @@ use Psr\Log\LoggerInterface;
 final class OggParser
 {
     private const string OGG_SIGNATURE = 'OggS';
-    private const int VORBIS_COMMENT = 3;
+    private const string VORBIS_COMMENT_SIGNATURE = "\x03vorbis";
     private const string OPUS_TAGS_SIGNATURE = 'OpusTags';
+
+    /** The comment header is the second packet of its stream, so a file without one is not read to its end. */
+    private const int MAX_BYTES = 33554432;
 
     private bool $isValid = false;
     /** @var array{vendor: string, comments: array<string, list<string>>}|null */
@@ -89,60 +92,60 @@ final class OggParser
     // ---- Private methods ----
 
     /**
+     * Reads the packets of the file up to the comment header. A packet consists of segments of 255 bytes and ends with
+     * a shorter one, on the same page or on a later page of its stream.
+     *
      * @param resource $handle
      */
     private function parseOggPages($handle): void
     {
-        while (!feof($handle)) {
-            $pageHeader = fread($handle, 27);
-            if (strlen($pageHeader) < 27) {
-                break;
+        /** @var array<string, string> $packets the unfinished packet of each stream, by the stream's serial number */
+        $packets = [];
+        $read = 0;
+        while (true) {
+            $pageHeader = (string) fread($handle, 27);
+            if (strlen($pageHeader) < 27 || substr($pageHeader, 0, 4) !== self::OGG_SIGNATURE) {
+                return;
+            }
+            $count = ord($pageHeader[26]);
+            $table = $count === 0 ? '' : (string) fread($handle, $count);
+            $segments = unpack('C*', $table) ?: [];
+            $size = array_sum($segments);
+            $page = $size === 0 ? '' : (string) fread($handle, $size);
+            $read += $size;
+            if (strlen($page) < $size || $read > self::MAX_BYTES) {
+                return;
             }
 
-            if (substr($pageHeader, 0, 4) !== self::OGG_SIGNATURE) {
-                break;
-            }
-
-            $pageSegments = ord($pageHeader[26]);
-            $segmentTable = fread($handle, $pageSegments);
-            $totalSize = array_sum(unpack('C*', $segmentTable));
-
-            $pageData = stream_get_contents($handle, $totalSize);
-            if (strlen($pageData) < $totalSize) {
-                break;
-            }
-
+            $serial = substr($pageHeader, 14, 4);
+            $packets[$serial] ??= '';
             $offset = 0;
-
-            while ($offset < strlen($pageData)) {
-                if ($offset + 7 > strlen($pageData)) {
-                    break;
+            foreach ($segments as $length) {
+                $packets[$serial] .= substr($page, $offset, $length);
+                $offset += $length;
+                if ($length < 255) {
+                    if ($this->parseCommentHeader($packets[$serial])) {
+                        return;
+                    }
+                    $packets[$serial] = '';
                 }
-
-                $packetType = ord($pageData[$offset]);
-                $signature = substr($pageData, $offset + 1, 6);
-
-                // Vorbis: \x03vorbis (7 bytes), Opus: OpusTags (8 bytes, no packet type byte)
-                $isVorbis = $signature === 'vorbis';
-                $isOpus = substr($pageData, $offset, 8) === self::OPUS_TAGS_SIGNATURE;
-
-                if (!$isVorbis && !$isOpus) {
-                    break;
-                }
-
-                if ($packetType === self::VORBIS_COMMENT || $isOpus) {
-                    $headerSize = $isVorbis ? 7 : 8; // skip \x03vorbis or OpusTags
-                    $commentData = substr($pageData, $offset + $headerSize);
-                    $this->parseVorbisCommentData($commentData);
-                    $this->isValid = true;
-                    break 2;
-                }
-
-                break;
             }
         }
     }
 
+    private function parseCommentHeader(string $packet): bool
+    {
+        foreach ([self::VORBIS_COMMENT_SIGNATURE, self::OPUS_TAGS_SIGNATURE] as $signature) {
+            if (str_starts_with($packet, $signature)) {
+                $comments = substr($packet, strlen($signature));
+                $this->parseVorbisCommentData($comments);
+
+                return $this->isValid = true;
+            }
+        }
+
+        return false;
+    }
     private function parseVorbisCommentData(string $data): void
     {
         $offset = 0;

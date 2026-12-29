@@ -13,7 +13,8 @@ final class FFprobeArguments
     /** The entries AudioProbeResult reads. */
     private const string AUDIO_ENTRIES = 'format=format_name,duration,start_time'
         . ':stream=index,codec_type,codec_name,channels,sample_rate,bit_rate,duration'
-        . ':stream_disposition=default';
+        . ':stream_disposition=default'
+        . ':chapter=start_time,end_time:chapter_tags=title';
 
     /**
      * The entries VideoProbeResult and CopySourceTiming read. The Matroska `DURATION` stream tag
@@ -35,6 +36,18 @@ final class FFprobeArguments
     {
         return [$ffprobePath, '-threads', '2', '-v', 'error', '-print_format', 'json',
             '-show_entries', self::AUDIO_ENTRIES, ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryAudio)];
+    }
+
+    /**
+     * Counts the packets of one stream, which reads the whole file. Listing them would pass the bounded output.
+     *
+     * @return list<string>
+     */
+    public static function audioPacketCount(string $sourcePath, int $streamIndex, string $ffprobePath = '/usr/bin/ffprobe'): array
+    {
+        return [$ffprobePath, '-threads', '2', '-v', 'error', '-print_format', 'json', '-count_packets',
+            '-select_streams', (string) $streamIndex, '-show_entries', 'stream=nb_read_packets',
+            ...FFmpegArguments::inputClause($sourcePath, FFmpegInputKind::LibraryAudio)];
     }
 
     /** @return list<string> */

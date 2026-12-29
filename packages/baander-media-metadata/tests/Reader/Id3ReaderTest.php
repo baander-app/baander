@@ -61,6 +61,14 @@ final class Id3ReaderTest extends TestCase
         $this->assertEqualsWithDelta(225.0, $metadata->getDuration(), 0.001);
     }
 
+    /** LibriVox writes seconds, which show by their decimals: the standard counts whole milliseconds. */
+    public function testReadsALengthInSeconds(): void
+    {
+        $file = $this->buildId3v2File($this->buildFrame('TLEN', "\x002236.32"));
+
+        $this->assertSame(2236.32, $this->reader->read($file)->getDuration());
+    }
+
     public function testReadExtractsPictures(): void
     {
         $imageData = "\xFF\xD8\xFF\xE0JFIF";
@@ -246,8 +254,8 @@ final class Id3ReaderTest extends TestCase
              . str_pad(substr($album, 0, 30), 30, "\x00")
              . str_pad(substr($year, 0, 4), 4, "\x00")
              . str_pad(substr($comment, 0, 28), 28, "\x00")
-             . chr($track)
              . "\x00"
+             . chr($track)
              . "\xFF";
 
         return $this->tempFile(str_repeat("\x00", 256) . $tag);

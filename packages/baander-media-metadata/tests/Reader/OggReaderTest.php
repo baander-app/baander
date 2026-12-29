@@ -142,6 +142,21 @@ final class OggReaderTest extends TestCase
         $this->assertSame($imageData, $pictures[0]->getImageData());
     }
 
+    /** A page holds at most 65,025 bytes, so a header with a cover goes on over the next pages. */
+    public function testReadsACommentHeaderOfSeveralPages(): void
+    {
+        $image = "\xFF\xD8\xFF\xE0" . str_repeat('image', 20_000);
+        $picture = pack('NN', 3, 10) . 'image/jpeg' . pack('N6', 0, 100, 100, 24, 0, strlen($image)) . $image;
+
+        $metadata = $this->reader->read($this->buildOggFile([
+            'METADATA_BLOCK_PICTURE' => [base64_encode($picture)],
+            'TITLE' => ['After the cover'],
+        ]));
+
+        $this->assertSame(md5($image), md5((string) $metadata->getFrontCover()?->getImageData()));
+        $this->assertSame('After the cover', $metadata->getTitle());
+    }
+
     public function testReadReturnsEmptyForNonExistentFile(): void
     {
         $metadata = $this->reader->read('/nonexistent/file.ogg');
@@ -230,30 +245,17 @@ final class OggReaderTest extends TestCase
             }
         }
 
-        $packetLen = strlen($commentPacket);
-        $segments = [];
-        $remaining = $packetLen;
-
-        while ($remaining >= 255) {
-            $segments[] = 255;
-            $remaining -= 255;
-        }
-        $segments[] = $remaining;
-
-        $segmentTable = '';
-        foreach ($segments as $seg) {
-            $segmentTable .= chr($seg);
+        // A packet is cut into segments of 255 bytes and ends with a shorter one; a page holds 255 segments.
+        $segments = [...str_split($commentPacket, 255), ...(strlen($commentPacket) % 255 === 0 ? [''] : [])];
+        $pages = '';
+        foreach (array_chunk($segments, 255) as $number => $held) {
+            $pages .= "OggS\x00" . chr($number === 0 ? 2 : 1) . str_repeat("\x00", 8)
+                . pack('VVV', 1, $number, 0) . chr(count($held))
+                . implode('', array_map(static fn (string $segment): string => chr(strlen($segment)), $held)) . implode('', $held);
         }
 
-        $pageHeader = "OggS"
-                   . "\x00\x02"
-                   . "\x00\x00\x00\x00\x00\x00\x00\x00"
-                   . pack('V', 1) . pack('V', 0) . pack('V', 0)
-                   . chr(count($segments));
-
-        return $this->tempFile($pageHeader . $segmentTable . $commentPacket);
+        return $this->tempFile($pages);
     }
-
     private function tempFile(string $content): string
     {
         $path = sys_get_temp_dir() . '/ogg_' . uniqid() . '.ogg';

@@ -7,6 +7,7 @@ namespace Baander\MediaMetadata\Reader;
 use Baander\MediaMetadata\Model\CoverArt;
 use Baander\MediaMetadata\Model\ExtractedMetadata;
 use Baander\MediaMetadata\Parser\Id3Parser;
+use Baander\MediaMetadata\Parser\SpokenAudioTags;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -107,14 +108,21 @@ final class Id3Reader
             }
         }
 
-        // TLEN is in milliseconds
+        // TLEN is in whole milliseconds; tools that write seconds, as LibriVox does, give them decimals.
         $length = $this->first($tags, 'LENGTH');
         if ($length !== null) {
             $parsed = (float) $length;
             if ($parsed > 0) {
-                $metadata->setDuration($parsed / 1000.0);
+                $metadata->setDuration(str_contains($length, '.') ? $parsed : $parsed / 1000.0);
             }
         }
+
+        // ID3v2.3 has the year in one frame, and the day and the month in another.
+        if (preg_match('/^(\d\d)(\d\d)$/D', (string) $this->first($tags, 'TDAT'), $day) === 1) {
+            $tags['DATE'] = [$year . '-' . $day[2] . '-' . $day[1]];
+        }
+        SpokenAudioTags::fill($metadata, static fn (string $name): array => $tags[$name] ?? []);
+        $metadata->setChapters($parser->getChapters());
 
         // Pictures
         $pictures = [];

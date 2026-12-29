@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\MediaMetadata\Parser;
 
+use Baander\MediaMetadata\Model\Chapter;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -11,8 +12,8 @@ use Psr\Log\LoggerInterface;
  *
  * Reads ID3 metadata directly from the binary file:
  * - ID3v2: frame-based structure with text frames (T*), the individual
- *   artists and MusicBrainz artist ID user text frames (TXXX), comments and
- *   APIC picture frames
+ *   artists, MusicBrainz artist ID and audiobook user text frames (TXXX),
+ *   comments, CHAP chapters and APIC picture frames
  * - ID3v1: fixed-width 128-byte footer with basic fields
  *
  * Tag values come back as UTF-8 without terminators, byte-order marks or
@@ -52,12 +53,20 @@ final class Id3Parser
         'catalognumber' => 'CATALOGNUMBER',
     ];
 
+    /** User text frames of audiobook and podcast tools, kept under their description in capitals. */
+    private const array SPOKEN_USER_TEXT_FRAMES = ['NARRATOR', 'SERIES', 'SERIES-PART', 'SUBTITLE', 'RELEASEDATE', 'ASIN', 'AUDIBLE_ASIN', 'ISBN', 'SEASON', 'EPISODE'];
+
+    /** Text frames that iTunes named without the letter T: the name and the number of a movement. */
+    private const array MOVEMENT_FRAMES = ['MVNM', 'MVIN'];
+
     private bool $isValid = false;
     private ?string $version = null;
     /** @var array<string, list<string>> */
     private array $tags = [];
     /** @var list<array{type: int, mimeType: string, description: string, imageData: string, imageSize: int}> */
     private array $pictures = [];
+    /** @var list<Chapter> */
+    private array $chapters = [];
 
     public function __construct(
         private readonly string $filePath,
@@ -117,6 +126,12 @@ final class Id3Parser
         return $this->pictures;
     }
 
+    /** @return list<Chapter> in the order in which the file stores them */
+    public function getChapters(): array
+    {
+        return $this->chapters;
+    }
+
     // ---- Private methods ----
 
     /**
@@ -140,6 +155,7 @@ final class Id3Parser
     {
         $this->tags = [];
         $this->pictures = [];
+        $this->chapters = [];
         $this->isValid = false;
         $this->version = null;
         if (strlen($bytes) < 10 || substr($bytes, 0, 3) !== self::ID3V2_SIGNATURE) {
@@ -175,6 +191,29 @@ final class Id3Parser
     }
 
     private function parseFrames(string $tagData, int $majorVersion, bool $unsynchronised = false): void
+    {
+        foreach ($this->frames($tagData, $majorVersion, $unsynchronised) as [$frameId, $frameData]) {
+            if ($frameId === 'APIC') {
+                $this->parsePictureFrame($frameData);
+            } elseif ($frameId === 'COMM') {
+                $this->parseCommentFrame($frameData, $majorVersion);
+            } elseif ($frameId === 'TXXX') {
+                $this->parseUserTextFrame($frameData, $majorVersion);
+            } elseif ($frameId === 'UFID') {
+                $this->parseUniqueIdentifierFrame($frameData);
+            } elseif ($frameId === 'CHAP') {
+                $this->parseChapterFrame($frameData, $majorVersion);
+            } elseif ($frameId === 'WFED') {
+                // iTunes writes the feed's address as text, with its encoding in front.
+                $this->addTag('WFED', [trim($frameData, "\0..\x20")] |> self::nonEmpty(...));
+            } elseif (str_starts_with($frameId, 'T') || in_array($frameId, self::MOVEMENT_FRAMES, true)) {
+                $this->parseTextFrame($frameId, $frameData, $majorVersion);
+            }
+        }
+    }
+
+    /** @return \Generator<int, array{string, string}> the ID and the data of each frame that is neither compressed nor encrypted */
+    private function frames(string $tagData, int $majorVersion, bool $unsynchronised): \Generator
     {
         $offset = 0;
         $tagSize = strlen($tagData);
@@ -218,17 +257,7 @@ final class Id3Parser
             if ($majorVersion === 4 && ($unsynchronised || ($frameFlags & 0x02) !== 0)) {
                 $frameData = str_replace("\xff\0", "\xff", $frameData);
             }
-            if ($frameId === 'APIC') {
-                $this->parsePictureFrame($frameData);
-            } elseif ($frameId === 'COMM') {
-                $this->parseCommentFrame($frameData, $majorVersion);
-            } elseif ($frameId === 'TXXX') {
-                $this->parseUserTextFrame($frameData, $majorVersion);
-            } elseif ($frameId === 'UFID') {
-                $this->parseUniqueIdentifierFrame($frameData);
-            } elseif (str_starts_with($frameId, 'T')) {
-                $this->parseTextFrame($frameId, $frameData, $majorVersion);
-            }
+            yield [$frameId, $frameData];
         }
     }
 
@@ -243,6 +272,23 @@ final class Id3Parser
         if ($identifier !== '') {
             $this->addTag('MUSICBRAINZ_TRACKID', [$identifier]);
         }
+    }
+
+    /** Structure: element ID (terminated), beginning and end in milliseconds, two byte offsets, then frames of its own. */
+    private function parseChapterFrame(string $data, int $majorVersion): void
+    {
+        $times = (int) strpos($data, "\0") + 1;
+        if (strlen($data) < $times + 16) {
+            return;
+        }
+        [1 => $start, 2 => $end] = unpack('N2', $data, $times);
+        $title = '';
+        foreach ($this->frames(substr($data, $times + 16), $majorVersion, false) as [$frameId, $frameData]) {
+            if ($frameId === 'TIT2') {
+                $title = $this->decodeStrings(substr($frameData, 1), ord($frameData[0]))[0];
+            }
+        }
+        $this->chapters[] = new Chapter($title, $start / 1000, $end / 1000);
     }
 
     private function parseTextFrame(string $frameId, string $data, int $majorVersion): void
@@ -260,9 +306,14 @@ final class Id3Parser
     private function parseUserTextFrame(string $data, int $majorVersion): void
     {
         $strings = $this->decodeStrings(substr($data, 1), ord($data[0]));
-        $tagName = self::USER_TEXT_FRAMES[strtolower(array_shift($strings))] ?? null;
+        $description = array_shift($strings);
+        $tagName = self::USER_TEXT_FRAMES[strtolower($description)] ?? null;
 
         if ($tagName === null) {
+            if (in_array(strtoupper($description), self::SPOKEN_USER_TEXT_FRAMES, true)) {
+                $this->addTag(strtoupper($description), self::values($strings, $majorVersion));
+            }
+
             return;
         }
 
@@ -351,31 +402,26 @@ final class Id3Parser
 
         $this->version = 'ID3v1';
 
+        $tag = (string) fread($handle, 125);
+        // A zero before the last two bytes makes the second last one a track number, as ID3v1.1 defines it.
+        $hasTrack = substr($tag, 122, 1) === "\0" && substr($tag, 123, 1) !== "\0";
         $fields = [
-            'TITLE' => 30,
-            'ARTIST' => 30,
-            'ALBUM' => 30,
-            'YEAR' => 4,
-            'COMMENT' => 30,
+            'TITLE' => [0, 30],
+            'ARTIST' => [30, 30],
+            'ALBUM' => [60, 30],
+            'YEAR' => [90, 4],
+            'COMMENT' => [94, $hasTrack ? 28 : 30],
         ];
 
-        foreach ($fields as $name => $length) {
-            $rawText = fread($handle, $length) |> trim(...);
-            $value = $this->decodeText($rawText, self::ENCODING_ISO_8859_1);
+        foreach ($fields as $name => [$offset, $length]) {
+            $value = $this->decodeText(substr($tag, $offset, $length), self::ENCODING_ISO_8859_1) |> trim(...);
             if ($value !== '') {
                 $this->tags[$name][] = $value;
             }
         }
-
-        // Track number (optional, in v1.1)
-        // ID3v1.1 layout (last 3 bytes): track (1), zero (1), genre (1)
-        fseek($handle, -3, SEEK_END);
-        $track = ord(fread($handle, 1));
-
-        if ($track !== 0) {
-            $this->tags['TRACKNUMBER'][] = (string) $track;
+        if ($hasTrack) {
+            $this->tags['TRACKNUMBER'][] = (string) ord($tag[123]);
         }
-
         $this->isValid = true;
     }
 

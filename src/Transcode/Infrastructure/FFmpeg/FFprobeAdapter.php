@@ -58,11 +58,14 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
 
     public function probeAudio(string $sourcePath): AudioProbeResult
     {
-        return AudioProbeResult::fromProbeOutput($this->probe(
-            $sourcePath,
-            MediaKind::Audio,
-            FFprobeArguments::audio($sourcePath, $this->ffprobePath),
-        ));
+        $probe = $this->probe($sourcePath, MediaKind::Audio, FFprobeArguments::audio($sourcePath, $this->ffprobePath));
+        $result = AudioProbeResult::fromProbeOutput($probe);
+        if (!$result->lengthIsEstimated()) {
+            return $result;
+        }
+        $count = $this->execute($sourcePath, FFprobeArguments::audioPacketCount($sourcePath, $result->streamIndex, $this->ffprobePath));
+
+        return AudioProbeResult::fromProbeOutput($probe, (int) ($count['streams'][0]['nb_read_packets'] ?? 0));
     }
 
     /**

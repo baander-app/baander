@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baander\MediaMetadata\Tests\Reader;
 
+use Baander\MediaMetadata\Model\CoverArt;
 use Baander\MediaMetadata\Reader\Mp4Reader;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -56,6 +57,27 @@ final class Mp4ReaderTest extends TestCase
         self::assertSame(128, $metadata->getBpm());
         self::assertSame('image/png', $metadata->getPictures()[0]->getMimeType());
         self::assertSame($bytes, file_get_contents($path));
+    }
+
+    /** Tools write these numbers in one to four bytes, with the kind of an integer or with none. */
+    public function testReadsTheNumbersOfASeriesAndAnEpisode(): void
+    {
+        $tags = self::tag("\xA9mvn", 'Harbour Nights') . self::tag("\xA9mvi", "\x03", 21) . self::tag('tvsn', pack('N', 2), 21) . self::tag('tves', pack('N', 300), 0);
+        $bytes = self::atom('moov', self::atom('udta', self::atom('meta', str_repeat("\0", 4) . self::atom('ilst', $tags))));
+
+        $metadata = (new Mp4Reader(new NullLogger()))->read($this->file($bytes));
+
+        self::assertSame(['Harbour Nights', '3', 2, 300], [$metadata->getSeries(), $metadata->getSeriesPlace(), $metadata->getSeason(), $metadata->getEpisode()]);
+    }
+
+    public function testReadsACoverWhoseKindTheTagLeavesOut(): void
+    {
+        $covers = self::tag('covr', "\xFF\xD8\xFF\xE0 photo", 0) . self::tag('covr', "\x89PNG\r\n\x1A\n picture", 0) . self::tag('covr', 'BM bitmap', 0);
+        $bytes = self::atom('moov', self::atom('udta', self::atom('meta', str_repeat("\0", 4) . self::atom('ilst', $covers))));
+
+        $pictures = (new Mp4Reader(new NullLogger()))->read($this->file($bytes))->getPictures();
+
+        self::assertSame(['image/jpeg', 'image/png'], array_map(static fn (CoverArt $picture): string => $picture->getMimeType(), $pictures));
     }
 
     public function testReadsAudioTrackDurationAndAacPropertiesWhileSkippingVideo(): void

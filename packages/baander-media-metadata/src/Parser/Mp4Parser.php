@@ -12,15 +12,22 @@ final class Mp4Parser
 {
     private const int MAX_VALUE_BYTES = 16777216;
     private const int MAX_METADATA_BYTES = 33554432;
-    private const int MAX_ATOMS = 100000;
 
-    private int $atomsRemaining = self::MAX_ATOMS;
+    /** The place in a series, the season and the episode. */
+    private const array INTEGERS = ["\xA9mvi", 'tvsn', 'tves'];
+
+
     private int $bytesRemaining = self::MAX_METADATA_BYTES;
 
     /** @var array<string, list<string>> */
     private array $tags = [];
     /** @var list<CoverArt> */
     private array $pictures = [];
+    /** @var list<array{type: string, start: int, end: int}> */
+    private array $tracks = [];
+    /** @var array{type: string, start: int, end: int}|null */
+    private ?array $chapterList = null;
+    private Mp4Atoms $atoms;
     private ExtractedMetadata $metadata;
 
     public function __construct(private readonly string $path)
@@ -36,8 +43,10 @@ final class Mp4Parser
         }
 
         try {
-            $size = fstat($handle)['size'] ?? 0;
-            $this->walk($handle, 0, $size, 0);
+            $this->atoms = new Mp4Atoms($handle);
+            $this->walk(0, fstat($handle)['size'] ?? 0, 0);
+            $chapters = new Mp4Chapters($this->atoms);
+            $this->metadata->setChapters($chapters->ofTracks($this->tracks) ?: ($this->chapterList === null ? [] : $chapters->ofList($this->chapterList)));
         } finally {
             fclose($handle);
         }
@@ -48,71 +57,36 @@ final class Mp4Parser
         return $this->metadata;
     }
 
-    /**
-     * @param resource $handle
-     *
-     * @return \Generator<int, array{type: string, start: int, end: int}>
-     */
-    private function atoms($handle, int $start, int $end): \Generator
-    {
-        while ($end - $start >= 8 && $this->atomsRemaining-- > 0) {
-            $header = $this->read($handle, $start, 8);
-            if (strlen($header) !== 8) {
-                return;
-            }
-            $size = self::uint32($header, 0);
-            $headerSize = 8;
-            if ($size === 1) {
-                $extended = $this->read($handle, $start + 8, 8);
-                if (strlen($extended) !== 8) {
-                    return;
-                }
-                $high = self::uint32($extended, 0);
-                $low = self::uint32($extended, 4);
-                if ($high > 0x7FFFFFFF) {
-                    return;
-                }
-                $size = ($high << 32) | $low;
-                $headerSize = 16;
-            } elseif ($size === 0) {
-                $size = $end - $start;
-            }
-            if ($size < $headerSize || $size > $end - $start) {
-                return;
-            }
-
-            yield ['type' => substr($header, 4, 4), 'start' => $start + $headerSize, 'end' => $start + $size];
-            $start += $size;
-        }
-    }
-
-    /** @param resource $handle */
-    private function walk($handle, int $start, int $end, int $depth): void
+    private function walk(int $start, int $end, int $depth): void
     {
         if ($depth > 12) {
             return;
         }
-        foreach ($this->atoms($handle, $start, $end) as $atom) {
+        foreach ($this->atoms->between($start, $end) as $atom) {
             if (in_array($atom['type'], ['moov', 'udta'], true)) {
-                $this->walk($handle, $atom['start'], $atom['end'], $depth + 1);
+                $this->walk($atom['start'], $atom['end'], $depth + 1);
             } elseif ($atom['type'] === 'meta') {
-                $this->walk($handle, $atom['start'] + 4, $atom['end'], $depth + 1);
+                $this->walk($atom['start'] + 4, $atom['end'], $depth + 1);
             } elseif ($atom['type'] === 'ilst') {
-                $this->readTags($handle, $atom['start'], $atom['end']);
-            } elseif ($atom['type'] === 'trak' && $this->metadata->getSampleRate() === null) {
-                $this->readTrack($handle, $atom['start'], $atom['end']);
+                $this->readTags($atom['start'], $atom['end']);
+            } elseif ($atom['type'] === 'chpl') {
+                $this->chapterList = $atom;
+            } elseif ($atom['type'] === 'trak') {
+                $this->tracks[] = $atom;
+                if ($this->metadata->getSampleRate() === null) {
+                    $this->readTrack($atom['start'], $atom['end']);
+                }
             }
         }
     }
 
-    /** @param resource $handle */
-    private function readTags($handle, int $start, int $end): void
+    private function readTags(int $start, int $end): void
     {
-        foreach ($this->atoms($handle, $start, $end) as $tag) {
+        foreach ($this->atoms->between($start, $end) as $tag) {
             $name = $tag['type'];
             $namespace = null;
             $values = [];
-            foreach ($this->atoms($handle, $tag['start'], $tag['end']) as $part) {
+            foreach ($this->atoms->between($tag['start'], $tag['end']) as $part) {
                 $length = $part['end'] - $part['start'];
                 if ($length > self::MAX_VALUE_BYTES || $length > $this->bytesRemaining) {
                     continue;
@@ -121,13 +95,13 @@ final class Mp4Parser
                     continue;
                 }
                 $this->bytesRemaining -= $length;
-                $data = $this->read($handle, $part['start'], $length);
+                $data = $this->atoms->read($part['start'], $length);
                 if ($part['type'] === 'mean' && strlen($data) >= 4) {
                     $namespace = substr($data, 4);
                 } elseif ($part['type'] === 'name' && strlen($data) >= 4) {
                     $name = strtoupper(substr($data, 4));
                 } elseif ($part['type'] === 'data' && strlen($data) >= 8) {
-                    $values[] = ['type' => self::uint32($data, 0) & 0xFFFFFF, 'value' => substr($data, 8)];
+                    $values[] = ['type' => Mp4Atoms::uint32($data, 0) & 0xFFFFFF, 'value' => substr($data, 8)];
                 }
             }
             if ($tag['type'] === '----' && $namespace !== 'com.apple.iTunes') {
@@ -142,7 +116,14 @@ final class Mp4Parser
     private function readValue(string $name, int $type, string $value): void
     {
         if ($name === 'covr') {
-            $mime = match ($type) {13 => 'image/jpeg', 14 => 'image/png', default => null};
+            $mime = match (true) {
+                $type === 13 => 'image/jpeg',
+                $type === 14 => 'image/png',
+                // Some tools leave the kind out.
+                str_starts_with($value, "\xFF\xD8\xFF") => 'image/jpeg',
+                str_starts_with($value, "\x89PNG") => 'image/png',
+                default => null,
+            };
             if ($mime !== null && $value !== '') {
                 $this->pictures[] = new CoverArt(CoverArt::TYPE_COVER_FRONT, $mime, '', $value);
             }
@@ -153,6 +134,8 @@ final class Mp4Parser
             }
         } elseif ($name === 'tmpo' && strlen($value) === 2) {
             $this->metadata->setBpm(unpack('n', $value)[1]);
+        } elseif (in_array($name, self::INTEGERS, true) && strlen($value) <= 8) {
+            $this->tags[$name][] = bin2hex($value) |> hexdec(...) |> strval(...);
         } elseif (in_array($type, [0, 1, 2], true)) {
             $text = $type === 2 ? mb_convert_encoding($value, 'UTF-8', 'UTF-16BE') : mb_scrub($value, 'UTF-8');
             $text = trim($text, " \t\n\r\0\x0B");
@@ -182,23 +165,23 @@ final class Mp4Parser
         $this->metadata->setMbAlbumArtistIds($this->tags['MUSICBRAINZ ALBUM ARTIST ID'] ?? []);
         $this->metadata->setBarcode($this->tags['BARCODE'][0] ?? null);
         $this->metadata->setCatalogNumbers($this->tags['CATALOGNUMBER'] ?? []);
+        SpokenAudioTags::fill($this->metadata, fn (string $name): array => $this->tags[$name] ?? []);
     }
 
-    /** @param resource $handle */
-    private function readTrack($handle, int $start, int $end): void
+    private function readTrack(int $start, int $end): void
     {
-        foreach ($this->atoms($handle, $start, $end) as $atom) {
+        foreach ($this->atoms->between($start, $end) as $atom) {
             if ($atom['type'] !== 'mdia') {
                 continue;
             }
             $handler = '';
             $duration = null;
             $sample = null;
-            foreach ($this->atoms($handle, $atom['start'], $atom['end']) as $child) {
+            foreach ($this->atoms->between($atom['start'], $atom['end']) as $child) {
                 if ($child['type'] === 'hdlr' && $child['end'] - $child['start'] >= 12) {
-                    $handler = $this->read($handle, $child['start'] + 8, 4);
+                    $handler = $this->atoms->read($child['start'] + 8, 4);
                 } elseif ($child['type'] === 'mdhd') {
-                    $duration = $this->duration($handle, $child['start'], $child['end']);
+                    $duration = $this->duration($child['start'], $child['end']);
                 } elseif ($child['type'] === 'minf') {
                     $sample = $child;
                 }
@@ -208,27 +191,26 @@ final class Mp4Parser
                     $this->metadata->setDuration($duration);
                 }
                 if ($sample !== null) {
-                    $this->readSampleTable($handle, $sample['start'], $sample['end']);
+                    $this->readSampleTable($sample['start'], $sample['end']);
                 }
             }
         }
     }
 
-    /** @param resource $handle */
-    private function duration($handle, int $start, int $end): ?float
+    private function duration(int $start, int $end): ?float
     {
-        $data = $this->read($handle, $start, min(32, $end - $start));
+        $data = $this->atoms->read($start, min(32, $end - $start));
         $version = $data[0] ?? '';
         if ($version === "\0" && strlen($data) >= 20) {
-            $scale = self::uint32($data, 12);
-            $duration = self::uint32($data, 16);
+            $scale = Mp4Atoms::uint32($data, 12);
+            $duration = Mp4Atoms::uint32($data, 16);
             if ($duration === 0xFFFFFFFF) {
                 return null;
             }
         } elseif ($version === "\1" && strlen($data) >= 32) {
-            $scale = self::uint32($data, 20);
-            $high = self::uint32($data, 24);
-            $low = self::uint32($data, 28);
+            $scale = Mp4Atoms::uint32($data, 20);
+            $high = Mp4Atoms::uint32($data, 24);
+            $low = Mp4Atoms::uint32($data, 28);
             if ($high === 0xFFFFFFFF && $low === 0xFFFFFFFF) {
                 return null;
             }
@@ -240,19 +222,18 @@ final class Mp4Parser
         return $scale > 0 ? (float) ($duration / $scale) : null;
     }
 
-    /** @param resource $handle */
-    private function readSampleTable($handle, int $start, int $end, int $depth = 0): void
+    private function readSampleTable(int $start, int $end, int $depth = 0): void
     {
         if ($depth > 3) {
             return;
         }
-        foreach ($this->atoms($handle, $start, $end) as $atom) {
+        foreach ($this->atoms->between($start, $end) as $atom) {
             if ($atom['type'] === 'stbl') {
-                $this->readSampleTable($handle, $atom['start'], $atom['end'], $depth + 1);
+                $this->readSampleTable($atom['start'], $atom['end'], $depth + 1);
             } elseif ($atom['type'] === 'stsd' && $atom['end'] - $atom['start'] >= 8) {
-                foreach ($this->atoms($handle, $atom['start'] + 8, $atom['end']) as $entry) {
+                foreach ($this->atoms->between($atom['start'] + 8, $atom['end']) as $entry) {
                     if (in_array($entry['type'], ['mp4a', 'alac'], true)) {
-                        $this->readAudioEntry($handle, $entry['start'], $entry['end']);
+                        $this->readAudioEntry($entry['start'], $entry['end']);
                         return;
                     }
                 }
@@ -260,15 +241,14 @@ final class Mp4Parser
         }
     }
 
-    /** @param resource $handle */
-    private function readAudioEntry($handle, int $start, int $end): void
+    private function readAudioEntry(int $start, int $end): void
     {
         if ($end - $start < 28) {
             return;
         }
-        $data = $this->read($handle, $start, 28);
+        $data = $this->atoms->read($start, 28);
         $channels = unpack('n', substr($data, 16, 2))[1];
-        $rate = self::uint32($data, 24) >> 16;
+        $rate = Mp4Atoms::uint32($data, 24) >> 16;
         if ($channels > 0) {
             $this->metadata->setChannels($channels);
         }
@@ -277,17 +257,17 @@ final class Mp4Parser
         }
         $version = unpack('n', substr($data, 8, 2))[1];
         $extension = match ($version) {0 => 28, 1 => 44, 2 => 64, default => $end - $start};
-        foreach ($this->atoms($handle, $start + $extension, $end) as $atom) {
+        foreach ($this->atoms->between($start + $extension, $end) as $atom) {
             $length = $atom['end'] - $atom['start'];
             if ($atom['type'] === 'alac' && $length >= 28) {
-                $config = $this->read($handle, $atom['start'], 28);
+                $config = $this->atoms->read($atom['start'], 28);
                 $this->metadata->setChannels(ord($config[13]));
-                $this->metadata->setSampleRate(self::uint32($config, 24));
-                $this->setBitrate(self::uint32($config, 20));
+                $this->metadata->setSampleRate(Mp4Atoms::uint32($config, 24));
+                $this->setBitrate(Mp4Atoms::uint32($config, 20));
             } elseif ($atom['type'] === 'btrt' && $length >= 12) {
-                $this->setBitrate(self::uint32($this->read($handle, $atom['start'], 12), 8));
+                $this->setBitrate(Mp4Atoms::uint32($this->atoms->read($atom['start'], 12), 8));
             } elseif ($atom['type'] === 'esds' && $length >= 4 && $length <= 65536) {
-                $this->readDescriptors($this->read($handle, $atom['start'] + 4, $length - 4));
+                $this->readDescriptors($this->atoms->read($atom['start'] + 4, $length - 4));
             }
         }
     }
@@ -328,7 +308,7 @@ final class Mp4Parser
                 $skip += ($flags & 0x20) !== 0 ? 2 : 0;
                 $this->readDescriptors(substr($payload, $skip), $depth + 1);
             } elseif ($tag === 4 && $length >= 13) {
-                $this->setBitrate(self::uint32($payload, 9));
+                $this->setBitrate(Mp4Atoms::uint32($payload, 9));
                 $this->readDescriptors(substr($payload, 13), $depth + 1);
             } elseif ($tag === 5 && $length >= 2) {
                 $this->readAacConfig($payload);
@@ -373,21 +353,5 @@ final class Mp4Parser
         if ($bitrate > 0) {
             $this->metadata->setBitrate($bitrate);
         }
-    }
-
-    /** @param resource $handle */
-    private function read($handle, int $offset, int $length): string
-    {
-        if ($length <= 0 || fseek($handle, $offset) !== 0) {
-            return '';
-        }
-        $data = stream_get_contents($handle, $length);
-
-        return $data === false ? '' : $data;
-    }
-
-    private static function uint32(string $data, int $offset): int
-    {
-        return unpack('N', substr($data, $offset, 4))[1];
     }
 }

@@ -7,6 +7,7 @@ namespace Baander\MediaMetadata\Reader;
 use Baander\MediaMetadata\Model\CoverArt;
 use Baander\MediaMetadata\Model\ExtractedMetadata;
 use Baander\MediaMetadata\Parser\FlacParser;
+use Baander\MediaMetadata\Parser\SpokenAudioTags;
 use Baander\MediaMetadata\Parser\VorbisCommentFields;
 use Psr\Log\LoggerInterface;
 
@@ -133,6 +134,8 @@ final class FlacReader
             $metadata->setMbAlbumArtistIds($this->values($comments, 'MUSICBRAINZ_ALBUMARTISTID'));
             $metadata->setBarcode($this->first($comments, 'BARCODE'));
             $metadata->setCatalogNumbers($this->values($comments, 'CATALOGNUMBER'));
+            SpokenAudioTags::fill($metadata, fn (string $name): array => $this->values($comments, $name));
+            $metadata->setChapters($this->chapters($comments));
         }
 
         // Pictures

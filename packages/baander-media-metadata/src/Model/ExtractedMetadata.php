@@ -21,6 +21,22 @@ final class ExtractedMetadata
     private ?string $barcode = null;
     /** @var list<string> */
     private array $catalogNumbers = [];
+    /** @var list<string> */
+    private array $narrators = [];
+    private ?string $series = null;
+    private ?string $seriesPlace = null;
+    private ?string $subtitle = null;
+    private ?string $publisher = null;
+    private ?string $longDescription = null;
+    private ?string $releasedAt = null;
+    private ?string $asin = null;
+    private ?string $isbn = null;
+    private ?int $season = null;
+    private ?int $episode = null;
+    private ?string $feedUrl = null;
+    private ?string $episodeId = null;
+    /** @var list<Chapter> */
+    private array $chapters = [];
 
     public function __construct(
         private ?string $title = null,
@@ -355,6 +371,176 @@ final class ExtractedMetadata
     public function getCatalogNumbers(): array
     {
         return $this->catalogNumbers;
+    }
+
+    /** @param list<string> $narrators in tag order */
+    public function setNarrators(array $narrators): self
+    {
+        $this->narrators = $narrators;
+        return $this;
+    }
+
+    /** @return list<string> the narrators of an audiobook, or the composers of a file without a tag for them */
+    public function getNarrators(): array
+    {
+        return $this->narrators;
+    }
+
+    public function setSeries(?string $series): self
+    {
+        $this->series = $series;
+        return $this;
+    }
+
+    public function getSeries(): ?string
+    {
+        return $this->series;
+    }
+
+    public function setSeriesPlace(?string $seriesPlace): self
+    {
+        $this->seriesPlace = $seriesPlace;
+        return $this;
+    }
+
+    /** The place in the series as a number, such as `2` or `2.5`. */
+    public function getSeriesPlace(): ?string
+    {
+        return $this->seriesPlace;
+    }
+
+    public function setSubtitle(?string $subtitle): self
+    {
+        $this->subtitle = $subtitle;
+        return $this;
+    }
+
+    public function getSubtitle(): ?string
+    {
+        return $this->subtitle;
+    }
+
+    public function setPublisher(?string $publisher): self
+    {
+        $this->publisher = $publisher;
+        return $this;
+    }
+
+    public function getPublisher(): ?string
+    {
+        return $this->publisher;
+    }
+
+    public function setLongDescription(?string $longDescription): self
+    {
+        $this->longDescription = $longDescription;
+        return $this;
+    }
+
+    public function getLongDescription(): ?string
+    {
+        return $this->longDescription;
+    }
+
+    public function setReleasedAt(?string $releasedAt): self
+    {
+        $this->releasedAt = $releasedAt;
+        return $this;
+    }
+
+    /** An ISO 8601 date, with the time and its zone where the tag has them; null when the tag holds less than a day. */
+    public function getReleasedAt(): ?string
+    {
+        return $this->releasedAt;
+    }
+
+    public function setAsin(?string $asin): self
+    {
+        $this->asin = $asin;
+        return $this;
+    }
+
+    public function getAsin(): ?string
+    {
+        return $this->asin;
+    }
+
+    public function setIsbn(?string $isbn): self
+    {
+        $this->isbn = $isbn;
+        return $this;
+    }
+
+    public function getIsbn(): ?string
+    {
+        return $this->isbn;
+    }
+
+    public function setSeason(?int $season): self
+    {
+        $this->season = $season;
+        return $this;
+    }
+
+    public function getSeason(): ?int
+    {
+        return $this->season;
+    }
+
+    public function setEpisode(?int $episode): self
+    {
+        $this->episode = $episode;
+        return $this;
+    }
+
+    public function getEpisode(): ?int
+    {
+        return $this->episode;
+    }
+
+    public function setFeedUrl(?string $feedUrl): self
+    {
+        $this->feedUrl = $feedUrl;
+        return $this;
+    }
+
+    /** The address of the podcast's feed, or of its site where a tool put that there. */
+    public function getFeedUrl(): ?string
+    {
+        return $this->feedUrl;
+    }
+
+    public function setEpisodeId(?string $episodeId): self
+    {
+        $this->episodeId = $episodeId;
+        return $this;
+    }
+
+    /** The ID that the feed gives the episode. */
+    public function getEpisodeId(): ?string
+    {
+        return $this->episodeId;
+    }
+
+    /** @param list<Chapter> $chapters as the file states them, in any order */
+    public function setChapters(array $chapters): self
+    {
+        $this->chapters = $chapters;
+        return $this;
+    }
+
+    /**
+     * The chapters in the order of time. Comments and lists state no end for the last one, and any of them can lie past
+     * the end of the file, so they need its length.
+     *
+     * @param float $length the length of the audio in seconds, as the audio probe measures it; INF keeps what lies past
+     *                      the end, as in files that each list the chapters of the whole book
+     *
+     * @return list<Chapter>
+     */
+    public function getChapters(float $length): array
+    {
+        return Chapter::within($this->chapters, $length);
     }
 
     /** @return string[] */

@@ -9,14 +9,14 @@ by [`CoverArt`](src/Model/CoverArt.php).
 
 | Container | Audio extensions | Embedded metadata |
 | --- | --- | --- |
-| MPEG audio | `.mp3` | ID3v1/v2 |
-| MP4 audio (AAC or ALAC) | `.m4a`, `.mp4a`, `.m4b` | iTunes atoms, MusicBrainz freeform fields and cover art |
+| MPEG audio | `.mp3` | ID3v1/v2, with chapters |
+| MP4 audio (AAC or ALAC) | `.m4a`, `.mp4a`, `.m4b` | iTunes atoms, MusicBrainz freeform fields, cover art, and chapters from a text track or the `chpl` atom |
 | ASF/WMA | `.wma` | Content descriptions, extended attributes and pictures |
 | RIFF/WAVE | `.wav`, `.wave` | INFO and embedded ID3, including pictures |
 | AIFF/AIFC | `.aif`, `.aiff`, `.aifc` | Container text and embedded ID3, including pictures |
 | ADTS AAC | `.aac` | Leading ID3 tags, including pictures |
-| FLAC | `.flac` | Vorbis comments and pictures |
-| Ogg Vorbis/Opus | `.ogg`, `.oga`, `.opus` | Vorbis/Opus comments and pictures |
+| FLAC | `.flac` | Vorbis comments, chapters among them, and pictures |
+| Ogg Vorbis/Opus | `.ogg`, `.oga`, `.opus` | Vorbis/Opus comments, chapters among them, and pictures |
 
 The [format detector](src/FormatDetector.php) checks signatures before extension
 fallback and distinguishes ADTS AAC from MPEG audio, including after a leading ID3
@@ -43,6 +43,13 @@ The application registers the readers in [services_packages.yaml](../../config/s
 Its [Catalog port adapter](../../src/Metadata/Infrastructure/Reader/MetadataContentReaderAdapter.php)
 delegates to the package. Matching against providers, Catalog updates and cover
 storage remain in the application.
+
+[`SpokenAudioTags`](src/Parser/SpokenAudioTags.php) fills what audiobooks and podcasts have beside the fields of music:
+narrators, series and place, subtitle, publisher, description, release date, ASIN, ISBN,
+season, episode, feed address and episode ID. `ExtractedMetadata::getChapters()` takes the
+length of the audio, because comments and lists state no end for the last chapter.
+[`CueSheet`](src/Model/CueSheet.php) reads chapters from the text of a cue sheet, which
+lies in a file of its own.
 
 The source separates [metadata values](src/Model/), [format readers](src/Reader/)
 and [binary parsers](src/Parser/). Format detection and reader selection stay at

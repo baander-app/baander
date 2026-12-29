@@ -42,39 +42,41 @@ otherwise than this table says:
 
 | File | Truth | FFprobe 8.1.3 and 8.1.4 | The project's readers |
 |---|---|---|---|
-| `chapter-track.m4b` | 12.0 s, 3 chapters in a text track | Right | Right length, no chapters |
-| `chapter-list.m4b` | 12.0 s, 3 chapters in the `chpl` atom | Right; of 300 chapters it returns 44, because it takes the lowest 8 bits of the count | Right length, no chapters |
-| `id3-chapters.mp3` | 12.0 s, 3 `CHAP` frames, the last one stored first | Right length, chapters in the order of storage | No length, no chapters |
-| `cue-sheet.mp3` | 12.0 s, 3 tracks in `cue-sheet.cue` | Right length, no chapters | No length, no chapters |
-| `comment-chapters.opus` | 12.0 s, 3 `CHAPTER` comments in a comment header that covers two pages | Right | No length, 1 of 3 chapters among the comments |
+| `chapter-track.m4b` | 12.0 s, 3 chapters in a text track | Right | Right |
+| `chapter-list.m4b` | 12.0 s, 3 chapters in the `chpl` atom | Right; of 300 chapters it returns 44, because it takes the lowest 8 bits of the count | Right, also with 300 chapters |
+| `id3-chapters.mp3` | 12.0 s, 3 `CHAP` frames, the last one stored first | Right length, chapters in the order of storage | Chapters right, no length |
+| `cue-sheet.mp3` | 12.0 s, 3 tracks in `cue-sheet.cue` | Right length, no chapters | `CueSheet` gives the chapters, no length |
+| `comment-chapters.opus` | 12.0 s, 3 `CHAPTER` comments in a comment header that covers two pages | Right | Chapters right, no length |
 | `no-length.mp3`, 10 and 300 times in a row | 120.5 s and 3614.4 s, no length header | 140.5 s and 4215.6 s, estimated from the first frames | No length |
 
-An MP3 without a length header (`Xing` or `Info`) has its length in the number of its packets: `ffprobe -count_packets`
-counts an hour in 0.2 seconds, and the count times the length of a frame was exact in both cases.
+The length of an MP3, Opus or Vorbis file comes from the application's audio probe, and `getChapters()` and `CueSheet`
+take it as an argument. For an MP3 without a length header (`Xing` or `Info`) the probe runs FFprobe a second time with
+`-count_packets`, which takes 0.2 seconds for an hour. The count times the length of a frame was exact in both cases.
+`AudioProbeMp3LengthMediaTest` checks it.
 
-The tags of audiobook tools reach the readers in part:
+`SpokenAudioTags` reads the facts that audiobook tools write:
 
 | Fact | FFprobe | The project's readers |
 |---|---|---|
-| Narrator, publisher and series in the MP4 atoms `©nrt`, `©pub` and `©mvn` | Missing | Parsed, not handed on |
-| Place in the series in the MP4 atom `©mvi` | Missing | Dropped, because it is a number and not a text |
-| `SERIES`, `SERIES-PART`, `SUBTITLE` and `ASIN` as iTunes free-form atoms | Reported | Parsed, not handed on |
-| ID3 frames `TIT3`, `TPUB`, `TDRL`, `TDES` and `TGID` | Reported | Parsed, not handed on |
-| Series in the ID3 frames `MVNM` and `MVIN`, feed address in `WFED` | Missing | Dropped |
-| Series in the ID3 frames `TXXX` | Reported | Dropped |
+| Narrator, publisher and series in the MP4 atoms `©nrt`, `©pub` and `©mvn` | Missing | Read |
+| Place in the series in the MP4 atom `©mvi` | Missing | Read |
+| `SERIES`, `SERIES-PART`, `SUBTITLE` and `ASIN` as iTunes free-form atoms | Reported | Read, before the atoms above |
+| ID3 frames `TIT3`, `TPUB`, `TDRL`, `TDES` and `TGID` | Reported | Read |
+| Series in the ID3 frames `MVNM` and `MVIN`, feed address in `WFED` | Missing | Read |
+| Series in the ID3 frames `TXXX` | Reported | Read, before `MVNM` and `MVIN` |
 | Two authors in one ID3v2.4 `TPE1` frame | The first one | Both |
 
 The real recordings show more that a reader has to know:
 
 - An Opus or Vorbis file with a cover has a comment header of several pages, and Auphonic writes the chapters after the
-  cover. `OggParser` reads the first page only, so it finds neither the cover nor any of the 13 chapters in the
-  Forschergeist episode. FFprobe finds both.
-- LibriVox writes the length into the ID3 frame `TLEN` in seconds, where the standard has milliseconds. `Id3Reader`
-  gives 2.2 seconds for a file of 2,236 seconds. FFprobe goes by the audio.
-- Two of the four LibriVox M4B files name no picture type for their cover. `Mp4Parser` skips such a cover.
-- `Id3Parser` takes the track number of an ID3v1 tag from the byte before the right one. A comment that is filled with
-  spaces becomes track 32.
+  cover: the Forschergeist episode has 13 of them there.
+- LibriVox writes the length into the ID3 frame `TLEN` in seconds, where the standard has whole milliseconds.
+  `Id3Reader` takes a number with decimals for seconds. FFprobe goes by the audio.
+- Two of the four LibriVox M4B files name no picture type for their cover. `Mp4Parser` then goes by its first bytes.
+- An ID3v1 tag has a track number only behind a zero byte. `The Raven.mp3` fills its comment with spaces and has none.
 - The text of tags can be poorer than the folder's name: `the_raven` by `poe_ea`, or `A Christmas Carol (version 10)`.
+
+In the seven recordings with chapters, the readers and FFprobe gave the same titles and times.
 
 No real file was found for these formats: chapters in the `chpl` atom alone, an MP3 with a cue sheet, an MP3 of
 variable bit rate without a length header, a tag with a narrator or series atom, and ID3 chapters stored out of order.
