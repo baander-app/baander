@@ -1,0 +1,28 @@
+--- a/libavfilter/allfilters.c
++++ b/libavfilter/allfilters.c
+@@ -107,6 +107,7 @@
+ extern const FFFilter ff_af_atrim;
+ extern const FFFilter ff_af_axcorrelate;
+ extern const FFFilter ff_af_azmq;
++extern const FFFilter ff_af_baander_sound;
+ extern const FFFilter ff_af_bandpass;
+ extern const FFFilter ff_af_bandreject;
+ extern const FFFilter ff_af_bass;
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -2,6 +2,7 @@
+ DESC = FFmpeg audio/video filtering library
+ 
+ HEADERS = avfilter.h                                                    \
++          baander_sound.h                                               \
+           buffersink.h                                                  \
+           buffersrc.h                                                   \
+           version.h                                                     \
+@@ -121,6 +122,7 @@
+ OBJS-$(CONFIG_ATRIM_FILTER)                  += trim.o
+ OBJS-$(CONFIG_AXCORRELATE_FILTER)            += af_axcorrelate.o
+ OBJS-$(CONFIG_AZMQ_FILTER)                   += f_zmq.o
++OBJS-$(CONFIG_BAANDER_SOUND_FILTER)          += af_baander_sound.o
+ OBJS-$(CONFIG_BANDPASS_FILTER)               += af_biquads.o
+ OBJS-$(CONFIG_BANDREJECT_FILTER)             += af_biquads.o
+ OBJS-$(CONFIG_BASS_FILTER)                   += af_biquads.o

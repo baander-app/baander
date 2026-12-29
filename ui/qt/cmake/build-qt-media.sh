@@ -62,7 +62,7 @@ stamp_value="$(
             docker/ffmpeg/qt-media-check.py \
             docker/ffmpeg/build-qt-media-native.py \
             docker/ffmpeg/disc/ffmpeg-8.1-explicit-bluray-playlist.patch
-        find docker/ffmpeg/build-script docker/ffmpeg/bac packages/baander-audio-core -type f \
+        find docker/ffmpeg/build-script docker/ffmpeg/bac docker/ffmpeg/client packages/baander-audio-core -type f \
             ! -path '*/compile_commands.json' -print0 \
             | sort -z | xargs -0 sha256sum
     } | sha256sum | awk '{print $1}'

@@ -62,7 +62,8 @@ REQUIRED_DECODERS = (
     "mpeg2video",
     "vp9",
 )
-REQUIRED_FILTERS = ("equalizer", "biquad", "volume", "alimiter", "libplacebo")
+# The sound chain of the client, the filters of its analysis and the video output.
+REQUIRED_FILTERS = ("baander_sound", "asplit", "ebur128", "astats", "pan", "bandpass", "ametadata", "libplacebo")
 WINDOWS_SYSTEM_DLLS = {
     "advapi32.dll", "avicap32.dll", "avrt.dll", "bcrypt.dll", "cfgmgr32.dll",
     "comctl32.dll", "comdlg32.dll", "crypt32.dll", "d2d1.dll", "d3d11.dll",
@@ -296,13 +297,14 @@ def check_ffmpeg(prefix: Path, platform: str, found: dict[str, object], env: dic
             "-c:a", "libbac", "-b:a", "128k", "-f", "adts", str(bac),
         ], env=env)
         require(result.returncode == 0 and bac.is_file() and bac.stat().st_size > 0, f"libbac encode failed: {result.stdout}")
-        result = run([
-            ffmpeg, "-hide_banner", "-v", "error", "-y", "-f", "lavfi",
+        # A program that has set no functions for it, such as this one, gets the samples back.
+        sums = [run([
+            ffmpeg, "-hide_banner", "-v", "error", "-f", "lavfi",
             "-i", "sine=frequency=440:sample_rate=48000:duration=0.2",
-            "-af", "equalizer=f=1000:t=q:w=1:g=2,biquad=b0=0.5:b1=0.1:b2=0.2:a0=1:a1=0.2:a2=0.1,volume=0.5,alimiter=limit=0.9",
-            "-f", "null", "-",
-        ], env=env)
-        require(result.returncode == 0, f"equalizer/biquad/volume/alimiter chain failed: {result.stdout}")
+            "-af", audio_filter, "-c:a", "pcm_f32le", "-f", "md5", "-",
+        ], env=env) for audio_filter in ("aformat=sample_fmts=flt", "baander_sound=key=1")]
+        require(all(result.returncode == 0 for result in sums), f"baander_sound failed: {sums[-1].stdout}")
+        require(sums[0].stdout == sums[1].stdout, "baander_sound changed samples that nobody processes")
         spdif = work / "tone.spdif"
         result = run([
             ffmpeg, "-hide_banner", "-v", "error", "-y", "-f", "lavfi",

@@ -15,6 +15,7 @@ PACKAGES=${FFMPEG_PACKAGES:-/usr/src/ffmpeg-build-script/packages}
 PREFIX=${QT_MEDIA_PREFIX:-/opt/baander/qt-media}
 BAC_DIR=${BAC_PATCH_DIR:-/usr/src/bac}
 DISC_PATCH=${DISC_PATCH:-/usr/src/ffmpeg-disc-playlist.patch}
+CLIENT_DIR=${CLIENT_PATCH_DIR:-/usr/src/ffmpeg-client}
 MPV_VERSION=${MPV_VERSION:-0.42.0}
 MPV_URL=${MPV_URL:-https://github.com/mpv-player/mpv/archive/refs/tags/v${MPV_VERSION}.tar.gz}
 MPV_SHA256=${MPV_SHA256:-bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd}
@@ -78,6 +79,8 @@ fi
 cp "$BAC_DIR"/libavcodec/*.c libavcodec/
 apply_patch "$BAC_DIR/ffmpeg-8.1-libbac.patch"
 apply_patch "$DISC_PATCH"
+cp "$CLIENT_DIR"/libavfilter/*.[ch] libavfilter/
+apply_patch "$CLIENT_DIR/ffmpeg-8.1-baander-sound.patch"
 
 # Workspace libraries copied from the builder stages were installed into /dist
 # before being merged here; point their pkg-config files at the workspace.
@@ -246,7 +249,7 @@ mkdir -p "$PREFIX/share/baander-qt-media"
 {
     echo "Bånder Qt media prefix"
     echo "Target: linux $ARCH"
-    echo "FFmpeg: 8.1.4 from docker/ffmpeg (libbac and disc playlist patches; shared LGPL-2.1-or-later client build)"
+    echo "FFmpeg: 8.1.4 from docker/ffmpeg (libbac, disc playlist and client sound patches; shared LGPL-2.1-or-later client build)"
     echo "FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vaapi --enable-vulkan --enable-version3"
     echo "License manifest:"
     echo "  - Bånder Audio Core (libbac): Apache-2.0"

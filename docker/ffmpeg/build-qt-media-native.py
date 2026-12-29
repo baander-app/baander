@@ -277,6 +277,10 @@ def ensure_sources(build_dir: Path, platform: str, env: dict[str, str]) -> dict[
         shutil.copy2(source, ffmpeg_src_lib / source.name)
     apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "bac" / "ffmpeg-8.1-libbac.patch")
     apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "disc" / "ffmpeg-8.1-explicit-bluray-playlist.patch")
+    client_dir = REPO_ROOT / "docker" / "ffmpeg" / "client"
+    for source in (client_dir / "libavfilter").iterdir():
+        shutil.copy2(source, ffmpeg_src / "libavfilter" / source.name)
+    apply_patch(ffmpeg_src, client_dir / "ffmpeg-8.1-baander-sound.patch")
     # Homebrew and MSYS2 ship current Vulkan headers; the image build pins older ones.
     apply_patch(ffmpeg_src, REPO_ROOT / "docker" / "ffmpeg" / "vulkan" / "ffmpeg-8.1-vulkan-headers-1.4.370.patch")
     return {
@@ -674,7 +678,7 @@ def write_provenance(prefix: Path, platform: str, arch: str, env: dict[str, str]
         f"Toolchain: {toolchain_text(platform, env)}",
         f"Repository commit: {commit}",
         f"Source hashes: packages/baander-audio-core tree sha256:{bac_hash}; docker/ffmpeg tree sha256:{docker_hash}; build-qt-media-native.py sha256:{script_hash}",
-        f"FFmpeg: 8.1.4 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist and Vulkan header patches)",
+        f"FFmpeg: 8.1.4 from docker/ffmpeg ({FFMPEG_ARCHIVE} sha256:{sources['ffmpeg_archive_sha']}; libbac, disc playlist, client sound and Vulkan header patches)",
         f"FFmpeg configuration: --enable-shared --disable-static --enable-libbac --enable-libplacebo --enable-openssl --enable-vulkan --enable-version3 {platform_flags} (H.264/HEVC/VVC/AV1 decoders)",
         f"libplacebo: 7.387.0 commit {LIBPLACEBO_COMMIT} (Vulkan loader, vkGetInstanceProcAddr and Shaderc)",
         f"libmpv: {MPV_VERSION} ({MPV_URL}, sha256:{MPV_SHA256}) built with -Dgpl=false -Dlibmpv=true -Dvulkan=enabled",
@@ -706,6 +710,7 @@ def prefix_ready(prefix: Path, platform: str) -> bool:
     required = [
         prefix / "include" / "mpv" / "client.h",
         prefix / "include" / "bac" / "aac.h",
+        prefix / "include" / "libavfilter" / "baander_sound.h",
         prefix / "share" / "baander-qt-media" / PROVENANCE_NAME,
     ]
     suffix = ".exe" if platform == "windows" else ""

@@ -132,12 +132,18 @@ if(_baander_qt_mpv_library AND BAANDER_QT_MPV_INCLUDE_DIR AND NOT (WIN32 AND NOT
     set(BAANDER_QT_HAVE_MPV ON CACHE INTERNAL "Whether libmpv is linked")
     message(STATUS "baander-qt media: libmpv enabled from ${_baander_qt_media_prefix}")
 
-    # The loudness worker decodes tracks with the same exported FFmpeg build.
+    if(NOT EXISTS "${_baander_qt_media_prefix}/include/libavfilter/baander_sound.h")
+        message(FATAL_ERROR
+            "baander-qt media: the FFmpeg under ${_baander_qt_media_prefix} is older than this client and has no baander_sound filter. "
+            "Build the prefix again with: ${CMAKE_CURRENT_LIST_DIR}/build-qt-media.sh, or build-qt-media-native.py on macOS and Windows.")
+    endif()
+
+    # The loudness worker decodes tracks with the same exported FFmpeg build, and its filter runs the client's sound chain.
     find_path(BAANDER_QT_FFMPEG_INCLUDE_DIR NAMES libavformat/avformat.h
         PATHS "${_baander_qt_media_prefix}/include" NO_DEFAULT_PATH)
     set(_baander_qt_ffmpeg_libs "")
     set(_baander_qt_ffmpeg_ok TRUE)
-    foreach(_name IN ITEMS avformat avcodec avutil swresample)
+    foreach(_name IN ITEMS avfilter avformat avcodec avutil swresample)
         find_library(BAANDER_QT_${_name}_LIBRARY NAMES ${_name} lib${_name}
             PATHS "${_baander_qt_media_prefix}/lib" "${_baander_qt_media_prefix}/lib64" NO_DEFAULT_PATH)
         if(BAANDER_QT_${_name}_LIBRARY)
@@ -151,7 +157,7 @@ if(_baander_qt_mpv_library AND BAANDER_QT_MPV_INCLUDE_DIR AND NOT (WIN32 AND NOT
     list(REMOVE_DUPLICATES CMAKE_BUILD_RPATH)
     if(BAANDER_QT_FFMPEG_INCLUDE_DIR AND _baander_qt_ffmpeg_ok)
         set(BAANDER_QT_FFMPEG_LIBRARIES "${_baander_qt_ffmpeg_libs}" CACHE INTERNAL
-            "Exported FFmpeg shared libraries for the loudness worker")
+            "Exported FFmpeg shared libraries that the client links")
         add_library(baander::qt_ffmpeg INTERFACE IMPORTED)
         set_target_properties(baander::qt_ffmpeg PROPERTIES
             INTERFACE_INCLUDE_DIRECTORIES "${BAANDER_QT_FFMPEG_INCLUDE_DIR}"

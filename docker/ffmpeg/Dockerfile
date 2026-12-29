@@ -453,6 +453,7 @@ RUN set -xe \
         libegl-dev \
     && rm -rf /var/lib/apt/lists/* \
     && apt-get clean
+COPY docker/ffmpeg/client /usr/src/ffmpeg-client
 COPY docker/ffmpeg/qt-media-build.sh /usr/local/bin/
 COPY docker/ffmpeg/qt-media-check.sh docker/ffmpeg/qt-media-check.py /usr/local/bin/
 RUN chmod +x /usr/local/bin/qt-media-build.sh /usr/local/bin/qt-media-check.sh /usr/local/bin/qt-media-check.py \
