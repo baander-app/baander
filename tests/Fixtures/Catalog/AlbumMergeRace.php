@@ -13,6 +13,8 @@ use App\Catalog\Infrastructure\AlbumMergeService;
 use App\Lyrics\Infrastructure\Doctrine\AlbumLyricsMerge;
 use App\Media\Infrastructure\Storage\FlysystemStorage;
 use App\Playlist\Infrastructure\Doctrine\AlbumPlaylistMerge;
+use App\Recommendation\Infrastructure\Doctrine\AlbumRecommendationMerge;
+use App\Recommendation\Infrastructure\Doctrine\ItemRecommendations;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -91,6 +93,7 @@ final class AlbumMergeRace
             new AlbumPlaylistMerge($manager),
             new AlbumLyricsMerge($manager),
             new AlbumActivityMerge($manager, new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock())),
+            new AlbumRecommendationMerge(new ItemRecommendations($manager)),
             new NullLogger(),
         );
     }

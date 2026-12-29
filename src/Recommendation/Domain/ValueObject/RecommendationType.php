@@ -49,6 +49,16 @@ final readonly class RecommendationType implements Stringable, JsonSerializable
         return new self('song');
     }
 
+    public static function album(): self
+    {
+        return new self('album');
+    }
+
+    public static function artist(): self
+    {
+        return new self('artist');
+    }
+
     public function equals(self $other): bool
     {
         return $this->value === $other->value;

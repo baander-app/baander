@@ -6,6 +6,7 @@ namespace App\Recommendation\Application\CommandHandler;
 
 use App\Activity\Application\Port\ActivityPortInterface;
 use App\Recommendation\Application\Command\DeleteGeneratedRecommendationsBySourceCommand;
+use App\Recommendation\Application\Command\DeleteGeneratedRecommendationsOfSongsCommand;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
 use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\SaveRecommendationCommand;
@@ -48,6 +49,9 @@ final class GenerateRecommendationsHandler
 
     /** After how many songs a strategy records its progress and looks whether the job was cancelled. */
     private const int SONGS_PER_REPORT = 250;
+
+    /** How many missing songs one statement forgets. */
+    private const int SONGS_PER_DELETION = 100;
 
     /** The share of all songs from which on an incremental run is a full one. */
     private const float MANY_SONGS = 0.1;
@@ -175,13 +179,16 @@ final class GenerateRecommendationsHandler
             if (!$this->jobPort->saveIfStatusIn($job, RecommendationJobStatus::Pending)) {
                 return $this->stopped($job);
             }
+            $missing = $this->songs->missing();
             $sounds = $this->sounds();
             $genres = $this->genres();
-            $songs = $this->songsToRelate($job, $sounds, $genres);
+            $songs = $this->songsToRelate($job, $sounds, $genres, $missing);
             $job->setTotalSongs(count($songs));
 
             [$counts, $stopped] = $this->generate($job, $songs, $sounds, $genres);
             if (!$stopped) {
+                // Not before: a run that stops leaves them for the next one, which finds others for the songs that suggest them.
+                $this->forget($missing);
                 $job->markCompleted($counts);
                 $stopped = !$this->jobPort->saveIfStatusIn($job, RecommendationJobStatus::InProgress);
             }
@@ -198,14 +205,29 @@ final class GenerateRecommendationsHandler
     }
 
     /**
+     * Deletes the generator's rows from and to songs that no longer exist. Nothing deletes them with
+     * the song, and they would take places among the suggestions.
+     *
+     * @param list<string> $missing
+     */
+    private function forget(array $missing): void
+    {
+        foreach (array_chunk($missing, self::SONGS_PER_DELETION) as $songs) {
+            $this->commandBus->dispatch(new DeleteGeneratedRecommendationsOfSongsCommand($songs));
+        }
+    }
+
+    /**
      * The songs whose relations the run finds anew: every song in a full run, or when no run has
      * completed yet. Otherwise the songs that changed or were played since the last completed run
      * began or that lack relations, the songs that the changed ones are related to now, and those that
      * suggest them. When many songs changed, they are related to most others, and the run takes all.
      *
+     * @param list<string> $missing songs that no longer exist and that the generator's rows name
+     *
      * @return list<string>
      */
-    private function songsToRelate(RecommendationJob $job, SoundMap $sounds, GenreNeighbours $genres): array
+    private function songsToRelate(RecommendationJob $job, SoundMap $sounds, GenreNeighbours $genres, array $missing): array
     {
         $since = $job->isFull() ? null : $this->jobPort->lastCompletedRunStartedAt()?->modify(self::OVERLAP);
         if ($since === null) {
@@ -218,7 +240,7 @@ final class GenerateRecommendationsHandler
             return $all;
         }
         array_push($changed, ...$this->songs->unrelated(SoundMeasure::VERSION));
-        $songs = array_fill_keys([...$changed, ...$this->songs->playedSince($since), ...$this->songs->suggesting($changed)], true);
+        $songs = array_fill_keys([...$changed, ...$this->songs->playedSince($since), ...$this->songs->suggesting($changed), ...array_diff($this->songs->suggesting($missing), $missing)], true);
         foreach ($changed as $song) {
             $songs += $sounds->near($song, self::SONGS_PER_STRATEGY, self::SONGS_OF_ONE_ALBUM) + $genres->of($song);
         }

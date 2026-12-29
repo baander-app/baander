@@ -45,7 +45,7 @@ deptrac:
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Member Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
-        Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
+        Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Album Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
@@ -1040,6 +1040,11 @@ deptrac:
         - type: classLike
           value: '^App\\Recommendation\\Application\\Port\\ArtistRecommendationMergePortInterface$'
 
+    - name: 'Recommendation Album Merge Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Recommendation\\Application\\Port\\AlbumRecommendationMergePortInterface$'
+
     - name: 'Recommendation Similar Music Contract'
       collectors:
         - type: classLike
@@ -1053,7 +1058,7 @@ deptrac:
               value: '^App\\Recommendation\\Application\\'
           must_not:
             - type: classLike
-              value: '^App\\Recommendation\\Application\\Port\\(ArtistRecommendationMergePort|SimilarMusicRead)Interface$'
+              value: '^App\\Recommendation\\Application\\Port\\(AlbumRecommendationMergePort|ArtistRecommendationMergePort|SimilarMusicRead)Interface$'
 
     - name: 'Recommendation Infrastructure'
       collectors:
@@ -1960,6 +1965,7 @@ deptrac:
       - 'Playlist Album Merge Contract'
       - 'Lyrics Album Merge Contract'
       - 'Recommendation Artist Merge Contract'
+      - 'Recommendation Album Merge Contract'
       - 'Catalog Video Contract'
       - 'Catalog Song Availability Contract'
       - 'Library File Availability Contract'
@@ -2451,6 +2457,9 @@ deptrac:
     'Recommendation Artist Merge Contract':
       - Core
       - 'Shared Domain'
+    'Recommendation Album Merge Contract':
+      - Core
+      - 'Shared Domain'
     'Recommendation Similar Music Contract':
       - 'Shared Domain'
     'Recommendation Domain':
@@ -2468,6 +2477,7 @@ deptrac:
     'Recommendation Infrastructure':
       - Core
       - 'Recommendation Artist Merge Contract'
+      - 'Recommendation Album Merge Contract'
       - 'Recommendation Similar Music Contract'
       - 'Shared Application'
       - 'Recommendation Domain'

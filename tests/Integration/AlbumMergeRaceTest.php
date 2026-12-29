@@ -6,6 +6,10 @@ namespace App\Tests\Integration;
 
 use App\Activity\Application\Command\RecordPartyHistoryCommand;
 use App\Activity\Application\Command\RecordPlayCommand;
+use App\Recommendation\Domain\Model\Recommendation;
+use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
+use App\Recommendation\Infrastructure\Doctrine\Repository\RecommendationRepository;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Activity\PlayRace;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
@@ -198,6 +202,49 @@ final class AlbumMergeRaceTest extends TestCase
         self::assertSame([[$seed['target'], 2, '2026-11-01 10:00:00+00']], $this->ratingsOf('album', $keeping));
         self::assertEqualsCanonicalizing([[$seed['kept'], 5, $time], [$seed['moved'], 1, $time]], $this->ratingsOf('song', $moving));
         self::assertEqualsCanonicalizing([[$seed['kept'], 3, '2026-11-01 10:00:00+00'], [$seed['moved'], 1, $time]], $this->ratingsOf('song', $keeping));
+    }
+
+    /**
+     * A merge moves the recommendations from and to the source album and its copy of the target's song.
+     * One that the target or the kept song already has, or that would name an item twice, is dropped.
+     */
+    public function testAMergeMovesTheRecommendationsOfTheSourceAndItsCopy(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        $recommend = function (string $sourceType, string $source, string $targetType, string $target) use ($member): string {
+            $id = (new Uuid())->toString();
+            $this->observer->executeStatement(
+                "INSERT INTO recommendations (id, public_id, user_id, name, source_type, source_id, target_type, target_id, score, origin, created_at, updated_at) VALUES (?, ?, ?, 'default', ?, ?, ?, ?, 0.5, 'member', now(), now())",
+                [$id, (new PublicId())->toString(), $member, $sourceType, $source, $targetType, $target],
+            );
+
+            return $id;
+        };
+        $fromAlbum = $recommend('album', $seed['source'], 'song', $seed['moved']);
+        $toAlbum = $recommend('song', $seed['moved'], 'album', $seed['source']);
+        $fromCopy = $recommend('song', $seed['duplicate'], 'song', $seed['moved']);
+        $toCopy = $recommend('album', $seed['target'], 'song', $seed['duplicate']);
+        $kept = $recommend('song', $seed['moved'], 'song', $seed['kept']);
+        $recommend('song', $seed['moved'], 'song', $seed['duplicate']);
+        $recommend('song', $seed['duplicate'], 'song', $seed['kept']);
+        $recommend('album', $seed['target'], 'album', $seed['source']);
+
+        self::assertSame(
+            ['merged' => $seed['target']],
+            AlbumMergeRace::merge(ArtistImportIdentityRace::entityManager($this->writer), $seed['target'], $seed['source']),
+        );
+
+        $stored = [];
+        foreach ($this->observer->fetchAllNumeric('SELECT id::text, source_id, target_id FROM recommendations') as [$id, $source, $target]) {
+            $stored[$id] = [$source, $target];
+        }
+        self::assertEqualsCanonicalizing([$fromAlbum, $toAlbum, $fromCopy, $toCopy, $kept], array_keys($stored));
+        self::assertSame([$seed['target'], $seed['moved']], $stored[$fromAlbum]);
+        self::assertSame([$seed['moved'], $seed['target']], $stored[$toAlbum]);
+        self::assertSame([$seed['kept'], $seed['moved']], $stored[$fromCopy]);
+        self::assertSame([$seed['target'], $seed['kept']], $stored[$toCopy]);
+        self::assertSame([$seed['moved'], $seed['kept']], $stored[$kept]);
     }
 
     /**
@@ -577,6 +624,32 @@ final class AlbumMergeRaceTest extends TestCase
 
         self::assertSame(['merged' => $seed['target']], $this->finish($merge));
         self::assertSame([[$seed['kept'], '2026-11-15 12:00:00.5+00']], $this->lovesOf('song', $member));
+    }
+
+    /**
+     * A member recommends the source's copy of a song and has not committed when the merge reaches it. The
+     * merge waits before it removes the copy, then finds the recommendation and names the kept song in it.
+     */
+    public function testARecommendationOfTheCopyThatAMemberIsStoringNamesTheKeptSongAfterTheMerge(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = AlbumMergeRace::member($this->observer);
+        $recommendation = Recommendation::create('song', $seed['duplicate'], 'song', $seed['moved'], 0.5, Uuid::fromString($member), origin: RecommendationOrigin::Member);
+        $recommendations = new RecommendationRepository(ArtistImportIdentityRace::entityManager($this->writer));
+
+        $this->writer->beginTransaction();
+        $recommendations->lockMemberRecommendations(Uuid::fromString($member));
+        self::assertTrue($recommendations->holdItems($recommendation));
+        $merge = $this->startChild('merge', ['target' => $seed['target'], 'source' => $seed['source']]);
+        BlockedLockWait::await($this->observer, $merge, $this->writerPid());
+        self::assertTrue($recommendations->insertUnlessStored($recommendation));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => $seed['target']], $this->finish($merge));
+        self::assertSame(
+            [[$recommendation->getId()->toString(), $seed['kept'], $seed['moved']]],
+            $this->observer->fetchAllNumeric('SELECT id::text, source_id, target_id FROM recommendations'),
+        );
     }
 
     /**

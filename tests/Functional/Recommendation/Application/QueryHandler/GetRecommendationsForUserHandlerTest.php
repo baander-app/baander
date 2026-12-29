@@ -25,6 +25,7 @@ use App\Recommendation\Interface\Resource\RecommendationResource;
 use App\Shared\Application\Http\PublicOrigins;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Catalog\InsertsCatalogItems;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\Stub;
@@ -33,6 +34,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 
 final class GetRecommendationsForUserHandlerTest extends TestCase
 {
+    use InsertsCatalogItems;
+
     private RecommendationRepositoryInterface $recommendationRepository;
     private AlbumRepositoryInterface $albumRepository;
     private ArtistRepositoryInterface $artistRepository;
@@ -136,7 +139,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'album',
             targetId: $albumId->toString(),
             score: 0.8,
@@ -230,7 +233,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'artist',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->artist()->toString(),
             targetType: 'artist',
             targetId: $artistId->toString(),
             score: 0.9,
@@ -276,7 +279,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
         $this->assertSame('https://baander.app/api/images/' . $coverPublicId->toString() . '/file', $result[0]['coverImageUrl']);
     }
 
-    public function testHandlesMissingAlbumWithNullFields(): void
+    public function testLeavesOutAnAlbumThatIsGone(): void
     {
         $user = $this->createTestUser();
         $userId = $user->getId();
@@ -287,7 +290,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'album',
             targetId: $nonExistentAlbumId->toString(),
             score: 0.5,
@@ -306,10 +309,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
         $query = new GetRecommendationsForUserQuery($userId, 10);
         $result = ($this->handler)($query);
 
-        $this->assertCount(1, $result);
-        $this->assertNull($result[0]['targetTitle']);
-        $this->assertNull($result[0]['targetArtistName']);
-        $this->assertNull($result[0]['coverImageUrl']);
+        self::assertSame([], $result);
     }
 
     public function testHandlesAlbumWithoutCoverArt(): void
@@ -374,7 +374,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'album',
             targetId: $albumId->toString(),
             score: 0.7,
@@ -433,7 +433,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'album',
             targetId: $albumId->toString(),
             score: 0.6,
@@ -539,7 +539,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'album',
             targetId: $albumId->toString(),
             score: 0.8,
@@ -556,7 +556,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
             id: Uuid::v7(),
             name: 'default',
             sourceType: 'album',
-            sourceId: Uuid::v7()->toString(),
+            sourceId: $this->album($this->library())->toString(),
             targetType: 'artist',
             targetId: $artistId->toString(),
             score: 0.9,
@@ -685,7 +685,7 @@ final class GetRecommendationsForUserHandlerTest extends TestCase
         $this->artistRepository->addAlbumToArtist($sourceArtistId, $sourceAlbum->getId(), 'main');
 
         // Create target album for recommendations
-        $targetAlbumId = Uuid::v7();
+        $targetAlbumId = $this->album($this->library());
 
         // Create recommendation from album source
         $rec1 = Recommendation::reconstitute(

@@ -5,17 +5,21 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Recommendation\Infrastructure\Repository;
 
 use App\Auth\Domain\Model\User;
+use App\Recommendation\Application\Port\ComparedSongsInterface;
 use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
 use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Catalog\InsertsCatalogItems;
 use App\Tests\Fixtures\QuickPassword;
 use App\Tests\Functional\TestCase;
 use RuntimeException;
 
 final class RecommendationRepositoryTest extends TestCase
 {
+    use InsertsCatalogItems;
+
     private RecommendationRepositoryInterface $recommendationRepository;
 
     protected function setUp(): void
@@ -256,9 +260,9 @@ final class RecommendationRepositoryTest extends TestCase
         for ($i = 0; $i < 5; $i++) {
             $rec = Recommendation::create(
                 sourceType: 'song',
-                sourceId: 'fuser-src-' . (random_bytes(2) |> bin2hex(...)) . '-' . $i,
+                sourceId: $this->song()->toString(),
                 targetType: 'song',
-                targetId: 'fuser-tgt-' . $i,
+                targetId: $this->song()->toString(),
                 score: $i * 10,
                 userId: $user->getId(),
                 origin: RecommendationOrigin::Member,
@@ -268,8 +272,8 @@ final class RecommendationRepositoryTest extends TestCase
 
         // A row of no user appears where the user's own rows start from its source.
         $own = $this->recommendationRepository->findForUser($user->getId(), 1, administrator: true)[0];
-        $this->recommendationRepository->save(Recommendation::create('song', $own->getSourceId(), 'song', Uuid::generate()->toString(), 99));
-        $this->recommendationRepository->save(Recommendation::create('song', Uuid::generate()->toString(), 'song', Uuid::generate()->toString(), 99));
+        $this->recommendationRepository->save(Recommendation::create('song', $own->getSourceId(), 'song', $this->song()->toString(), 99));
+        $this->recommendationRepository->save(Recommendation::create('song', $this->song()->toString(), 'song', $this->song()->toString(), 99));
 
         $results = $this->recommendationRepository->findForUser($user->getId(), 4, administrator: true);
 
@@ -285,9 +289,9 @@ final class RecommendationRepositoryTest extends TestCase
         for ($i = 0; $i < 5; $i++) {
             $rec = Recommendation::create(
                 sourceType: 'song',
-                sourceId: 'clamp-src-' . (random_bytes(2) |> bin2hex(...)) . '-' . $i,
+                sourceId: $this->song()->toString(),
                 targetType: 'song',
-                targetId: 'clamp-tgt-' . $i,
+                targetId: $this->song()->toString(),
                 score: $i * 10,
                 userId: $user->getId(),
                 origin: RecommendationOrigin::Member,
@@ -299,6 +303,78 @@ final class RecommendationRepositoryTest extends TestCase
         $results = $this->recommendationRepository->findForUser($user->getId(), 999, administrator: true);
 
         $this->assertCount(5, $results);
+    }
+
+    public function testItemsThatAreGoneTakeNoPlace(): void
+    {
+        $user = $this->createAndPersistUser();
+        [$song, $other, $album] = [$this->song()->toString(), $this->song()->toString(), $this->album($this->library())->toString()];
+        $gone = Uuid::v7()->toString();
+        $store = function (string $sourceType, string $sourceId, string $targetType, string $targetId, float $score) use ($user): string {
+            $row = Recommendation::create($sourceType, $sourceId, $targetType, $targetId, $score, $user->getId(), origin: RecommendationOrigin::Member);
+            $this->recommendationRepository->save($row);
+
+            return $row->getId()->toString();
+        };
+        $store('song', $gone, 'song', $song, 9);
+        $store('song', $song, 'song', $gone, 8);
+        $store('song', $song, 'album', $gone, 7);
+        $store('artist', $gone, 'album', $album, 6);
+        $first = $store('song', $song, 'album', $album, 0.5);
+        $second = $store('song', $song, 'song', $other, 0.4);
+        $another = $this->createAndPersistUser();
+        $this->recommendationRepository->save(Recommendation::create('song', $song, 'song', $gone, 1, $another->getId(), origin: RecommendationOrigin::Member));
+        $this->recommendationRepository->save(Recommendation::create('song', $song, 'song', $gone, 1, $user->getId(), 'genre'));
+
+        $shown = $this->recommendationRepository->findForUser($user->getId(), 2, administrator: true);
+        self::assertSame([$first, $second], array_map(static fn (Recommendation $row): string => $row->getId()->toString(), $shown));
+
+        self::assertSame(4, $this->recommendationRepository->deleteMemberRowsOfMissingItems($user->getId()));
+        self::assertSame(2, $this->recommendationRepository->countWrittenByMember($user->getId()));
+        self::assertSame(1, $this->recommendationRepository->countWrittenByMember($another->getId()));
+    }
+
+    public function testAnItemThatIsGoneIsNotHeld(): void
+    {
+        $user = $this->createAndPersistUser()->getId();
+        $id = $this->movie()->toString();
+        $row = static fn (string $type): Recommendation => Recommendation::create($type, $id, 'movie', $id, 1, $user);
+        $connection = $this->entityManager->getConnection();
+        $connection->beginTransaction();
+        $held = $row('movie') |> $this->recommendationRepository->holdItems(...);
+        // No video has the ID of the movie.
+        $gone = $row('video') |> $this->recommendationRepository->holdItems(...);
+        $connection->rollBack();
+        self::assertSame([true, false], [$held, $gone]);
+    }
+
+    /** What a run forgets: the generator's rows of songs that are gone, whoever they are for. */
+    public function testTheGeneratorsRowsOfMissingSongsAreFoundAndDeleted(): void
+    {
+        $songs = static::getContainer()->get(ComparedSongsInterface::class);
+        $user = $this->createAndPersistUser()->getId();
+        [$song, $other] = [$this->song()->toString(), $this->song()->toString()];
+        [$gone, $goneToo, $members] = [Uuid::v7()->toString(), Uuid::v7()->toString(), Uuid::v7()->toString()];
+        $this->recommendationRepository->saveMany([
+            Recommendation::create('song', $gone, 'song', $song, 1, name: 'genre'),
+            Recommendation::create('song', $song, 'song', $goneToo, 1, $user, 'collaborative'),
+            Recommendation::create('song', $song, 'song', $other, 1, name: 'genre'),
+            Recommendation::create('song', $song, 'song', $members, 1, $user, origin: RecommendationOrigin::Member),
+        ]);
+
+        $missing = $songs->missing();
+        self::assertContains($gone, $missing);
+        self::assertContains($goneToo, $missing);
+        self::assertNotContains($members, $missing);
+        self::assertNotContains($song, $missing);
+        $this->recommendationRepository->deleteGeneratedOfSongs([$gone, $goneToo]);
+
+        self::assertSame([], array_intersect([$gone, $goneToo], $songs->missing()));
+        $targets = array_map(static fn (Recommendation $row): string => $row->getTargetId(), [
+            ...$this->recommendationRepository->findBySource('song', $song, null, 'genre'),
+            ...$this->recommendationRepository->findBySource('song', $song, null),
+        ]);
+        self::assertSame([$other, $members], $targets);
     }
 
     // --- Edge case: save with non-existent userId throws RuntimeException ---

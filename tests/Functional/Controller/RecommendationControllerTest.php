@@ -9,6 +9,7 @@ use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\SaveRecommendationCommand;
 use App\Recommendation\Application\CommandHandler\CreateRecommendationHandler;
 use App\Recommendation\Application\DTO\RecommendationGenerationResult;
+use App\Recommendation\Application\Port\RecommendationPublicIdentityInterface;
 use App\Recommendation\Domain\Model\Recommendation;
 use App\Recommendation\Domain\Repository\RecommendationRepositoryInterface;
 use App\Recommendation\Domain\ValueObject\RecommendationOrigin;
@@ -273,7 +274,7 @@ final class RecommendationControllerTest extends TestCase
         $user = $this->createTestUser();
         [$source, $sourcePublic] = $this->song($user);
         [$target, $targetPublic] = $this->song($user);
-        $this->storeMemberRows($user, $source, 2);
+        $this->storeMemberRows($user, $source, 2, null);
         // A run for the user stores the same key just before the member's insert.
         $generator = static::getContainer()->get(MessageBusInterface::class);
         $this->interleaveMemberWrite(before: static fn () => $generator->dispatch(new SaveRecommendationCommand(
@@ -305,7 +306,7 @@ final class RecommendationControllerTest extends TestCase
         $user = $this->createTestUser();
         [$source, $sourcePublic] = $this->song($user);
         [$target, $targetPublic] = $this->song($user);
-        $this->storeMemberRows($user, $source, 999);
+        $this->storeMemberRows($user, $source, 999, $target);
         $payload = ['source_type' => 'song', 'source_id' => $sourcePublic, 'target_type' => 'song', 'target_id' => $targetPublic, 'score' => 0.5];
 
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $payload), 201);
@@ -330,6 +331,45 @@ final class RecommendationControllerTest extends TestCase
         self::assertSame(1001, $this->storedRows($user));
         $stillOverTheCap = array_replace($payload, ['name' => 'still over the cap']);
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $stillOverTheCap), 409);
+    }
+
+    public function testRowsOfItemsThatAreGoneMakeRoomAtTheLimit(): void
+    {
+        $user = $this->createTestUser();
+        [$source, $sourcePublic] = $this->song($user);
+        [$target, $targetPublic] = $this->song($user);
+        $this->storeMemberRows($user, $source, 998, $target);
+        $this->storeMemberRows($user, $source, 2, null);
+        $payload = ['source_type' => 'song', 'source_id' => $sourcePublic, 'target_type' => 'song', 'target_id' => $targetPublic, 'score' => 0.5];
+
+        $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/recommendations/', $user, $payload), 201);
+
+        self::assertSame([999, 999], [$this->memberRows($user), $this->memberRows($user, $target)]);
+    }
+
+    public function testAnItemThatIsDeletedAfterItWasLookedUpIsNotFoundAndNothingIsStored(): void
+    {
+        $user = $this->createTestUser();
+        [$source, $sourcePublic] = $this->song($user);
+        [$target, $targetPublic] = $this->song($user);
+        // The target goes between the request's lookup and the handler's transaction.
+        $lookup = $this->createStub(RecommendationPublicIdentityInterface::class);
+        $lookup->method('internalEntityId')->willReturnCallback(function (string $type, string $publicId) use ($source, $target, $targetPublic): Uuid {
+            if ($publicId !== $targetPublic) {
+                return Uuid::fromString($source);
+            }
+            $this->entityManager->getConnection()->executeStatement('DELETE FROM songs WHERE id = ?', [$target]);
+
+            return Uuid::fromString($target);
+        });
+        static::getContainer()->set(RecommendationPublicIdentityInterface::class, $lookup);
+
+        $response = $this->authenticatedRequest('POST', '/api/recommendations/', $user, [
+            'source_type' => 'song', 'source_id' => $sourcePublic, 'target_type' => 'song', 'target_id' => $targetPublic, 'score' => 0.5,
+        ]);
+
+        $this->assertJsonResponse($response, 404, 'error');
+        self::assertSame(0, $this->storedRows($user));
     }
 
     public function testAnotherMembersRowsDoNotCrowdTheViewersListings(): void
@@ -523,14 +563,14 @@ final class RecommendationControllerTest extends TestCase
         return $this->client->getResponse();
     }
 
-    /** Rows the user wrote through the API, each recommending a song of its own. */
-    private function storeMemberRows(User $user, string $source, int $count): void
+    /** Rows the user wrote through the API, each with a name of its own, that recommend the target, or a song each that is gone. */
+    private function storeMemberRows(User $user, string $source, int $count, ?string $target): void
     {
         $this->entityManager->getConnection()->executeStatement(<<<'SQL'
             INSERT INTO recommendations (id, public_id, user_id, name, source_type, source_id, target_type, target_id, score, origin, created_at, updated_at)
-            SELECT gen_random_uuid(), substr(md5(random()::text), 1, 21), :user, 'default', 'song', :source, 'song', gen_random_uuid()::text, 0.5, 'member', now(), now()
-            FROM generate_series(1, :count)
-            SQL, ['user' => $user->getId()->toString(), 'source' => $source, 'count' => $count]);
+            SELECT gen_random_uuid(), substr(md5(random()::text), 1, 21), :user, 'row ' || number, 'song', :source, 'song', coalesce(:target, gen_random_uuid()::text), 0.5, 'member', now(), now()
+            FROM generate_series(1, :count) number
+            SQL, ['user' => $user->getId()->toString(), 'source' => $source, 'count' => $count, 'target' => $target]);
     }
 
     private function storedRows(User $user): int
@@ -588,6 +628,21 @@ final class RecommendationControllerTest extends TestCase
             public function lockMemberRecommendations(Uuid $userId): void
             {
                 $this->inner->lockMemberRecommendations($userId);
+            }
+
+            public function holdItems(Recommendation $recommendation): bool
+            {
+                return $this->inner->holdItems($recommendation);
+            }
+
+            public function deleteMemberRowsOfMissingItems(Uuid $userId): int
+            {
+                return $this->inner->deleteMemberRowsOfMissingItems($userId);
+            }
+
+            public function deleteGeneratedOfSongs(array $songs): void
+            {
+                $this->inner->deleteGeneratedOfSongs($songs);
             }
 
             public function countWrittenByMember(Uuid $userId): int

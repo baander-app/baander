@@ -13,10 +13,16 @@ declare(strict_types=1);
  * mode "merge" it locks the artist and the target artist the second ID names and merges the
  * artist into the target through the merge port in one transaction, as a match apply does, and
  * prints {"merged": true, "imagesToDiscard": [...]}, or the SQLSTATE of the failure as
- * {"sqlstate": "..."}.
+ * {"sqlstate": "..."}. In mode "recommend" it stores a member's recommendation from the artist to the
+ * artist the second ID names, as the API does, and prints {"stored": true}, or {"notFound": true}.
  */
 
+use App\Recommendation\Application\Command\CreateRecommendationCommand;
+use App\Recommendation\Application\CommandHandler\CreateRecommendationHandler;
+use App\Recommendation\Infrastructure\Doctrine\Repository\RecommendationRepository;
+use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\Uuid;
+use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Catalog\ArtistMergeRace;
 use Doctrine\DBAL\Exception\DriverException;
@@ -32,6 +38,20 @@ if (count($arguments) !== 6) {
 $connection = ArtistImportIdentityRace::connect($schema, $application);
 // Bounds a wait the test does not release; the test fails on the resulting error.
 $connection->executeStatement("SET lock_timeout = '10s'");
+
+if ($mode === 'recommend') {
+    $manager = ArtistImportIdentityRace::entityManager($connection);
+    try {
+        new CreateRecommendationHandler(new RecommendationRepository($manager), PartyCreationRace::transaction($manager, null))(
+            new CreateRecommendationCommand('artist', $artistId, 'artist', $otherId, 0.5, new Uuid(), 'default', null),
+        );
+        echo json_encode(['stored' => true], JSON_THROW_ON_ERROR);
+    } catch (NotFoundException) {
+        echo json_encode(['notFound' => true], JSON_THROW_ON_ERROR);
+    }
+
+    return;
+}
 
 $connection->beginTransaction();
 if ($mode === 'lock') {

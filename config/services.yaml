@@ -1039,6 +1039,8 @@ services:
         alias: App\Recommendation\Infrastructure\RecommendationJobService
     App\Recommendation\Application\Port\ArtistRecommendationMergePortInterface:
         alias: App\Recommendation\Infrastructure\Doctrine\ArtistRecommendationMerge
+    App\Recommendation\Application\Port\AlbumRecommendationMergePortInterface:
+        alias: App\Recommendation\Infrastructure\Doctrine\AlbumRecommendationMerge
 
     # --- Playlist Domain Repository Aliases ---
     App\Playlist\Domain\Repository\PlaylistRepositoryInterface:

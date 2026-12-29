@@ -8,6 +8,7 @@ use App\Activity\Infrastructure\Doctrine\ActivityAccountDeletionLock;
 use App\Activity\Infrastructure\Doctrine\AlbumActivityMerge;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
 use App\Activity\Infrastructure\Doctrine\RatingStore;
+use App\Recommendation\Infrastructure\Doctrine\RecommendationAccountDeletionLock;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Doctrine\Platform\BaanderDriverMiddleware;
@@ -65,10 +66,14 @@ final class AccountDeletionMergeLockTest extends TestCase
     /** The tables a merge moves a member's rows in, as the deletion's cascades reach them on a fresh installation. */
     private const array MEMBER_TABLES = [
         'media_activities', 'song_loves', 'album_loves', 'artist_loves', 'song_ratings', 'album_ratings', 'artist_ratings',
+        'recommendations',
     ];
 
-    /** The album merge's move of the source's ratings, its last write of a member's row. */
+    /** The album merge's move of the source's ratings, after its loves. */
     private const string ALBUM_RATINGS_MOVE = '/^DELETE FROM album_ratings\b/';
+
+    /** The update that moves the recommendations of the source and its copies, the merge's last write of a member's row. */
+    private const string RECOMMENDATIONS_MOVE = '/\bUPDATE recommendations\b/';
 
     private Connection $observer;
     private Connection $merger;
@@ -350,6 +355,58 @@ final class AccountDeletionMergeLockTest extends TestCase
         $this->assertBothComplete(['merged' => $seed['target']], $merged, $departing['id'], 'rated.song_id FROM song_ratings rated WHERE rated.user_id');
     }
 
+    /**
+     * The member holds nothing but recommendations, one of which names the source at one end and its copy
+     * at the other. The merge has deleted the last one when the deletion starts, and moves the others after.
+     *
+     * @param list<string> $cascades
+     */
+    #[DataProvider('cascadeOrders')]
+    public function testADeletionWhileTheAlbumMergeMovesTheMembersRecommendationsBothComplete(array $cascades): void
+    {
+        $this->cascadeFromUsers($cascades);
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $departing = $this->member();
+        $this->recommend($departing['id'], 'song', $seed['duplicate'], 'album', $seed['source']);
+        $this->recommend($departing['id'], 'album', $seed['source'], 'song', $seed['moved']);
+        $this->recommend($departing['id'], 'song', $seed['duplicate'], 'song', $seed['kept']);
+        $this->pauses[self::RECOMMENDATIONS_MOVE] = $this->deletionOf($departing);
+
+        $merged = AlbumMergeRace::merge($this->manager, $seed['target'], $seed['source']);
+
+        $this->assertBothComplete(['merged' => $seed['target']], $merged, $departing['id'], 'rec.id FROM recommendations rec WHERE rec.user_id');
+    }
+
+    /** A match apply that merges two artists the member recommends locks both recommendations before the first merge. */
+    public function testADeletionBetweenTwoArtistMergesThatMoveTheMembersRecommendationsBothComplete(): void
+    {
+        $this->cascadeFromUsers(self::MEMBER_TABLES);
+        $target = MatchApplyRace::insertArtist($this->observer, 'Headhunterz ' . $this->tag);
+        $sources = [
+            MatchApplyRace::insertArtist($this->observer, 'HeadHunterz ' . $this->tag),
+            MatchApplyRace::insertArtist($this->observer, 'Head Hunterz ' . $this->tag),
+        ];
+        $departing = $this->member();
+        foreach (array_reverse($sources) as $source) {
+            $this->recommend($departing['id'], 'artist', $source, 'album', new Uuid()->toString());
+        }
+        $merges = ArtistMergeRace::merges($this->manager);
+
+        $applied = $this->outcome(function () use ($merges, $target, $sources, $departing): void {
+            $this->merger->transactional(function () use ($merges, $target, $sources, $departing): void {
+                $ids = array_map(Uuid::fromString(...), $sources);
+                $merges->lock($ids);
+                $merges->lockMemberRows($ids);
+                $removals = [$merges->merge($ids[0], Uuid::fromString($target))];
+                $this->deletionOf($departing)();
+                $removals[] = $merges->merge($ids[1], Uuid::fromString($target));
+                self::assertCount(2, $removals);
+            });
+        });
+
+        $this->assertBothComplete('committed', $applied, $departing['id'], 'rec.id FROM recommendations rec WHERE rec.user_id');
+    }
+
     public function testTheDeletionsLockTakesEveryPlayLoveAndRatingOfTheMemberAndNoOther(): void
     {
         $this->cascadeFromUsers(self::MEMBER_TABLES);
@@ -365,13 +422,15 @@ final class AccountDeletionMergeLockTest extends TestCase
             foreach (['song' => $seed['moved'], 'album' => $seed['source'], 'artist' => $artist] as $kind => $item) {
                 AlbumMergeRace::rate($this->observer, $kind, $member, $item, 4);
             }
+            $this->recommend($member, 'song', $seed['moved'], 'album', $seed['source']);
         }
 
         $this->merger->beginTransaction();
         new ActivityAccountDeletionLock($this->merger)->lockFor(Uuid::fromString($departing));
+        new RecommendationAccountDeletionLock($this->merger)->lockFor(Uuid::fromString($departing));
 
         self::assertSame(
-            ['the member\'s rows' => array_fill(0, 7, true), 'another member\'s rows' => array_fill(0, 7, false)],
+            ['the member\'s rows' => array_fill(0, 8, true), 'another member\'s rows' => array_fill(0, 8, false)],
             ['the member\'s rows' => $this->lockedRowsOf($departing), 'another member\'s rows' => $this->lockedRowsOf($staying)],
         );
     }
@@ -615,6 +674,14 @@ final class AccountDeletionMergeLockTest extends TestCase
         $this->observer->executeStatement(
             sprintf('INSERT INTO %1$s_loves (%1$s_id, user_id, loved_at) VALUES (?, ?, ?)', $kind),
             [$item, $member, $lovedAt],
+        );
+    }
+
+    private function recommend(string $member, string $sourceType, string $source, string $targetType, string $target): void
+    {
+        $this->observer->executeStatement(
+            "INSERT INTO recommendations (id, public_id, user_id, source_type, source_id, target_type, target_id, origin, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'member', now(), now())",
+            [new Uuid()->toString(), new PublicId()->toString(), $member, $sourceType, $source, $targetType, $target],
         );
     }
 

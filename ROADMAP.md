@@ -654,10 +654,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   melody, and it recognises neither copies of one recording nor its remasters. The eight
   audio columns of `songs` (`energy` to `loudness`) and `Song::updateAudioFeatures()` still
   have no writer. A full run stores its rows one statement at a time.
-- **Recommendations of a merged artist.** Recommendations have no foreign key to artists.
-  A member's own `POST /api/recommendations` that commits after an artist merge moved the
-  source's rows keeps naming the deleted artist. The list leaves such a row out, and it
-  still counts toward the member's limit.
 - **Library file identity.** `MusicScanner` and `MovieScanner` identify a catalog item
   across libraries by a 64-bit xxh3 of the whole file, over bytes an outside party
   writes; a reviewer reasoned, without running it, that it admits a same-length second

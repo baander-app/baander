@@ -62,6 +62,7 @@ Each domain service implements one recommendation algorithm:
 | `DeleteRecommendationCommand` | `DeleteRecommendationHandler` | Remove one recommendation by UUID |
 | `DeleteRecommendationsBySourceCommand` | `DeleteRecommendationsBySourceHandler` | Remove the `member` rows a user wrote from a source entity, or, without a user, every row from it |
 | `DeleteGeneratedRecommendationsBySourceCommand` | `DeleteGeneratedRecommendationsBySourceHandler` | Before a run writes one strategy's rows of a source, remove the `generator` rows they replace: those of the run's user, or those of no user under the shared names |
+| `DeleteGeneratedRecommendationsOfSongsCommand` | `DeleteGeneratedRecommendationsOfSongsHandler` | Before a run, remove the `generator` rows from and to songs that no longer exist |
 
 ## Measured Sound
 
@@ -85,8 +86,11 @@ Unless `$command->foreground` is `true` (used by the CLI commands `app:recommend
 - the songs whose plays were recorded since then, whenever they were played
 - the songs that have a genre or a sound but no suggestion for it, because tags from MusicBrainz or an administrator do not change the song
 - the songs that the new ones among these are related to now, and the songs that suggest one of them
+- the songs that suggested a song that no longer exists
 
 When no run has completed, or when more than a tenth of the songs changed, it takes every song.
+
+A recommendation has no foreign key to its source and target, and a deletion of a song, album, movie or video leaves its rows. A cascade would run the live-update trigger for the dozens of rows that each song has. A run therefore begins with the songs that `generator` rows name and that no longer exist, and deletes those rows.
 
 Each strategy looks among all songs and keeps at most fifteen per song. A run replaces only the generator's rows, song by song within each strategy: it deletes the song's `generator` rows of that strategy, those of the run's user for `collaborative` and those of no user otherwise, and writes the new ones. A run that stops leaves each song with its old rows or its new ones. Every 250 songs it saves its progress and stops when the job was cancelled. A run for one user therefore keeps the shared `collaborative` rows that every member reads, and `member` rows stay. The run writes each row with `ON CONFLICT DO NOTHING` on `uniq_recommendations_source_target_name_user_id`, so a row already stored under the key stays and the run goes on. That row may be a member's, such as the member's own `collaborative` row in a run for that member, or one an overlapping run stored first. The run completes, and its per-strategy counts include only the rows it stored.
 
@@ -102,7 +106,7 @@ Each strategy looks among all songs and keeps at most fifteen per song. A run re
 | `GetRecommendationJobQuery` | `GetRecommendationJobHandler` | Fetch a single recommendation job by `publicId` |
 | `ListRecommendationJobsQuery` | `ListRecommendationJobsHandler` | List recent recommendation jobs, optionally filtered by status |
 
-`RecommendationRepository::findForUser()` serves both member pages. It takes up to five rows per strategy from each source, and the sources in this order: those of the rows the member wrote and the song played last from each album in turns, then the first song of each of the newest albums. It leaves out songs of libraries the member cannot open before it counts the five. The scores of two strategies do not compare, so a source shows the best row of each strategy first, and the For You query lets the strategies take turns.
+`RecommendationRepository::findForUser()` serves both member pages. It takes up to five rows per strategy from each source, and the sources in this order: those of the rows the member wrote and the song played last from each album in turns, then the first song of each of the newest albums. It leaves out songs of libraries the member cannot open, and sources and targets that no longer exist, before it counts the five. The scores of two strategies do not compare, so a source shows the best row of each strategy first, and the For You query lets the strategies take turns.
 
 The source and targeting queries carry the viewer. For a member, the repository keeps the viewer's rows and the rows that belong to no user before it applies the limit, so another user's rows cannot fill the page; an administrator reads every user's rows. Library visibility of each row's source and target is checked after the query, so a page can hold fewer rows than the limit.
 
@@ -118,6 +122,7 @@ The source and targeting queries carry the viewer. For a member, the repository 
 | `SongSoundStoreInterface` | The songs waiting to be measured, and their sounds | `SongSoundStore` |
 | `RecommendationPublicIdentityInterface` | Resolves and projects public and internal identifiers for recommendations and catalog entities; resolves the public ID of the user that a job's `triggered_by` or `requeued_by` metadata names | `RecommendationPublicIdentity` |
 | `ArtistRecommendationMergePortInterface` | Published contract for Catalog's artist merge (the `Recommendation Artist Merge Contract` Deptrac layer): inside the caller's transaction, points the recommendations from or to a merged artist at the target, deleting any that would recommend the target to itself or duplicate one it has, or deletes every recommendation from or to a removed artist | `ArtistRecommendationMerge` |
+| `AlbumRecommendationMergePortInterface` | Published contract for Catalog's album merge (the `Recommendation Album Merge Contract` Deptrac layer): does the same for a merged album, and for a duplicate song that the merge folds into the song it keeps | `AlbumRecommendationMerge` |
 
 ## API Endpoints
 
@@ -138,6 +143,8 @@ User endpoints live under `RecommendationController` with the `/api/recommendati
 `POST /api/recommendations/` binds its body to `CreateRecommendationRequest`, whose bounds live in `RecommendationLimits`. Both types are one of `song`, `album`, `artist`, `movie` and `video`; `score` is a finite number from 0 to 1, the range the generator scores in; `name` has at most 255 characters and defaults to `default`; `position` fits the 32-bit `position` column. A malformed body answers 422. A source or target ID that is not the public ID of an entity the user can see answers 404.
 
 `CreateRecommendationHandler` caps the rows a user writes through the API. Under a transaction-scoped advisory lock on the user, it counts the user's `member` rows and refuses the 1,001st with 409 (`reason` `recommendation_limit`, `limit` 1000). The generator's rows do not count, including the `collaborative` rows of a run for one user, and the generator writes past the cap. The partial index `idx_recommendations_user_id_member` serves the count.
+
+The handler locks the user's row `FOR SHARE`, so that an account deletion waits before it locks anything of the member's, and then the source and the target `FOR KEY SHARE`, albums before artists before songs, before it inserts. A merge or deletion of one of them that comes first leaves it gone, and the request answers 404. One that comes later waits, and a merge then moves the row. Rows whose source or target was deleted count toward the cap until the user reaches it; then the handler deletes them. No listing shows them, so the user could not.
 
 The handler then stores the row through `insertUnlessStored()`, the `ON CONFLICT DO NOTHING` insert that generation runs also use. When a row with the same source, target, name and user (the row's key) is already stored, the insert stores nothing and the handler answers 409 (`reason` `recommendation_exists`). The cap is checked first, so a request at the cap answers `recommendation_limit` even when its key is stored. Runs do not take the user's lock, so the unique index `uniq_recommendations_source_target_name_user_id` decides between a member's write and a run's: when a run's row under the same key is committed before the member's insert, or commits while the insert waits for it, the request also answers 409 `recommendation_exists`. In the database, `chk_recommendations_name_length` bounds the name length; the bound-repair migration deleted the rows whose name exceeded the bound, then validated the check.
 
@@ -169,7 +176,7 @@ Admin endpoints live under `RecommendationAdminController` with the `/api/admin/
 | Depends on | Library | `LibraryReadScopeProviderInterface` for scoping visible catalog entities, `LibraryMediaFileResolverInterface` for the files to measure |
 | Depends on | Transcode | `SoundPicturePort` draws a song's spectrogram |
 | Depends on | Scheduler | `GenerateRecommendationsCommand` and `MeasureSongSoundsCommand` are schedulable through the `Scheduler Schedulable Contract` Deptrac layer |
-| Depended on by | Catalog | `ArtistMergeService` moves or deletes an artist's recommendations through `ArtistRecommendationMergePortInterface` |
+| Depended on by | Catalog | `ArtistMergeService` moves or deletes an artist's recommendations through `ArtistRecommendationMergePortInterface`; `AlbumMergeService` moves those of an album and of the songs it folds through `AlbumRecommendationMergePortInterface` |
 
 ## Infrastructure
 

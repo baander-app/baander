@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Recommendation\Application;
 
 use App\Activity\Application\Port\ActivityPortInterface;
 use App\Recommendation\Application\Command\DeleteGeneratedRecommendationsBySourceCommand;
+use App\Recommendation\Application\Command\DeleteGeneratedRecommendationsOfSongsCommand;
 use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Command\SaveRecommendationCommand;
 use App\Recommendation\Application\CommandHandler\GenerateRecommendationsHandler;
@@ -100,6 +101,35 @@ final class GeneratedRelationsTest extends TestCase
         self::assertSame(7, $this->job($result)->getTotalSongs());
     }
 
+    public function testARunForgetsSongsThatAreGoneAndFindsOthersForThoseThatSuggestedThem(): void
+    {
+        $genres = array_fill_keys(['a', 'b', 'c'], ['Rock']) + array_fill_keys(['d', 'e', 'f', 'g', 'h', 'i', 'j', 'k'], []);
+        $this->generate(new ComparedSongsInMemory($genres), 'full');
+        $this->stored['genre'] = ['a' => ['gone' => 1.0], 'gone' => ['a' => 1.0], 'b' => ['untouched' => 1.0]];
+
+        $result = $this->generate(new ComparedSongsInMemory($genres, suggesting: ['a', 'gone'], missing: ['gone']), 'incremental');
+
+        self::assertEqualsCanonicalizing(['b', 'c'], array_keys($this->stored['genre']['a']));
+        self::assertSame(['untouched' => 1.0], $this->stored['genre']['b']);
+        self::assertArrayNotHasKey('gone', $this->stored['genre']);
+        self::assertSame(1, $this->job($result)->getTotalSongs());
+    }
+
+    /** The next run then finds them again, and with them the songs that need other suggestions. */
+    public function testARunThatIsCancelledLeavesTheSongsThatAreGone(): void
+    {
+        $this->jobs->onSave = function (RecommendationJob $job): void {
+            if ($job->getCurrentStrategy() === 'content') {
+                $this->jobs->storedStatus[$job->getId()->toString()] = RecommendationJobStatus::Cancelled;
+            }
+        };
+        $this->stored['genre'] = ['a' => ['gone' => 1.0]];
+
+        $this->generate(new ComparedSongsInMemory(['a' => ['Rock'], 'b' => ['Rock']], missing: ['gone']), 'full');
+
+        self::assertSame(['a' => ['gone' => 1.0]], $this->stored['genre']);
+    }
+
     public function testAnIncrementalRunAfterMuchChangedTakesEverySong(): void
     {
         $songs = array_map(static fn (int $number): string => 'song ' . $number, range(1, 20));
@@ -176,6 +206,12 @@ final class GeneratedRelationsTest extends TestCase
                 foreach ($message->sharedNames as $name) {
                     unset($this->stored[$name][$message->sourceId]);
                 }
+            } elseif ($message instanceof DeleteGeneratedRecommendationsOfSongsCommand) {
+                $gone = array_flip($message->songs);
+                $this->stored = array_map(static fn (array $sources): array => array_map(
+                    static fn (array $targets): array => array_diff_key($targets, $gone),
+                    array_diff_key($sources, $gone),
+                ), $this->stored);
             } elseif ($message instanceof SaveRecommendationCommand) {
                 $this->stored[$message->getName()][$message->getSourceId()][$message->getTargetId()] = $message->getScore();
             } elseif ($message instanceof MeasureSongSoundsMessage) {

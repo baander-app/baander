@@ -196,9 +196,9 @@ locks or writes rows of more than one table name its lock order against every ot
 writer of those tables, with the rows that its foreign-key checks and cascades lock. A
 transaction that writes rows belonging to an account locks the account's row before
 them: `FOR KEY SHARE` when it needs none of the rows that an account deletion collects
-before its `DELETE` (rooms, parties, downloads, transcodes, plays, loves, ratings),
-otherwise `FOR SHARE` or `FOR NO KEY UPDATE`, which the deletion waits for before it
-holds anything else. Each pair that can meet gets a race test with a second session
+before its `DELETE` (rooms, parties, downloads, transcodes, plays, loves, ratings,
+recommendations), otherwise `FOR SHARE` or `FOR NO KEY UPDATE`, which the deletion waits
+for before it holds anything else. Each pair that can meet gets a race test with a second session
 (`RacesAccountDeletion` and `BlockedLockWait` in `tests/Fixtures`), and the test must
 fail without the lock. A complete backend run compares the lock orders its tests recorded
 and fails on a new pair with an account deletion

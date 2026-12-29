@@ -33,6 +33,9 @@ interface ComparedSongsInterface
      */
     public function suggesting(array $songs): array;
 
+    /** @return list<string> the songs that the generator's recommendations name and that no longer exist */
+    public function missing(): array;
+
     /** @return iterable<string, list<string>> the genres of each song that has any */
     public function genres(): iterable;
 

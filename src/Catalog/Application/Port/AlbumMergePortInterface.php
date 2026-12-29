@@ -22,8 +22,10 @@ interface AlbumMergePortInterface
      * already (the same file hash), which is removed; a song without a hash is always moved.
      * Metadata is merged preferring the target's values, a field the target locked keeps its value,
      * and the target records the merge in its mergedFrom audit trail. A member's love or
-     * rating of the source goes to the target (a member with both keeps the target's), and the plays
-     * recorded for the source count for the target. The source album is deleted, and its cover
+     * rating of the source goes to the target (a member with both keeps the target's), the plays
+     * recorded for the source count for the target, and a recommendation from or to the source names
+     * the target (one the target already has, or that would recommend it to itself, is dropped). The
+     * source album is deleted, and its cover
      * image once the merge committed. The merge waits for a match apply, a retag or a
      * hand change that holds one of the albums or their songs, and merges what that writer
      * committed; a song stored for the source while the merge runs fails instead of being deleted

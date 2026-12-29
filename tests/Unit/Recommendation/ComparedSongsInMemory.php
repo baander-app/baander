@@ -19,6 +19,7 @@ final class ComparedSongsInMemory implements ComparedSongsInterface
      * @param list<string>                                           $played
      * @param list<string>                                           $suggesting
      * @param list<string>                                           $unrelated
+     * @param list<string>                                           $missing
      */
     public function __construct(
         private readonly array $genres = [],
@@ -27,6 +28,7 @@ final class ComparedSongsInMemory implements ComparedSongsInterface
         private readonly array $played = [],
         private readonly array $suggesting = [],
         private readonly array $unrelated = [],
+        private readonly array $missing = [],
     ) {
     }
 
@@ -55,6 +57,11 @@ final class ComparedSongsInMemory implements ComparedSongsInterface
     public function suggesting(array $songs): array
     {
         return $songs === [] ? [] : $this->suggesting;
+    }
+
+    public function missing(): array
+    {
+        return $this->missing;
     }
 
     public function genres(): iterable

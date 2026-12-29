@@ -86,6 +86,21 @@ final readonly class ComparedSongsQuery implements ComparedSongsInterface
         return array_merge(...$found) |> array_unique(...) |> array_values(...);
     }
 
+    public function missing(): array
+    {
+        return $this->connection->fetchFirstColumn(<<<'SQL'
+            WITH named AS (
+                SELECT source_id AS id FROM recommendations WHERE source_type = 'song' AND origin = 'generator'
+                UNION
+                SELECT target_id FROM recommendations WHERE target_type = 'song' AND origin = 'generator'
+            )
+            SELECT named.id FROM named
+            LEFT JOIN songs song ON CAST(song.id AS text) = named.id
+            WHERE song.id IS NULL
+            ORDER BY named.id
+            SQL);
+    }
+
     public function genres(): iterable
     {
         $rows = $this->connection->iterateNumeric(<<<'SQL'

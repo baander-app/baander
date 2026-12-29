@@ -17,6 +17,7 @@ use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Application\Port\StoragePortInterface;
 use App\Media\Domain\Model\Image;
 use App\Playlist\Application\Port\AlbumPlaylistMergePortInterface;
+use App\Recommendation\Application\Port\AlbumRecommendationMergePortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\TransactionDeadlockException;
@@ -171,8 +172,8 @@ final class AlbumMergeServiceTest extends TestCase
             static fn (string $call): bool => !str_starts_with($call, 'fold ') && !str_starts_with($call, 'lock '),
         ) |> array_values(...);
         self::assertSame(
-            ['move Something', 'flush songs', 'delete Come Together (Remaster)', 'move plays and loves of source to target', 'delete source', 'save target', 'commit'],
-            array_slice($sequence, 0, 7),
+            ['move Something', 'flush songs', 'delete Come Together (Remaster)', 'move plays and loves of source to target', 'move recommendations of source to target with Come Together (Remaster) into Come Together', 'delete source', 'save target', 'commit'],
+            array_slice($sequence, 0, 8),
         );
     }
 
@@ -205,8 +206,9 @@ final class AlbumMergeServiceTest extends TestCase
                 'delete Come Together (Remaster)',
                 'delete Come Together (Mono)',
                 'move plays and loves of source to target',
+                'move recommendations of source to target with Come Together (Remaster) into Come Together, Come Together (Mono) into Come Together',
             ],
-            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 11),
+            array_slice($this->calls, array_search('move Something', $this->calls, true) ?: 0, 12),
         );
     }
 
@@ -214,7 +216,7 @@ final class AlbumMergeServiceTest extends TestCase
      * The plays and loves the folds and the album move change are locked once the songs are, and
      * before the first write, as an account deletion locks a member's before it deletes them.
      */
-    public function testThePlaysAndLovesTheMergeChangesAreLockedAfterTheSongsAndBeforeTheFirstWrite(): void
+    public function testWhatMembersHoldAndTheMergeChangesIsLockedAfterTheSongsAndBeforeTheFirstWrite(): void
     {
         $this->targetSongs = [$this->song($this->target, 'Come Together', 'come-together')];
         $this->sourceSongs = [
@@ -225,8 +227,13 @@ final class AlbumMergeServiceTest extends TestCase
         $this->merge();
 
         self::assertSame(
-            ['lock songs', 'lock plays and loves of source with Come Together (Remaster) into Come Together', 'move Something'],
-            array_slice($this->calls, array_search('lock songs', $this->calls, true) ?: 0, 3),
+            [
+                'lock songs',
+                'lock plays and loves of source with Come Together (Remaster) into Come Together',
+                'lock recommendations of source with Come Together (Remaster) into Come Together',
+                'move Something',
+            ],
+            array_slice($this->calls, array_search('lock songs', $this->calls, true) ?: 0, 4),
         );
     }
 
@@ -285,6 +292,7 @@ final class AlbumMergeServiceTest extends TestCase
             $this->playlists(),
             $this->lyrics(),
             $this->activities(),
+            $this->recommendations(),
             $this->logger(),
         )->mergeAlbums($this->target->getId(), $this->source->getId());
     }
@@ -310,6 +318,23 @@ final class AlbumMergeServiceTest extends TestCase
         });
 
         return $lyrics;
+    }
+
+    private function recommendations(): AlbumRecommendationMergePortInterface
+    {
+        $recommendations = $this->createStub(AlbumRecommendationMergePortInterface::class);
+        $folded = fn (array $folds): string => implode(', ', array_map(
+            fn (array $fold): string => sprintf('%s into %s', $this->songNamed($fold[0]), $this->songNamed($fold[1])),
+            $folds,
+        ));
+        $recommendations->method('lock')->willReturnCallback(function (Uuid $source, array $folds) use ($folded): void {
+            $this->calls[] = sprintf('lock recommendations of %s with %s', $this->albumNamed($source), $folded($folds));
+        });
+        $recommendations->method('merge')->willReturnCallback(function (Uuid $source, Uuid $target, array $folds) use ($folded): void {
+            $this->calls[] = sprintf('move recommendations of %s to %s with %s', $this->albumNamed($source), $this->albumNamed($target), $folded($folds));
+        });
+
+        return $recommendations;
     }
 
     private function activities(): AlbumActivityMergePortInterface

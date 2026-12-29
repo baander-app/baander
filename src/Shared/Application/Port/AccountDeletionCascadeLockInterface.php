@@ -18,8 +18,9 @@ use Symfony\Component\DependencyInjection\Attribute\AutoconfigureTag;
  * The account deletion's party departure calls every implementation, found by this interface's
  * tag, once it holds the user's parties and before it writes: a start locks its party before any
  * of these rows, and the party writes of the deletion reach some of them through their party
- * columns. No writer holds a row of one implementation's context while it waits for a row of
- * another's, so their order does not matter.
+ * columns. Their order matters only where a writer holds rows of two of these contexts: a catalog merge
+ * locks plays, loves and ratings before recommendations, and the priority of an implementation's tagged
+ * item puts the deletion in the same order.
  */
 #[AutoconfigureTag]
 interface AccountDeletionCascadeLockInterface

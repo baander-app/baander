@@ -36,8 +36,8 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
  * A deletion locks the user's party rooms in ID order, then every party with a row that refers to
  * the user, the rooms' parties among them, in ID order, then the rows of other contexts that the
  * user row's DELETE cascades to (every AccountDeletionCascadeLockInterface: the user's plays, loves and
- * ratings; the user's transcode runtime rows and disc menu sessions, sessions and jobs), before it
- * writes anything. Those rows come after the parties because a transcode start locks its party
+ * ratings; the user's recommendations; the user's transcode runtime rows and disc menu sessions,
+ * sessions and jobs), before it writes anything. Those rows come after the parties because a transcode start locks its party
  * before them, and before the writes because deleting the rooms' ended parties sets the party
  * columns of transcode sessions and jobs to null. It deletes the rooms, as their owner's deletion
  * of them: the rooms' ended parties go, and a party running in one plays on without it. It then

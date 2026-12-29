@@ -44,7 +44,7 @@ The merge moves the source album's songs to the target. A source song whose file
 
 The merge commits all of its changes or none. It waits for a MusicBrainz match, a retag or a hand change to credits that holds one of the two albums or their songs, and then merges what that change left. Every song the source holds by then is moved or folded, however many there are. A song an import adds to the source while the merge runs waits for the merge and then fails, rather than being deleted with the source. When the merge fails, both albums, their songs and the source's cover stay as they were; the source's cover image is deleted only once the merge has committed.
 
-Each user's favorite of the source album becomes a favorite of the target, and a user who favorited both keeps one. The plays recorded for the source's songs count for the target album.
+Each user's favorite of the source album becomes a favorite of the target, and a user who favorited both keeps one. The plays recorded for the source's songs count for the target album. A recommendation that names the source names the target instead.
 
 A moved song keeps its MusicBrainz recording ID and artist credits, and counts again as a song no match has compared yet. While the `metadata.auto_sync` setting is on, the merge queues the target for [automatic matching](../media/musicbrainz-matching.md#automatic-matching) as an import does for an album it touches, and the request falls due five minutes later. The match of a matched target compares the moved songs with the target's release: a moved song takes a track's recording ID and credits only when its length is within 3 seconds of the track's, and otherwise stays as it is. While the setting is off, the merge queues nothing; an administrator's metadata sync, such as [app:metadata:sync](app-metadata-sync.md), queues the match. If the request cannot be recorded, the merge still succeeds and the error is logged.
 
@@ -62,8 +62,9 @@ A source song whose file hash is set and held by a target song is a duplicate of
 - The duplicate's lyrics move to the kept song when the kept song has none; otherwise the kept song keeps its own.
 - A user's plays of both songs become one play of the kept song: the play counts add up, the later last-played time stays with its platform and player, and the song is loved when either was.
 - A user's favorite of the duplicate becomes a favorite of the kept song, and a user who favorited both keeps one.
+- A recommendation that names the duplicate names the kept song instead. One that the kept song already has, or that would recommend the kept song to itself, is deleted.
 
-The duplicate's own fields, credits and genres are deleted with it. Recommendations, listening-session queues and cached renditions that name it are not moved to the kept song. While the merge removes a duplicate, a play, a playlist entry or lyrics stored for it wait for the merge and are then refused. An entry that another playlist stored just before that goes with the duplicate. The duplicate's audio file stays on disk with its file index entry, and a later scan creates no song for it, because the kept song holds its content.
+The duplicate's own fields, credits and genres are deleted with it. Listening-session queues and cached renditions that name it are not moved to the kept song. While the merge removes a duplicate, a play, a playlist entry or lyrics stored for it wait for the merge and are then refused. An entry that another playlist stored just before that goes with the duplicate. The duplicate's audio file stays on disk with its file index entry, and a later scan creates no song for it, because the kept song holds its content.
 
 ## Exit codes
 

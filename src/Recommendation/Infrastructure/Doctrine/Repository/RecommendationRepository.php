@@ -29,6 +29,9 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
     /** How many rows of one reason a member's page takes from one source. */
     private const int PER_REASON = 5;
 
+    /** The table of each type of item. Its names are in the order in which holdItems() locks. */
+    private const array TABLES = ['album' => 'albums', 'artist' => 'artists', 'movie' => 'movies', 'song' => 'songs', 'video' => 'videos'];
+
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
     ) {
@@ -116,12 +119,35 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
             throw new \LogicException('Lock a user\'s member recommendations inside the transaction that writes one.');
         }
 
-        // SQL because DQL has no advisory lock. Not a row lock on the user: sign-in takes
-        // FOR NO KEY UPDATE on the user row, and a write must not queue behind it.
+        // SQL because DQL has no advisory lock. The row lock below admits other writers of the member.
         $connection->executeQuery(
             'SELECT pg_advisory_xact_lock(hashtextextended(:user, ' . self::MEMBER_RECOMMENDATIONS_LOCK_SEED . '))',
             ['user' => $userId->toString()],
         )->free();
+        // An account deletion locks the member's plays, loves, ratings and recommendations before it deletes
+        // the user. Under FOR KEY SHARE, which its first lock passes, it would hold them while this
+        // transaction waits for one, or for an item that a merge holds.
+        $connection->executeQuery('SELECT 1 FROM users WHERE id = :user FOR SHARE', ['user' => $userId->toString()])->free();
+    }
+
+    public function holdItems(Recommendation $recommendation): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        if (!$connection->isTransactionActive()) {
+            throw new \LogicException('Hold a recommendation\'s items inside the transaction that stores it.');
+        }
+        $items = [
+            [(string) $recommendation->getSourceType(), $recommendation->getSourceId()],
+            [(string) $recommendation->getTargetType(), $recommendation->getTargetId()],
+        ];
+        // Albums before artists before songs, and each of them in ID order, as a match apply and the merges lock them.
+        sort($items);
+
+        // SQL because DQL has no FOR KEY SHARE, the mode of a foreign-key check.
+        return array_all($items, static fn (array $item): bool => $connection->fetchOne(
+            sprintf('SELECT 1 FROM %s WHERE id = CAST(:id AS uuid) FOR KEY SHARE', self::TABLES[$item[0]]),
+            ['id' => $item[1]],
+        ) !== false);
     }
 
     public function countWrittenByMember(Uuid $userId): int
@@ -138,6 +164,36 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
             ->setParameter('user', $userId, 'uuid')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    public function deleteMemberRowsOfMissingItems(Uuid $userId): int
+    {
+        // SQL because DQL cannot look into the table that a column names.
+        return (int) $this->entityManager->getConnection()->executeStatement(
+            sprintf(
+                "DELETE FROM recommendations WHERE user_id = :user AND origin = 'member' AND NOT (%s AND %s)",
+                self::exists('source'),
+                self::exists('target'),
+            ),
+            ['user' => $userId->toString()],
+        );
+    }
+
+    /**
+     * Whether the item at one end of a recommendation exists, as an SQL condition.
+     *
+     * @param 'source'|'target' $end
+     * @param string            $readable a join that keeps only songs of the albums it lets through
+     */
+    private static function exists(string $end, string $readable = ''): string
+    {
+        $condition = "CASE {$end}_type";
+        foreach (self::TABLES as $type => $table) {
+            $album = $type === 'song' && $readable !== '' ? "JOIN albums album ON album.id = item.album_id $readable" : '';
+            $condition .= " WHEN '$type' THEN EXISTS (SELECT 1 FROM $table item $album WHERE item.id = CAST({$end}_id AS uuid))";
+        }
+
+        return $condition . ' END';
     }
 
     public function findBySource(string $sourceType, string $sourceId, ?Uuid $viewerId, string $name = 'default', int $limit = 100): array
@@ -189,12 +245,8 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
     public function findForUser(Uuid $userId, int $limit = 50, bool $administrator = false): array
     {
         $readable = $administrator ? '' : 'JOIN user_library_access access ON access.library_id = album.library_id AND access.user_id = :user';
-        $readableTarget = $administrator ? '' : <<<SQL
-            AND (target_type <> 'song' OR EXISTS (
-                SELECT 1 FROM songs song JOIN albums album ON album.id = song.album_id $readable
-                WHERE song.id = CAST(target_id AS uuid)
-            ))
-            SQL;
+        $sourceExists = self::exists('source');
+        $targetExists = self::exists('target', $readable);
         /** @var list<string> $ids */
         $ids = $this->entityManager->getConnection()->fetchFirstColumn(
             <<<SQL
@@ -211,7 +263,7 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
                     ORDER BY album.created_at DESC, album.id LIMIT :limit
                 ), starts AS (
                     (SELECT source_type, source_id, FALSE AS filler, ROW_NUMBER() OVER (ORDER BY MAX(score) DESC, source_id) AS place
-                     FROM recommendations WHERE user_id = :user AND origin = 'member' GROUP BY source_type, source_id)
+                     FROM recommendations WHERE user_id = :user AND origin = 'member' AND $sourceExists GROUP BY source_type, source_id)
                     UNION ALL
                     (SELECT 'song', CAST(id AS text), FALSE, ROW_NUMBER() OVER (ORDER BY last_played_at DESC, id) FROM played)
                     UNION ALL
@@ -231,7 +283,7 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
                     SELECT id, name, score, ROW_NUMBER() OVER (PARTITION BY name ORDER BY score DESC, "position" NULLS LAST, id) AS place
                     FROM recommendations
                     WHERE source_type = sources.source_type AND source_id = sources.source_id AND (user_id = :user OR user_id IS NULL)
-                    $readableTarget
+                      AND $targetExists
                 ) related
                 WHERE related.place <= :perReason
                 ORDER BY sources.filler, sources.place, sources.source_id, related.place, related.score DESC, related.name, related.id
@@ -273,6 +325,18 @@ final class RecommendationRepository implements RecommendationRepositoryInterfac
             $query->andWhere('r.user = :user OR (' . $shared . ')')->setParameter('user', $userId);
         }
         $query->getQuery()->execute();
+    }
+
+    public function deleteGeneratedOfSongs(array $songs): void
+    {
+        $this->entityManager->getRepository(RecommendationEntity::class)
+            ->createQueryBuilder('r')
+            ->delete()
+            ->where("(r.sourceType = 'song' AND r.sourceId IN (:songs)) OR (r.targetType = 'song' AND r.targetId IN (:songs))")
+            ->andWhere(self::origin(RecommendationOrigin::Generator))
+            ->setParameter('songs', $songs)
+            ->getQuery()
+            ->execute();
     }
 
     private function deleteOfSource(string $sourceType, string $sourceId): QueryBuilder

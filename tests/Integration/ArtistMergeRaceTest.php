@@ -182,7 +182,7 @@ final class ArtistMergeRaceTest extends TestCase
         $waiting = RetagLockRace::awaitLockWait($this->observer, $merge);
 
         self::assertSame('transactionid', $waiting['waitsOn'], 'The merge waits for the member\'s recommendation to commit.');
-        self::assertStringStartsWith('UPDATE recommendations SET ' . $end . '_id', $this->statementOf($waiting['pid']));
+        self::assertStringContainsString('UPDATE recommendations rec', $this->statementOf($waiting['pid']));
         $this->writer->commit();
 
         self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
@@ -212,6 +212,54 @@ final class ArtistMergeRaceTest extends TestCase
 
         self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
         self::assertSame([$sourcesRecommendation => array_replace($row, ['source_id' => $target])], $this->recommendations());
+    }
+
+    /**
+     * A member recommends the source while the merge holds it. The recommendation waits for the merge
+     * and finds the artist gone. Without the lock on the artist it would be stored and name an artist
+     * that no longer exists.
+     */
+    #[DataProvider('recommendationEnds')]
+    public function testARecommendationOfTheSourceThatAMemberStoresDuringTheMergeFindsTheArtistGone(string $end): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $other = $this->tagged('Wildstylez') |> $this->storeArtist(...);
+        $merges = ArtistMergeRace::merges($this->manager);
+
+        $this->writer->beginTransaction();
+        $merges->lock([Uuid::fromString($source), Uuid::fromString($target)]);
+        $member = $end === 'source'
+            ? ArtistMergeRace::start($this->schema, 'recommend', $source, $other)
+            : ArtistMergeRace::start($this->schema, 'recommend', $other, $source);
+        BlockedLockWait::await($this->observer, $member, (int) $this->writer->fetchOne('SELECT pg_backend_pid()'));
+        $removal = $merges->merge(Uuid::fromString($source), Uuid::fromString($target));
+        $this->writer->commit();
+
+        self::assertSame(['notFound' => true], ArtistImportIdentityRace::finish($member, $this->observer));
+        self::assertSame([], $removal->imagesToDiscard);
+        self::assertSame([], $this->recommendations());
+    }
+
+    /** The member comes first: the merge waits until the recommendation is stored, and moves it. */
+    #[DataProvider('recommendationEnds')]
+    public function testAMergeWaitsForARecommendationOfTheSourceThatAMemberIsStoringAndMovesIt(string $end): void
+    {
+        $source = $this->tagged('HeadHunterz') |> $this->storeArtist(...);
+        $target = $this->tagged('Headhunterz') |> $this->storeArtist(...);
+        $ends = self::ends($end, $source, $this->storeAlbum());
+        $recommendations = new RecommendationRepository($this->manager);
+        $recommendation = Recommendation::create(...$ends, score: 0.5, userId: new Uuid(), origin: RecommendationOrigin::Member);
+
+        $this->writer->beginTransaction();
+        self::assertTrue($recommendations->holdItems($recommendation));
+        $merge = ArtistMergeRace::start($this->schema, 'merge', $source, $target);
+        BlockedLockWait::await($this->observer, $merge, (int) $this->writer->fetchOne('SELECT pg_backend_pid()'));
+        self::assertTrue($recommendations->insertUnlessStored($recommendation));
+        $this->writer->commit();
+
+        self::assertSame(['merged' => true, 'imagesToDiscard' => []], ArtistImportIdentityRace::finish($merge, $this->observer));
+        self::assertSame([$recommendation->getId()->toString() => $target], array_map(static fn (array $row): ?string => $row[$end . '_id'], $this->recommendations()));
     }
 
     /**

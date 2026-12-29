@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Recommendation\Infrastructure\Doctrine;
 
-use App\Recommendation\Infrastructure\Doctrine\ArtistRecommendationMerge;
+use App\Recommendation\Domain\ValueObject\RecommendationType;
 use App\Recommendation\Infrastructure\Doctrine\Entity\RecommendationEntity;
+use App\Recommendation\Infrastructure\Doctrine\ItemRecommendations;
 use App\Shared\Domain\Model\Uuid;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Driver\AbstractException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Query;
 use Doctrine\ORM\UnitOfWork;
 use PHPUnit\Framework\TestCase;
 
-final class ArtistRecommendationMergeTest extends TestCase
+final class ItemRecommendationsTest extends TestCase
 {
     private const string SAME_RECOMMENDATION_KEY = 'uniq_recommendations_source_target_name_user_id';
 
@@ -38,21 +38,13 @@ final class ArtistRecommendationMergeTest extends TestCase
         $this->held = new RecommendationEntity('artist', $this->source->toString(), 'artist', new Uuid()->toString());
     }
 
-    public function testTheThirdViolationOfTheSameRecommendationAtTheSourceEndIsRethrownAndTheMergeStops(): void
+    public function testTheThirdViolationOfTheSameRecommendationIsRethrown(): void
     {
         $violations = [self::sameRecommendation(), self::sameRecommendation(), self::sameRecommendation()];
 
         self::assertSame($violations[2], $this->failureOf($violations));
-        self::assertSame(3, $this->moves, 'The target end never moves.');
+        self::assertSame(3, $this->moves);
         self::assertSame([], $this->detached);
-    }
-
-    public function testTheThirdViolationOfTheSameRecommendationAtTheTargetEndIsRethrown(): void
-    {
-        $violations = [self::sameRecommendation(), self::sameRecommendation(), self::sameRecommendation()];
-
-        self::assertSame($violations[2], $this->failureOf([null, ...$violations]));
-        self::assertSame(4, $this->moves, 'The source end moves once and the target end three times.');
     }
 
     public function testAViolationOfAnotherKeyIsRethrownWithoutAnotherAttempt(): void
@@ -63,11 +55,11 @@ final class ArtistRecommendationMergeTest extends TestCase
         self::assertSame(1, $this->moves);
     }
 
-    public function testASourceEndThatMovesOnItsThirdAttemptLetsTheMergeGoOnToTheTargetEnd(): void
+    public function testAMoveThatSucceedsOnItsThirdAttemptReleasesWhatTheManagerHoldsOfTheItem(): void
     {
-        new ArtistRecommendationMerge($this->manager([self::sameRecommendation(), self::sameRecommendation()]))->merge($this->source, $this->target);
+        new ItemRecommendations($this->manager([self::sameRecommendation(), self::sameRecommendation()]))->move([[RecommendationType::artist(), $this->source, $this->target]]);
 
-        self::assertSame(4, $this->moves, 'The source end moves on its third attempt and the target end on its first.');
+        self::assertSame(3, $this->moves);
         self::assertSame([$this->held], $this->detached);
     }
 
@@ -75,7 +67,7 @@ final class ArtistRecommendationMergeTest extends TestCase
     private function failureOf(array $outcomes): UniqueConstraintViolationException
     {
         try {
-            new ArtistRecommendationMerge($this->manager($outcomes))->merge($this->source, $this->target);
+            new ItemRecommendations($this->manager($outcomes))->move([[RecommendationType::artist(), $this->source, $this->target]]);
         } catch (UniqueConstraintViolationException $violation) {
             return $violation;
         }
@@ -91,22 +83,19 @@ final class ArtistRecommendationMergeTest extends TestCase
     private function manager(array $outcomes): EntityManagerInterface
     {
         $connection = $this->createStub(Connection::class);
-        $connection->method('transactional')->willReturnCallback(function (\Closure $move) use (&$outcomes): mixed {
+        $connection->method('transactional')->willReturnCallback(function (\Closure $move) use (&$outcomes, $connection): mixed {
             ++$this->moves;
             $violation = array_shift($outcomes);
             if (null !== $violation) {
                 throw $violation;
             }
 
-            return $move();
+            return $move($connection);
         });
-        $query = $this->createStub(Query::class);
-        $query->method('setParameter')->willReturnSelf();
         $unitOfWork = $this->createStub(UnitOfWork::class);
         $unitOfWork->method('getIdentityMap')->willReturn([RecommendationEntity::class => [$this->held]]);
         $manager = $this->createStub(EntityManagerInterface::class);
         $manager->method('getConnection')->willReturn($connection);
-        $manager->method('createQuery')->willReturn($query);
         $manager->method('getUnitOfWork')->willReturn($unitOfWork);
         $manager->method('detach')->willReturnCallback(function (object $entity): void {
             $this->detached[] = $entity;

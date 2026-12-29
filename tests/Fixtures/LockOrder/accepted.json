@@ -105,6 +105,7 @@
             ["administrator_actions", "party_items"], ["administrator_actions", "party_join_requests"],
             ["administrator_actions", "party_participants"], ["administrator_actions", "party_room_members"],
             ["administrator_actions", "party_rooms"], ["administrator_actions", "party_sessions"],
+            ["administrator_actions", "recommendations"],
             ["administrator_actions", "song_loves"], ["administrator_actions", "song_ratings"],
             ["administrator_actions", "transcode_jobs"],
             ["administrator_actions", "transcode_runtime_state"],
@@ -127,7 +128,7 @@
             ["images", "party_events"], ["images", "party_invitations"], ["images", "party_items"],
             ["images", "party_join_requests"], ["images", "party_participants"],
             ["images", "party_room_members"], ["images", "party_rooms"], ["images", "party_sessions"],
-            ["images", "song_loves"], ["images", "song_ratings"], ["images", "transcode_jobs"],
+            ["images", "recommendations"], ["images", "song_loves"], ["images", "song_ratings"], ["images", "transcode_jobs"],
             ["images", "transcode_runtime_state"], ["images", "transcode_sessions"],
             ["listening_sessions", "party_items"], ["listening_sessions", "party_sessions"],
             ["media_activities", "party_sessions"], ["member_series_audio_preferences", "party_items"],
@@ -153,7 +154,7 @@
             ["party_items", "party_bars"], ["party_items", "party_events"],
             ["party_items", "party_invitations"], ["party_items", "party_join_requests"],
             ["party_items", "party_participants"], ["party_items", "party_rooms"],
-            ["party_items", "party_sessions"], ["party_items", "song_loves"],
+            ["party_items", "party_sessions"], ["party_items", "recommendations"], ["party_items", "song_loves"],
             ["party_items", "song_ratings"], ["party_items", "transcode_jobs"],
             ["party_items", "transcode_runtime_state"], ["party_items", "transcode_sessions"],
             ["party_join_requests", "party_items"], ["party_join_requests", "party_sessions"],
@@ -187,10 +188,11 @@
             ["recommendation_jobs", "party_items"], ["recommendation_jobs", "party_join_requests"],
             ["recommendation_jobs", "party_participants"], ["recommendation_jobs", "party_room_members"],
             ["recommendation_jobs", "party_rooms"], ["recommendation_jobs", "party_sessions"],
+            ["recommendation_jobs", "recommendations"],
             ["recommendation_jobs", "song_loves"], ["recommendation_jobs", "song_ratings"],
             ["recommendation_jobs", "transcode_jobs"], ["recommendation_jobs", "transcode_runtime_state"],
-            ["recommendation_jobs", "transcode_sessions"], ["recommendations", "party_items"],
-            ["recommendations", "party_sessions"], ["resume_positions", "party_items"],
+            ["recommendation_jobs", "transcode_sessions"], ["recommendations", "party_sessions"],
+            ["resume_positions", "party_items"],
             ["resume_positions", "party_sessions"], ["saved_play_queues", "party_items"],
             ["saved_play_queues", "party_sessions"], ["series_viewing_progress", "party_items"],
             ["series_viewing_progress", "party_sessions"], ["song_loves", "party_sessions"],
@@ -306,38 +308,6 @@
     },
     {
         "openers": [
-            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyAlbum",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
-        ],
-        "tables": [["recommendations", "images"]],
-        "reason": "The deletion reaches images only through playlists, and no image names a playlist, so it locks none."
-    },
-    {
-        "openers": [
-            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyAlbum",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
-        ],
-        "tables": [["recommendations", "users"]],
-        "reason": "Nothing is lost: the apply answers a deadlock with a conflict that the administrator repeats, an automatic one runs again later, and so does the deletion."
-    },
-    {
-        "openers": [
-            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyArtist",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
-        ],
-        "tables": [["recommendations", "images"]],
-        "reason": "The deletion reaches images only through playlists, and no image names a playlist, so it locks none."
-    },
-    {
-        "openers": [
-            "App\\Catalog\\Application\\CommandHandler\\MusicBrainzMatch\\ApplyMatchHandler::applyArtist",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
-        ],
-        "tables": [["recommendations", "users"]],
-        "reason": "Nothing is lost: the apply answers a deadlock with a conflict that the administrator repeats, an automatic one runs again later, and so does the deletion."
-    },
-    {
-        "openers": [
             "App\\Catalog\\Application\\CommandHandler\\Song\\DeleteSongHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
@@ -370,8 +340,7 @@
             ["artist_loves", "media_activities"], ["artist_ratings", "artist_loves"],
             ["artist_ratings", "media_activities"], ["images", "artist_loves"], ["images", "artist_ratings"],
             ["images", "media_activities"], ["recommendations", "artist_loves"],
-            ["recommendations", "artist_ratings"], ["recommendations", "images"],
-            ["recommendations", "media_activities"]
+            ["recommendations", "artist_ratings"], ["recommendations", "media_activities"]
         ],
         "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },

@@ -37,6 +37,7 @@ use App\Party\Infrastructure\PartyInvitationService;
 use App\Party\Infrastructure\PartyMemberService;
 use App\Party\Infrastructure\PartyPublicIdentity;
 use App\Party\Infrastructure\PartySessionService;
+use App\Recommendation\Infrastructure\Doctrine\RecommendationAccountDeletionLock;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Port\AdministratorAction;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
@@ -173,7 +174,7 @@ final class PartyDeletionRace
             new PartyItemRepository($manager),
             self::timelines($manager, $transaction),
             new PartyRoomRepository($manager),
-            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection())],
+            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection())],
         );
 
         $handler = new DeleteUserHandler(

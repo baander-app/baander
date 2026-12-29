@@ -14,6 +14,7 @@ use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Lyrics\Application\Port\AlbumLyricsMergePortInterface;
 use App\Playlist\Application\Port\AlbumPlaylistMergePortInterface;
+use App\Recommendation\Application\Port\AlbumRecommendationMergePortInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Application\Exception\TransactionDeadlockException;
@@ -25,16 +26,17 @@ use Psr\Log\LoggerInterface;
 /**
  * Merges a source album into a target in one transaction, under the catalog's lock order: both
  * album rows in ID order, the source FOR UPDATE and the target FOR NO KEY UPDATE, then the rows of
- * every song the two albums hold, in ID order, then, through Activity, every play, love and rating
- * the merge changes, in the order an account deletion locks a member's. The albums and songs are read
- * only once their locks are held, so the merge acts on what a match apply, a retag or a hand change
- * that held one first committed, and it moves or removes every song the source holds: a song stored
+ * every song the two albums hold, in ID order, then, through Activity and Recommendation, every play,
+ * love, rating and recommendation the merge changes, in the order an account deletion locks a
+ * member's. The albums and songs are read only once their locks are held, so the merge acts on what a
+ * match apply, a retag or a hand change that held one first committed, and it moves or removes every song the source holds: a song stored
  * for the source meanwhile waits for the source's row and then fails. A source song whose file the
  * target holds already is removed, and what users hold on it, playlist entries, lyrics, plays,
  * loves and ratings, is first folded into the target's song of that file, through the ports of
  * Playlist, Lyrics and Activity; the merge locks its row FOR UPDATE once it holds the playlists. The
- * source's plays, loves and ratings move to the target in the same transaction. The source's cover
- * is discarded and a match of the target requested once the merge committed.
+ * source's plays, loves and ratings move to the target in the same transaction, and recommendations of
+ * the source and of a removed song name what takes its place. The source's cover is discarded and a
+ * match of the target requested once the merge committed.
  */
 final readonly class AlbumMergeService implements AlbumMergePortInterface
 {
@@ -50,6 +52,7 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
         private AlbumPlaylistMergePortInterface $playlists,
         private AlbumLyricsMergePortInterface $lyrics,
         private AlbumActivityMergePortInterface $activities,
+        private AlbumRecommendationMergePortInterface $recommendations,
         private LoggerInterface $logger,
     ) {
     }
@@ -111,15 +114,18 @@ final readonly class AlbumMergeService implements AlbumMergePortInterface
 
         usort($duplicates, static fn (array $one, array $other): int => strcmp($one[0]->getId()->toBinary(), $other[0]->getId()->toBinary()));
 
-        // Before the first write: the folds and the album move change a member's plays, loves and ratings in
-        // several statements, which an account deletion would otherwise lock between them.
-        $this->activities->lock($sourceAlbumId, self::folds($duplicates));
+        // Before the first write: the folds and the album move change a member's plays, loves, ratings and
+        // recommendations in several statements, which an account deletion would otherwise lock between them.
+        $folds = self::folds($duplicates);
+        $this->activities->lock($sourceAlbumId, $folds);
+        $this->recommendations->lock($sourceAlbumId, $folds);
         $this->moveSongs($moved, $targetAlbumId);
         $this->foldDuplicates($duplicates);
         $this->removeDuplicates($duplicates, $sourceAlbumId);
         // Before the source is deleted, whose foreign keys would clear the album of its plays and
         // delete its loves and ratings.
         $this->activities->merge($source->getId(), $target->getId());
+        $this->recommendations->merge($source->getId(), $target->getId(), $folds);
 
         $metadataChanges = [];
         $this->mergeMetadata($target, $source, $metadataChanges);

@@ -9,6 +9,7 @@ use App\Activity\Infrastructure\Doctrine\LoveStore;
 use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Infrastructure\ArtistMergeService;
 use App\Recommendation\Infrastructure\Doctrine\ArtistRecommendationMerge;
+use App\Recommendation\Infrastructure\Doctrine\ItemRecommendations;
 use Doctrine\ORM\EntityManager;
 use Symfony\Component\Clock\NativeClock;
 
@@ -24,7 +25,7 @@ final class ArtistMergeRace
         return new ArtistMergeService(
             $manager,
             new ArtistActivityMerge($manager, new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock())),
-            new ArtistRecommendationMerge($manager),
+            new ArtistRecommendationMerge(new ItemRecommendations($manager)),
         );
     }
 
@@ -34,9 +35,11 @@ final class ArtistMergeRace
      * `lock` locks the artist through the merge port in one transaction and prints what lock()
      * returned; `merge` locks the artist and the target $otherId and merges the artist into the
      * target in one transaction, as a match apply does, and prints {"merged": true,
-     * "imagesToDiscard": [...]}, or {"sqlstate": "..."} when a statement fails.
+     * "imagesToDiscard": [...]}, or {"sqlstate": "..."} when a statement fails; `recommend` stores a
+     * member's recommendation from the artist to the artist $otherId through the handler of the API and
+     * prints {"stored": true}, or {"notFound": true} when one of the two is gone.
      *
-     * @param 'credit'|'lock'|'merge' $mode
+     * @param 'credit'|'lock'|'merge'|'recommend' $mode
      *
      * @return array{process: resource, output: resource, application: string}
      */

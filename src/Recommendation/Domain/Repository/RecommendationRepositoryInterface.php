@@ -28,12 +28,31 @@ interface RecommendationRepositoryInterface
 
     /**
      * Makes the user's member-written recommendations take turns until the caller's transaction
-     * ends. Requires an open transaction.
+     * ends, and makes a deletion of the user wait before it locks anything. Requires an open transaction.
      */
     public function lockMemberRecommendations(Uuid $userId): void;
 
+    /**
+     * Keeps the recommendation's source and target from being deleted or merged until the caller's
+     * transaction ends. A merge that comes later finds the recommendation once it is stored and
+     * moves it. Call it before the insert, which holds the recommendation's key.
+     *
+     * @return bool false when one of the two no longer exists
+     *
+     * @throws \LogicException outside a transaction
+     */
+    public function holdItems(Recommendation $recommendation): bool;
+
     /** The number of rows the user wrote as a member, as committed when the statement runs. */
     public function countWrittenByMember(Uuid $userId): int;
+
+    /**
+     * Deletes the rows the user wrote as a member whose source or target no longer exists. No
+     * listing shows them, so the user cannot delete them.
+     *
+     * @return int the rows deleted
+     */
+    public function deleteMemberRowsOfMissingItems(Uuid $userId): int;
 
     public function findByUuid(Uuid $uuid): ?Recommendation;
 
@@ -61,6 +80,8 @@ interface RecommendationRepositoryInterface
      * song played last from each album take turns, and songs of the albums added last fill the rest.
      * A source shows the first row of each reason, then the second of each.
      *
+     * Rows whose source or target no longer exists take no place.
+     *
      * @param bool $administrator whether songs of every library count, not only of those the member may open
      *
      * @return list<Recommendation>
@@ -80,6 +101,13 @@ interface RecommendationRepositoryInterface
      * @param list<string> $sharedNames
      */
     public function deleteGeneratedBySource(string $sourceType, string $sourceId, ?Uuid $userId, array $sharedNames): void;
+
+    /**
+     * Deletes the generator's rows from or to the songs, whoever they are for.
+     *
+     * @param list<string> $songs
+     */
+    public function deleteGeneratedOfSongs(array $songs): void;
 
     public function delete(Recommendation $recommendation): void;
 }
