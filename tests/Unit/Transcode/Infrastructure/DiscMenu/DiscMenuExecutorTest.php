@@ -77,7 +77,10 @@ final class DiscMenuExecutorTest extends TestCase
         $this->sessions->queue(2, 'stop', $firstMenuReady);
         $this->sessions->queue(3, 'key enter', $firstMenuReady);
         $this->sessions->queue(4, 'activate 50 60', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->readySequences() === [3]);
-        $this->sessions->queue(5, 'ended 2', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastStatus() === DiscMenuStatus::Content);
+        $events = $this->directory . '/events';
+        // A busy host can answer the title and its end in one turn, and the slot would never go back.
+        $this->sessions->queue(5, 'ended 2', static fn (InMemoryDiscMenuSessionStore $store): bool => $store->lastStatus() === DiscMenuStatus::Content
+            && str_contains((string) file_get_contents($events), 'disc_menu_slot_released'));
         $scenario = $this->scenario([
             self::READY,
             ['send' => ['type' => 'cell', 'cell' => 1], 'payload' => 'cell-one-a'],
@@ -99,7 +102,6 @@ final class DiscMenuExecutorTest extends TestCase
             ['await' => 1],
             ['send' => ['type' => 'stopped']],
         ]);
-        $events = $this->directory . '/events';
         // A regression that never reaches the end ends as an interrupted session instead of hanging.
         $deadline = hrtime(true) + 10_000_000_000;
 

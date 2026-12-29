@@ -152,12 +152,12 @@ PHP);
         $slow = new HttpExchange($resources['audio']['segmentUrl'], []);
         $started = hrtime(true) / 1e9;
         try {
-            HttpExchange::completeAll(['fast' => $fast, 'slow' => $slow], .1);
+            HttpExchange::completeAll(['fast' => $fast, 'slow' => $slow], .4);
             self::fail('A pending HTTP request escaped the batch deadline.');
         } catch (RuntimeException $error) {
             self::assertSame('The HTTP batch did not finish in time.', $error->getMessage());
         }
-        self::assertLessThan(.4, hrtime(true) / 1e9 - $started);
+        self::assertLessThan(.68, hrtime(true) / 1e9 - $started, 'The slow answer comes after 0.7 seconds.');
         self::assertTrue($fast->done);
         self::assertSame(200, $fast->status());
         self::assertSame(file_get_contents($this->directory . '/init-0.mp4'), $fast->body);
