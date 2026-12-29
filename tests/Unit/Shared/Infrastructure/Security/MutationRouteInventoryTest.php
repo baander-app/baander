@@ -51,6 +51,7 @@ final class MutationRouteInventoryTest extends TestCase
         'reading corrections, ReadingCorrectionTest' => [
             'admin_reading_publication_rename', 'admin_reading_issue_correct', 'admin_reading_issue_join', 'admin_reading_issue_separate',
         ],
+        'listening positions, ListeningPositionTest' => ['audiobook_position', 'audiobook_finished', 'audiobook_speed'],
         'reading positions, ReadingPositionTest' => ['reading_issue_position', 'reading_issue_read'],
         'video provider order, LibraryProviderOrderTest' => ['admin_video_matches_provider_order_update'],
         'video match administration, VideoMatchControllerTest' => [

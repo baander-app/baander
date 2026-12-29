@@ -46,6 +46,7 @@ use App\Shared\Application\Port\LiveConnectionsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\SpokenAudio\Infrastructure\Doctrine\SpokenAudioAccountDeletionLock;
 use App\Tests\Fixtures\Auth\SuperAdminRemovalRace;
 use App\Tests\Support\LockOrder\RecordingConnection;
 use App\Tests\Unit\Party\Application\PartySettings;
@@ -191,7 +192,7 @@ final class PartyDeletionRace
             new PartyItemRepository($manager),
             self::timelines($manager, $transaction),
             new PartyRoomRepository($manager),
-            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection()), new ReadingAccountDeletionLock($manager->getConnection())],
+            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection()), new ReadingAccountDeletionLock($manager->getConnection()), new SpokenAudioAccountDeletionLock($manager->getConnection())],
         );
 
         $handler = new DeleteUserHandler(

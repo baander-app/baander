@@ -15,6 +15,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\SpokenAudio\Application\Command\BookChange;
 use App\SpokenAudio\Application\Command\CorrectBookCommand;
@@ -157,6 +158,42 @@ final class AudiobookImportTest extends KernelTestCase
         self::assertCount(4, $after);
         self::assertSame(['Salt Road/Part 1.mp3', 'Salt Road/Part 2.mp3', 'Salt Road/Part 3.mp3', 'Salt Road/Part 4.mp3'], $this->books()[0]['files']);
         self::assertSame(4 * 2400, $this->books()[0]['length']);
+    }
+
+    public function testAPositionFollowsItsFileThroughARenameNewTagsAndANewFirstPart(): void
+    {
+        $this->keepAnotherBook();
+        foreach ([1, 2, 3] as $track) {
+            $this->mp3("Salt Raod/0{$track}.mp3", "part {$track}", ['album' => 'Salt Raod', 'track' => $track]);
+        }
+        $this->scanAndImport();
+        $before = $this->position('Salt Raod/02.mp3', 700, 3100);
+
+        new Filesystem()->remove($this->root . '/Salt Raod');
+        $this->mp3('Nora Ellis/Salt Road/Chapter 1.mp3', 'foreword', ['album' => 'Salt Road', 'track' => 1], 1200);
+        foreach ([1, 2, 3] as $track) {
+            $this->mp3('Nora Ellis/Salt Road/Chapter ' . ($track + 1) . '.mp3', "part {$track}", ['album' => 'Salt Road', 'track' => $track + 1]);
+        }
+        $this->scanAndImport();
+
+        self::assertEquals(['time_ms' => 4300] + $before, $this->storedPosition());
+    }
+
+    public function testATagThatMakesTwoBooksOneKeepsThePlaceInTheSecond(): void
+    {
+        $this->mp3('Salt Road/1.mp3', 'one', ['album' => 'Salt Road', 'track' => 1]);
+        $this->mp3('Salt Road/2.mp3', 'two', ['album' => 'Salt Road, Part Two', 'track' => 2]);
+        $this->scanAndImport();
+        self::assertCount(2, $this->books());
+        $before = $this->position('Salt Road/2.mp3', 700, 700);
+
+        $this->mp3('Salt Road/2.mp3', 'two', ['album' => 'Salt Road', 'track' => 2]);
+        $this->scanAndImport();
+
+        self::assertCount(1, $this->books());
+        $after = $this->storedPosition();
+        self::assertSame([$before['audiobook_file_id'], 700, 3100], [$after['audiobook_file_id'], $after['offset_ms'], $after['time_ms']]);
+        self::assertSame($this->bookOf('two'), $after['audiobook_id']);
     }
 
     public function testFilesWhoseNamesWereSwappedStayWhatTheyAre(): void
@@ -449,6 +486,35 @@ final class AudiobookImportTest extends KernelTestCase
     }
 
     /** A library in which no known file is left is not scanned, because its drive may be disconnected. */
+    /**
+     * Stores where a member is in a file.
+     *
+     * @return array<string, mixed>
+     */
+    private function position(string $path, int $offset, int $time): array
+    {
+        $member = Uuid::v7()->toString();
+        $this->connection()->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Member', ?, 'test-only', now(), now())",
+            [$member, new PublicId()->toString(), $member . '@baander.app'],
+        );
+        $this->connection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO listening_positions (id, user_id, audiobook_id, audiobook_file_id, offset_ms, time_ms, observed_at)
+                SELECT ?, ?, book_id, id, ?, ?, now() FROM audiobook_files WHERE relative_path = ?
+                SQL,
+            [Uuid::v7()->toString(), $member, $offset, $time, $path],
+        );
+
+        return $this->storedPosition();
+    }
+
+    /** @return array<string, mixed> */
+    private function storedPosition(): array
+    {
+        return $this->connection()->fetchAllAssociative('SELECT * FROM listening_positions')[0];
+    }
+
     private function keepAnotherBook(): void
     {
         $this->mp3('Another Book/01.mp3', 'another');

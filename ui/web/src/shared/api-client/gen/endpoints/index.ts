@@ -2757,6 +2757,36 @@ export interface SplitAudiobookRequest {
   files: string[];
 }
 
+export interface ListeningPositionRequest {
+  /**
+     * The file that plays, one of those of the book
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  file: string;
+  /**
+     * From the beginning of the file. An offset past its end counts as the end
+     * @minimum 0
+     */
+  offsetMs: number;
+  /** When the device was there, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now. */
+  observedAt: string;
+}
+
+export interface SetAudiobookFinishedRequest {
+  /** False removes the mark and the position */
+  finished: boolean;
+}
+
+export interface SetAudiobookSpeedRequest {
+  /**
+     * In steps of 0.05. Null lets the book follow the default speed again
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  speed: number | null;
+}
+
 export interface CreateDiscMenuRequest {
   /**
      * The Video of the disc title whose disc menu opens
@@ -9876,6 +9906,105 @@ export interface AudiobookReviewResource {
 }
 
 /**
+ * Where to continue; null opens the book at its beginning
+ * @nullable
+ */
+export type ListeningStateResourcePosition = {
+  /**
+     * One of the files that play now
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  file: string;
+  /**
+     * From the beginning of the file
+     * @minimum 0
+     */
+  offsetMs: number;
+  /**
+     * From the beginning of the book
+     * @minimum 0
+     */
+  timeMs: number;
+} | null;
+
+/**
+ * Where the member stands in the book. A started book has a position, a finished one has finishedAt, and a new one neither
+ */
+export interface ListeningStateResource {
+  /**
+     * Where to continue; null opens the book at its beginning
+     * @nullable
+     */
+  position: ListeningStateResourcePosition;
+  /**
+     * When the last minute was reached or the member marked the book as finished
+     * @nullable
+     */
+  finishedAt: string | null;
+  /**
+     * Null while the setting spoken_audio.speed_percent of the member holds
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  speed: number | null;
+  /**
+     * The time of the newest report
+     * @nullable
+     */
+  updatedAt: string | null;
+}
+
+/**
+ * An audiobook as a member sees it
+ */
+export type AudiobookResource = AudiobookSummaryResource & {
+  listening: ListeningStateResource;
+};
+
+/**
+ * An author or a series. Its name, in any spelling, lists its books at /api/audiobooks
+ */
+export interface AudiobookGroupResource {
+  /** The spelling that most of the books use */
+  name: string;
+  /** @minimum 1 */
+  bookCount: number;
+  /**
+     * The cover of the first book that has one
+     * @nullable
+     */
+  coverUrl: string | null;
+  /** Those of the first book of a series; empty for an author */
+  authors: string[];
+}
+
+export type AudiobookDetailResourceFilesItem = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /**
+     * From the beginning of the book
+     * @minimum 0
+     */
+  startMs: number;
+  /** @minimum 1 */
+  durationMs: number;
+};
+
+/**
+ * An audiobook with its chapters and the files that play, in their order. Its duration is that of these files
+ */
+export type AudiobookDetailResource = AudiobookResource & ({
+  /** @nullable */
+  publisher: string | null;
+  /** @nullable */
+  description: string | null;
+  chapters: AudiobookChapterResource[];
+  /** @minItems 1 */
+  files: AudiobookDetailResourceFilesItem[];
+});
+
+/**
  * `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`
  */
 export type DiscMenuSessionStatus = typeof DiscMenuSessionStatus[keyof typeof DiscMenuSessionStatus];
@@ -16372,6 +16501,116 @@ export type AdminAudiobookReviewParams = {
 
 export type AdminAudiobookReview200 = PaginatedResponse & {
   data: AudiobookReviewResource[];
+};
+
+export type AudiobookIndexParams = {
+  /** Words of the title, the series, or the name of an author or a narrator */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** Name of an author, in any spelling */
+  author?: string;
+  /** Name of a series, in any spelling */
+  series?: string;
+  /** Without it by title, and the books of one series by their place in it */
+  sort?: AudiobookIndexSort;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AudiobookIndexSort = typeof AudiobookIndexSort[keyof typeof AudiobookIndexSort];
+
+
+export const AudiobookIndexSort = {
+  title_asc: 'title_asc',
+  title_desc: 'title_desc',
+  author_asc: 'author_asc',
+  added_desc: 'added_desc',
+  place_asc: 'place_asc',
+} as const;
+
+export type AudiobookIndex200 = PaginatedResponse & {
+  data: AudiobookResource[];
+};
+
+export type AudiobookAuthorIndexParams = {
+  /** Part of the name */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AudiobookAuthorIndex200 = PaginatedResponse & {
+  data: AudiobookGroupResource[];
+};
+
+export type AudiobookSeriesIndexParams = {
+  /** Part of the name */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AudiobookSeriesIndex200 = PaginatedResponse & {
+  data: AudiobookGroupResource[];
+};
+
+export type AudiobookShow200 = {
+  data: AudiobookDetailResource;
+};
+
+export type GetContinueListeningParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetContinueListening200 = PaginatedResponse & {
+  data: AudiobookResource[];
+};
+
+export type AudiobookPosition200 = {
+  data: ListeningStateResource;
+};
+
+export type AudiobookFinished200 = {
+  data: ListeningStateResource;
+};
+
+export type AudiobookSpeed200 = {
+  data: ListeningStateResource;
 };
 
 export type GetStreamArtifactSegmentParams = {
@@ -59920,6 +60159,792 @@ export function useAdminAudiobookReview<TData = Awaited<ReturnType<typeof adminA
 
 
 
+
+export const getAudiobookIndexUrl = (params?: AudiobookIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audiobooks?${stringifiedParams}` : `/api/audiobooks`
+}
+
+/**
+ * @summary List audiobooks
+ */
+export const audiobookIndex = async (params?: AudiobookIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookIndex200> => {
+
+  return customInstance<AudiobookIndex200>(getAudiobookIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAudiobookIndexQueryKey = (params?: AudiobookIndexParams,) => {
+    return [
+    `/api/audiobooks`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAudiobookIndexQueryOptions = <TData = Awaited<ReturnType<typeof audiobookIndex>>, TError = ErrorType<ApiError>>(params?: AudiobookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAudiobookIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof audiobookIndex>>> = ({ signal }) => audiobookIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AudiobookIndexQueryResult = NonNullable<Awaited<ReturnType<typeof audiobookIndex>>>
+export type AudiobookIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List audiobooks */
+export function useAudiobookIndex<TData = Awaited<ReturnType<typeof audiobookIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AudiobookIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List audiobooks */
+export function useAudiobookIndex<TData = Awaited<ReturnType<typeof audiobookIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List audiobooks */
+export function useAudiobookIndex<TData = Awaited<ReturnType<typeof audiobookIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List audiobooks */
+export function useAudiobookIndex<TData = Awaited<ReturnType<typeof audiobookIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAudiobookIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAudiobookAuthorIndexUrl = (params?: AudiobookAuthorIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audiobooks/authors?${stringifiedParams}` : `/api/audiobooks/authors`
+}
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of audiobooks by name
+ */
+export const audiobookAuthorIndex = async (params?: AudiobookAuthorIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookAuthorIndex200> => {
+
+  return customInstance<AudiobookAuthorIndex200>(getAudiobookAuthorIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAudiobookAuthorIndexQueryKey = (params?: AudiobookAuthorIndexParams,) => {
+    return [
+    `/api/audiobooks/authors`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAudiobookAuthorIndexQueryOptions = <TData = Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError = ErrorType<ApiError>>(params?: AudiobookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAudiobookAuthorIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof audiobookAuthorIndex>>> = ({ signal }) => audiobookAuthorIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AudiobookAuthorIndexQueryResult = NonNullable<Awaited<ReturnType<typeof audiobookAuthorIndex>>>
+export type AudiobookAuthorIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of audiobooks by name
+ */
+export function useAudiobookAuthorIndex<TData = Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AudiobookAuthorIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookAuthorIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookAuthorIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of audiobooks by name
+ */
+export function useAudiobookAuthorIndex<TData = Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookAuthorIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookAuthorIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of audiobooks by name
+ */
+export function useAudiobookAuthorIndex<TData = Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of audiobooks by name
+ */
+export function useAudiobookAuthorIndex<TData = Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAudiobookAuthorIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAudiobookSeriesIndexUrl = (params?: AudiobookSeriesIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/audiobooks/series?${stringifiedParams}` : `/api/audiobooks/series`
+}
+
+/**
+ * A series is known by its name alone.
+ * @summary List the series of audiobooks by name
+ */
+export const audiobookSeriesIndex = async (params?: AudiobookSeriesIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookSeriesIndex200> => {
+
+  return customInstance<AudiobookSeriesIndex200>(getAudiobookSeriesIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAudiobookSeriesIndexQueryKey = (params?: AudiobookSeriesIndexParams,) => {
+    return [
+    `/api/audiobooks/series`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAudiobookSeriesIndexQueryOptions = <TData = Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError = ErrorType<ApiError>>(params?: AudiobookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAudiobookSeriesIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof audiobookSeriesIndex>>> = ({ signal }) => audiobookSeriesIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AudiobookSeriesIndexQueryResult = NonNullable<Awaited<ReturnType<typeof audiobookSeriesIndex>>>
+export type AudiobookSeriesIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * A series is known by its name alone.
+ * @summary List the series of audiobooks by name
+ */
+export function useAudiobookSeriesIndex<TData = Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AudiobookSeriesIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookSeriesIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookSeriesIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A series is known by its name alone.
+ * @summary List the series of audiobooks by name
+ */
+export function useAudiobookSeriesIndex<TData = Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookSeriesIndex>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookSeriesIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A series is known by its name alone.
+ * @summary List the series of audiobooks by name
+ */
+export function useAudiobookSeriesIndex<TData = Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A series is known by its name alone.
+ * @summary List the series of audiobooks by name
+ */
+export function useAudiobookSeriesIndex<TData = Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: AudiobookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAudiobookSeriesIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAudiobookShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/audiobooks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get an audiobook with its chapters and files
+ */
+export const audiobookShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookShow200> => {
+
+  return customInstance<AudiobookShow200>(getAudiobookShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAudiobookShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/audiobooks/${publicId}`
+    ] as const;
+    }
+
+
+export const getAudiobookShowQueryOptions = <TData = Awaited<ReturnType<typeof audiobookShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAudiobookShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof audiobookShow>>> = ({ signal }) => audiobookShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AudiobookShowQueryResult = NonNullable<Awaited<ReturnType<typeof audiobookShow>>>
+export type AudiobookShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get an audiobook with its chapters and files */
+export function useAudiobookShow<TData = Awaited<ReturnType<typeof audiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookShow>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an audiobook with its chapters and files */
+export function useAudiobookShow<TData = Awaited<ReturnType<typeof audiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof audiobookShow>>,
+          TError,
+          Awaited<ReturnType<typeof audiobookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an audiobook with its chapters and files */
+export function useAudiobookShow<TData = Awaited<ReturnType<typeof audiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an audiobook with its chapters and files */
+export function useAudiobookShow<TData = Awaited<ReturnType<typeof audiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof audiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAudiobookShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetContinueListeningUrl = (params?: GetContinueListeningParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/continue-listening?${stringifiedParams}` : `/api/user/continue-listening`
+}
+
+/**
+ * @summary List the audiobooks that the member started and did not finish, the last played first
+ */
+export const getContinueListening = async (params?: GetContinueListeningParams, options?: Parameters<typeof customInstance>[1]): Promise<GetContinueListening200> => {
+
+  return customInstance<GetContinueListening200>(getGetContinueListeningUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContinueListeningQueryKey = (params?: GetContinueListeningParams,) => {
+    return [
+    `/api/user/continue-listening`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetContinueListeningQueryOptions = <TData = Awaited<ReturnType<typeof getContinueListening>>, TError = ErrorType<ApiError>>(params?: GetContinueListeningParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContinueListeningQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContinueListening>>> = ({ signal }) => getContinueListening(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetContinueListeningQueryResult = NonNullable<Awaited<ReturnType<typeof getContinueListening>>>
+export type GetContinueListeningQueryError = ErrorType<ApiError>
+
+
+/** @summary List the audiobooks that the member started and did not finish, the last played first */
+export function useGetContinueListening<TData = Awaited<ReturnType<typeof getContinueListening>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetContinueListeningParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueListening>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueListening>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the audiobooks that the member started and did not finish, the last played first */
+export function useGetContinueListening<TData = Awaited<ReturnType<typeof getContinueListening>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueListening>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueListening>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the audiobooks that the member started and did not finish, the last played first */
+export function useGetContinueListening<TData = Awaited<ReturnType<typeof getContinueListening>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the audiobooks that the member started and did not finish, the last played first */
+export function useGetContinueListening<TData = Awaited<ReturnType<typeof getContinueListening>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListening>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetContinueListeningQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAudiobookPositionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/audiobooks/${encodeURIComponent(String(publicId))}/position`
+}
+
+/**
+ * The last minute finishes the book, so that it opens at its beginning again. The first 30 seconds of a book that was not started store nothing.
+ * @summary Report where the member is in an audiobook
+ */
+export const audiobookPosition = async (publicId: string,
+    listeningPositionRequest: ListeningPositionRequest, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookPosition200> => {
+
+  return customInstance<AudiobookPosition200>(getAudiobookPositionUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(listeningPositionRequest)
+  }
+);}
+
+
+
+
+
+export const getAudiobookPositionMutationKey = () => ['audiobookPosition'] as const;
+
+export const getAudiobookPositionMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookPosition>>, TError,AudiobookPositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof audiobookPosition>>, TError,AudiobookPositionMutationVariables, TContext> => {
+
+const mutationKey = getAudiobookPositionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof audiobookPosition>>, AudiobookPositionMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  audiobookPosition(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AudiobookPositionMutationResult = NonNullable<Awaited<ReturnType<typeof audiobookPosition>>>
+    export type AudiobookPositionMutationBody = BodyType<ListeningPositionRequest>
+    export type AudiobookPositionMutationError = ErrorType<ApiError | ValidationError>
+    export type AudiobookPositionMutationVariables = {publicId: string;data: BodyType<ListeningPositionRequest>}
+
+    /**
+ * The last minute finishes the book, so that it opens at its beginning again. The first 30 seconds of a book that was not started store nothing.
+ * @summary Report where the member is in an audiobook
+ */
+export const useAudiobookPosition = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookPosition>>, TError,AudiobookPositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof audiobookPosition>>,
+        TError,
+        AudiobookPositionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAudiobookPositionMutationOptions(options), queryClient);
+    }
+
+export const getAudiobookFinishedUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/audiobooks/${encodeURIComponent(String(publicId))}/finished`
+}
+
+/**
+ * @summary Mark an audiobook as finished, or as not started
+ */
+export const audiobookFinished = async (publicId: string,
+    setAudiobookFinishedRequest: SetAudiobookFinishedRequest, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookFinished200> => {
+
+  return customInstance<AudiobookFinished200>(getAudiobookFinishedUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setAudiobookFinishedRequest)
+  }
+);}
+
+
+
+
+
+export const getAudiobookFinishedMutationKey = () => ['audiobookFinished'] as const;
+
+export const getAudiobookFinishedMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookFinished>>, TError,AudiobookFinishedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof audiobookFinished>>, TError,AudiobookFinishedMutationVariables, TContext> => {
+
+const mutationKey = getAudiobookFinishedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof audiobookFinished>>, AudiobookFinishedMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  audiobookFinished(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AudiobookFinishedMutationResult = NonNullable<Awaited<ReturnType<typeof audiobookFinished>>>
+    export type AudiobookFinishedMutationBody = BodyType<SetAudiobookFinishedRequest>
+    export type AudiobookFinishedMutationError = ErrorType<ApiError | ValidationError>
+    export type AudiobookFinishedMutationVariables = {publicId: string;data: BodyType<SetAudiobookFinishedRequest>}
+
+    /** @summary Mark an audiobook as finished, or as not started */
+export const useAudiobookFinished = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookFinished>>, TError,AudiobookFinishedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof audiobookFinished>>,
+        TError,
+        AudiobookFinishedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAudiobookFinishedMutationOptions(options), queryClient);
+    }
+
+export const getAudiobookSpeedUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/audiobooks/${encodeURIComponent(String(publicId))}/speed`
+}
+
+/**
+ * The default speed is the setting spoken_audio.speed_percent at /api/user/settings.
+ * @summary Set how fast an audiobook plays for the member
+ */
+export const audiobookSpeed = async (publicId: string,
+    setAudiobookSpeedRequest: SetAudiobookSpeedRequest, options?: Parameters<typeof customInstance>[1]): Promise<AudiobookSpeed200> => {
+
+  return customInstance<AudiobookSpeed200>(getAudiobookSpeedUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setAudiobookSpeedRequest)
+  }
+);}
+
+
+
+
+
+export const getAudiobookSpeedMutationKey = () => ['audiobookSpeed'] as const;
+
+export const getAudiobookSpeedMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookSpeed>>, TError,AudiobookSpeedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof audiobookSpeed>>, TError,AudiobookSpeedMutationVariables, TContext> => {
+
+const mutationKey = getAudiobookSpeedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof audiobookSpeed>>, AudiobookSpeedMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  audiobookSpeed(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AudiobookSpeedMutationResult = NonNullable<Awaited<ReturnType<typeof audiobookSpeed>>>
+    export type AudiobookSpeedMutationBody = BodyType<SetAudiobookSpeedRequest>
+    export type AudiobookSpeedMutationError = ErrorType<ApiError | ValidationError>
+    export type AudiobookSpeedMutationVariables = {publicId: string;data: BodyType<SetAudiobookSpeedRequest>}
+
+    /**
+ * The default speed is the setting spoken_audio.speed_percent at /api/user/settings.
+ * @summary Set how fast an audiobook plays for the member
+ */
+export const useAudiobookSpeed = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof audiobookSpeed>>, TError,AudiobookSpeedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof audiobookSpeed>>,
+        TError,
+        AudiobookSpeedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAudiobookSpeedMutationOptions(options), queryClient);
+    }
 
 export const getGetStreamArtifactMasterUrl = (jobPublicId: string,
     generation: string,) => {

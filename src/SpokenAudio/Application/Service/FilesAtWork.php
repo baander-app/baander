@@ -14,6 +14,8 @@ final class FilesAtWork
 {
     /** @var array<string, AudiobookFile> by ID */
     private array $files = [];
+    /** @var array<string, string> the book of each stored file when it was loaded, by the ID of the file */
+    private array $formerBooks = [];
     /** @var array<string, true> */
     private array $added = [];
     /** @var array<string, true> */
@@ -28,6 +30,7 @@ final class FilesAtWork
             $id = $file->getId()->toString();
             if (!isset($this->removed[$id])) {
                 $this->files[$id] ??= $file;
+                $this->formerBooks[$id] ??= $file->getBookId()->toString();
             }
         }
     }
@@ -64,6 +67,12 @@ final class FilesAtWork
     public function atPath(string $path): ?AudiobookFile
     {
         return array_find($this->files, static fn (AudiobookFile $file): bool => $file->getPath() === $path);
+    }
+
+    /** @return array<string, string> the book in which each stored file was before the filing, by the ID of the file */
+    public function formerBooks(): array
+    {
+        return $this->formerBooks;
     }
 
     /** @return list<AudiobookFile> */

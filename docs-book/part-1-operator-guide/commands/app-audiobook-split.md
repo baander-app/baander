@@ -23,7 +23,7 @@ make exec cmd="php bin/console app:audiobook:split sampleAudiobook000001 sampleF
 
 ## Details
 
-The command prints the new book. Its details come from its own files, so files with the same album tag give a book of the same title; set another one with [app:audiobook:correct](app-audiobook-correct.md). Corrections stay with the book that the files left.
+The command prints the new book. Its details come from its own files, so files with the same album tag give a book of the same title; set another one with [app:audiobook:correct](app-audiobook-correct.md). Corrections stay with the book that the files left. A member's [place](../media/audiobooks.md#where-members-stopped) goes with its file.
 
 A rescan leaves the two apart. A new file in their folder joins the book of the file that it follows in playing order.
 

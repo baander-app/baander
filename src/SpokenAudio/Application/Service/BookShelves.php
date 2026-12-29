@@ -35,6 +35,7 @@ final readonly class BookShelves
         private BookGrouping $grouping,
         private PlayingOrder $playingOrder,
         private BookDescriber $describer,
+        private PositionsOfBooks $positions,
     ) {}
 
     /**
@@ -95,6 +96,7 @@ final readonly class BookShelves
 
         array_map($this->books->addFile(...), $files->added());
         array_map($this->books->saveFile(...), $files->changed());
+        $this->positions->follow($files);
         array_map($this->books->removeFile(...), $files->removed());
         $emptied = array_diff_key($books, $filled);
         array_map($this->books->remove(...), $emptied);

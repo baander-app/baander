@@ -28,7 +28,7 @@ start with the [Architecture Overview](../architecture/overview.md).
 | [Recommendation](recommendation.md) | Music recommendation algorithms |
 | [Scheduler](scheduler.md) | Cron-like scheduled job execution |
 | [Session](session.md) | Listening sessions and registered devices |
-| [Spoken Audio](spoken-audio.md) | Audiobooks: which files are one book, their details, chapters and corrections |
+| [Spoken Audio](spoken-audio.md) | Audiobooks: which files are one book, their details, chapters and corrections, and members' listening positions |
 | [Transcode](transcode.md) | CMAF video transcoding via FFmpeg and Swoole |
 | [User Preference](user-preference.md) | Accent color, sidebar, audio/layout/player preferences, EQ profiles, theme mood, and user settings |
 | [Shared](shared.md) | Cross-cutting kernel: UUID, Swoole, caching, WebSocket, and settings |

@@ -34,6 +34,8 @@ On a terminal the command names both books and asks before it joins them. Files 
 
 The folders play one after the other in the order of their names, and the first one says what the book is, except in the fields that an administrator [corrected](app-audiobook-correct.md) in the book that stays. Corrections of the removed book are lost.
 
+Members keep [their place](../media/audiobooks.md#where-members-stopped). The joined book is finished for the members who finished both.
+
 Both books must be in one library. [app:audiobook:split](app-audiobook-split.md) takes files out again.
 
 ## Exit codes

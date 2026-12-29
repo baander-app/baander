@@ -35728,6 +35728,716 @@
                 }
             }
         },
+        "/api/audiobooks": {
+            "get": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "List audiobooks",
+                "operationId": "audiobookIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title, the series, or the name of an author or a narrator",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "description": "Name of an author, in any spelling",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "series",
+                        "in": "query",
+                        "description": "Name of a series, in any spelling",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Without it by title, and the books of one series by their place in it",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "title_asc",
+                                "title_desc",
+                                "author_asc",
+                                "added_desc",
+                                "place_asc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Audiobooks with a file that is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AudiobookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit, library or order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/authors": {
+            "get": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "List the authors of audiobooks by name",
+                "description": "Spellings that differ in case, accents, spaces and dots are one author.",
+                "operationId": "audiobookAuthorIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of the name",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Authors of books with a file that is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AudiobookGroupResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/series": {
+            "get": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "List the series of audiobooks by name",
+                "description": "A series is known by its name alone.",
+                "operationId": "audiobookSeriesIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of the name",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Series with a book of which a file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AudiobookGroupResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/{publicId}": {
+            "get": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "Get an audiobook with its chapters and files",
+                "operationId": "audiobookShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The audiobook",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AudiobookDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found, or none of its files can be played",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/continue-listening": {
+            "get": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "List the audiobooks that the member started and did not finish, the last played first",
+                "operationId": "getContinueListening",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Started audiobooks",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AudiobookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/{publicId}/position": {
+            "put": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "Report where the member is in an audiobook",
+                "description": "The last minute finishes the book, so that it opens at its beginning again. The first 30 seconds of a book that was not started store nothing.",
+                "operationId": "audiobookPosition",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ListeningPositionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state, which is that of a newer report if there is one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ListeningStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found, or it does not play this file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid file, offset or time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/{publicId}/finished": {
+            "put": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "Mark an audiobook as finished, or as not started",
+                "operationId": "audiobookFinished",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetAudiobookFinishedRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ListeningStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/audiobooks/{publicId}/speed": {
+            "put": {
+                "tags": [
+                    "Audiobooks"
+                ],
+                "summary": "Set how fast an audiobook plays for the member",
+                "description": "The default speed is the setting spoken_audio.speed_percent at /api/user/settings.",
+                "operationId": "audiobookSpeed",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetAudiobookSpeedRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ListeningStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid speed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/transcode/artifacts/{jobPublicId}/{generation}/master.m3u8": {
             "get": {
                 "tags": [
@@ -44541,6 +45251,59 @@
                 },
                 "required": [
                     "files"
+                ]
+            },
+            "ListeningPositionRequest": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "description": "The file that plays, one of those of the book",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "offsetMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "From the beginning of the file. An offset past its end counts as the end",
+                        "minimum": 0
+                    },
+                    "observedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the device was there, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now."
+                    }
+                },
+                "required": [
+                    "file",
+                    "offsetMs",
+                    "observedAt"
+                ]
+            },
+            "SetAudiobookFinishedRequest": {
+                "type": "object",
+                "properties": {
+                    "finished": {
+                        "type": "boolean",
+                        "description": "False removes the mark and the position"
+                    }
+                },
+                "required": [
+                    "finished"
+                ]
+            },
+            "SetAudiobookSpeedRequest": {
+                "type": "object",
+                "properties": {
+                    "speed": {
+                        "type": "number",
+                        "description": "In steps of 0.05. Null lets the book follow the default speed again",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3
+                    }
+                },
+                "required": [
+                    "speed"
                 ]
             },
             "CreateDiscMenuRequest": {
@@ -53979,6 +54742,179 @@
                     "reason"
                 ]
             },
+            "AudiobookResource": {
+                "description": "An audiobook as a member sees it",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AudiobookSummaryResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "listening": {
+                                "$ref": "#/components/schemas/ListeningStateResource"
+                            }
+                        },
+                        "required": [
+                            "listening"
+                        ]
+                    }
+                ]
+            },
+            "AudiobookGroupResource": {
+                "type": "object",
+                "description": "An author or a series. Its name, in any spelling, lists its books at /api/audiobooks",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The spelling that most of the books use"
+                    },
+                    "bookCount": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "description": "The cover of the first book that has one",
+                        "nullable": true
+                    },
+                    "authors": {
+                        "type": "array",
+                        "description": "Those of the first book of a series; empty for an author",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "name",
+                    "bookCount",
+                    "coverUrl",
+                    "authors"
+                ]
+            },
+            "AudiobookDetailResource": {
+                "description": "An audiobook with its chapters and the files that play, in their order. Its duration is that of these files",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AudiobookResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "publisher": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "chapters": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/AudiobookChapterResource"
+                                }
+                            },
+                            "files": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "publicId": {
+                                            "type": "string",
+                                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                        },
+                                        "startMs": {
+                                            "type": "integer",
+                                            "format": "int64",
+                                            "description": "From the beginning of the book",
+                                            "minimum": 0
+                                        },
+                                        "durationMs": {
+                                            "type": "integer",
+                                            "format": "int64",
+                                            "minimum": 1
+                                        }
+                                    },
+                                    "required": [
+                                        "publicId",
+                                        "startMs",
+                                        "durationMs"
+                                    ]
+                                },
+                                "minItems": 1
+                            }
+                        },
+                        "required": [
+                            "publisher",
+                            "description",
+                            "chapters",
+                            "files"
+                        ]
+                    }
+                ]
+            },
+            "ListeningStateResource": {
+                "type": "object",
+                "description": "Where the member stands in the book. A started book has a position, a finished one has finishedAt, and a new one neither",
+                "properties": {
+                    "position": {
+                        "type": "object",
+                        "description": "Where to continue; null opens the book at its beginning",
+                        "nullable": true,
+                        "properties": {
+                            "file": {
+                                "type": "string",
+                                "description": "One of the files that play now",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "offsetMs": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "From the beginning of the file",
+                                "minimum": 0
+                            },
+                            "timeMs": {
+                                "type": "integer",
+                                "format": "int64",
+                                "description": "From the beginning of the book",
+                                "minimum": 0
+                            }
+                        },
+                        "required": [
+                            "file",
+                            "offsetMs",
+                            "timeMs"
+                        ]
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the last minute was reached or the member marked the book as finished",
+                        "nullable": true
+                    },
+                    "speed": {
+                        "type": "number",
+                        "description": "Null while the setting spoken_audio.speed_percent of the member holds",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The time of the newest report",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "position",
+                    "finishedAt",
+                    "speed",
+                    "updatedAt"
+                ]
+            },
             "DiscMenuSession": {
                 "type": "object",
                 "properties": {
@@ -57937,6 +58873,10 @@
         {
             "name": "Admin - Audiobooks",
             "description": "Corrections of audiobooks"
+        },
+        {
+            "name": "Audiobooks",
+            "description": "Audiobooks, and where the member stands in them"
         },
         {
             "name": "Streaming",

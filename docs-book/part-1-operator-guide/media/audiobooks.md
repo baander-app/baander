@@ -2,7 +2,7 @@
 
 An audiobook library is a folder of audiobooks, each in one file or in many. Bånder finds out which files are one book, reads its title, authors, narrators, series and chapters, and keeps all of them together as one item with one length. Bånder never writes to the folder.
 
-The apps do not show audiobooks yet. This page covers the import and the corrections.
+The apps do not show audiobooks yet. This page covers the import, the corrections and what the server keeps for each member.
 
 ## Set up a library
 
@@ -88,6 +88,17 @@ A correction changes Bånder's catalog and not the files, and it stays when the 
 | Make some files of a book a book of their own | [app:audiobook:split](../commands/app-audiobook-split.md) |
 
 [app:audiobook:list](../commands/app-audiobook-list.md) prints the public IDs that these commands take, and [app:audiobook:review](../commands/app-audiobook-review.md) lists files that cannot be played and books whose author nothing names.
+
+## Where members stopped
+
+Bånder keeps the place where each member stopped in a book, whichever device played it. The place belongs to the file and not to its name:
+
+- After you rename or retag files, or add a part, the book continues at the same second.
+- When you join two books, a member who finished the first half continues where the second one begins. The joined book is finished for the members who finished both.
+- When you split a book, the place goes with the file. The other book is not started for that member.
+- When the file is gone, the book continues at the same time in what is left of it.
+
+A book is finished when play reaches its last minute, or when the member marks it. It then starts at the beginning when it is played again.
 
 ## Move books out of a music library
 

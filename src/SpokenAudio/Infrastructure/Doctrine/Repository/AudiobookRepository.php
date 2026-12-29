@@ -145,11 +145,13 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
     {
         $state = $book->getState();
         $facts = $state->facts;
+        $keys = AudiobookEntity::keys($facts);
         $this->entityManager->createQuery(
             'UPDATE ' . AudiobookEntity::class . ' b SET b.title = :title, b.subtitle = :subtitle, b.authors = :authors, b.narrators = :narrators,'
             . ' b.series = :series, b.seriesPlace = :place, b.publishedYear = :year, b.publisher = :publisher, b.description = :description,'
             . ' b.asin = :asin, b.isbn = :isbn, b.described = :described, b.lockedFields = :locked, b.lengthMs = :length,'
-            . ' b.coverImageId = :cover, b.coverHash = :coverHash, b.updatedAt = :updated WHERE b.id = :id',
+            . ' b.coverImageId = :cover, b.coverHash = :coverHash, b.searchKey = :searchKey, b.authorKeys = :authorKeys, b.seriesKey = :seriesKey,'
+            . ' b.updatedAt = :updated WHERE b.id = :id',
         )
             ->setParameter('title', $facts->title)
             ->setParameter('subtitle', $facts->subtitle)
@@ -167,6 +169,9 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
             ->setParameter('length', $state->length, Types::BIGINT)
             ->setParameter('cover', $state->coverImageId?->toString())
             ->setParameter('coverHash', $state->coverHash)
+            ->setParameter('searchKey', $keys['search'])
+            ->setParameter('authorKeys', $keys['authors'], Types::JSON)
+            ->setParameter('seriesKey', $keys['series'])
             ->setParameter('updated', $state->updatedAt, Types::DATETIME_IMMUTABLE)
             ->setParameter('id', $state->id->toString())
             ->execute();

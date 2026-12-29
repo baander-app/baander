@@ -99,6 +99,35 @@ final class AudiobookCorrectionTest extends TestCase
         self::assertNull($this->audiobooks()->find($second->getId()));
     }
 
+    public function testAMemberWhoFinishedTheFirstHalfOpensTheJoinedBookAtTheSecond(): void
+    {
+        $member = $this->createTestUser();
+        $this->grant($member, $this->library);
+        $second = $this->book($this->library, new BookFacts(title: 'Salt Road Part Two'), ['Salt Road B/01.mp3', 'Salt Road B/02.mp3']);
+        $path = '/api/audiobooks/' . $this->id($this->book);
+        self::assertSame(200, $this->authenticatedRequest('PUT', $path . '/finished', $member, ['finished' => true])->getStatusCode());
+
+        $this->post($this->id($this->book) . '/join', ['audiobook' => $this->id($second)]);
+
+        $book = $this->assertJsonResponse($this->authenticatedRequest('GET', $path, $member), 200, 'data')['data'];
+        self::assertSame(['file' => $book['files'][3]['publicId'], 'offsetMs' => 0, 'timeMs' => 180_000], $book['listening']['position']);
+        self::assertNull($book['listening']['finishedAt']);
+    }
+
+    public function testAPositionGoesWithItsFileWhenABookIsSplit(): void
+    {
+        $member = $this->createTestUser();
+        $this->grant($member, $this->library);
+        $files = array_column($this->read($this->id($this->book))['files'], 'publicId');
+        $path = '/api/audiobooks/' . $this->id($this->book);
+        self::assertSame(200, $this->authenticatedRequest('PUT', $path . '/position', $member, ['file' => $files[1], 'offsetMs' => 5000, 'observedAt' => '2026-12-28T10:00:00Z'])->getStatusCode());
+
+        $split = $this->post($this->id($this->book) . '/split', ['files' => [$files[1], $files[2]]]);
+
+        $books = $this->assertJsonResponse($this->authenticatedRequest('GET', '/api/user/continue-listening', $member), 200, 'data')['data'];
+        self::assertSame([[$split['publicId'], 5000]], array_map(static fn (array $book): array => [$book['publicId'], $book['listening']['position']['timeMs']], $books));
+    }
+
     public function testBooksOfTwoLibrariesAndABookWithItselfAreNotJoined(): void
     {
         $foreign = $this->book($this->library(), new BookFacts(title: 'Foreign'), ['Foreign/01.mp3']);

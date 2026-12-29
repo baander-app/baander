@@ -253,11 +253,11 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | Audiobooks: which files are one book, their details, files and chapters |
+| **Responsibility** | Audiobooks: which files are one book, their details, files and chapters, and members' listening positions |
 | **Namespace** | `App\SpokenAudio` |
 | **Aggregates** | `Audiobook`, `AudiobookFile` (state objects) |
 | **Repositories** | `AudiobookRepositoryInterface` |
-| **Ports** | `AudioFileReaderInterface`, `BookSidecarsInterface`, `AudiobookCatalogReadInterface` |
+| **Ports** | `AudioFileReaderInterface`, `BookSidecarsInterface`, `AudiobookCatalogReadInterface`, `MemberAudiobooksInterface`, `BookTimelinesInterface`, `ListeningPositionStoreInterface` |
 | **Events** | None |
 | **Tech** | FFprobe and FFmpeg through Transcode's contracts, the tag readers of `baander-media-metadata` |
 

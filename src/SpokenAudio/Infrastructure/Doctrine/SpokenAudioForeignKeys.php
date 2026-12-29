@@ -18,5 +18,8 @@ final class SpokenAudioForeignKeys implements ForeignKeyDeclarationProviderInter
         yield new ForeignKeyDeclaration('fk_audiobook_files_book_id', 'audiobook_files', 'book_id', 'audiobooks', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_audiobook_files_library_id', 'audiobook_files', 'library_id', 'libraries', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_audiobook_chapters_file_id', 'audiobook_chapters', 'file_id', 'audiobook_files', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_listening_positions_user_id', 'listening_positions', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_listening_positions_audiobook_id', 'listening_positions', 'audiobook_id', 'audiobooks', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_listening_positions_audiobook_file_id', 'listening_positions', 'audiobook_file_id', 'audiobook_files', 'id', 'SET NULL');
     }
 }

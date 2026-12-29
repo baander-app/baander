@@ -2306,6 +2306,8 @@ deptrac:
       - Core
       - 'SpokenAudio Resources'
       - 'SpokenAudio Application'
+      - 'Auth Identity Contract'
+      - 'Library Read Scope Contract'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'

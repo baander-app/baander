@@ -830,9 +830,9 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 ## Reading and spoken audio
 
-Podcast show and listening position are planned; the
+Podcast show is planned; the
 [audiobook and podcast plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md)
-introduces them.
+introduces it.
 
 ### Publication
 
@@ -889,8 +889,14 @@ videos.
 ### Listening position
 
 The file and offset at which a member stopped in an [audiobook](#audiobook) or a podcast
-episode, with the time in the whole item. A [resume position](#resume-position) is the
-counterpart for videos.
+episode, with the time in the whole item. The time serves only while the file does not
+play. A [resume position](#resume-position) is the counterpart for videos.
+
+### Finished mark
+
+The time at which a member reached the last minute of an [audiobook](#audiobook) or marked it
+as finished. It takes the place of the [listening position](#listening-position), so the book
+opens at its beginning, and playing it again takes the mark away.
 
 ## Recommendations
 

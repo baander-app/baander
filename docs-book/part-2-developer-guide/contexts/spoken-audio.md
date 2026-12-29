@@ -1,6 +1,6 @@
 # Spoken Audio
 
-The SpokenAudio context keeps audiobooks: the books, the audio files that hold them, and the chapters of these. Library finds the files, Transcode measures and digests their audio, the `baander-media-metadata` package reads their tags, and Media stores the covers. Nothing in Catalog refers to a book, so books appear in no list, count or recommendation of music.
+The SpokenAudio context keeps audiobooks: the books, the audio files that hold them, the chapters of these, and where each member is in them. Library finds the files, Transcode measures and digests their audio, the `baander-media-metadata` package reads their tags, and Media stores the covers. Nothing in Catalog refers to a book, so books appear in no list, count or recommendation of music.
 
 The rules that tell shows and episodes of a podcast library apart are here too (`ShowGrouping`, `EpisodeNameParser`), but nothing imports podcasts yet.
 
@@ -22,6 +22,8 @@ The chapters are rows of `audiobook_chapters`, as the file or its cue sheet list
 | `PlayingOrder` | The order of a book's files |
 | `FileMatching` | Which stored file each found one is |
 | `BookDescriber` | What a book is, from the files beside the audio, then the tags, then the names |
+| `NameKey` | Which spellings are one name: it ignores case, accents, spaces and signs, and writes `ø` like `oe` |
+| `PositionTransfer` | Where members are after files changed their books |
 
 `NameReading` holds the words for disc, part, chapter, volume, season and episode in five languages, which the rules share.
 
@@ -79,16 +81,81 @@ Each correction is a command that a controller and a console command share, and 
 
 A book stays in its library, because the members of another one may not open its files.
 
+## Listening Positions
+
+`listening_positions` holds one row per member and book: the file, the offset in it, the time in the whole book, the time of the report, the time the book was finished, and the member's speed for it in hundredths. For a member, each book is new, started or finished: a started one has a place, a finished one a finished time, and no row has both.
+
+The file and the offset are the place. The time serves only while the file does not play, because it was deleted, is gone or is damaged. [`BookTimeline`](../../../src/SpokenAudio/Domain/ValueObject/BookTimeline.php) is the files that play now, one after the other, and `locate()` finds a stored place in it. Every answer to a member holds the place that this gives, so a client does not have to know the rule.
+
+[`ReportListeningPositionHandler`](../../../src/SpokenAudio/Application/CommandHandler/ReportListeningPositionHandler.php) decides what a report means:
+
+- The newest report wins, and one from the future counts as now.
+- In the last minute the book is finished. The place is cleared, so the book opens at its beginning.
+- The first 30 seconds of a book without a place store nothing. A later place of a finished book makes it a started one again.
+
+A mark as not finished clears the place and the finished time and keeps the time of the report, so that a report from before it, which arrives late, changes nothing.
+
+The member's default speed is the user setting `spoken_audio.speed_percent`, which clients read and write like every other one at `/api/user/settings`.
+
+### When files move
+
+[`PositionsOfBooks`](../../../src/SpokenAudio/Application/Service/PositionsOfBooks.php) runs in each import, join and split that changes which files a book has or how they play. `PositionTransfer` decides:
+
+- A position goes to the book that has its file. A member who already has a position there keeps both rows.
+- A book that went into another one is a part of it. The member finished the whole when they finished every part. Otherwise their place in the first unfinished part that they started is kept, and without one the book opens where the first unfinished part begins.
+- The time in the book is computed again.
+
+A new file is no part in this sense: a finished book to which a file is added stays finished.
+
+## Members' Reads
+
+[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) answers members. Each query takes the member's `LibraryReadScope`, leaves out books none of whose files is there, and answers no path.
+
+| Route | Answer |
+|-------|--------|
+| `GET /api/audiobooks` | Books by title, author, date or place in the series; `q`, `library`, `author` and `series` narrow the list |
+| `GET /api/audiobooks/authors`, `GET /api/audiobooks/series` | The authors or series with the number of their books |
+| `GET /api/audiobooks/{publicId}` | One book with its chapters and the files that play |
+| `GET /api/user/continue-listening` | Started books, the last played first |
+| `PUT /api/audiobooks/{publicId}/position`, `/finished`, `/speed` | The member's state in the book |
+
+An author or a series has no ID. Its name in any spelling is the filter, because both sides are folded by `NameKey`. The repository stores the keys with the book (`search_key`, `author_keys`, `series_key`), so no query folds a row. The general search of an app can ask the first three routes with `q`.
+
+### Query plans
+
+Measured with 5,000 books of 20 files each, 20 members with up to 300 started books, and pages of 50, on a machine that ran other tests too. Custom and generic plans pick the books of a page in the same way and differ only in how they join the rows of these.
+
+| Query | Time with its count |
+|-------|---------------------|
+| By title, first page | 98 ms |
+| By title, last page | 102 ms |
+| By author, or the last added | 99 to 112 ms |
+| Two words | 24 ms |
+| The books of one author or series | 5 ms |
+| Authors | 103 ms |
+| Series | 58 to 63 ms |
+| Continue Listening | 28 ms |
+| One book | 2 ms |
+
+The page by title reads `idx_audiobooks_title_id` and takes 3 ms; the count takes the rest, because it looks up a file of each book in `library_file_index`, 14 µs a book. A search without words adds no condition: with an empty list of patterns the planner expected few rows, sorted all books, and took 118 ms for the page alone.
+
 ## Queries
 
-`AudiobookCatalogQuery` answers the administrators' list, one book and the review list. With 5,000 books of 20 files each, a page of 50 books took 133 ms, a page for two words 40 ms, the review list 41 ms and one book 2 ms, each with its count. The queries of an import use the indexes on book, digest, audio digest and import folder. The index on the import folder is ordered by bytes (`text_pattern_ops`), so that the question whether books lie below a folder is a range.
+`AudiobookCatalogQuery` answers the administrators' list, one book and the review list. With the 5,000 books of the [query plans](#query-plans) above, the review list took 41 ms, one book 2 ms, and the list by title about the time of a member's. The queries of an import use the indexes on book, digest, audio digest and import folder. The index on the import folder is ordered by bytes (`text_pattern_ops`), so that the question whether books lie below a folder is a range.
 
 ## Lock Order
 
 | Transaction | Locks |
 |-------------|-------|
-| Import | Shared advisory lock of the library's imports; the library's row `FOR KEY SHARE`; the advisory lock of its audiobooks; the file-index rows of the message `FOR SHARE`, in the order of their paths; books; files; chapters |
+| Import | Shared advisory lock of the library's imports; the library's row `FOR KEY SHARE`; the advisory lock of its audiobooks; the file-index rows of the message `FOR SHARE`, in the order of their paths; books; files; the books whose files changed `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of books and members; removed files and books; chapters |
 | Cover | The library's row `FOR KEY SHARE`; the advisory lock; the new image; the book |
-| Correction | The library's row `FOR KEY SHARE`; the advisory lock; books; files |
+| Correction | The library's row `FOR KEY SHARE`; the advisory lock; books; files; for a join or a split the changed books and their positions, as in an import |
+| Position, finished mark, speed | The member's row `FOR SHARE`; the book `FOR KEY SHARE`; the position |
+| Account deletion | The member's row; the member's positions, in the order of their books |
 
-No transaction of this context locks a row that belongs to a member.
+- `FOR KEY SHARE` on the member would pass the lock that an account deletion holds, and the deletion would then hold positions that the report waits for.
+- An import takes the changed books `FOR UPDATE` before their positions, because a report holds its book while it waits for a position. It deletes files and books last for the same reason.
+- An import adds no position. An insert checks the foreign key to the member and would wait for a deletion that waits for the positions.
+- [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions before the cascade does, whose order no plan promises.
+
+`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs.

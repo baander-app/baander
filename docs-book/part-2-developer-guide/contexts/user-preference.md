@@ -215,7 +215,7 @@ Rollback loads the historical payload and saves it as the next version. [Version
 
 ## User Settings
 
-A user setting has a `SettingDefinition` with `SettingScope::User` in the Shared [setting definition registry](shared.md#settings). `LanguageSettingDefinitions` and `VideoSettingDefinitions` contribute the scalar settings for email language and video playback. `AccountPreferenceDefinitions` contributes the settings that the appearance and versioned preference endpoints manage. [UserPreference settings providers](../../../src/UserPreference/Application/Settings).
+A user setting has a `SettingDefinition` with `SettingScope::User` in the Shared [setting definition registry](shared.md#settings). `LanguageSettingDefinitions` and `VideoSettingDefinitions` contribute the scalar settings for email language and video playback. SpokenAudio contributes the default speed of audiobooks. `AccountPreferenceDefinitions` contributes the settings that the appearance and versioned preference endpoints manage. [UserPreference settings providers](../../../src/UserPreference/Application/Settings).
 
 ### Storage
 

@@ -6,6 +6,8 @@ namespace App\SpokenAudio\Infrastructure\Doctrine\Entity;
 
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Domain\Model\AudiobookState;
+use App\SpokenAudio\Domain\Service\NameKey;
+use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -15,6 +17,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_audiobooks_public_id', columns: ['public_id'])]
 #[ORM\Index(name: 'idx_audiobooks_library_id', columns: ['library_id'])]
 #[ORM\Index(name: 'idx_audiobooks_cover_image_id', columns: ['cover_image_id'])]
+#[ORM\Index(name: 'idx_audiobooks_title_id', columns: ['title', 'id'])]
 class AudiobookEntity
 {
     #[ORM\Id]
@@ -80,6 +83,17 @@ class AudiobookEntity
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $coverHash;
 
+    /** The folded words that a search compares. */
+    #[ORM\Column(type: 'text')]
+    private string $searchKey;
+
+    /** @var list<string> beside `authors`, one key for one person however the name is spelled */
+    #[ORM\Column(type: 'json', options: ['jsonb' => true])]
+    private array $authorKeys;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $seriesKey;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
 
@@ -107,7 +121,18 @@ class AudiobookEntity
         $this->lengthMs = $state->length;
         $this->coverImageId = $state->coverImageId;
         $this->coverHash = $state->coverHash;
+        ['search' => $this->searchKey, 'authors' => $this->authorKeys, 'series' => $this->seriesKey] = self::keys($state->facts);
         $this->createdAt = $state->createdAt;
         $this->updatedAt = $state->updatedAt;
+    }
+
+    /** @return array{search: string, authors: list<string>, series: ?string} */
+    public static function keys(BookFacts $facts): array
+    {
+        return [
+            'search' => NameKey::ofBook([$facts->title, $facts->subtitle, $facts->series], [...$facts->authors, ...$facts->narrators]),
+            'authors' => array_map(NameKey::of(...), $facts->authors),
+            'series' => $facts->series === null ? null : NameKey::of($facts->series),
+        ];
     }
 }
