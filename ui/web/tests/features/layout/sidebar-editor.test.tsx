@@ -292,7 +292,8 @@ describe('the sidebar editor', () => {
 
     const discover = (put.mock.calls[0][1] as typeof ALL_SCHEMAS.music).sections[3]
     expect(discover.items.at(-1)).toMatchObject({ label: 'Charts', config: { route: '/music/charts' } })
-  })
+    // Typed key by key, it takes 1.4 seconds alone and more than the usual limit of 5 beside other work.
+  }, 20_000)
 
   it('asks for no route of a panel action', async () => {
     const user = await openEditor()
