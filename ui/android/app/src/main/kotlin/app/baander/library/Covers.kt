@@ -38,6 +38,7 @@ import app.baander.design.InitialMark
 import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -139,11 +140,11 @@ val LocalCovers = staticCompositionLocalOf<Covers?> { null }
 
 /**
  * A picture of the server over the whole place that it is in. Until it is there the place shows its own surface. An item
- * called [name] that has no picture shows its first letter.
+ * called [name] that has no picture shows its first letter. One that is shown [whole] leaves free what its form does not fill.
  */
 @Composable
-fun BoxScope.Cover(address: String, name: String, alignment: Alignment = Alignment.Center) =
-    if (address.isEmpty()) InitialMark(name) else Picture(address, Modifier.matchParentSize(), alignment)
+fun BoxScope.Cover(address: String, name: String, alignment: Alignment = Alignment.Center, whole: Boolean = false) =
+    if (address.isEmpty()) InitialMark(name) else Picture(address, Modifier.matchParentSize(), alignment, whole)
 
 /** The part of a poster that a wide card shows: there the faces are. */
 val UpperPart: Alignment = BiasAlignment(0f, -0.56f)
@@ -160,19 +161,20 @@ fun BoxScope.Mosaic(addresses: List<String>, name: String) {
 }
 
 @Composable
-private fun Picture(address: String, modifier: Modifier = Modifier.fillMaxSize(), alignment: Alignment = Alignment.Center) {
+private fun Picture(address: String, modifier: Modifier = Modifier.fillMaxSize(), alignment: Alignment = Alignment.Center, whole: Boolean = false) {
     val covers = LocalCovers.current ?: return
-    Box(modifier.then(PictureElement(covers, address, alignment)))
+    Box(modifier.then(PictureElement(covers, address, alignment, whole)))
 }
 
-private data class PictureElement(val covers: Covers, val address: String, val alignment: Alignment) : ModifierNodeElement<PictureNode>() {
-    override fun create() = PictureNode(covers, address, alignment)
-    override fun update(node: PictureNode) = node.show(covers, address, alignment)
+private data class PictureElement(val covers: Covers, val address: String, val alignment: Alignment, val whole: Boolean) :
+    ModifierNodeElement<PictureNode>() {
+    override fun create() = PictureNode(covers, address, alignment, whole)
+    override fun update(node: PictureNode) = node.show(covers, address, alignment, whole)
 }
 
 /** Draws the picture. What it waits for ends when it leaves the screen, and also when nobody sees the app. */
 @OptIn(ExperimentalCoroutinesApi::class)
-private class PictureNode(private var covers: Covers, private var address: String, private var alignment: Alignment) :
+private class PictureNode(private var covers: Covers, private var address: String, private var alignment: Alignment, private var whole: Boolean) :
     Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, CompositionLocalConsumerModifierNode {
     private var size = IntSize.Zero
     private var picture: ImageBitmap? = null
@@ -186,11 +188,12 @@ private class PictureNode(private var covers: Covers, private var address: Strin
         load()
     }
 
-    fun show(covers: Covers, address: String, alignment: Alignment) {
+    fun show(covers: Covers, address: String, alignment: Alignment, whole: Boolean) {
         val isOther = covers != this.covers || address != this.address
         this.covers = covers
         this.address = address
         this.alignment = alignment
+        this.whole = whole
         if (isOther) load()
     }
 
@@ -215,7 +218,7 @@ private class PictureNode(private var covers: Covers, private var address: Strin
         if (picture != null) {
             val place = IntSize(size.width.roundToInt(), size.height.roundToInt())
             val own = IntSize(picture.width, picture.height)
-            val scale = scaleOf(own, place)
+            val scale = if (whole) min(place.width.toFloat() / own.width, place.height.toFloat() / own.height) else scaleOf(own, place)
             val drawn = IntSize((own.width * scale).roundToInt(), (own.height * scale).roundToInt())
             clipRect {
                 drawImage(

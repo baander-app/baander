@@ -1,6 +1,5 @@
 package app.baander.viewing
 
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
@@ -41,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -283,12 +281,4 @@ internal fun UpNext(next: Video.NextEpisode, onCancel: () -> Unit, modifier: Mod
         }
         Button(stringResource(R.string.cancel), onCancel, button)
     }
-}
-
-/** How long the controls stay over the picture, or null while a screen reader is on, for which they always do. */
-@Composable
-internal fun rememberControlsTime(): Long? {
-    val android = LocalContext.current.getSystemService(AccessibilityManager::class.java)
-    if (android.isTouchExplorationEnabled) return null
-    return LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(4_000, containsIcons = true, containsControls = true) ?: 4_000
 }

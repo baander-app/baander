@@ -29,6 +29,9 @@ import app.baander.library.Place
 import app.baander.library.PlaylistPage
 import app.baander.library.SeriesPage
 import app.baander.library.Ways
+import app.baander.reading.IssuePage
+import app.baander.reading.PublicationPage
+import app.baander.reading.ReaderPage
 import app.baander.settings.AppearanceModel
 import app.baander.settings.AppearancePage
 import app.baander.settings.DevicesPage
@@ -57,6 +60,13 @@ sealed interface Page : NavKey {
     @Serializable data class Movie(val id: String) : Page
     @Serializable data class MovieGenre(val slug: String, val name: String) : Page
     @Serializable data class Series(val id: String) : Page
+
+    /** A magazine or a newspaper with its issues. */
+    @Serializable data class Publication(val id: String) : Page
+    @Serializable data class Issue(val id: String) : Page
+
+    /** The pages of an issue, which have the whole window. */
+    @Serializable data class Reader(val id: String) : Page
     @Serializable data object Countries : Page
     @Serializable data object Settings : Page
     @Serializable data object QualityLimit : Page
@@ -150,6 +160,9 @@ private fun PersonalPage(
         is Page.Movie -> Inside { MoviePage(remember(page) { personal.movie(page) }, ways, onBack) }
         is Page.MovieGenre -> Inside { GenrePage(remember(page) { personal.movieGenre(page) }, page.name, ArtworkShape.Poster, onBack) { MovieCard(it, ways) } }
         is Page.Series -> Inside { SeriesPage(remember(page) { personal.series(page) }, ways, onBack) }
+        is Page.Publication -> Inside { PublicationPage(remember(page) { personal.publication(page) }, ways, onBack) }
+        is Page.Issue -> Inside { IssuePage(remember(page) { personal.issue(page) }, ways, onBack) }
+        is Page.Reader -> ReaderPage(page, personal, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
         Page.QualityLimit -> QualityLimitPage(settings, onBack)

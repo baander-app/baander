@@ -1,0 +1,132 @@
+package app.baander.design
+
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+
+private val TrackHeight = 4.dp
+private val HandleSize = 14.dp
+
+/** What the handle of a [Track] stands for. A place is a share of the whole track, from 0 to 1. */
+interface Slide {
+    /** The place that the handle has reached, or otherwise the present one. */
+    val share: Float
+
+    /** The places between the two ends, for a screen reader that goes from one to the next. 0 when there is any number. */
+    val stops: Int
+
+    fun moveTo(share: Double)
+
+    /** One press of an arrow key, to the right with 1 and to the left with -1. */
+    fun step(direction: Int)
+
+    /** Does what the handle was moved for, unless nothing has moved it: the key that moved the focus here is let go here too. */
+    fun letGo()
+    fun giveUp()
+}
+
+/** A line with a handle that a finger, the arrow keys and a screen reader move. The part up to [loaded] is lighter than the rest. */
+@Composable
+internal fun Track(slide: Slide, label: String, state: String, modifier: Modifier = Modifier, loaded: Float = 0f) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    Box(
+        modifier
+            .height(TouchSize)
+            .pointerInput(slide) { awaitEachGesture { follow(slide) } }
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                stateDescription = state
+                progressBarRangeInfo = ProgressBarRangeInfo(slide.share, 0f..1f, slide.stops)
+                setProgress { share ->
+                    slide.moveTo(share.toDouble())
+                    slide.letGo()
+                    true
+                }
+            }
+            .onFocusChanged { if (!it.isFocused) slide.giveUp() }
+            .onKeyEvent { event ->
+                val direction = when (event.key) {
+                    Key.DirectionLeft -> -1
+                    Key.DirectionRight -> 1
+                    else -> return@onKeyEvent false
+                }
+                if (event.type == KeyEventType.KeyDown) slide.step(direction) else slide.letGo()
+                true
+            }
+            .focusable(interactionSource = interactions),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .states(interactions, Look.of(colors), Radius.Sm)
+                .drawBehind {
+                    val track = TrackHeight.toPx()
+                    val top = (size.height - track) / 2
+                    val end = size.width * slide.share
+                    val corner = CornerRadius(track / 2)
+                    drawRoundRect(colors.inputBoundary, Offset(0f, top), Size(size.width, track), corner)
+                    drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width, track), corner, alpha = 0.1f)
+                    drawRoundRect(colors.foreground, Offset(0f, top), Size(size.width * loaded, track), corner, alpha = 0.3f)
+                    drawRoundRect(colors.primary, Offset(0f, top), Size(end, track), corner)
+                    val line = 2.dp.toPx()
+                    val radius = (HandleSize.toPx() - line) / 2
+                    drawCircle(colors.foreground, radius, Offset(end, center.y))
+                    drawCircle(colors.primary, radius, Offset(end, center.y), style = Stroke(line))
+                },
+        )
+    }
+}
+
+/** A tap moves to its place, and so does a finger that drags sideways. One that scrolls the page changes nothing. */
+private suspend fun AwaitPointerEventScope.follow(slide: Slide) {
+    fun moveTo(change: PointerInputChange) = slide.moveTo(change.position.x.toDouble() / size.width)
+
+    val down = awaitFirstDown()
+    moveTo(down)
+    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
+        change.consume()
+        moveTo(change)
+    }
+    val isDone = if (drag == null) {
+        currentEvent.changes.any { it.id == down.id && it.changedToUp() }
+    } else {
+        horizontalDrag(drag.id) { change ->
+            change.consume()
+            moveTo(change)
+        }
+    }
+    if (isDone) slide.letGo() else slide.giveUp()
+}

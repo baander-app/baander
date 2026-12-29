@@ -10,8 +10,11 @@ import app.baander.core.shown
 import app.baander.core.watch
 import kotlinx.serialization.json.JsonArray
 
-/** What the library of an account has to show. Each list is read when its section opens, and stays for the way back. */
-class LibraryModel(private val core: ClientCore, private val viewer: String) {
+/**
+ * What the library of an account has to show. Each list is read when its section opens, and stays for the way back. Nobody
+ * reads magazines on a TV, which is a device that [isShared].
+ */
+class LibraryModel(private val core: ClientCore, private val viewer: String, private val isShared: Boolean = false) {
     val types = Shown(core.watch("library.mediaTypes", "filled" to true), isWhole = { it.value?.json?.get("filled") is JsonArray })
     val libraries = core.shown("library.libraries")
 
@@ -20,7 +23,7 @@ class LibraryModel(private val core: ClientCore, private val viewer: String) {
         get() {
             if (!types.isWhole(types.reading)) return null
             val filled = types.value?.texts("filled").orEmpty()
-            return Kind.entries.filter { it.key == null || it.key in filled }
+            return Kind.entries.filter { (it.key == null || it.key in filled) && !(isShared && it == Kind.Reading) }
         }
     val problem: Problem? get() = libraries.reading.failure
 

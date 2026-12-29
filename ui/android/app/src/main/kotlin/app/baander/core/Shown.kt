@@ -22,6 +22,11 @@ data class Reading(
     val total: Int = 0,
     val loading: Boolean = false,
     val failure: Problem? = null,
+    /** Nothing follows these rows. */
+    val complete: Boolean = true,
+    val loadingMore: Boolean = false,
+    /** Why the next part of the list did not come. */
+    val moreFailure: Problem? = null,
 ) {
     val isAnswered get() = !loading && failure == null
 }

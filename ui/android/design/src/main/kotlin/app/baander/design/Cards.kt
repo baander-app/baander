@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -46,7 +48,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.rememberSplineBasedDecay
 
-/** An album, a film or another item with its artwork. [progress] shows how much of it was seen, from 0 to 1. */
+/** A quiet line under the title of a [Card]. One about something that [isDone] begins with a check mark. */
+class CardLine(val text: String, val isDone: Boolean = false)
+
+/**
+ * An album, a film or another item with its artwork. [progress] shows how much of it was seen, from 0 to 1. A title whose
+ * end matters [wraps]. The others end in an ellipsis.
+ */
 @Composable
 fun Card(
     title: String,
@@ -56,12 +64,13 @@ fun Card(
     shape: ArtworkShape = ArtworkShape.Square,
     progress: Float? = null,
     menu: (@Composable () -> List<MenuItem>)? = null,
+    lines: List<CardLine> = listOfNotNull(subtitle?.let { CardLine(it) }),
+    wraps: Boolean = false,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
     val itemMenu = rememberItemMenu(menu)
-    val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
     Column(
         modifier
             .item(interactions, onClick, itemMenu)
@@ -69,30 +78,40 @@ fun Card(
             .states(interactions, Look.of(colors, rest = colors.card).copy(hover = colors.card), Radius.Lg)
             .clip(RoundedCornerShape(Radius.Lg)),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).background(colors.muted), content = artwork)
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).background(shape.ground), content = artwork)
         if (progress != null) {
             Box(Modifier.fillMaxWidth().height(3.dp).background(colors.secondary)) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp).background(colors.primary))
             }
         }
-        Column(Modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides)) {
-            Text(title, TextRole.BodySm, color = colors.cardForeground, weight = 500, cut = true)
-            if (subtitle != null) {
-                val quiet = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground
-                Text(subtitle, TextRole.Caption, color = quiet, cut = true)
+        CardTexts(shape) {
+            Text(title, TextRole.BodySm, color = colors.cardForeground, weight = 500, cut = !wraps)
+            val quiet = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground
+            for (line in lines) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (line.isDone) Icon(Lucide.Check, size = 14.dp, color = quiet)
+                    Text(line.text, TextRole.Caption, color = quiet, cut = true)
+                }
             }
             itemMenu?.Show()
         }
     }
 }
 
+/** Issues have from none to three lines under their title. The room for two is always there, so that the cards of a row end in line. */
+@Composable
+private fun CardTexts(shape: ArtworkShape, modifier: Modifier = Modifier, texts: @Composable ColumnScope.() -> Unit) {
+    val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
+    val least = if (shape == ArtworkShape.FrontPage) TextRole.BodySm.lineRoom + TextRole.Caption.lineRoom * 2 else 0.dp
+    Column(modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides).heightIn(min = least), content = texts)
+}
+
 /** Stands in place of a [Card] that is still loading, in its size. */
 @Composable
 fun CardSkeleton(modifier: Modifier = Modifier, shape: ArtworkShape = ArtworkShape.Square) {
-    val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
     Column(modifier.background(BaanderTheme.colors.card, RoundedCornerShape(Radius.Lg)).clip(RoundedCornerShape(Radius.Lg))) {
         Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).background(BaanderTheme.colors.muted))
-        Column(Modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides).clearAndSetSemantics {}) {
+        CardTexts(shape, Modifier.clearAndSetSemantics {}) {
             Text("", TextRole.BodySm)
             Text("", TextRole.Caption)
         }
@@ -116,7 +135,7 @@ fun PageArtwork(
     val press = if (itemMenu == null) Modifier else Modifier.item(interactions, itemMenu::open, itemMenu).semantics { contentDescription = label }
     Box(modifier.width(if (shape == ArtworkShape.Poster) 112.dp else 128.dp).then(press).states(interactions, Look.of(BaanderTheme.colors), Radius.Lg)) {
         val form = RoundedCornerShape(if (shape == ArtworkShape.Round) 64.dp else Radius.Lg)
-        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).clip(form).background(BaanderTheme.colors.muted), content = artwork)
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.ratio).clip(form).background(shape.ground), content = artwork)
         itemMenu?.Show()
     }
 }
@@ -137,12 +156,12 @@ fun BoxScope.InitialMark(name: String, text: String = initialOf(name)) {
 val ArtworkShape.shelfWidth: Dp
     @Composable get() = when (BaanderTheme.form) {
         Form.Phone -> when (this) {
-            ArtworkShape.Square, ArtworkShape.Round -> 148.dp
+            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 148.dp
             ArtworkShape.Poster -> 116.dp
             ArtworkShape.Wide -> 248.dp
         }
         Form.Tablet -> when (this) {
-            ArtworkShape.Square, ArtworkShape.Round -> 168.dp
+            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 168.dp
             ArtworkShape.Poster -> 132.dp
             ArtworkShape.Wide -> 272.dp
         }
@@ -208,7 +227,7 @@ fun CardGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     val leastWidth = when (shape) {
-        ArtworkShape.Square, ArtworkShape.Round -> 156.dp
+        ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 156.dp
         ArtworkShape.Poster -> if (BaanderTheme.form == Form.Phone) 108.dp else 132.dp
         ArtworkShape.Wide -> 248.dp
     }

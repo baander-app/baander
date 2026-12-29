@@ -21,6 +21,8 @@ import app.baander.design.PageHead
 import app.baander.design.PersonButton
 import app.baander.design.Skeleton
 import app.baander.design.Tabs
+import app.baander.reading.ReadingHome
+import app.baander.reading.TitlesSection
 import app.baander.search.SearchPage
 import app.baander.start.ObstaclePage
 import app.baander.start.PageAction
@@ -69,6 +71,7 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
     }
     Kind.Tv -> if (section == Section.Shows) ShowsSection(library, ways) else TvHome(library, ways, onSection)
     Kind.Radio -> if (section == Section.Stations) StationsSection(library, ways) else StarredSection(library, ways, onSection)
+    Kind.Reading -> if (section == Section.AllTitles) TitlesSection(ways) else ReadingHome(ways, onSection)
     Kind.Search -> SearchPage(ways.personal.search, ways)
 }
 

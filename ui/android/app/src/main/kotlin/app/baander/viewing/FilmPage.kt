@@ -31,11 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,8 +43,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -94,7 +90,6 @@ import app.baander.library.dotted
 import app.baander.playing.DevicesButton
 import app.baander.playing.DevicesSheet
 import app.baander.start.outdented
-import kotlinx.coroutines.delay
 
 /** How the page lies in its window. */
 private enum class Frame {
@@ -273,7 +268,7 @@ internal fun Modifier.heightOf(told: (Dp) -> Unit): Modifier {
 
 @Composable
 private fun Turned(scene: Scene, picture: FilmPicture) {
-    val controls = rememberControls(staysFor = scene.choices != null || !scene.video.plays)
+    val controls = rememberControls(staysFor = scene.choices != null || !scene.video.plays, rememberControlsTime())
     var covered by remember { mutableStateOf(0.dp) }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
     val card = BaanderTheme.colors.card
@@ -321,50 +316,9 @@ private fun Turned(scene: Scene, picture: FilmPicture) {
     }
 }
 
-/** The controls over a picture that fills the screen. They go away by themselves while the film plays. */
-private class Controls(private val stays: () -> Boolean) {
-    var isAsked by mutableStateOf(true)
-
-    /** Counts what a person does with them, which keeps them there. */
-    var touches by mutableIntStateOf(0)
-        private set
-    val isShown get() = isAsked || stays()
-
-    fun touch() {
-        isAsked = true
-        touches++
-    }
-
-    fun toggle() = if (isShown) isAsked = false else touch()
-}
-
 @Composable
-private fun rememberControls(staysFor: Boolean): Controls {
-    val time = rememberControlsTime()
-    val stays = rememberUpdatedState(staysFor || time == null)
-    val controls = remember { Controls { stays.value } }
-    LaunchedEffect(controls.isShown, controls.touches, staysFor, time) {
-        controls.isAsked = controls.isShown
-        if (!controls.isShown || staysFor || time == null) return@LaunchedEffect
-        delay(time)
-        controls.isAsked = false
-    }
-    return controls
-}
-
-/** A finger on them keeps the controls there. */
-@Composable
-private fun Bar(controls: Controls, side: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val touched = Modifier.pointerInput(controls) {
-        awaitPointerEventScope {
-            while (true) {
-                awaitPointerEvent(PointerEventPass.Initial)
-                controls.touch()
-            }
-        }
-    }
-    ControlsBar(controls.isShown, side, modifier) { Box(touched) { content() } }
-}
+private fun Bar(controls: Controls, side: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    ControlsBar(controls.isShown, side, modifier) { Box(Modifier.keepsThere(controls)) { content() } }
 
 @Composable
 private fun Beside(scene: Scene, picture: FilmPicture) = Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

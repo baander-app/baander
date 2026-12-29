@@ -18,6 +18,8 @@ import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 
 /** A client core that shows what a test puts into its states, and answers what the test wants. */
@@ -48,6 +50,9 @@ class FakeCore : ClientCore {
 
     /** The pictures of the server. */
     val pictures = mutableMapOf<String, ByteArray>()
+
+    /** The pages of an open issue. */
+    var pageOf: (Int) -> ByteArray? = { null }
 
     /** The newest call with this name, without the name. */
     fun last(name: String): String? = calls.lastOrNull { it.startsWith("$name ") }?.substringAfter(' ')
@@ -109,12 +114,18 @@ class FakeCore : ClientCore {
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray {
         calls += "$name $parameters"
-        return pictures[parameters["address"]?.jsonPrimitive?.content] ?: throw ClientFailure("There is no such picture.", "not_found", 404)
+        val picture = if (name == "reading.picture") pageOf(parameters.getValue("page").jsonPrimitive.int) else pictures[parameters["address"]?.jsonPrimitive?.content]
+        return picture ?: throw ClientFailure("There is no such picture.", "not_found", 404)
     }
 
     override fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value> {
+        // Whoever has asked for more of a list gets that many parts, and begins with one again the next time.
+        var parts = 1
         val values = states[name]?.map { json.decodeFromJsonElement(value, it) }
-            ?: version.map { json.decodeFromJsonElement(value, served.getValue(name)(parameters)) }.takeIf { name in served }
+            ?: version.map {
+                val asked = if (parts == 1) parameters else JsonObject(parameters + ("parts" to JsonPrimitive(parts)))
+                json.decodeFromJsonElement(value, served.getValue(name)(asked))
+            }.takeIf { name in served }
             ?: flow { throw ClientFailure("The client core has no state $name.", "unknown_name") }
         val watch = "$name $parameters"
         val ended = ends.filter { it.first == name }.map { (_, code) -> throw ClientFailure("It has ended.", code) }
@@ -126,8 +137,20 @@ class FakeCore : ClientCore {
         val counted = merge(whole, ended).onStart {
             followed += name
             following += watch
+            parts = 1
         }.onCompletion { following -= watch }
-        return Watched(counted, retry = { calls += "$name retry" }, refresh = { calls += "$name refresh" })
+        return Watched(
+            counted,
+            retry = { calls += "$name retry" },
+            refresh = { calls += "$name refresh" },
+            more = {
+                calls += "$name more"
+                parts++
+                changed()
+            },
+            show = { calls += "$name show" },
+            hide = { calls += "$name hide" },
+        )
     }
 
     /**

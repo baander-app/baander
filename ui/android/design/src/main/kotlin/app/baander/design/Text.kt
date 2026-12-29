@@ -6,6 +6,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -81,12 +83,19 @@ internal fun codeStyle(): TextStyle = TextRole.Title.style(ScriptRules.None)
 private val TextRole.currentSize: TextUnit
     @Composable @ReadOnlyComposable get() = if (BaanderTheme.form == Form.Phone) phoneSize else size
 
+/** As a multiple of the size. */
+private val TextRole.currentLineHeight: Float
+    @Composable @ReadOnlyComposable get() = if (BaanderTheme.form == Form.Phone) phoneLineHeight.value / phoneSize.value else lineHeight.value / size.value
+
+/** The room of one line, unless a script needs more. Android enlarges large text less than small text, and a line goes by the size of its text. */
+internal val TextRole.lineRoom: Dp
+    @Composable @ReadOnlyComposable get() = with(LocalDensity.current) { currentSize.toDp() } * currentLineHeight
+
 @Composable
 private fun TextRole.style(rules: ScriptRules): TextStyle {
     val roleSize = currentSize
-    val roleLineHeight = if (BaanderTheme.form == Form.Phone) phoneLineHeight else lineHeight
     val size = if (rules.isBurmese) (roleSize.value + 2).sp else roleSize
-    val lineHeight = maxOf(roleLineHeight.value / roleSize.value, rules.lineHeight)
+    val lineHeight = maxOf(currentLineHeight, rules.lineHeight)
     return TextStyle(
         fontFamily = if (mono) GeistMono else Geist,
         fontWeight = FontWeight(weight),

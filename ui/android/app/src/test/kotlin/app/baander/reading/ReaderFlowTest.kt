@@ -1,0 +1,352 @@
+package app.baander.reading
+
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import app.baander.TestApp
+import app.baander.await
+import app.baander.awaitGone
+import app.baander.playing.SamplePlaying.showSong
+import app.baander.press
+import app.baander.takes
+import app.baander.turnOnScreenReader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** What a person does with the pages of an open issue, and what of it the client core hears. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h892dp-hdpi")
+class ReaderFlowTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val app = TestApp()
+    private val core = app.core
+    private val reading = SampleReading(core).also { it.into(app) }
+
+    /** Opens the issue that was left at page 12. */
+    private fun open(textSize: Float = 1f, shown: String = "Page 12 of 64") {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) { app.Content() }
+        }
+        compose.await("Recently played")
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages(shown)
+    }
+
+    private fun pages(shown: String) = compose.onNodeWithContentDescription(shown)
+    private fun awaitPages(shown: String) = compose.waitUntil(shown, 10_000) { isThere(shown) }
+    private fun isThere(label: String) = compose.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
+    private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }.also { compose.waitForIdle() }
+    private fun isReading() = core.following.any { it.startsWith("reading.reader ") }
+    private fun awaitCall(name: String, parameters: String) = compose.waitUntil("$name $parameters", 5_000) { core.last(name) == parameters }
+
+    /** What the core was told of the fingers. */
+    private fun phases() = core.calls.filter { it.startsWith("reading.touch ") }.map { it.substringAfter("\"phase\":\"").substringBefore('"') }
+
+    private fun letControlsRest() {
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun theCoreHearsHowLargeTheWindowIs() {
+        open()
+        assertEquals("""{"width":412.0,"height":892.0,"pixelRatio":1.5}""", core.last("reading.resize"))
+        compose.onNodeWithText(SampleReading.headlineOf(12), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aTabletOnItsSideShowsTwoPagesAndMovesThePairs() {
+        compose.activity.turnOnScreenReader()
+        open(shown = "Pages 12 and 13 of 64")
+        for (page in 12..13) compose.onNodeWithText("${SampleReading.headlineOf(page)}.", substring = true).assertIsDisplayed()
+        compose.press("Shift pairs")
+        awaitPages("Pages 11 and 12 of 64")
+        // The pages have the whole window.
+        assertEquals(0, compose.onAllNodes(hasText("Account and settings")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    fun anUprightTabletShowsOnePage() {
+        open()
+        assertFalse(isThere("Pages 12 and 13 of 64"))
+        assertEquals(0, compose.onAllNodes(hasText("Shift pairs")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun backLeavesTheZoomFirstAndThenTheReader() {
+        open()
+        reading.zoomTo(2.5)
+        compose.waitForIdle()
+        back()
+        assertEquals("""{"key":"zoomReset"}""", core.last("reading.press"))
+        pages("Page 12 of 64").assertIsDisplayed()
+        back()
+        compose.await("Continue reading")
+        compose.waitUntil { !isReading() }
+    }
+
+    @Test
+    fun aTapAtAnEdgeTurnsAtOnceAndOneInTheMiddleIsForTheCore() {
+        open()
+        val stage = pages("Page 12 of 64")
+        letControlsRest()
+        stage.performTouchInput { click(centerRight.copy(x = right - 20.dp.toPx())) }
+        awaitPages("Page 13 of 64")
+        assertEquals("""{"key":"right"}""", core.last("reading.press"))
+        pages("Page 13 of 64").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
+        awaitPages("Page 12 of 64")
+        assertEquals("The core counts none of these as a tap.", listOf("down", "cancel", "down", "cancel"), phases())
+
+        pages("Page 12 of 64").performTouchInput { click(center) }
+        assertEquals(listOf("down", "up"), phases().drop(4))
+    }
+
+    @Test
+    fun aTapAtTheEdgeOfTheFirstPageIsOneLikeAnyOther() {
+        reading.pages["harbour-53"] = 1
+        compose.setContent { app.Content() }
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages("Page 1 of 64")
+        letControlsRest()
+        pages("Page 1 of 64").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
+        assertEquals(listOf("down", "up"), phases())
+        assertEquals(null, core.last("reading.press"))
+    }
+
+    private fun TouchInjectionScope.swipeFromTheEdge(ends: () -> Unit) {
+        down(centerRight.copy(x = right - 20.dp.toPx()))
+        repeat(4) { moveBy(Offset(-40.dp.toPx(), 0f)) }
+        ends()
+    }
+
+    @Test
+    fun aSwipeFromAnEdgeIsForTheCoreAndOneThatAndroidTakesIsTakenBack() {
+        open()
+        letControlsRest()
+        pages("Page 12 of 64").performTouchInput { swipeFromTheEdge { up() } }
+        assertEquals(listOf("down", "move", "move", "move", "move", "up"), phases())
+        assertTrue("in dp", core.last("reading.touch")!!.contains(""""x":231."""))
+        pages("Page 12 of 64").performTouchInput { swipeFromTheEdge { cancel() } }
+        assertEquals("cancel", phases().last())
+        assertEquals(null, core.last("reading.press"))
+    }
+
+    @Test
+    fun theCoreHearsOfEachOfTwoFingers() {
+        open()
+        letControlsRest()
+        pages("Page 12 of 64").performTouchInput {
+            down(1, center)
+            down(2, centerRight.copy(x = right - 10.dp.toPx()))
+            up(2)
+            up(1)
+        }
+        assertEquals("The second finger is no tap at the edge.", listOf("down", "down", "up", "up"), phases())
+    }
+
+    @Test
+    fun theControlsGoByThemselvesAndComeBackWithATap() {
+        open()
+        assertTrue(isThere("Next page"))
+        letControlsRest()
+        assertFalse(isThere("Next page"))
+        reading.tap()
+        compose.waitForIdle()
+        assertTrue(isThere("Next page"))
+        reading.tap()
+        compose.waitForIdle()
+        assertFalse(isThere("Next page"))
+    }
+
+    @Test
+    fun aFingerOnTheControlsKeepsThemThere() {
+        open()
+        repeat(3) {
+            compose.mainClock.advanceTimeBy(1_500)
+            compose.press("Next page")
+        }
+        awaitPages("Page 15 of 64")
+        assertTrue(isThere("Next page"))
+    }
+
+    @Test
+    fun theControlsStayWhileAScreenReaderIsOn() {
+        compose.activity.turnOnScreenReader()
+        open()
+        letControlsRest()
+        letControlsRest()
+        pages("Page 12 of 64").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithContentDescription("Next page").performSemanticsAction(SemanticsActions.OnClick)
+        awaitPages("Page 13 of 64")
+        compose.onNodeWithContentDescription("Page").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }
+        awaitPages("Page 1 of 64")
+        compose.onNodeWithContentDescription("Previous page").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Next page").assertIsEnabled()
+    }
+
+    @Test
+    fun theFieldAndTheButtonsHaveRoomForLargeText() {
+        compose.activity.turnOnScreenReader()
+        open(textSize = 2f)
+        for (label in listOf("Previous page", "Next page", "Page", "Page number")) compose.onNodeWithContentDescription(label).assertIsDisplayed()
+        compose.onNodeWithText("of 64").assertIsDisplayed()
+        compose.onNodeWithText("Fit width").assertIsDisplayed()
+    }
+
+    private val field get() = compose.onNode(hasSetTextAction())
+
+    private fun type(page: String) {
+        field.performClick()
+        field.performTextClearance()
+        field.performTextInput(page)
+    }
+
+    @Test
+    fun aPageIsOpenedByItsNumber() {
+        open()
+        field.assertTextContains("12")
+        type("40")
+        // Nobody types a number in three seconds.
+        letControlsRest()
+        field.performImeAction()
+        awaitPages("Page 40 of 64")
+        compose.waitForIdle()
+        field.assertTextContains("40")
+
+        type("7")
+        compose.press("Fit width")
+        pages("Page 40 of 64").performTouchInput { click(center) }
+        awaitPages("Page 7 of 64")
+    }
+
+    @Test
+    fun theFieldTellsThePageUnderTheSlider() {
+        compose.activity.turnOnScreenReader()
+        open()
+        val slider = compose.onNodeWithContentDescription("Page")
+        slider.performTouchInput {
+            down(center)
+            moveTo(centerRight)
+        }
+        field.assertTextContains("64")
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Page 64 of 64"))
+        assertEquals(null, core.last("reading.goTo"))
+        slider.performTouchInput { up() }
+        awaitPages("Page 64 of 64")
+    }
+
+    @Test
+    fun aPageThatFailedSaysSoInItsPlaceAndIsReadAgain() {
+        reading.failed += 12
+        open()
+        letControlsRest()
+        compose.await("This page could not be loaded.")
+        compose.press("Try page 12 again")
+        awaitCall("reading.retryPage", """{"page":12}""")
+        compose.awaitGone("This page could not be loaded.")
+        assertEquals("The press is not one on the page.", emptyList<String>(), phases())
+    }
+
+    @Test
+    fun anIssueThatCannotBeOpenedSaysWhy() {
+        reading.problems["harbour-53"] = "File not available"
+        compose.setContent { app.Content() }
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        compose.await("Harbour Weekly, 31 December 2026")
+        compose.onNodeWithText("File not available").assertIsDisplayed()
+        compose.press("Try again")
+        assertEquals("reading.reader retry", core.calls.last { it.endsWith("retry") })
+
+        reading.problems["harbour-53"] = "Protected by a password"
+        core.changed()
+        compose.await("Protected by a password")
+        compose.onNodeWithText("Try again").assertDoesNotExist()
+        compose.press("Back")
+        compose.await("Continue reading")
+    }
+
+    @Test
+    fun theKeysReadOnAndSpaceDoesNotStopTheMusic() {
+        core.showSong()
+        open()
+        pages("Page 12 of 64").assertIsFocused()
+        val space = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)
+        assertFalse(app.mira.takes(space, null))
+        val meanings = listOf(
+            Key.Spacebar to "pageDown", Key.PageUp to "pageUp", Key.DirectionRight to "right", Key.DirectionLeft to "left", Key.DirectionDown to "down",
+            Key.DirectionUp to "up", Key.MoveHome to "home", Key.MoveEnd to "end", Key.Equals to "zoomIn", Key.Minus to "zoomOut", Key.Zero to "zoomReset",
+        )
+        for ((key, name) in meanings) {
+            compose.onRoot().performKeyInput { pressKey(key) }
+            awaitCall("reading.press", """{"key":"$name"}""")
+        }
+        assertEquals("Letting go means nothing.", meanings.size, core.calls.count { it.startsWith("reading.press ") })
+
+        back()
+        compose.await("Continue reading")
+        assertTrue(app.mira.takes(space, null))
+    }
+
+    @Test
+    fun thePositionGoesOutWhenTheAppIsLeftAndTheIssueStaysOpen() {
+        open()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals("reading.reader hide", core.calls.last { it.startsWith("reading.reader ") })
+        assertTrue(isReading())
+        reading.page = 14
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        core.changed()
+        awaitPages("Page 14 of 64")
+        assertEquals("It was opened once.", 1, core.followed.count { it == "reading.reader" })
+        compose.onNode(hasText("Reading") and isSelectable()).assertDoesNotExist()
+    }
+}

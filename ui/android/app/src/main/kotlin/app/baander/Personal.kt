@@ -17,6 +17,8 @@ import app.baander.library.PlaylistPicker
 import app.baander.library.SeriesModel
 import app.baander.library.Viewing
 import app.baander.playing.Playing
+import app.baander.reading.LeftPage
+import app.baander.reading.ReadingModel
 import app.baander.search.SearchModel
 import app.baander.settings.SettingsModel
 import app.baander.start.VerifyEmailModel
@@ -34,9 +36,10 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     val music = MusicActions(core, news, account)
     val viewing = Viewing(core, news)
     val film = FilmModel(core, news)
+    val reading = ReadingModel(core, news)
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
-    val library = LibraryModel(core, account)
+    val library = LibraryModel(core, account, isShared)
     val search = SearchModel(core, library, isShared)
     val settings = SettingsModel(core, scope)
 
@@ -50,13 +53,23 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     fun movie(page: Page.Movie) = detail(page) { MovieModel(core, page.id) }
     fun movieGenre(page: Page.MovieGenre) = detail(page) { LongList(core, "movies.list", "genre" to page.slug, "sort" to "title_asc", size = 48) }
     fun series(page: Page.Series) = detail(page) { SeriesModel(core, page.id) }
+    fun publication(page: Page.Publication) = detail(page) { reading.publication(page.id) }
+    fun issue(page: Page.Issue) = detail(page) { reading.issue(page.id) }
+
+    /** Android has kept which page of the issue somebody has [left], unless it is still open. */
+    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, scope, left) }
+
+    /** The pages of an issue lie over everything else. */
+    var isReading = false
+        private set
 
     @Suppress("UNCHECKED_CAST")
     private fun <Model : Any> detail(page: Page, make: () -> Model) = details.getOrPut(page, make) as Model
 
     /** Keeps what the pages have shown that Back leads to, and nothing of the others. */
-    fun keepOnly(pages: Collection<Any>) {
-        details.keys.retainAll { it in pages }
+    fun keepOnly(pages: List<Any>) {
+        for (page in details.keys - pages.toSet()) (details.remove(page) as? AutoCloseable)?.close()
+        isReading = pages.lastOrNull() is Page.Reader
     }
 }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
@@ -127,7 +128,7 @@ private val Lucide.isSolid get() = this == Lucide.Play || this == Lucide.Pause
 
 /**
  * A button that shows only its icon, so [label] is its name for a screen reader. One that switches something is given
- * its state in [on]: it then has the selected fill and a dot, because one of the accents has no hue.
+ * its state in [on]: it then has the selected fill and a dot.
  */
 @Composable
 fun IconButton(
@@ -155,7 +156,31 @@ fun IconButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, color = color, solid = solid)
-        if (isOn) Box(Modifier.align(Alignment.BottomCenter).offset(y = (-7).dp).size(3.dp).background(color, CircleShape))
+        if (isOn) OnMark(color)
+    }
+}
+
+/** The dot of something that is on, because one of the accents has no hue. */
+@Composable
+private fun BoxScope.OnMark(color: Color) =
+    Box(Modifier.align(Alignment.BottomCenter).offset(y = (-7).dp).size(3.dp).background(color, CircleShape))
+
+/** A word that switches something [on] and off, and shows which as an [IconButton] does. */
+@Composable
+fun ToggleButton(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val color = if (on) colors.stateAccentText else colors.foreground
+    Box(
+        modifier
+            .defaultMinSize(TouchSize, TouchSize)
+            .returnsHere()
+            .press(interactions, on, enabled = true, onClick)
+            .states(interactions, Look.of(colors, isSelected = on)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, TextRole.BodySm, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color, weight = 600)
+        if (on) OnMark(color)
     }
 }
 

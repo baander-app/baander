@@ -38,6 +38,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** The sections of an open kind, or the parts of a panel. They scroll sideways, and the open one is always in view. */
@@ -71,7 +72,8 @@ fun BottomWords(words: List<String>, current: Int, onSelect: (Int) -> Unit, modi
     Layout(
         content = {
             words.forEachIndexed { index, word ->
-                Word(word, index == current, { onSelect(index) }) {
+                // Six words fit into one row of a phone that is 360 dp wide.
+                Word(word, index == current, { onSelect(index) }, sides = 6.dp) {
                     Line(Modifier.align(Alignment.BottomCenter).offset(y = (-7).dp).width(24.dp))
                 }
             }
@@ -121,6 +123,7 @@ private fun Word(
     isCurrent: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    sides: Dp = 10.dp,
     mark: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
@@ -137,7 +140,7 @@ private fun Word(
             .states(interactions, Look.of(colors)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, TextRole.BodySm, Modifier.padding(10.dp, 8.dp), color, if (isCurrent) 600 else 500, TextAlign.Center, cut = true)
+        Text(label, TextRole.BodySm, Modifier.padding(sides, 8.dp), color, if (isCurrent) 600 else 500, TextAlign.Center, cut = true)
         if (isCurrent) mark()
     }
 }

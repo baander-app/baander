@@ -86,13 +86,14 @@ private const val PATIENCE = 10
 
 /**
  * One of the pages that take each other's place. If the page before it [hadFocus], somebody uses keys: the first control
- * of this one gets the focus, or on the way back the one that had it here.
+ * of this one gets the focus, or on the way back the one that had it here. A page can also give it to something itself.
  */
 @Composable
 fun FocusedInTurn(hadFocus: () -> Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val places = rememberSaveable(saver = FocusPlaces.Saver) { FocusPlaces() }
     val focus = remember { FocusRequester() }
     val input = LocalInputModeManager.current
+    var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(places) {
         if (input.inputMode != InputMode.Keyboard || !hadFocus()) return@LaunchedEffect
         val last = places.last
@@ -100,9 +101,10 @@ fun FocusedInTurn(hadFocus: () -> Boolean, modifier: Modifier = Modifier, conten
             withFrameNanos {}
             if (places.giveTo(last)) return@LaunchedEffect
         }
-        focus.requestFocus()
+        if (!hasFocus) focus.requestFocus()
     }
-    CompositionLocalProvider(LocalFocusPlaces provides places) { Box(modifier.focusRequester(focus).focusGroup(), content = content) }
+    val group = modifier.focusRequester(focus).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()
+    CompositionLocalProvider(LocalFocusPlaces provides places) { Box(group, content = content) }
 }
 
 /** A page and what [isOpen] over it. When that closes with the focus, the control that had it before gets it back. */

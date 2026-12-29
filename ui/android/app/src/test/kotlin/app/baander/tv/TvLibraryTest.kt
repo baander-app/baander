@@ -499,6 +499,20 @@ class TvLibraryTest {
     }
 
     @Test
+    fun aTvNeverOffersMagazines() {
+        tv.core.show("library.mediaTypes", """{"value":{"types":["music","ebooks"],"filled":["music","ebooks"]}}""")
+        open()
+        remote.left()
+        remote.down()
+        assertEquals("Radio", remote.focused)
+        remote.down()
+        assertEquals("Search", remote.focused)
+        // For a TV an account that sees nothing else has no library.
+        tv.core.show("library.mediaTypes", """{"value":{"types":["music","ebooks"],"filled":["ebooks"]}}""")
+        compose.await("Nothing to play yet")
+    }
+
+    @Test
     fun aTitleThatOneOfAGroupCannotSeeSaysSo() {
         open()
         tv.core.show("together", """{"members":["mira","jon"],"starter":"mira","warning":"Jon cannot see this movie, so Jon gets no progress."}""")

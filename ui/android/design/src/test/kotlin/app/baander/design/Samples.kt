@@ -9,9 +9,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,6 +50,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Cards(Form.Phone, { WithoutAndWithFocus { CardSample() } }),
     Library(Form.Phone, { WithoutAndWithFocus { LibrarySample() } }),
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
+    Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
     PressedAndHovered(Form.Phone, { PressedAndHoveredSample() }),
@@ -252,6 +255,30 @@ private fun PlayerSample() = Stack {
         Well(Modifier.fillMaxWidth()) { SeekBar(64.minutes, 112.minutes, {}, Modifier.padding(horizontal = 14.dp), loaded = 90.minutes) }
     }
 }
+
+/** Issues of magazines, and the controls over their pages. */
+@Composable
+private fun ReadingSample() = Stack {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val width = Modifier.width(ArtworkShape.FrontPage.shelfWidth)
+        val lines = listOf(CardLine("No. 53"), CardLine("Page 12 of 64"))
+        Card("17 June 2026", {}, width, shape = ArtworkShape.FrontPage, lines = lines, wraps = true) { FrontPage() }
+        Card("Garden Almanac and Other Works", {}, width, shape = ArtworkShape.FrontPage, lines = listOf(CardLine("Read", isDone = true))) { FrontPage() }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+        PageArtwork("Harbour Weekly", shape = ArtworkShape.FrontPage, menu = { emptyList() }) { FrontPage() }
+        CardSkeleton(Modifier.width(ArtworkShape.FrontPage.shelfWidth), ArtworkShape.FrontPage)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ToggleButton("Shift pairs", false, {})
+        ToggleButton("Fit width", true, {})
+    }
+    PageSlider(rememberPageChoice(12, 64, {}), "Page", "Page 12 of 64")
+}
+
+/** A page that is not as high as its place. */
+@Composable
+private fun BoxScope.FrontPage() = Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(0.72f)) { Cover() }
 
 @Composable
 private fun MenuSample() {

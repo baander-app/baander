@@ -77,9 +77,19 @@ fun FilmWindow(plays: Boolean, fills: Boolean) {
             bars.isAppearanceLightNavigationBars = wasLight
         }
     }
-    DisposableEffect(bars, fills) {
-        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (fills) bars.hide(WindowInsetsCompat.Type.systemBars())
+    SystemBars(areGone = fills, WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE)
+}
+
+/**
+ * The clock and the handles of Android, for as long as a page fills the window. They come back with the next page. With
+ * the default [behavior] the gesture for Back works while they are gone, and with the other one it only shows them.
+ */
+@Composable
+internal fun SystemBars(areGone: Boolean, behavior: Int = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT) {
+    val bars = LocalActivity.current?.let { barsOf(it) } ?: return
+    DisposableEffect(bars, areGone) {
+        bars.systemBarsBehavior = behavior
+        if (areGone) bars.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { bars.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }

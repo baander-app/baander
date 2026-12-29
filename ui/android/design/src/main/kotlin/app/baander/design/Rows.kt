@@ -46,12 +46,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
-/** The form of an item's artwork: a cover, the picture of an artist, a poster or a still. */
+/** The form of an item's artwork: a cover, the picture of an artist, a poster, a still or the front page of an issue. */
 enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize) {
     Square(1f, DpSize(44.dp, 44.dp)),
     Round(1f, DpSize(44.dp, 44.dp)),
     Poster(2f / 3f, DpSize(36.dp, 54.dp)),
     Wide(16f / 9f, DpSize(96.dp, 54.dp)),
+
+    /** Its masthead runs to the edge of the page, so the place shows all of the page, and the surface of a card beside it. */
+    FrontPage(2f / 3f, DpSize(36.dp, 54.dp)),
+    ;
+
+    /** What the place of the artwork shows where no artwork is. */
+    internal val ground: Color
+        @Composable get() = if (this == FrontPage) BaanderTheme.colors.card else BaanderTheme.colors.muted
 }
 
 /**
@@ -101,7 +109,7 @@ fun ListRow(
         }
         if (artwork != null) {
             val form = if (shape == ArtworkShape.Round) CircleShape else RoundedCornerShape(Radius.Sm)
-            Box(Modifier.size(shape.rowSize).clip(form).background(colors.muted), content = artwork)
+            Box(Modifier.size(shape.rowSize).clip(form).background(shape.ground), content = artwork)
         }
         Column(Modifier.weight(1f)) {
             Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = true)

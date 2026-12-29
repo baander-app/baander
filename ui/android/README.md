@@ -1,9 +1,9 @@
 # Bånder Android client
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
-or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, controls the
-person's other devices and has its settings. On a TV it does the same for the members of a household, whose phones can
-send films and music to it.
+or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, opens magazines and
+newspapers, controls the person's other devices and has its settings. On a TV it does the same, but for the magazines,
+for the members of a household, whose phones can send films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -13,7 +13,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `reading`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -350,6 +350,26 @@ over it.
 
 No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses one, and `check` runs it with Node.js.
 
+## Magazines and newspapers
+
+`Kind.Reading` is there while the account can see a library of publications, and never on a TV. Its pages and the reader
+are in `app/src/main/kotlin/app/baander/reading`.
+
+- **Issues of a title.** The core puts them under their years, over all parts that were read. A long list therefore has
+  one watch that asks for `more`, and not a watch for each part as `LongList` has. Each issue that is still to come has a
+  placeholder.
+- **Open issue.** `ReaderModel` watches `reading.reader` until its page leaves the stack, also while nobody sees the app:
+  `Watched.hide` tells the core then to report the position at once. The core turns, zooms and moves the pages and says
+  where each of them stands, and `ReaderStage` draws that and hands on what the fingers do.
+- **Tap at an edge.** It turns the page, or moves one that is larger than the window. `followFingers` finds these taps
+  and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one.
+- **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
+  Only then is a pixel of the picture one of the screen.
+- **Window.** The controls and Android's bars go away together. Back makes a zoomed page fit before it leaves the reader.
+- **After a restart.** The page keeps where the member stood and since when. The issue opens there, unless the server
+  knows a later position from another device.
+- **Keys.** While an issue is open the space bar reads on instead of pausing the music. Tab brings the controls back.
+
 ## What plays
 
 `Playing` holds the states `playback`, `playback.position`, `queue` and `playback.devices` of the client core. They are
@@ -427,10 +447,11 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, the pages outside the library also on a tablet in dark, and those of a TV. The library with
-a song that plays is there on a tablet and an open foldable in both directions and on a phone held sideways, and the page
-of a film on an upright and a turned phone and on a tablet. `check` fails when a picture differs, and
-`build/outputs/roborazzi` of the module then holds the old and the new one side by side.
+on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines on tablets in
+both looks, and those of a TV. The library with a song that plays is there on a tablet and an open foldable in both
+directions and on a phone held sideways, and the page of a film on an upright and a turned phone and on a tablet.
+`check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old and the new one
+side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 

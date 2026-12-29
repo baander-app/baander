@@ -21,12 +21,14 @@
     <string name="kind_movies">Movies</string>
     <string name="kind_music">Music</string>
     <string name="kind_radio">Radio</string>
+    <string name="kind_reading">Reading</string>
     <string name="kind_search">Search</string>
     <string name="kind_tv">TV</string>
 
     <!-- The sections of a kind, as tabs under its title. -->
     <string name="section_albums">Albums</string>
     <string name="section_all_movies">All movies</string>
+    <string name="section_all_titles">All titles</string>
     <string name="section_artists">Artists</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_genres">Genres</string>
@@ -39,9 +41,11 @@
 
     <!-- The shelves of the start pages. -->
     <string name="shelf_continue">Continue watching</string>
+    <string name="shelf_continue_reading">Continue reading</string>
     <string name="shelf_not_played">Not played in a while</string>
     <string name="shelf_recently_added">Recently added</string>
     <string name="shelf_recently_played">Recently played</string>
+    <string name="shelf_titles">Titles</string>
     <string name="shelf_up_next">Up next</string>
     <string name="home_empty">There is nothing here yet.</string>
 
@@ -56,12 +60,15 @@
     <string name="playlists_empty">You have no playlists yet.</string>
     <string name="shows_empty">There are no shows yet.</string>
     <string name="songs_empty">There are no songs yet.</string>
+    <string name="title_empty">This title has no issues.</string>
+    <string name="titles_empty">There are no magazines or newspapers yet.</string>
 
     <!-- The menu of a song, a cover or a poster. -->
     <string name="menu_add_favorite">Add to favorites</string>
     <string name="menu_add_to_playlist">Add to playlist…</string>
     <string name="menu_add_to_queue">Add to queue</string>
     <string name="menu_album">Go to album</string>
+    <string name="menu_all_issues">All issues</string>
     <string name="menu_artist">Go to artist</string>
     <string name="menu_details">Details</string>
     <string name="menu_play_next">Play next</string>
@@ -88,6 +95,29 @@
     <string name="play_episode">Play %1$s</string>
     <string name="resume_episode">Resume %1$s</string>
     <string name="shelf_similar">More like this</string>
+
+    <!-- Magazines and newspapers. -->
+    <string name="all_issues">All issues of this title</string>
+    <!-- Marks an issue that was read, beside a check mark. -->
+    <string name="read_mark">Read</string>
+
+    <!-- The pages of an issue. -->
+    <string name="reader_opening">Opening the issue…</string>
+    <string name="reader_looking">Looking for the file…</string>
+    <!-- Two pages stand side by side, and this moves the pairs by one page. -->
+    <string name="reader_shift_pairs">Shift pairs</string>
+    <string name="reader_fit_width">Fit width</string>
+    <string name="reader_next">Next page</string>
+    <string name="reader_previous">Previous page</string>
+    <!-- The slider and the field at the lower edge, for a screen reader. -->
+    <string name="reader_page">Page</string>
+    <string name="reader_page_number">Page number</string>
+    <!-- Page 12 of 64, while the slider is held. -->
+    <string name="reader_page_of">Page %1$d of %2$d</string>
+    <!-- Stands behind the field with the number of a page: of 64 -->
+    <string name="reader_of">of %1$d</string>
+    <!-- The button on a page that could not be loaded, for a screen reader. -->
+    <string name="reader_retry_page">Try page %1$d again</string>
 
     <!-- The film or the episode that plays. -->
     <string name="film_backward">Back 10 seconds</string>

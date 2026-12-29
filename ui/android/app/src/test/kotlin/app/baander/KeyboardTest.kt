@@ -16,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showSong
+import app.baander.reading.SampleReading
 import app.baander.tv.Remote
 import app.baander.viewing.SampleFilm
 import org.junit.Assert.assertEquals
@@ -195,6 +196,42 @@ class KeyboardTest {
         assertTrue(isShown())
         val all = round()
         assertTrue("$all", all.containsAll(listOf("Back", "Pause", "Position", "Quality", "Back to the page")))
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theKeysTurnThePagesOfAnIssueAndTabBringsItsControlsBack() {
+        SampleReading(core).into(app)
+        open()
+        compose.press("Reading")
+        giveFocusTo("Harbour Weekly")
+        enter()
+        compose.await("of 64")
+        assertEquals("Page 12 of 64", focused)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Page 13 of 64", focused)
+        val isShown = { compose.onAllNodes(hasContentDescription("Next page")).fetchSemanticsNodes().isNotEmpty() }
+        val rest = {
+            compose.mainClock.advanceTimeBy(4_000)
+            compose.waitForIdle()
+        }
+        rest()
+        assertFalse(isShown())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Page 14 of 64", focused)
+        assertFalse(isShown())
+
+        tab()
+        assertTrue(isShown())
+        assertEquals(listOf("Page 14 of 64", "Back", "Fit width", "Previous page", "Next page", "Page", "Page number"), round())
+        giveFocusTo("Next page")
+        rest()
+        assertTrue("They stay while one of them has the focus.", isShown())
+        enter()
+        compose.await("15")
+        assertEquals("Next page", focused)
+        keys.back()
+        assertTrue(focused, focused.startsWith("Harbour Weekly"))
     }
 
     @Test

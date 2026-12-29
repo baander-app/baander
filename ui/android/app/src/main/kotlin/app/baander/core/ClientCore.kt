@@ -40,6 +40,11 @@ class Watched<Value>(
     /** Reads again after a failure and says so. */
     val retry: () -> Unit,
     val refresh: () -> Unit,
+    /** Reads the next part of a list too. */
+    val more: () -> Unit = {},
+    /** The page of this state can be seen again, or not any more, although somebody goes on to follow it. */
+    val show: () -> Unit = {},
+    val hide: () -> Unit = {},
 ) : Flow<Value> by values
 
 suspend inline fun <reified Value> ClientCore.call(name: String, vararg parameters: Pair<String, Any?>): Value =
@@ -82,7 +87,7 @@ class RunningCore(private val client: BaanderClient) : ClientCore {
     override fun <Value> watch(name: String, parameters: JsonObject, value: DeserializationStrategy<Value>): Watched<Value> {
         val watch = client.watch<JsonElement, JsonObject>(name, parameters)
         val values = watch.map { json.decodeFromJsonElement(value, it) }.flowOn(Dispatchers.Default).conflate()
-        return Watched(values, watch::retry, watch::refresh)
+        return Watched(values, watch::retry, watch::refresh, watch::more, watch::show, watch::hide)
     }
 }
 

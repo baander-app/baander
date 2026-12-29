@@ -1,8 +1,10 @@
 package app.baander
 
+import android.content.Context
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
@@ -35,6 +37,12 @@ fun ComposeTestRule.awaitGone(text: String) =
 fun ComposeTestRule.awaitPictures(covers: Covers) = waitUntil("the pictures", 10_000) {
     shadowOf(Looper.getMainLooper()).idle()
     covers.awaited == 0
+}
+
+/** With a screen reader the controls over a page that fills the window stay, however long a slow computer takes to look at them. */
+fun Context.turnOnScreenReader() = shadowOf(getSystemService(AccessibilityManager::class.java)).run {
+    setEnabled(true)
+    setTouchExplorationEnabled(true)
 }
 
 /** Whether something in this view keeps the screen on. */

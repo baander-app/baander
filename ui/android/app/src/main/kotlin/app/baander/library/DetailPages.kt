@@ -62,7 +62,7 @@ import kotlinx.serialization.json.JsonNull
 
 /** A page about one item, which has its name in its content. */
 @Composable
-private fun DetailPage(shown: Shown, onBack: () -> Unit, content: @Composable (Item) -> Unit) {
+internal fun DetailPage(shown: Shown, onBack: () -> Unit, content: @Composable (Item) -> Unit) {
     Following(shown)
     Column(Modifier.fillMaxSize()) {
         BackBar(null, onBack)
@@ -72,14 +72,14 @@ private fun DetailPage(shown: Shown, onBack: () -> Unit, content: @Composable (I
 
 /** The artwork of an item with its name and what is to say about it. */
 @Composable
-private fun Hero(
+internal fun Hero(
     item: Item,
     artwork: String,
     menu: @Composable () -> List<MenuItem>,
     shape: ArtworkShape = ArtworkShape.Square,
     lines: @Composable ColumnScope.() -> Unit,
 ) = Row(Modifier.padding(start = Space.Sm, top = 4.dp, end = Space.Sm, bottom = Space.Md), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-    PageArtwork(item.title, shape = shape, menu = menu) { Cover(artwork, item.title) }
+    PageArtwork(item.title, shape = shape, menu = menu) { Cover(artwork, item.title, whole = shape == ArtworkShape.FrontPage) }
     Column(Modifier.weight(1f)) {
         Text(item.title, if (shape == ArtworkShape.Poster) TextRole.TitleLg else TextRole.Title, heading = true)
         lines()
@@ -101,7 +101,7 @@ fun About(text: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Actions(content: @Composable () -> Unit) =
+internal fun Actions(content: @Composable () -> Unit) =
     FlowRow(
         Modifier.padding(horizontal = Space.Sm, vertical = Space.Sm),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

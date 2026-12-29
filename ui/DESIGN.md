@@ -773,9 +773,9 @@ console. A device that the system calls a TV has the TV's.
 
 ### Phone
 
-- Music, Movies, TV, Radio and Search stand along the bottom of every page as words
-  without icons. A line under the word marks the open one. A kind of media that the app
-  does not offer to the account has no entry.
+- Music, Movies, TV, Radio, Reading and Search stand along the bottom of every page as
+  words without icons. A line under the word marks the open one. A kind of media that the
+  app does not offer to the account has no entry.
 - The words share one row while all of them fit. When a large text size leaves too little
   room they take two rows. No word is cut, shrunk or replaced by an icon.
 - A kind's sections, such as Albums and Artists, are tabs under its title. A kind opens

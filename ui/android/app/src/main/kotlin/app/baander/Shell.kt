@@ -90,10 +90,10 @@ fun Shell(
             onOpenFilm()
         }
     }
-    // The page of a film has the whole window, and is dark in every look, also what is told on it.
-    val isFilm = pages.lastOrNull() == Page.Film
-    val showsKinds = kinds != null && !isFilm && !isTablet
-    val hasPlayer = playing.isAnything && !isFilm && (isTablet || !WindowInsets.isImeVisible)
+    // These pages have the whole window, and say themselves what is told. That of a film is dark in every look.
+    val isAlone = pages.lastOrNull().let { it == Page.Film || it is Page.Reader }
+    val showsKinds = kinds != null && !isAlone && !isTablet
+    val hasPlayer = playing.isAnything && !isAlone && (isTablet || !WindowInsets.isImeVisible)
     // The page of a phone with what plays.
     val isCovered = !isTablet && open.isOver && playing.isAnything
     val panel = open.inPanel(layout).takeIf { hasPlayer && !playing.playback.isVideo }
@@ -116,7 +116,7 @@ fun Shell(
         FocusReturns(open.isOver, Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().below(open.isOver && playing.isAnything && !isTablet)) {
                 val hasDock = showsKinds || hasPlayer
-                val hasSidebar = isTablet && !isFilm
+                val hasSidebar = isTablet && !isAlone
                 val hasPanelBeside = panel != null && layout == ShellLayout.PanelBeside
                 // The dock keeps clear of the lower edge and of the keyboard, for everything above it too.
                 Row(Modifier.weight(1f).clearOf(WindowInsetsSides.Bottom.takeIf { hasDock })) {
@@ -146,7 +146,7 @@ fun Shell(
                             BackHandler { open.isOver = false }
                             SidePanel(playing, fromPlaying, panel, { open.part = it }, queueOrLyrics, Modifier.align(Alignment.CenterEnd), isOver = true)
                         }
-                        if (!isFilm && !isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 480.dp))
+                        if (!isAlone && !isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max = 480.dp))
                     }
                     if (panel != null && hasPanelBeside) SidePanel(playing, fromPlaying, panel, { open.part = it }, queueOrLyrics)
                 }
