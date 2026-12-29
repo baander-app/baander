@@ -10,6 +10,7 @@ const recording: RecordingCandidate = {
   lengthMs: 213_000,
   disambiguation: null,
   releases: [],
+  namedBy: null,
 }
 
 const artist: ArtistCandidate = {
