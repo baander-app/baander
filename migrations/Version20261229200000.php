@@ -13,7 +13,7 @@ final class Version20261229200000 extends AbstractMigration
     private const array LIBRARY_TABLES = [
         'publications' => 'id,public_id,library_id,title_key,title,title_locked,created_at',
         'publication_issues' => 'id,public_id,library_id,publication_id,issue_date,date_precision,week,number,year,sort_date,sort_number,designation_locked,publication_locked,created_at',
-        'issue_copies' => 'id,public_id,issue_id,library_id,path,relative_path,hash,size,name_read,condition,page_count,page_sizes,has_text,cover_fingerprint,cover_image_id,created_at',
+        'issue_copies' => 'id,public_id,issue_id,library_id,path,relative_path,hash,size,name_read,condition,page_count,page_sizes,has_text,fully_read,cover_fingerprint,cover_image_id,created_at',
     ];
 
     public function getDescription(): string
@@ -84,13 +84,15 @@ final class Version20261229200000 extends AbstractMigration
                 page_count integer NOT NULL,
                 page_sizes jsonb NOT NULL,
                 has_text boolean NOT NULL,
+                fully_read boolean NOT NULL,
                 cover_fingerprint text DEFAULT NULL,
                 cover_image_id uuid DEFAULT NULL,
                 created_at timestamptz NOT NULL,
                 updated_at timestamptz NOT NULL,
                 CONSTRAINT issue_copies_pkey PRIMARY KEY (id),
                 CONSTRAINT uniq_issue_copies_public_id UNIQUE (public_id),
-                CONSTRAINT uniq_issue_copies_library_id_path UNIQUE (library_id, path),
+                -- Deferred, because two files that swap their names move in two statements.
+                CONSTRAINT uniq_issue_copies_library_id_path UNIQUE (library_id, path) DEFERRABLE INITIALLY DEFERRED,
                 CONSTRAINT chk_issue_copies_condition CHECK (condition IN ('readable', 'damaged', 'encrypted', 'unsupported')),
                 CONSTRAINT chk_issue_copies_readable_has_pages CHECK ((condition = 'readable') = (page_count > 0)),
                 CONSTRAINT fk_issue_copies_issue_id FOREIGN KEY (issue_id) REFERENCES publication_issues(id) ON DELETE CASCADE,

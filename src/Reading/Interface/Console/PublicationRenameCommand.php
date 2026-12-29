@@ -46,7 +46,7 @@ final class PublicationRenameCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $id = ReadingConsole::publicId($input->getArgument('publication'), 'The publication');
+            $id = AdminCommandSupport::publicId($input->getArgument('publication'), 'The publication');
             $this->support->dispatch(new RenamePublicationCommand($id, (string) $input->getArgument('title')));
             $publication = $this->catalog->publication($id, LibraryReadScope::unrestricted(), member: null, administered: true)
                 ?? throw ReadingNotFoundException::publication($id);

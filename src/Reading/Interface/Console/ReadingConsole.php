@@ -25,16 +25,6 @@ final class ReadingConsole
 {
     private const int MAXIMUM_LIMIT = 100;
 
-    /** @throws InvalidInputException */
-    public static function publicId(mixed $value, string $label): PublicId
-    {
-        try {
-            return PublicId::fromString(is_string($value) ? $value : '');
-        } catch (InvalidArgumentException $error) {
-            throw new InvalidInputException(sprintf('%s must be a public ID.', $label), previous: $error);
-        }
-    }
-
     public static function addPageOptions(Command $command): void
     {
         $command

@@ -1,5 +1,3 @@
-/** Every number a hand can feel, settled on a phone, a tablet and a desktop window. Other clients take the same values. */
-
 /** Two pages stand side by side from this width of the reader, in px. */
 export const TWO_PAGES_FROM = 900
 

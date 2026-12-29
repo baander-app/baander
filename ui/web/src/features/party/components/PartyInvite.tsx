@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import styled from 'styled-components'
 import {
   useGetPartyInvitationIndex,
@@ -11,6 +11,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { useTranslation } from '@/shared/i18n'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
+import { useDebouncedValue } from '@/shared/hooks/use-debounced-value'
 import { textRole } from '@/shared/theme'
 import { useInvitationChange } from '../hooks/use-invitation-change'
 import { partyLink, partyMembers } from '../party-state'
@@ -48,15 +49,6 @@ const FieldLabel = styled.label`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
 `
-
-function useDebounced(value: string): string {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(value), SEARCH_DELAY_MS)
-    return () => window.clearTimeout(timer)
-  }, [value])
-  return settled
-}
 
 interface PersonRowProps {
   sessionId: string
@@ -107,7 +99,7 @@ function PeopleSearch({ sessionId, memberIds, invitations }: PeopleSearchProps) 
   const { t } = useTranslation()
   const inputId = useId()
   const [query, setQuery] = useState('')
-  const settled = useDebounced(query.trim())
+  const settled = useDebouncedValue(query.trim(), SEARCH_DELAY_MS)
   const searching = settled.length >= MIN_QUERY_LENGTH
   const people = useGetPartyPeopleSearch({ q: settled }, { query: { enabled: searching } })
   const invitedIds = new Set(invitations

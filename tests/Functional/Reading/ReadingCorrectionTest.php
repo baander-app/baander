@@ -185,11 +185,14 @@ final class ReadingCorrectionTest extends TestCase
         $this->connection()->executeStatement("UPDATE issue_copies SET condition = 'damaged', page_count = 0, page_sizes = '[]' WHERE id = ?", [$damaged->getId()->toString()]);
         $gone = $this->issue($this->publication($this->library, 'Lost Title'), 'Lost.pdf');
         $this->removeFilesOf($gone);
+        $half = $this->issue($this->publication($this->library, 'Half Weekly'), 'Half.Weekly.Week.51.2026.pdf');
+        $this->connection()->executeStatement('UPDATE issue_copies SET fully_read = FALSE WHERE issue_id = ?', [$half->getId()->toString()]);
 
         $reviews = $this->reviews($this->read('/api/admin/reading/review?limit=100', $this->administrator));
 
         self::assertSame([
             ['Collected Essays.pdf', 'no_issue_in_name', 'readable'],
+            ['Half.Weekly.Week.51.2026.pdf', 'incomplete', 'readable'],
             ['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged'],
         ], $reviews);
         self::assertSame($reviews, $this->reviews($this->json('app:reading:review', ['--limit' => '100'])));
@@ -203,7 +206,7 @@ final class ReadingCorrectionTest extends TestCase
         $confirmed = $this->issue($this->publication($this->library, 'More Essays'), 'More Essays.pdf');
         $this->json('app:reading:issue:correct', ['issue' => $this->id($confirmed), '--none' => true]);
         self::assertSame(
-            [['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged']],
+            [['Half.Weekly.Week.51.2026.pdf', 'incomplete', 'readable'], ['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged']],
             $this->reviews($this->read('/api/admin/reading/review?limit=100', $this->administrator)),
             'An administrator confirmed that the files have no issue.',
         );

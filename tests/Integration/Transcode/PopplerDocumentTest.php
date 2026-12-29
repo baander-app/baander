@@ -114,6 +114,31 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame(PdfOutcome::Done, $documents->cover($this->pdf(SamplePdf::document(self::TEXTS)), 1600)->outcome);
     }
 
+    public function testACoverThatWouldNotFitInTheHeapOnceDecodedReachesTheLimit(): void
+    {
+        // 1200 by 64800 pixels: the program has the memory for it, and GD needs 311 MB.
+        $tall = $this->pdf(SamplePdf::document(['alpha'], null, '/MediaBox [0 0 100 5400]'));
+
+        $cover = new PopplerDocument()->cover($tall, 1200);
+
+        self::assertSame([PdfOutcome::LimitReached, 0], [$cover->outcome, strlen($cover->jpeg)]);
+    }
+
+    public function testAPageWithTooManyPixelsIsNotHandedOverAsAPicture(): void
+    {
+        // 1600 by 40000 pixels.
+        $tall = $this->pdf(SamplePdf::document(['alpha'], null, '/MediaBox [0 0 100 2500]'));
+        $drawn = [];
+
+        $outcome = new PopplerDocument()->draw($tall, 1, 1, 1600, $this->folder . '/pages', static function (array $pages) use (&$drawn): bool {
+            $drawn += $pages;
+
+            return true;
+        });
+
+        self::assertSame([PdfOutcome::LimitReached, []], [$outcome, $drawn]);
+    }
+
     public function testARunPastItsTimeReachesTheLimitAndKeepsThePagesItFinished(): void
     {
         $path = $this->pages(200);

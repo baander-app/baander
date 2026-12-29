@@ -6937,7 +6937,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/publications/{publicationId}",
+      "path": "/api/reading/publications/{publicId}",
       "request": [],
       "responses": {
         "200": [
@@ -6964,7 +6964,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/publications/{publicationId}/issues",
+      "path": "/api/reading/publications/{publicId}/issues",
       "request": [],
       "responses": {
         "200": [
@@ -7013,7 +7013,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/issues/{issueId}",
+      "path": "/api/reading/issues/{publicId}",
       "request": [],
       "responses": {
         "200": [
@@ -7043,7 +7043,7 @@
     },
     {
       "method": "put",
-      "path": "/api/reading/issues/{issueId}/position",
+      "path": "/api/reading/issues/{publicId}/position",
       "request": [
         "page",
         "observedAt"
@@ -7054,7 +7054,7 @@
     },
     {
       "method": "put",
-      "path": "/api/reading/issues/{issueId}/read",
+      "path": "/api/reading/issues/{publicId}/read",
       "request": [
         "read"
       ],
@@ -7064,7 +7064,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/issues/{issueId}/pages/{page}",
+      "path": "/api/reading/issues/{publicId}/pages/{page}",
       "request": [],
       "responses": {
         "200": [],
@@ -7073,7 +7073,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/issues/{issueId}/pages/{page}/text",
+      "path": "/api/reading/issues/{publicId}/pages/{page}/text",
       "request": [],
       "responses": {
         "200": [
@@ -7083,7 +7083,7 @@
     },
     {
       "method": "get",
-      "path": "/api/reading/issues/{issueId}/file",
+      "path": "/api/reading/issues/{publicId}/file",
       "request": [],
       "responses": {
         "200": [],
@@ -7094,7 +7094,7 @@
     },
     {
       "method": "patch",
-      "path": "/api/admin/reading/publications/{publicationId}",
+      "path": "/api/admin/reading/publications/{publicId}",
       "request": [
         "title"
       ],
@@ -7104,7 +7104,7 @@
     },
     {
       "method": "patch",
-      "path": "/api/admin/reading/issues/{issueId}",
+      "path": "/api/admin/reading/issues/{publicId}",
       "request": [
         "date",
         "week",
@@ -7122,7 +7122,7 @@
     },
     {
       "method": "post",
-      "path": "/api/admin/reading/issues/{issueId}/join",
+      "path": "/api/admin/reading/issues/{publicId}/join",
       "request": [
         "issue"
       ],
@@ -7132,7 +7132,7 @@
     },
     {
       "method": "post",
-      "path": "/api/admin/reading/issues/{issueId}/separate",
+      "path": "/api/admin/reading/issues/{publicId}/separate",
       "request": [
         "copy"
       ],

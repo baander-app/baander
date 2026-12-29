@@ -25,6 +25,7 @@ The table has a row per file, ordered by title and path. The path starts below t
 | `damaged` | Replace the file and scan the library |
 | `encrypted` | Replace the file with one that opens without a password, and scan the library |
 | `unsupported` | Let the server open PDF files, then scan with `--rescan`. See [Reading](../media/reading.md#files-that-cannot-be-read) |
+| `incomplete` | Nothing for the pages, which can be read. A scan with `--rescan` tries the cover and the text again |
 | `no_issue_in_name` | Set the date, week or number with [app:reading:issue:correct](app-reading-issue-correct.md), or confirm with its `--none` option that the file has none |
 
 A file that cannot be read has one row with that reason, also when its name says nothing. Files that are gone are not listed, so a damaged file that you delete leaves the list with the next scan. A file without an issue in its name is not listed while another file of the issue names it.

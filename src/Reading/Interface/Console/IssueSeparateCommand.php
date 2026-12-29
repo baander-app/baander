@@ -44,8 +44,8 @@ final class IssueSeparateCommand extends Command
 
         try {
             $separated = $this->support->dispatch(new SeparateIssueCopyCommand(
-                ReadingConsole::publicId($input->getArgument('issue'), 'The issue'),
-                ReadingConsole::publicId($input->getArgument('copy'), 'The copy'),
+                AdminCommandSupport::publicId($input->getArgument('issue'), 'The issue'),
+                AdminCommandSupport::publicId($input->getArgument('copy'), 'The copy'),
             ));
             assert($separated instanceof PublicId);
 

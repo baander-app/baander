@@ -39,6 +39,9 @@ interface LibraryMediaFilesInterface
      */
     public function findAvailableHashesByPaths(Uuid $libraryId, array $paths): array;
 
+    /** @return list<string> the paths at which the last scan found a file with these contents */
+    public function findAvailablePathsByHash(Uuid $libraryId, string $hash): array;
+
     /**
      * Requires an active transaction and holds available observations through its end.
      *

@@ -9,6 +9,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -27,6 +28,12 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
 
     private const string OWNED = 'batch_key = :key AND claim_token = :token AND lease_expires_at > clock_timestamp()';
 
+    /**
+     * Null for a batch drawn ahead. A waiting request marks its row each second, and a client that was told
+     * to ask again does so after two.
+     */
+    private const string WAITED_FOR = "page_picture_batches.requested_at > statement_timestamp() - interval '5 seconds'";
+
     public function __construct(private Connection $connection)
     {
     }
@@ -34,17 +41,26 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     #[\Override]
     public function admit(PagePictureBatch $batch): void
     {
+        $waitedFor = self::WAITED_FOR;
         $this->connection->executeStatement(
-            <<<'SQL'
-                INSERT INTO page_picture_batches (batch_key, source_path, source_hash, width, first_page, last_page, requested_page, state, generation, updated_at)
-                VALUES (:key, :path, :hash, :width, :first, :last, :requested, 'pending', 0, clock_timestamp())
-                ON CONFLICT (batch_key) DO UPDATE SET requested_page = EXCLUDED.requested_page
-                WHERE page_picture_batches.state = 'pending' AND page_picture_batches.requested_page IS NULL AND EXCLUDED.requested_page IS NOT NULL
+            <<<SQL
+                INSERT INTO page_picture_batches (
+                    batch_key, source_path, source_key, source_size, source_modified_at, width, first_page, last_page,
+                    requested_page, requested_at, state, generation, updated_at)
+                VALUES (
+                    :key, :path, :source_key, :size, :modified_at, :width, :first, :last,
+                    :requested, CASE WHEN :requested::integer IS NOT NULL THEN clock_timestamp() END, 'pending', 0, clock_timestamp())
+                ON CONFLICT (batch_key) DO UPDATE SET
+                    source_path = EXCLUDED.source_path, source_size = EXCLUDED.source_size, source_modified_at = EXCLUDED.source_modified_at,
+                    requested_page = CASE WHEN {$waitedFor} THEN page_picture_batches.requested_page
+                        ELSE COALESCE(EXCLUDED.requested_page, page_picture_batches.requested_page) END,
+                    requested_at = COALESCE(EXCLUDED.requested_at, page_picture_batches.requested_at)
+                WHERE page_picture_batches.state = 'pending'
                 SQL,
             [
+                ...self::file($batch),
                 'key' => $batch->key(),
-                'path' => $batch->sourcePath,
-                'hash' => $batch->sourceHash,
+                'source_key' => $batch->source->key,
                 'width' => $batch->width,
                 'first' => $batch->firstPage,
                 'last' => $batch->lastPage,
@@ -54,22 +70,46 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
-    public function find(string $key): ?PagePictureWork
+    public function watch(string $key): ?PagePictureWork
     {
-        $row = $this->connection->fetchAssociative('SELECT * FROM page_picture_batches WHERE batch_key = :key', ['key' => $key]);
+        $row = $this->connection->fetchAssociative(
+            'UPDATE page_picture_batches SET requested_at = clock_timestamp() WHERE batch_key = :key RETURNING *',
+            ['key' => $key],
+        );
 
         return $row === false ? null : self::work($row);
     }
 
+    /**
+     * No index can give an order that depends on the time of the query, so this reads and sorts the whole
+     * table, which holds a row per batch of the last hour that is not drawn.
+     */
     #[\Override]
     public function pending(int $limit): array
     {
+        $waitedFor = self::WAITED_FOR;
+        $claimable = self::CLAIMABLE;
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT * FROM page_picture_batches WHERE ' . self::CLAIMABLE . ' ORDER BY requested_page IS NULL, updated_at, batch_key LIMIT :limit',
+            <<<SQL
+                SELECT * FROM page_picture_batches WHERE {$claimable}
+                ORDER BY {$waitedFor} DESC NULLS LAST, CASE WHEN {$waitedFor} THEN updated_at END,
+                    requested_at DESC NULLS LAST, updated_at, batch_key
+                LIMIT :limit
+                SQL,
             ['limit' => $limit],
         );
 
         return array_map(self::work(...), $rows);
+    }
+
+    #[\Override]
+    public function removeAbandoned(): void
+    {
+        $this->connection->executeStatement(<<<'SQL'
+            DELETE FROM page_picture_batches
+            WHERE (state = 'pending' AND COALESCE(requested_at, updated_at) < clock_timestamp() - interval '1 hour')
+               OR (state = 'failed' AND updated_at < clock_timestamp() - interval '1 day')
+            SQL);
     }
 
     #[\Override]
@@ -124,11 +164,12 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
         return $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE page_picture_batches
-                SET state = 'pending', outcome = NULL, source_path = :path, requested_page = :requested, updated_at = clock_timestamp()
+                SET state = 'pending', outcome = NULL, source_path = :path, source_size = :size, source_modified_at = :modified_at,
+                    requested_page = :requested, requested_at = clock_timestamp(), updated_at = clock_timestamp()
                 WHERE batch_key = :key AND state = 'failed' AND generation = :generation
                 SQL,
             [
-                'path' => $batch->sourcePath,
+                ...self::file($batch),
                 'requested' => $batch->requestedPage,
                 'key' => $batch->key(),
                 'generation' => $failed->generation,
@@ -145,13 +186,18 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
         ) === 1;
     }
 
+    /** @return array{path: string, size: int, modified_at: int} */
+    private static function file(PagePictureBatch $batch): array
+    {
+        return ['path' => $batch->source->path, 'size' => $batch->source->size, 'modified_at' => $batch->source->modifiedAt];
+    }
+
     /** @param array<string, mixed> $row */
     private static function work(array $row): PagePictureWork
     {
         return new PagePictureWork(
             new PagePictureBatch(
-                sourcePath: $row['source_path'],
-                sourceHash: $row['source_hash'],
+                source: new PagePictureSource($row['source_path'], $row['source_key'], $row['source_size'], $row['source_modified_at']),
                 width: $row['width'],
                 firstPage: $row['first_page'],
                 lastPage: $row['last_page'],

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\DTO;
 
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
@@ -17,19 +18,15 @@ final readonly class PagePictureBatch
     /** The shape of key(); the media job script admits a page job only under a key that matches it. */
     public const string KEY_PATTERN = '/\A[a-f0-9]{16}-[1-9][0-9]{3}-[1-9][0-9]{0,8}\z/D';
 
-    /**
-     * @param string   $sourceHash    the xxh3 digest of the file
-     * @param int|null $requestedPage the page a reader waits for, drawn first; null while nobody waits
-     */
+    /** @param int|null $requestedPage the page a reader waits for, drawn first; null while nobody waits */
     public function __construct(
-        public string $sourcePath,
-        public string $sourceHash,
+        public PagePictureSource $source,
         public int $width,
         public int $firstPage,
         public int $lastPage,
         public ?int $requestedPage,
     ) {
-        if (!str_starts_with($sourcePath, '/')
+        if (!str_starts_with($source->path, '/')
             || !in_array($width, PagePicturesInterface::WIDTHS, true)
             || $firstPage % self::PAGES !== 1
             || $lastPage < $firstPage || $lastPage >= $firstPage + self::PAGES
@@ -41,11 +38,11 @@ final readonly class PagePictureBatch
     }
 
     /** The batch that holds a page which a reader waits for. */
-    public static function around(string $sourcePath, string $sourceHash, int $pageCount, int $page, int $width): self
+    public static function around(PagePictureSource $source, int $pageCount, int $page, int $width): self
     {
         $first = $page - ($page - 1) % self::PAGES;
 
-        return new self($sourcePath, $sourceHash, $width, $first, min($first + self::PAGES - 1, $pageCount), $page);
+        return new self($source, $width, $first, min($first + self::PAGES - 1, $pageCount), $page);
     }
 
     /** The batch after this one, for which nobody waits yet; null at the end of the file. */
@@ -55,11 +52,11 @@ final readonly class PagePictureBatch
 
         return $first > $pageCount
             ? null
-            : new self($this->sourcePath, $this->sourceHash, $this->width, $first, min($first + self::PAGES - 1, $pageCount), null);
+            : new self($this->source, $this->width, $first, min($first + self::PAGES - 1, $pageCount), null);
     }
 
     public function key(): string
     {
-        return $this->sourceHash . '-' . $this->width . '-' . $this->firstPage;
+        return $this->source->key . '-' . $this->width . '-' . $this->firstPage;
     }
 }

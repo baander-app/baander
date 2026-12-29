@@ -41,13 +41,16 @@ final readonly class IssueFileReader
         }
         $cover = $this->documents->cover($path, self::COVER_WIDTH);
         $jpeg = $cover->outcome === PdfOutcome::Done ? $cover->jpeg : null;
+        $fingerprint = $jpeg === null ? null : $this->fingerprints->of($jpeg);
+        $text = $this->documents->text($path, count($pages->sizes));
 
         return new ReadIssueFile(
             condition: CopyCondition::Readable,
             pageSizes: array_map(static fn (PdfPageSize $size): array => [$size->width, $size->height], $pages->sizes),
-            texts: $this->documents->text($path, count($pages->sizes))->pages,
+            texts: $text->pages,
             coverJpeg: $jpeg,
-            cover: $jpeg === null ? null : $this->fingerprints->of($jpeg),
+            cover: $fingerprint,
+            fullyRead: $fingerprint !== null && $text->outcome === PdfOutcome::Done,
         );
     }
 }

@@ -18,7 +18,7 @@ interface PdfDocumentPortInterface
 
     /**
      * The text of all pages. Unlike the other calls it runs one program per 100 pages, each within its own
-     * time limit.
+     * time limit; together they end after five minutes, or once the text passes 8 MiB.
      *
      * @param int $pageCount as pages() counted them
      *

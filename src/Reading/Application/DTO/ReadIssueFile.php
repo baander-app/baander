@@ -13,6 +13,7 @@ final readonly class ReadIssueFile
     /**
      * @param list<array{float, float}> $pageSizes width and height of each page in points
      * @param list<string>              $texts     the text of each page; empty when the text could not be read
+     * @param bool                      $fullyRead whether both the text and the cover could be read
      */
     public function __construct(
         public CopyCondition $condition,
@@ -20,6 +21,7 @@ final readonly class ReadIssueFile
         public array $texts = [],
         public ?string $coverJpeg = null,
         public ?CoverFingerprint $cover = null,
+        public bool $fullyRead = false,
     ) {
     }
 

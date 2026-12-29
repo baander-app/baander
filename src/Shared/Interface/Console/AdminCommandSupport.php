@@ -6,7 +6,9 @@ namespace App\Shared\Interface\Console;
 
 use App\Shared\Application\Exception\HandlerFailure;
 use App\Shared\Application\Exception\InvalidInputException;
+use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use InvalidArgumentException;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -49,6 +51,20 @@ final readonly class AdminCommandSupport
             return $this->bus->dispatch($message)->last(HandledStamp::class)?->getResult();
         } catch (HandlerFailedException $exception) {
             throw HandlerFailure::cause($exception);
+        }
+    }
+
+    /**
+     * @param string $label what the value identifies, such as "The download ID", as the error message names it
+     *
+     * @throws InvalidInputException when the value is not a public ID
+     */
+    public static function publicId(mixed $value, string $label): PublicId
+    {
+        try {
+            return PublicId::fromString(is_string($value) ? $value : '');
+        } catch (InvalidArgumentException $error) {
+            throw new InvalidInputException(sprintf('%s must be a public ID.', $label), previous: $error);
         }
     }
 
@@ -161,7 +177,7 @@ final readonly class AdminCommandSupport
     {
         try {
             return Uuid::fromString(is_scalar($value) ? (string) $value : '');
-        } catch (\InvalidArgumentException $error) {
+        } catch (InvalidArgumentException $error) {
             throw new InvalidInputException(sprintf('%s must be a UUID.', $label), previous: $error);
         }
     }

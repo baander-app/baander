@@ -79,16 +79,6 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         return $this->issue('i.publicId = :id', $publicId->toString());
     }
 
-    public function findCopy(Uuid $id): ?IssueCopy
-    {
-        return $this->copies('c.id = :id', ['id' => $id->toString()])[0] ?? null;
-    }
-
-    public function findCopyByPublicId(PublicId $publicId): ?IssueCopy
-    {
-        return $this->copies('c.publicId = :id', ['id' => $publicId->toString()])[0] ?? null;
-    }
-
     public function findCopiesByPaths(Uuid $libraryId, array $paths): array
     {
         if ($paths === []) {
@@ -112,11 +102,19 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         return $this->copies('c.issueId = :issue', ['issue' => $issueId->toString()]);
     }
 
-    public function findCopiesWithPages(Uuid $publicationId, int $pageCount): array
+    public function findCovers(Uuid $publicationId, int $pageCount): array
     {
-        return $this->copies(
-            'c.pageCount = :pages AND c.issueId IN (SELECT i.id FROM ' . PublicationIssueEntity::class . ' i WHERE i.publicationId = :publication)',
-            ['pages' => $pageCount, 'publication' => $publicationId->toString()],
+        $rows = $this->entityManager
+            ->createQuery(
+                'SELECT c.issueId, c.coverFingerprint FROM ' . IssueCopyEntity::class . ' c WHERE c.pageCount = :pages AND c.coverFingerprint IS NOT NULL'
+                . ' AND c.issueId IN (SELECT i.id FROM ' . PublicationIssueEntity::class . ' i WHERE i.publicationId = :publication) ORDER BY c.createdAt ASC, c.id ASC',
+            )
+            ->setParameters(['pages' => $pageCount, 'publication' => $publicationId->toString()])
+            ->getArrayResult();
+
+        return array_map(
+            static fn (array $row): array => ['issueId' => $row['issueId'], 'cover' => CoverFingerprint::fromString($row['coverFingerprint'])],
+            array_values($rows),
         );
     }
 
@@ -186,7 +184,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         $this->entityManager->createQuery(
             'UPDATE ' . IssueCopyEntity::class . ' c SET c.issueId = :issue, c.path = :path, c.relativePath = :relative, c.hash = :hash,'
             . ' c.size = :size, c.nameRead = :nameRead, c.condition = :condition, c.pageCount = :pageCount, c.pageSizes = :pageSizes,'
-            . ' c.hasText = :hasText, c.coverFingerprint = :fingerprint, c.coverImageId = :cover, c.updatedAt = :updated WHERE c.id = :id',
+            . ' c.hasText = :hasText, c.fullyRead = :fullyRead, c.coverFingerprint = :fingerprint, c.coverImageId = :cover, c.updatedAt = :updated WHERE c.id = :id',
         )
             ->setParameter('issue', $state->issueId->toString())
             ->setParameter('path', $state->path)
@@ -198,10 +196,18 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
             ->setParameter('pageCount', count($contents->pageSizes), Types::INTEGER)
             ->setParameter('pageSizes', $contents->pageSizes, Types::JSON)
             ->setParameter('hasText', $contents->hasText, Types::BOOLEAN)
+            ->setParameter('fullyRead', $contents->fullyRead, Types::BOOLEAN)
             ->setParameter('fingerprint', $contents->cover?->toString())
             ->setParameter('cover', $contents->coverImageId?->toString())
             ->setParameter('updated', $state->updatedAt, Types::DATETIME_IMMUTABLE)
             ->setParameter('id', $state->id->toString())
+            ->execute();
+    }
+
+    public function removeCopy(IssueCopy $copy): void
+    {
+        $this->entityManager->createQuery('DELETE FROM ' . IssueCopyEntity::class . ' c WHERE c.id = :id')
+            ->setParameter('id', $copy->getId()->toString())
             ->execute();
     }
 
@@ -308,6 +314,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
                 hasText: $row['hasText'],
                 cover: $row['coverFingerprint'] === null ? null : CoverFingerprint::fromString($row['coverFingerprint']),
                 coverImageId: $row['coverImageId'],
+                fullyRead: $row['fullyRead'],
             ),
             createdAt: $row['createdAt'],
             updatedAt: $row['updatedAt'],

@@ -488,7 +488,7 @@ xxh3, and a 512 MiB file in 0.50 s against 0.14 s, one run each.
 [`SourceFileDigest`](../../../src/Transcode/Infrastructure/Swoole/SourceFileDigest.php)
 shows an xxh3 call.
 
-Five cases sit on a boundary:
+Six cases sit on a boundary:
 
 - **A record that mixes secret-bearing and plain inputs keeps SHA-256 for every
   entry.** A writer and a checker that split one record by a per-path rule would
@@ -528,6 +528,13 @@ Five cases sit on a boundary:
   also bind only the library id and a path, but they keep xxh128: a sidecar belongs to
   a video only when it sits in the video's directory under a name that begins with the
   video's, so whoever names a colliding sidecar also supplies the video it plays with.
+- **The names of page pictures use SHA-256 under the third question.**
+  [`IssuePages`](../../../src/Reading/Application/Service/IssuePages.php) names the
+  pictures of a PDF by 16 hex characters of a SHA-256 over the library id and the file's
+  xxh3. One cache serves every library, and whoever writes to one library can give a file
+  the xxh3 of a file in another; the library id keeps their pictures apart. Two files with
+  one xxh3 in the same library share their pictures, as the open item on the library file
+  identity below describes.
 - **Benchmark evidence keeps SHA-256.** The intro and outro benchmarks
   ([`scripts/intro/benchmark.php`](../../../scripts/intro/benchmark.php),
   [`scripts/outro/benchmark.php`](../../../scripts/outro/benchmark.php)) compare

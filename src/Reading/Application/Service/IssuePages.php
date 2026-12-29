@@ -19,6 +19,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 
@@ -51,7 +52,7 @@ final readonly class IssuePages
         }
         $copy = $this->readable($issue, $scope, $page);
         try {
-            return $this->pictures->page($this->path($copy, $issue), $copy->hash, $copy->pageCount, $page, $width);
+            return $this->pictures->page($this->source($copy, $issue), $copy->pageCount, $page, $width);
         } catch (PagePictureBusyException) {
             throw new IssuePageNotReadyException();
         } catch (PagePictureFailedException $failure) {
@@ -93,6 +94,17 @@ final readonly class IssuePages
         }
 
         return $copy;
+    }
+
+    /**
+     * The library is part of the name because the hash is a 64-bit xxh3: whoever writes to one library can
+     * give a file the hash of a file in another, and no library may show pictures of another one's file.
+     */
+    private function source(ResolvedIssueCopy $copy, PublicId $issue): PagePictureSource
+    {
+        $key = substr(hash('sha256', $copy->libraryId->toString() . ':' . $copy->hash), 0, 16);
+
+        return new PagePictureSource($this->path($copy, $issue), $key, $copy->size, $copy->modifiedAt);
     }
 
     private function path(ResolvedIssueCopy $copy, PublicId $issue): string

@@ -72,6 +72,8 @@ export function CorrectionDialog({
   return (
     <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
       <DialogContent
+        // The context panel, which renders this dialog, closes on an Escape that reaches it.
+        onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation() }}
         onCloseAutoFocus={event => {
           event.preventDefault()
           restoreFocus()

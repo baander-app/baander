@@ -10,7 +10,6 @@ use Doctrine\ORM\Mapping as ORM;
 /** The schema of page_picture_batches, which PagePictureBatches reads and writes with SQL. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'page_picture_batches')]
-#[ORM\Index(name: 'idx_page_picture_batches_updated_at_batch_key', columns: ['updated_at', 'batch_key'], options: ['where' => "(state = ANY (ARRAY['pending'::text, 'running'::text]))"])]
 final class PagePictureBatchEntity
 {
     #[ORM\Id]
@@ -20,8 +19,14 @@ final class PagePictureBatchEntity
     #[ORM\Column(name: 'source_path', type: 'text')]
     private string $sourcePath;
 
-    #[ORM\Column(name: 'source_hash', type: 'text')]
-    private string $sourceHash;
+    #[ORM\Column(name: 'source_key', type: 'text')]
+    private string $sourceKey;
+
+    #[ORM\Column(name: 'source_size', type: 'bigint')]
+    private int $sourceSize;
+
+    #[ORM\Column(name: 'source_modified_at', type: 'bigint')]
+    private int $sourceModifiedAt;
 
     #[ORM\Column(name: 'width', type: 'integer')]
     private int $width;
@@ -34,6 +39,9 @@ final class PagePictureBatchEntity
 
     #[ORM\Column(name: 'requested_page', type: 'integer', nullable: true)]
     private ?int $requestedPage;
+
+    #[ORM\Column(name: 'requested_at', type: 'datetime_immutable', nullable: true)]
+    private ?DateTimeImmutable $requestedAt;
 
     #[ORM\Column(name: 'state', type: 'text')]
     private string $state;

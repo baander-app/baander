@@ -21,10 +21,12 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
     /** @var array<string, string> the token of the claim, by batch */
     public array $claims = [];
 
-    /** @var (Closure(string): void)|null runs before each look at a batch, as a worker beside the reader would */
-    public ?Closure $beforeFind = null;
+    /** @var (Closure(string): void)|null runs before each look of a reader, as a worker beside the reader would */
+    public ?Closure $beforeWatch = null;
 
     public int $renewals = 0;
+
+    public int $cleanups = 0;
 
     #[\Override]
     public function admit(PagePictureBatch $batch): void
@@ -33,9 +35,9 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
-    public function find(string $key): ?PagePictureWork
+    public function watch(string $key): ?PagePictureWork
     {
-        $this->beforeFind?->__invoke($key);
+        $this->beforeWatch?->__invoke($key);
 
         return $this->works[$key] ?? null;
     }
@@ -49,6 +51,12 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
         );
 
         return array_slice(array_values($free), 0, $limit);
+    }
+
+    #[\Override]
+    public function removeAbandoned(): void
+    {
+        ++$this->cleanups;
     }
 
     #[\Override]

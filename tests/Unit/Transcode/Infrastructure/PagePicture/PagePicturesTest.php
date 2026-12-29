@@ -9,17 +9,23 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use Doctrine\Common\EventManager;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use Symfony\Component\Filesystem\Filesystem;
 
 final class PagePicturesTest extends TestCase
 {
-    private const string HASH = '0123456789abcdef';
+    private const string KEY = '0123456789abcdef';
     private const int PAGES = 20;
 
     private string $storage;
@@ -41,12 +47,12 @@ final class PagePicturesTest extends TestCase
 
     public function testAReaderGetsThePageAsSoonAsItIsDrawnWhileTheRestOfTheBatchIsStillDue(): void
     {
-        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->draw(12));
+        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->draw(12));
 
         self::assertStringEndsWith('/1600/12.jpg', $this->page(12));
 
-        self::assertSame([self::HASH . '-1600-9'], array_keys($this->batches->works));
-        self::assertSame(12, $this->batches->works[self::HASH . '-1600-9']->batch->requestedPage);
+        self::assertSame([self::KEY . '-1600-9'], array_keys($this->batches->works));
+        self::assertSame(12, $this->batches->works[self::KEY . '-1600-9']->batch->requestedPage);
     }
 
     public function testAPageThatIsThereNeedsNoBatch(): void
@@ -73,8 +79,8 @@ final class PagePicturesTest extends TestCase
     public static function lastPages(): iterable
     {
         yield 'the third from the end' => [6, []];
-        yield 'the last but one' => [7, [self::HASH . '-1600-9']];
-        yield 'the last' => [16, [self::HASH . '-1600-17']];
+        yield 'the last but one' => [7, [self::KEY . '-1600-9']];
+        yield 'the last' => [16, [self::KEY . '-1600-17']];
         yield 'the last of the file' => [20, []];
     }
 
@@ -90,18 +96,18 @@ final class PagePicturesTest extends TestCase
     public function testAnEarlierFailureIsTriedOnceMoreFromThePageThatIsAskedFor(): void
     {
         $this->failBatch(9, PdfOutcome::LimitReached);
-        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->draw(14));
+        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->draw(14));
 
         self::assertStringEndsWith('/14.jpg', $this->page(14));
 
-        $work = $this->batches->works[self::HASH . '-1600-9'];
+        $work = $this->batches->works[self::KEY . '-1600-9'];
         self::assertFalse($work->failed);
         self::assertSame(14, $work->batch->requestedPage);
     }
 
     public function testAFailureThatComesWhileAReaderWaitsEndsTheWaitWithItsReason(): void
     {
-        $this->batches->beforeFind = $this->afterLooks(3, fn () => $this->failBatch(9, PdfOutcome::LimitReached));
+        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->failBatch(9, PdfOutcome::LimitReached));
 
         try {
             $this->page(12);
@@ -113,7 +119,7 @@ final class PagePicturesTest extends TestCase
 
     public function testAPageThatWasDrawnBeforeItsBatchFailedIsServed(): void
     {
-        $this->batches->beforeFind = $this->afterLooks(3, function (): void {
+        $this->batches->beforeWatch = $this->afterLooks(3, function (): void {
             $this->draw(12);
             $this->failBatch(9, PdfOutcome::LimitReached);
         });
@@ -123,23 +129,38 @@ final class PagePicturesTest extends TestCase
 
     public function testAPageThatLeftTheCacheWhileAReaderWaitedIsQueuedAgain(): void
     {
-        $this->batches->beforeFind = $this->afterLooks(3, function (): void {
+        $this->batches->beforeWatch = $this->afterLooks(3, function (): void {
             $this->batches->works = [];
-            $this->batches->beforeFind = $this->afterLooks(2, fn () => $this->draw(12));
+            $this->batches->beforeWatch = $this->afterLooks(2, fn () => $this->draw(12));
         });
 
         self::assertStringEndsWith('/12.jpg', $this->page(12));
 
-        self::assertArrayHasKey(self::HASH . '-1600-9', $this->batches->works);
+        self::assertArrayHasKey(self::KEY . '-1600-9', $this->batches->works);
     }
 
     public function testAReaderDoesNotWaitForeverAndTheBatchStaysQueued(): void
     {
         try {
-            new PagePictures($this->files, $this->batches, 0.1)->page('/media/a.pdf', self::HASH, self::PAGES, 12, 1600);
+            $this->pictures(waitSeconds: 0.1)->page(self::source(), self::PAGES, 12, 1600);
             self::fail('No worker drew the page.');
         } catch (PagePictureBusyException) {
-            self::assertArrayHasKey(self::HASH . '-1600-9', $this->batches->works);
+            self::assertArrayHasKey(self::KEY . '-1600-9', $this->batches->works);
+        }
+    }
+
+    public function testAReaderLooksAtTheQueueLessOftenThanForTheFile(): void
+    {
+        $looks = 0;
+        $this->batches->beforeWatch = static function () use (&$looks): void {
+            ++$looks;
+        };
+
+        try {
+            $this->pictures(waitSeconds: 0.3, lookSeconds: 0.2)->page(self::source(), self::PAGES, 12, 1600);
+            self::fail('No worker drew the page.');
+        } catch (PagePictureBusyException) {
+            self::assertLessThanOrEqual(2, $looks, 'The file is looked for six times.');
         }
     }
 
@@ -148,7 +169,7 @@ final class PagePicturesTest extends TestCase
     {
         $this->expectException(InvalidArgumentException::class);
 
-        new PagePictures($this->files, $this->batches)->page('/media/a.pdf', self::HASH, self::PAGES, $page, $width);
+        $this->pictures()->page(self::source(), self::PAGES, $page, $width);
     }
 
     /** @return iterable<string, array{int, int}> */
@@ -159,9 +180,21 @@ final class PagePicturesTest extends TestCase
         yield 'another width' => [1, 800];
     }
 
+    private function pictures(float $waitSeconds = 5.0, float $lookSeconds = 0.0): PagePictures
+    {
+        $database = new PooledDatabase(self::createStub(EntityManagerInterface::class), self::createStub(Connection::class), new EventManager(), new Swoole());
+
+        return new PagePictures($this->files, $this->batches, $database, $waitSeconds, $lookSeconds);
+    }
+
+    private static function source(): PagePictureSource
+    {
+        return new PagePictureSource('/media/a.pdf', self::KEY, 1000, 1_798_500_000);
+    }
+
     private function page(int $page): string
     {
-        return new PagePictures($this->files, $this->batches, 5.0)->page('/media/a.pdf', self::HASH, self::PAGES, $page, 1600);
+        return $this->pictures()->page(self::source(), self::PAGES, $page, 1600);
     }
 
     private function draw(int ...$pages): void
@@ -169,13 +202,13 @@ final class PagePicturesTest extends TestCase
         $scratch = $this->files->scratch('test');
         foreach ($pages as $page) {
             file_put_contents($scratch . '/' . $page, 'picture');
-            $this->files->publish(PagePictureBatch::around('/media/a.pdf', self::HASH, self::PAGES, $page, 1600), $page, $scratch . '/' . $page);
+            $this->files->publish(PagePictureBatch::around(self::source(), self::PAGES, $page, 1600), $page, $scratch . '/' . $page);
         }
     }
 
     private function failBatch(int $first, PdfOutcome $outcome): void
     {
-        $batch = PagePictureBatch::around('/media/a.pdf', self::HASH, self::PAGES, $first, 1600);
+        $batch = PagePictureBatch::around(self::source(), self::PAGES, $first, 1600);
         $this->batches->admit($batch);
         $claim = $this->batches->claim($batch->key(), new MediaWorkerIdentity('baander.app:test', str_repeat('a', 32), 'media', 1));
         self::assertNotNull($claim);

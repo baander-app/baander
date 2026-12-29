@@ -34,7 +34,6 @@ const Track = styled.div`
 interface PageChooserProps {
   page: number
   pageCount: number
-  /** What is shown, in words. */
   shown: string
   onChoose: (page: number) => void
   /** Gives the focus back to the pages, which also ends the typing. */
@@ -72,6 +71,9 @@ export function PageChooser({ page, pageCount, shown, onChoose, onDone }: PageCh
               setDragged(null)
               onChoose(value)
             }}
+            // A drag that ends where it began commits nothing.
+            onPointerUp={() => setDragged(null)}
+            onPointerCancel={() => setDragged(null)}
           />
         </Track>
       )}

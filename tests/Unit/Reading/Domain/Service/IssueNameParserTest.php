@@ -64,6 +64,11 @@ final class IssueNameParserTest extends TestCase
         yield 'Norwegian' => ['Sample.Weekly.17.desember.2026.pdf', 'Sample Weekly', $issue];
         yield 'title that starts with a number' => ['7.TV.Days.14.December.2026.DANiSH.pdf', '7 TV Days', ['date' => '2026-12-14', 'precision' => 'day']];
         yield 'title that ends in a number' => ['Studio.54.17.December.2026.pdf', 'Studio 54', $issue];
+        yield 'month first' => ['Sample Weekly - December 17, 2026.pdf', 'Sample Weekly', $issue];
+        yield 'month first without a comma' => ['Sample.Weekly.December.17.2026.pdf', 'Sample Weekly', $issue];
+        yield 'month first with an ordinal' => ['Sample Weekly Dec 17th 2026.pdf', 'Sample Weekly', $issue];
+        yield 'month first from day to day' => ['Sample Weekly December 17-24, 2026.pdf', 'Sample Weekly', $issue];
+        yield 'month first into the next year' => ['Sample Weekly December 28 - January 3, 2027.pdf', 'Sample Weekly', ['date' => '2026-12-28', 'precision' => 'day']];
     }
 
     /** @return iterable<string, array{string, string, Issue}> */
@@ -103,6 +108,8 @@ final class IssueNameParserTest extends TestCase
             yield "{$word} with year" => ["Sample.Weekly.{$word}.51.2026.DANiSH.WEB-DL.PDF-GROUP.pdf", 'Sample Weekly', ['number' => 51, 'year' => 2026]];
             yield "{$word} alone" => ["Sample.Comics.{$word}.1281.DANiSH.WEB-DL.PDF-GROUP.pdf", 'Sample Comics', ['number' => 1281]];
         }
+        yield 'number like a year' => ['Sample Comics Nr. 1950.pdf', 'Sample Comics', ['number' => 1950]];
+        yield 'issue number like a year, with a year' => ['Sample Comics Issue 1950 (2026).pdf', 'Sample Comics', ['number' => 1950, 'year' => 2026]];
         yield 'number sign' => ['Sample Comics #1281.pdf', 'Sample Comics', ['number' => 1281]];
         yield 'word and number sign' => ['Sample Comics Issue #12 (2026).pdf', 'Sample Comics', ['number' => 12, 'year' => 2026]];
         yield 'leading zero' => ['Sample.Monthly.Nr.01.2027.pdf', 'Sample Monthly', ['number' => 1, 'year' => 2027]];
@@ -250,6 +257,8 @@ final class IssueNameParserTest extends TestCase
         yield 'bytes that are no UTF-8' => ["S\xF8ndagsbladet.pdf", 'S?ndagsbladet'];
         yield 'separators alone' => ['---.pdf', '---'];
         yield 'extension alone' => ['.pdf', '.pdf'];
+        yield 'nothing but a space' => [' .pdf', '.pdf'];
+        yield 'special issue of a year' => ['Sample Weekly Summer Issue 2026.pdf', 'Sample Weekly Summer Issue 2026'];
     }
 
     /** @return Issue */

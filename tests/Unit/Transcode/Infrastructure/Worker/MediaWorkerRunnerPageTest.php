@@ -13,6 +13,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
@@ -55,7 +56,7 @@ final class MediaWorkerRunnerPageTest extends TestCase
     {
         $job = new TranscodeRuntimeSnapshot(Uuid::generate(), Uuid::generate(), 'request', new DesiredTranscodeState(AudioProfile::streamingStereo()), 1, 0, 0, 'pending', null, null);
         $runner = $this->runner($profile, [$job]);
-        $batch = new PagePictureBatch('/media/a.pdf', '0123456789abcdef', 1600, 1, 8, 1);
+        $batch = new PagePictureBatch(self::source(), 1600, 1, 8, 1);
         try {
             $runner->prepare();
             $this->stepUntil($runner, fn (): bool => count($this->launches()) === 1);
@@ -82,8 +83,8 @@ final class MediaWorkerRunnerPageTest extends TestCase
     public function testADeploymentDrawsOneBatchAtATimeAndTheNextAsSoonAsTheSlotIsFree(): void
     {
         $batches = [
-            new PagePictureBatch('/media/a.pdf', '0123456789abcdef', 1600, 1, 8, 1),
-            new PagePictureBatch('/media/a.pdf', '0123456789abcdef', 1600, 9, 16, 9),
+            new PagePictureBatch(self::source(), 1600, 1, 8, 1),
+            new PagePictureBatch(self::source(), 1600, 9, 16, 9),
         ];
         array_walk($batches, $this->pages->admit(...));
         // The cadence is longer than the test, so only the free slot can start the second batch.
@@ -104,6 +105,23 @@ final class MediaWorkerRunnerPageTest extends TestCase
         } finally {
             $runner->drain();
         }
+    }
+
+    public function testAbandonedBatchesAreRemovedAtMostOnceAMinute(): void
+    {
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 0), [], pendingSeconds: 0.0);
+        $runner->prepare();
+
+        for ($pass = 0; $pass < 5; ++$pass) {
+            $runner->step(static fn (): bool => false);
+        }
+
+        self::assertSame(1, $this->pages->cleanups);
+    }
+
+    private static function source(): PagePictureSource
+    {
+        return new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000);
     }
 
     /** @param list<TranscodeRuntimeSnapshot> $videos */

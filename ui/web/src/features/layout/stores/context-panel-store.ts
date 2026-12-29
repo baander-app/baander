@@ -36,6 +36,11 @@ export interface ContextPanelState {
    * nothing else. A narrow screen's panel moves focus in once per new value. Never persisted.
    */
   focusRequest: number
+  /**
+   * Whether the open page needs the panel's room, as the reader does. An open that the user did not
+   * ask for then selects its item and leaves the panel closed. Never persisted.
+   */
+  yieldsRoom: boolean
 
   setMode: (mode: ContextPanelMode) => void
   toggleMode: () => void
@@ -50,6 +55,7 @@ export interface ContextPanelState {
   openParty: () => void
   /** Shows the saved tab again in place of the party tab. */
   closeParty: () => void
+  setYieldsRoom: (yieldsRoom: boolean) => void
   setWidth: (width: number) => void
   setLayoutPreferencesRead: (read: boolean) => void
   restorePreferences: (preferences: Pick<ContextPanelState, 'mode' | 'activeTab'>) => void
@@ -57,6 +63,10 @@ export interface ContextPanelState {
 
 function requestedFocus(state: ContextPanelState, options?: PanelOpenOptions): Pick<ContextPanelState, 'focusRequest'> {
   return { focusRequest: options?.focus === false ? state.focusRequest : state.focusRequest + 1 }
+}
+
+function opens(state: ContextPanelState, options?: PanelOpenOptions): boolean {
+  return state.isOpen || options?.focus !== false || !state.yieldsRoom
 }
 
 export const useContextPanelStore = create<ContextPanelState>()(
@@ -69,6 +79,7 @@ export const useContextPanelStore = create<ContextPanelState>()(
       width: 360,
       showsParty: false,
       focusRequest: 0,
+      yieldsRoom: false,
       layoutPreferencesRead: false,
 
       setMode: (mode) => set({ mode }),
@@ -81,16 +92,17 @@ export const useContextPanelStore = create<ContextPanelState>()(
         const shown = state.selectedItem?.type === item?.type && state.selectedItem?.publicId === item?.publicId
           && state.activeTab === 'details' && state.isOpen && !state.showsParty
         const focus = requestedFocus(state, options)
-        return shown ? focus : { selectedItem: item, activeTab: 'details', isOpen: true, showsParty: false, ...focus }
+        return shown ? focus : { selectedItem: item, activeTab: 'details', isOpen: opens(state, options), showsParty: false, ...focus }
       }),
       selectItemKeepingTab: (item, options) => set((state) => {
         const shown = state.selectedItem?.type === item.type && state.selectedItem?.publicId === item.publicId && state.isOpen
         const focus = requestedFocus(state, options)
-        return shown ? focus : { selectedItem: item, isOpen: true, ...focus }
+        return shown ? focus : { selectedItem: item, isOpen: opens(state, options), ...focus }
       }),
       setOpen: (open) => set((state) => (open ? { isOpen: true, ...requestedFocus(state) } : { isOpen: false })),
       openParty: () => set((state) => ({ isOpen: true, showsParty: true, ...requestedFocus(state) })),
       closeParty: () => set({ showsParty: false }),
+      setYieldsRoom: (yieldsRoom) => set({ yieldsRoom }),
       setWidth: (width) => set({ width }),
       setLayoutPreferencesRead: (read) => set({ layoutPreferencesRead: read }),
       restorePreferences: ({ mode, activeTab }) => set({ mode, activeTab }),

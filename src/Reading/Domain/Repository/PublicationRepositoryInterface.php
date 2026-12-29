@@ -7,6 +7,7 @@ namespace App\Reading\Domain\Repository;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Model\Publication;
+use App\Reading\Domain\ValueObject\CoverFingerprint;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -29,10 +30,6 @@ interface PublicationRepositoryInterface
 
     public function findIssueByPublicId(PublicId $publicId): ?Issue;
 
-    public function findCopy(Uuid $id): ?IssueCopy;
-
-    public function findCopyByPublicId(PublicId $publicId): ?IssueCopy;
-
     /**
      * @param list<string> $paths
      *
@@ -50,8 +47,8 @@ interface PublicationRepositoryInterface
     /** @return list<IssueCopy> the oldest first */
     public function findCopiesOfIssue(Uuid $issueId): array;
 
-    /** @return list<IssueCopy> of every issue of the publication whose files have this many pages, the oldest first */
-    public function findCopiesWithPages(Uuid $publicationId, int $pageCount): array;
+    /** @return list<array{issueId: Uuid, cover: CoverFingerprint}> of the publication's files with this many pages, the oldest first */
+    public function findCovers(Uuid $publicationId, int $pageCount): array;
 
     public function add(Publication $publication): void;
 
@@ -66,7 +63,10 @@ interface PublicationRepositoryInterface
 
     public function addCopy(IssueCopy $copy): void;
 
+    /** Two copies may hold one path until the transaction ends. */
     public function saveCopy(IssueCopy $copy): void;
+
+    public function removeCopy(IssueCopy $copy): void;
 
     /** @param list<string> $pages the text of each page; an empty one is not kept */
     public function replaceText(IssueCopy $copy, array $pages): void;

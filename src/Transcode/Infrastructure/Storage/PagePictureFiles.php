@@ -14,8 +14,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * One JPEG per page below `page-pictures/` in the converted-media storage. The names hold the digest of
- * the PDF, so the pictures of any run are interchangeable and need no record of who drew them.
+ * One JPEG per page below `page-pictures/` in the converted-media storage. The names hold a digest over
+ * the library and the content of the PDF, so the pictures of any run are interchangeable and need no
+ * record of who drew them.
  */
 #[AsAlias(PagePictureCacheInterface::class)]
 final readonly class PagePictureFiles implements PagePictureCacheInterface
@@ -165,7 +166,7 @@ final readonly class PagePictureFiles implements PagePictureCacheInterface
 
     private function path(PagePictureBatch $batch, int $page): string
     {
-        return sprintf('%s/%s/%s/%d/%d.jpg', $this->root(), substr($batch->sourceHash, 0, 2), $batch->sourceHash, $batch->width, $page);
+        return sprintf('%s/%s/%s/%d/%d.jpg', $this->root(), substr($batch->source->key, 0, 2), $batch->source->key, $batch->width, $page);
     }
 
     /** The resolved root: the picture is served from its real path only. */

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -39,9 +40,9 @@ final class PagePictureFilesTest extends TestCase
         $picture = $this->files->read($batch, 9);
         self::assertSame($this->storage . '/page-pictures/01/0123456789abcdef/1600/9.jpg', $picture);
         self::assertSame('picture', file_get_contents((string) $picture));
-        self::assertSame($picture, $this->files->read(new PagePictureBatch('/media/copy.pdf', $batch->sourceHash, 1600, 9, 16, 9), 9), 'A second copy of the file has the same pictures.');
+        self::assertSame($picture, $this->files->read(self::batch(path: '/media/copy.pdf'), 9), 'A second copy of the file has the same pictures.');
         self::assertNull($this->files->read($batch, 10));
-        self::assertNull($this->files->read(new PagePictureBatch('/media/a.pdf', $batch->sourceHash, 2400, 9, 16, 9), 9));
+        self::assertNull($this->files->read(self::batch(width: 2400), 9));
     }
 
     public function testAReadingRenewsTheMarkOnceAnHour(): void
@@ -130,8 +131,8 @@ final class PagePictureFilesTest extends TestCase
         fclose($file);
     }
 
-    private static function batch(): PagePictureBatch
+    private static function batch(string $path = '/media/a.pdf', int $width = 1600): PagePictureBatch
     {
-        return new PagePictureBatch('/media/a.pdf', '0123456789abcdef', 1600, 9, 16, 9);
+        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', 1000, 1_798_500_000), $width, 9, 16, 9);
     }
 }

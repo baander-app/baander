@@ -68,6 +68,11 @@ final readonly class LibraryMediaFiles implements LibraryMediaFilesInterface
         return $this->fileIndex->findAvailableHashesByPaths($libraryId, $paths);
     }
 
+    public function findAvailablePathsByHash(Uuid $libraryId, string $hash): array
+    {
+        return $this->fileIndex->findAvailablePathsByHash($libraryId, $hash);
+    }
+
     public function lockAvailableHashesByPathsForImport(Uuid $libraryId, array $paths): array
     {
         return $this->fileIndex->lockAvailableHashesByPathsForImport($libraryId, $paths);

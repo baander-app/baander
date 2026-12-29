@@ -15,20 +15,6 @@ final class DownloadConsoleText
     {
     }
 
-    /**
-     * @param string $label what the value identifies, such as "The download ID", as the error message names it
-     *
-     * @throws InvalidInputException when the value is not a public ID
-     */
-    public static function publicId(mixed $value, string $label): PublicId
-    {
-        try {
-            return PublicId::fromString(is_string($value) ? $value : '');
-        } catch (\InvalidArgumentException $error) {
-            throw new InvalidInputException(sprintf('%s must be a public ID.', $label), previous: $error);
-        }
-    }
-
     public static function size(int $bytes): string
     {
         return sprintf('%s (%d bytes)', Helper::formatMemory(max(0, $bytes)), max(0, $bytes));

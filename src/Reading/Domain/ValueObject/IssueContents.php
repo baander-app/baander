@@ -9,22 +9,23 @@ use App\Shared\Domain\Model\Uuid;
 /** What the import found in a file. Only a readable file has pages and a cover. */
 final readonly class IssueContents
 {
-    /** @param list<array{float, float}> $pageSizes width and height of each page in points */
+    /**
+     * @param list<array{float, float}> $pageSizes width and height of each page in points
+     * @param bool                      $fullyRead whether the programs came to an end with the text and the cover too
+     */
     public function __construct(
         public CopyCondition $condition,
         public array $pageSizes = [],
         public bool $hasText = false,
         public ?CoverFingerprint $cover = null,
         public ?Uuid $coverImageId = null,
+        public bool $fullyRead = false,
     ) {
     }
 
-    /** Whether both files hold one issue: they have as many pages and show the same cover. */
-    public function holdsSameIssueAs(self $other): bool
+    /** Whether another import of the same file would find nothing new. */
+    public function isComplete(): bool
     {
-        return $this->cover !== null
-            && $other->cover !== null
-            && count($this->pageSizes) === count($other->pageSizes)
-            && $this->cover->shows($other->cover);
+        return $this->condition === CopyCondition::Readable && $this->fullyRead && $this->coverImageId !== null;
     }
 }

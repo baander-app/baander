@@ -38,7 +38,8 @@ final readonly class IssueCopyResolver implements IssueCopyResolverInterface
                 SELECT best.*
                 FROM publication_issues issue
                 CROSS JOIN LATERAL (
-                    SELECT copy.id, copy.library_id, copy.path, copy.hash, copy.page_count, copy.condition, copy.has_text, file.id IS NOT NULL AS available
+                    SELECT copy.id, copy.library_id, copy.path, copy.page_count, copy.condition, copy.has_text,
+                        file.id IS NOT NULL AS available, file.hash, file.size, file.modified_at
                     {$copies}
                     LIMIT 1
                 ) best
@@ -58,6 +59,8 @@ final readonly class IssueCopyResolver implements IssueCopyResolverInterface
             pageCount: $row['page_count'],
             condition: CopyCondition::from($row['condition']),
             hasText: $row['has_text'],
+            size: $row['size'],
+            modifiedAt: $row['modified_at'],
         );
     }
 }

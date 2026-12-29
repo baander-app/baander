@@ -45,7 +45,7 @@ final class IssueMoveCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $id = ReadingConsole::publicId($input->getArgument('issue'), 'The issue');
+            $id = AdminCommandSupport::publicId($input->getArgument('issue'), 'The issue');
             $publication = $input->getArgument('publication');
             $newTitle = AdminCommandSupport::stringOption($input, 'new-title');
             if ($publication === null && $newTitle === null) {
@@ -53,7 +53,7 @@ final class IssueMoveCommand extends Command
             }
             $this->support->dispatch(new CorrectIssueCommand(
                 issue: $id,
-                publication: $publication === null ? null : ReadingConsole::publicId($publication, 'The publication'),
+                publication: $publication === null ? null : AdminCommandSupport::publicId($publication, 'The publication'),
                 newPublicationTitle: $newTitle,
             ));
 

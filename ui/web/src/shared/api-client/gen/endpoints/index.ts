@@ -8948,6 +8948,7 @@ export const IssueReviewResourceReason = {
   damaged: 'damaged',
   encrypted: 'encrypted',
   unsupported: 'unsupported',
+  incomplete: 'incomplete',
 } as const;
 
 /**

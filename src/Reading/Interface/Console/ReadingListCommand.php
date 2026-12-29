@@ -55,7 +55,7 @@ final class ReadingListCommand extends Command
             }
 
             return match (true) {
-                $issue !== null => ReadingConsole::issue($input, $io, $this->catalog, ReadingConsole::publicId($issue, '--issue')),
+                $issue !== null => ReadingConsole::issue($input, $io, $this->catalog, AdminCommandSupport::publicId($issue, '--issue')),
                 $publication !== null => $this->issues($input, $io, $publication),
                 default => $this->publications($input, $io),
             };
@@ -71,7 +71,7 @@ final class ReadingListCommand extends Command
             ReadingConsole::page($input, AdminCommandSupport::stringOption($input, 'query') ?? ''),
             LibraryReadScope::unrestricted(),
             member: null,
-            library: $library === null ? null : ReadingConsole::publicId($library, '--library'),
+            library: $library === null ? null : AdminCommandSupport::publicId($library, '--library'),
         );
         $items = PublicationResource::collection($publications->getItems()) |> array_values(...);
         $code = AdminCommandSupport::list(
@@ -94,7 +94,7 @@ final class ReadingListCommand extends Command
 
     private function issues(InputInterface $input, SymfonyStyle $io, string $publication): int
     {
-        $id = ReadingConsole::publicId($publication, '--publication');
+        $id = AdminCommandSupport::publicId($publication, '--publication');
         $issues = $this->catalog->issues($id, ReadingConsole::page($input), LibraryReadScope::unrestricted(), member: null)
             ?? throw ReadingNotFoundException::publication($id);
         $items = IssueSummaryResource::collection($issues->getItems()) |> array_values(...);

@@ -10,4 +10,6 @@ enum IssueReviewReason: string
     case Damaged = 'damaged';
     case Encrypted = 'encrypted';
     case Unsupported = 'unsupported';
+    /** The pages can be read, and the cover or the text could not be. */
+    case Incomplete = 'incomplete';
 }

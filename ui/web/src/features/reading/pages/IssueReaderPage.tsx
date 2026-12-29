@@ -74,11 +74,13 @@ function OpenedIssue({ issueId }: { issueId: string }) {
  */
 function useRoomOfContextPanel() {
   useEffect(() => {
-    if (!useContextPanelStore.getState().isOpen) return
-    useContextPanelStore.getState().setOpen(false)
+    const { isOpen, setOpen, setYieldsRoom } = useContextPanelStore.getState()
+    setYieldsRoom(true)
+    if (isOpen) setOpen(false)
 
     return () => {
-      if (!window.matchMedia(NARROW_LAYOUT_QUERY).matches) useContextPanelStore.setState({ isOpen: true })
+      setYieldsRoom(false)
+      if (isOpen && !window.matchMedia(NARROW_LAYOUT_QUERY).matches) useContextPanelStore.setState({ isOpen: true })
     }
   }, [])
 }

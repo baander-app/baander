@@ -7,7 +7,8 @@ interface ReaderKeyActions {
   onEscape: () => void
 }
 
-const TAKES_EVERY_KEY = 'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]'
+/** The sidebar and the context panel are asides; Escape closes them, not the issue. */
+const TAKES_EVERY_KEY = 'aside, input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]'
 const TAKES_ARROWS = '[role="slider"], [role="tab"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"]'
 
 function isReaderKey(key: string): key is ReaderKey {

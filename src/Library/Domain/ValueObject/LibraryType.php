@@ -11,6 +11,5 @@ enum LibraryType: string
     case Audiobook = 'audiobook';
     case Movie = 'movie';
     case TvShow = 'tv_show';
-    /** Magazines, newspapers and other PDF files. */
     case Publication = 'publication';
 }

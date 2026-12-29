@@ -85,6 +85,12 @@ final class Issue
         $this->state->publicationLocked = true;
     }
 
+    /** Whether an administrator decided what the issue is or under which title it stands. */
+    public function isCorrected(): bool
+    {
+        return $this->state->designationLocked || $this->state->publicationLocked;
+    }
+
     public function getId(): Uuid
     {
         return $this->state->id;

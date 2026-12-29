@@ -14,20 +14,24 @@ use App\Transcode\Application\Port\Pdf\PdfOutcome;
 interface PagePictureBatchesInterface
 {
     /**
-     * Queues the batch unless its row exists. A queued batch for which nobody waited yet takes the
-     * requested page over, and with it its place before the others of that kind.
+     * Queues the batch unless its row exists. A queued one takes the file over as the given batch names
+     * it, and the requested page too, unless a reader still waits for another page.
      */
     public function admit(PagePictureBatch $batch): void;
 
-    /** Null once the batch is drawn. */
-    public function find(string $key): ?PagePictureWork;
+    /** The batch as it stands, marked as waited for from now on. Null once it is drawn. */
+    public function watch(string $key): ?PagePictureWork;
 
     /**
-     * The batches no live claim holds: those a reader waits for first, then the longest waiting.
+     * The batches no live claim holds: those a reader waits for now, the oldest first; then those whose
+     * readers left, the latest first; then those drawn ahead.
      *
      * @return list<PagePictureWork>
      */
     public function pending(int $limit): array;
+
+    /** Removes the batches that have waited an hour without a reader, and failures older than a day. */
+    public function removeAbandoned(): void;
 
     /** Null when another claim holds the batch, and when it is drawn or failed. */
     public function claim(string $key, MediaWorkerIdentity $worker): ?PagePictureClaim;

@@ -5,7 +5,6 @@ import { MoveIssueDialog } from './MoveIssueDialog'
 import { RenameTitleDialog } from './RenameTitleDialog'
 import { SeparateCopyDialog } from './SeparateCopyDialog'
 
-/** The dialog of the correction that is open, if any. */
 export function IssueCorrectionDialog({ corrections }: { corrections: ReturnType<typeof useIssueCorrections> }) {
   const { open, close, restoreFocus } = corrections
   if (open === null) return null

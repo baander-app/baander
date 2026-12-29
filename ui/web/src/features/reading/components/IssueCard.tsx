@@ -1,10 +1,9 @@
-import type { KeyboardEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { ContentText } from '@/shared/typography'
 import type { IssueSummary } from '../api/types'
 import { useIssueActions } from '../hooks/use-issue-actions'
+import { useOpenByKey } from '../hooks/use-open-by-key'
 import { issueFullName, issueLabel } from '../lib/issue-label'
 import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
 import { issueRoute } from '../lib/reading-routes'
@@ -14,19 +13,13 @@ import { ReadMark } from './ReadMark'
 
 /** An issue among the others of its title: a click previews it, Enter opens it. */
 export function IssueCard({ issue }: { issue: IssueSummary }) {
-  const navigate = useNavigate()
+  const openByKey = useOpenByKey(issueRoute(issue.publicId))
   const actions = useIssueActions(issue)
   const select = useSelectionStore(state => state.select)
   const selected = useSelectionStore(state => state.selectedType === 'issue' && state.selectedId === issue.publicId)
   const { name, caption } = issueLabel(issue)
   const problem = issueProblem(issue.state)
   const progress = readingProgress(issue)
-
-  function openByKey(event: KeyboardEvent<HTMLButtonElement>) {
-    if (event.key !== 'Enter' && event.key !== ' ') return
-    event.preventDefault()
-    navigate(issueRoute(issue.publicId))
-  }
 
   return (
     <VideoContextActions actions={actions}>

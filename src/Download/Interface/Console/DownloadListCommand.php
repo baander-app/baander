@@ -45,7 +45,7 @@ final class DownloadListCommand extends Command
             $cursor = AdminCommandSupport::stringOption($input, 'cursor');
             $overview = $this->listing->overview(
                 AdminCommandSupport::integerOption($input, 'limit') ?? AdminDownloadListing::DEFAULT_LIMIT,
-                $cursor === null ? null : DownloadConsoleText::publicId($cursor, 'The cursor'),
+                $cursor === null ? null : AdminCommandSupport::publicId($cursor, 'The cursor'),
             );
         } catch (Throwable $exception) {
             return AdminCommandSupport::fail($io, $exception);

@@ -74,11 +74,12 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         LEFT JOIN reading_positions reading ON reading.issue_id = issue.id AND reading.user_id = :member
         SQL;
 
-    /** A readable file needs a look only while nothing says which issue it holds. */
+    /** A readable file needs a look while its cover or text is missing, or nothing says which issue it holds. */
     private const string REVIEWED = <<<'SQL'
         JOIN issue_copies reviewed ON reviewed.issue_id = issue.id
         JOIN library_file_index present ON present.library_id = reviewed.library_id AND present.path = reviewed.path AND present.available
         WHERE reviewed.condition <> 'readable'
+            OR NOT reviewed.fully_read
             OR (NOT reviewed.name_read AND NOT issue.designation_locked AND num_nonnulls(issue.issue_date, issue.week, issue.number, issue.year) = 0)
         SQL;
 
@@ -138,7 +139,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     public function issues(PublicId $publication, SearchOptions $options, LibraryReadScope $scope, ?Uuid $member): ?SearchResult
     {
         $result = $this->issuePage(
-            'publication.public_id = :publication AND best.available AND ' . self::inScope($scope, 'issue'),
+            'publication.public_id = :publication AND ' . self::inScope($scope, 'issue'),
             self::NEWEST_FIRST,
             ['publication' => $publication->toString(), 'libraries' => $scope->getLibraryIds()],
             $options,
@@ -174,7 +175,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     public function continueReading(Uuid $member, SearchOptions $options, LibraryReadScope $scope): SearchResult
     {
         return $this->issuePage(
-            'reading.page IS NOT NULL AND reading.read_at IS NULL AND best.available AND ' . self::inScope($scope, 'issue'),
+            'reading.page IS NOT NULL AND reading.read_at IS NULL AND ' . self::inScope($scope, 'issue'),
             'reading.observed_at DESC, issue.id',
             ['libraries' => $scope->getLibraryIds()],
             $options,
@@ -187,7 +188,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     {
         $parameters = ['member' => $member?->toString()];
         $rows = $this->rows(
-            'SELECT ' . self::ISSUE_COLUMNS . ', reviewed.public_id AS copy_public_id, reviewed.relative_path, reviewed.condition AS copy_condition '
+            'SELECT ' . self::ISSUE_COLUMNS . ', reviewed.public_id AS copy_public_id, reviewed.relative_path, reviewed.condition AS copy_condition, reviewed.fully_read '
             . self::ISSUES . ' ' . self::REVIEWED
             . ' ORDER BY publication.title, reviewed.relative_path, reviewed.id LIMIT :limit OFFSET :offset',
             $parameters + self::page($options),
@@ -195,26 +196,38 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
 
         return SearchResult::create(
             array_map(static function (array $row): IssueReview {
-                /** @var IssueRow&array{copy_public_id: string, relative_path: string, copy_condition: string} $row */
+                /** @var IssueRow&array{copy_public_id: string, relative_path: string, copy_condition: string, fully_read: bool} $row */
                 return new IssueReview(
                     issue: self::issueSummary($row),
                     copyPublicId: $row['copy_public_id'],
                     path: $row['relative_path'],
-                    reason: IssueReviewReason::tryFrom($row['copy_condition']) ?? IssueReviewReason::NoIssueInName,
+                    reason: IssueReviewReason::tryFrom($row['copy_condition'])
+                        ?? ($row['fully_read'] ? IssueReviewReason::NoIssueInName : IssueReviewReason::Incomplete),
                 );
             }, $rows),
             $this->count('FROM publication_issues issue ' . self::REVIEWED, []),
         );
     }
 
-    /** @param array<string, mixed> $parameters */
+    /**
+     * Picks the issues of the page, whose files are there, before it builds their rows: a daily newspaper has thousands.
+     *
+     * @param array<string, mixed> $parameters
+     */
     private function issuePage(string $where, string $order, array $parameters, SearchOptions $options, ?Uuid $member): SearchResult
     {
         $parameters['member'] = $member?->toString();
-        $from = self::ISSUES . ' WHERE ' . $where;
+        $from = <<<'SQL'
+            FROM publication_issues issue
+            JOIN publications publication ON publication.id = issue.publication_id
+            LEFT JOIN reading_positions reading ON reading.issue_id = issue.id AND reading.user_id = :member
+            WHERE
+            SQL
+            . " {$where} AND " . self::PRESENT;
         /** @var list<IssueRow> $rows */
         $rows = $this->rows(
-            'SELECT ' . self::ISSUE_COLUMNS . " {$from} ORDER BY {$order} LIMIT :limit OFFSET :offset",
+            'SELECT ' . self::ISSUE_COLUMNS . ' ' . self::ISSUES
+            . " WHERE issue.id IN (SELECT issue.id {$from} ORDER BY {$order} LIMIT :limit OFFSET :offset) ORDER BY {$order}",
             $parameters + self::page($options),
         );
 
@@ -242,9 +255,10 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         ), null, 'publication_id');
         /** @var array<string, IssueRow> $latest */
         $latest = array_column($this->rows(
-            'SELECT DISTINCT ON (issue.publication_id) ' . self::ISSUE_COLUMNS . ' ' . self::ISSUES
-            . ' WHERE issue.publication_id IN (:publications) AND best.available'
-            . ' ORDER BY issue.publication_id, ' . self::NEWEST_FIRST,
+            'SELECT ' . self::ISSUE_COLUMNS . ' ' . self::ISSUES
+            . ' WHERE issue.id IN (SELECT newest.id FROM publications listed CROSS JOIN LATERAL ('
+            . 'SELECT issue.id FROM publication_issues issue WHERE issue.publication_id = listed.id AND ' . self::PRESENT
+            . ' ORDER BY ' . self::NEWEST_FIRST . ' LIMIT 1) newest WHERE listed.id IN (:publications))',
             $parameters,
         ), null, 'publication_id');
 

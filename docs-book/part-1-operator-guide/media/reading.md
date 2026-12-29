@@ -36,7 +36,7 @@ Issues are listed newest first. A week counts from its Monday and a month from i
 
 ## Copies of an issue
 
-Two files of one title that have as many pages and the same cover are copies of one issue, whatever their names say about it. The issue takes the date, week and number from all of their names. The apps show the best copy that is there: a readable one first, then one with a text layer, then the larger file.
+Two files of one title that have as many pages and the same cover are copies of one issue, whatever their names say about it. The issue takes the date, week and number from all of their names. Bånder knows a file by its contents, so an issue keeps its corrections and the members' pages when its file gets another name, also when another file takes the old one. The apps show the best copy that is there: a readable one first, then one with a text layer, then the larger file.
 
 An issue keeps its place, its corrections and the members' pages when you rename, move or replace its file and scan again. When a file is gone, another copy takes over; an issue without any file disappears from the apps and returns with its file.
 
@@ -65,13 +65,14 @@ A file that you delete leaves the list with the next scan.
 
 ### Files that cannot be read
 
-Such a file still appears as an issue, but without a cover and without pages. The review list gives the reason:
+Such a file still appears as an issue, but without a cover and, except for `incomplete`, without pages. The review list gives the reason:
 
 | Reason | Meaning | What to do |
 |--------|---------|------------|
 | `damaged` | The PDF is broken, or reading it takes more time, memory or pages than Bånder allows | Replace the file and scan the library |
 | `encrypted` | The PDF opens only with a password | Replace it with a file that opens without one, and scan the library |
 | `unsupported` | The server could not open PDF files safely when it imported the file | Fix the server, then scan with `--rescan` |
+| `incomplete` | The pages can be read, but drawing the cover or reading the text took more time or memory than Bånder allows | Scan with `--rescan` to try again |
 
 Bånder opens PDF files only in a separate process that the kernel keeps from other files, the network and new processes. On a server whose kernel cannot do that, every PDF is `unsupported`. After you moved to a server that can, or updated the kernel, read the files again:
 
@@ -79,7 +80,7 @@ Bånder opens PDF files only in a separate process that the kernel keeps from ot
 dc exec web php bin/console app:library:scan magazines --rescan
 ```
 
-A rescan reads the files that could not be read, and leaves the others, the corrections and the members' pages as they are.
+A rescan reads the files that could not be read, or not fully, and leaves the others, the corrections and the members' pages as they are. A file that can be read now joins the issue it is a copy of.
 
 ## Reading positions
 

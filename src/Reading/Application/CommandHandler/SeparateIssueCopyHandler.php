@@ -11,7 +11,6 @@ use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
-use App\Reading\Domain\Service\IssueNameParser;
 use App\Shared\Domain\Model\PublicId;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -21,7 +20,6 @@ final readonly class SeparateIssueCopyHandler
         private IssueCorrection $correction,
         private PublicationRepositoryInterface $publications,
         private IssueFiling $filing,
-        private IssueNameParser $names,
     ) {
     }
 
@@ -39,8 +37,7 @@ final readonly class SeparateIssueCopyHandler
             $publication = $this->publications->find($issue->getPublicationId())
                 ?? throw ReadingNotFoundException::issue($command->issue);
 
-            $name = $copy->getPath() |> basename(...) |> $this->names->parse(...);
-            $separated = Issue::create($publication, $name->designation);
+            $separated = Issue::create($publication, $this->filing->nameOf($copy->getPath())->designation);
             if ($issue->getState()->publicationLocked) {
                 $separated->placeUnder($publication);
             }

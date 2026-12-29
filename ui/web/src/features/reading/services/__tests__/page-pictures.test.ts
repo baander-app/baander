@@ -12,6 +12,7 @@ interface Request {
   page: number
   width: number
   signal: AbortSignal
+  wantedSince: () => number
   answer: (blob?: Blob) => Promise<void>
   fail: (error?: Error) => Promise<void>
 }
@@ -42,12 +43,13 @@ beforeEach(() => {
     return url
   })
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(url => { alive.delete(url) })
-  vi.mocked(fetchPagePicture).mockReset().mockImplementation((_, page, width, signal) => (
+  vi.mocked(fetchPagePicture).mockReset().mockImplementation((_, page, width, signal, wantedSince) => (
     new Promise((resolve, reject) => {
       requests.push({
         page,
         width,
         signal,
+        wantedSince,
         answer: (blob = new Blob(['jpeg'])) => {
           resolve(blob)
           return settled()
@@ -140,6 +142,16 @@ describe('the pictures of an open issue', () => {
     expect(pictures.picture(13).failure).toBeNull()
     await answerAll()
     expect(pictures.picture(13).src).not.toBeNull()
+  })
+
+  it('counts the wait for a page anew when the page comes into view', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    show([12])
+    clock.mockReturnValue(51_000)
+    show([13])
+    clock.mockReturnValue(52_000)
+    show([13], { large: true })
+    expect(requests.slice(0, 2).map(({ page, wantedSince }) => [page, wantedSince()])).toEqual([[12, 1_000], [13, 51_000]])
   })
 
   it('names the reason of a server that refuses the issue', async () => {

@@ -22,6 +22,7 @@ const REVIEW_REASONS: Record<ReviewReason, string> = {
   damaged: 'File is damaged or too large',
   encrypted: 'File is protected by a password',
   unsupported: 'This server cannot open PDF files',
+  incomplete: 'Cover or text could not be read',
 }
 
 interface CorrectMenuProps {

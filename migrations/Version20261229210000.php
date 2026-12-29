@@ -20,11 +20,14 @@ final class Version20261229210000 extends AbstractMigration
             CREATE TABLE page_picture_batches (
                 batch_key text NOT NULL,
                 source_path text NOT NULL,
-                source_hash text NOT NULL,
+                source_key text NOT NULL,
+                source_size bigint NOT NULL,
+                source_modified_at bigint NOT NULL,
                 width integer NOT NULL,
                 first_page integer NOT NULL,
                 last_page integer NOT NULL,
                 requested_page integer DEFAULT NULL,
+                requested_at timestamptz DEFAULT NULL,
                 state text NOT NULL,
                 outcome text DEFAULT NULL,
                 generation integer NOT NULL,
@@ -45,10 +48,6 @@ final class Version20261229210000 extends AbstractMigration
                     num_nonnulls(worker_namespace, worker_boot_id, worker_id, worker_launch_generation, worker_lease_epoch, claim_token, lease_expires_at)
                     = CASE state WHEN 'running' THEN 7 ELSE 0 END)
             )
-            SQL);
-        $this->addSql(<<<'SQL'
-            CREATE INDEX idx_page_picture_batches_updated_at_batch_key
-                ON page_picture_batches (updated_at, batch_key) WHERE state IN ('pending', 'running')
             SQL);
         $this->allowHolderKinds("'video', 'audio', 'disc-menu', 'download', 'page'");
     }

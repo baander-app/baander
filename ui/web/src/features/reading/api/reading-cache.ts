@@ -1,4 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
+import type { PaginatedResponseMeta } from '@/shared/api-client/gen/endpoints'
+import { isBeingRead } from '../lib/issue-state'
 import { readingKeys } from '../query-keys'
 import type { IssueDetail, IssueSummary, Publication, ReadingState } from './types'
 
@@ -8,22 +10,13 @@ export interface ItemResponse<T> {
 
 export interface PageResponse<T> {
   data: T[]
-  meta: {
-    current_page: number
-    last_page: number
-    per_page: number
-    total: number
-  }
+  meta: PaginatedResponseMeta
 }
 
 const issueLists = /^\/api\/reading\/publications\/[^/]+\/issues$/
 
 function pathOf(queryKey: readonly unknown[]): string {
   return typeof queryKey[0] === 'string' ? queryKey[0] : ''
-}
-
-export function isBeingRead({ page, readAt }: ReadingState): boolean {
-  return page !== null && readAt === null
 }
 
 /** Shows a member's new position or read mark wherever the issue is cached, before any list is read again. */

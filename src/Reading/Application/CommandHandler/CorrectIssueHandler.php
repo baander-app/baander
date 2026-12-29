@@ -7,10 +7,10 @@ namespace App\Reading\Application\CommandHandler;
 use App\Reading\Application\Command\CorrectIssueCommand;
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
+use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
-use App\Reading\Domain\Service\PublicationTitleKey;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -20,7 +20,7 @@ final readonly class CorrectIssueHandler
     public function __construct(
         private IssueCorrection $correction,
         private PublicationRepositoryInterface $publications,
-        private PublicationTitleKey $keys,
+        private IssueFiling $filing,
     ) {
     }
 
@@ -41,7 +41,7 @@ final readonly class CorrectIssueHandler
             }
             $publication = match (true) {
                 $command->publication !== null => $this->existing($command->publication, $issue->getLibraryId()),
-                $command->newPublicationTitle !== null => $this->titled($command->newPublicationTitle, $issue->getLibraryId()),
+                $command->newPublicationTitle !== null => $this->filing->publicationTitled($issue->getLibraryId(), $command->newPublicationTitle),
                 default => null,
             };
             if ($publication !== null) {
@@ -58,18 +58,5 @@ final readonly class CorrectIssueHandler
         return $publication->getLibraryId()->equals($libraryId)
             ? $publication
             : throw InvalidIssueCorrectionException::because('other_library');
-    }
-
-    /** Two titles with one key would compete for the files that are named so. */
-    private function titled(string $title, Uuid $libraryId): Publication
-    {
-        $key = $this->keys->of($title);
-        $publication = $this->publications->findByTitleKey($libraryId, $key);
-        if ($publication === null) {
-            $publication = Publication::create($libraryId, $key, $title);
-            $this->publications->add($publication);
-        }
-
-        return $publication;
     }
 }

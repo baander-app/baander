@@ -20,6 +20,7 @@ use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -38,7 +39,7 @@ final class IssuePageTest extends TestCase
     private const string CONTENTS = '%PDF-1.4 sample issue';
 
     private string $folder;
-    private string $hash;
+    private string $key;
     private User $member;
     private Library $library;
     private Issue $issue;
@@ -47,22 +48,18 @@ final class IssuePageTest extends TestCase
     {
         parent::setUp();
         $this->folder = (string) realpath(sys_get_temp_dir()) . '/magazines-' . (random_bytes(4) |> bin2hex(...));
-        mkdir($this->folder);
-        file_put_contents($this->folder . '/' . self::FILE, self::CONTENTS);
-        $this->hash = random_bytes(8) |> bin2hex(...);
         $this->member = $this->createTestUser();
-        $this->library = Library::create('Magazines', new LibrarySlug(basename($this->folder)), new LibraryPath($this->folder), LibraryType::Publication, FilesystemType::Local);
-        self::getContainer()->get(LibraryRepositoryInterface::class)->save($this->library);
-        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($this->member->getId(), $this->library->getId());
+        $this->library = $this->libraryWithFile($this->folder);
         $this->issue = $this->issue($this->publication($this->library, 'Sample Weekly'), self::FILE, pages: 12);
-        $this->connection()->executeStatement('UPDATE issue_copies SET hash = ? WHERE issue_id = ?', [$this->hash, $this->issue->getId()->toString()]);
+        $this->key = $this->scan($this->library, random_bytes(8) |> bin2hex(...));
     }
 
     protected function tearDown(): void
     {
         new Filesystem()->remove([
             $this->folder,
-            $_SERVER['CONVERT_STORAGE_PATH'] . '/page-pictures/' . substr($this->hash, 0, 2) . '/' . $this->hash,
+            $this->folder . '-other',
+            $_SERVER['CONVERT_STORAGE_PATH'] . '/page-pictures/' . substr($this->key, 0, 2) . '/' . $this->key,
         ]);
         parent::tearDown();
     }
@@ -79,6 +76,30 @@ final class IssuePageTest extends TestCase
         self::assertSame('nosniff', $narrow->headers->get('X-Content-Type-Options'));
         self::assertSame(200, $this->request('/pages/9?width=2400')->getStatusCode());
         self::assertSame('wide', $this->body());
+    }
+
+    public function testPagesAreNamedByTheScannedContentWithinItsLibrary(): void
+    {
+        $sources = [];
+        $pictures = self::createStub(PagePicturesInterface::class);
+        $pictures->method('page')->willReturnCallback(static function (PagePictureSource $source) use (&$sources): never {
+            $sources[] = $source;
+            throw new PagePictureBusyException();
+        });
+        self::getContainer()->set(PagePicturesInterface::class, $pictures);
+        $other = $this->libraryWithFile($this->folder . '-other');
+        $sameHash = $this->issue($this->publication($other, 'Sample Weekly'), self::FILE, pages: 12);
+        $hash = '0123456789abcdef';
+        $keys = [$this->scan($this->library, $hash), $this->scan($other, $hash)];
+
+        $this->request('/pages/1');
+        $this->authenticatedRequest('GET', '/api/reading/issues/' . $sameHash->getPublicId()->toString() . '/pages/1', $this->member);
+
+        self::assertEquals([
+            new PagePictureSource($this->folder . '/' . self::FILE, $keys[0], 4321, 1_798_600_000),
+            new PagePictureSource($this->folder . '-other/' . self::FILE, $keys[1], 4321, 1_798_600_000),
+        ], $sources);
+        self::assertNotSame($keys[0], $keys[1], 'A file of one library with the hash of a file in another has pictures of its own.');
     }
 
     public function testOnlyPagesOfTheIssueAndTheOfferedWidthsAreThere(): void
@@ -190,7 +211,29 @@ final class IssuePageTest extends TestCase
         $files = self::getContainer()->get(PagePictureFiles::class);
         $file = $files->scratch('test') . '/picture.jpg';
         file_put_contents($file, $picture);
-        $files->publish(PagePictureBatch::around('/media/a.pdf', $this->hash, 12, $page, $width), $page, $file);
+        $files->publish(PagePictureBatch::around(new PagePictureSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, $width), $page, $file);
+    }
+
+    private function libraryWithFile(string $folder): Library
+    {
+        mkdir($folder);
+        file_put_contents($folder . '/' . self::FILE, self::CONTENTS);
+        $library = Library::create('Magazines', new LibrarySlug(basename($folder)), new LibraryPath($folder), LibraryType::Publication, FilesystemType::Local);
+        self::getContainer()->get(LibraryRepositoryInterface::class)->save($library);
+        self::getContainer()->get(LibraryAccessPortInterface::class)->grant($this->member->getId(), $library->getId());
+
+        return $library;
+    }
+
+    /** Records another content that no import has read yet, and returns the name of its pictures. */
+    private function scan(Library $library, string $hash): string
+    {
+        $this->connection()->executeStatement(
+            'UPDATE library_file_index SET hash = ?, size = 4321, modified_at = 1798600000 WHERE library_id = ?',
+            [$hash, $library->getId()->toString()],
+        );
+
+        return substr(hash('sha256', $library->getId()->toString() . ':' . $hash), 0, 16);
     }
 
     private function request(string $path, ?User $member = null): Response

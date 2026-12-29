@@ -15,6 +15,11 @@ export function JoinIssueDialog({ issue, ...dialog }: CorrectionProps & { issue:
   const join = useJoinIssues()
   const issues = usePublicationIssues(issue.publication.publicId, { page, limit: 50 })
   const others = issues.data?.data.filter(({ publicId }) => publicId !== issue.publicId) ?? []
+  /** The chosen issue would go out of sight with its page. */
+  const showPage = (next: number) => {
+    setPage(next)
+    setJoined(null)
+  }
 
   return (
     <CorrectionDialog
@@ -46,7 +51,7 @@ export function JoinIssueDialog({ issue, ...dialog }: CorrectionProps & { issue:
           <Hint>This title has no other issue. Move the other issue to this title first.</Hint>
         )}
       </Choices>
-      {issues.data && <ReadingPager label="Pages of issues" meta={issues.data.meta} onPage={setPage} />}
+      {issues.data && <ReadingPager label="Pages of issues" meta={issues.data.meta} onPage={showPage} />}
     </CorrectionDialog>
   )
 }

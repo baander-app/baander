@@ -45,7 +45,7 @@ final class DownloadDiscardCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $publicId = DownloadConsoleText::publicId($input->getArgument('download'), 'The download ID');
+            $publicId = AdminCommandSupport::publicId($input->getArgument('download'), 'The download ID');
         } catch (Throwable $failure) {
             return AdminCommandSupport::fail($io, $failure);
         }

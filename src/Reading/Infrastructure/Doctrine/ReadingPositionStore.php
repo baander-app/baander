@@ -73,11 +73,19 @@ final readonly class ReadingPositionStore implements ReadingPositionStoreInterfa
     }
 
     #[\Override]
-    public function clear(Uuid $member, Uuid $issue): void
+    public function markUnread(Uuid $member, Uuid $issue, DateTimeImmutable $at): void
     {
-        $this->entityManager
-            ->createQuery('DELETE FROM ' . ReadingPositionEntity::class . ' p WHERE p.userId = :member AND p.issueId = :issue')
-            ->execute(['member' => $member->toString(), 'issue' => $issue->toString()]);
+        $this->transaction()->executeStatement(
+            <<<'SQL'
+                INSERT INTO reading_positions AS stored (user_id, issue_id, observed_at)
+                VALUES (:member, :issue, :at)
+                ON CONFLICT (user_id, issue_id) DO UPDATE
+                SET page = NULL, read_at = NULL, observed_at = EXCLUDED.observed_at
+                WHERE EXCLUDED.observed_at > stored.observed_at
+                SQL,
+            ['member' => $member->toString(), 'issue' => $issue->toString(), 'at' => $at],
+            ['at' => Types::DATETIME_IMMUTABLE],
+        );
     }
 
     #[\Override]

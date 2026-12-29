@@ -14,7 +14,7 @@ enum PdfOutcome: string
     /** Only a password or a reader that enforces the publisher's rights opens the file. */
     case Encrypted = 'encrypted';
 
-    /** The file needed more time, memory or output than a PDF program gets. */
+    /** The file needed more time, memory or output than a PDF program gets, or holds more than the server reads. */
     case LimitReached = 'limit_reached';
 
     /** The kernel cannot confine the programs, so none was started. */

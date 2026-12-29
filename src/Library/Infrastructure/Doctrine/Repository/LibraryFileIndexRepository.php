@@ -37,6 +37,14 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
         )->fetchAllKeyValue();
     }
 
+    public function findAvailablePathsByHash(Uuid $libraryId, string $hash): array
+    {
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT path FROM library_file_index WHERE library_id = :library_id AND hash = :hash AND available = true ORDER BY path',
+            ['library_id' => $libraryId->toString(), 'hash' => $hash],
+        );
+    }
+
     public function findAvailableSizesByLibrary(Uuid $libraryId): array
     {
         return array_map(intval(...), $this->entityManager->getConnection()->fetchFirstColumn(

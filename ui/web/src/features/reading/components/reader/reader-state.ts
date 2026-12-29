@@ -121,7 +121,9 @@ const AT_RIGHT_EDGE: Landing = { across: 1, down: 0 }
 const AT_END: Landing = { across: 1, down: 1 }
 
 export function resizeStage(stage: Size): ReaderChange {
-  return state => ({ ...state, stage, settles: false })
+  return state => (
+    stage.width === state.stage.width && stage.height === state.stage.height ? state : { ...state, stage, settles: false }
+  )
 }
 
 /** Turns to the spread before or after. At the ends of the issue nothing turns. The zoom stays. */
@@ -195,12 +197,14 @@ export function zoomInOrOut(at: Point): ReaderChange {
   })
 }
 
+/** A page that cannot move leaves the state as it is, so nothing is drawn again. */
 export function movePage(by: Point): ReaderChange {
-  return state => ({
-    ...state,
-    view: moveSheet(state.stage, shownSize(state), state.view, by),
-    settles: false,
-  })
+  return state => {
+    const view = moveSheet(state.stage, shownSize(state), state.view, by)
+    const moved = view.across !== state.view.across || view.down !== state.view.down
+
+    return moved ? { ...state, view, settles: false } : state
+  }
 }
 
 /** Follows a finger that may turn the page. Past the ends of the issue the page stays where it is. */
@@ -209,7 +213,9 @@ export function swipePage(by: number): ReaderChange {
     const { before, after } = spreadsAround(state)
     const open = by < 0 ? after : before
 
-    return { ...state, swipe: open ? by : 0, settles: false }
+    const swipe = open ? by : 0
+
+    return swipe === state.swipe ? state : { ...state, swipe, settles: false }
   }
 }
 

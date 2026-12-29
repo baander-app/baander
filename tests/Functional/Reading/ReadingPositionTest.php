@@ -92,8 +92,13 @@ final class ReadingPositionTest extends TestCase
         self::assertNotNull($read['readAt']);
         self::assertSame([], $this->unfinished());
 
-        self::assertSame(['page' => null, 'readAt' => null, 'updatedAt' => null], $this->send('PUT', $path, $this->member, ['read' => false]));
-        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM reading_positions WHERE user_id = ?', [$this->member->getId()->toString()]));
+        $unread = $this->send('PUT', $path, $this->member, ['read' => false]);
+        self::assertSame([null, null], [$unread['page'], $unread['readAt']]);
+
+        // A report from before, which another device sends late, does not bring the page back.
+        $late = $this->report(40, '2026-12-28T10:00:01Z');
+        self::assertSame([null, null], [$late['page'], $late['readAt']]);
+        self::assertSame(['updatedAt' => $unread['updatedAt']], array_intersect_key($late, ['updatedAt' => true]));
     }
 
     public function testUnfinishedIssuesAreListedTheLastReadFirst(): void

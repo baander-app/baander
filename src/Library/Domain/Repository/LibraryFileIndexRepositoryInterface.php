@@ -27,6 +27,9 @@ interface LibraryFileIndexRepositoryInterface
      */
     public function findAvailableIndexPathMapByLibrary(Uuid $libraryId): array;
 
+    /** @return list<string> in the order of paths */
+    public function findAvailablePathsByHash(Uuid $libraryId, string $hash): array;
+
     /** @return list<int> the sizes in bytes of the available indexed files, each once */
     public function findAvailableSizesByLibrary(Uuid $libraryId): array;
 

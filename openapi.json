@@ -51916,7 +51916,8 @@
                             "no_issue_in_name",
                             "damaged",
                             "encrypted",
-                            "unsupported"
+                            "unsupported",
+                            "incomplete"
                         ]
                     }
                 },

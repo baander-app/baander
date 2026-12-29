@@ -47,8 +47,8 @@ final class IssueJoinCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $issue = ReadingConsole::publicId($input->getArgument('issue'), 'The issue');
-            $joined = ReadingConsole::publicId($input->getArgument('joined'), 'The joined issue');
+            $issue = AdminCommandSupport::publicId($input->getArgument('issue'), 'The issue');
+            $joined = AdminCommandSupport::publicId($input->getArgument('joined'), 'The joined issue');
             $refused = AdminCommandSupport::confirm($input, $io, sprintf(
                 'Join %s into %s? Its files and reading positions move, and it is removed.',
                 $this->name($joined),

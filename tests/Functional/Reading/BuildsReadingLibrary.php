@@ -66,6 +66,7 @@ trait BuildsReadingLibrary
         int $size = 1000,
         ?Uuid $cover = null,
         bool $available = true,
+        bool $fullyRead = true,
     ): IssueCopy {
         $path = $this->connection()->fetchOne('SELECT path FROM libraries WHERE id = ?', [$issue->getLibraryId()->toString()]) . '/' . $file;
         $hash = random_bytes(32) |> bin2hex(...);
@@ -82,6 +83,7 @@ trait BuildsReadingLibrary
                 $condition === CopyCondition::Readable ? array_fill(0, $pages, [595.0, 842.5]) : [],
                 $hasText,
                 coverImageId: $cover,
+                fullyRead: $fullyRead,
             ),
         );
         $this->publications()->addCopy($copy);

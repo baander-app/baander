@@ -50,10 +50,14 @@ final readonly class IssueCoverStore
     /** Removes a cover that its copy gave up, after the commit. */
     public function remove(Uuid $imageId): void
     {
-        $image = $this->images->findByUuid($imageId);
-        if ($image !== null) {
-            $this->images->delete($image);
-            $this->discard($image);
+        try {
+            $image = $this->images->findByUuid($imageId);
+            if ($image !== null) {
+                $this->images->delete($image);
+                $this->discard($image);
+            }
+        } catch (Throwable $failure) {
+            $this->logger->error('Failed to remove the former cover of an issue.', ['image' => $imageId->toString(), 'exception' => $failure]);
         }
     }
 

@@ -10,6 +10,7 @@ declare(strict_types=1);
  * Prints {"done": true}, or {"failed": the database error}.
  */
 
+use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
 use App\Reading\Application\Command\JoinIssuesCommand;
 use App\Reading\Application\CommandHandler\IssueCorrection;
 use App\Reading\Application\CommandHandler\JoinIssuesHandler;
@@ -33,13 +34,14 @@ $connection = PartyCreationRace::connect($schema, $application);
 $connection->executeStatement("SET lock_timeout = '10s'");
 $manager = ArtistImportIdentityRace::entityManager($connection);
 $publications = new PublicationRepository($manager);
-// A join stores no cover, so the store is never asked.
+$positions = new ReadingPositionStore($manager);
+// A join stores no cover and looks for no file, so neither is asked.
 $covers = new ReflectionClass(IssueCoverStore::class)->newInstanceWithoutConstructor();
+$files = new ReflectionClass(LibraryMediaFiles::class)->newInstanceWithoutConstructor();
 $join = new JoinIssuesHandler(
     new IssueCorrection($publications, PartyCreationRace::transaction($manager, null)),
     $publications,
-    new ReadingPositionStore($manager),
-    new IssueFiling($publications, $covers, new IssueNameParser(), new PublicationTitleKey()),
+    new IssueFiling($publications, $positions, $files, $covers, new IssueNameParser(), new PublicationTitleKey()),
 );
 
 try {

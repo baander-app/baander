@@ -61,6 +61,9 @@ class IssueCopyEntity
     #[ORM\Column(type: 'boolean')]
     private bool $hasText;
 
+    #[ORM\Column(type: 'boolean')]
+    private bool $fullyRead;
+
     #[ORM\Column(type: 'text', nullable: true)]
     private ?string $coverFingerprint;
 
@@ -88,6 +91,7 @@ class IssueCopyEntity
         $this->pageCount = count($state->contents->pageSizes);
         $this->pageSizes = $state->contents->pageSizes;
         $this->hasText = $state->contents->hasText;
+        $this->fullyRead = $state->contents->fullyRead;
         $this->coverFingerprint = $state->contents->cover?->toString();
         $this->coverImageId = $state->contents->coverImageId;
         $this->createdAt = $state->createdAt;

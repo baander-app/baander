@@ -37,33 +37,48 @@ export async function fetchPageText(issueId: string, page: number, signal: Abort
   return response.data.data.text
 }
 
-/** How often a page is asked for while the server still draws it; each answer comes after up to 30 seconds. */
-const ATTEMPTS_WHILE_DRAWN = 3
+/** How long a page is asked for again while the server draws it or the pages of other readers before it. */
+const ASKING_MS = 60_000
 
+/** @param wantedSince when the page was asked for or came into view, read again after each answer */
 export async function fetchPagePicture(
   issueId: string,
   page: number,
   width: PageWidth,
   signal: AbortSignal,
+  wantedSince: () => number,
 ): Promise<Blob> {
-  for (let attempt = 1; ; attempt += 1) {
+  for (;;) {
     try {
       return await requestPagePicture(issueId, page, width, signal)
     } catch (error) {
-      const wait = secondsUntilDrawn(error)
-      if (wait === null || attempt === ATTEMPTS_WHILE_DRAWN) throw error
-      await new Promise(resolve => { setTimeout(resolve, wait * 1000) })
-      signal.throwIfAborted()
+      const wait = millisecondsUntilDrawn(error)
+      if (wait === null || Date.now() + wait >= wantedSince() + ASKING_MS) throw error
+      await pause(wait, signal)
     }
   }
 }
 
+function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer)
+      reject(signal.reason as Error)
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop)
+      resolve()
+    }, milliseconds)
+    signal.addEventListener('abort', stop, { once: true })
+  })
+}
+
 /** What the 503 for a page that is still in the queue asks to wait, or null for any other failure. */
-function secondsUntilDrawn(error: unknown): number | null {
+function millisecondsUntilDrawn(error: unknown): number | null {
   if (!isAxiosError(error) || error.response?.status !== 503) return null
   const seconds = Number(error.response.headers['retry-after'])
 
-  return seconds > 0 ? seconds : null
+  return seconds > 0 ? seconds * 1000 : null
 }
 
 async function requestPagePicture(

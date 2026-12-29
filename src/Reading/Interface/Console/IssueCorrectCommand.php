@@ -49,7 +49,7 @@ final class IssueCorrectCommand extends Command
         $io = new SymfonyStyle($input, $output);
 
         try {
-            $id = ReadingConsole::publicId($input->getArgument('issue'), 'The issue');
+            $id = AdminCommandSupport::publicId($input->getArgument('issue'), 'The issue');
             $this->support->dispatch(new CorrectIssueCommand($id, self::change($input)));
 
             return ReadingConsole::issue($input, $io, $this->catalog, $id);

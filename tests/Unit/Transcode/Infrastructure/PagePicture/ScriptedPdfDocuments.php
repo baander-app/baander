@@ -9,6 +9,7 @@ use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPages;
 use App\Transcode\Application\Port\Pdf\PdfText;
+use Closure;
 use LogicException;
 use Throwable;
 
@@ -20,6 +21,9 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
 
     /** @var array<int, PdfOutcome> how a run ends that reaches the page */
     public array $endings = [];
+
+    /** @var array<int, Closure(): void> what happens to the file before a run draws the page */
+    public array $beforePage = [];
 
     /** The pages a run finishes before it reaches the time limit. */
     public int $pagesPerRun = PHP_INT_MAX;
@@ -59,6 +63,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
             if (isset($this->endings[$page])) {
                 return $this->endings[$page];
             }
+            ($this->beforePage[$page] ?? null)?->__invoke();
             $file = $directory . '/page-' . $page . '.jpg';
             $picture = fopen($file, 'xb');
             ftruncate($picture, $this->bytes);

@@ -16,13 +16,15 @@ An issue belongs to one library for good, that of its publication, so its row ho
 
 ## Import
 
-[`PublicationIngest`](../../../src/Reading/Application/Service/PublicationIngest.php) implements Library's `LibraryFilesIngestInterface` for the type `publication`. For each batch of ten files it
+[`PublicationIngest`](../../../src/Reading/Application/Service/PublicationIngest.php) implements Library's `LibraryFilesIngestInterface` for the type `publication`. For each file it
 
-1. looks for the copy a file is already: the one at its path, else one with its hash whose old path is confirmed gone. A readable copy with the same hash is not read again;
-2. reads page sizes, text and cover through Transcode's [PDF contract](transcode.md) and stores the cover's file, all before the transaction;
-3. opens the transaction, returns when a delete with files holds the library, takes the library's lock and checks the hashes of the file index again;
-4. files each PDF through [`IssueFiling`](../../../src/Reading/Application/Service/IssueFiling.php);
+1. looks for copies with the file's hash that this file may be: the one at its path, and those whose own path no longer holds these contents, because nothing is there, another file is, or a drive that ignores letter case answers to both names. A folder that may only be disconnected leaves its copies where they are;
+2. unless one of them was read completely, reads page sizes, text and cover through Transcode's [PDF contract](transcode.md) and stores the cover's file, all before the transaction;
+3. opens the transaction, returns when a delete with files holds the library, takes the library's lock and checks the hash in the file index again;
+4. files the PDF through [`IssueFiling`](../../../src/Reading/Application/Service/IssueFiling.php), which decides under the lock which copy the file is. When another import took that copy in the meantime, the file is read and the transaction runs once more;
 5. removes the covers that no committed row uses.
+
+A file is known by its hash first and by its path second. When a file takes the name of another one, `IssueFiling` asks the file index where the contents of that other copy are now and moves the copy there, and so on along a chain of names, so that swapped or shifted names carry their issues with the reading positions along. The unique key on library and path is deferred for that. A copy whose contents are nowhere any more is removed when a known file took its path. A new file in its place replaces its contents and keeps the issue, unless another file of the issue still has the old contents: then it is a new issue.
 
 `PublicationRepositoryInterface::lockLibrary()` holds back every other writer of the library's titles and issues: the row of the library `FOR KEY SHARE`, then a transaction-scoped advisory lock. No unique key could arbitrate two imports that find one issue, because what makes two files one issue is a comparison.
 
@@ -34,7 +36,7 @@ The designation of an issue is completed from the names of all of its files, the
 
 ### Files that cannot be read
 
-A damaged, encrypted or oversized PDF, and every PDF on a server that cannot confine the PDF programs, becomes an issue without pages. `CopyCondition` holds the reason. A later import of the same file reads it again.
+A damaged, encrypted or oversized PDF, and every PDF on a server that cannot confine the PDF programs, becomes an issue without pages. `CopyCondition` holds the reason. A readable file whose cover or text could not be read keeps its pages and is marked by `fully_read`. A later import of either reads the file again.
 
 A file that is gone keeps its copy, issue and positions; member reads leave out an issue while none of its copies is available in `library_file_index`, as they do for videos.
 
@@ -44,7 +46,7 @@ A file that is gone keeps its copy, issue and positions; member reads leave out 
 
 ## Reading Positions
 
-`reading_positions` holds one row per member and issue: the page, the time of the report and the time the issue was read. The newest report wins, a report from the future counts as now, and a page past the end counts as the last one. The last page, like a mark by hand, sets the read time and clears the page, so the issue opens at its beginning. A mark as unread deletes the row.
+`reading_positions` holds one row per member and issue: the page, the time of the report and the time the issue was read. The newest report wins, a report from the future counts as now, and a page past the end counts as the last one. The last page, like a mark by hand, sets the read time and clears the page, so the issue opens at its beginning. A mark as unread clears both and keeps its time, so that a report from before it, which arrives late, changes nothing.
 
 A report locks the member's row `FOR SHARE`, then the issue's row, then the position. `FOR KEY SHARE` on the member, which video progress takes, would pass the lock an account deletion holds, and the deletion would then hold positions that the report waits for. [`ReadingAccountDeletionLock`](../../../src/Reading/Infrastructure/Doctrine/ReadingAccountDeletionLock.php) takes a deleted member's positions in the order of issues before the cascade reaches them.
 
@@ -63,4 +65,4 @@ An issue stays in its library, because the members of another one may not open i
 
 ## Pages and Files
 
-`IssuePageController` serves page pictures and texts, `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, keyed by the hash of the file; the text of a page comes from `issue_page_texts`. The original needs the permission to download, which the [Download context](download.md) answers for the account.
+`IssuePageController` serves page pictures and texts, `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, which names them by a digest of the library and the file's hash, so that no library shows a picture drawn from another one's file; the text of a page comes from `issue_page_texts`. The original needs the permission to download, which the [Download context](download.md) answers for the account.

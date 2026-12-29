@@ -8,6 +8,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -70,14 +71,12 @@ final readonly class PagePictureExecutor
     private function draw(PagePictureClaim $claim, callable $stopRequested): ?PdfOutcome
     {
         $batch = $claim->work->batch;
-        if (!is_file($batch->sourcePath)) {
-            throw new RuntimeException('the file is gone');
-        }
         $start = $batch->requestedPage ?? $batch->firstPage;
         foreach ([[$start, $batch->lastPage], [$batch->firstPage, $start - 1]] as [$first, $last]) {
             while (($missing = $this->missing($batch, $first, $last)) !== []) {
+                self::assertUnchanged($batch->source);
                 $outcome = $this->documents->draw(
-                    $batch->sourcePath,
+                    $batch->source->path,
                     $missing[0],
                     array_last($missing),
                     $batch->width,
@@ -125,6 +124,9 @@ final readonly class PagePictureExecutor
         $renewAt = 0;
 
         return function (array $pictures) use ($claim, $stopRequested, &$renewAt): bool {
+            if ($pictures !== []) {
+                self::assertUnchanged($claim->work->batch->source);
+            }
             foreach ($pictures as $page => $file) {
                 $this->files->publish($claim->work->batch, $page, $file);
             }
@@ -139,6 +141,16 @@ final readonly class PagePictureExecutor
 
             return true;
         };
+    }
+
+    /** The pictures get the name of the scanned content, so another content must not be drawn under it. */
+    private static function assertUnchanged(PagePictureSource $source): void
+    {
+        clearstatcache(true, $source->path);
+        $file = @stat($source->path);
+        if ($file === false || $file['size'] !== $source->size || $file['mtime'] !== $source->modifiedAt) {
+            throw new RuntimeException('the file is gone or changed since the last scan');
+        }
     }
 
     private function fail(PagePictureClaim $claim, ?PdfOutcome $outcome, string $reason): void

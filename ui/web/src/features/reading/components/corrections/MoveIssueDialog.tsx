@@ -1,5 +1,6 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Input } from '@/shared/components/ui/input'
+import { useDebouncedValue } from '@/shared/hooks/use-debounced-value'
 import { ContentText } from '@/shared/typography'
 import { useCorrectIssue, usePublications } from '../../api/hooks'
 import type { IssueSummary } from '../../api/types'
@@ -13,22 +14,12 @@ import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 const NEW_TITLE = 'new'
 const SEARCH_DELAY_MS = 200
 
-function useSettled(value: string): string {
-  const [settled, setSettled] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(value), SEARCH_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [value])
-
-  return settled
-}
-
 export function MoveIssueDialog({ issue, ...dialog }: CorrectionProps & { issue: IssueSummary }) {
   const group = useId()
   const [entered, setEntered] = useState('')
   const [target, setTarget] = useState<string | null>(null)
   const name = entered.trim()
-  const query = useSettled(name)
+  const query = useDebouncedValue(name, SEARCH_DELAY_MS)
   const move = useCorrectIssue()
   const titles = usePublications({
     page: 1,

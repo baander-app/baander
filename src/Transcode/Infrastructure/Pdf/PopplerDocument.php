@@ -13,8 +13,8 @@ use App\Transcode\Application\Port\Pdf\PdfPageSize;
 use App\Transcode\Application\Port\Pdf\PdfText;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use App\Transcode\Infrastructure\Storage\WorkerOwnedTree;
 use RuntimeException;
-use Symfony\Component\Filesystem\Filesystem;
 
 /** Runs Poppler's pdfinfo, pdftotext and pdftoppm under the disc runtime's `confine` mode. */
 final readonly class PopplerDocument implements PdfDocumentPortInterface
@@ -22,11 +22,33 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
     /** In one run, a manual of 383 pages took 24.6 of the 30 seconds. */
     private const int TEXT_PAGES_PER_RUN = 100;
 
+    /** The caller holds the text of the whole document in memory and stores it; this is more than a million words. */
+    private const int TEXT_BYTES = 8 * 1024 ** 2;
+
+    /** One import waits for all runs of a document, and 100 of them at the time limit would take 50 minutes. */
+    private const int TEXT_SECONDS = 300;
+
+    /** Each page costs a stored size and a hundredth of a run for its text. */
+    private const int MAX_PAGES = 10_000;
+
+    /** The digits of MAX_PAGES, to which pdftoppm pads a page number at most. */
+    private const int PAGE_DIGITS = 5;
+
+    /** GD decodes a cover in the caller's heap at four bytes a pixel: 40 MB. */
+    private const int COVER_PIXELS = 10_000_000;
+
+    /** A page picture is held to the bound that the image converter sets for any picture: 200 MB in the program that shows it. */
+    private const int PICTURE_PIXELS = 50_000_000;
+
+    /** The launcher limits the size of each file and not their number. Eight pictures at that limit take half of this. */
+    private const int SCRATCH_BYTES = 256 * 1024 ** 2;
+
     private const int KILLED = 128 + SIGKILL;
 
     /**
-     * How a run past a limit ends: too much output on the local path, a file over the launcher's size
-     * limit, or a kill for the time, the output on the native daemon's path or the host's memory.
+     * How a run past a limit ends: a stop for its scratch folder or too much output on the local path, a
+     * file over the launcher's size limit, or a kill for the time, the output on the native daemon's path
+     * or the host's memory.
      */
     private const array LIMIT_EXITS = [-1, 128 + SIGXFSZ, self::KILLED];
 
@@ -38,7 +60,7 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
 
     private const string LAUNCH_FAILURE = 'Confined media command failed: ';
 
-    public function __construct(private int $timeoutSeconds = 30)
+    public function __construct(private int $timeoutSeconds = 30, private int $textSeconds = self::TEXT_SECONDS)
     {
     }
 
@@ -52,18 +74,28 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
             }
             $sizes = self::sizes($result['output']);
 
-            return $sizes === [] ? new PdfPages(PdfOutcome::Damaged) : new PdfPages($outcome, $sizes);
+            return match (true) {
+                $sizes === [] => new PdfPages(PdfOutcome::Damaged),
+                count($sizes) > self::MAX_PAGES => new PdfPages(PdfOutcome::LimitReached),
+                default => new PdfPages($outcome, $sizes),
+            };
         });
     }
 
     public function text(string $path, int $pageCount): PdfText
     {
         $pages = [];
+        $bytes = 0;
+        $stopAt = hrtime(true) + $this->textSeconds * 1_000_000_000;
         for ($first = 1; $first <= $pageCount; $first += self::TEXT_PAGES_PER_RUN) {
             $last = min($pageCount, $first + self::TEXT_PAGES_PER_RUN - 1);
             $part = $this->textOf($path, $first, $last);
             if ($part->outcome !== PdfOutcome::Done) {
                 return $part;
+            }
+            $bytes += array_map(strlen(...), $part->pages) |> array_sum(...);
+            if ($bytes > self::TEXT_BYTES || ($last < $pageCount && hrtime(true) > $stopAt)) {
+                return new PdfText(PdfOutcome::LimitReached);
             }
             array_push($pages, ...$part->pages);
         }
@@ -101,9 +133,9 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
             if ($outcome !== PdfOutcome::Done) {
                 return new PdfCover($outcome);
             }
-            $file = self::pictures($scratch, 1, 1)[1] ?? null;
+            $file = self::pictures($scratch, [1])[1] ?? null;
 
-            return $file !== null && self::isDrawn($file, $width)
+            return $file !== null && self::isDrawn($file, $width, self::COVER_PIXELS)
                 ? new PdfCover($outcome, (string) file_get_contents($file))
                 : new PdfCover(PdfOutcome::LimitReached);
         });
@@ -111,13 +143,13 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
 
     public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?PdfOutcome
     {
-        $finished = [];
+        $unfinished = range($first, $last);
         $undrawn = false;
         $stopped = false;
-        $report = static function () use ($first, $last, $width, $directory, $follow, &$finished, &$undrawn, &$stopped): bool {
-            $new = array_diff_key(self::pictures($directory, $first, $last), $finished);
-            $finished += $new;
-            $drawn = array_filter($new, static fn(string $file): bool => self::isDrawn($file, $width));
+        $report = static function () use ($width, $directory, $follow, &$unfinished, &$undrawn, &$stopped): bool {
+            $new = self::pictures($directory, $unfinished);
+            $unfinished = array_diff($unfinished, array_keys($new));
+            $drawn = array_filter($new, static fn(string $file): bool => self::isDrawn($file, $width, self::PICTURE_PIXELS));
             $undrawn = $undrawn || count($drawn) < count($new);
             $stopped = !$follow($drawn);
 
@@ -134,6 +166,8 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
     }
 
     /**
+     * Stops the program when `$continue` says so or its scratch folder passes the limit.
+     *
      * @param non-empty-list<string> $command
      * @param null|callable(): bool $continue
      *
@@ -141,11 +175,13 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
      */
     private function run(string $path, string $scratch, array $command, ?callable $continue = null): array
     {
+        $follow = static fn(): bool => WorkerOwnedTree::bytes($scratch, self::SCRATCH_BYTES) <= self::SCRATCH_BYTES
+            && ($continue === null || $continue());
         try {
             return ProcessExecutor::exec(
                 [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', $path, '--write', $scratch, '--', ...$command],
                 $this->timeoutSeconds,
-                $continue,
+                $follow,
             );
         } catch (LocalProcessTimeoutException $timeout) {
             return ['code' => self::KILLED, 'output' => '', 'error' => $timeout->getMessage()];
@@ -213,17 +249,23 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
     }
 
     /**
-     * The complete pictures in the folder. pdftoppm pads the page number to the length of the page count.
+     * The complete pictures of the pages. pdftoppm pads the page number to the length of the page count.
+     * The folder is not listed, because the program decides how many files it holds.
+     *
+     * @param array<int> $pages
      *
      * @return array<int, string> files by page number
      */
-    private static function pictures(string $directory, int $first, int $last): array
+    private static function pictures(string $directory, array $pages): array
     {
         $pictures = [];
-        foreach (scandir($directory) ?: [] as $name) {
-            $page = preg_match('/^page-(\d+)\.jpg$/D', $name, $match) === 1 ? (int) $match[1] : 0;
-            if ($page >= $first && $page <= $last && self::isComplete($directory . '/' . $name)) {
-                $pictures[$page] = $directory . '/' . $name;
+        foreach ($pages as $page) {
+            for ($digits = 1; $digits <= self::PAGE_DIGITS; ++$digits) {
+                $file = sprintf('%s/page-%0*d.jpg', $directory, $digits, $page);
+                if (is_file($file) && self::isComplete($file)) {
+                    $pictures[$page] = $file;
+                    break;
+                }
             }
         }
 
@@ -245,11 +287,11 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
     }
 
     /** A page without memory for its bitmap becomes a picture of one pixel. */
-    private static function isDrawn(string $file, int $width): bool
+    private static function isDrawn(string $file, int $width, int $pixels): bool
     {
         $size = @getimagesize($file);
 
-        return $size !== false && $size[0] >= $width;
+        return $size !== false && $size[2] === IMAGETYPE_JPEG && $size[0] >= $width && $size[0] * $size[1] <= $pixels;
     }
 
     /**
@@ -268,7 +310,7 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
         try {
             return $work($scratch);
         } finally {
-            new Filesystem()->remove($scratch);
+            WorkerOwnedTree::remove($scratch);
         }
     }
 }

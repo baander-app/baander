@@ -42,7 +42,8 @@ final readonly class IssueNameParser
 
     /**
      * One statement of an issue. The upper-case groups are the vocabulary. The lookaheads call
-     * `date` and `count` as subroutines, which discards what these capture there.
+     * `date` and `count` as subroutines, which discards what these capture there. What reads like a
+     * year after `issue` is one, as in "Summer Issue 2026", unless another year follows.
      */
     private const string STATEMENT = <<<'REGEX'
         ~(?(DEFINE)
@@ -64,13 +65,16 @@ final readonly class IssueNameParser
                 | (?<day>(?&DAY))
                     (?: (?&GAP) (?<month>(?&NAME)) (?&LINK) (?&DAY) | [&+–—-] (?&DAY) )?
                     (?&GAP) (?<lastMonth>(?&NAME)) (?&GAP) (?<dateYear>(?&YEAR))
+                | (?<month>(?&NAME)) (?&GAP) (?<day>(?&DAY))
+                    (?: (?&LINK) (?: (?<lastMonth>(?&NAME)) (?&GAP) )? (?&DAY) )?
+                    (?&GAP) (?<dateYear>(?&YEAR))
             )
             | (?<month>(?&NAME)) (?: (?&LINK) (?<lastMonth>(?&NAME)) )?
                 (?&GAP) (?<dateYear>(?&YEAR)) (?: (?&LINK) (?<lastYear>(?&YEAR)) )?
             | (?<year>(?&YEAR)) (?: [–—-] (?&YEAR) )? (?= (?&GAP) (?&count) (?!(?&OWNYEAR)) )
             | (?<count>
                 (?:uge|week|woche|kw|vecka|uke|w) (?&GAP)? (?!(?&date)) (?<week>\d{1,2}) (?&END) (?&UNTIL)?+
-                | (?: (?:nr|no|issue|nummer|ausgabe) (?&GAP)? \#? | \# ) \s* (?<number>\d{1,6}) (?&END) (?&UNTIL)?+
+                | (?: (?:nr|no|nummer|(?:issue|ausgabe) (?!(?&GAP)? (?&YEAR) (?!(?&OWNYEAR)))) (?&GAP)? \#? | \# ) \s* (?<number>\d{1,6}) (?&END) (?&UNTIL)?+
             )
             (?: (?&GAP) (?!(?&date)) (?<year>(?&YEAR)) (?: (?&LINK) (?!(?&date)) (?&YEAR) )? )?
         )~xiuJ
@@ -113,7 +117,10 @@ final readonly class IssueNameParser
 
         $title = self::title($name, (string) preg_replace(self::SUPPLIER_TAGS, '', $name));
 
-        return new ParsedIssueName($title !== '' ? $title : $name, new IssueDesignation());
+        // A name of separators alone is its own title, and one of spaces alone is called by its extension.
+        $title = array_find([$title, mb_trim($name)], static fn (string $name): bool => $name !== '') ?? mb_trim($fileName);
+
+        return new ParsedIssueName($title, new IssueDesignation());
     }
 
     /**

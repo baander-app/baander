@@ -1,4 +1,4 @@
-import type { IssueState, IssueSummary } from '../api/types'
+import type { IssueState, IssueSummary, ReadingState } from '../api/types'
 
 const STATE_LABELS: Record<Exclude<IssueState, 'readable'>, string> = {
   damaged: 'Damaged file',
@@ -16,9 +16,13 @@ export function isRead({ reading }: Pick<IssueSummary, 'reading'>): boolean {
   return reading.readAt !== null
 }
 
+export function isBeingRead(reading: ReadingState): reading is ReadingState & { page: number } {
+  return reading.page !== null && reading.readAt === null
+}
+
 /** Where the member stopped, or null for an issue that is not begun or is read. */
 export function readingProgress({ reading, pageCount }: Pick<IssueSummary, 'reading' | 'pageCount'>): string | null {
-  if (reading.page === null || reading.readAt !== null) return null
+  if (!isBeingRead(reading)) return null
 
   return pageCount === null ? `Page ${reading.page}` : `Page ${reading.page} of ${pageCount}`
 }

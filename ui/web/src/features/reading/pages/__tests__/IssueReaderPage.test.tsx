@@ -412,4 +412,28 @@ describe('the context panel', () => {
     expect(await screen.findByText('Reading home')).toBeInTheDocument()
     expect(useContextPanelStore.getState().isOpen).toBe(false)
   })
+
+  it('stays closed when the next track selects itself while the issue is read', async () => {
+    useContextPanelStore.setState({ isOpen: true })
+    await openIssue()
+
+    act(() => useContextPanelStore.getState().setSelectedItem({ type: 'song', publicId: 'song-2' }, { focus: false }))
+
+    expect(useContextPanelStore.getState()).toMatchObject({ isOpen: false, selectedItem: { publicId: 'song-2' } })
+    act(() => useContextPanelStore.getState().setOpen(true))
+    expect(useContextPanelStore.getState().isOpen).toBe(true)
+  })
+
+  it('keeps its own Escape and arrows', async () => {
+    await openIssue()
+    const aside = document.body.appendChild(document.createElement('aside'))
+    const button = aside.appendChild(document.createElement('button'))
+
+    fireEvent.keyDown(button, { key: 'Escape' })
+    fireEvent.keyDown(button, { key: 'ArrowRight' })
+
+    expect(screen.queryByText('Reading home')).not.toBeInTheDocument()
+    expect(announced()).toHaveTextContent(/^Page 1 of/)
+    aside.remove()
+  })
 })

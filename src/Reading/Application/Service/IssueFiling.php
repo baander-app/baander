@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Reading\Application\Service;
 
+use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Reading\Application\DTO\FiledIssueFile;
+use App\Reading\Application\DTO\IssueFileOutcome;
 use App\Reading\Application\DTO\PreparedIssueFile;
+use App\Reading\Application\Port\ReadingPositionStoreInterface;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Model\Publication;
@@ -15,6 +19,7 @@ use App\Reading\Domain\ValueObject\IssueContents;
 use App\Reading\Domain\ValueObject\IssueDesignation;
 use App\Reading\Domain\ValueObject\ParsedIssueName;
 use App\Shared\Domain\Model\Uuid;
+use LogicException;
 
 /**
  * Files a PDF under its title and issue. The title comes from the file's name. A file joins the
@@ -25,26 +30,48 @@ final readonly class IssueFiling
 {
     public function __construct(
         private PublicationRepositoryInterface $publications,
+        private ReadingPositionStoreInterface $positions,
+        private LibraryMediaFilesInterface $mediaFiles,
         private IssueCoverStore $covers,
         private IssueNameParser $names,
         private PublicationTitleKey $keys,
     ) {
     }
 
-    /** @return Uuid|null the image of a cover that the file no longer has */
-    public function file(Uuid $libraryId, PreparedIssueFile $entry): ?Uuid
+    /**
+     * A file is known by its contents first and by its path second, so the reading positions follow a
+     * file whose name another one took.
+     */
+    public function file(Uuid $libraryId, PreparedIssueFile $entry): FiledIssueFile
     {
-        if ($entry->cover !== null) {
-            $this->covers->save($entry->cover);
+        $path = $entry->file->absolutePath;
+        $atPath = $this->publications->findCopiesByPaths($libraryId, [$path])[$path] ?? null;
+        $copy = $atPath?->getHash() === $entry->file->hash ? $atPath : $this->movedCopy($libraryId, $entry);
+        $contents = $copy?->getContents()->isComplete() === true ? null : $entry;
+        if ($contents !== null && $contents->read === null) {
+            return new FiledIssueFile(IssueFileOutcome::Unread);
         }
-        $copy = $entry->copyId === null ? null : $this->publications->findCopy($entry->copyId);
+
+        $formerCovers = [];
+        if ($atPath !== null && $atPath !== $copy) {
+            $places = $this->newPlaces($libraryId, $atPath, $copy);
+            if ($copy === null && $places === [[$atPath, null]] && !$this->hasTwin($atPath)) {
+                $copy = $atPath;
+            } else {
+                foreach ($places as [$moved, $newPath]) {
+                    $formerCovers[] = $newPath === null
+                        ? $this->remove($moved)
+                        : $this->update($moved, $newPath, substr($newPath, strlen(self::rootOf($moved))), null);
+                }
+            }
+        }
         if ($copy === null) {
             $this->add($libraryId, $entry);
-
-            return null;
+        } else {
+            $formerCovers[] = $this->update($copy, $path, $entry->file->relativePath, $contents);
         }
 
-        return $this->update($libraryId, $copy, $entry);
+        return new FiledIssueFile(IssueFileOutcome::Filed, $contents !== null, array_filter($formerCovers) |> array_values(...));
     }
 
     /** Names the issue after all of its files, the oldest first. */
@@ -59,12 +86,72 @@ final readonly class IssueFiling
         }
     }
 
+    /** Moves the files and the reading positions of one issue into another, and removes it. */
+    public function join(Issue $joined, Issue $issue): void
+    {
+        $this->positions->join($joined->getId(), $issue->getId());
+        foreach ($this->publications->findCopiesOfIssue($joined->getId()) as $copy) {
+            $copy->moveTo($issue->getId());
+            $this->publications->saveCopy($copy);
+        }
+        $this->publications->removeIssue($joined);
+        $this->designate($issue);
+    }
+
+    private function movedCopy(Uuid $libraryId, PreparedIssueFile $entry): ?IssueCopy
+    {
+        return array_find(
+            $this->publications->findCopiesByHashes($libraryId, [$entry->file->hash]),
+            static fn (IssueCopy $copy): bool => in_array($copy->getPath(), $entry->leftPaths, true),
+        );
+    }
+
+    /**
+     * Where the contents of a copy are now whose path another file took. Copies whose names were
+     * swapped, or moved on by one, give way to each other in turn; the last one goes to a free path, to
+     * that of the incoming copy, or nowhere, when a file took the place of its contents.
+     *
+     * @return non-empty-list<array{IssueCopy, string|null}>
+     */
+    private function newPlaces(Uuid $libraryId, IssueCopy $copy, ?IssueCopy $incoming): array
+    {
+        $places = [];
+        $leaving = $incoming === null ? [] : [$incoming->getId()->toString()];
+        while (true) {
+            $leaving[] = $copy->getId()->toString();
+            $paths = array_filter(
+                $this->mediaFiles->findAvailablePathsByHash($libraryId, $copy->getHash()),
+                static fn (string $path): bool => str_starts_with($path, self::rootOf($copy)),
+            );
+            $holders = $this->publications->findCopiesByPaths($libraryId, array_values($paths));
+            $free = array_find(
+                $paths,
+                static fn (string $path): bool => !isset($holders[$path]) || in_array($holders[$path]->getId()->toString(), $leaving, true),
+            );
+            $taken = array_find($paths, static fn (string $path): bool => isset($holders[$path]) && $holders[$path]->getHash() !== $copy->getHash());
+            $places[] = [$copy, $free ?? $taken];
+            if ($free !== null || $taken === null) {
+                return $places;
+            }
+            $copy = $holders[$taken];
+        }
+    }
+
+    /** Whether another file of the issue has the same contents, so that the issue does not depend on this one. */
+    private function hasTwin(IssueCopy $copy): bool
+    {
+        return array_any(
+            $this->publications->findCopiesOfIssue($copy->getIssueId()),
+            static fn (IssueCopy $other): bool => $other->getHash() === $copy->getHash() && !$other->getId()->equals($copy->getId()),
+        );
+    }
+
     private function add(Uuid $libraryId, PreparedIssueFile $entry): void
     {
         $name = $this->nameOf($entry->file->absolutePath);
-        $contents = self::contents($entry);
-        $publication = $this->publicationTitled($libraryId, $name->title);
-        $issue = $this->issueHolding($publication, $contents);
+        $contents = $this->storeCoverAndDescribe($entry);
+        $publication = $this->publicationNamedInFile($libraryId, $name->title);
+        $issue = $this->issueHolding($publication->getId(), $contents);
         if ($issue === null) {
             $issue = Issue::create($publication, $name->designation);
             $this->publications->addIssue($issue);
@@ -84,53 +171,92 @@ final readonly class IssueFiling
         $this->designate($issue);
     }
 
-    private function update(Uuid $libraryId, IssueCopy $copy, PreparedIssueFile $entry): ?Uuid
+    /**
+     * @param PreparedIssueFile|null $entry null when the copy keeps its contents
+     *
+     * @return Uuid|null the image of a cover that the copy gave up
+     */
+    private function update(IssueCopy $copy, string $path, string $relativePath, ?PreparedIssueFile $entry): ?Uuid
     {
-        $renamed = $copy->getPath() !== $entry->file->absolutePath;
-        $name = $this->nameOf($entry->file->absolutePath);
-        if ($renamed) {
-            $copy->relocate($entry->file->absolutePath, $entry->file->relativePath, $name->hasIssue());
-        }
-        $replacedCover = null;
-        if ($entry->read !== null) {
-            $replacedCover = $copy->getContents()->coverImageId;
-            $copy->replaceContents($entry->file->hash, $entry->file->size, self::contents($entry));
-            $this->publications->replaceText($copy, $entry->read->texts);
-        }
-        if (!$renamed && $entry->read === null) {
+        $renamed = $copy->getPath() !== $path;
+        if (!$renamed && $entry === null) {
             return null;
         }
-        $this->publications->saveCopy($copy);
-
-        $issue = $this->publications->findIssue($copy->getIssueId());
-        if ($issue === null) {
-            return $replacedCover;
+        $name = $this->nameOf($path);
+        if ($renamed) {
+            $copy->relocate($path, $relativePath, $name->hasIssue());
         }
-        if ($renamed && count($this->publications->findCopiesOfIssue($issue->getId())) === 1) {
-            if ($issue->followTitle($this->publicationTitled($libraryId, $name->title))) {
+        $before = $copy->getContents();
+        if ($entry !== null) {
+            $copy->replaceContents($entry->file->hash, $entry->file->size, $this->storeCoverAndDescribe($entry));
+            $this->publications->replaceText($copy, $entry->read->texts ?? []);
+        }
+        $this->publications->saveCopy($copy);
+        $this->place($copy, $renamed ? $name->title : null, showsNewCover: $before->cover === null);
+
+        return $entry === null ? null : $before->coverImageId;
+    }
+
+    /**
+     * An issue with one file follows the title in the file's new name. It joins the issue it is a copy
+     * of when only now their titles agree or its cover can be compared; one that an administrator
+     * corrected stays by itself.
+     */
+    private function place(IssueCopy $copy, ?string $title, bool $showsNewCover): void
+    {
+        $issue = $this->publications->findIssue($copy->getIssueId()) ?? throw new LogicException('A copy has no issue.');
+        if (count($this->publications->findCopiesOfIssue($issue->getId())) === 1) {
+            $moved = $title !== null && $issue->followTitle($this->publicationNamedInFile($issue->getLibraryId(), $title));
+            if ($moved) {
                 $this->publications->saveIssue($issue);
+            }
+            $other = ($moved || $showsNewCover) && !$issue->isCorrected()
+                ? $this->issueHolding($issue->getPublicationId(), $copy->getContents(), except: $issue)
+                : null;
+            if ($other !== null) {
+                $this->join($issue, $other);
+
+                return;
             }
         }
         $this->designate($issue);
-
-        return $replacedCover;
     }
 
-    private function nameOf(string $path): ParsedIssueName
+    /** Removes a copy whose contents are gone and whose path another copy took, with an issue it was the last file of. */
+    private function remove(IssueCopy $copy): ?Uuid
+    {
+        $this->publications->removeCopy($copy);
+        $issue = $this->publications->findIssue($copy->getIssueId());
+        if ($issue !== null) {
+            $this->publications->findCopiesOfIssue($issue->getId()) === []
+                ? $this->publications->removeIssue($issue)
+                : $this->designate($issue);
+        }
+
+        return $copy->getContents()->coverImageId;
+    }
+
+    public function nameOf(string $path): ParsedIssueName
     {
         return basename($path) |> $this->names->parse(...);
     }
 
-    private function publicationTitled(Uuid $libraryId, string $title): Publication
+    /** The title, which is added when the library has none with its key: two would compete for the files that are named so. */
+    public function publicationTitled(Uuid $libraryId, string $title): Publication
     {
         $key = $this->keys->of($title);
         $publication = $this->publications->findByTitleKey($libraryId, $key);
         if ($publication === null) {
             $publication = Publication::create($libraryId, $key, $title);
             $this->publications->add($publication);
-
-            return $publication;
         }
+
+        return $publication;
+    }
+
+    private function publicationNamedInFile(Uuid $libraryId, string $title): Publication
+    {
+        $publication = $this->publicationTitled($libraryId, $title);
         $spelling = $this->keys->preferredSpelling($publication->getTitle(), $title);
         if ($spelling !== $publication->getTitle()) {
             $publication->respell($spelling);
@@ -140,23 +266,42 @@ final readonly class IssueFiling
         return $publication;
     }
 
-    private function issueHolding(Publication $publication, IssueContents $contents): ?Issue
+    /** The issue of the title that has a file with as many pages and the same cover. */
+    private function issueHolding(Uuid $publicationId, IssueContents $contents, ?Issue $except = null): ?Issue
     {
         if ($contents->cover === null) {
             return null;
         }
-        $copy = array_find(
-            $this->publications->findCopiesWithPages($publication->getId(), count($contents->pageSizes)),
-            static fn (IssueCopy $copy): bool => $copy->getContents()->holdsSameIssueAs($contents),
+        $covers = $this->publications->findCovers($publicationId, count($contents->pageSizes));
+        $same = array_find(
+            $covers,
+            static fn (array $file): bool => $contents->cover->shows($file['cover'])
+                && ($except === null || !$file['issueId']->equals($except->getId())),
         );
 
-        return $copy === null ? null : $this->publications->findIssue($copy->getIssueId());
+        return $same === null ? null : $this->publications->findIssue($same['issueId']);
     }
 
-    private static function contents(PreparedIssueFile $entry): IssueContents
+    private function storeCoverAndDescribe(PreparedIssueFile $entry): IssueContents
     {
-        $read = $entry->read ?? throw new \LogicException('A file without a stored copy has to be read.');
+        $read = $entry->read ?? throw new LogicException('A file without a stored copy has to be read.');
+        if ($entry->cover !== null) {
+            $this->covers->save($entry->cover);
+        }
 
-        return new IssueContents($read->condition, $read->pageSizes, $read->hasText(), $read->cover, $entry->cover?->getId());
+        return new IssueContents(
+            condition: $read->condition,
+            pageSizes: $read->pageSizes,
+            hasText: $read->hasText(),
+            cover: $read->cover,
+            coverImageId: $entry->cover?->getId(),
+            fullyRead: $read->fullyRead,
+        );
+    }
+
+    /** The folder of the library as it was when the copy was stored, with the separator at its end. */
+    private static function rootOf(IssueCopy $copy): string
+    {
+        return substr($copy->getPath(), 0, -strlen($copy->getRelativePath()));
     }
 }

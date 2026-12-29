@@ -35,11 +35,11 @@ final readonly class SetIssueReadHandler
             if ($issue === null || $this->copies->best($command->issue, $command->scope) === null) {
                 throw ReadingNotFoundException::issue($command->issue);
             }
+            $now = $this->clock->now();
             if ($command->read) {
-                $now = $this->clock->now();
                 $this->positions->record($command->member, $issue, new ReadingState(readAt: $now), $now);
             } else {
-                $this->positions->clear($command->member, $issue);
+                $this->positions->markUnread($command->member, $issue, $now);
             }
 
             return $this->positions->find($command->member, $issue);

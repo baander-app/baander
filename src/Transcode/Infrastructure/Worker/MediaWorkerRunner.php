@@ -86,6 +86,9 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** Seconds a live start holds the download work at most, from when the runner first saw it. */
     public const float DOWNLOAD_HOLD_SECONDS = 10.0;
 
+    /** Seconds between two removals of page picture batches that nobody asks for any more. */
+    private const float PAGE_CLEANUP_SECONDS = 60.0;
+
     /** Bytes of unanswered channel input after which a child's line is malformed. */
     private const int CHANNEL_LINE_BYTES = 64;
 
@@ -111,6 +114,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** The pending queries and the authority check run on cadences; every event that frees a slot resets the pending gate. */
     private float $nextPendingQuery = 0.0;
     private float $nextAuthorityCheck = 0.0;
+    private float $nextPageCleanup = 0.0;
     private bool $admitting = true;
 
     /** When a stale slot record whose last write the database did not take is written next. */
@@ -255,6 +259,10 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         $videos = $videoDue ? $this->video->pending(100) : [];
         $menus = $videoDue && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
         $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
+        if ($pendingDue && $pageSlotFree && $now >= $this->nextPageCleanup) {
+            $this->pages->removeAbandoned();
+            $this->nextPageCleanup = $now + self::PAGE_CLEANUP_SECONDS;
+        }
         $pages = $pendingDue && $pageSlotFree ? $this->pages->pending(1) : [];
         $waiting = $videoDue ? $this->liveWorkWaiting($videos, $menus) : 0;
         if ($videoDue) {

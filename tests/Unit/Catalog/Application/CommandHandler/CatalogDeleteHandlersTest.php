@@ -367,6 +367,11 @@ final class CatalogDeleteHandlersTest extends TestCase
                 throw new \LogicException('A delete does not read import observations.');
             }
 
+            public function findAvailablePathsByHash(Uuid $libraryId, string $hash): array
+            {
+                throw new \LogicException('A delete does not read import observations.');
+            }
+
             public function lockAvailableHashesByPathsForImport(Uuid $libraryId, array $paths): array
             {
                 throw new \LogicException('A delete does not lock import observations.');

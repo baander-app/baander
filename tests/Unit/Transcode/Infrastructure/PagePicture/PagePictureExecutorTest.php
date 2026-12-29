@@ -9,10 +9,13 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\DTO\PagePictureWork;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Closure;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -20,6 +23,8 @@ use Symfony\Component\Filesystem\Filesystem;
 
 final class PagePictureExecutorTest extends TestCase
 {
+    private const int MODIFIED_AT = 1_798_500_000;
+
     private string $storage;
     private PagePictureFiles $files;
     private InMemoryPagePictureBatches $batches;
@@ -29,7 +34,7 @@ final class PagePictureExecutorTest extends TestCase
     {
         $this->storage = sys_get_temp_dir() . '/baander-page-executor-' . bin2hex(random_bytes(8));
         mkdir($this->storage);
-        touch($this->storage . '/a.pdf');
+        $this->writeScannedFile();
         $this->files = new PagePictureFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->storage);
         $this->batches = new InMemoryPagePictureBatches();
         $this->documents = new ScriptedPdfDocuments();
@@ -121,11 +126,49 @@ final class PagePictureExecutorTest extends TestCase
         self::assertNull($this->batches->works['0123456789abcdef-1600-9']->outcome);
 
         $this->batches->works = [];
-        touch($this->storage . '/a.pdf');
+        $this->writeScannedFile();
         $this->documents->error = new RuntimeException('no space left');
         $this->execute($this->claim(9));
         self::assertTrue($this->batches->works['0123456789abcdef-1600-9']->failed);
         self::assertDirectoryDoesNotExist($this->storage . '/page-pictures/scratch');
+    }
+
+    /** @param Closure(string): void $change */
+    #[DataProvider('changes')]
+    public function testAFileThatChangedSinceTheScanIsNotDrawn(Closure $change): void
+    {
+        $change($this->storage . '/a.pdf');
+
+        $this->execute($this->claim(9));
+
+        self::assertSame([], $this->documents->runs);
+        self::assertFailedWithoutAReasonFromThePdf($this->batches->works);
+    }
+
+    /** @param Closure(string): void $change */
+    #[DataProvider('changes')]
+    public function testPagesOfAFileThatChangedDuringARunAreNotPublished(Closure $change): void
+    {
+        $claim = $this->claim(9);
+        $this->documents->beforePage[11] = fn () => $change($this->storage . '/a.pdf');
+
+        $this->execute($claim);
+
+        self::assertSame([9, 10], $this->drawn(), 'The pages before were drawn from the scanned file.');
+        self::assertFailedWithoutAReasonFromThePdf($this->batches->works);
+    }
+
+    /** @return iterable<string, array{Closure(string): void}> */
+    public static function changes(): iterable
+    {
+        yield 'another size' => [static function (string $file): void {
+            file_put_contents($file, '%PDF of another issue');
+            touch($file, self::MODIFIED_AT);
+        }];
+        yield 'another time' => [static function (string $file): void {
+            file_put_contents($file, '%PDX');
+            touch($file, self::MODIFIED_AT + 1);
+        }];
     }
 
     public function testACommandThatMayStillRunEndsTheChildWithAnError(): void
@@ -168,7 +211,19 @@ final class PagePictureExecutorTest extends TestCase
 
     private static function batch(?int $requested, string $path = '/media/a.pdf'): PagePictureBatch
     {
-        return new PagePictureBatch($path, '0123456789abcdef', 1600, 9, 16, $requested);
+        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, 9, 16, $requested);
+    }
+
+    private function writeScannedFile(): void
+    {
+        file_put_contents($this->storage . '/a.pdf', '%PDF');
+        touch($this->storage . '/a.pdf', self::MODIFIED_AT);
+    }
+
+    /** @param array<string, PagePictureWork> $works */
+    private static function assertFailedWithoutAReasonFromThePdf(array $works): void
+    {
+        self::assertSame([true, null], [$works['0123456789abcdef-1600-9']->failed, $works['0123456789abcdef-1600-9']->outcome]);
     }
 
     /** @return list<int> */

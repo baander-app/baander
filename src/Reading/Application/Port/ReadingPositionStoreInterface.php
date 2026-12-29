@@ -36,7 +36,11 @@ interface ReadingPositionStoreInterface
      */
     public function record(Uuid $member, Uuid $issue, ReadingState $state, DateTimeImmutable $observedAt): void;
 
-    public function clear(Uuid $member, Uuid $issue): void;
+    /**
+     * Forgets the page and the reading, unless a newer report is stored. The time stays, so that a
+     * report from before, which arrives late, does not bring them back.
+     */
+    public function markUnread(Uuid $member, Uuid $issue, DateTimeImmutable $at): void;
 
     public function find(Uuid $member, Uuid $issue): ReadingState;
 

@@ -115,6 +115,105 @@ final class PopplerDocumentTest extends TestCase
         }
     }
 
+    public function testADocumentWithTooManyPagesReachesTheLimit(): void
+    {
+        $list = array_map(static fn (int $page): string => "Page {$page} size: 595 x 842 pts (A4)\nPage {$page} rot: 0\n", range(1, 10_001)) |> implode(...);
+        $this->answer(0, "\nPages: 10001\n" . $list, '');
+
+        $pages = new PopplerDocument()->pages('/media/Sample Weekly 52.pdf');
+
+        self::assertSame([PdfOutcome::LimitReached, 0], [$pages->outcome, count($pages->sizes)]);
+    }
+
+    public function testTextWithoutEndStopsAtItsSize(): void
+    {
+        $runs = 0;
+        $this->writeText(str_repeat(str_repeat('a', 45_000) . "\n\f", 100), $runs);
+
+        $text = new PopplerDocument()->text('/media/Sample Weekly 52.pdf', 300);
+
+        self::assertSame([PdfOutcome::LimitReached, 0], [$text->outcome, count($text->pages)]);
+        self::assertSame(2, $runs, 'The second run passes 8 MiB.');
+    }
+
+    public function testTextThatTakesTooLongStopsBeforeTheNextRun(): void
+    {
+        $runs = 0;
+        $this->writeText(str_repeat("a\n\f", 100), $runs);
+
+        self::assertSame(PdfOutcome::LimitReached, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 300)->outcome);
+        self::assertSame(1, $runs);
+        self::assertSame(PdfOutcome::Done, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 100)->outcome, 'Complete text is kept.');
+    }
+
+    public function testAProgramThatFloodsItsScratchFolderIsStopped(): void
+    {
+        $folder = '';
+        $looks = 0;
+        $client = $this->createMock(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(static function (array $command) use (&$folder): NativeExecutionHandle {
+            $folder = $command[array_search('--write', $command, true) + 1];
+
+            return new NativeExecutionHandle(str_repeat('a', 64), 1);
+        });
+        $client->method('inspect')->willReturnCallback(static function () use (&$folder, &$looks): array {
+            if (++$looks <= 17) {
+                // Each file stays below the launcher's limit for one.
+                $file = fopen($folder . '/other-' . $looks, 'xb');
+                ftruncate($file, 16 * 1024 ** 2);
+                fclose($file);
+
+                return ['state' => 'running'];
+            }
+
+            return ['state' => 'exited', 'exitCode' => 0, 'stdout' => "\nPages: 1\nPage 1 size: 595 x 842 pts\nPage 1 rot: 0\n", 'stderr' => ''];
+        });
+        $client->expects(self::once())->method('signal')->with(self::anything(), 'stop');
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+
+        self::assertSame(PdfOutcome::LimitReached, new PopplerDocument()->pages('/media/Sample Weekly 52.pdf')->outcome);
+        self::assertDirectoryDoesNotExist($folder);
+    }
+
+    public function testOnlyTheNamesOfTheExpectedPicturesAreLookedFor(): void
+    {
+        $folder = sys_get_temp_dir() . '/baander-poppler-unit-' . bin2hex(random_bytes(8));
+        mkdir($folder, 0700);
+        try {
+            foreach (['page-7.jpg', 'page-00008.jpg', 'page-09.jpg', 'page-000010.jpg', 'page-11.jpg', 'page-8.jpg.jpg'] as $name) {
+                imagejpeg(imagecreatetruecolor(1600, 100), $folder . '/' . $name);
+            }
+            $this->answer(0, '', '');
+            $drawn = [];
+
+            new PopplerDocument()->draw('/media/Sample Weekly 52.pdf', 8, 10, 1600, $folder, static function (array $pages) use (&$drawn): bool {
+                $drawn += $pages;
+
+                return true;
+            });
+
+            self::assertSame([8 => $folder . '/page-00008.jpg', 9 => $folder . '/page-09.jpg'], $drawn);
+        } finally {
+            new Filesystem()->remove($folder);
+        }
+    }
+
+    /** Lets every run of pdftotext write the text. */
+    private function writeText(string $text, int &$runs): void
+    {
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(static function (array $command) use ($text, &$runs): NativeExecutionHandle {
+            file_put_contents(array_last($command), $text);
+            ++$runs;
+
+            return new NativeExecutionHandle(str_repeat('a', 64), 1);
+        });
+        $client->method('inspect')->willReturn(['state' => 'exited', 'exitCode' => 0, 'stdout' => '', 'stderr' => '']);
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+    }
+
     private function answer(int $exitCode, string $output, string $error): void
     {
         $client = $this->createStub(NativeExecutionClientInterface::class);

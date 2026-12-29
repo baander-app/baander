@@ -10,9 +10,9 @@ use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
-use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -62,7 +62,7 @@ final class PagePictureWorkerJobTest extends TestCase
     {
         $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 44));
         $pdf = SamplePdf::document($texts) |> $this->pdf(...);
-        $batch = PagePictureBatch::around($pdf, '0123456789abcdef', 44, 40, 1600);
+        $batch = PagePictureBatch::around($pdf, 44, 40, 1600);
         $this->batches->admit($batch);
         $firstSeen = [];
 
@@ -73,10 +73,9 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertSame(0, $exit, $errors);
         $withPictures = array_filter($firstSeen);
         self::assertSame([40], array_values(reset($withPictures) ?: []), 'The page that is asked for comes before the seven before it.');
-        self::assertNull($this->batches->find($batch->key()));
-        $pictures = new PagePictures($this->files, $this->batches, 0.0);
+        self::assertNull($this->batches->watch($batch->key()));
         foreach (range(33, 40) as $page) {
-            $picture = $pictures->page($pdf, '0123456789abcdef', 44, $page, 1600);
+            $picture = (string) $this->files->read($batch, $page);
             self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesize($picture), 0, 3));
         }
         self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
@@ -84,18 +83,18 @@ final class PagePictureWorkerJobTest extends TestCase
 
     public function testAFileThatCannotBeDrawnFailsItsBatchAndNotTheWorker(): void
     {
-        $batch = PagePictureBatch::around($this->pdf(SamplePdf::truncated(['alpha', 'bravo'])), 'fedcba9876543210', 2, 1, 2400);
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::truncated(['alpha', 'bravo'])), 2, 1, 2400);
         $this->batches->admit($batch);
 
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertSame(PdfOutcome::Damaged, $this->batches->find($batch->key())?->outcome);
+        self::assertSame(PdfOutcome::Damaged, $this->batches->watch($batch->key())?->outcome);
     }
 
     public function testAJobLeavesABatchThatAnotherWorkerDraws(): void
     {
-        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), '0123456789abcdef', 1, 1, 1600);
+        $batch = PagePictureBatch::around($this->pdf(SamplePdf::document(['alpha'])), 1, 1, 1600);
         $this->batches->admit($batch);
         self::assertNotNull($this->batches->claim($batch->key(), $this->worker('b')));
 
@@ -105,12 +104,12 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertFalse($this->files->holds($batch, 1));
     }
 
-    private function pdf(string $document): string
+    private function pdf(string $document): PagePictureSource
     {
         $path = $this->root . '/issue.pdf';
         file_put_contents($path, $document);
 
-        return $path;
+        return new PagePictureSource($path, '0123456789abcdef', strlen($document), (int) filemtime($path));
     }
 
     /**

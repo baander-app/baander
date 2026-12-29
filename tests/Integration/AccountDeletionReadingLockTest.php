@@ -130,7 +130,7 @@ final class AccountDeletionReadingLockTest extends TestCase
         $copies->method('best')->willReturnCallback(static function () use ($issue, $betweenLockAndWrite): ResolvedIssueCopy {
             $betweenLockAndWrite();
 
-            return new ResolvedIssueCopy(Uuid::v7(), $issue->getLibraryId(), '/media/sample.pdf', 'hash', 60, CopyCondition::Readable, false);
+            return new ResolvedIssueCopy(Uuid::v7(), $issue->getLibraryId(), '/media/sample.pdf', 'hash', 60, CopyCondition::Readable, false, 1000, 1_798_500_000);
         });
 
         return new ReportReadingPositionHandler(

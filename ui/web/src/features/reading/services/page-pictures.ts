@@ -3,7 +3,7 @@ import { fetchPagePicture, IssueRefused, PAGE_WIDTHS, type PageWidth } from './r
 
 const PAGES_BEFORE = 2
 const PAGES_AFTER = 4
-/** A waiting request holds a database connection of the server, which draws one page after the other anyway. */
+/** The server draws one page after the other, for all readers together, so more requests would only wait. */
 const REQUESTS_AT_ONCE = 2
 
 /** What a page shows: its picture, a sharper one over it once that is there, or why there is none. */
@@ -27,6 +27,8 @@ interface Slot {
   readonly width: PageWidth
   state: 'waiting' | 'loading' | 'ready' | 'failed'
   readonly abort: AbortController
+  /** When the page was asked for or came into view: a page ahead can have waited long before that. */
+  wantedSince: number
   src: string | null
   failure: IssueState | 'failed' | null
 }
@@ -80,6 +82,7 @@ export class PagePictures {
       const outgrown = slot.width === PAGE_WIDTHS.large && !pages.includes(slot.page)
       if (failedUnseen || outgrown || !kept.has(slot.page)) this.drop(slot)
     }
+    const cameIntoView = pages.filter(page => !this.shown.includes(page))
     this.shown = pages
 
     const sharpened = pages.filter(page => large || this.slots.has(slotKey(page, PAGE_WIDTHS.large)))
@@ -89,7 +92,10 @@ export class PagePictures {
       ...around.map(page => this.slot(page, PAGE_WIDTHS.usual)),
     ]
     this.slots.clear()
-    for (const slot of wanted) this.slots.set(slotKey(slot.page, slot.width), slot)
+    for (const slot of wanted) {
+      if (cameIntoView.includes(slot.page)) slot.wantedSince = Date.now()
+      this.slots.set(slotKey(slot.page, slot.width), slot)
+    }
     this.load()
     this.publish()
   }
@@ -117,6 +123,7 @@ export class PagePictures {
       width,
       state: 'waiting',
       abort: new AbortController(),
+      wantedSince: 0,
       src: null,
       failure: null,
     }
@@ -134,7 +141,8 @@ export class PagePictures {
     const free = REQUESTS_AT_ONCE - slots.filter(slot => slot.state === 'loading').length
     for (const slot of slots.filter(({ state }) => state === 'waiting').slice(0, Math.max(0, free))) {
       slot.state = 'loading'
-      fetchPagePicture(this.issueId, slot.page, slot.width, slot.abort.signal)
+      slot.wantedSince = Date.now()
+      fetchPagePicture(this.issueId, slot.page, slot.width, slot.abort.signal, () => slot.wantedSince)
         .then(blob => {
           if (slot.abort.signal.aborted) return
           slot.src = URL.createObjectURL(blob)

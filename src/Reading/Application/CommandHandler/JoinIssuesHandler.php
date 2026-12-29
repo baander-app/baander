@@ -7,7 +7,6 @@ namespace App\Reading\Application\CommandHandler;
 use App\Reading\Application\Command\JoinIssuesCommand;
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
-use App\Reading\Application\Port\ReadingPositionStoreInterface;
 use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
@@ -18,7 +17,6 @@ final readonly class JoinIssuesHandler
     public function __construct(
         private IssueCorrection $correction,
         private PublicationRepositoryInterface $publications,
-        private ReadingPositionStoreInterface $positions,
         private IssueFiling $filing,
     ) {
     }
@@ -36,14 +34,7 @@ final readonly class JoinIssuesHandler
             if (!$joined->getLibraryId()->equals($issue->getLibraryId())) {
                 throw InvalidIssueCorrectionException::because('other_library');
             }
-            // First, because it locks both issues before any row below them.
-            $this->positions->join($joined->getId(), $issue->getId());
-            foreach ($this->publications->findCopiesOfIssue($joined->getId()) as $copy) {
-                $copy->moveTo($issue->getId());
-                $this->publications->saveCopy($copy);
-            }
-            $this->publications->removeIssue($joined);
-            $this->filing->designate($issue);
+            $this->filing->join($joined, $issue);
         });
     }
 }
