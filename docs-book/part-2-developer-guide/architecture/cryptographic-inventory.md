@@ -578,9 +578,8 @@ and an MD5 of a backtrace groups repeated watchdog reports
 ([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)).
 
 The library file identity is **Open**.
-[`MusicScanner`](../../../src/Library/Application/MusicScanner.php) and
-[`MovieScanner`](../../../src/Library/Application/MovieScanner.php) name every track
-and video with a 64-bit xxh3 of the file, a value unique across libraries, over bytes
+[`LibraryFileScan`](../../../src/Library/Application/Service/LibraryFileScan.php) names
+every track and video with a 64-bit xxh3 of the file, a value unique across libraries, over bytes
 that anyone who can write to a library controls. By the third question and the width
 rule that value needs a stronger digest. It is also the identity key of every catalog
 item, so changing it needs its own design for deduplication and rescans; no change is

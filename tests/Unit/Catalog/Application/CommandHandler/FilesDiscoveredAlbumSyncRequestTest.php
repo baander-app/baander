@@ -17,6 +17,7 @@ use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\MusicBrainzMatch\AlbumMatchRequester;
 use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseTags;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -317,14 +318,6 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
             $albums,
             $this->createStub(GenrePortInterface::class),
             $songs,
-            $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
-            new VideoFileIngest(
-                $this->createStub(VideoRepositoryInterface::class),
-                new FFprobeAdapter(new JsonEncoder()),
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $videoIngestLogger,
-            ),
             $metadata,
             $bus,
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -335,8 +328,19 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $this->createStub(VideoRepositoryInterface::class),
+                    new FFprobeAdapter(new JsonEncoder()),
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $videoIngestLogger,
+                ),
+                $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $videoIngestLogger,
+            )],
         );
     }
 

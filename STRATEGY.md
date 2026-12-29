@@ -94,9 +94,9 @@ Music and movies are the main browser workflows; other media categories have inc
 *The foundation. Everything depends on this being right.*
 
 - **Contexts:** Library, Catalog, Metadata, Filesystem
-- **Maturity:** Mature (Catalog, Metadata) / Partial (Library — tight coupling, no state object)
+- **Maturity:** Mature (Catalog, Metadata) / Partial (Library — no state object)
 - **Focus:** Fast scanning, rich metadata extraction, multi-source providers, manual editing UI, disc backups as library sources
-- **Risk:** Library has the heaviest cross-context coupling (Doctrine FKs to Auth, direct commands to Metadata, port calls to Catalog). Flagged for event-driven refactoring before adding new media types.
+- **Coupling:** Library publishes the files a scan found, and the context that owns the titles imports them, so a new media type adds a file filter and an import and changes neither Library's scan nor Catalog. Doctrine foreign keys to Auth remain.
 
 ### Track 2: Playback & Streaming
 *The core experience. This is what users do most.*
@@ -126,7 +126,6 @@ Music and movies are the main browser workflows; other media categories have inc
 
 | Item | Context | Impact | When to address |
 |------|---------|--------|-----------------|
-| Library tight coupling | Library | Direct FKs and port calls to Auth, Metadata, Catalog. Will multiply when adding further media types. | Before the next media type |
 | Recommendation old pattern | Recommendation | Uses positional-arg constructors instead of state-object pattern. Inconsistent with codebase conventions. | Cleanup |
 | Contexts without state objects | Media, Playlist, Activity, Notification, Library | Inconsistent with mature contexts (Auth, Catalog, Transcode, Party all use state objects). | Ongoing |
 | Published events with no consumers | Party, Playlist, Transcode, Catalog | Many domain events fire but nothing listens. Dead event infrastructure. | When consumers are needed |

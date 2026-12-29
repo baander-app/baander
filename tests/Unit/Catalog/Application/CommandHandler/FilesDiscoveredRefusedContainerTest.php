@@ -14,6 +14,7 @@ use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Movie;
 use App\Catalog\Domain\Model\Song;
@@ -208,14 +209,6 @@ final class FilesDiscoveredRefusedContainerTest extends TestCase
             $albums,
             $this->createStub(GenrePortInterface::class),
             $songs ?? $this->createStub(SongPortInterface::class),
-            $this->movieIngest($movies ?? $this->createStub(MovieRepositoryInterface::class), $videos ?? $this->createStub(VideoRepositoryInterface::class), $mediaFiles),
-            new VideoFileIngest(
-                $videos ?? $this->createStub(VideoRepositoryInterface::class),
-                $videoProbe ?? $this->createStub(VideoProbePortInterface::class),
-                $mediaFiles,
-                $videoIngestTransaction,
-                $videoIngestLogger,
-            ),
             $metadata,
             $bus,
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -226,8 +219,19 @@ final class FilesDiscoveredRefusedContainerTest extends TestCase
             audioProbe: $audioProbe ?? $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $videos ?? $this->createStub(VideoRepositoryInterface::class),
+                    $videoProbe ?? $this->createStub(VideoProbePortInterface::class),
+                    $mediaFiles,
+                    $videoIngestTransaction,
+                    $videoIngestLogger,
+                ),
+                $this->movieIngest($movies ?? $this->createStub(MovieRepositoryInterface::class), $videos ?? $this->createStub(VideoRepositoryInterface::class), $mediaFiles),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $videoIngestLogger,
+            )],
         );
     }
 }

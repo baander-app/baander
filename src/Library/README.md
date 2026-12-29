@@ -11,12 +11,10 @@ The `Library` aggregate represents a watched directory. Scanning is the core ope
 
 1. `LibraryScanClaims` claims the library with one statement that locks the library row and succeeds only while no live claim holds it. The claim is a lease (`claim_id`, `claim_kind`, `claim_expires_at`, 15 minutes by default) under a new claim ID; a lapsed claim is taken over. A claim has a kind: a `scan` claim sets the scan status to `scanning`, and a `delete` claim, which a delete with files holds (see Media File Deletion), leaves the scan status and last scan time alone. A refused claim throws `LibraryBusyException` (409, reason `library_busy`, with the holder's kind). The web then queues `ScanLibraryCommand` with the claim ID, while `app:library:scan` runs it inline and ends the claim when the scan fails or is interrupted
 2. `ScanLibraryHandler` takes the claim for its claim ID (renewing it, or claiming the library again when the claim ended, as for a retried job) and stops with a conflict when another scan or a delete with files holds a live claim. The scanners renew the lease through `LibraryScanLease` at most once a minute; a scan that finds its claim gone stops. Completing or failing the scan ends the claim; a lapsed scan claim reads as `failed`. `app:library:scan --release` ends a claim of either kind for an operator
-3. `MusicScanner` walks the directory, reads audio metadata tags, creates Catalog entities via port interfaces
-4. `CoverArtExtractor` extracts embedded cover art and dispatches `ExtractAlbumCoverCommand` to Metadata
+3. The scanner of the library's type lists the directory and selects the files that belong to it. `LibraryFileScan` hashes them, updates the file index and publishes each directory with new or changed files as a `FilesDiscovered` message in the same transaction
+4. The context that owns the titles imports the message's files. Catalog receives the message, imports music itself, and hands the files of every other type to the `LibraryFilesIngestInterface` that imports it
 
 `LibraryMembershipQueryPort` handles the user-library membership lookup used by Notification to determine who to notify about scan results.
-
-The scanner directly references Metadata reader classes (`FlacReader`, `Id3Reader`, etc.) rather than going through a port — this is a known layer violation.
 
 ## Ports
 
@@ -24,7 +22,7 @@ The scanner directly references Metadata reader classes (`FlacReader`, `Id3Reade
 |------|---------|
 | `LibraryPortInterface` | Library CRUD |
 | `DirectoryScannerPortInterface` | Filesystem scanning |
-| `CoverArtExtractorPortInterface` | Cover art extraction |
+| `LibraryFilesIngestInterface` | Import of discovered files by the context that owns the titles of a library type |
 | `LibraryMembershipQueryPort` | User-library membership queries |
 | `LibraryMediaFilesInterface` | Guarded deletion of media files inside a library root |
 
@@ -36,8 +34,9 @@ The scanner directly references Metadata reader classes (`FlacReader`, `Id3Reade
 
 ## Interactions
 
-- **Catalog** — scanner populates artists, albums, songs, genres via port interfaces
-- **Metadata** — dispatches `ExtractAlbumCoverCommand` after scan; references reader classes directly (violation)
+- **Catalog** — imports the discovered files; Library imports nothing from it
+- **Transcode** — inspects disc backups through `DiscProbePortInterface`
+- **Media** — deletes a library's stored pictures through `LibraryImagesInterface`
 - **Auth** — `UserLibraryEntity` has Doctrine FK to `UserEntity`
 
 ---

@@ -6,7 +6,11 @@ namespace App\Tests\Integration\Library;
 
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
 use App\Catalog\Application\Port\MetadataContentReaderPortInterface;
+use App\Catalog\Application\Port\VideoMatchRequestInterface;
+use App\Catalog\Application\Service\MovieFileIngest;
+use App\Catalog\Application\Service\TvLibraryIngest;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
 use App\Kernel;
 use App\Library\Application\Message\DiscoveredFile;
@@ -430,15 +434,21 @@ SQL);
         foreach ($reflection->getConstructor()->getParameters() as $parameter) {
             $arguments[] = match ($parameter->getName()) {
                 'transaction' => $transaction ?? $reflection->getProperty('transaction')->getValue($handler),
-                'videoFileIngest' => $transaction === null
-                    ? $reflection->getProperty('videoFileIngest')->getValue($handler)
-                    : new VideoFileIngest(
-                        $container->get(VideoRepositoryInterface::class),
-                        $container->get(VideoProbePortInterface::class),
-                        $container->get(LibraryMediaFilesInterface::class),
-                        $transaction,
+                'ingests' => $transaction === null
+                    ? $reflection->getProperty('ingests')->getValue($handler)
+                    : [new VideoLibraryIngest(
+                        new VideoFileIngest(
+                            $container->get(VideoRepositoryInterface::class),
+                            $container->get(VideoProbePortInterface::class),
+                            $container->get(LibraryMediaFilesInterface::class),
+                            $transaction,
+                            $container->get(LoggerInterface::class),
+                        ),
+                        $container->get(MovieFileIngest::class),
+                        $container->get(TvLibraryIngest::class),
+                        $container->get(VideoMatchRequestInterface::class),
                         $container->get(LoggerInterface::class),
-                    ),
+                    )],
                 'metadataReader' => $metadataReader ?? $reflection->getProperty('metadataReader')->getValue($handler),
                 default => $reflection->getProperty($parameter->getName())->getValue($handler),
             };

@@ -14,6 +14,7 @@ use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Model\Video;
@@ -209,14 +210,6 @@ final class FilesDiscoveredCurrentObservationTest extends TestCase
             $this->albums,
             $this->createStub(GenrePortInterface::class),
             $this->songs,
-            $this->movieIngest($this->movies, $this->videos, $videoIngestMedia),
-            new VideoFileIngest(
-                $this->videos,
-                new FFprobeAdapter(new JsonEncoder()),
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $videoIngestLogger,
-            ),
             $this->metadata,
             $this->bus,
             $this->lyrics,
@@ -227,8 +220,19 @@ final class FilesDiscoveredCurrentObservationTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $this->videos,
+                    new FFprobeAdapter(new JsonEncoder()),
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $videoIngestLogger,
+                ),
+                $this->movieIngest($this->movies, $this->videos, $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $videoIngestLogger,
+            )],
         );
     }
 }

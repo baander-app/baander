@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Catalog\Application\CommandHandler;
 
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
-use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistIdentity;
 use App\Catalog\Application\Port\ArtistIdentityResolverInterface;
@@ -16,19 +15,15 @@ use App\Catalog\Application\Port\IdentifiedArtist;
 use App\Catalog\Application\Port\MetadataContentReaderPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Service\FilePlace;
-use App\Catalog\Application\Service\MovieFileIngest;
-use App\Catalog\Application\Service\TitledFiles;
-use App\Catalog\Application\Service\TvLibraryIngest;
-use App\Catalog\Application\Service\VideoFileIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
-use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\ValueObject\AlbumType;
 use App\Catalog\Domain\ValueObject\ArtistRole;
 use App\Catalog\Domain\ValueObject\MatchedSongField;
 use App\Catalog\Domain\ValueObject\MusicbrainzId;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
+use App\Library\Application\Port\LibraryFilesIngestInterface;
 use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Library\Application\Port\LibraryMediaFileVerdict;
 use App\Lyrics\Application\Port\LyricsFetchRequestInterface;
@@ -42,6 +37,7 @@ use App\Transcode\Application\Exception\UnsupportedMediaContainerException;
 use App\Transcode\Application\Port\AudioProbePortInterface;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
@@ -65,14 +61,11 @@ final class FilesDiscoveredHandler
     /** The largest `.lrc` sidecar an import reads as a song's lyrics. */
     private const int LYRICS_SIDECAR_BYTES = 1_048_576;
 
-    private readonly TitledFiles $titledFiles;
-
+    /** @param iterable<LibraryFilesIngestInterface> $ingests the imports of the library types other than music */
     public function __construct(
         private readonly AlbumPortInterface $albumService,
         private readonly GenrePortInterface $genreService,
         private readonly SongPortInterface $songService,
-        private readonly MovieFileIngest $movieFileIngest,
-        private readonly VideoFileIngest $videoFileIngest,
         private readonly MetadataContentReaderPortInterface $metadataReader,
         private readonly MessageBusInterface $messageBus,
         private readonly LyricsFetchRequestInterface $lyricsFetch,
@@ -83,10 +76,9 @@ final class FilesDiscoveredHandler
         private readonly AudioProbePortInterface $audioProbe,
         private readonly ArtistIdentityResolverInterface $artistIdentities,
         private readonly ArtistSyncRequestInterface $artistSyncs,
-        private readonly TvLibraryIngest $tvLibraryIngest,
-        private readonly VideoMatchRequestInterface $videoMatches,
+        #[AutowireIterator(LibraryFilesIngestInterface::class)]
+        private readonly iterable $ingests,
     ) {
-        $this->titledFiles = new TitledFiles($songService, $videoFileIngest);
     }
 
     #[AsMessageHandler(sign: true)]
@@ -104,11 +96,11 @@ final class FilesDiscoveredHandler
         // Files deleted since the scan found them become no song, video or album.
         [$files, $failures] = $this->presentFiles($message);
         if ($files !== []) {
-            match ($message->libraryType) {
-                'music' => $this->processMusicFiles($message, $files),
-                'movie', 'tv_show' => $this->processVideoFiles($message, $files),
-                default => throw new RuntimeException(sprintf('Unknown library type: %s', $message->libraryType)),
-            };
+            if ($message->libraryType === 'music') {
+                $this->processMusicFiles($message, $files);
+            } else {
+                $this->importThrough($this->ingestFor($message->libraryType), $message, $files);
+            }
         }
         if ($failures !== []) {
             throw new RuntimeException($this->buildFailureMessage($failures));
@@ -1194,80 +1186,63 @@ final class FilesDiscoveredHandler
     }
 
     /** @param list<DiscoveredFile> $files the message's files that still exist */
-    private function processVideoFiles(FilesDiscovered $message, array $files): void
+    private function importThrough(LibraryFilesIngestInterface $ingest, FilesDiscovered $message, array $files): void
     {
-        $failures = [];
-        $committedPaths = [];
-        $ingest = $message->libraryType === 'tv_show' ? $this->tvLibraryIngest : $this->movieFileIngest;
-        $library = $message->libraryId;
-        $videoFiles = array_filter(
-            $files,
-            static fn (DiscoveredFile $file): bool => $file->isVideo() && $ingest->accepts($file),
-        ) |> array_values(...);
-        foreach (array_chunk($videoFiles, self::BATCH_SIZE) as $batch) {
-            $result = $this->videoFileIngest->importBatch(
-                $library,
-                $batch,
-                static fn (array $files): array => $ingest->prepareBatch($library, $files),
-                static function (DiscoveredFile $file, Video $video, array $known) use ($ingest, $library): void {
-                    $ingest->ingestFile($library, $file, $video, $known);
-                },
-                $ingest->flush(...),
-            );
-            array_push($failures, ...$result['failures']);
-            $written = $result['writtenPaths'];
-            if ($written === null) {
-                $this->requeueWhileHeld(new FilesDiscovered(
-                    $message->libraryId,
-                    $message->libraryType,
-                    $message->directory,
-                    array_filter(
-                        $files,
-                        static fn(DiscoveredFile $file): bool => !isset($committedPaths[$file->absolutePath]),
-                    ) |> array_values(...),
-                ));
+        $import = $ingest->import($message->libraryId, $message->libraryType, $files);
+        $imported = array_fill_keys($import->importedPaths, true);
+        if ($import->held) {
+            $this->requeueWhileHeld(new FilesDiscovered(
+                $message->libraryId,
+                $message->libraryType,
+                $message->directory,
+                array_filter(
+                    $files,
+                    static fn (DiscoveredFile $file): bool => !isset($imported[$file->absolutePath]),
+                ) |> array_values(...),
+            ));
 
-                return;
-            }
-            foreach ($written as $path) {
-                $committedPaths[$path] = true;
-            }
-            $this->requestVideoMatches($message->libraryId, array_filter(
-                $batch,
-                static fn (DiscoveredFile $file): bool => isset($committedPaths[$file->absolutePath]),
-            ) |> array_values(...));
+            return;
         }
-        $this->requestVideoMatches($message->libraryId, array_filter(
+        $this->recordImports($message->libraryId, $import->failures === [] ? $files : array_filter(
             $files,
-            static fn (DiscoveredFile $file): bool => !$file->isVideo(),
-        ) |> array_values(...));
-
-        $this->recordImports($library, $failures === [] ? $files : array_filter(
-            $files,
-            static fn (DiscoveredFile $file): bool => isset($committedPaths[$file->absolutePath]),
+            static fn (DiscoveredFile $file): bool => isset($imported[$file->absolutePath]),
         ));
-        if ($failures !== []) {
-            throw new RuntimeException($this->buildFailureMessage($failures));
+        if ($import->failures !== []) {
+            throw new RuntimeException($this->buildFailureMessage($import->failures));
         }
     }
 
-    /** @param list<DiscoveredFile> $files */
-    private function requestVideoMatches(Uuid $libraryId, array $files): void
+    private function ingestFor(string $libraryType): LibraryFilesIngestInterface
+    {
+        foreach ($this->ingests as $ingest) {
+            if ($ingest->imports($libraryType)) {
+                return $ingest;
+            }
+        }
+
+        throw new RuntimeException(sprintf('Unknown library type: %s', $libraryType));
+    }
+
+    /**
+     * Which files of the message a title plays from: a song is found by its path.
+     *
+     * @param list<DiscoveredFile> $files files of the message
+     *
+     * @return array<string, DiscoveredFile> by path
+     */
+    private function titledFiles(FilesDiscovered $message, array $files): array
     {
         if ($files === []) {
-            return;
+            return [];
         }
-        try {
-            $this->videoMatches->requestAfterImport($libraryId, array_map(
-                static fn (DiscoveredFile $file): string => $file->relativePath,
-                $files,
-            ));
-        } catch (\Throwable $failure) {
-            $this->logger->warning('Video files were imported but their match requests could not be queued.', [
-                'library_id' => $libraryId->toString(),
-                'exception' => $failure,
-            ]);
+        if ($message->libraryType !== 'music') {
+            return $this->ingestFor($message->libraryType)->titled($files);
         }
+        $byPath = array_column($files, null, 'absolutePath');
+
+        $songs = $this->songService->findByPathsInLibrary($message->libraryId, array_keys($byPath));
+
+        return array_intersect_key($byPath, $songs);
     }
 
     /**
@@ -1379,7 +1354,7 @@ final class FilesDiscoveredHandler
             return [$files, []];
         }
 
-        $titled = $this->titledFiles->among($message, array_filter(
+        $titled = $this->titledFiles($message, array_filter(
             $files,
             static fn(DiscoveredFile $file): bool => isset($missing[$file->absolutePath]),
         ) |> array_values(...));

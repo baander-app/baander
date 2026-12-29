@@ -13,6 +13,7 @@ use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -82,14 +83,6 @@ final class AudioMetadataImportTest extends TestCase
                 $albums,
                 $this->createStub(GenrePortInterface::class),
                 $songs,
-                $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
-                new VideoFileIngest(
-                    $this->createStub(VideoRepositoryInterface::class),
-                    $this->createStub(VideoProbePortInterface::class),
-                    $videoIngestMedia,
-                    $videoIngestTransaction,
-                    $videoIngestLogger,
-                ),
                 MetadataReaderFixture::contentReader(),
                 $this->createStub(MessageBusInterface::class),
                 $this->createStub(LyricsFetchRequestInterface::class),
@@ -100,8 +93,19 @@ final class AudioMetadataImportTest extends TestCase
                 $this->audioProbeStub(),
                 $this->artistIdentitiesStub(),
                 $this->createStub(ArtistSyncRequestInterface::class),
-                tvLibraryIngest: $this->unusedTvIngest(),
-                videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+                ingests: [new VideoLibraryIngest(
+                    new VideoFileIngest(
+                        $this->createStub(VideoRepositoryInterface::class),
+                        $this->createStub(VideoProbePortInterface::class),
+                        $videoIngestMedia,
+                        $videoIngestTransaction,
+                        $videoIngestLogger,
+                    ),
+                    $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
+                    $this->unusedTvIngest(),
+                    $this->createStub(VideoMatchRequestInterface::class),
+                    $videoIngestLogger,
+                )],
             );
             $handler(new FilesDiscovered($library, 'music', $directory, [$file]));
             self::assertSame($before, hash_file('xxh3', $path));

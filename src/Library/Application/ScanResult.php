@@ -20,4 +20,10 @@ final readonly class ScanResult
         public readonly array $unjudgedFolders = [],
     ) {
     }
+
+    /** @param list<string> $folders */
+    public function withUnjudgedFolders(array $folders): self
+    {
+        return clone($this, ['unjudgedFolders' => [...$this->unjudgedFolders, ...$folders] |> array_unique(...) |> array_values(...)]);
+    }
 }

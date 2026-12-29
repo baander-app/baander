@@ -14,6 +14,7 @@ use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -91,14 +92,6 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             $albumPort,
             $genrePort,
             $songPort,
-            $this->movieIngest($moviePort, $videoRepository, $videoIngestMedia),
-            new VideoFileIngest(
-                $videoRepository,
-                $ffprobe,
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $logger,
-            ),
             $metadataReader,
             $messageBus,
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -109,8 +102,19 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $videoRepository,
+                    $ffprobe,
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $logger,
+                ),
+                $this->movieIngest($moviePort, $videoRepository, $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $logger,
+            )],
         );
 
         $message = new FilesDiscovered($libraryId, 'music', $directory, [$file]);
@@ -176,14 +180,6 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             $albumPort,
             $genrePort,
             $songPort,
-            $this->movieIngest($moviePort, $videoRepository, $videoIngestMedia),
-            new VideoFileIngest(
-                $videoRepository,
-                $ffprobe,
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $logger,
-            ),
             $metadataReader,
             $messageBus,
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -194,8 +190,19 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $videoRepository,
+                    $ffprobe,
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $logger,
+                ),
+                $this->movieIngest($moviePort, $videoRepository, $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $logger,
+            )],
         );
 
         $message = new FilesDiscovered($libraryId, 'music', $directory, [$fileOne, $fileTwo]);
@@ -363,14 +370,6 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             $albumPort,
             $genrePort,
             $songPort,
-            $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
-            new VideoFileIngest(
-                $this->createStub(VideoRepositoryInterface::class),
-                new FFprobeAdapter(new JsonEncoder()),
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $videoIngestLogger,
-            ),
             $metadataReader,
             $bus,
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -381,8 +380,19 @@ final class FilesDiscoveredHandlerReliabilityTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $this->createStub(VideoRepositoryInterface::class),
+                    new FFprobeAdapter(new JsonEncoder()),
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $videoIngestLogger,
+                ),
+                $this->movieIngest($this->createStub(MovieRepositoryInterface::class), $this->createStub(VideoRepositoryInterface::class), $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $videoIngestLogger,
+            )],
         );
         $file = $this->observedFile(new DiscoveredFile('/music/Test Album/01-track.mp3', 'Test Album/01-track.mp3', 'mp3', 1_000_000, time(), 'cover-fanout-hash'));
         $message = new FilesDiscovered($libraryId, 'music', '/music/Test Album', [$file]);

@@ -15,6 +15,7 @@ use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\MovieLibraryIngest;
 use App\Catalog\Application\Service\VideoFileIngest;
+use App\Catalog\Application\Service\VideoLibraryIngest;
 use App\Catalog\Domain\Model\Movie;
 use App\Catalog\Domain\Model\Video;
 use App\Catalog\Domain\Repository\VideoRepositoryInterface;
@@ -88,14 +89,6 @@ final class MovieLibraryIngestTest extends TestCase
             $this->createStub(AlbumPortInterface::class),
             $this->createStub(GenrePortInterface::class),
             $this->createStub(SongPortInterface::class),
-            $this->movieIngest($movies, $videos, $videoIngestMedia),
-            new VideoFileIngest(
-                $videos,
-                new FFprobeAdapter(new JsonEncoder()),
-                $videoIngestMedia,
-                $videoIngestTransaction,
-                $videoIngestLogger,
-            ),
             $this->createStub(MetadataContentReaderPortInterface::class),
             $this->createStub(MessageBusInterface::class),
             $this->createStub(LyricsFetchRequestInterface::class),
@@ -106,8 +99,19 @@ final class MovieLibraryIngestTest extends TestCase
             audioProbe: $this->audioProbeStub(),
             artistIdentities: $this->artistIdentitiesStub(),
             artistSyncs: $this->createStub(ArtistSyncRequestInterface::class),
-            tvLibraryIngest: $this->unusedTvIngest(),
-            videoMatches: $this->createStub(VideoMatchRequestInterface::class),
+            ingests: [new VideoLibraryIngest(
+                new VideoFileIngest(
+                    $videos,
+                    new FFprobeAdapter(new JsonEncoder()),
+                    $videoIngestMedia,
+                    $videoIngestTransaction,
+                    $videoIngestLogger,
+                ),
+                $this->movieIngest($movies, $videos, $videoIngestMedia),
+                $this->unusedTvIngest(),
+                $this->createStub(VideoMatchRequestInterface::class),
+                $videoIngestLogger,
+            )],
         );
 
         return new MovieLibraryIngest($provisioning, $handler, $videos);

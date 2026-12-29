@@ -604,7 +604,7 @@ deptrac:
     - name: 'Library Files Discovered Contract'
       collectors:
         - type: classLike
-          value: '^App\\Library\\Application\\Message\\(FilesDiscovered|DiscoveredFile)$'
+          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\LibraryFiles(IngestInterface|Import))$'
 
     - name: 'Library Disc Backup Contract'
       collectors:
@@ -662,7 +662,7 @@ deptrac:
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryContentStatsInterface$'
             - type: classLike
-              value: '^App\\Library\\Application\\Message\\(FilesDiscovered|DiscoveredFile)$'
+              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\LibraryFiles(IngestInterface|Import))$'
             - type: classLike
               value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
             - type: classLike
