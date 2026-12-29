@@ -62,7 +62,7 @@ final class IssueNameParserTest extends TestCase
         yield 'German' => ['Sample.Weekly.17.Dezember.2026.GERMAN.pdf', 'Sample Weekly', $issue];
         yield 'German abbreviation' => ['Sample.Weekly.17.Dez.2026.pdf', 'Sample Weekly', $issue];
         yield 'Norwegian' => ['Sample.Weekly.17.desember.2026.pdf', 'Sample Weekly', $issue];
-        yield 'title that starts with a number' => ['7.TV.Days.14.December.2026.DANiSH.pdf', '7 TV Days', ['date' => '2026-12-14', 'precision' => 'day']];
+        yield 'title that starts with a number' => ['9.Sample.Days.14.December.2026.DANiSH.pdf', '9 Sample Days', ['date' => '2026-12-14', 'precision' => 'day']];
         yield 'title that ends in a number' => ['Studio.54.17.December.2026.pdf', 'Studio 54', $issue];
         yield 'month first' => ['Sample Weekly - December 17, 2026.pdf', 'Sample Weekly', $issue];
         yield 'month first without a comma' => ['Sample.Weekly.December.17.2026.pdf', 'Sample Weekly', $issue];

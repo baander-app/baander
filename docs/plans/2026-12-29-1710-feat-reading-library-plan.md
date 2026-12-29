@@ -289,7 +289,7 @@ U1 changes nothing that a user sees and lands alone, and so do U3 and U4, which 
   - `Sample.Weekly.Nr.51.2026` gives number 51 and year 2026.
   - `Sample.Comics.Nr.1281` gives number 1281 and no year.
   - `Sample.Monthly.Januar.2027` and `Sample.Monthly.January.2027` give the same month.
-  - `7.TV.Days.14.December.2026` keeps the 7 in the title.
+  - `9.Sample.Days.14.December.2026` keeps the 9 in the title.
   - `31.02.2026` and week 54 are no date and no week, and the name is reported as unread.
   - "SØNDAGSBLADET", "Soendagsbladet" and "Søndagsbladet" share one key, and the shown title keeps the `ø`.
   - Two issues on either side of New Year sort by week year, not by calendar year.

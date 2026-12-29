@@ -164,11 +164,11 @@ final class IssuePageTest extends TestCase
     public function testAPageAnswersItsText(): void
     {
         $this->connection()->executeStatement(
-            "INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, 2, 'Søndag' FROM issue_copies WHERE issue_id = ?",
+            "INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, 2, 'Lørdag' FROM issue_copies WHERE issue_id = ?",
             [$this->issue->getId()->toString()],
         );
 
-        self::assertSame(['page' => 2, 'text' => 'Søndag'], $this->read($this->path('/pages/2/text'), $this->member));
+        self::assertSame(['page' => 2, 'text' => 'Lørdag'], $this->read($this->path('/pages/2/text'), $this->member));
         self::assertSame(['page' => 3, 'text' => ''], $this->read($this->path('/pages/3/text'), $this->member));
     }
 

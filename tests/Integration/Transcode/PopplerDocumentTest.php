@@ -16,7 +16,7 @@ use Symfony\Component\Filesystem\Filesystem;
 /** Runs the image's Poppler under the image's launcher, as a queue worker does. */
 final class PopplerDocumentTest extends TestCase
 {
-    private const array TEXTS = ['alpha', 'SØNDAG (bravo)', 'charlie'];
+    private const array TEXTS = ['alpha', 'LØRDAG (bravo)', 'charlie'];
 
     private string $folder;
 
