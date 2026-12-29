@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { useContinueReading, usePublications } from '../api/hooks'
@@ -5,6 +6,8 @@ import { CardGrid } from '../components/card-styles'
 import { ContinueReadingCard } from '../components/IssueCard'
 import { PublicationCard } from '../components/PublicationCard'
 import { LoadingCards, ReadingFailure } from '../components/ReadingNotices'
+import { PageSearchForm } from '../components/search/PageSearchForm'
+import { PageSearchResults } from '../components/search/PageSearchResults'
 import { Page, PageHeader, PageTitle, ReadingMessage, Section, SectionTitle, TextLink } from '../components/reading-page-styles'
 import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
 
@@ -51,10 +54,9 @@ function Titles() {
   )
 }
 
-export function ReadingHomePage() {
+function Shelves() {
   return (
-    <Page>
-      <PageTitle>Reading</PageTitle>
+    <>
       <Section aria-labelledby="continue-reading">
         <SectionTitle id="continue-reading">Continue Reading</SectionTitle>
         <ContinueReading />
@@ -66,6 +68,22 @@ export function ReadingHomePage() {
         </PageHeader>
         <Titles />
       </Section>
+    </>
+  )
+}
+
+/** The words that are searched stand in the address, so that Back returns to them from the reader. */
+export function ReadingHomePage() {
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+
+  return (
+    <Page>
+      <PageHeader>
+        <PageTitle>Reading</PageTitle>
+        <PageSearchForm query={query} onSearch={words => setParams(words === '' ? {} : { q: words })} />
+      </PageHeader>
+      {query === '' ? <Shelves /> : <PageSearchResults query={query} />}
     </Page>
   )
 }

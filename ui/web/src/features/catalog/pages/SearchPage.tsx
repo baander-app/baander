@@ -4,6 +4,8 @@ import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { SearchResults } from '../components/SearchResults'
 import { MoviesSearchResults } from '@/features/movies/components/MoviesSearchResults'
+import { ReadingSearchResults } from '@/features/reading/components/search/ReadingSearchResults'
+import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
 import { MEDIA_TYPE_LABELS, useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
@@ -54,14 +56,26 @@ const EmptyText = styled.p`
 
 const SCOPE_LABELS: Record<string, string> = MEDIA_TYPE_LABELS
 
+const SCOPE_FIELDS: Record<string, string> = {
+  movies: 'Search movies',
+  ebooks: 'Search titles and issues',
+}
+
+const SCOPE_INVITATIONS: Record<string, string> = {
+  movies: 'Search movies, people, franchises, and your collections.',
+  ebooks: 'Search magazines and newspapers by title, and their issues by date, week or number.',
+}
+
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
   const activeMedia = useMediaModeStore(state => state.activeMedia)
-  const scope = searchParams.get('scope') ?? (activeMedia === 'movies' ? 'movies' : 'all')
+  const offersReading = useOfferedMediaTypes().includes('ebooks')
+  const scope = searchParams.get('scope') ?? (activeMedia === 'movies' || activeMedia === 'ebooks' ? activeMedia : 'all')
   const content = useRef<HTMLDivElement>(null)
   const includesMovies = scope === 'movies' || scope === 'all'
-  const includesMusic = scope !== 'movies'
+  const includesMusic = scope !== 'movies' && scope !== 'ebooks'
+  const includesReading = scope === 'ebooks' || (scope === 'all' && offersReading)
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -88,7 +102,7 @@ export function SearchPage() {
       <TopBar>
         <Title>Search</Title>
         <SearchForm key={query} role="search" aria-label="Search library" onSubmit={search}>
-          <Input name="q" defaultValue={query} aria-label={scope === 'movies' ? 'Search movies' : 'Search library'} />
+          <Input name="q" defaultValue={query} aria-label={SCOPE_FIELDS[scope] ?? 'Search library'} />
           <Button type="submit" variant="secondary"><Search size={16} aria-hidden="true" /> Search</Button>
         </SearchForm>
         <Button type="button" variant="ghost" onClick={toggleScope}>
@@ -101,12 +115,13 @@ export function SearchPage() {
         {!query ? (
           <EmptyState>
             <Search size={32} strokeWidth={1.5} aria-hidden="true" />
-            <EmptyText>{scope === 'movies' ? 'Search movies, people, franchises, and your collections.' : 'Search your library.'}</EmptyText>
+            <EmptyText>{SCOPE_INVITATIONS[scope] ?? 'Search your library.'}</EmptyText>
           </EmptyState>
         ) : (
           <>
             {includesMovies ? <MoviesSearchResults query={query} containerRef={content} /> : null}
             {includesMusic ? <SearchResults query={query} /> : null}
+            {includesReading ? <ReadingSearchResults query={query} /> : null}
           </>
         )}
       </ContentArea>

@@ -18,7 +18,7 @@ async function reachLoopback(context: BrowserContext, baseURL: string) {
 }
 
 const reader = (page: Page) => page.getByRole('region', { name: /Sample Weekly/ })
-const announced = (page: Page) => reader(page).getByRole('status')
+const announced = (page: Page) => reader(page).getByRole('status').first()
 const picture = (page: Page, number: number) => page.getByRole('img', { name: `Page ${number}`, exact: true })
 
 async function openIssue(page: Page, issue: SampleIssue = {}) {
@@ -134,6 +134,40 @@ test('offers a failed page again in its place, and goes on turning', async ({ pa
   server.failing.clear()
   await retry.click()
   await expect(picture(page, 1)).toBeVisible()
+})
+
+test('opens a page that the search in all issues found, and returns to the results', async ({ page }) => {
+  await serveSampleIssue(page, { readPage: 2 })
+  await page.goto('/reading?q=harbour')
+  await expect(page.getByText('2 pages in 1 issue')).toBeVisible()
+  await page.getByRole('link', { name: /^Page 9/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(announced(page)).toHaveText('Pages 8 and 9 of 12')
+
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('2 pages in 1 issue')).toBeVisible()
+})
+
+test('searches beside the pages in a wide window and over them in a narrow one', async ({ page }) => {
+  await openIssue(page)
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('button', { name: 'Search this issue' }).click()
+  const panel = page.getByRole('complementary', { name: 'Search this issue' })
+  // The words belong to the field, which has the focus: `f` alone would open full screen.
+  await page.keyboard.type('for the harbour')
+  await page.keyboard.press('Enter')
+  await panel.getByRole('button', { name: /^Page 9/ }).click()
+  await expect(announced(page)).toHaveText('Pages 8 and 9 of 12')
+  const right = await restingBox(picture(page, 9))
+  expect(right.x + right.width).toBeLessThanOrEqual((await box(panel)).x)
+
+  await page.setViewportSize(PHONE)
+  await expect.poll(async () => (await box(panel)).width).toBe(PHONE.width)
+  await panel.getByRole('button', { name: /^Page 4/ }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(announced(page)).toHaveText('Page 4 of 12')
 })
 
 test('leaves full screen before it leaves the issue', async ({ page }) => {

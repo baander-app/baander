@@ -62,6 +62,8 @@ describe('live updates of the reading library', () => {
       readingKeys.publication('harbour'),
       readingKeys.issues('harbour', FIRST_PAGE),
       readingKeys.issue('spring'),
+      readingKeys.issuesNamed({ q: 'harbour week 52', limit: 12 }),
+      readingKeys.pageSearch('ferry'),
       readingKeys.continueReading(FIRST_PAGE),
     ]) expect(familiesOf(key), JSON.stringify(key)).toEqual(['activity'])
     expect(familiesOf(readingKeys.review(FIRST_PAGE))).toEqual(['catalog'])

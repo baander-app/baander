@@ -1,6 +1,6 @@
 import { firstKeyMatches, keyStartsWith, type LiveQueryDescriptor } from '@/shared/live/descriptor-types'
 
-const titlesAndIssues = /^\/api\/reading\/(?:publications|issues)(?:\/[^/]+(?:\/issues)?)?$/
+const titlesAndIssues = /^\/api\/reading\/(?:search|(?:publications|issues)(?:\/[^/]+(?:\/issues)?)?)$/
 
 export const readingLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {

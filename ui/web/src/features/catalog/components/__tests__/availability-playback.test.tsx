@@ -24,6 +24,11 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   useGetArtistIndex: () => ({ data: { data: [] } }),
   useGetSongIndex: () => ({ data: { data: songs } }),
 }))
+vi.mock('@/features/layout/hooks/use-offered-media-types', () => ({ useOfferedMediaTypes: () => ['music'] }))
+vi.mock('@/features/reading/api/hooks', () => ({
+  useIssuesNamed: () => ({ data: undefined }),
+  usePublications: () => ({ data: undefined }),
+}))
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getTotalSize: () => count * 32,
@@ -89,7 +94,7 @@ describe('music availability in browse surfaces', () => {
   })
 
   it('keeps unavailable Spotlight results visible and queues the selected available public ID', () => {
-    render(<SpotlightOverlay />)
+    render(<MemoryRouter><SpotlightOverlay /></MemoryRouter>)
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     expect(screen.getByText('· Unavailable')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Missing song'))

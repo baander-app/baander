@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { fetchIssue, fetchPageText } from './reader-api'
+import { fetchIssue, fetchPageText, searchIssue } from './reader-api'
 
 /**
  * The issue as it stands when the reader opens. Nothing cached answers it, because another device may
@@ -18,6 +18,15 @@ export function usePageText(issueId: string, page: number) {
   return useQuery({
     queryKey: ['reading-page-text', issueId, page],
     queryFn: ({ signal }) => fetchPageText(issueId, page, signal),
+    staleTime: Infinity,
+  })
+}
+
+export function useIssueSearch(issueId: string, query: string) {
+  return useQuery({
+    queryKey: ['reading-issue-search', issueId, query],
+    queryFn: ({ signal }) => searchIssue(issueId, query, signal),
+    enabled: query !== '',
     staleTime: Infinity,
   })
 }

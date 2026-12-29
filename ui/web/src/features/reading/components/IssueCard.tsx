@@ -11,19 +11,26 @@ import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink, IssueLink }
 import { IssueCover } from './IssueCover'
 import { ReadMark } from './ReadMark'
 
-/** An issue among the others of its title: a click previews it, Enter opens it. */
-export function IssueCard({ issue }: { issue: IssueSummary }) {
+interface IssueCardProps {
+  issue: IssueSummary
+  /** For a list that holds issues of several titles. */
+  namesTitle?: boolean
+}
+
+/** An issue among others: a click previews it, Enter opens it. */
+export function IssueCard({ issue, namesTitle = false }: IssueCardProps) {
   const openByKey = useOpenByKey(issueRoute(issue.publicId))
   const actions = useIssueActions(issue)
   const select = useSelectionStore(state => state.select)
   const selected = useSelectionStore(state => state.selectedType === 'issue' && state.selectedId === issue.publicId)
+  const { title } = issue.publication
   const { name, caption } = issueLabel(issue)
   const problem = issueProblem(issue.state)
   const progress = readingProgress(issue)
 
   return (
     <VideoContextActions actions={actions}>
-      <Card data-selected={selected} aria-label={name}>
+      <Card data-selected={selected} aria-label={namesTitle ? issueFullName(issue) : name}>
         <CoverButton
           type="button"
           aria-label={`Preview ${issueFullName(issue)}`}
@@ -34,7 +41,13 @@ export function IssueCard({ issue }: { issue: IssueSummary }) {
           <IssueCover source={issue.coverUrl} />
         </CoverButton>
         <CardText>
-          <IssueLink to={issueRoute(issue.publicId)}>{name}</IssueLink>
+          {namesTitle && (
+            <CardLink to={issueRoute(issue.publicId)}>
+              <ContentText text={title} textRole="body-sm" />
+            </CardLink>
+          )}
+          {namesTitle && name !== title && <CardLine>{name}</CardLine>}
+          {!namesTitle && <IssueLink to={issueRoute(issue.publicId)}>{name}</IssueLink>}
           {caption && <CardLine>{caption}</CardLine>}
           {problem && <CardLine>{problem}</CardLine>}
           {isRead(issue) && <ReadMark />}

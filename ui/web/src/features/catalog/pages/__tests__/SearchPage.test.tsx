@@ -1,19 +1,27 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, screen } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../../tests/test-utils'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+import { anIssue, aPublication, pageOf } from '@/features/reading/__tests__/fixtures'
+import type { IssueSummary, Publication } from '@/features/reading/api/types'
 import { MoviesPeoplePage } from '@/features/movies/pages/MoviesPeoplePage'
 import { SearchPage } from '../SearchPage'
 
-const { request } = vi.hoisted(() => ({ request: vi.fn() }))
+const { request, offered } = vi.hoisted(() => ({
+  request: vi.fn(),
+  offered: { types: ['music', 'movies'] },
+}))
 
 vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: { get: request },
 }))
 vi.mock('@/features/catalog/components/SearchResults', () => ({
   SearchResults: () => <p>Music results</p>,
+}))
+vi.mock('@/features/layout/hooks/use-offered-media-types', () => ({
+  useOfferedMediaTypes: () => offered.types,
 }))
 vi.mock('@/features/catalog/components/MovieGridItem', () => ({
   MovieGridItem: ({ movie }: { movie: { title: string } }) => <p>{movie.title}</p>,
@@ -41,7 +49,10 @@ beforeEach(() => {
     },
   })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  offered.types = ['music', 'movies']
+})
 
 describe('SearchPage Movies scope', () => {
   it('renders each movie result group and its destination without music results', async () => {
@@ -84,5 +95,60 @@ describe('SearchPage Movies scope', () => {
     expect(screen.getByText('Search movies, people, franchises, and your collections.')).toBeInTheDocument()
     expect(screen.getByLabelText('Search movies')).toBeInTheDocument()
     useMediaModeStore.getState().setActiveMedia('music')
+  })
+})
+
+describe('SearchPage Reading scope', () => {
+  const issue = anIssue('week-52', { designation: { date: null, week: 52, number: null, year: 2026 } })
+
+  function answer(titles: Publication[], issues: IssueSummary[]) {
+    request.mockImplementation(async (url: string) => ({
+      data: url === '/api/reading/publications' ? pageOf(titles) : pageOf(issues),
+    }))
+  }
+
+  it('finds titles and issues by name, and leads to the search inside the issues', async () => {
+    answer([aPublication()], [issue])
+    mount('/search?q=harbour%20week%2052&scope=ebooks')
+
+    const titles = within(await screen.findByRole('region', { name: 'Titles' }))
+    expect(titles.getByRole('link', { name: 'Harbour Weekly' })).toHaveAttribute('href', '/reading/publications/harbour')
+    const issues = within(screen.getByRole('region', { name: 'Issues' }))
+    const card = within(issues.getByRole('article', { name: 'Harbour Weekly, Week 52, 2026' }))
+    expect(card.getByRole('link', { name: 'Harbour Weekly' })).toHaveAttribute('href', '/reading/issues/week-52')
+    expect(card.getByText('Week 52, 2026')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All matching titles' }))
+      .toHaveAttribute('href', '/reading/publications?q=harbour%20week%2052')
+    expect(screen.getByRole('link', { name: 'Search inside the issues' })).toHaveAttribute('href', '/reading?q=harbour%20week%2052')
+    expect(screen.queryByText('Music results')).not.toBeInTheDocument()
+    expect(request).toHaveBeenCalledWith('/api/reading/issues', expect.objectContaining({
+      params: { q: 'harbour week 52', limit: 12 },
+    }))
+  })
+
+  it('says what finds an issue when the words name a title alone', async () => {
+    answer([aPublication()], [])
+    mount('/search?q=harbour&scope=ebooks')
+
+    expect(await screen.findByText('Add a date, a week or a number to find an issue.')).toBeInTheDocument()
+  })
+
+  it('says when nothing has the name', async () => {
+    answer([], [])
+    mount('/search?q=garden&scope=ebooks')
+
+    expect(await screen.findByText(/^No titles or issues for/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Search inside the issues' })).toBeInTheDocument()
+  })
+
+  it('is part of All media only for a member who can open a reading library', async () => {
+    mount('/search?q=night&scope=all')
+    expect(await screen.findByText('Night Signal')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('/api/reading/issues', expect.anything())
+    cleanup()
+
+    offered.types = ['music', 'movies', 'ebooks']
+    mount('/search?q=night&scope=all')
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/api/reading/issues', expect.anything()))
   })
 })

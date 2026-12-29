@@ -29625,6 +29625,272 @@
                 }
             }
         },
+        "/api/reading/issues": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Find issues by title and date, week or number, newest first",
+                "description": "Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.",
+                "operationId": "readingIssueIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title, and what names the issue",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Issues whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/IssueSummaryResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/search": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Find words on the pages of all issues",
+                "description": "A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `\u00f8` counts as `oe`, `\u00e5` as `aa` and so on. Issues without a text layer are never found.",
+                "operationId": "readingSearch",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The words",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The 50 best pages at most, under their issues; the issue with the best page is the first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer",
+                                                    "description": "How many pages hold the words, those that are not answered included",
+                                                    "minimum": 0
+                                                },
+                                                "issues": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MatchingIssueResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "issues"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The query is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/search": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Find words on the pages of an issue",
+                "description": "Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.",
+                "operationId": "readingIssueSearch",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The words",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The 50 best pages at most, in the order of the issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "total": {
+                                                    "type": "integer",
+                                                    "description": "How many pages hold the words, those that are not answered included",
+                                                    "minimum": 0
+                                                },
+                                                "pages": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MatchingPageResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "total",
+                                                "pages"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The query is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/recommendations/coverage": {
             "get": {
                 "tags": [
@@ -52021,6 +52287,60 @@
                     "page",
                     "readAt",
                     "updatedAt"
+                ]
+            },
+            "MatchingIssueResource": {
+                "type": "object",
+                "properties": {
+                    "issue": {
+                        "$ref": "#/components/schemas/IssueSummaryResource"
+                    },
+                    "pages": {
+                        "type": "array",
+                        "description": "In the order of the issue",
+                        "items": {
+                            "$ref": "#/components/schemas/MatchingPageResource"
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "issue",
+                    "pages"
+                ]
+            },
+            "MatchingPageResource": {
+                "type": "object",
+                "description": "A page that holds the searched words",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "line": {
+                        "type": "array",
+                        "description": "One line of the page's text around the match, cut into pieces that together are the line. The text comes from the file and is plain: show it as text, never as markup",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {
+                                    "type": "string"
+                                },
+                                "match": {
+                                    "type": "boolean",
+                                    "description": "Whether the piece is a word that was searched"
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "match"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "page",
+                    "line"
                 ]
             },
             "RecommendationJobResource": {

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, type FocusEvent, type PointerEvent } from 'react'
+import { useEffect, useEffectEvent, useReducer, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { VisuallyHidden } from 'radix-ui'
 import styled from 'styled-components'
@@ -24,6 +24,7 @@ import {
   type ReaderChange,
   type ReaderState,
 } from './reader-state'
+import { IssueSearchPanel } from './IssueSearchPanel'
 import { ReaderToolbar } from './ReaderToolbar'
 import { useFullWindow } from './use-full-window'
 import { useReaderKeys } from './use-reader-keys'
@@ -31,6 +32,7 @@ import { useRestingControls } from './use-resting-controls'
 
 const Reader = styled.section`
   position: relative;
+  display: flex;
   height: 100%;
   overflow: hidden;
   outline: none;
@@ -42,6 +44,14 @@ const Reader = styled.section`
     z-index: 40;
     height: auto;
   }
+`
+
+/** The pages with their controls, which make room for the search beside them. */
+const Pages = styled.div`
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 `
 
 /** Rested controls keep their place in the tab order, and come back with the focus. */
@@ -114,16 +124,22 @@ function needsLargePictures(state: ReaderState, shown: readonly number[]): boole
 interface IssueReaderProps {
   issue: IssueDetail
   pageCount: number
+  /** The page that a link asked for, or null to open where the member stopped. */
+  askedPage: number | null
+  /** The member chose another page than the one the issue opened at. */
+  onTurn: () => void
   onLeave: () => void
 }
 
-export function IssueReader({ issue, pageCount, onLeave }: IssueReaderProps) {
+export function IssueReader({ issue, pageCount, askedPage, onTurn, onLeave }: IssueReaderProps) {
   const reader = useRef<HTMLElement>(null)
   const [state, change] = useReducer(applyChange, null, () => (
-    openReader({ pageCount, pageSizes: issue.pageSizes, page: issue.reading.page })
+    openReader({ pageCount, pageSizes: issue.pageSizes, page: askedPage ?? issue.reading.page })
   ))
   const { full, setFullWindow } = useFullWindow()
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
+  const [searching, setSearching] = useState(false)
+  const [searched, setSearched] = useState('')
 
   const { before, shown, after } = spreadsAround(state)
   const name = spreadName(shown, pageCount)
@@ -134,16 +150,28 @@ export function IssueReader({ issue, pageCount, onLeave }: IssueReaderProps) {
     large: needsLargePictures(state, shown),
   })
   const stoodAt = readPage(state)
-  usePositionReports(issue.publicId, state.turned || stoodAt === pageCount ? stoodAt : null)
+  // A link to the last page is no reason to call the issue read.
+  const isRead = askedPage === null && stoodAt === pageCount
+  usePositionReports(issue.publicId, state.turned || isRead ? stoodAt : null)
+  const turned = useEffectEvent(onTurn)
+  useEffect(() => { if (state.turned) turned() }, [state.turned])
 
+  const focusPages = () => reader.current?.focus({ preventScroll: true })
+  const closeSearch = () => {
+    setSearching(false)
+    focusPages()
+  }
   const switchFull = () => setFullWindow(!full)
   useReaderKeys({
     change,
     onFullScreen: switchFull,
-    onEscape: () => { if (full) setFullWindow(false); else onLeave() },
+    onEscape: () => {
+      if (searching) closeSearch()
+      else if (full) setFullWindow(false)
+      else onLeave()
+    },
   })
 
-  const focusPages = () => reader.current?.focus({ preventScroll: true })
   useEffect(() => reader.current?.focus({ preventScroll: true }), [])
 
   /** A pointer that used a control leaves the focus to the pages, so that Space reads on. */
@@ -163,66 +191,84 @@ export function IssueReader({ issue, pageCount, onLeave }: IssueReaderProps) {
       data-rested={hidden || undefined}
       onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
-      <PageStage
-        issueId={issue.publicId}
-        coverUrl={issue.coverUrl}
-        state={state}
-        change={change}
-        pictures={pictures}
-        hasText={issue.hasText}
-        onTap={() => { if (hidden) wake(); else hide() }}
-      />
-      <VisuallyHidden.Root role="status" aria-live="polite">{name}</VisuallyHidden.Root>
-      <Controls
-        onPointerDown={wake}
-        onPointerMove={wake}
-        onPointerUp={releaseControl}
-        onFocus={() => onControlFocus(true)}
-        onBlur={loseControlFocus}
-      >
-        <TopBar>
-          <ReaderToolbar
-            issue={issue}
-            fit={state.fit}
-            twoPages={showsTwoPages(state)}
-            shifted={state.shifted}
-            full={full}
-            onBack={onLeave}
-            onSwitchFit={() => change(switchFit())}
-            onShiftPairs={() => change(shiftPairs())}
-            onSwitchFull={switchFull}
-          />
-        </TopBar>
-        <TurnButton
-          variant="ghost"
-          size="icon-lg"
-          aria-label="Previous page"
-          style={{ left: 'var(--space-md)' }}
-          disabled={!before}
-          onClick={() => change(turnPage(-1))}
+      <Pages>
+        <PageStage
+          issueId={issue.publicId}
+          coverUrl={issue.coverUrl}
+          state={state}
+          change={change}
+          pictures={pictures}
+          hasText={issue.hasText}
+          onTap={() => { if (hidden) wake(); else hide() }}
+        />
+        <VisuallyHidden.Root role="status" aria-live="polite">{name}</VisuallyHidden.Root>
+        <Controls
+          onPointerDown={wake}
+          onPointerMove={wake}
+          onPointerUp={releaseControl}
+          onFocus={() => onControlFocus(true)}
+          onBlur={loseControlFocus}
         >
-          <ChevronLeft />
-        </TurnButton>
-        <TurnButton
-          variant="ghost"
-          size="icon-lg"
-          aria-label="Next page"
-          style={{ right: 'var(--space-md)' }}
-          disabled={!after}
-          onClick={() => change(turnPage(1))}
-        >
-          <ChevronRight />
-        </TurnButton>
-        <BottomBar>
-          <PageChooser
-            page={state.page}
-            pageCount={pageCount}
-            shown={name}
-            onChoose={page => change(goToPage(page))}
-            onDone={focusPages}
-          />
-        </BottomBar>
-      </Controls>
+          <TopBar>
+            <ReaderToolbar
+              issue={issue}
+              fit={state.fit}
+              twoPages={showsTwoPages(state)}
+              shifted={state.shifted}
+              full={full}
+              searching={searching}
+              onBack={onLeave}
+              onSwitchFit={() => change(switchFit())}
+              onShiftPairs={() => change(shiftPairs())}
+              onSwitchFull={switchFull}
+              onSwitchSearch={() => { if (searching) closeSearch(); else setSearching(true) }}
+            />
+          </TopBar>
+          <TurnButton
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Previous page"
+            style={{ left: 'var(--space-md)' }}
+            disabled={!before}
+            onClick={() => change(turnPage(-1))}
+          >
+            <ChevronLeft />
+          </TurnButton>
+          <TurnButton
+            variant="ghost"
+            size="icon-lg"
+            aria-label="Next page"
+            style={{ right: 'var(--space-md)' }}
+            disabled={!after}
+            onClick={() => change(turnPage(1))}
+          >
+            <ChevronRight />
+          </TurnButton>
+          <BottomBar>
+            <PageChooser
+              page={state.page}
+              pageCount={pageCount}
+              shown={name}
+              onChoose={page => change(goToPage(page))}
+              onDone={focusPages}
+            />
+          </BottomBar>
+        </Controls>
+      </Pages>
+      {searching && (
+        <IssueSearchPanel
+          issueId={issue.publicId}
+          hasText={issue.hasText}
+          query={searched}
+          shown={shown}
+          onSearch={setSearched}
+          onChoose={(page, covered) => {
+            change(goToPage(page))
+            if (covered) closeSearch()
+          }}
+          onClose={closeSearch}
+        />
+      )}
     </Reader>
   )
 }

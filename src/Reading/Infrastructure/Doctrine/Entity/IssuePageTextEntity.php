@@ -10,6 +10,12 @@ use Doctrine\ORM\Mapping as ORM;
 /** The text of a page that has any. The foreign key to copies is declared by ReadingForeignKeys. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'issue_page_texts')]
+#[ORM\Index(
+    name: 'idx_issue_page_texts_text_pgroonga_ngram',
+    columns: ['text'],
+    flags: ['pgroonga'],
+    options: ['with' => "tokenizer='TokenNgram', normalizers='NormalizerNFKC150'"],
+)]
 class IssuePageTextEntity
 {
     public function __construct(

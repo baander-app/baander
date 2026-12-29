@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Maximize2, Minimize } from 'lucide-react'
+import { ArrowLeft, Download, Maximize2, Minimize, Search } from 'lucide-react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -37,10 +37,12 @@ interface ReaderToolbarProps {
   twoPages: boolean
   shifted: boolean
   full: boolean
+  searching: boolean
   onBack: () => void
   onSwitchFit: () => void
   onShiftPairs: () => void
   onSwitchFull: () => void
+  onSwitchSearch: () => void
 }
 
 export function ReaderToolbar({
@@ -49,10 +51,12 @@ export function ReaderToolbar({
   twoPages,
   shifted,
   full,
+  searching,
   onBack,
   onSwitchFit,
   onShiftPairs,
   onSwitchFull,
+  onSwitchSearch,
 }: ReaderToolbarProps) {
   const download = useDownloadIssue()
   const { title } = issue.publication
@@ -75,6 +79,9 @@ export function ReaderToolbar({
       <ControlButton variant="ghost" size="sm" aria-pressed={fit === 'width'} onClick={onSwitchFit}>
         Fit width
       </ControlButton>
+      <IconControl label="Search this issue" aria-expanded={searching} onClick={onSwitchSearch}>
+        <Search />
+      </IconControl>
       {issue.canDownload && (
         <IconControl
           label={download.isPending ? 'Downloading the PDF…' : 'Download the PDF'}

@@ -219,6 +219,27 @@ Do not replace PGroonga with LIKE/ILIKE/trigrams or reinterpret query syntax as
 a mechanical SQL cleanup. Test representative supported languages, normalization,
 stemming, punctuation, prefix queries and relevance before changing search behavior.
 
+The pages of issues have an index of another kind,
+`idx_issue_page_texts_text_pgroonga_ngram`
+([Version20261229220000](../../../../migrations/Version20261229220000.php)): `TokenNgram`
+and `NormalizerNFKC150`, without a stem filter.
+[PageSearchQuery](../../../../src/Reading/Infrastructure/Doctrine/Query/PageSearchQuery.php)
+builds its `&@~` expression from letters and digits alone and sets `enable_seqscan = off`
+and `pgroonga.match_escalation_threshold = -1` with `SET LOCAL`. Observed on 2026-12-29 in
+a disposable container of the test database image (PostgreSQL 18.7, PGroonga 4.1.0,
+Groonga 16.2.0):
+
+- `NormalizerAuto` leaves the capitals `Æ` and `Ø` as they are and folds `Å`, `Ä`, `Ö`,
+  `Ü` and `É`: `ørsted` found no `Ørsted` through an index with the options of the five
+  catalog indexes, and did through one with `NormalizerNFKC150`.
+- Without an exact hit, Groonga escalates to beginnings of words, so `ka` found
+  `Kaffemaskinen` only while no row held the word `ka`. A threshold of -1 ends that, and
+  an explicit `*` still finds beginnings. `covid19*` finds nothing, because the
+  tokenizer keeps letters and digits apart; `covid19` does.
+- A sequential scan compares by the operator's default options, not by those of an index
+  on the column, and gives every row the score 0. `idé*` and `malmö*` matched through the
+  index and not in a sequential scan.
+
 The initial migration also creates public-ID GIN indexes with `gin_trgm_ops`.
 [TrigramSimilarity](../../../../src/Shared/Infrastructure/Doctrine/DQL/TrigramSimilarity.php)
 emits `similarity()`. PGroonga and pg_trgm serve different query contracts; validate

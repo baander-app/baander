@@ -40,6 +40,8 @@ final readonly class IssueNameParser
         12 => ['december', 'dezember', 'desember', 'dec', 'dez', 'des'],
     ];
 
+    private const int SHORTEST_MONTH_NAME = 3;
+
     /**
      * One statement of an issue. The upper-case groups are the vocabulary. The lookaheads call
      * `date` and `count` as subroutines, which discards what these capture there. What reads like a
@@ -220,6 +222,17 @@ final readonly class IssueNameParser
         $words = (string) preg_replace($separators, ' ', $part);
 
         return mb_ltrim(mb_rtrim($words, ' ,([–—-'), ' –—-');
+    }
+
+    /** The month that a word names or begins to name, in any of the languages the names are read in. */
+    public static function monthBeginningWith(string $word): ?int
+    {
+        $word = mb_strtolower($word);
+
+        return mb_strlen($word) < self::SHORTEST_MONTH_NAME ? null : array_find_key(
+            self::MONTH_NAMES,
+            static fn (array $names): bool => array_any($names, static fn (string $name): bool => str_starts_with($name, $word)),
+        );
     }
 
     private static function monthNumber(?string $text): ?int

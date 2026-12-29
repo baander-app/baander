@@ -40,7 +40,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(ReadingCatalogReadInterface::class)]
 final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
 {
-    private const string NEWEST_FIRST = 'issue.sort_date DESC NULLS LAST, issue.sort_number DESC NULLS FIRST, issue.id DESC';
+    public const string NEWEST_FIRST = 'issue.sort_date DESC NULLS LAST, issue.sort_number DESC NULLS FIRST, issue.id DESC';
 
     /** Whether a file of the row `issue` is there. */
     private const string PRESENT = <<<'SQL'
@@ -92,17 +92,17 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     #[\Override]
     public function publications(SearchOptions $options, LibraryReadScope $scope, ?Uuid $member, ?PublicId $library = null): SearchResult
     {
-        [$allowed, $present] = [self::inScope($scope, 'publication'), self::PRESENT];
+        [$allowed, $present, $named] = [self::inScope($scope, 'publication'), self::PRESENT, NameConditions::ofTitle($options->getQuery())];
         $from = <<<SQL
             FROM publications publication
             JOIN libraries library ON library.id = publication.library_id
             WHERE {$allowed}
-                AND strpos(lower(publication.title), :query) > 0
+                AND {$named->sql}
                 AND (CAST(:library AS text) IS NULL OR library.public_id = :library)
                 AND EXISTS (SELECT 1 FROM publication_issues issue WHERE issue.publication_id = publication.id AND {$present})
             SQL;
         $parameters = [
-            'query' => mb_strtolower($options->getQuery()),
+            ...$named->parameters,
             'library' => $library?->toString(),
             'libraries' => $scope->getLibraryIds(),
         ];
@@ -147,6 +147,32 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         );
 
         return $result->getTotal() === 0 ? null : $result;
+    }
+
+    #[\Override]
+    public function issuesNamed(SearchOptions $options, LibraryReadScope $scope, ?Uuid $member): SearchResult
+    {
+        $named = NameConditions::ofIssue($options->getQuery());
+
+        return $named === null ? SearchResult::create([], 0) : $this->issuePage(
+            $named->sql . ' AND ' . self::inScope($scope, 'issue'),
+            self::NEWEST_FIRST,
+            [...$named->parameters, 'libraries' => $scope->getLibraryIds()],
+            $options,
+            $member,
+        );
+    }
+
+    #[\Override]
+    public function summaries(array $issues, LibraryReadScope $scope, ?Uuid $member): array
+    {
+        /** @var list<IssueRow> $rows */
+        $rows = $issues === [] ? [] : $this->rows(
+            'SELECT ' . self::ISSUE_COLUMNS . ' ' . self::ISSUES . ' WHERE issue.public_id IN (:issues) AND best.available AND ' . self::inScope($scope, 'issue'),
+            ['issues' => $issues, 'libraries' => $scope->getLibraryIds(), 'member' => $member?->toString()],
+        );
+
+        return array_column(array_map(self::issueSummary(...), $rows), null, 'publicId');
     }
 
     #[\Override]
@@ -313,8 +339,12 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         );
     }
 
-    /** @param 'publication'|'issue' $alias */
-    private static function inScope(LibraryReadScope $scope, string $alias): string
+    /**
+     * A condition with the parameter `libraries`, a list of strings.
+     *
+     * @param 'publication'|'issue' $alias
+     */
+    public static function inScope(LibraryReadScope $scope, string $alias): string
     {
         return match (true) {
             $scope->isUnrestricted() => 'TRUE',
@@ -345,6 +375,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         return $this->connection->fetchAllAssociative($sql, $parameters, [
             'libraries' => ArrayParameterType::STRING,
             'publications' => ArrayParameterType::STRING,
+            'issues' => ArrayParameterType::STRING,
         ]);
     }
 }

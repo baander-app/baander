@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reading\Domain\ValueObject;
+
+use Normalizer;
+
+/** One line of a page's text around what a search found there, cut into plain pieces so that no client reads markup. */
+final readonly class PageLine
+{
+    /** In characters. The line begins shortly before the match, so that a narrow list still shows it. */
+    private const int BEFORE = 30;
+    private const int AFTER = 90;
+
+    /** @param list<array{text: string, match: bool}> $pieces whose texts together are the line */
+    private function __construct(public array $pieces)
+    {
+    }
+
+    /** The line with the most of the words, the first among equals; the beginning of the text when it holds none. */
+    public static function around(string $text, SearchedWords $words): self
+    {
+        $plain = self::plain($text);
+        $start = self::bestMatch($plain, $words->patterns());
+        $line = self::before($plain, $start) . self::after($plain, $start);
+        if ($words->isEmpty()) {
+            return new self([['text' => $line, 'match' => false]]);
+        }
+
+        $pieces = [];
+        $found = '/(' . implode('|', $words->patterns()) . ')/iu';
+        foreach (preg_split($found, $line, flags: PREG_SPLIT_DELIM_CAPTURE) ?: [$line] as $index => $piece) {
+            if ($piece !== '') {
+                $pieces[] = ['text' => $piece, 'match' => $index % 2 === 1];
+            }
+        }
+
+        return new self($pieces);
+    }
+
+    /** One line without invisible characters: those that turn the direction of writing would reach the client's own text. */
+    private static function plain(string $text): string
+    {
+        $composed = (string) Normalizer::normalize($text, Normalizer::FORM_KC);
+
+        return trim((string) preg_replace(['/[\p{Cf}\p{Co}\p{Cn}]+/u', '/[\s\p{Cc}]+/u'], ['', ' '], $composed));
+    }
+
+    /**
+     * @param list<string> $patterns
+     *
+     * @return int the offset in bytes of the match that has the most different words close behind it
+     */
+    private static function bestMatch(string $text, array $patterns): int
+    {
+        $matches = [];
+        foreach ($patterns as $word => $pattern) {
+            preg_match_all('/' . $pattern . '/iu', $text, $found, PREG_OFFSET_CAPTURE);
+            foreach ($found[0] as [, $offset]) {
+                $matches[] = [$offset, $word];
+            }
+        }
+        sort($matches);
+
+        $best = 0;
+        $most = 0;
+        foreach ($matches as $index => [$offset]) {
+            $words = [];
+            for ($next = $index; isset($matches[$next]) && $matches[$next][0] < $offset + self::AFTER; ++$next) {
+                $words[$matches[$next][1]] = true;
+            }
+            if (count($words) > $most) {
+                $best = $offset;
+                $most = count($words);
+            }
+        }
+
+        return $best;
+    }
+
+    private static function before(string $text, int $offset): string
+    {
+        $all = substr($text, 0, $offset);
+        $near = mb_substr($all, -self::BEFORE);
+
+        return $near === $all ? $near : '…' . (string) preg_replace('/^\S*\s/u', '', $near);
+    }
+
+    private static function after(string $text, int $offset): string
+    {
+        $all = substr($text, $offset);
+        $near = mb_substr($all, 0, self::AFTER);
+
+        return $near === $all ? $near : (string) preg_replace('/\s\S*$/u', '', $near) . '…';
+    }
+}

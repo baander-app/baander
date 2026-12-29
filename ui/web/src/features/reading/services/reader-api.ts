@@ -1,7 +1,7 @@
 import { isAxiosError } from 'axios'
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
-import type { IssueDetail, IssueState, ReadingState } from '../api/types'
+import type { IssueDetail, IssueSearch, IssueState, ReadingState } from '../api/types'
 
 export const PAGE_WIDTHS = { usual: 1600, large: 2400 } as const
 
@@ -35,6 +35,15 @@ export async function fetchPageText(issueId: string, page: number, signal: Abort
   )
 
   return response.data.data.text
+}
+
+export async function searchIssue(issueId: string, query: string, signal: AbortSignal): Promise<IssueSearch> {
+  const response = await AXIOS_INSTANCE.get<{ data: IssueSearch }>(
+    apiPath`/api/reading/issues/${issueId}/search`,
+    { params: { q: query }, signal },
+  )
+
+  return response.data.data
 }
 
 /** How long a page is asked for again while the server draws it or the pages of other readers before it. */

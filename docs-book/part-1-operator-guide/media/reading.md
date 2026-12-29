@@ -40,6 +40,19 @@ Two files of one title that have as many pages and the same cover are copies of 
 
 An issue keeps its place, its corrections and the members' pages when you rename, move or replace its file and scan again. When a file is gone, another copy takes over; an issue without any file disappears from the apps and returns with its file.
 
+## Search
+
+The search of the web app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
+
+The field on the page **Reading** searches the pages themselves. It lists each page that holds all of the words, under its issue and with a line of its text; the page opens from there. The reader has the same search for the open issue.
+
+- **Longer words:** a word of three or more letters also finds the words that begin with it, so `coffee` finds `coffeehouse`. Shorter words and numbers have to match as a whole.
+- **Spellings:** `ø` counts as `oe`, `å` as `aa`, `ä` as `ae` and so on, as in titles.
+- **Long lists:** the best 50 pages are listed. Another word narrows the search.
+- **Issues without text:** a scanned PDF without a text layer holds only pictures of words, and its pages are never found. The reader says so for such an issue.
+
+Members find only issues of libraries they can open.
+
 ## Corrections
 
 Administrators correct titles and issues in the web app or at the console. A correction changes Bånder's catalog and not the file, and it stays when the library is scanned again or the file gets another name.

@@ -7,6 +7,11 @@ export interface PublicationListParams {
   library?: string
 }
 
+export interface IssueSearchParams {
+  q: string
+  limit: number
+}
+
 export interface PageParams {
   page: number
   limit: number
@@ -18,6 +23,8 @@ export const readingKeys = {
   publication: (publicationId: string) => [apiPath`/api/reading/publications/${publicationId}`] as const,
   issues: (publicationId: string, params: PageParams) =>
     [apiPath`/api/reading/publications/${publicationId}/issues`, params] as const,
+  issuesNamed: (params: IssueSearchParams) => ['/api/reading/issues', params] as const,
+  pageSearch: (query: string) => ['/api/reading/search', { q: query }] as const,
   issue: (issueId: string) => [apiPath`/api/reading/issues/${issueId}`] as const,
   continueReading: (params: PageParams) => ['/api/user/continue-reading', params] as const,
   review: (params: PageParams) => ['/api/admin/reading/review', params] as const,

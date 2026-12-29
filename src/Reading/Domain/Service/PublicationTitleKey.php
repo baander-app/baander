@@ -9,7 +9,7 @@ use Normalizer;
 /** Tells which spellings are one title, and which of them to show. */
 final readonly class PublicationTitleKey
 {
-    private const array TRANSCRIPTIONS = [
+    public const array TRANSCRIPTIONS = [
         'æ' => 'ae',
         'ø' => 'oe',
         'å' => 'aa',

@@ -717,6 +717,12 @@ client uses the values below.
   that fails says so in its place, with Retry, and the other pages still turn.
 - The text of the shown page stands beside its picture for screen readers, and every turn announces the
   page.
+- The search opens a list of 320px beside the pages, which make room for it. Below 768px of the window it
+  covers them, and the chosen page takes its place. Each entry has its page number and one line of the
+  text with the found words in bold. The entries of the shown pages have the `selected` fill. Escape
+  closes the list before it leaves the issue, and the keys of the reader rest while the focus is in the
+  list.
+- A page that a search result opens is no reading position until the member turns to another one.
 
 ---
 

@@ -15,7 +15,7 @@ import {
   refusedWith,
   renderAt,
 } from '../../__tests__/fixtures'
-import type { IssueSummary, Publication } from '../../api/types'
+import type { IssueSummary, PageSearch, Publication } from '../../api/types'
 import { PublicationPage } from '../PublicationPage'
 import { PublicationsPage } from '../PublicationsPage'
 import { ReadingHomePage } from '../ReadingHomePage'
@@ -31,7 +31,8 @@ const server: {
   publications: Publication[]
   issues: IssueSummary[]
   unfinished: IssueSummary[]
-} = { publications: [], issues: [], unfinished: [] }
+  found: PageSearch
+} = { publications: [], issues: [], unfinished: [], found: { total: 0, issues: [] } }
 
 const PAGES = [
   { path: '/reading', element: <ReadingHomePage /> },
@@ -43,6 +44,7 @@ const PAGES = [
 async function answer(url: string) {
   if (url === '/api/user/continue-reading') return pageOf(server.unfinished)
   if (url === '/api/reading/publications') return pageOf(server.publications)
+  if (url === '/api/reading/search') return { data: server.found }
   if (url.endsWith('/issues')) return pageOf(server.issues)
 
   const publication = server.publications.find(({ publicId }) => url.endsWith(`/${publicId}`))
@@ -61,6 +63,7 @@ beforeEach(() => {
     publications: [aPublication()],
     issues: [anIssueOf('2026-12-17'), anIssueOf('2026-12-10')],
     unfinished: [],
+    found: { total: 0, issues: [] },
   })
   get.mockImplementation(async url => ({ data: await answer(url) }))
   useSelectionStore.getState().clear()
@@ -134,6 +137,68 @@ describe('the home of Reading', () => {
     await user.click(titles.getByRole('button', { name: 'Retry' }))
 
     expect(await titles.findByRole('article', { name: 'Harbour Weekly' })).toBeInTheDocument()
+  })
+})
+
+describe('the search in all issues', () => {
+  const line = [
+    { text: 'The old ', match: false },
+    { text: 'harbour', match: true },
+    { text: ' <b>master</b> retires', match: false },
+  ]
+
+  it('lists the pages under their issues, and a page opens at once from the keyboard', async () => {
+    const user = userEvent.setup()
+    server.found = {
+      total: 3,
+      issues: [
+        { issue: anIssueOf('2026-12-17'), pages: [{ page: 12, line }, { page: 40, line }] },
+        { issue: anIssueOf('2026-12-10'), pages: [{ page: 3, line }] },
+      ],
+    }
+    const { router } = renderAt('/reading', PAGES)
+
+    await user.type(screen.getByRole('textbox', { name: 'Words on the pages' }), ' harbour {Enter}')
+
+    expect(await screen.findByText('3 pages in 2 issues')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?q=harbour')
+    expect(get).toHaveBeenLastCalledWith('/api/reading/search', expect.objectContaining({ params: { q: 'harbour' } }))
+    expect(screen.queryByRole('region', { name: 'Continue Reading' })).toBeNull()
+
+    const issue = within(screen.getByRole('article', { name: `Harbour Weekly, ${dayName('2026-12-17')}` }))
+    const pages = issue.getAllByRole('link', { name: /^Page/ })
+    expect(pages.map(page => page.getAttribute('href')))
+      .toEqual(['/reading/issues/2026-12-17?page=12', '/reading/issues/2026-12-17?page=40'])
+    pages[1].focus()
+    await user.keyboard('{Enter}')
+    expect(router.state.location).toMatchObject({ pathname: '/reading/issues/2026-12-17', search: '?page=40' })
+  })
+
+  it('marks the match and shows what the file says as text', async () => {
+    server.found = { total: 1, issues: [{ issue: anIssueOf('2026-12-17'), pages: [{ page: 12, line }] }] }
+    renderAt('/reading?q=harbour', PAGES)
+
+    const page = await screen.findByRole('link', { name: /^Page 12/ })
+    expect(page).toHaveTextContent('The old harbour <b>master</b> retires')
+    expect(page.querySelector('mark')).toHaveTextContent('harbour')
+    expect(page.querySelector('b')).toBeNull()
+  })
+
+  it('says how many pages there are when it shows the best of them', async () => {
+    server.found = { total: 312, issues: [{ issue: anIssueOf('2026-12-17'), pages: [{ page: 12, line }] }] }
+    renderAt('/reading?q=harbour', PAGES)
+
+    expect(await screen.findByText('The best 1 of 312 pages. Add a word to find fewer.')).toBeInTheDocument()
+  })
+
+  it('says so when no page has the words, and returns to the shelves without any', async () => {
+    const user = userEvent.setup()
+    renderAt('/reading?q=harbour', PAGES)
+
+    expect(await screen.findByText(/^No page has these words\./)).toBeInTheDocument()
+    await user.clear(screen.getByRole('textbox', { name: 'Words on the pages' }))
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('region', { name: 'Continue Reading' })).toBeInTheDocument()
   })
 })
 

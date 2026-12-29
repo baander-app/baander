@@ -1,8 +1,14 @@
 import styled from 'styled-components'
 import { useState, useCallback, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { BookOpen } from 'lucide-react'
 import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
+import { useIssuesNamed, usePublications } from '@/features/reading/api/hooks'
+import { issueLabel } from '@/features/reading/lib/issue-label'
+import { issueRoute, openPublicationRoute } from '@/features/reading/lib/reading-routes'
 import {
   Command,
   CommandDialog,
@@ -47,6 +53,10 @@ const IconSvg = styled.svg`
   flex-shrink: 0;
 `
 
+const ReadingIcon = styled(BookOpen).attrs({ size: 16, strokeWidth: 1.5 })`
+  color: var(--color-muted-foreground);
+`
+
 const ItemLabel = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -71,6 +81,8 @@ export function SpotlightOverlay() {
   const [query, setQuery] = useState('')
   const playTrack = usePlayerStore((s) => s.playTrack)
   const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
+  const offersReading = useOfferedMediaTypes().includes('ebooks')
+  const navigate = useNavigate()
 
   // Listen for Cmd+K
   useEffect(() => {
@@ -98,7 +110,15 @@ export function SpotlightOverlay() {
   const albums = (albumsData as { data?: AlbumSearchItem[] } | undefined)?.data ?? []
   const artists = (artistsData as { data?: ArtistSearchItem[] } | undefined)?.data ?? []
   const songs = (songsData as { data?: SongSearchItem[] } | undefined)?.data ?? []
-  const hasResults = albums.length > 0 || artists.length > 0 || songs.length > 0
+  const searchesReading = offersReading && debouncedQuery !== ''
+  const titles = usePublications({ q: debouncedQuery, limit: 5 }, searchesReading).data?.data ?? []
+  const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searchesReading).data?.data ?? []
+  const hasResults = [albums, artists, songs, titles, issues].some((results) => results.length > 0)
+
+  const openPage = (route: string) => {
+    navigate(route)
+    setOpen(false)
+  }
 
   const handleSelectAlbum = useCallback((album: AlbumSearchItem) => {
     setSelectedItem({ type: 'album', publicId: asString(album.publicId) })
@@ -127,7 +147,7 @@ export function SpotlightOverlay() {
     <CommandDialog open={open} onOpenChange={setOpen}>
       <Command>
       <CommandInput
-        placeholder="Search albums, artists, songs..."
+        placeholder={offersReading ? 'Search albums, artists, songs, magazines...' : 'Search albums, artists, songs...'}
         value={query}
         onValueChange={setQuery}
       />
@@ -198,6 +218,46 @@ export function SpotlightOverlay() {
               </CommandItem>
             ))}
           </CommandGroup>
+        )}
+
+        {/* The server matches months and spellings that the text of an item does not hold, so its keywords are the query. */}
+        {titles.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Titles">
+              {titles.map((title) => (
+                <CommandItem
+                  key={title.publicId}
+                  value={`title-${title.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(openPublicationRoute(title))}
+                >
+                  <ReadingIcon />
+                  <ItemLabel><ContentText textRole="body" text={title.title} /></ItemLabel>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
+
+        {issues.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Issues">
+              {issues.map((issue) => (
+                <CommandItem
+                  key={issue.publicId}
+                  value={`issue-${issue.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(issueRoute(issue.publicId))}
+                >
+                  <ReadingIcon />
+                  <ItemLabel><ContentText textRole="body" text={issue.publication.title} /></ItemLabel>
+                  <ItemMeta>{issueLabel(issue).name}</ItemMeta>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
         )}
       </CommandList>
       </Command>

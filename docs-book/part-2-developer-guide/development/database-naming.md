@@ -26,7 +26,7 @@ The initial migration enables `citext`, `ltree`, `pg_stat_statements`, `pg_trgm`
 
 | Extension | Index use in Bånder | Naming |
 |-----------|----------------------|--------|
-| `pgroonga` | Full-text search on catalog titles and names | `_pgroonga` suffix; see [PGroonga](#pgroonga) |
+| `pgroonga` | Full-text search on catalog titles and names, and on the pages of issues | `_pgroonga` suffix; see [PGroonga](#pgroonga) |
 | `pg_trgm` | GIN `gin_trgm_ops` indexes on `public_id` columns | `_trgm` suffix |
 | `citext` | `users.email` is `CITEXT` | Ordinary `idx_`/`uniq_` names; a unique index on a `CITEXT` column is case-insensitive |
 | `ltree` | Enabled; no column uses it | `_ltree` suffix for an index using an `ltree` operator class |
@@ -47,7 +47,7 @@ The database image installs PGroonga package `4.1.0-1`. The operator classes and
 | Full-text search (the project standard) | `idx_<table>_<columns>_pgroonga` | Default for the column type (`pgroonga_text_full_text_search_ops_v2` for `text`) | `plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'` |
 | Prefix or exact-term search | `idx_<table>_<columns>_pgroonga_prefix` | `pgroonga_text_term_search_ops_v2` | No project standard; set per index |
 | Regular-expression search | `idx_<table>_<columns>_pgroonga_regexp` | `pgroonga_text_regexp_ops_v2` | No project standard; set per index |
-| Full-text search with non-standard tokenizer options | `idx_<table>_<columns>_pgroonga_<tokenizer>` | Default for the column type | Named by the tokenizer, e.g. `_pgroonga_mecab` |
+| Full-text search with other options | `idx_<table>_<columns>_pgroonga_<tokenizer>` | Default for the column type | Named by the tokenizer, e.g. `idx_issue_page_texts_text_pgroonga_ngram`, which has `NormalizerNFKC150` and no stem filter |
 
 - The unsuffixed `_pgroonga` name means exactly the standard full-text index. The five existing catalog indexes (`idx_albums_title_pgroonga`, `idx_artists_name_pgroonga`, `idx_genres_name_pgroonga`, `idx_movies_title_pgroonga`, `idx_songs_title_pgroonga`) follow it.
 - Use the operator class for the actual column type. `varchar`, array and `jsonb` columns have their own operator classes; see the [PGroonga reference](https://pgroonga.github.io/reference/).

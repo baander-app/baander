@@ -29,7 +29,18 @@ export interface SampleIssue {
   widePages?: number[]
   state?: string
   readPage?: number | null
+  hasText?: boolean
 }
+
+/** The pages on which every search finds its words. */
+const FOUND_PAGES = [4, 9]
+const FOUND_LINE = [
+  { text: '…all winter. The ', match: false },
+  { text: 'harbour', match: true },
+  { text: ' library opens its reading room again after a winter of repairs, and the ', match: false },
+  { text: 'harbourmaster', match: true },
+  { text: ' cuts the ribbon at noon…', match: false },
+]
 
 /** A page of the invented Sample Weekly, whose number and columns tell where a view stands. */
 export function samplePage(page: number, [width, height]: [number, number]): string {
@@ -49,10 +60,21 @@ export function samplePage(page: number, [width, height]: [number, number]): str
 
 /** Answers the reading routes for one invented issue. Nothing leaves the browser. */
 export async function serveSampleIssue(page: Page, issue: SampleIssue = {}): Promise<SampleServer> {
-  const { pageCount = 12, widePages = [], state = 'readable' } = issue
+  const { pageCount = 12, widePages = [], state = 'readable', hasText = true } = issue
   const sizes = Array.from({ length: pageCount }, (_, index) => widePages.includes(index + 1) ? WIDE : A4)
   const server: SampleServer = { reports: [], pictures: [], failing: new Set(), delay: 0 }
   let readPage = issue.readPage ?? null
+  const summary = () => ({
+    publicId: ISSUE_ID,
+    publication: { publicId: 'samplePublication0001', title: 'Sample Weekly' },
+    designation: { date: '2026-12-17', week: 51, number: null, year: 2026 },
+    pageCount,
+    coverUrl: null,
+    state,
+    reading: { page: readPage, readAt: null, updatedAt: null },
+    libraryPublicId: 'sampleLibrary00000001',
+  })
+  const found = FOUND_PAGES.map(number => ({ page: number, line: FOUND_LINE }))
 
   const answer = async (route: Route) => {
     const request = route.request()
@@ -80,23 +102,14 @@ export async function serveSampleIssue(page: Page, issue: SampleIssue = {}): Pro
       })
     }
 
-    return route.fulfill({
-      json: {
-        data: {
-          publicId: ISSUE_ID,
-          publication: { publicId: 'samplePublication0001', title: 'Sample Weekly' },
-          designation: { date: '2026-12-17', week: 51, number: null, year: 2026 },
-          pageCount,
-          coverUrl: null,
-          state,
-          reading: { page: readPage, readAt: null, updatedAt: null },
-          libraryPublicId: 'sampleLibrary00000001',
-          pageSizes: sizes,
-          hasText: true,
-          canDownload: true,
-        },
-      },
-    })
+    if (url.pathname === '/api/reading/search') {
+      return route.fulfill({ json: { data: { total: found.length, issues: [{ issue: summary(), pages: found }] } } })
+    }
+    if (url.pathname.endsWith('/search')) {
+      return route.fulfill({ json: { data: { total: found.length, pages: found } } })
+    }
+
+    return route.fulfill({ json: { data: { ...summary(), pageSizes: sizes, hasText, canDownload: true } } })
   }
   await page.route(url => url.pathname.startsWith('/api/'), route => (
     // A page that left takes its unanswered requests with it.

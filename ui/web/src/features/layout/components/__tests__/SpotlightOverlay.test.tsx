@@ -1,0 +1,72 @@
+import { cleanup, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { SpotlightOverlay } from '../SpotlightOverlay'
+
+const offered = vi.hoisted(() => ({ types: ['music', 'ebooks'] }))
+
+vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get: vi.fn() } }))
+vi.mock('../../hooks/use-offered-media-types', () => ({ useOfferedMediaTypes: () => offered.types }))
+vi.mock('@/shared/api-client/gen/endpoints', () => ({
+  useGetAlbumIndex: () => ({ data: { data: [] } }),
+  useGetArtistIndex: () => ({ data: { data: [] } }),
+  useGetSongIndex: () => ({ data: { data: [] } }),
+}))
+
+const get = vi.mocked(AXIOS_INSTANCE.get)
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = vi.fn()
+  offered.types = ['music', 'ebooks']
+  get.mockImplementation(async url => ({
+    data: pageOf<unknown>(url === '/api/reading/issues' ? [anIssueOf('2026-12-17')] : [aPublication()]),
+  }))
+})
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+function openSpotlight() {
+  const user = userEvent.setup()
+  const { router } = renderAt('/', [
+    { path: '/', element: <SpotlightOverlay /> },
+    { path: '*', element: <p>Another page</p> },
+  ])
+
+  return { router, search: (words: string) => user.keyboard(`{Control>}k{/Control}${words}`), user }
+}
+
+it('opens an issue that the server found under another language and spelling', async () => {
+  const { router, search, user } = openSpotlight()
+  await search('harbour 17. dezember')
+
+  await user.click(await screen.findByRole('option', { name: new RegExp(`^Harbour Weekly ?${dayName('2026-12-17')}$`) }))
+
+  expect(router.state.location.pathname).toBe('/reading/issues/2026-12-17')
+  expect(get).toHaveBeenLastCalledWith('/api/reading/issues', expect.objectContaining({
+    params: { q: 'harbour 17. dezember', limit: 5 },
+  }))
+})
+
+it('opens a title from the keyboard', async () => {
+  const { router, search, user } = openSpotlight()
+  await search('harbour')
+  await screen.findByRole('option', { name: 'Harbour Weekly' })
+
+  await user.keyboard('{Enter}')
+
+  expect(router.state.location.pathname).toBe('/reading/publications/harbour')
+})
+
+it('asks for no titles while the member has no reading library', async () => {
+  offered.types = ['music']
+  const { search } = openSpotlight()
+  await search('harbour')
+
+  expect(await screen.findByText(/^No results for/)).toBeInTheDocument()
+  expect(get).not.toHaveBeenCalled()
+})

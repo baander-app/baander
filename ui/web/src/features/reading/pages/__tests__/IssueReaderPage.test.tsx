@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
 import MockAdapter from 'axios-mock-adapter'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
@@ -15,6 +15,7 @@ import { IssueReaderPage } from '../IssueReaderPage'
 
 const ISSUE_PATH = '/api/reading/issues/issue-1'
 const PAGE_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)$/
+const SEARCH_PATH = `${ISSUE_PATH}/search`
 const TEXT_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)\/text$/
 
 const ISSUE: IssueDetail = {
@@ -49,12 +50,19 @@ function answerIssue(changes: Partial<IssueDetail> = {}) {
   api.onGet(ISSUE_PATH).reply(200, { data: { ...ISSUE, ...changes } })
 }
 
-async function openIssue(changes: Partial<IssueDetail> = {}) {
+function Address() {
+  const { search } = useLocation()
+
+  return <output aria-label="Address">{search}</output>
+}
+
+async function openIssue(changes: Partial<IssueDetail> = {}, search = '') {
   answerIssue(changes)
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/reading', '/reading/issues/issue-1']}>
+      <MemoryRouter initialEntries={['/reading', `/reading/issues/issue-1${search}`]}>
         <KeyboardShortcuts />
+        <Address />
         <Routes>
           <Route path="/reading" element={<p>Reading home</p>} />
           <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
@@ -177,9 +185,110 @@ describe('reading an issue', () => {
   })
 })
 
+describe('the search in the open issue', () => {
+  const panel = () => within(screen.getByRole('complementary', { name: 'Search this issue' }))
+
+  async function search(words: string) {
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    expect(panel().getByRole('textbox', { name: 'Words on the pages' })).toHaveFocus()
+    await userEvent.keyboard(`${words}{Enter}`)
+  }
+
+  beforeEach(() => {
+    api.onGet(SEARCH_PATH).reply(200, {
+      data: {
+        total: 2,
+        pages: [4, 9].map(page => ({ page, line: [{ text: 'the ', match: false }, { text: 'harbour', match: true }] })),
+      },
+    })
+  })
+
+  it('lists the pages beside the issue, and a page of the list opens there', async () => {
+    await openIssue()
+    await search('harbour')
+
+    expect(await panel().findByText('2 pages')).toBeInTheDocument()
+    expect(api.history.get.find(({ url }) => url === SEARCH_PATH)?.params).toEqual({ q: 'harbour' })
+    await userEvent.click(panel().getByRole('button', { name: /^Page 9/ }))
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
+    expect(panel().getByRole('button', { name: /^Page 9/ })).toHaveAttribute('aria-current', 'page')
+    expect(panel().getByRole('button', { name: /^Page 4/ })).not.toHaveAttribute('aria-current')
+  })
+
+  it('keeps the keys of the reader from the words, and closes on Escape without leaving the issue', async () => {
+    await openIssue()
+    await search('f f')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+
+    press('Escape')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.getByRole('region', { name: /Sample Weekly/ })).toHaveFocus()
+    press('ArrowRight')
+    expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    expect(panel().getByRole('textbox')).toHaveValue('f f')
+    act(() => screen.getByRole('region', { name: /Sample Weekly/ }).focus())
+    press('Escape')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByText('Reading home')).toBeNull()
+  })
+
+  it('gives way to the chosen page where it covers the pages', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    await openIssue()
+    await search('harbour')
+    await userEvent.click(await panel().findByRole('button', { name: /^Page 4/ }))
+
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    vi.unstubAllGlobals()
+  })
+
+  it('says when the issue has no text', async () => {
+    await openIssue({ hasText: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+
+    expect(panel().getByText('This issue has no searchable text.')).toBeInTheDocument()
+    expect(panel().queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('complementary')).toHaveFocus()
+  })
+
+  it('says when no page has the words, and offers to search again after a failure', async () => {
+    let answers = 0
+    api.onGet(SEARCH_PATH).reply(() => ++answers === 1 ? [500] : [200, { data: { total: 0, pages: [] } }])
+    await openIssue()
+    await search('ferry')
+
+    await userEvent.click(await panel().findByRole('button', { name: 'Retry' }))
+    expect(await panel().findByText('No page has these words.')).toBeInTheDocument()
+  })
+})
+
 describe('the place in an issue', () => {
   beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
   afterEach(() => { vi.useRealTimers() })
+
+  it('opens at the page that a search result asks for, and moves there only when the member reads on', async () => {
+    await openIssue({ reading: { page: 3, readAt: null, updatedAt: null } }, '?page=8')
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(reports()).toEqual([])
+    expect(screen.getByLabelText('Address')).toHaveTextContent('?page=8')
+
+    press('ArrowRight')
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(reports()).toEqual([10])
+    // A reload would otherwise open the issue at the result again.
+    expect(screen.getByLabelText('Address')).toBeEmptyDOMElement()
+  })
+
+  it('does not mark an issue as read because a search result is on its last page', async () => {
+    await openIssue({}, '?page=12')
+    expect(announced()).toHaveTextContent('Page 12 of 12')
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(reports()).toEqual([])
+  })
 
   it('reports one page for many quick turns, and none for an issue that is only opened', async () => {
     await openIssue()

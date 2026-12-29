@@ -9,6 +9,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { IssueReaderPage } from '@/features/reading/pages/IssueReaderPage'
+import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
 import { Button } from '@/shared/components/ui/button'
 import { generateDpopKeyPair } from '@/shared/crypto/dpop-key-pair'
 import { setDpopKeyPair } from '@/shared/crypto/dpop-store'
@@ -27,6 +28,7 @@ export function Frame() {
       <main style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
         <Routes>
           <Route path="/" element={<Link to="/reading/issues/sampleIssue0000000001">Open the issue</Link>} />
+          <Route path="/reading" element={<ReadingHomePage />} />
           <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
         </Routes>
       </main>

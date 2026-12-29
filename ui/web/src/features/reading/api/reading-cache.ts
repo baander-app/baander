@@ -13,7 +13,7 @@ export interface PageResponse<T> {
   meta: PaginatedResponseMeta
 }
 
-const issueLists = /^\/api\/reading\/publications\/[^/]+\/issues$/
+const issueLists = /^\/api\/reading\/(?:publications\/[^/]+\/)?issues$/
 
 function pathOf(queryKey: readonly unknown[]): string {
   return typeof queryKey[0] === 'string' ? queryKey[0] : ''

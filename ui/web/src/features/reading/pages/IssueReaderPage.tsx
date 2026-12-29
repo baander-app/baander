@@ -1,5 +1,5 @@
-import { useEffect } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -32,10 +32,29 @@ function pagesOf({ state, pageCount, pageSizes }: IssueDetail): number {
   return state === 'readable' ? pageCount ?? pageSizes.length : 0
 }
 
+/**
+ * The page in the address, which a search result asks for. It goes from the address as soon as the
+ * member turns to another page, so that a reload opens the issue where they stopped.
+ */
+function useAskedPage() {
+  const [params, setParams] = useSearchParams()
+  const [askedPage] = useState(() => {
+    const page = Number(params.get('page'))
+    return Number.isSafeInteger(page) && page > 0 ? page : null
+  })
+  const forgetPage = () => {
+    if (params.has('page')) setParams({}, { replace: true })
+  }
+
+  return { askedPage, forgetPage }
+}
+
 function OpenedIssue({ issueId }: { issueId: string }) {
   const { data: issue, error, isFetching, refetch } = useOpenedIssue(issueId)
   const navigate = useNavigate()
-  const { key } = useLocation()
+  // Taken once, because a change of the address gives the same entry another key.
+  const [{ key }] = useState(useLocation())
+  const { askedPage, forgetPage } = useAskedPage()
 
   const leave = () => {
     // The first entry of a visit has nothing of the application behind it.
@@ -46,7 +65,17 @@ function OpenedIssue({ issueId }: { issueId: string }) {
 
   if (issue) {
     const pageCount = pagesOf(issue)
-    if (pageCount > 0) return <IssueReader issue={issue} pageCount={pageCount} onLeave={leave} />
+    if (pageCount > 0) {
+      return (
+        <IssueReader
+          issue={issue}
+          pageCount={pageCount}
+          askedPage={askedPage}
+          onTurn={forgetPage}
+          onLeave={leave}
+        />
+      )
+    }
 
     return <UnreadableIssue issue={issue} retrying={isFetching} onRetry={retry} onLeave={leave} />
   }

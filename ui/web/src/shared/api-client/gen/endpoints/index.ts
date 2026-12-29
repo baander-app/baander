@@ -8960,6 +8960,31 @@ export interface IssueReviewResource {
   reason: IssueReviewResourceReason;
 }
 
+export type MatchingPageResourceLineItem = {
+  text: string;
+  /** Whether the piece is a word that was searched */
+  match: boolean;
+};
+
+/**
+ * A page that holds the searched words
+ */
+export interface MatchingPageResource {
+  /** @minimum 1 */
+  page: number;
+  /** One line of the page's text around the match, cut into pieces that together are the line. The text comes from the file and is plain: show it as text, never as markup */
+  line: MatchingPageResourceLineItem[];
+}
+
+export interface MatchingIssueResource {
+  issue: IssueSummaryResource;
+  /**
+     * In the order of the issue
+     * @minItems 1
+     */
+  pages: MatchingPageResource[];
+}
+
 export type RecommendationJobResourceStatus = typeof RecommendationJobResourceStatus[keyof typeof RecommendationJobResourceStatus];
 
 
@@ -14935,6 +14960,67 @@ export type ReadingIssuePosition200 = {
 
 export type ReadingIssueRead200 = {
   data: ReadingStateResource;
+};
+
+export type ReadingIssueIndexParams = {
+  /**
+   * Words of the title, and what names the issue
+   * @maxLength 200
+   */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type ReadingIssueIndex200 = PaginatedResponse & {
+  data: IssueSummaryResource[];
+};
+
+export type ReadingSearchParams = {
+  /**
+   * The words
+   * @maxLength 200
+   */
+  q?: string;
+};
+
+export type ReadingSearch200Data = {
+  /**
+     * How many pages hold the words, those that are not answered included
+     * @minimum 0
+     */
+  total: number;
+  issues: MatchingIssueResource[];
+};
+
+export type ReadingSearch200 = {
+  data: ReadingSearch200Data;
+};
+
+export type ReadingIssueSearchParams = {
+  /**
+   * The words
+   * @maxLength 200
+   */
+  q?: string;
+};
+
+export type ReadingIssueSearch200Data = {
+  /**
+     * How many pages hold the words, those that are not answered included
+     * @minimum 0
+     */
+  total: number;
+  pages: MatchingPageResource[];
+};
+
+export type ReadingIssueSearch200 = {
+  data: ReadingIssueSearch200Data;
 };
 
 export type GetAdminRecommendationsCoverage200Data = {
@@ -51631,6 +51717,377 @@ export const useReadingIssueRead = <TError = ErrorType<ApiError | ValidationErro
       > => {
       return useMutation(getReadingIssueReadMutationOptions(options), queryClient);
     }
+
+export const getReadingIssueIndexUrl = (params?: ReadingIssueIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/issues?${stringifiedParams}` : `/api/reading/issues`
+}
+
+/**
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week or number, newest first
+ */
+export const readingIssueIndex = async (params?: ReadingIssueIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueIndex200> => {
+
+  return customInstance<ReadingIssueIndex200>(getReadingIssueIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueIndexQueryKey = (params?: ReadingIssueIndexParams,) => {
+    return [
+    `/api/reading/issues`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingIssueIndexQueryOptions = <TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssueIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssueIndex>>> = ({ signal }) => readingIssueIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssueIndexQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssueIndex>>>
+export type ReadingIssueIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week or number, newest first
+ */
+export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  ReadingIssueIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueIndex>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week or number, newest first
+ */
+export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueIndex>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week or number, newest first
+ */
+export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week or number, newest first
+ */
+export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
+ params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssueIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingSearchUrl = (params?: ReadingSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/search?${stringifiedParams}` : `/api/reading/search`
+}
+
+/**
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * @summary Find words on the pages of all issues
+ */
+export const readingSearch = async (params?: ReadingSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingSearch200> => {
+
+  return customInstance<ReadingSearch200>(getReadingSearchUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingSearchQueryKey = (params?: ReadingSearchParams,) => {
+    return [
+    `/api/reading/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingSearchQueryOptions = <TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(params?: ReadingSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingSearchQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingSearch>>> = ({ signal }) => readingSearch(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingSearchQueryResult = NonNullable<Awaited<ReturnType<typeof readingSearch>>>
+export type ReadingSearchQueryError = ErrorType<ApiError>
+
+
+/**
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * @summary Find words on the pages of all issues
+ */
+export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
+ params: undefined |  ReadingSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingSearch>>,
+          TError,
+          Awaited<ReturnType<typeof readingSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * @summary Find words on the pages of all issues
+ */
+export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
+ params?: ReadingSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingSearch>>,
+          TError,
+          Awaited<ReturnType<typeof readingSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * @summary Find words on the pages of all issues
+ */
+export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
+ params?: ReadingSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * @summary Find words on the pages of all issues
+ */
+export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
+ params?: ReadingSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssueSearchUrl = (publicId: string,
+    params?: ReadingIssueSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/issues/${encodeURIComponent(String(publicId))}/search?${stringifiedParams}` : `/api/reading/issues/${encodeURIComponent(String(publicId))}/search`
+}
+
+/**
+ * Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.
+ * @summary Find words on the pages of an issue
+ */
+export const readingIssueSearch = async (publicId: string,
+    params?: ReadingIssueSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueSearch200> => {
+
+  return customInstance<ReadingIssueSearch200>(getReadingIssueSearchUrl(publicId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueSearchQueryKey = (publicId: string,
+    params?: ReadingIssueSearchParams,) => {
+    return [
+    `/api/reading/issues/${publicId}/search`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getReadingIssueSearchQueryOptions = <TData = Awaited<ReturnType<typeof readingIssueSearch>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: ReadingIssueSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssueSearchQueryKey(publicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssueSearch>>> = ({ signal }) => readingIssueSearch(publicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ReadingIssueSearchQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssueSearch>>>
+export type ReadingIssueSearchQueryError = ErrorType<ApiError>
+
+
+/**
+ * Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.
+ * @summary Find words on the pages of an issue
+ */
+export function useReadingIssueSearch<TData = Awaited<ReturnType<typeof readingIssueSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  ReadingIssueSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueSearch>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.
+ * @summary Find words on the pages of an issue
+ */
+export function useReadingIssueSearch<TData = Awaited<ReturnType<typeof readingIssueSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingIssueSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueSearch>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.
+ * @summary Find words on the pages of an issue
+ */
+export function useReadingIssueSearch<TData = Awaited<ReturnType<typeof readingIssueSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingIssueSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Finds what the search in all issues finds. The issue's `hasText` says whether it has any text to search.
+ * @summary Find words on the pages of an issue
+ */
+export function useReadingIssueSearch<TData = Awaited<ReturnType<typeof readingIssueSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: ReadingIssueSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getReadingIssueSearchQueryOptions(publicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminRecommendationsCoverageUrl = () => {
 

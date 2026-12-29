@@ -44,6 +44,31 @@ A file that is gone keeps its copy, issue and positions; member reads leave out 
 
 [`IssueCopyResolver`](../../../src/Reading/Infrastructure/Doctrine/Query/IssueCopyResolver.php) picks the copy that gives an issue its pages: one whose file is there, then a readable one, then one with a text layer, then the larger file, then the older row. The lists, the page pictures and the original file all use its choice.
 
+## Search
+
+Two searches answer different questions, and neither is a part of the other.
+
+### Titles and issues by name
+
+The general search of the web app asks each kind of media for itself. For Reading it asks `GET /api/reading/publications?q=` for titles and `GET /api/reading/issues?q=` for issues. [`NameConditions`](../../../src/Reading/Infrastructure/Doctrine/Query/NameConditions.php) turns the words into SQL conditions:
+
+- A title has to hold every word. Both sides are folded as `PublicationTitleKey` folds a title, so `aeroe` finds *Ærø* also after a rename, which leaves the stored key alone.
+- For an issue every word is part of the title or names the issue, and at least one has to name it. A number may be the day, week, number or year; `week 52`, `no. 3` and dates in digits say which. `IssueNameParser` knows the names of the months.
+
+These queries have no index of their own. With 10,000 issues they took 4 to 28 ms.
+
+### Words on the pages
+
+`GET /api/reading/search?q=` searches all issues, and `GET /api/reading/issues/{publicId}/search?q=` one. [`IssueTextSearch`](../../../src/Reading/Application/Service/IssueTextSearch.php) answers at most 50 pages, those with the most matches, and the number of all pages found.
+
+- [`SearchedWords`](../../../src/Reading/Domain/ValueObject/SearchedWords.php) holds the words in all of their spellings. The index knows nothing of `ø` and `oe`; the query asks for both.
+- [`PageSearchQuery`](../../../src/Reading/Infrastructure/Doctrine/Query/PageSearchQuery.php) looks the words up in the PGroonga index of `issue_page_texts`, then keeps the pages of the copy that `IssueCopyResolver` picks for an issue in the member's libraries. Page numbers belong to a copy, so a page of another copy would open the wrong one.
+- [`PageLine`](../../../src/Reading/Domain/ValueObject/PageLine.php) cuts one line out of the page's text, where the most of the words stand together. The answer holds the line in pieces, each with a flag for a match, because the text of a PDF is untrusted and a client must not read markup from it. Characters that turn the direction of writing are left out.
+
+The query runs with `enable_seqscan` off and without Groonga's match escalation, both for its transaction only. On a table of a few pages the planner would otherwise compare each text by PGroonga's default rules, which differ from those of the index, and without a score. With its usual threshold Groonga falls back to the beginnings of words when no page holds a whole word, so a short word would find more in a small library than in a large one.
+
+On 5,980 generated pages of 700 words, a search took 2 to 17 ms, and 26 ms for a word on every page. On 65,780 pages its SQL took 2 to 51 ms, and 186 ms for a word on every page. Custom and generic plans use the same index. The first search of a database connection takes about 0.1 s longer, because PostgreSQL loads PGroonga then. For an issue of 150 pages, storing the text takes about 0.1 s longer with the index than without it.
+
 ## Reading Positions
 
 `reading_positions` holds one row per member and issue: the page, the time of the report and the time the issue was read. The newest report wins, a report from the future counts as now, and a page past the end counts as the last one. The last page, like a mark by hand, sets the read time and clears the page, so the issue opens at its beginning. A mark as unread clears both and keeps its time, so that a report from before it, which arrives late, changes nothing.

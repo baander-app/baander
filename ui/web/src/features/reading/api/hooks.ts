@@ -7,9 +7,9 @@ import type { CorrectIssueRequest, IssueReviewResource, IssueReviewResourceReaso
 import { retryOnce } from '@/shared/api-client/query-time-limit'
 import { saveFile } from '@/shared/utils/save-file'
 import { issueFullName, type NamedIssue } from '../lib/issue-label'
-import { readingKeys, type PageParams, type PublicationListParams } from '../query-keys'
+import { readingKeys, type IssueSearchParams, type PageParams, type PublicationListParams } from '../query-keys'
 import { applyReadingState, invalidateReading, type ItemResponse, type PageResponse } from './reading-cache'
-import type { IssueDetail, IssueSummary, Publication, ReadingState } from './types'
+import type { IssueDetail, IssueSummary, PageSearch, Publication, ReadingState } from './types'
 
 export type ReviewReason = IssueReviewResourceReason
 export type ReadingReview = IssueReviewResource
@@ -61,6 +61,31 @@ export function usePublicationIssues(publicationId: string, params: PageParams, 
       return response.data
     },
     enabled,
+    retry: retryRead,
+  })
+}
+
+/** The issues whose title and date, week or number hold the words. */
+export function useIssuesNamed(params: IssueSearchParams, enabled = true) {
+  return useQuery({
+    queryKey: readingKeys.issuesNamed(params),
+    queryFn: async ({ signal }) => {
+      const response = await AXIOS_INSTANCE.get<PageResponse<IssueSummary>>('/api/reading/issues', { params, signal })
+      return response.data
+    },
+    enabled,
+    retry: retryRead,
+  })
+}
+
+/** The pages of all issues that hold the words. */
+export function usePageSearch(query: string) {
+  return useQuery({
+    queryKey: readingKeys.pageSearch(query),
+    queryFn: async ({ signal }) => {
+      const response = await AXIOS_INSTANCE.get<ItemResponse<PageSearch>>('/api/reading/search', { params: { q: query }, signal })
+      return response.data.data
+    },
     retry: retryRead,
   })
 }
