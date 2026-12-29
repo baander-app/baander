@@ -2711,6 +2711,52 @@ export interface UpdateSystemSettingsRequest {
   settings: UpdateSystemSettingsRequestSettings;
 }
 
+/**
+ * At least one field. One left out stays as it is, and null or an empty list empties it; only the title cannot be empty.
+ */
+export interface CorrectAudiobookRequest {
+  /** @minLength 1 */
+  title?: string;
+  /** @nullable */
+  subtitle?: string | null;
+  authors?: string[];
+  narrators?: string[];
+  /** @nullable */
+  series?: string | null;
+  /**
+     * The place in the series; it needs a series
+     * @nullable
+     */
+  seriesPlace?: string | null;
+  /**
+     * @minimum 1000
+     * @maximum 9999
+     * @nullable
+     */
+  year?: number | null;
+  /** @nullable */
+  publisher?: string | null;
+  /** @nullable */
+  description?: string | null;
+}
+
+export interface JoinAudiobooksRequest {
+  /**
+     * The book whose files move, and which is removed
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  audiobook: string;
+}
+
+export interface SplitAudiobookRequest {
+  /**
+     * The files of the book that become a book of their own
+     * @minItems 1
+     * @items.pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  files: string[];
+}
+
 export interface CreateDiscMenuRequest {
   /**
      * The Video of the disc title whose disc menu opens
@@ -9682,6 +9728,153 @@ export interface FailedMessageResource {
   retryCount: number;
 }
 
+export type AdministeredAudiobookResourceCorrectedItem = typeof AdministeredAudiobookResourceCorrectedItem[keyof typeof AdministeredAudiobookResourceCorrectedItem];
+
+
+export const AdministeredAudiobookResourceCorrectedItem = {
+  title: 'title',
+  subtitle: 'subtitle',
+  authors: 'authors',
+  narrators: 'narrators',
+  series: 'series',
+  year: 'year',
+  publisher: 'publisher',
+  description: 'description',
+  cover: 'cover',
+} as const;
+
+/**
+ * One recording of a book, in one file or in many
+ */
+export interface AudiobookSummaryResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+  /** @nullable */
+  subtitle: string | null;
+  authors: string[];
+  narrators: string[];
+  /** @nullable */
+  series: string | null;
+  /**
+     * The place in the series
+     * @nullable
+     */
+  seriesPlace: string | null;
+  /**
+     * @minimum 1000
+     * @maximum 9999
+     * @nullable
+     */
+  year: number | null;
+  /**
+     * The length of all files that play
+     * @minimum 0
+     */
+  durationMs: number;
+  /** @nullable */
+  coverUrl: string | null;
+  /** Whether the last scan found a file of the book */
+  available: boolean;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+}
+
+/**
+ * A chapter, with times from the beginning of the book
+ */
+export interface AudiobookChapterResource {
+  /**
+     * Null when nothing names the chapter
+     * @nullable
+     */
+  title: string | null;
+  /** @minimum 0 */
+  startMs: number;
+  /** @minimum 0 */
+  endMs: number;
+}
+
+/**
+ * Why a file cannot be played: `damaged` files hold no audio of a known length, `unsupported` ones another format
+ */
+export type AudiobookFileResourceCondition = typeof AudiobookFileResourceCondition[keyof typeof AudiobookFileResourceCondition];
+
+
+export const AudiobookFileResourceCondition = {
+  readable: 'readable',
+  damaged: 'damaged',
+  unsupported: 'unsupported',
+} as const;
+
+/**
+ * An audio file of a book
+ */
+export interface AudiobookFileResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** Below the folder of the library */
+  path: string;
+  /** @minimum 0 */
+  size: number;
+  /** @minimum 0 */
+  durationMs: number;
+  /**
+     * Its place among the files that play; null for one that does not
+     * @minimum 1
+     * @nullable
+     */
+  position: number | null;
+  /** Why a file cannot be played: `damaged` files hold no audio of a known length, `unsupported` ones another format */
+  condition: AudiobookFileResourceCondition;
+  /** Whether the last scan found the file */
+  available: boolean;
+}
+
+/**
+ * An audiobook with its files and with what administrators corrected
+ */
+export type AdministeredAudiobookResource = AudiobookSummaryResource & ({
+  /** @nullable */
+  publisher: string | null;
+  /** @nullable */
+  description: string | null;
+  /** @nullable */
+  asin: string | null;
+  /** @nullable */
+  isbn: string | null;
+  chapters: AudiobookChapterResource[];
+  /** In playing order, then those that do not play */
+  files: AudiobookFileResource[];
+  /** The fields that no scan changes any more */
+  corrected: AdministeredAudiobookResourceCorrectedItem[];
+});
+
+export type AudiobookReviewResourceReason = typeof AudiobookReviewResourceReason[keyof typeof AudiobookReviewResourceReason];
+
+
+export const AudiobookReviewResourceReason = {
+  damaged: 'damaged',
+  unsupported: 'unsupported',
+  no_author: 'no_author',
+} as const;
+
+/**
+ * A file that cannot be played, or a book whose author nothing names
+ */
+export interface AudiobookReviewResource {
+  audiobook: AudiobookSummaryResource;
+  /**
+     * Null when the reason concerns the whole book
+     * @nullable
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  filePublicId: string | null;
+  /** Of the file, or of the first one of the book, below the folder of the library */
+  path: string;
+  reason: AudiobookReviewResourceReason;
+}
+
 /**
  * `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`
  */
@@ -16141,6 +16334,45 @@ export type PostMonitorTransportFailedRetry200 = {
 };
 
 export type GetDebugWorkers200 = { [key: string]: unknown };
+
+export type AdminAudiobookShow200 = {
+  data: AdministeredAudiobookResource;
+};
+
+export type AdminAudiobookCorrect200 = {
+  data: AdministeredAudiobookResource;
+};
+
+export type AdminAudiobookJoin200 = {
+  data: AdministeredAudiobookResource;
+};
+
+export type AdminAudiobookSplit200 = {
+  data: AdministeredAudiobookResource;
+};
+
+export type AdminAudiobookCoverSetBody = {
+  /** Image file (jpeg, png, or webp, max 10 MB) */
+  cover: Blob | File;
+};
+
+export type AdminAudiobookCoverSet200 = {
+  data: AdministeredAudiobookResource;
+};
+
+export type AdminAudiobookReviewParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AdminAudiobookReview200 = PaginatedResponse & {
+  data: AudiobookReviewResource[];
+};
 
 export type GetStreamArtifactSegmentParams = {
   /** @minimum 0 */
@@ -59145,6 +59377,538 @@ export function useGetDebugWorkers<TData = Awaited<ReturnType<typeof getDebugWor
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetDebugWorkersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminAudiobookShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/audiobooks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Also answers a book none of whose files is there.
+ * @summary Show an audiobook with its files and what was corrected
+ */
+export const adminAudiobookShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookShow200> => {
+
+  return customInstance<AdminAudiobookShow200>(getAdminAudiobookShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/admin/audiobooks/${publicId}`
+    ] as const;
+    }
+
+
+export const getAdminAudiobookShowQueryOptions = <TData = Awaited<ReturnType<typeof adminAudiobookShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminAudiobookShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminAudiobookShow>>> = ({ signal }) => adminAudiobookShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminAudiobookShowQueryResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookShow>>>
+export type AdminAudiobookShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Also answers a book none of whose files is there.
+ * @summary Show an audiobook with its files and what was corrected
+ */
+export function useAdminAudiobookShow<TData = Awaited<ReturnType<typeof adminAudiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminAudiobookShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminAudiobookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a book none of whose files is there.
+ * @summary Show an audiobook with its files and what was corrected
+ */
+export function useAdminAudiobookShow<TData = Awaited<ReturnType<typeof adminAudiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminAudiobookShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminAudiobookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a book none of whose files is there.
+ * @summary Show an audiobook with its files and what was corrected
+ */
+export function useAdminAudiobookShow<TData = Awaited<ReturnType<typeof adminAudiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a book none of whose files is there.
+ * @summary Show an audiobook with its files and what was corrected
+ */
+export function useAdminAudiobookShow<TData = Awaited<ReturnType<typeof adminAudiobookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminAudiobookShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminAudiobookCorrectUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/audiobooks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Corrected fields survive a rescan, whatever tags, folders and other files say.
+ * @summary Correct what an audiobook is
+ */
+export const adminAudiobookCorrect = async (publicId: string,
+    correctAudiobookRequest: CorrectAudiobookRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookCorrect200> => {
+
+  return customInstance<AdminAudiobookCorrect200>(getAdminAudiobookCorrectUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctAudiobookRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookCorrectMutationKey = () => ['adminAudiobookCorrect'] as const;
+
+export const getAdminAudiobookCorrectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCorrect>>, TError,AdminAudiobookCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCorrect>>, TError,AdminAudiobookCorrectMutationVariables, TContext> => {
+
+const mutationKey = getAdminAudiobookCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminAudiobookCorrect>>, AdminAudiobookCorrectMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminAudiobookCorrect(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminAudiobookCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookCorrect>>>
+    export type AdminAudiobookCorrectMutationBody = BodyType<CorrectAudiobookRequest>
+    export type AdminAudiobookCorrectMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminAudiobookCorrectMutationVariables = {publicId: string;data: BodyType<CorrectAudiobookRequest>}
+
+    /**
+ * Corrected fields survive a rescan, whatever tags, folders and other files say.
+ * @summary Correct what an audiobook is
+ */
+export const useAdminAudiobookCorrect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCorrect>>, TError,AdminAudiobookCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminAudiobookCorrect>>,
+        TError,
+        AdminAudiobookCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminAudiobookCorrectMutationOptions(options), queryClient);
+    }
+
+export const getAdminAudiobookJoinUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/audiobooks/${encodeURIComponent(String(publicId))}/join`
+}
+
+/**
+ * The files of the other book move, and that book is removed. They stay together, whatever folder they are in.
+ * @summary Join another audiobook into this one
+ */
+export const adminAudiobookJoin = async (publicId: string,
+    joinAudiobooksRequest: JoinAudiobooksRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookJoin200> => {
+
+  return customInstance<AdminAudiobookJoin200>(getAdminAudiobookJoinUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinAudiobooksRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookJoinMutationKey = () => ['adminAudiobookJoin'] as const;
+
+export const getAdminAudiobookJoinMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookJoin>>, TError,AdminAudiobookJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookJoin>>, TError,AdminAudiobookJoinMutationVariables, TContext> => {
+
+const mutationKey = getAdminAudiobookJoinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminAudiobookJoin>>, AdminAudiobookJoinMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminAudiobookJoin(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminAudiobookJoinMutationResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookJoin>>>
+    export type AdminAudiobookJoinMutationBody = BodyType<JoinAudiobooksRequest>
+    export type AdminAudiobookJoinMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminAudiobookJoinMutationVariables = {publicId: string;data: BodyType<JoinAudiobooksRequest>}
+
+    /**
+ * The files of the other book move, and that book is removed. They stay together, whatever folder they are in.
+ * @summary Join another audiobook into this one
+ */
+export const useAdminAudiobookJoin = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookJoin>>, TError,AdminAudiobookJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminAudiobookJoin>>,
+        TError,
+        AdminAudiobookJoinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminAudiobookJoinMutationOptions(options), queryClient);
+    }
+
+export const getAdminAudiobookSplitUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/audiobooks/${encodeURIComponent(String(publicId))}/split`
+}
+
+/**
+ * The files stay apart, also when their folder and their tags say that they are one book.
+ * @summary Make some files of this audiobook a book of their own
+ */
+export const adminAudiobookSplit = async (publicId: string,
+    splitAudiobookRequest: SplitAudiobookRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookSplit200> => {
+
+  return customInstance<AdminAudiobookSplit200>(getAdminAudiobookSplitUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(splitAudiobookRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookSplitMutationKey = () => ['adminAudiobookSplit'] as const;
+
+export const getAdminAudiobookSplitMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookSplit>>, TError,AdminAudiobookSplitMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookSplit>>, TError,AdminAudiobookSplitMutationVariables, TContext> => {
+
+const mutationKey = getAdminAudiobookSplitMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminAudiobookSplit>>, AdminAudiobookSplitMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminAudiobookSplit(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminAudiobookSplitMutationResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookSplit>>>
+    export type AdminAudiobookSplitMutationBody = BodyType<SplitAudiobookRequest>
+    export type AdminAudiobookSplitMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminAudiobookSplitMutationVariables = {publicId: string;data: BodyType<SplitAudiobookRequest>}
+
+    /**
+ * The files stay apart, also when their folder and their tags say that they are one book.
+ * @summary Make some files of this audiobook a book of their own
+ */
+export const useAdminAudiobookSplit = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookSplit>>, TError,AdminAudiobookSplitMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminAudiobookSplit>>,
+        TError,
+        AdminAudiobookSplitMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminAudiobookSplitMutationOptions(options), queryClient);
+    }
+
+export const getAdminAudiobookCoverSetUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/audiobooks/${encodeURIComponent(String(publicId))}/cover`
+}
+
+/**
+ * The picture survives a rescan, whatever pictures the files hold.
+ * @summary Choose the cover of an audiobook
+ */
+export const adminAudiobookCoverSet = async (publicId: string,
+    adminAudiobookCoverSetBody: AdminAudiobookCoverSetBody, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookCoverSet200> => {
+    const formData = new FormData();
+formData.append(`cover`, adminAudiobookCoverSetBody.cover);
+
+  return customInstance<AdminAudiobookCoverSet200>(getAdminAudiobookCoverSetUrl(publicId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookCoverSetMutationKey = () => ['adminAudiobookCoverSet'] as const;
+
+export const getAdminAudiobookCoverSetMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCoverSet>>, TError,AdminAudiobookCoverSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCoverSet>>, TError,AdminAudiobookCoverSetMutationVariables, TContext> => {
+
+const mutationKey = getAdminAudiobookCoverSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminAudiobookCoverSet>>, AdminAudiobookCoverSetMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminAudiobookCoverSet(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminAudiobookCoverSetMutationResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookCoverSet>>>
+    export type AdminAudiobookCoverSetMutationBody = BodyType<AdminAudiobookCoverSetBody>
+    export type AdminAudiobookCoverSetMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminAudiobookCoverSetMutationVariables = {publicId: string;data: BodyType<AdminAudiobookCoverSetBody>}
+
+    /**
+ * The picture survives a rescan, whatever pictures the files hold.
+ * @summary Choose the cover of an audiobook
+ */
+export const useAdminAudiobookCoverSet = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminAudiobookCoverSet>>, TError,AdminAudiobookCoverSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminAudiobookCoverSet>>,
+        TError,
+        AdminAudiobookCoverSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminAudiobookCoverSetMutationOptions(options), queryClient);
+    }
+
+export const getAdminAudiobookReviewUrl = (params?: AdminAudiobookReviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/audiobooks/review?${stringifiedParams}` : `/api/admin/audiobooks/review`
+}
+
+/**
+ * @summary List files that cannot be played, and books whose author nothing names
+ */
+export const adminAudiobookReview = async (params?: AdminAudiobookReviewParams, options?: Parameters<typeof customInstance>[1]): Promise<AdminAudiobookReview200> => {
+
+  return customInstance<AdminAudiobookReview200>(getAdminAudiobookReviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminAudiobookReviewQueryKey = (params?: AdminAudiobookReviewParams,) => {
+    return [
+    `/api/admin/audiobooks/review`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAdminAudiobookReviewQueryOptions = <TData = Awaited<ReturnType<typeof adminAudiobookReview>>, TError = ErrorType<ApiError>>(params?: AdminAudiobookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminAudiobookReviewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminAudiobookReview>>> = ({ signal }) => adminAudiobookReview(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminAudiobookReviewQueryResult = NonNullable<Awaited<ReturnType<typeof adminAudiobookReview>>>
+export type AdminAudiobookReviewQueryError = ErrorType<ApiError>
+
+
+/** @summary List files that cannot be played, and books whose author nothing names */
+export function useAdminAudiobookReview<TData = Awaited<ReturnType<typeof adminAudiobookReview>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AdminAudiobookReviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminAudiobookReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminAudiobookReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be played, and books whose author nothing names */
+export function useAdminAudiobookReview<TData = Awaited<ReturnType<typeof adminAudiobookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminAudiobookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminAudiobookReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminAudiobookReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be played, and books whose author nothing names */
+export function useAdminAudiobookReview<TData = Awaited<ReturnType<typeof adminAudiobookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminAudiobookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List files that cannot be played, and books whose author nothing names */
+export function useAdminAudiobookReview<TData = Awaited<ReturnType<typeof adminAudiobookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminAudiobookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminAudiobookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminAudiobookReviewQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

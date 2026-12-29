@@ -168,6 +168,41 @@
   "parent_cascades": [
     {
       "parent": "libraries",
+      "child": "audiobooks",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "images",
+      "child": "audiobooks",
+      "foreign_key": "cover_image_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "audiobooks",
+      "child": "audiobook_files",
+      "foreign_key": "book_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "audiobook_files",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "audiobook_files",
+      "child": "audiobook_chapters",
+      "foreign_key": "file_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "libraries",
       "child": "publications",
       "foreign_key": "library_id",
       "action": "CASCADE",
@@ -2876,6 +2911,36 @@
       "mapping": "src/Catalog/Infrastructure/Doctrine/Entity/TvSeriesEntity.php",
       "classification": "excluded",
       "reason": "TV series; the library-scoped TV and People views refresh them by 30-second visible sampling and catalog hints, without capture."
+    },
+    {
+      "table": "audiobooks",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/AudiobookEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "library_id", "title", "subtitle", "authors", "narrators", "series", "series_place", "published_year", "publisher", "description", "asin", "isbn", "locked_fields", "length_ms", "cover_image_id", "created_at"],
+      "excluded_columns": ["described", "cover_hash", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/AudiobookCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "audiobook_files",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/AudiobookFileEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "book_id", "library_id", "path", "relative_path", "hash", "size", "condition", "length_ms", "codec", "stream_index", "channels", "tags", "position", "created_at"],
+      "excluded_columns": ["import_folder", "audio_hash", "has_cover", "placed", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/AudiobookCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "audiobook_chapters",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/AudiobookChapterEntity.php",
+      "classification": "excluded",
+      "reason": "The chapters of a file change with its contents, whose digest is captured, or with a cue sheet beside it, which clients see when they open the book again."
     },
     {
       "table": "publications",

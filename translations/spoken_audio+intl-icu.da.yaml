@@ -1,0 +1,14 @@
+errors:
+  not_found:
+    book: 'Lydbogen "{id}" blev ikke fundet.'
+    file: 'Lydbogen har ingen fil "{id}".'
+  invalid:
+    nothing: 'Angiv mindst ét felt, der skal rettes.'
+    title: 'En titel må ikke være tom.'
+    year: 'Årstallet skal have fire cifre.'
+    place: 'Et nummer i en serie kræver en serie.'
+    same_book: 'En bog kan ikke lægges sammen med sig selv.'
+    other_library: 'En bog bliver i sit bibliotek, og den anden bog hører til et andet.'
+    no_files: 'Vælg de filer, der skal blive til en bog for sig.'
+    cover: 'Omslaget skal være et JPEG-, PNG- eller WebP-billede på højst 10 MB.'
+  no_file_left: 'Mindst én fil skal blive i bogen.'

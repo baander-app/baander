@@ -35180,6 +35180,554 @@
                 }
             }
         },
+        "/api/admin/audiobooks/{publicId}": {
+            "get": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "Show an audiobook with its files and what was corrected",
+                "description": "Also answers a book none of whose files is there.",
+                "operationId": "adminAudiobookShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The audiobook",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredAudiobookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "Correct what an audiobook is",
+                "description": "Corrected fields survive a rescan, whatever tags, folders and other files say.",
+                "operationId": "adminAudiobookCorrect",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectAudiobookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The corrected audiobook",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredAudiobookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No field, an empty title, an impossible year, or a place without a series",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/audiobooks/{publicId}/join": {
+            "post": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "Join another audiobook into this one",
+                "description": "The files of the other book move, and that book is removed. They stay together, whatever folder they are in.",
+                "operationId": "adminAudiobookJoin",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinAudiobooksRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The audiobook with the files of both",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredAudiobookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The same book, or one of another library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/audiobooks/{publicId}/split": {
+            "post": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "Make some files of this audiobook a book of their own",
+                "description": "The files stay apart, also when their folder and their tags say that they are one book.",
+                "operationId": "adminAudiobookSplit",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SplitAudiobookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The new audiobook",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredAudiobookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found, or it has no such file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "No file that plays would stay in the audiobook",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No files, or an invalid file ID",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/audiobooks/{publicId}/cover": {
+            "post": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "Choose the cover of an audiobook",
+                "description": "The picture survives a rescan, whatever pictures the files hold.",
+                "operationId": "adminAudiobookCoverSet",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Audiobook public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "cover": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "description": "Image file (jpeg, png, or webp, max 10 MB)"
+                                    }
+                                },
+                                "required": [
+                                    "cover"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The audiobook with its new cover",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredAudiobookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Audiobook not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No file, one that is too large, or no picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/audiobooks/review": {
+            "get": {
+                "tags": [
+                    "Admin - Audiobooks"
+                ],
+                "summary": "List files that cannot be played, and books whose author nothing names",
+                "operationId": "adminAudiobookReview",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What to look at, by the title of the book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AudiobookReviewResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/transcode/artifacts/{jobPublicId}/{generation}/master.m3u8": {
             "get": {
                 "tags": [
@@ -43913,6 +44461,86 @@
                 },
                 "required": [
                     "settings"
+                ]
+            },
+            "CorrectAudiobookRequest": {
+                "type": "object",
+                "description": "At least one field. One left out stays as it is, and null or an empty list empties it; only the title cannot be empty.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "subtitle": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "authors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "narrators": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "series": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "seriesPlace": {
+                        "type": "string",
+                        "description": "The place in the series; it needs a series",
+                        "nullable": true,
+                        "example": "2.5"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1000,
+                        "maximum": 9999
+                    },
+                    "publisher": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                }
+            },
+            "JoinAudiobooksRequest": {
+                "type": "object",
+                "properties": {
+                    "audiobook": {
+                        "type": "string",
+                        "description": "The book whose files move, and which is removed",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "audiobook"
+                ]
+            },
+            "SplitAudiobookRequest": {
+                "type": "object",
+                "properties": {
+                    "files": {
+                        "type": "array",
+                        "description": "The files of the book that become a book of their own",
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        },
+                        "minItems": 1
+                    }
+                },
+                "required": [
+                    "files"
                 ]
             },
             "CreateDiscMenuRequest": {
@@ -53249,6 +53877,108 @@
                     "retryCount"
                 ]
             },
+            "AdministeredAudiobookResource": {
+                "description": "An audiobook with its files and with what administrators corrected",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/AudiobookSummaryResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "publisher": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "asin": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "isbn": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "chapters": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/AudiobookChapterResource"
+                                }
+                            },
+                            "files": {
+                                "type": "array",
+                                "description": "In playing order, then those that do not play",
+                                "items": {
+                                    "$ref": "#/components/schemas/AudiobookFileResource"
+                                }
+                            },
+                            "corrected": {
+                                "type": "array",
+                                "description": "The fields that no scan changes any more",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "title",
+                                        "subtitle",
+                                        "authors",
+                                        "narrators",
+                                        "series",
+                                        "year",
+                                        "publisher",
+                                        "description",
+                                        "cover"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "publisher",
+                            "description",
+                            "asin",
+                            "isbn",
+                            "chapters",
+                            "files",
+                            "corrected"
+                        ]
+                    }
+                ]
+            },
+            "AudiobookReviewResource": {
+                "type": "object",
+                "description": "A file that cannot be played, or a book whose author nothing names",
+                "properties": {
+                    "audiobook": {
+                        "$ref": "#/components/schemas/AudiobookSummaryResource"
+                    },
+                    "filePublicId": {
+                        "type": "string",
+                        "description": "Null when the reason concerns the whole book",
+                        "nullable": true,
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Of the file, or of the first one of the book, below the folder of the library"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "damaged",
+                            "unsupported",
+                            "no_author"
+                        ]
+                    }
+                },
+                "required": [
+                    "audiobook",
+                    "filePublicId",
+                    "path",
+                    "reason"
+                ]
+            },
             "DiscMenuSession": {
                 "type": "object",
                 "properties": {
@@ -56787,6 +57517,161 @@
                     "nodeSnapshots"
                 ]
             },
+            "AudiobookSummaryResource": {
+                "type": "object",
+                "description": "One recording of a book, in one file or in many",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "subtitle": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "authors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "narrators": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "series": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "seriesPlace": {
+                        "type": "string",
+                        "description": "The place in the series",
+                        "nullable": true,
+                        "example": "2.5"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1000,
+                        "maximum": 9999
+                    },
+                    "durationMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "description": "The length of all files that play",
+                        "minimum": 0
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether the last scan found a file of the book"
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "subtitle",
+                    "authors",
+                    "narrators",
+                    "series",
+                    "seriesPlace",
+                    "year",
+                    "durationMs",
+                    "coverUrl",
+                    "available",
+                    "libraryPublicId"
+                ]
+            },
+            "AudiobookChapterResource": {
+                "type": "object",
+                "description": "A chapter, with times from the beginning of the book",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Null when nothing names the chapter",
+                        "nullable": true
+                    },
+                    "startMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "endMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "title",
+                    "startMs",
+                    "endMs"
+                ]
+            },
+            "AudiobookFileResource": {
+                "type": "object",
+                "description": "An audio file of a book",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Below the folder of the library"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "durationMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "position": {
+                        "type": "integer",
+                        "description": "Its place among the files that play; null for one that does not",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "condition": {
+                        "type": "string",
+                        "description": "Why a file cannot be played: `damaged` files hold no audio of a known length, `unsupported` ones another format",
+                        "enum": [
+                            "readable",
+                            "damaged",
+                            "unsupported"
+                        ]
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether the last scan found the file"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "path",
+                    "size",
+                    "durationMs",
+                    "position",
+                    "condition",
+                    "available"
+                ]
+            },
             "PlaybackViewingContextResource": {
                 "type": "object",
                 "properties": {
@@ -57048,6 +57933,10 @@
         {
             "name": "Debug",
             "description": "Debug and profiling endpoints"
+        },
+        {
+            "name": "Admin - Audiobooks",
+            "description": "Corrections of audiobooks"
         },
         {
             "name": "Streaming",

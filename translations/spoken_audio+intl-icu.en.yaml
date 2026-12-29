@@ -1,0 +1,15 @@
+# The English text matches the exceptions' getMessage(), which console commands print.
+errors:
+  not_found:
+    book: 'Audiobook "{id}" not found.'
+    file: 'The audiobook has no file "{id}".'
+  invalid:
+    nothing: 'Give at least one field to correct.'
+    title: 'A title cannot be empty.'
+    year: 'The year must have four digits.'
+    place: 'A place needs a series.'
+    same_book: 'A book cannot be joined with itself.'
+    other_library: 'A book stays in its library, and the other book belongs to another one.'
+    no_files: 'Choose the files that become a book of their own.'
+    cover: 'The cover must be a JPEG, PNG or WebP image of at most 10 MB.'
+  no_file_left: 'At least one file has to stay in the book.'

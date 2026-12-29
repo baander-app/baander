@@ -45,6 +45,9 @@ final class MutationRouteInventoryTest extends TestCase
         ],
         'lyrics, LyricsFirewallTest' => ['lyrics_apply', 'lyrics_song_lyrics_fetch', 'admin_lyrics_bulk_fetch'],
         'MusicBrainz match apply, MusicBrainzMatchFirewallTest' => ['admin_metadata_match_apply'],
+        'audiobook corrections, AudiobookCorrectionTest' => [
+            'admin_audiobook_correct', 'admin_audiobook_join', 'admin_audiobook_split', 'admin_audiobook_cover_set',
+        ],
         'reading corrections, ReadingCorrectionTest' => [
             'admin_reading_publication_rename', 'admin_reading_issue_correct', 'admin_reading_issue_join', 'admin_reading_issue_separate',
         ],

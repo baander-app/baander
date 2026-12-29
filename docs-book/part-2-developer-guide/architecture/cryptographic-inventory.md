@@ -535,6 +535,12 @@ Six cases sit on a boundary:
   the xxh3 of a file in another; the library id keeps their pictures apart. Two files with
   one xxh3 in the same library share their pictures, as the open item on the library file
   identity below describes.
+- **The digest of an audiobook's audio is MurmurHash3.** FFmpeg computes it over the packets
+  that it copies out of the container
+  ([`AudioDigestAdapter`](../../../src/Transcode/Infrastructure/Sound/AudioDigestAdapter.php)),
+  and it offers no xxh3. The value recognizes a file of one library after its tags changed. Two
+  files with one digest are taken for one that moved, but only when the first one is gone from its
+  path, as with the xxh3 of the whole file.
 - **Benchmark evidence keeps SHA-256.** The intro and outro benchmarks
   ([`scripts/intro/benchmark.php`](../../../scripts/intro/benchmark.php),
   [`scripts/outro/benchmark.php`](../../../scripts/outro/benchmark.php)) compare

@@ -530,7 +530,7 @@ FocusScope {
                     options: [
                         { label: "Music", value: "music" },
                         { label: "Podcast (not scanned yet)", value: "podcast" },
-                        { label: "Audiobook (not scanned yet)", value: "audiobook" },
+                        { label: "Audiobook", value: "audiobook" },
                         { label: "Movie", value: "movie" },
                         { label: "TV Show", value: "tv_show" },
                         { label: "Magazines and Newspapers", value: "publication" }

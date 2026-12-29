@@ -88,6 +88,8 @@ final class ScopeRouteMap
         'admin_intro_settings', 'admin_intro_update', 'admin_intro_inspect', 'admin_intro_analyze', 'admin_intro_correct',
         'admin_reading_publication_rename', 'admin_reading_issue_correct', 'admin_reading_issue_join',
         'admin_reading_issue_separate', 'admin_reading_review',
+        'admin_audiobook_show', 'admin_audiobook_correct', 'admin_audiobook_join', 'admin_audiobook_split',
+        'admin_audiobook_cover_set', 'admin_audiobook_review',
         'admin_qol_status', 'admin_qol_streams',
         'admin_qol_profile', 'admin_qol_reset', 'admin_recommendations_coverage',
         'admin_recommendations_source_quality', 'admin_recommendations_freshness',

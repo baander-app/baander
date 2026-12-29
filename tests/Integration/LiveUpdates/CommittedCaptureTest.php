@@ -493,7 +493,7 @@ final class CommittedCaptureTest extends TestCase
             ORDER BY child.relname, parent.relname
             SQL, ['schema' => $this->schema]);
         self::assertSame([
-            'album_loves', 'album_match_states', 'albums', 'artist_album', 'artist_loves', 'artist_song', 'genre_album', 'genre_movie', 'genre_song',
+            'album_loves', 'album_match_states', 'albums', 'artist_album', 'artist_loves', 'artist_song', 'audiobook_files', 'audiobooks', 'genre_album', 'genre_movie', 'genre_song',
             'images', 'issue_copies', 'library_file_index', 'lyrics', 'media_activities', 'movie_loves', 'movie_video', 'movies', 'playlist_song',
             'publication_issues', 'publications', 'reading_positions', 'song_loves', 'songs',
         ], array_column($skipped, 'child') |> array_unique(...) |> array_values(...));

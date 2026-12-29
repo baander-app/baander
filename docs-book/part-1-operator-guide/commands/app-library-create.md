@@ -38,8 +38,8 @@ dc exec web php bin/console app:library:create 'My Music' /media/music music --s
 ## Details
 
 Registration accepts all six type names, but the discovery and ingestion path
-currently handles only `music`, `movie`, `tv_show` and `publication`. Registering another type
-does not make it ingestible; its scan fails as unsupported. See
+currently handles only `music`, `movie`, `tv_show`, `publication` and `audiobook`. Registering a
+`podcast` library does not make it ingestible; its scan fails as unsupported. See
 [Library management](../media/library-management.md) for the supported import path.
 
 The library path must be accessible from inside the app container. An installation has its [media folders](../getting-started/storage-and-data.md#media-folders) at `/media/<name>`; to use another directory of the host, add it as a media folder first. Check the path first with [app:library:validate-path](app-library-validate-path.md).

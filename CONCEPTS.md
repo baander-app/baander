@@ -830,7 +830,7 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 ## Reading and spoken audio
 
-Audiobook, podcast show and listening position are planned; the
+Podcast show and listening position are planned; the
 [audiobook and podcast plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md)
 introduces them.
 
@@ -867,7 +867,19 @@ its first page again.
 ### Audiobook
 
 One recording of a book, in one file or in many, played as one item with one length and
-one list of chapters. The same title by another narrator is another audiobook.
+one list of chapters. The same title by another narrator is another audiobook. It is known by
+its files, so it stays the same when these are renamed, moved or retagged.
+
+### Audio digest
+
+What identifies the audio of a file without its tags, pictures and chapters. An
+[audiobook](#audiobook) recognizes its files by it after a program changed tags and names at
+once.
+
+### Placed file
+
+A file whose [audiobook](#audiobook) an administrator decided by joining or splitting books. No
+scan moves it to another book, and a new file beside it joins the same one.
 
 ### Podcast show
 

@@ -11,6 +11,9 @@ final readonly class MediaFile
 {
     public const array VIDEO_SIDECAR_EXTENSIONS = ['nfo', 'jpg', 'jpeg', 'png', 'webp', 'srt', 'ass', 'vtt'];
 
+    /** The files that describe the audiobook in whose folder they lie; a cue sheet has the name of its audio file. */
+    private const string AUDIOBOOK_SIDECAR = '~(?:^|/)(?:metadata\.json|desc\.txt|reader\.txt|(?:cover|folder)\.(?:jpe?g|png|webp)|[^/]+\.(?:opf|cue))$~iD';
+
     public function __construct(
         private string $absolutePath,
         private string $relativePath,
@@ -48,6 +51,16 @@ final readonly class MediaFile
     public function isVideoSidecar(): bool
     {
         return self::isVideoSidecarExtension($this->extension);
+    }
+
+    public function isAudiobookSidecar(): bool
+    {
+        return self::isAudiobookSidecarPath($this->relativePath);
+    }
+
+    public static function isAudiobookSidecarPath(string $path): bool
+    {
+        return preg_match(self::AUDIOBOOK_SIDECAR, $path) === 1;
     }
 
     public static function isPublicationExtension(string $extension): bool

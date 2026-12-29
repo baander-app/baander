@@ -21,7 +21,8 @@ use Closure;
 use Psr\Log\LoggerInterface;
 
 /**
- * Hashes the files a scanner selected from a directory scan, one directory at a time. A directory
+ * Hashes the files a scanner selected from a directory scan, one directory at a time, or several that
+ * the scanner wants to be imported together. A directory
  * with new or changed files commits its index updates and the callback's durable event capture
  * together. The callback must use the same transaction and must not send to an external transport.
  * Capture failure rolls back the directory so a later scan can retry it. A cancelled scan stops
@@ -47,6 +48,7 @@ final readonly class LibraryFileScan
      * @param (Closure(string, array<DiscoveredFile>): void)|null  $publishDirectory
      * @param list<string>                                         $knownDiscs       the paths of the available disc backups
      * @param positive-int|null                                    $filesPerMessage  a directory with more files is published in parts of this size
+     * @param (Closure(string): string)|null                       $messageFolder    names the folder, below the library's, with whose files those of a folder are published
      *
      * @throws JobCancelledException           when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException   when another scan took the claim over
@@ -61,6 +63,7 @@ final readonly class LibraryFileScan
         ?LibraryScanLease $lease,
         array $knownDiscs = [],
         ?int $filesPerMessage = null,
+        ?Closure $messageFolder = null,
     ): ScanResult {
         // Full rescans still reconcile every path that was available.
         $availableHashes = $this->fileIndex->findAvailableIndexPathMapByLibrary($library->getId());
@@ -72,7 +75,7 @@ final readonly class LibraryFileScan
 
         $filesByDirectory = [];
         foreach ($files as $file) {
-            $filesByDirectory[dirname($file->getAbsolutePath())][] = $file;
+            $filesByDirectory[self::directory($file, $messageFolder)][] = $file;
         }
 
         $directories = [];
@@ -140,6 +143,18 @@ final readonly class LibraryFileScan
             }
             $publishDirectory?->__invoke($directory, $files);
         });
+    }
+
+    /** @param (Closure(string): string)|null $messageFolder */
+    private static function directory(MediaFile $file, ?Closure $messageFolder): string
+    {
+        if ($messageFolder === null) {
+            return dirname($file->getAbsolutePath());
+        }
+        $root = substr($file->getAbsolutePath(), 0, -strlen($file->getRelativePath()) - 1);
+        $folder = dirname($file->getRelativePath());
+
+        return rtrim($root . '/' . $messageFolder($folder === '.' ? '' : $folder), '/');
     }
 
     private static function discovered(MediaFile $file, string $hash): DiscoveredFile

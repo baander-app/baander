@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Library\Application;
+
+use App\Library\Application\AudiobookScanner;
+use App\Library\Application\Message\DiscoveredFile;
+use App\Library\Domain\Model\Library;
+use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
+use App\Library\Domain\ValueObject\LibraryPath;
+use App\Library\Domain\ValueObject\LibrarySlug;
+use App\Library\Domain\ValueObject\LibraryType;
+use App\Library\Infrastructure\Scanner\DirectoryScanner;
+use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\FilesystemType;
+use App\SpokenAudio\Application\Service\BookFolders;
+use App\Tests\Fixtures\Catalog\PassThroughTransaction;
+use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class AudiobookScannerTest extends TestCase
+{
+    private string $root;
+    /** @var array<string, string> path => hash of every indexed file */
+    private array $indexed = [];
+    /** @var array<string, list<string>> the relative paths of each published message, by its folder below the library's */
+    private array $published = [];
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/baander-audiobooks-' . (random_bytes(6) |> bin2hex(...));
+        new Filesystem()->mkdir($this->root);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->root);
+    }
+
+    public function testTheDiscsOfABookAreOneMessageAndEachBookFolderIsItsOwn(): void
+    {
+        foreach (
+            [
+                'Loose.m4b', 'Nora Ellis/Salt Road/CD1/01.mp3', 'Nora Ellis/Salt Road/CD2/01.mp3', 'Nora Ellis/Salt Road/cover.jpg',
+                'Nora Ellis/Tides/1/01.mp3', 'Nora Ellis/Tides/2/Part 1/01.mp3', 'Nora Ellis/Winter Letters/01.mp3',
+            ] as $file
+        ) {
+            $this->file($file);
+        }
+
+        $this->scan();
+
+        self::assertEquals(
+            [
+                '' => ['Loose.m4b'],
+                '/Nora Ellis/Salt Road' => ['Nora Ellis/Salt Road/CD1/01.mp3', 'Nora Ellis/Salt Road/CD2/01.mp3', 'Nora Ellis/Salt Road/cover.jpg'],
+                '/Nora Ellis/Tides' => ['Nora Ellis/Tides/1/01.mp3', 'Nora Ellis/Tides/2/Part 1/01.mp3'],
+                '/Nora Ellis/Winter Letters' => ['Nora Ellis/Winter Letters/01.mp3'],
+            ],
+            $this->published,
+        );
+    }
+
+    public function testOnlyAudioAndTheFilesThatDescribeABookAreFound(): void
+    {
+        $described = ['Folder.JPG', 'cover.png', 'desc.txt', 'metadata.json', 'metadata.opf', 'part.cue', 'part.mp3', 'reader.txt'];
+        foreach ([...$described, 'back.jpg', 'notes.txt', 'package.json', 'book.pdf', 'trailer.mp4', 'info.nfo'] as $file) {
+            $this->file('Salt Road/' . $file);
+        }
+
+        $this->scan();
+
+        self::assertSame(['/Salt Road' => array_map(static fn (string $file): string => 'Salt Road/' . $file, $described)], $this->published);
+    }
+
+    private function file(string $name): void
+    {
+        new Filesystem()->dumpFile($this->root . '/' . $name, $name);
+    }
+
+    private function scan(): void
+    {
+        $index = $this->createStub(LibraryFileIndexRepositoryInterface::class);
+        $index->method('findAvailableIndexPathMapByLibrary')->willReturnCallback(fn (): array => $this->indexed);
+        $index->method('upsert')->willReturnCallback(function (Uuid $libraryId, string $path, string $hash): void {
+            $this->indexed[$path] = $hash;
+        });
+        new AudiobookScanner(
+            new DirectoryScanner(new NullLogger()),
+            $index,
+            new BookFolders(),
+            new NullLogger(),
+            new CancelAtCheckpoint(),
+            new PassThroughTransaction(),
+        )->scan(
+            Library::create('Audiobooks', new LibrarySlug('audiobooks'), new LibraryPath($this->root), LibraryType::Audiobook, FilesystemType::Local),
+            publishDirectory: function (string $directory, array $files): void {
+                $paths = array_map(static fn (DiscoveredFile $file): string => $file->relativePath, $files);
+                sort($paths);
+                $this->published[substr($directory, strlen($this->root))] = $paths;
+            },
+        );
+    }
+}

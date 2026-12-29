@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library;
 
 use App\Kernel;
+use App\Library\Application\AudiobookScanner;
 use App\Library\Application\LibraryDiscovery;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\MovieScanner;
 use App\Library\Application\Port\DiscBackupObservationPortInterface;
+use App\Library\Application\Port\SpokenAudioFoldersInterface;
 use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Library\Application\MusicScanner;
 use App\Library\Application\Service\LibraryScanLease;
@@ -85,6 +87,7 @@ final class TvLibraryScanTest extends TestCase
             $movieScanner,
             new TvScanner($movieScanner),
             new PublicationScanner($directory, $this->index, $logger, $cancellation, $transaction),
+            new AudiobookScanner($directory, $this->index, $this->createStub(SpokenAudioFoldersInterface::class), $logger, $cancellation, $transaction),
             new EventDispatcher(),
             $logger,
         );

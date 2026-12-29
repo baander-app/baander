@@ -101,6 +101,12 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:artist:song:role](app-artist-song-role.md) | Change the role of an artist's credit on a song |
 | [app:artist:update](app-artist-update.md) | Change an artist's metadata, or lock and unlock its fields |
 | [app:person:manage](app-person-manage.md) | Correct Person profiles and reconcile provider identities |
+| [app:audiobook:correct](app-audiobook-correct.md) | Correct the title, people, series, year or description of an audiobook for good |
+| [app:audiobook:cover:set](app-audiobook-cover-set.md) | Choose the cover of an audiobook from an image file in the container |
+| [app:audiobook:join](app-audiobook-join.md) | Join two audiobooks that are one |
+| [app:audiobook:list](app-audiobook-list.md) | List audiobooks, or show one with its files |
+| [app:audiobook:review](app-audiobook-review.md) | List audio files that cannot be played, and audiobooks whose author nothing names |
+| [app:audiobook:split](app-audiobook-split.md) | Make some files of an audiobook a book of their own |
 | [app:genre:album:add](app-genre-album-add.md) | Assign a genre to an album |
 | [app:genre:album:remove](app-genre-album-remove.md) | Remove a genre from an album |
 | [app:genre:create](app-genre-create.md) | Create a genre, optionally below a parent genre |

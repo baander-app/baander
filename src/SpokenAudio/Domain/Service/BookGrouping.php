@@ -45,15 +45,34 @@ final readonly class BookGrouping
     ) {}
 
     /**
-     * @param list<SpokenAudioFile> $files every audio file of the folders in question: a file that is
-     *                                     missing here can change which of the others are one book
+     * The folder whose files have to be grouped together with those of this one: the closest that is
+     * named neither as a part nor by a number alone, because only the tags of all of its files decide
+     * whether a numbered folder is a part of the book above it.
+     */
+    public static function importFolder(string $folder): string
+    {
+        while ($folder !== '') {
+            $name = NameReading::lastFolder($folder);
+            if (preg_match(self::PART_FOLDER, $name) !== 1 && preg_match(self::NUMBERED_FOLDER, $name) !== 1) {
+                break;
+            }
+            $folder = SpokenAudioFile::folderAbove($folder);
+        }
+
+        return $folder;
+    }
+
+    /**
+     * @param list<SpokenAudioFile> $files            every audio file of the folders in question: a file that is
+     *                                                missing here can change which of the others are one book
+     * @param list<string>          $foldersWithBooks folders that hold other books somewhere below them
      *
      * @return list<GroupedBook> in the order of their folders and names
      */
-    public function group(array $files): array
+    public function group(array $files, array $foldersWithBooks = []): array
     {
         $bookFolders = self::bookFolders($files);
-        $foldersWithBooksBelow = [];
+        $foldersWithBooksBelow = array_fill_keys($foldersWithBooks, true);
         foreach ($bookFolders as $folder) {
             while ($folder !== '') {
                 $folder = SpokenAudioFile::folderAbove($folder);

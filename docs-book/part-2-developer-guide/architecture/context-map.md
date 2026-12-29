@@ -23,6 +23,7 @@ graph TD
     UserPreference["UserPreference"]
     Lyrics["Lyrics"]
     Reading["Reading"]
+    SpokenAudio["SpokenAudio"]
 
     Shared -.->|"used by all"| Auth
     Shared -.->|"used by all"| Library
@@ -39,6 +40,7 @@ graph TD
     Shared -.->|"used by all"| UserPreference
     Shared -.->|"used by all"| Lyrics
     Shared -.->|"used by all"| Reading
+    Shared -.->|"used by all"| SpokenAudio
 
     Library -->|"Doctrine FK"| Auth
     Catalog -->|"ExtractAlbumCoverCommand"| Metadata
@@ -61,6 +63,10 @@ graph TD
     Library -->|"discovered files"| Reading
     Reading -->|"PDF programs, page pictures"| Transcode
     Reading -->|"covers"| Media
+
+    Library -->|"discovered files"| SpokenAudio
+    SpokenAudio -->|"length and digest of audio"| Transcode
+    SpokenAudio -->|"covers"| Media
 
     Notification -.->|"consumes events"| Auth
     Notification -.->|"consumes events"| Library
@@ -242,6 +248,18 @@ graph TD
 | **Commands** | `FetchLyricsCommand`, `BulkFetchLyricsCommand` |
 | **Events** | None |
 | **Tech** | LRCLIB API (anti-corruption layer via `LrclibClient`), Symfony HttpClient |
+
+### SpokenAudio
+
+| Attribute | Detail |
+|-----------|--------|
+| **Responsibility** | Audiobooks: which files are one book, their details, files and chapters |
+| **Namespace** | `App\SpokenAudio` |
+| **Aggregates** | `Audiobook`, `AudiobookFile` (state objects) |
+| **Repositories** | `AudiobookRepositoryInterface` |
+| **Ports** | `AudioFileReaderInterface`, `BookSidecarsInterface`, `AudiobookCatalogReadInterface` |
+| **Events** | None |
+| **Tech** | FFprobe and FFmpeg through Transcode's contracts, the tag readers of `baander-media-metadata` |
 
 ### Reading
 
@@ -432,6 +450,9 @@ graph TD
     Reading -->|"PDF contract<br/><small>Application</small>"| Transcode
     Reading -->|"image contract<br/><small>Application</small>"| Media
     Reading -->|"download permission<br/><small>Infrastructure</small>"| Download
+    SpokenAudio -->|"import contract, folders of a scan, media files<br/><small>Application</small>"| Library
+    SpokenAudio -->|"audio probe, audio digest<br/><small>Infrastructure</small>"| Transcode
+    SpokenAudio -->|"image contract<br/><small>Application</small>"| Media
     Catalog -->|"MusicBrainz lookup, album and artist sync messages, ExtractAlbumCoverCommand<br/><small>Application</small>"| Metadata
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Activity
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Recommendation
@@ -457,7 +478,7 @@ graph TD
 
 ### Catalog -> Library (Application layer)
 
-- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest`. Library imports no class of either; both depend on the `Library Files Discovered Contract` Deptrac layer.
+- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest` and SpokenAudio's `AudiobookIngest`. Library imports no class of these; all depend on the `Library Files Discovered Contract` Deptrac layer.
 - **Why:** Library scans discover media files and Catalog owns the entities. The outbox records the event in the transaction that commits the index rows.
 
 ### Lyrics -> Catalog (Application + Interface layer)

@@ -2052,6 +2052,13 @@ services:
         arguments:
             $ffmpegPath: '%env(FFMPEG_PATH)%'
 
+    App\Transcode\Application\Port\Sound\AudioDigestPort:
+        alias: App\Transcode\Infrastructure\Sound\AudioDigestAdapter
+
+    App\Transcode\Infrastructure\Sound\AudioDigestAdapter:
+        arguments:
+            $ffmpegPath: '%env(FFMPEG_PATH)%'
+
     App\Catalog\Application\Port\IntroAnalysisRequestPort:
         alias: App\Catalog\Infrastructure\Doctrine\DbalIntroAnalysisRuns
 

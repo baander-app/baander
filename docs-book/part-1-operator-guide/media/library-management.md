@@ -16,9 +16,9 @@ dc exec web php bin/console app:library:create 'My Music' /media/music music
 |----------|-------------|
 | `name` | Human-readable library name |
 | `path` | Absolute path to the media directory on disk |
-| `type` | Use `music`, `movie`, `tv_show` or `publication` for the supported scan and ingestion workflows |
+| `type` | Use `music`, `movie`, `tv_show`, `publication` or `audiobook` for the supported scan and ingestion workflows |
 
-The command also accepts `podcast` and `audiobook` as type values, but their scanners and catalog ingestion are not implemented. Creating one does not provide a working import workflow.
+The command also accepts `podcast` as a type value, but its scanner and catalog ingestion are not implemented. Creating one does not provide a working import workflow.
 
 The slug is auto-generated from the name: lowercased, with each run of characters other than `a`–`z` and `0`–`9` replaced by one hyphen and hyphens trimmed from both ends, so "AC/DC" becomes `ac-dc`. Provide `--slug` to override it:
 
