@@ -21,6 +21,7 @@ use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Swoole\Coroutine;
+use Swoole\Coroutine\Channel;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\Container\CoWrapper;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\Request;
@@ -70,6 +71,14 @@ $get = static function (string $path) use ($container, $keyPath, $token, &$answe
 $batch = static fn (int $page): PagePictureBatch => PagePictureBatch::around(new PagePictureSource('/media/sample.pdf', $key, 1, 1), PAGES, $page, 1600);
 
 Coroutine\run(static function () use ($coroutines, $files, $batches, $get, $batch, $issue): void {
+    // The first request of each route compiles the container and the classes, which takes seconds on a busy host.
+    $ready = new Channel(1);
+    $coroutines->go(static function () use ($get, $issue, $ready): void {
+        $get('/api/auth/me');
+        $get('/api/reading/issues/' . $issue . '/pages/' . (PAGES + 1));
+        $ready->push(true);
+    });
+    $ready->pop();
     foreach ([...DRAWN_PAGES, FAILED_PAGE] as $page) {
         $coroutines->go(static fn () => $get('/api/reading/issues/' . $issue . '/pages/' . $page));
     }

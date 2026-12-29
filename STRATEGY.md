@@ -1,6 +1,6 @@
 # Bånder Product Strategy
 
-> Self-hosted media server. Music and movies first, with TV and disc backups; magazines and newspapers in the web app; expanding to audiobooks, podcasts, ebooks, comics, concerts.
+> Self-hosted media server. Music and movies first, with TV and disc backups; magazines and newspapers in the web and desktop apps; expanding to audiobooks, podcasts, ebooks, comics, concerts.
 > Own your library. Beautiful UX. Open source.
 
 ---
@@ -84,7 +84,7 @@ Music and movies are the main browser workflows; other media categories have inc
 
 | Media Type | Status |
 |------------|--------|
-| Magazines and newspapers | PDF files as titles and issues, with a reader in the web app; the native apps [follow](ROADMAP.md#web-app-and-website) |
+| Magazines and newspapers | PDF files as titles and issues, with a reader in the web app and the desktop app; the Android app [follows](ROADMAP.md#web-app-and-website) |
 | eBooks/Comics | None; EPUB and comic files are not read |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
 | Podcasts | Placeholder page |

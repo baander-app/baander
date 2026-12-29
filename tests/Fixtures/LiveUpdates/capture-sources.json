@@ -2906,7 +2906,7 @@
       "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssueCopyEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "issue_id", "library_id", "path", "relative_path", "hash", "size", "name_read", "condition", "page_count", "page_sizes", "has_text", "cover_fingerprint", "cover_image_id", "created_at"],
+      "relevant_columns": ["id", "public_id", "issue_id", "library_id", "path", "relative_path", "hash", "size", "name_read", "condition", "page_count", "page_sizes", "has_text", "fully_read", "cover_fingerprint", "cover_image_id", "created_at"],
       "excluded_columns": ["updated_at"],
       "families": ["catalog"],
       "scope_routes": ["library"],

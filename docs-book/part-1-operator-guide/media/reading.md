@@ -19,7 +19,7 @@ The title and the issue come from the file name; folders do not matter. A name s
 
 | Part | Examples | Understood as |
 |------|----------|---------------|
-| Day | `Sample Weekly 2026-12-17.pdf`, `Sample.Weekly.17.12.2026.pdf`, `Sample Weekly 17 December 2026.pdf` | 17 December 2026 |
+| Day | `Sample Weekly 2026-12-17.pdf`, `Sample.Weekly.17.12.2026.pdf`, `Sample Weekly 17 December 2026.pdf`, `Sample Weekly December 17, 2026.pdf` | 17 December 2026 |
 | Month | `Sample.Monthly.January.2027.pdf` | January 2027 |
 | Week | `Sample.Weekly.Week.52.2026.pdf`, `Sample Weekly KW52 2026.pdf`, `Sample Weekly 2026-W52.pdf` | Week 52 of 2026 |
 | Number | `Sample Comics #1281.pdf`, `Sample.Monthly.Nr.3.2026.pdf` | No. 1281, and no. 3 of 2026 |

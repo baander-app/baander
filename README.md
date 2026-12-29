@@ -90,6 +90,15 @@ Opus, AAC or MP3. Audio transcoding must be enabled explicitly. The
 [transcoding guide](docs-book/part-1-operator-guide/media/transcoding.md) explains
 both paths, quality settings and execution capacity.
 
+### Read magazines and newspapers
+
+Give a library a folder of PDF magazines. Bånder sorts the files into titles and issues
+by their names, and two copies of one issue appear as one. Read them page by page in the
+web app or the desktop app, on a wide window two pages side by side. An issue opens at the
+page where you stopped, on whichever device you go on. The
+[reading guide](docs-book/part-1-operator-guide/media/reading.md) lists the file names it
+understands.
+
 ### Move your music to another browser
 
 Start listening in one browser, then transfer playback to another open browser
