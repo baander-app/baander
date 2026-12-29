@@ -155,14 +155,21 @@ test('leaves full screen before it leaves the issue', async ({ page }) => {
 test('hides the controls while a member reads, and shows them for the pointer and the focus', async ({ page }) => {
   await openIssue(page)
   const back = page.getByRole('button', { name: 'Back' })
+  // The bars fade, not the buttons in them.
+  const opacity = () => back.evaluate(button => {
+    let value = 1
+    for (let node: Element | null = button; node; node = node.parentElement) value *= Number(getComputedStyle(node).opacity)
+    return value
+  })
+  const rests = { timeout: 6000 }
   await page.mouse.move(700, 400)
-  await expect(back).toHaveCSS('opacity', '1')
-  await expect(back).toHaveCSS('opacity', '0', { timeout: 6000 })
+  await expect.poll(opacity).toBe(1)
+  await expect.poll(opacity, rests).toBe(0)
   await page.mouse.move(720, 420)
-  await expect(back).toHaveCSS('opacity', '1')
-  await expect(back).toHaveCSS('opacity', '0', { timeout: 6000 })
+  await expect.poll(opacity).toBe(1)
+  await expect.poll(opacity, rests).toBe(0)
   await page.keyboard.press('Tab')
-  await expect(back).toHaveCSS('opacity', '1')
+  await expect.poll(opacity).toBe(1)
 })
 
 test('keeps few pictures over 60 turned pages', async ({ page }) => {
