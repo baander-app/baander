@@ -39,6 +39,7 @@ TEST_CASE("an issue says where its member stopped and what can be marked")
     CHECK(begun["fullName"] == Json("Harbour Weekly, 31 December 2026"));
     CHECK(begun["progressText"] == Json("Page 12 of 64"));
     CHECK(begun["factsLine"] == Json("No. 53 · 64 pages · Page 12 of 64"));
+    CHECK(begun["designationLine"] == Json("31 December 2026 · No. 53"));
     CHECK(begun["openText"] == Json("Continue"));
     CHECK(marks(begun) == Json::array({"Mark as read", "Mark as unread"}));
 

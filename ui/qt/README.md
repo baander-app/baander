@@ -1022,9 +1022,10 @@ chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, 
 `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
 `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
 sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
-forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs: it reads `search.music`
-200 ms after the last keystroke. An artist or album opens in the Details tab, and a song plays with the other results
-as the queue.
+forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over magazines and
+newspapers for a member who has some: it reads `search.music` and `search.reading` 200 ms after the last keystroke. An
+artist or album opens in the Details tab, a title or an issue on its page, and a song plays with the other results as the
+queue.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
@@ -1447,6 +1448,20 @@ reader shows its two bars.
 sidebar, the panel and the player bar and makes the window full screen. Escape, F11 or another page takes that back. The
 shell offers the reader every key first, through its function `takesKey`, unless a text field or the panel has the
 focus. `IssueDownloads` belongs to the shell and not to the page, so that a large PDF goes on arriving after the reader has closed.
+
+Three places search magazines and newspapers. They draw what the client core finds and the sentences it gives:
+
+- The search page and the quick search find titles and issues by name (`search.reading`), for a member who has a library
+  of them.
+- The field on the start page of Reading finds words on the pages of all issues (`reading.search`). The words are in the
+  route, `/reading?q=`, so Back returns to the results from the reader. A result opens `/reading/issues/{id}?page=12`.
+  When the member turns to another page, the reader takes the page out of its route, and Forward opens the issue where
+  they stopped.
+- `ReaderSearch` finds words in the open issue (`reading.readerSearch`), beside the pages, or over them where the reader
+  is less than 768 px wide. The width of the reader decides, because the window is never narrower than 800 px.
+
+`MatchLine` sets the found words of a line in bold. The line comes from the file of an issue, so `MatchLine` escapes
+every piece of it before it adds markup of its own.
 
 ### Responsive UI updates
 

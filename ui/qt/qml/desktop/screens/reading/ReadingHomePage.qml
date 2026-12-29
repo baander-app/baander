@@ -3,7 +3,10 @@ import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The start page of magazines and newspapers: the issues that the member has begun, and the titles. */
+/**
+ * The start page of magazines and newspapers: the issues that the member has begun, and the titles. With words in the
+ * route it shows the pages that have them instead, so that Back returns to them from the reader.
+ */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -12,10 +15,15 @@ FocusScope {
     property var params: ({})
     property string route: ""
     property string routeName: "reading.home"
+    property bool selfNavigating: false
     property string title: "Reading"
+    property string queryText: ""
+    readonly property bool searching: root.queryText.length > 0
 
     readonly property alias unfinished: unfinishedRead
     readonly property alias titles: titlesRead
+    readonly property alias searchField: searchField
+    readonly property alias results: results
     readonly property alias unfinishedCards: unfinishedCards
     readonly property alias titleCards: titleCards
     readonly property alias unfinishedState: unfinishedState
@@ -27,18 +35,49 @@ FocusScope {
 
     function focusInitial() { root.forceActiveFocus(); }
 
+    function readRoute() {
+        root.queryText = root.router ? root.router.query.q || "" : "";
+        searchField.text = root.queryText;
+    }
+
+    function search() {
+        root.queryText = searchField.text.trim();
+        root.selfNavigating = true;
+        try {
+            root.router.navigate(root.searching ? ReadingRoutes.pagesWith(root.queryText) : ReadingRoutes.home);
+        } finally {
+            root.selfNavigating = false;
+        }
+    }
+
+    Component.onCompleted: root.readRoute()
+
+    ClientRead {
+        id: pagesRead
+        client: root.client
+        name: root.searching ? "reading.search" : ""
+        parameters: ({ q: root.queryText, dates: ReadingDates.words })
+    }
+
     ClientRead {
         id: unfinishedRead
         client: root.client
-        name: "reading.continueReading"
+        name: root.searching ? "" : "reading.continueReading"
         parameters: ({ limit: 50, dates: ReadingDates.words })
     }
 
     ClientRead {
         id: titlesRead
         client: root.client
-        name: "reading.publications"
+        name: root.searching ? "" : "reading.publications"
         parameters: ({ limit: 24, dates: ReadingDates.words })
+    }
+
+    Connections {
+        target: root.router
+        ignoreUnknownSignals: true
+        // The route of the page that comes next has no words for this one.
+        function onRouteChanged() { if (!root.selfNavigating && root.router.path === ReadingRoutes.home) root.readRoute(); }
     }
 
     Rectangle {
@@ -49,7 +88,7 @@ FocusScope {
     DesktopPageScrollArea {
         anchors.fill: parent
         router: root.router
-        ready: !unfinishedRead.loading && !titlesRead.loading
+        ready: !pagesRead.loading && !unfinishedRead.loading && !titlesRead.loading
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -60,10 +99,34 @@ FocusScope {
             DesktopPageHeader {
                 width: parent.width
                 title: root.title
+
+                DesktopTextField {
+                    id: searchField
+                    objectName: "readingPagesSearch"
+                    width: 320
+                    placeholderText: "Words on the pages"
+                    onAccepted: root.search()
+                }
+
+                DesktopButton {
+                    objectName: "readingPagesSearchButton"
+                    text: "Search"
+                    iconName: "search"
+                    onClicked: root.search()
+                }
+            }
+
+            PageSearchResults {
+                id: results
+                width: parent.width
+                visible: root.searching
+                read: pagesRead
+                router: root.router
             }
 
             Column {
                 width: parent.width
+                visible: !root.searching
                 spacing: 16
 
                 DesktopText {
@@ -104,6 +167,7 @@ FocusScope {
 
             Column {
                 width: parent.width
+                visible: !root.searching
                 spacing: 16
 
                 RowLayout {
@@ -121,7 +185,7 @@ FocusScope {
                         text: "All titles"
                         size: "sm"
                         variant: "link"
-                        onClicked: root.router.navigate("/reading/publications")
+                        onClicked: root.router.navigate(ReadingRoutes.titles)
                     }
                 }
 

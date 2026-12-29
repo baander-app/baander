@@ -133,7 +133,9 @@ void describeIssue(Json &issue, const DateWords &words)
     issue.set("caption", label.caption);
     issue.set("fullName", issueFullName(title, label));
     // Under a title it would only say the same again.
-    issue.set("issueLine", label.name == title ? std::string() : label.name);
+    const std::string line = label.name == title ? std::string() : label.name;
+    issue.set("issueLine", line);
+    issue.set("designationLine", dotted({line, label.caption}));
     issue.set("problemText", issueProblem(issue["state"].string()));
     issue.set("isRead", isRead);
     issue.set("progressText", progress);

@@ -119,6 +119,7 @@ add_library(baander-client STATIC
     src/library/own_changes.cpp
     src/library/page_geometry.cpp
     src/library/page_pictures.cpp
+    src/library/page_search.cpp
     src/library/page_spreads.cpp
     src/library/people.cpp
     src/library/playlists.cpp

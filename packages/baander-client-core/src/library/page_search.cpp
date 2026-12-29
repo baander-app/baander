@@ -1,0 +1,105 @@
+#include "baander/client/library/page_search.h"
+
+#include "baander/client/api/fetch.h"
+#include "baander/client/api/query.h"
+#include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
+#include "baander/client/library/media_facts.h"
+#include "baander/client/library/reading.h"
+
+#include <algorithm>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+/** The server refuses a longer search. */
+constexpr std::size_t kLongestSearch = 200;
+constexpr std::size_t kLongestCharacter = 4;
+
+void describeFoundPages(Json &pages)
+{
+    if (!pages.isArray()) pages = Json::array();
+    for (Json &page : pages.mutableItems()) page.set("pageText", "Page " + std::to_string(page["page"].integer()));
+}
+
+} // namespace
+
+std::string searchedWords(std::string_view entered)
+{
+    std::string_view words = beginning(trimmed(entered), kLongestSearch * kLongestCharacter);
+    while (characterCount(words) > kLongestSearch) words = beginning(words, words.size() - 1);
+    return std::string(trimmed(words));
+}
+
+std::string foundPagesText(std::int64_t total, std::int64_t shown, std::optional<std::int64_t> issues)
+{
+    if (total > shown) return "The best " + std::to_string(shown) + " of " + std::to_string(total) + " pages. Add a word to find fewer.";
+    const std::string pages = countText(total, "page", "pages");
+    return issues ? pages + " in " + countText(*issues, "issue", "issues") : pages;
+}
+
+void describeFoundIssues(Json &found, const DateWords &words)
+{
+    if (!found["issues"].isArray()) found.set("issues", Json::array());
+    std::int64_t shown = 0;
+    for (Json &one : found.member("issues").mutableItems()) {
+        describeIssue(one.member("issue"), words);
+        describeFoundPages(one.member("pages"));
+        shown += static_cast<std::int64_t>(one["pages"].size());
+    }
+    const auto issues = static_cast<std::int64_t>(found["issues"].size());
+    found.set("message", issues == 0 ? "No page has these words. Issues without searchable text are never found."
+                                     : foundPagesText(found["total"].integer(), shown, issues));
+}
+
+IssueSearch::IssueSearch(Loop &loop, ApiClient &api, std::string issueId) : loop_(loop), api_(api), issueId_(std::move(issueId)) {}
+
+void IssueSearch::find(std::string_view entered)
+{
+    std::string words = searchedWords(entered);
+    if (words == words_ && !failure_) return;
+    words_ = std::move(words);
+    failure_.reset();
+    found_ = {};
+    request_.disconnect();
+    asking_ = !words_.empty();
+    if (asking_) {
+        const std::string path = "/api/reading/issues/" + percentEncoded(issueId_) + "/search";
+        const auto id = api_.send(getRequest(withQuery(path, Json::object({{"q", words_}}))),
+                                  scope_.callback([this](const ApiAnswer &answer) { answered(answer); }));
+        request_ = api_.cancelAtEnd(id);
+    }
+    changed();
+}
+
+void IssueSearch::answered(const ApiAnswer &answer)
+{
+    asking_ = false;
+    if (answer.ok()) {
+        found_ = answer.json()["data"];
+        describeFoundPages(found_.member("pages"));
+        const auto shown = static_cast<std::int64_t>(found_["pages"].size());
+        found_.set("message", shown == 0 ? "No page has these words." : foundPagesText(found_["total"].integer(), shown));
+    } else {
+        failure_ = withFallback(failureOf(answer, loop_.wallNow()), kPagesNotSearched);
+    }
+    changed();
+}
+
+Json IssueSearch::state(bool hasText, const Spread &shown) const
+{
+    Json pages = found_["pages"].isArray() ? found_["pages"] : Json::array();
+    for (Json &page : pages.mutableItems()) page.set("shown", std::ranges::contains(shown, intOf(page["page"])));
+    return Json::object({
+        {"searchable", hasText},
+        {"words", words_},
+        {"loading", asking_},
+        {"failed", failure_.has_value()},
+        {"message", !hasText ? "This issue has no searchable text." : failure_ ? failure_->message : found_["message"].string()},
+        {"pages", std::move(pages)},
+    });
+}
+
+} // namespace baander::client

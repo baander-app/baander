@@ -14,10 +14,7 @@ ReadingCard {
     positionKey: "title:" + root.publication.publicId
 
     onOpened: {
-        if (!root.router) return;
-        const only = root.publication.opensIssueId;
-        root.router.navigate(only.length > 0 ? "/reading/issues/" + encodeURIComponent(only)
-            : "/reading/publications/" + encodeURIComponent(root.publication.publicId));
+        if (root.router) root.router.navigate(ReadingRoutes.title(root.publication));
     }
     onMenuRequested: (x, y) => copyMenu.openAt(root, x, y)
 

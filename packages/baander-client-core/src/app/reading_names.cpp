@@ -2,13 +2,16 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/app/named_changes.h"
+#include "baander/client/app/search_names.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/issue_reader.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/library/own_changes.h"
+#include "baander/client/library/page_search.h"
 #include "baander/client/library/reading.h"
 #include "baander/client/library/reading_positions.h"
+#include "baander/client/library/search.h"
 
 #include <functional>
 #include <initializer_list>
@@ -33,6 +36,8 @@ struct Reading
     ReadingPositions positions;
     /** The reader that was opened last, which the operations act on. */
     std::weak_ptr<IssueReader> reader;
+    /** The search in the issue of that reader, or the reader itself, is another one. */
+    Signal<> searchChanged;
 };
 
 using Shared = std::shared_ptr<Reading>;
@@ -122,6 +127,16 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .failure = "The issue could not be loaded.",
         };
     }, rulesFor(reading, "This issue is no longer in your libraries."));
+    routes.read("reading.search", [families](Json &parameters) -> ResourceRequest {
+        const std::string words = searchedWords(parameters.take("q").string());
+        return {
+            .path = words.empty() ? "" : "/api/reading/search",
+            .parameters = Json::object({{"q", words}}),
+            .families = families,
+            .describeValue = [words = dateWordsOf(parameters.take("dates"))](Json &found) { describeFoundIssues(found, words); },
+            .failure = kPagesNotSearched,
+        };
+    }, rulesFor(reading));
     routes.read("reading.review", [](Json &parameters) -> ResourceRequest {
         return {
             .path = "/api/admin/reading/review",
@@ -207,8 +222,11 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         };
         auto watch = std::make_shared<Watch>();
         watch->reading = reading;
-        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, call.parameters["issueId"].string(), dateWordsOf(call.parameters["dates"]));
+        const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
+        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, call.parameters["issueId"].string(), asked, dateWordsOf(call.parameters["dates"]));
         reading->reader = watch->reader;
+        watch->scope.connect(watch->reader->searchChanged, [reading = reading.get()] { reading->searchChanged(); });
+        reading->searchChanged();
         const bool once = !call.commands;
         const auto tell = [reader = watch->reader.get(), report, once] {
             Json state = reader->state();
@@ -225,6 +243,11 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         tell();
         return Connection([watch]() mutable { watch.reset(); });
     });
+
+    names.addState("reading.readerSearch", loop, [reading] {
+        const auto reader = reading->reader.lock();
+        return reader ? reader->searchState() : Json::object();
+    }, reading->searchChanged);
 
     using Act = void (*)(IssueReader &reader, const Json &given);
     const auto act = [&](const char *name, Act action) {
@@ -265,6 +288,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
             hands.wheel(pointOf(given), given["right"].number(), given["down"].number(), given["zooms"].boolean());
         });
     });
+    act("reading.find", [](IssueReader &reader, const Json &given) { reader.find(given["q"].string()); });
     act("reading.retryPage", [](IssueReader &reader, const Json &given) { reader.retryPage(intOf(given["page"])); });
     names.addAction("reading.picture", [reading](const NamedCall &call) -> NamedOutcome {
         const Json &given = call.parameters;
@@ -284,6 +308,11 @@ void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, Live
     const auto reading = std::make_shared<Reading>(loop, account);
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, reading);
+    addSearch(names, loop, api, live, "search.reading", {
+        .lists = readingSearch,
+        .follow = rulesFor(reading).follow,
+        .complete = [](ResourceState &state, const Json &given) { state.value.set("message", readingSearchMessage(state, given)); },
+    });
     addReadMark(names, reading);
     addCorrections(names, reading);
     addReader(names, reading, loop, api);

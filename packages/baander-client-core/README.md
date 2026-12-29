@@ -139,6 +139,7 @@ layout and the theme, so those names fail there with its answer.
 | `favorites.songs`, `favorites.albums`, `favorites.artists` | Lists of 48 rows in a part |
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
+| `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week or number. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
 | `library.libraries` | A list without parts: the libraries that the account can see |
 | `admin.users` | A list, with `role`, `disabled`. A row also has `label`, `roleLabels`, `admin`, `superAdmin` |
 | `admin.settings` | A list without parts: the server's settings |
@@ -172,7 +173,9 @@ layout and the theme, so those names fail there with its answer.
 | `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first: a list, from which `except` leaves one out, and the same as rows with `year`, `label` and `issues`. The issues without a year come last |
 | `reading.issue` | The issue `issueId`, for administrators with its `copies` |
 | `reading.review` | A list of the files that an administrator should look at, each with its `issue`, its `copy` and `reasonText` |
-| `reading.reader` | The open issue `issueId`, for as long as it is watched. See below |
+| `reading.search` | The pages of all issues that have the words `q`. Without words it finds nothing, and only their first 200 characters count. See below |
+| `reading.reader` | The open issue `issueId`, for as long as it is watched. With `page`, which a search result gives, it opens at that page, and without one where the member stopped. See below |
+| `reading.readerSearch` | The search in the open issue, which `reading.find` begins. See below |
 | `downloads.list` | The downloads that the server prepares or keeps, those that ended without reaching a device and the files of this computer, the newest first and one row for each, see below. `more` reads the next page of those that did not arrive. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
@@ -263,7 +266,7 @@ of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months` and `mont
 
 | Row | Members |
 |---|---|
-| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known; `issueLine`, the name unless it is the title; `fullName` with both; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read` |
+| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `fullName` with title and name; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read` |
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
 | A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text |
 
@@ -279,6 +282,7 @@ operations. The command `retry` reads an issue again that could not be opened.
 | `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
 | `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64` |
 | `before`, `after` | whether there is something to turn to |
+| `turned` | whether the member has turned to another page since the issue opened. From then on an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
 | `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether the area is wide enough for two pages, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
 | `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1), `offset`, where its area begins, `left`, `top`, `width` and `height` in that area, and `pages` |
@@ -287,6 +291,32 @@ operations. The command `retry` reads an issue again that could not be opened.
 | `controlsRest` | after how many milliseconds without input the controls go away |
 
 The core holds the pictures of the shown pages, two before them and four after them, and forgets all others.
+
+The core reports no position for an issue that was opened at a `page` until the member turns to another one. This holds
+for the last page too, which would otherwise mark the issue as read.
+
+An app searches the pages when the person submits the words, not while they type. The server answers with the best 50
+pages at most. The `value` of `reading.search` has:
+
+| Member | Value |
+|---|---|
+| `message` | `8 pages in 3 issues`, `The best 50 of 312 pages. Add a word to find fewer.`, or that there are none |
+| `issues` | each `issue`, a row as above, with its `pages`; the issue with the best page is the first |
+| `issues[].pages` | `page`, the number to open the issue at, `pageText`, and `line`, the text around the found words in pieces with `text` and `match` |
+
+`reading.readerSearch` belongs to the reader that was opened last. It keeps the words and the pages until that reader
+closes, so an app can close and open its list. It is an empty object before the pages of the issue are there.
+
+| Member | Value |
+|---|---|
+| `searchable` | whether the issue has text. Without it there is no field, and `message` says why |
+| `words` | what `reading.find` was given last, for the field, or an empty text |
+| `loading`, `failed` | whether the answer is on its way, and whether it did not come. `reading.find` with the same words asks again then |
+| `message` | how many pages were found, that there are none, or what went wrong; empty without words and while it loads |
+| `pages` | as those of `reading.search`, in the order of the issue, each also with `shown`, whether the reader shows that page. `reading.goTo` opens one |
+
+The pieces of a `line` come from the file of an issue and are untrusted. An app joins them as plain text and never reads
+markup in them.
 
 A row of `downloads.list` has these members. It leaves the list at once when it is deleted or
 hidden, and returns when the server refuses to delete it.
@@ -513,7 +543,7 @@ again after a failure.
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next seven rows |
 | `reading.turn`, `reading.goTo` | `step`, 1 or -1; `page` | |
 | `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`. It moves within a page that is larger than the area, and turns at its edge | |
 | `reading.switchFit`, `reading.shiftPairs` | | |
@@ -521,6 +551,7 @@ again after a failure.
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
 | `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |
 | `reading.retryPage` | `page` | |
+| `reading.find` | `q`, what the person looks for in the open issue. An empty text ends the search | nothing: `reading.readerSearch` shows what follows |
 | `reading.picture` | `issueId`, `page`, and `width` as the state has it | the bytes of the picture with their media type, within the call. It fails with `not_possible` once the page is out of reach |
 | `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |
 | `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a paused or failed transfer at the address that the server names now |

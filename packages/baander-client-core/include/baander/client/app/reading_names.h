@@ -9,7 +9,10 @@
 
 namespace baander::client {
 
-/** `reading.*`: the magazines and newspapers of the server, the reader of an issue and the corrections of an administrator. */
+/**
+ * `reading.*`: the magazines and newspapers of the server, the reader of an issue, the search for words on the pages and the
+ * corrections of an administrator. `search.reading` finds titles and issues by name.
+ */
 void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live);
 
 /**

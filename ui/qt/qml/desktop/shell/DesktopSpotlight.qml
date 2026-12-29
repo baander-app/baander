@@ -5,19 +5,24 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * Quick search over artists, albums and songs. An artist or album opens in the context panel; a
- * song plays with the other playable results as the queue.
+ * Quick search over artists, albums and songs, and over magazines and newspapers for a member who has some. An artist or
+ * album opens in the context panel, a title or an issue on its page; a song plays with the other playable results as the
+ * queue.
  */
 DesktopPopup {
     id: root
     accessibleName: "Search"
     property var client: null
     property var controller: null
+    /** Whether the member has a library of magazines or newspapers. */
+    property bool offersReading: false
 
-    /** Headings `{ heading, label }` and results `{ kind, item, label, meta, index }`, as listed. */
+    signal navigateRequested(string path)
+
+    /** Headings `{ heading, label }` and results `{ kind, icon, item, label, meta, index }`, as listed. */
     property var rows: []
     /** The results are not those of the words in the field yet. The ones before them stay until then. */
-    readonly property bool loading: root.query !== root.searched || searchRead.loading
+    readonly property bool loading: root.query !== root.searched || searchRead.loading || readingRead.loading
     /** The words that the core searches: the ones in the field as soon as the typing pauses. */
     property string searched: ""
 
@@ -26,6 +31,7 @@ DesktopPopup {
     readonly property string message: root.query.length === 0 ? "Start typing to search…"
         : root.loading ? ""
         : searchRead.errorMessage.length > 0 ? searchRead.errorMessage
+        : readingRead.errorMessage.length > 0 ? readingRead.errorMessage
         : root.rows.length > 0 ? "" : "No results for “" + root.query + "”."
 
     onLoadingChanged: {
@@ -68,18 +74,27 @@ DesktopPopup {
     }
 
     function showFound() {
-        const found = searchRead.value;
-        root.rows = root.rowsOf("artist", "Artists", found).concat(root.rowsOf("album", "Albums", found), root.rowsOf("song", "Songs", found));
+        const music = searchRead.value;
+        const reading = readingRead.value;
+        root.rows = [].concat(root.rowsOf("artist", "Artists", music), root.rowsOf("album", "Albums", music), root.rowsOf("song", "Songs", music),
+                              root.rowsOf("title", "Titles", reading), root.rowsOf("issue", "Issues", reading));
     }
 
     function rowsOf(kind, heading, found) {
         const items = found ? found[kind + "s"] : [];
         if (items.length === 0) return [];
+        const icon = kind === "title" || kind === "issue" ? "ebooks" : kind + "s";
         return [{ heading: true, label: heading }].concat(items.map((item, index) => ({
-            kind: kind, item: item, index: index,
-            label: String(item.title || item.name || "Untitled"),
-            meta: kind === "artist" ? "" : item.artistName + (item.available === false ? " · Unavailable" : "")
+            kind: kind, icon: icon, item: item, index: index,
+            label: String(kind === "issue" ? item.publication.title : item.title || item.name || "Untitled"),
+            meta: root.metaOf(kind, item)
         })));
+    }
+
+    function metaOf(kind, item) {
+        if (kind === "issue") return item.issueLine;
+        if (kind === "artist" || kind === "title") return "";
+        return item.artistName + (item.available === false ? " · Unavailable" : "");
     }
 
     /** The focus stays in the field, so a reader hears the chosen result only this way. */
@@ -111,6 +126,9 @@ DesktopPopup {
                 if (error.length > 0) DesktopToasts.error(error);
                 else root.close();
             });
+        } else if (row.kind === "title" || row.kind === "issue") {
+            root.close();
+            root.navigateRequested(row.kind === "title" ? ReadingRoutes.title(row.item) : ReadingRoutes.issue(row.item.publicId));
         } else {
             DesktopSelection.select(row.kind, String(row.item.publicId));
             root.close();
@@ -131,6 +149,14 @@ DesktopPopup {
             client: root.client
             name: root.searched.length > 0 ? "search.music" : ""
             parameters: ({ q: root.searched, artists: 5, albums: 8, songs: 8 })
+            onChanged: if (!root.loading) root.showFound()
+        }
+
+        ClientRead {
+            id: readingRead
+            client: root.client
+            name: root.offersReading && root.searched.length > 0 ? "search.reading" : ""
+            parameters: ({ q: root.searched, titles: 5, issues: 5, dates: ReadingDates.words })
             onChanged: if (!root.loading) root.showFound()
         }
 
@@ -156,7 +182,7 @@ DesktopPopup {
                 objectName: "desktopSpotlightInput"
                 width: parent.width
                 leadingIconName: "search"
-                placeholderText: "Search albums, artists, songs…"
+                placeholderText: root.offersReading ? "Search albums, artists, songs, magazines…" : "Search albums, artists, songs…"
                 onAccepted: root.choose(list.currentIndex)
             }
 
@@ -220,7 +246,7 @@ DesktopPopup {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !result.heading
-                        name: result.heading ? "" : result.row.kind + "s"
+                        name: result.heading ? "" : result.row.icon
                         size: 14
                         color: result.chosen ? DesktopTheme.color.stateAccentText : DesktopTheme.color.mutedForeground
                     }

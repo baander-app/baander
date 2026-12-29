@@ -709,6 +709,8 @@ FocusScope {
         objectName: "desktopSpotlight"
         client: root.client
         controller: root.controller
+        offersReading: sidebar.model.mediaTypes.includes("ebooks")
+        onNavigateRequested: path => root.navigate(path)
     }
 
     Connections {

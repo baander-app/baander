@@ -14,7 +14,7 @@ Item {
     readonly property var marks: root.issue && root.issue.readMarks ? root.issue.readMarks : []
 
     function open() {
-        if (root.issue && root.router) root.router.navigate("/reading/issues/" + encodeURIComponent(root.issue.publicId));
+        if (root.issue && root.router) root.router.navigate(ReadingRoutes.issue(root.issue.publicId));
     }
 
     function mark(read) {

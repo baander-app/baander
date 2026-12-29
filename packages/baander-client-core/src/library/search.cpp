@@ -4,61 +4,86 @@
 #include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
+#include "baander/client/library/page_search.h"
 #include "baander/client/library/people.h"
+#include "baander/client/library/reading.h"
 
 #include <algorithm>
 #include <string>
 
 namespace baander::client {
 
-namespace {
-
-const char *const kFailure = "Could not search music. Try again.";
-
-} // namespace
-
-MusicSearch::MusicSearch(Loop &loop, ApiClient &api, LiveUpdates &live)
-    : artists_(loop, api, live), albums_(loop, api, live), songs_(loop, api, live)
+SearchedLists::SearchedLists(Loop &loop, ApiClient &api, LiveUpdates &live, std::vector<SearchedList> lists)
 {
-    for (Resource *part : {&artists_, &albums_, &songs_}) scope_.connect(part->changed, [this] { changed(); });
+    for (SearchedList &list : lists) {
+        Resource &resource = parts_.emplace_back(std::move(list.name), loop, api, live).resource;
+        scope_.connect(resource.changed, [this] { changed(); });
+        resource.setShown(true);
+        resource.open(std::move(list.request));
+    }
 }
 
-void MusicSearch::open(const Json &parameters)
+void SearchedLists::tell(WatchCommand command)
+{
+    each([command](Resource &list) { client::tell(list, command); });
+}
+
+void SearchedLists::each(const std::function<void(Resource &list)> &call)
+{
+    for (Part &part : parts_) call(part.resource);
+}
+
+ResourceState SearchedLists::state() const
+{
+    ResourceState state{.value = Json::object()};
+    for (const auto &[name, resource] : parts_) {
+        const ResourceState &part = resource.state();
+        state.loading = state.loading || part.loading;
+        state.outdated = state.outdated || part.outdated;
+        state.newerHeld = state.newerHeld || part.newerHeld;
+        if (!state.failure) state.failure = part.failure;
+        state.total += static_cast<std::int64_t>(part.rows.size());
+        state.value.set(name, part.rows);
+    }
+    return state;
+}
+
+std::vector<SearchedList> musicSearch(const Json &parameters)
 {
     const std::string words(trimmed(parameters["q"].string()));
-    const auto read = [&](Resource &part, const char *name, const std::string &path, void (*describe)(Json &)) {
-        part.open({
-            .path = words.empty() ? std::string() : path,
+    const auto list = [&](const char *name, const char *path, void (*describe)(Json &)) -> SearchedList {
+        return {name, {
+            .path = words.empty() ? "" : path,
             .parameters = Json::object({{"q", words}, {"limit", parameters[name].integer(20)}}),
             .families = {"catalog"},
             .describeRow = describe,
-            .failure = kFailure,
-        });
+            .failure = "Could not search music. Try again.",
+        }};
     };
-    read(artists_, "artists", "/api/artists/", describeArtist);
-    read(albums_, "albums", "/api/albums/", describeAlbum);
-    read(songs_, "songs", "/api/songs/", describeSong);
+    return {list("artists", "/api/artists/", describeArtist), list("albums", "/api/albums/", describeAlbum), list("songs", "/api/songs/", describeSong)};
 }
 
-void MusicSearch::tell(WatchCommand command)
+std::vector<SearchedList> readingSearch(const Json &parameters)
 {
-    for (Resource *part : {&artists_, &albums_, &songs_}) client::tell(*part, command);
+    const std::string words = searchedWords(parameters["q"].string());
+    const auto list = [&](const char *name, const char *path, void (*describe)(Json &, const DateWords &)) -> SearchedList {
+        return {name, {
+            .path = words.empty() ? "" : path,
+            .parameters = Json::object({{"q", words}, {"limit", parameters[name].integer(12)}}),
+            // The rows have the member's positions. A change of the catalog reaches this family too.
+            .families = {"activity"},
+            .describeRow = [describe, dates = dateWordsOf(parameters["dates"])](Json &row) { describe(row, dates); },
+            .failure = "Titles and issues could not be searched.",
+        }};
+    };
+    return {list("titles", "/api/reading/publications", describePublication), list("issues", "/api/reading/issues", describeIssue)};
 }
 
-ResourceState MusicSearch::state() const
+std::string readingSearchMessage(const ResourceState &state, const Json &parameters)
 {
-    ResourceState state;
-    std::int64_t total = 0;
-    for (const Resource *part : {&artists_, &albums_, &songs_}) {
-        state.loading = state.loading || part->state().loading;
-        state.outdated = state.outdated || part->state().outdated;
-        state.newerHeld = state.newerHeld || part->state().newerHeld;
-        if (!state.failure) state.failure = part->state().failure;
-        total += static_cast<std::int64_t>(part->state().rows.size());
-    }
-    state.total = total;
-    state.value = Json::object({{"artists", artists_.state().rows}, {"albums", albums_.state().rows}, {"songs", songs_.state().rows}});
-    return state;
+    const std::string words = searchedWords(parameters["q"].string());
+    if (words.empty() || state.loading || state.failure || !state.value["issues"].empty()) return {};
+    return state.value["titles"].empty() ? "No titles or issues for “" + words + "”." : "Add a date, a week or a number to find an issue.";
 }
 
 ResourceRequest movieSearch()

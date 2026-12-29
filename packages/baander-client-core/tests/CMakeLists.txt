@@ -83,6 +83,7 @@ add_executable(baander_client_tests
     library/named_routes_test.cpp
     library/own_changes_test.cpp
     library/page_pictures_test.cpp
+    library/page_search_test.cpp
     library/people_test.cpp
     library/playlists_test.cpp
     library/radio_test.cpp

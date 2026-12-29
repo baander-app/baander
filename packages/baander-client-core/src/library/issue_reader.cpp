@@ -30,16 +30,19 @@ bool mayRetryPage(const std::string &failure)
 
 } // namespace
 
-IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, std::string issueId, DateWords words)
+IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, std::string issueId, std::optional<int> askedPage, DateWords words)
     : loop_(loop)
     , api_(api)
     , positions_(positions)
     , issueId_(std::move(issueId))
+    , askedPage_(askedPage)
     , words_(std::move(words))
     , pictures_(loop, api, issueId_)
     , hands_(loop, [this]() -> ReaderPages & { return *pages_; })
+    , search_(loop, api, issueId_)
 {
     scope_.connect(pictures_.changed, [this] { changed(); });
+    scope_.connect(search_.changed, [this] { searchChanged(); });
     scope_.connect(hands_.tapped, [this] {
         ++taps_;
         changed();
@@ -80,8 +83,9 @@ void IssueReader::opened(const ApiAnswer &answer)
     std::vector<PageSize> sizes = readPageSizes(issue_["pageSizes"]);
     const int pageCount = issue_["state"].string() == "readable" ? static_cast<int>(issue_["pageCount"].integer(static_cast<std::int64_t>(sizes.size()))) : 0;
     if (pageCount <= 0) return changed();
-    pages_.emplace(pageCount, std::move(sizes), maybeInt(issue_["reading"]["page"]));
+    pages_.emplace(pageCount, std::move(sizes), askedPage_ ? askedPage_ : maybeInt(issue_["reading"]["page"]));
     pages_->resize(stage_);
+    searchChanged();
     show();
 }
 
@@ -111,6 +115,16 @@ void IssueReader::retryPage(int page)
     pictures_.retry(page);
 }
 
+void IssueReader::find(std::string_view words)
+{
+    search_.find(words);
+}
+
+Json IssueReader::searchState() const
+{
+    return pages_ ? search_.state(issue_["hasText"].boolean(), shown_.pages) : Json::object();
+}
+
 bool IssueReader::needsLargePictures(const Spread &shown) const
 {
     return pages_->place(shown, 0).width / static_cast<double>(shown.size()) * pixelRatio_ > kUsualPageWidth;
@@ -127,9 +141,11 @@ void IssueReader::show()
             shown_ = std::move(wanted);
             pictures_.show(shown_);
             readTexts(shown);
+            searchChanged();
         }
         const int page = pages_->readPage();
-        if (page != stood_ && (pages_->hasTurned() || page == pages_->pageCount())) {
+        const bool isRead = !askedPage_ && page == pages_->pageCount();
+        if (page != stood_ && (pages_->hasTurned() || isRead)) {
             stood_ = page;
             positions_.stand(issueId_, page);
         }
@@ -208,6 +224,7 @@ Json IssueReader::state() const
     state.set("shownText", spreadName(around.shown, pages_->pageCount()));
     state.set("before", !around.before.empty());
     state.set("after", !around.after.empty());
+    state.set("turned", pages_->hasTurned());
     state.set("fitsWidth", pages_->fit() == PageFit::Width);
     state.set("shifted", pages_->isShifted());
     state.set("twoPages", pages_->showsTwoPages());

@@ -282,8 +282,8 @@ TestCase {
             { route: "/tv/episodes/episode-1", catalog: ["/api/tv/episodes/episode-1", "/api/tv/episodes/episode-1/credits",
                                                          "/api/tv/episodes/episode-1/videos/video-1/intro-segments"],
               activity: ["/api/tv/episodes/episode-1"] },
-            { route: "/search?q=item&scope=all", catalog: ["/api/albums/", "/api/artists/", "/api/movies/search", "/api/songs/"],
-              activity: [], libraries: ["/api/albums/", "/api/artists/", "/api/movies/search", "/api/songs/"] }
+            { route: "/search?q=item&scope=all", catalog: ["/api/albums/", "/api/artists/", "/api/libraries", "/api/movies/search", "/api/songs/"],
+              activity: [], libraries: ["/api/albums/", "/api/artists/", "/api/libraries", "/api/movies/search", "/api/songs/"] }
         ].map(entry => Object.assign({ tag: entry.route, libraries: [] }, entry))
     }
 

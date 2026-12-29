@@ -4,8 +4,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The movies, people, franchises, collections and music that match some words. A song result plays with the other
- * song results queued behind it.
+ * The movies, people, franchises, collections, music, magazines and newspapers that match some words. A song result
+ * plays with the other song results queued behind it.
  */
 FocusScope {
     id: root
@@ -31,11 +31,14 @@ FocusScope {
     readonly property var musicSongs: root.musicResults.songs
     readonly property alias musicLoading: musicRead.loading
     readonly property alias musicError: musicRead.errorMessage
+    /** Whether the member has a library of magazines or newspapers. */
+    readonly property bool offersReading: typesRead.value !== null && typesRead.value.types.includes("ebooks")
 
     readonly property string activeMedia: root.router && root.router.mediaMode
         ? String(root.router.mediaMode) : "music"
     readonly property bool includesMovies: root.scope === "movies" || root.scope === "all"
-    readonly property bool includesMusic: root.scope !== "movies"
+    readonly property bool includesMusic: root.scope !== "movies" && root.scope !== "ebooks"
+    readonly property bool includesReading: root.scope === "ebooks" || root.scope === "all" && root.offersReading
     readonly property bool hasMovieResults: root.movieResults.movies.length > 0
         || root.movieResults.people.length > 0 || root.movieResults.franchises.length > 0
         || root.movieResults.collections.length > 0
@@ -48,11 +51,13 @@ FocusScope {
     readonly property string movieEmptyText: "No movie results for “" + root.queryText + "”."
     readonly property string musicEmptyText: "No results for “" + root.queryText + "”."
     readonly property string toggleLabel: root.scope === "all"
-        ? "All media · Switch to " + root.activeMedia
-        : root.capitalize(root.scope) + " · Switch to all"
-    readonly property string promptText: root.scope === "movies"
-        ? "Search movies, people, franchises, and your collections." : "Search your library."
-    readonly property string fieldPlaceholder: root.scope === "movies" ? "Search movies" : "Search library"
+        ? "All media · Switch to " + root.labelOf(root.activeMedia)
+        : root.capitalize(root.labelOf(root.scope)) + " · Switch to all"
+    readonly property string promptText: ({
+        movies: "Search movies, people, franchises, and your collections.",
+        ebooks: "Search magazines and newspapers by title, and their issues by date, week or number."
+    })[root.scope] || "Search your library."
+    readonly property string fieldPlaceholder: ({ movies: "Search movies", ebooks: "Search titles and issues" })[root.scope] || "Search library"
 
     readonly property alias searchField: searchFieldItem
     readonly property alias scopeButton: scopeButtonItem
@@ -66,6 +71,7 @@ FocusScope {
     readonly property alias albumRepeater: albumRepeaterItem
     readonly property alias artistRepeater: artistRepeaterItem
     readonly property alias songRepeater: songRepeaterItem
+    readonly property alias readingResults: readingResults
     readonly property alias addDialog: addDialogItem
     readonly property alias selection: selection
 
@@ -87,6 +93,9 @@ FocusScope {
         const text = String(value || "");
         return text.length > 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text;
     }
+
+    /** Reading is the name of the media type `ebooks`. */
+    function labelOf(media) { return media === "ebooks" ? "reading" : media; }
 
     function queryParam(name, fallback) {
         const source = root.router && root.router.query ? root.router.query : root.params;
@@ -111,7 +120,7 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         const explicitScope = root.queryParam("scope", "");
         if (explicitScope.length > 0) root.scope = explicitScope;
-        else root.scope = root.activeMedia === "movies" ? "movies" : "all";
+        else root.scope = root.activeMedia === "movies" || root.activeMedia === "ebooks" ? root.activeMedia : "all";
         if (root.searchField) root.searchField.text = root.queryText;
     }
 
@@ -120,7 +129,7 @@ FocusScope {
         root.queryText = root.searchField.text.trim();
         root.navigate(root.buildPath());
         root.readQuery();
-        if (again) for (const read of [moviesRead, musicRead]) read.retry();
+        if (again) for (const read of [moviesRead, musicRead, readingRead]) read.retry();
     }
 
     function toggleScope() {
@@ -178,6 +187,19 @@ FocusScope {
         parameters: ({ q: root.queryText })
     }
 
+    ClientRead {
+        id: typesRead
+        client: root.client
+        name: "library.mediaTypes"
+    }
+
+    ClientRead {
+        id: readingRead
+        client: root.client
+        name: root.queryText.length > 0 && root.includesReading ? "search.reading" : ""
+        parameters: ({ q: root.queryText, dates: ReadingDates.words })
+    }
+
     Connections {
         target: root.router
         enabled: root.router !== null
@@ -209,7 +231,7 @@ FocusScope {
         anchors.fill: parent
         anchors.bottomMargin: selectionBar.room
         router: root.router
-        ready: !root.moviesLoading && !root.musicLoading
+        ready: !root.moviesLoading && !root.musicLoading && !readingRead.loading
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -612,6 +634,16 @@ FocusScope {
                         }
                     }
                 }
+            }
+
+            ReadingSearchResults {
+                id: readingResults
+                width: parent.width
+                visible: root.queryText.length > 0 && root.includesReading
+                read: readingRead
+                words: root.queryText
+                client: root.client
+                router: root.router
             }
 
             Item { width: 1; height: 24 }

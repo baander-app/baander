@@ -25,6 +25,7 @@ TestCase {
     Component { id: readerComponent; IssueReaderPage {} }
     Component { id: detailsComponent; IssueDetails { width: 336; height: 900 } }
     Component { id: reviewComponent; ReadingReviewSection { width: 560 } }
+    Component { id: searchComponent; SearchPage {} }
     Component { id: hostComponent; Item { width: 1440; height: 900 } }
     Component { id: shellComponent; DesktopShell {} }
 
@@ -104,16 +105,16 @@ TestCase {
         return Object.assign(routes, over || {});
     }
 
-    /** The reader with an issue of seven pages on a stage of this width. */
-    function openReader(over, size) {
+    /** The reader with an issue of seven pages on a stage of this width, at the `page` of a search result if one is given. */
+    function openReader(over, size, page) {
         const place = create(hostComponent, size || { width: 1200, height: 800 });
         const f = connect(readerRoutes(over));
         const router = at("/reading/publications/harbour");
-        router.navigate("/reading/issues/winter");
-        const page = createTemporaryObject(readerComponent, place, { client: f.client, router: router, params: { publicId: "winter" } });
-        tryVerify(() => page.reader.status !== "opening");
-        page.focusInitial();
-        return Object.assign(f, { router: router, page: page });
+        router.navigate("/reading/issues/winter" + (page ? "?page=" + page : ""));
+        const reader = createTemporaryObject(readerComponent, place, { client: f.client, router: router, params: { publicId: "winter" } });
+        tryVerify(() => reader.reader.status !== "opening");
+        reader.focusInitial();
+        return Object.assign(f, { router: router, page: reader });
     }
 
     /** Clicks an item that has just come, once it has its place. */
@@ -473,7 +474,7 @@ TestCase {
         page.shiftButton.activate();
         compare(page.reader.shownText, "Pages 1 and 2 of 7");
         verify(page.shiftButton.checked);
-        page.stage.parent.parent.width = 700;
+        page.parent.width = 700;
         tryCompare(page.reader, "shownText", "Page 2 of 7");
         verify(!page.shiftButton.visible);
     }
@@ -587,7 +588,7 @@ TestCase {
     function test_every_control_has_a_name_and_says_what_is_on() {
         const page = openReader().page;
         const named = [
-            [page.backButton, "Back"], [page.shiftButton, "Shift pairs"], [page.fitButton, "Fit width"], [page.downloadButton, "Download the PDF"],
+            [page.backButton, "Back"], [page.shiftButton, "Shift pairs"], [page.fitButton, "Fit width"], [page.searchButton, "Search this issue"], [page.downloadButton, "Download the PDF"],
             [page.fullButton, "Full screen"], [page.previousButton.button, "Previous page"], [page.nextButton.button, "Next page"],
             [page.chooser.slider.control, "Page"], [page.chooser.field.input, "Page number"]
         ];
@@ -652,14 +653,287 @@ TestCase {
         compare(picture.problemText, "");
     }
 
+    // ---- Search ----
+
+    function matching(page, before, found, after) {
+        return { page: page, line: [{ text: before, match: false }, { text: found, match: true }, { text: after, match: false }] };
+    }
+
+    readonly property var foundInWinter: ({ total: 3, pages: [
+        matching(1, "…the old ", "harbour", " library…"), matching(5, "…at the ", "harbours", " of the coast…"), matching(6, "", "Harbour", " news…")
+    ] })
+
+    function type(text) { for (const letter of text) keyClick(letter); }
+
+    function test_words_on_the_pages_are_found_from_the_start_page() {
+        const f = connect({
+            "GET /api/user/continue-reading": paged([]), "GET /api/reading/publications": paged([]),
+            "GET /api/reading/search": query => query.q === "ferry" ? { total: 0, issues: [] } : { total: 312, issues: [
+                { issue: issue("winter"), pages: [matching(3, "<b>1 & 2</b> old ", "harbour", " <img src=\"https://baander.app/x\">"), matching(5, "", "harbours", "")] },
+                { issue: issue("autumn", { designation: { date: null, week: 40, number: null, year: 2026 } }), pages: [matching(2, "", "Harbour", "")] }
+            ] }
+        });
+        const router = at("/reading");
+        const page = create(homeComponent, { client: f.client, router: router });
+        tryCompare(page.titles, "loading", false);
+        verify(!page.results.visible);
+        page.searchField.focusInput();
+        type("harbour");
+        compare(f.server.reads("/api/reading/search"), 0);
+        keyClick(Qt.Key_Return);
+        compare(router.route, "/reading?q=harbour");
+        tryCompare(page.results.cards, "count", 2);
+        compare(page.results.message.text, "The best 3 of 312 pages. Add a word to find fewer.");
+        verify(!page.titleCards.parent.visible);
+
+        const card = page.results.cards.itemAt(0);
+        compare(card.titleLink.text, "Harbour Weekly");
+        // What the file says is text, whatever it looks like.
+        const row = card.rows.itemAt(0);
+        compare(screenReader.read(row).name, "Page 3, <b>1 & 2</b> old harbour <img src=\"https://baander.app/x\">");
+        verify(row.text.text.startsWith("&lt;b&gt;1 &amp; 2&lt;/b&gt; old <b>"));
+        verify(row.text.text.endsWith(" &lt;img src=\"https://baander.app/x\"&gt;"));
+
+        row.forceActiveFocus();
+        keyClick(Qt.Key_Down);
+        verify(card.rows.itemAt(1).activeFocus);
+        keyClick(Qt.Key_Return);
+        compare(router.route, "/reading/issues/winter?page=5");
+        router.back();
+        tryCompare(page.results.cards, "count", 2);
+        compare(page.searchField.text, "harbour");
+        card.titleLink.activate();
+        compare(router.route, "/reading/issues/winter");
+        router.back();
+
+        page.searchField.focusInput();
+        type("ferry");
+        keyClick(Qt.Key_Return);
+        tryCompare(page.results.message, "text", "No page has these words. Issues without searchable text are never found.");
+        page.searchField.text = "";
+        page.search();
+        compare(router.route, "/reading");
+        verify(!page.results.visible);
+        tryCompare(page.nothingBegun, "visible", true);
+    }
+
+    function test_a_search_that_failed_can_be_made_again() {
+        const f = connect({});
+        f.server.routes = { "GET /api/reading/search": f.server.refusal(500, "") };
+        const page = create(homeComponent, { client: f.client, router: at("/reading?q=harbour") });
+        tryCompare(page.results.stateView, "errorMessage", "The pages could not be searched.");
+        f.server.routes = { "GET /api/reading/search": { total: 1, issues: [{ issue: issue("winter"), pages: [matching(3, "", "harbour", "")] }] } };
+        page.results.stateView.retryButton.activate();
+        tryCompare(page.results.message, "text", "1 page in 1 issue");
+        // The shelves behind the results are not read.
+        compare(f.server.reads("/api/reading/publications"), 0);
+    }
+
+    function test_the_open_issue_is_searched_beside_its_pages() {
+        const f = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { hasText: true }), "GET /api/reading/issues/winter/search": testCase.foundInWinter
+        });
+        const page = f.page;
+        mouseClick(page.searchButton);
+        verify(page.searchPanel !== null);
+        compare(page.searchPanel.width, 320);
+        compare(page.stage.width, 880);
+        compare(screenReader.read(page.searchPanel).name, "Search this issue");
+        verify(page.searchPanel.field.activeFocus);
+        verify(screenReader.read(page.searchButton).states.indexOf("checked") >= 0);
+        type(" harbour");
+        compare(f.server.reads("/api/reading/issues/winter/search"), 0);
+        keyClick(Qt.Key_Return);
+        tryCompare(page.searchPanel.rows, "count", 3);
+        compare(f.server.last("GET", "/api/reading/issues/winter/search").query.q, "harbour");
+        compare(page.searchPanel.message.text, "3 pages");
+
+        const rows = page.searchPanel.rows;
+        compare(screenReader.read(rows.itemAt(1)).name, "Page 5, …at the harbours of the coast…");
+        verify(rows.itemAt(0).selected);
+        click(rows.itemAt(1));
+        compare(page.reader.page, 5);
+        tryVerify(() => rows.itemAt(1).selected && !rows.itemAt(0).selected);
+        verify(page.searchPanel !== null);
+        // The keys of the reader rest while the focus is in the list.
+        for (const key of [Qt.Key_Right, Qt.Key_End, Qt.Key_F]) keyClick(key);
+        compare(page.reader.page, 5);
+        verify(!page.fillsWindow);
+
+        // Escape closes the list first, and the words are there when it opens again.
+        keyClick(Qt.Key_Escape);
+        compare(page.searchPanel, null);
+        compare(page.stage.width, 1200);
+        compare(f.router.path, "/reading/issues/winter");
+        keyClick(Qt.Key_Right);
+        verify(page.reader.page > 5);
+        mouseClick(page.searchButton);
+        compare(page.searchPanel.field.text, "harbour");
+        compare(page.searchPanel.rows.count, 3);
+        compare(f.server.reads("/api/reading/issues/winter/search"), 1);
+        page.focusInitial();
+        keyClick(Qt.Key_Escape);
+        compare(page.searchPanel, null);
+        compare(f.router.path, "/reading/issues/winter");
+        keyClick(Qt.Key_Escape);
+        compare(f.router.path, "/reading/publications/harbour");
+    }
+
+    function test_in_a_narrow_window_the_search_covers_the_pages_until_one_is_chosen() {
+        const page = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { hasText: true }), "GET /api/reading/issues/winter/search": testCase.foundInWinter
+        }, { width: 700, height: 800 }).page;
+        mouseClick(page.searchButton);
+        compare(page.searchPanel.width, 700);
+        verify(!page.stage.visible);
+        type("harbour");
+        keyClick(Qt.Key_Return);
+        tryCompare(page.searchPanel.rows, "count", 3);
+        click(page.searchPanel.rows.itemAt(2));
+        compare(page.searchPanel, null);
+        compare(page.reader.page, 6);
+        verify(page.stage.visible);
+        keyClick(Qt.Key_Left);
+        compare(page.reader.page, 5);
+    }
+
+    function test_an_issue_without_text_says_that_it_cannot_be_searched() {
+        const page = openReader().page;
+        mouseClick(page.searchButton);
+        compare(page.searchPanel.message.text, "This issue has no searchable text.");
+        verify(!page.searchPanel.field.visible && !page.searchPanel.submitButton.visible);
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 1);
+        keyClick(Qt.Key_Escape);
+        compare(page.searchPanel, null);
+    }
+
+    function test_a_search_in_the_issue_that_failed_can_be_made_again() {
+        const f = openReader({
+            "GET /api/reading/issues/winter": detail("winter", { hasText: true }), "GET /api/reading/issues/winter/search": { ok: false, status: 500, data: null, error: "" }
+        });
+        mouseClick(f.page.searchButton);
+        type("harbour");
+        f.page.searchPanel.submitButton.activate();
+        tryCompare(f.page.searchPanel.message, "text", "The pages could not be searched.");
+        f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/issues/winter/search": testCase.foundInWinter });
+        f.page.searchPanel.retryButton.activate();
+        tryCompare(f.page.searchPanel.message, "text", "3 pages");
+        verify(!f.page.searchPanel.retryButton.visible);
+    }
+
+    function test_an_issue_opened_at_a_found_page_keeps_its_position_until_the_member_turns_on() {
+        // The last page, which would mark the issue as read.
+        const f = openReader({}, { width: 700, height: 800 }, 7);
+        const positions = () => f.server.calls("PUT", "/api/reading/issues/winter/position");
+        compare(f.page.reader.page, 7);
+        wait(1200);
+        compare(positions().length, 0);
+        compare(f.router.route, "/reading/issues/winter?page=7");
+
+        const opened = f.server.reads("/api/reading/issues/winter");
+        keyClick(Qt.Key_Left);
+        compare(f.page.reader.page, 6);
+        // The issue opens where the member stopped when they come back to it.
+        compare(f.router.route, "/reading/issues/winter");
+        tryVerify(() => positions().length === 1, 3000);
+        compare(f.server.last("PUT", "/api/reading/issues/winter/position").body.page, 6);
+        compare(f.server.reads("/api/reading/issues/winter"), opened);
+        compare(f.page.reader.page, 6);
+    }
+
+    function test_the_open_issue_goes_to_the_page_of_another_result() {
+        const f = openReader({ "GET /api/reading/issues/winter": detail("winter", { hasText: true }) }, { width: 700, height: 800 }, 7);
+        mouseClick(f.page.searchButton);
+        verify(f.page.searchPanel !== null);
+        f.router.navigate("/reading/issues/winter?page=3");
+        tryVerify(() => f.page.reader.page === 3);
+        compare(f.page.searchPanel, null);
+        verify(f.page.stage.visible);
+        keyClick(Qt.Key_Right);
+        compare(f.page.reader.page, 4);
+    }
+
+    function openSearch(libraries, route, over) {
+        const f = connect(Object.assign({
+            "GET /api/libraries": libraries.map((kind, index) => ({ publicId: "l" + index, name: kind, type: kind })),
+            "GET /api/albums/": [], "GET /api/artists/": [], "GET /api/songs/": [],
+            "GET /api/reading/publications": paged([{ publicId: "harbour", title: "Harbour Weekly", issueCount: 2, unreadCount: 2, latestIssue: issue("winter") }]),
+            "GET /api/reading/issues": paged([])
+        }, over || {}));
+        const router = at(route);
+        return Object.assign(f, { router: router, page: create(searchComponent, { client: f.client, router: router }) });
+    }
+
+    function test_the_general_search_finds_titles_and_issues_by_name() {
+        const f = openSearch(["music", "publication"], "/search?q=harbour&scope=all");
+        const results = f.page.readingResults;
+        tryCompare(results.titleCards, "count", 1);
+        compare(results.issueCards.count, 0);
+        compare(results.message.text, "Add a date, a week or a number to find an issue.");
+        findChild(results, "searchAllTitlesLink").activate();
+        compare(f.router.route, "/reading/publications?q=harbour");
+        f.router.back();
+        findChild(results, "searchPagesLink").activate();
+        compare(f.router.route, "/reading?q=harbour");
+        f.router.back();
+
+        f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/issues": paged([issue("winter", { reading: { page: 3, readAt: null } })]) });
+        f.client.change(["activity"]);
+        tryCompare(results.issueCards, "count", 1);
+        compare(results.message.text, "");
+        const card = results.issueCards.itemAt(0);
+        compare(screenReader.read(card).name, "Harbour Weekly, 31 December 2026, No. 53, Page 3 of 7");
+        card.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(f.router.route, "/reading/issues/winter");
+    }
+
+    function test_the_general_search_asks_for_titles_only_beside_a_library_of_them() {
+        const f = openSearch(["music"], "/search?q=harbour&scope=all");
+        tryCompare(f.page.musicStateView.emptyState, "visible", true);
+        verify(!f.page.readingResults.visible);
+        compare(f.server.reads("/api/reading/publications"), 0);
+    }
+
+    function test_the_search_of_reading_leaves_the_music_out() {
+        const f = openSearch(["music", "publication"], "/search?q=ferry&scope=ebooks", { "GET /api/reading/publications": paged([]) });
+        tryCompare(f.page.readingResults.message, "text", "No titles or issues for “ferry”.");
+        compare(f.server.reads("/api/songs/"), 0);
+        compare(f.page.scopeButton.text, "Reading · Switch to all");
+        findChild(f.page, "searchPagesInstead").activate();
+        compare(f.router.route, "/reading?q=ferry");
+    }
+
+    function test_the_quick_search_opens_titles_and_issues() {
+        const f = openShell(["music", "publication"], "", {
+            "GET /api/albums/": [], "GET /api/artists/": [], "GET /api/songs/": [], "GET /api/reading/issues": paged([issue("winter")]),
+            "GET /api/reading/publications": paged([{ publicId: "harbour", title: "Harbour Weekly", issueCount: 2, unreadCount: 2, latestIssue: null }])
+        });
+        const spotlight = f.shell.spotlight;
+        tryCompare(spotlight, "offersReading", true);
+        keyClick(Qt.Key_K, Qt.ControlModifier);
+        tryCompare(spotlight, "opened", true);
+        tryCompare(spotlight.input.input, "activeFocus", true);
+        type("harbour");
+        tryVerify(() => spotlight.rows.length > 0);
+        compare(spotlight.rows.map(row => [row.label, row.meta].filter(part => part).join(", ")), ["Titles", "Harbour Weekly", "Issues", "Harbour Weekly, 31 December 2026"]);
+        const asked = f.server.last("GET", "/api/reading/issues").query;
+        compare([asked.q, asked.limit], ["harbour", 5]);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        compare(f.shell.router.route, "/reading/issues/winter");
+        tryCompare(spotlight, "visible", false);
+    }
+
     // ---- The shell ----
 
-    function openShell(libraries, path) {
-        const f = connect(readerRoutes({
+    function openShell(libraries, path, over) {
+        const f = connect(readerRoutes(Object.assign({
             "GET /api/libraries": libraries.map((type, index) => ({ publicId: "l" + index, name: type, type: type })),
             "GET /api/user/continue-reading": paged([]), "GET /api/reading/publications": paged([]),
             "GET /api/user/sidebar-config/music": { sections: [] }, "GET /api/user/sidebar-config/ebooks": { sections: [] }
-        }));
+        }, over || {})));
         const shell = createTemporaryObject(shellComponent, create(hostComponent), { client: f.client });
         tryVerify(() => shell.routeView.currentScreen !== null);
         if (path) {

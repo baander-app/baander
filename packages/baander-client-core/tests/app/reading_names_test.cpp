@@ -97,13 +97,14 @@ struct Fixture : test::LiveDataFixture
     }
 
     /** The reader of an issue of this many upright pages, on a stage where one stands alone. */
-    std::unique_ptr<Watch> open(int pageCount, const char *page, const char *stage = R"({"width": 600, "height": 800})")
+    std::unique_ptr<Watch> open(int pageCount, const char *page, const char *stage = R"({"width": 600, "height": 800})",
+                                const char *parameters = R"({"issueId": "winter"})")
     {
-        auto reader = watch("reading.reader", R"({"issueId": "winter"})");
+        auto reader = watch("reading.reader", parameters);
         CHECK(reader->value()["status"] == Json("opening"));
         REQUIRE(call("reading.resize", stage));
         answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
-            "designation": {"date": "2026-12-31"}, "state": "readable", "hasText": false, "pageSizes": [], "canDownload": true,
+            "designation": {"date": "2026-12-31"}, "state": "readable", "hasText": )" + std::string(hasText) + R"(, "pageSizes": [], "canDownload": true,
             "reading": {"page": )" + std::string(page) + R"(, "readAt": null}, "pageCount": )" + std::to_string(pageCount) + "}").c_str());
         CHECK(reader->value()["status"] == Json("reading"));
         return reader;
@@ -111,6 +112,8 @@ struct Fixture : test::LiveDataFixture
     /** What was reported of the position last. */
     Json position() { return asked("PUT /api/reading/issues/winter/position").json(); }
 
+    /** Of the issue that open() opens. */
+    const char *hasText = "false";
     Member member{api};
     Registry names;
     std::vector<Connection> calls;
@@ -362,6 +365,35 @@ TEST_CASE_FIXTURE(Fixture, "the last page counts as shown without a turn")
     CHECK(position()["page"] == Json(1));
 }
 
+TEST_CASE_FIXTURE(Fixture, "an issue opened at a page of a search has no position before another page is turned to")
+{
+    const char *stage = R"({"width": 600, "height": 800})";
+    auto reader = open(64, "12", stage, R"({"issueId": "winter", "page": 64})");
+    CHECK(reader->value()["page"] == Json(64));
+    CHECK(reader->value()["turned"] == Json(false));
+    const auto reported = [this] { return std::ranges::any_of(asking(), [](const std::string &request) { return request.starts_with("PUT"); }); };
+    clock.advance(2s);
+    CHECK_FALSE(reported());
+    reader.reset();
+    clock.advance(2s);
+    CHECK_FALSE(reported());
+
+    reader = open(64, "12", stage, R"({"issueId": "winter", "page": 40})");
+    call("reading.resize", R"({"width": 1200, "height": 800})");
+    clock.advance(2s);
+    CHECK_FALSE(reported());
+    call("reading.turn", R"({"step": -1})");
+    CHECK(reader->value()["turned"] == Json(true));
+    clock.advance(1s);
+    CHECK(position()["page"] == Json(38));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page that is no page of the issue opens it where the member stopped, or at its end")
+{
+    CHECK(open(64, "12", R"({"width": 600, "height": 800})", R"({"issueId": "winter", "page": 0})")->value()["page"] == Json(12));
+    CHECK(open(64, "12", R"({"width": 600, "height": 800})", R"({"issueId": "winter", "page": 900})")->value()["page"] == Json(64));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a position that could not be sent waits, and goes out later in the order of time")
 {
     auto reader = open(64, "12");
@@ -476,4 +508,143 @@ TEST_CASE_FIXTURE(Fixture, "the original file goes to the place that the person 
     save();
     CHECK(answers.back().error().message == "The file could not be written there.");
     CHECK(asking().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the words of a search are found on the pages of all issues")
+{
+    CHECK(watch("reading.search", R"({"q": "  "})")->value()["value"].isNull());
+    CHECK(asking().empty());
+
+    const auto found = watch("reading.search", R"({"q": " the harbour "})");
+    CHECK(found->value()["loading"] == Json(true));
+    answer("GET /api/reading/search?q=the%20harbour", (R"({"total": 312, "issues": [{"issue": )" + std::string(kIssue) + R"(, "pages": [
+        {"page": 12, "line": [{"text": "…to ", "match": false}, {"text": "the harbour", "match": true}]}, {"page": 13, "line": []}]}]})").c_str());
+    const Json &value = found->value()["value"];
+    CHECK(value["message"] == Json("The best 2 of 312 pages. Add a word to find fewer."));
+    CHECK(value["issues"].at(0)["issue"]["designationLine"] == Json("31 December 2026"));
+    CHECK(value["issues"].at(0)["pages"].at(0)["pageText"] == Json("Page 12"));
+    CHECK(value["issues"].at(0)["pages"].at(0)["line"].at(1)["text"] == Json("the harbour"));
+
+    // A scan has found an issue.
+    change("catalog");
+    pass(1s);
+    answer("GET /api/reading/search?q=the%20harbour", R"({"total": 0, "issues": []})");
+    CHECK(found->value()["value"]["message"] == Json("No page has these words. Issues without searchable text are never found."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a search that failed says so")
+{
+    const auto found = watch("reading.search", R"({"q": "harbour"})");
+    asked("GET /api/reading/search?q=harbour").answer(500, Json::object());
+    CHECK(found->value()["failure"]["message"] == Json("The pages could not be searched."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "titles and issues are found by name together")
+{
+    const auto found = watch("search.reading", R"({"q": " harbour ", "issues": 5})");
+    const char *titles = "GET /api/reading/publications?limit=12&q=harbour";
+    const char *issues = "GET /api/reading/issues?limit=5&q=harbour";
+    const auto message = [&found] { return found->value()["value"]["message"].string(); };
+    answer(titles, R"([{"publicId": "harbour", "title": "Harbour Weekly", "issueCount": 2, "unreadCount": 1, "latestIssue": null}])");
+    CHECK(found->value()["loading"] == Json(true));
+    CHECK(message().empty());
+
+    SUBCASE("by the title alone")
+    {
+        answer(issues, "[]");
+        CHECK(found->value()["value"]["titles"].at(0)["countsText"] == Json("2 issues, 1 unread"));
+        CHECK(message() == "Add a date, a week or a number to find an issue.");
+    }
+    SUBCASE("with an issue")
+    {
+        answer(issues, (std::string("[") + kIssue + "]").c_str());
+        CHECK(found->value()["value"]["issues"].at(0)["name"] == Json("31 December 2026"));
+        CHECK(message().empty());
+
+        // The member's own mark shows here too.
+        call("reading.setRead", R"({"issueId": "winter", "read": true})");
+        answer("PUT /api/reading/issues/winter/read", R"({"page": null, "readAt": "2026-12-22T12:00:00Z"})");
+        CHECK(asking() == std::vector<std::string>{titles, issues});
+    }
+    SUBCASE("or one of them fails")
+    {
+        asked(issues).answer(500, Json::object());
+        CHECK(found->value()["failure"]["message"] == Json("Titles and issues could not be searched."));
+        CHECK(message().empty());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a search by name that finds nothing says so")
+{
+    const auto found = watch("search.reading", R"({"q": "ferry"})");
+    answer("GET /api/reading/publications?limit=12&q=ferry", "[]");
+    answer("GET /api/reading/issues?limit=12&q=ferry", "[]");
+    CHECK(found->value()["value"]["message"] == Json("No titles or issues for “ferry”."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the open issue is searched, and the entries of its shown pages are marked")
+{
+    const auto search = watch("reading.readerSearch");
+    CHECK(search->value().empty());
+    hasText = "true";
+    const auto reader = open(64, "12", R"({"width": 1200, "height": 800})");
+    CHECK(search->value()["searchable"] == Json(true));
+    CHECK(search->value()["words"] == Json(""));
+
+    call("reading.find", R"({"q": " harbour "})");
+    CHECK(search->value()["words"] == Json("harbour"));
+    CHECK(search->value()["loading"] == Json(true));
+    answer("GET /api/reading/issues/winter/search?q=harbour", R"({"total": 3, "pages": [{"page": 3, "line": []}, {"page": 12, "line": []}, {"page": 13, "line": []}]})");
+    const auto marks = [&search] {
+        Json shown = Json::array();
+        for (const Json &page : search->value()["pages"].items()) shown.append(page["shown"]);
+        return shown;
+    };
+    CHECK(search->value()["loading"] == Json(false));
+    CHECK(search->value()["message"] == Json("3 pages"));
+    CHECK(search->value()["pages"].at(1)["pageText"] == Json("Page 12"));
+    CHECK(marks() == Json::array({false, true, true}));
+    call("reading.goTo", R"({"page": 3})");
+    CHECK(marks() == Json::array({true, false, false}));
+
+    // They are there when the list opens again, and the same words are not asked for again.
+    CHECK(watch("reading.readerSearch")->value()["pages"].size() == 3);
+    call("reading.find", R"({"q": "harbour"})");
+    CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.contains("search"); }));
+
+    call("reading.find", R"({"q": "ferry"})");
+    auto &old = asked("GET /api/reading/issues/winter/search?q=ferry");
+    call("reading.find", R"({"q": "quay"})");
+    CHECK(old.cancelled);
+    CHECK(search->value()["pages"].empty());
+    answer("GET /api/reading/issues/winter/search?q=quay", R"({"total": 0, "pages": []})");
+    CHECK(search->value()["message"] == Json("No page has these words."));
+    call("reading.find", R"({"q": ""})");
+    CHECK(search->value()["message"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a search in the open issue that failed is made again with the same words")
+{
+    hasText = "true";
+    const auto search = watch("reading.readerSearch");
+    const auto reader = open(64, "12");
+    call("reading.find", R"({"q": "harbour"})");
+    asked("GET /api/reading/issues/winter/search?q=harbour").answer(500, Json::object());
+    clock.settle();
+    CHECK(search->value()["failed"] == Json(true));
+    CHECK(search->value()["message"] == Json("The pages could not be searched."));
+    call("reading.find", R"({"q": "harbour"})");
+    CHECK(search->value()["failed"] == Json(false));
+    answer("GET /api/reading/issues/winter/search?q=harbour", R"({"total": 1, "pages": [{"page": 3, "line": []}]})");
+    CHECK(search->value()["message"] == Json("1 page"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an issue without text says that it cannot be searched")
+{
+    const auto search = watch("reading.readerSearch");
+    const auto reader = watch("reading.reader", R"({"issueId": "winter"})");
+    CHECK(search->value().empty());
+    answer("GET /api/reading/issues/winter", R"({"state": "readable", "pageCount": 3, "hasText": false, "reading": {"page": null}})");
+    CHECK(search->value()["searchable"] == Json(false));
+    CHECK(search->value()["message"] == Json("This issue has no searchable text."));
 }
