@@ -1,0 +1,95 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/** The slider and the page field of the reader. While the slider is dragged, both tell the page that it would open. */
+Row {
+    id: root
+    property int page: 1
+    property int pageCount: 1
+    /** What is shown, in words. */
+    property string shownText: ""
+    /** The page under the slider while it is dragged, 0 otherwise. */
+    property int dragged: 0
+    /** What was typed into the field, until it is taken or given up. */
+    property string typed: ""
+
+    readonly property alias slider: slider
+    readonly property alias field: field
+    readonly property int current: root.dragged > 0 ? root.dragged : root.page
+
+    signal pageChosen(int page)
+    /** The keys go back to the pages. */
+    signal done()
+
+    spacing: 16
+
+    function takeTyped() {
+        const wanted = parseInt(root.typed, 10);
+        root.typed = "";
+        if (!isNaN(wanted)) root.pageChosen(wanted);
+    }
+
+    DesktopSlider {
+        id: slider
+        objectName: "readerSlider"
+        anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(0, root.width - numbers.width - root.spacing)
+        visible: root.pageCount > 1
+        accessibleName: "Page"
+        valueText: root.dragged > 0 ? "Page " + root.dragged + " of " + root.pageCount : root.shownText
+        from: 1
+        to: Math.max(2, root.pageCount)
+        value: root.page
+        onMoved: value => root.dragged = Math.round(value)
+        onCommitted: value => {
+            root.dragged = 0;
+            root.pageChosen(Math.round(value));
+        }
+    }
+
+    Row {
+        id: numbers
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
+
+        DesktopTextField {
+            id: field
+            objectName: "readerPageField"
+            anchors.verticalCenter: parent.verticalCenter
+            width: DesktopTheme.scaled(56)
+            accessibleName: "Page number"
+            inputMethodHints: Qt.ImhDigitsOnly
+            onAccepted: {
+                root.takeTyped();
+                root.done();
+            }
+            onActiveFocusChanged: {
+                if (activeFocus) selectAll();
+                else root.takeTyped();
+            }
+            Keys.onEscapePressed: {
+                root.typed = "";
+                root.done();
+            }
+
+            Binding {
+                target: field
+                property: "text"
+                value: String(root.current)
+                when: root.typed.length === 0
+                restoreMode: Binding.RestoreNone
+            }
+            Connections {
+                target: field.input
+                function onTextEdited() { root.typed = field.text; }
+            }
+        }
+
+        DesktopText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "of " + root.pageCount
+            typeRole: DesktopTheme.text.monoSm
+        }
+    }
+}

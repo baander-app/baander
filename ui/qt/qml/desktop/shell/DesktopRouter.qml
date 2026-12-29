@@ -16,7 +16,7 @@ QtObject {
     readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "concerts", "ebooks"]
     readonly property var mediaRoots: ({
         music: "/music", movies: "/movies", tv: "/tv",
-        podcasts: "/podcasts", concerts: "/concerts", ebooks: "/ebooks"
+        podcasts: "/podcasts", concerts: "/concerts", ebooks: "/reading"
     })
     readonly property string path: {
         const question = route.indexOf("?");
@@ -99,11 +99,15 @@ QtObject {
         return question >= 0 ? text.slice(0, question) : text;
     }
 
+    /** The media type whose pages have this path, or an empty text. */
+    function mediaOf(path) {
+        const first = "/" + (String(path).split("/")[1] || "");
+        return root.mediaTypes.find(media => root.mediaRoots[media] === first) || "";
+    }
+
     function syncMediaMode() {
-        const first = pathOf(root.route).split("/")[1] || "";
-        if (root.mediaTypes.indexOf(first) >= 0 && root.mediaMode !== first) {
-            root.mediaMode = first;
-        }
+        const media = root.mediaOf(pathOf(root.route));
+        if (media.length > 0 && root.mediaMode !== media) root.mediaMode = media;
     }
 
     /** Keeps a value with the current history entry, for the page Back or Forward returns to. */

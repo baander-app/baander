@@ -1,0 +1,334 @@
+#include "baander/client/app/reading_names.h"
+
+#include "baander/client/api/fetch.h"
+#include "baander/client/app/named_changes.h"
+#include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
+#include "baander/client/library/issue_reader.h"
+#include "baander/client/library/named_routes.h"
+#include "baander/client/library/own_changes.h"
+#include "baander/client/library/reading.h"
+#include "baander/client/library/reading_positions.h"
+
+#include <functional>
+#include <initializer_list>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace baander::client {
+
+namespace {
+
+constexpr int kRows = 50;
+
+/** What the names of one account share. */
+struct Reading
+{
+    Reading(Loop &loop, SignedInAccount &account) : changes(loop, account.api()), positions(loop, account) {}
+
+    OwnChanges changes;
+    ReadingPositions positions;
+    /** The reader that was opened last, which the operations act on. */
+    std::weak_ptr<IssueReader> reader;
+};
+
+using Shared = std::shared_ptr<Reading>;
+
+/** The rows without the one that a choice is about. */
+std::function<Json::Array(const Json::Array &)> without(std::string publicId)
+{
+    if (publicId.empty()) return {};
+    return [publicId = std::move(publicId)](const Json::Array &rows) {
+        Json::Array others = rows;
+        std::erase_if(others, [&publicId](const Json &row) { return row["publicId"].string() == publicId; });
+        return others;
+    };
+}
+
+/** The member's own positions and corrections change what these reads show, and the server tells other devices only. */
+ReadRules rulesFor(const Shared &reading, const char *gone = nullptr)
+{
+    ReadRules rules;
+    rules.follow = [reading](const Json &, Resource &resource, Scope &scope) {
+        reading->changes.follow(resource, scope);
+        scope.connect(reading->positions.saved, [&resource] { resource.expire(); });
+    };
+    if (gone != nullptr) {
+        rules.refused = [gone](Failure &failure) {
+            if (failure.status == 404) failure.message = gone;
+        };
+    }
+    return rules;
+}
+
+void addReads(NamedRoutes &routes, const Shared &reading)
+{
+    // The answers hold the member's positions. A change of the catalog reaches this family too.
+    const std::vector<std::string> families{"activity"};
+    const auto issues = [families](Json &parameters, std::string path, std::string failure) -> ResourceRequest {
+        return {
+            .path = std::move(path),
+            .parts = Parts::Page,
+            .size = kRows,
+            .families = families,
+            .describeRow = [words = dateWordsOf(parameters.take("dates"))](Json &issue) { describeIssue(issue, words); },
+            .failure = std::move(failure),
+        };
+    };
+    const std::string ofTitle = "/api/reading/publications/{publicationId}/issues";
+    const std::string noIssues = "Issues could not be loaded.";
+
+    routes.read("reading.continueReading", [issues](Json &parameters) {
+        return issues(parameters, "/api/user/continue-reading", "The issues you are reading could not be loaded.");
+    }, rulesFor(reading));
+    routes.read("reading.publications", [families](Json &parameters) -> ResourceRequest {
+        if (parameters["q"].string().empty()) parameters.remove("q");
+        return {
+            .path = "/api/reading/publications",
+            .parts = Parts::Page,
+            .size = kRows,
+            .families = families,
+            .describeRow = [words = dateWordsOf(parameters.take("dates"))](Json &publication) { describePublication(publication, words); },
+            .arrange = without(parameters.take("except").string()),
+            .failure = "Titles could not be loaded.",
+        };
+    }, rulesFor(reading));
+    routes.read("reading.publication", [families](Json &parameters) -> ResourceRequest {
+        return {
+            .path = "/api/reading/publications/{publicationId}",
+            .families = families,
+            .describeValue = [words = dateWordsOf(parameters.take("dates"))](Json &publication) { describePublication(publication, words); },
+            .failure = "This title could not be loaded.",
+        };
+    }, rulesFor(reading, "This title is no longer in your libraries."));
+    routes.read("reading.issues", [issues, ofTitle, noIssues](Json &parameters) {
+        ResourceRequest request = issues(parameters, ofTitle, noIssues);
+        request.arrange = without(parameters.take("except").string());
+        return request;
+    }, rulesFor(reading));
+    routes.read("reading.issuesByYear", [issues, ofTitle, noIssues](Json &parameters) {
+        ResourceRequest request = issues(parameters, ofTitle, noIssues);
+        request.arrange = issuesByYear;
+        return request;
+    }, rulesFor(reading));
+    routes.read("reading.issue", [families](Json &parameters) -> ResourceRequest {
+        return {
+            .path = "/api/reading/issues/{issueId}",
+            .families = families,
+            .describeValue = [words = dateWordsOf(parameters.take("dates"))](Json &issue) { describeIssue(issue, words); },
+            .failure = "The issue could not be loaded.",
+        };
+    }, rulesFor(reading, "This issue is no longer in your libraries."));
+    routes.read("reading.review", [](Json &parameters) -> ResourceRequest {
+        return {
+            .path = "/api/admin/reading/review",
+            .parts = Parts::Page,
+            .size = kRows,
+            .families = {"catalog"},
+            .describeRow = [words = dateWordsOf(parameters.take("dates"))](Json &review) { describeReadingReview(review, words); },
+            .failure = "Reading reviews could not be loaded.",
+        };
+    }, rulesFor(reading));
+}
+
+void addCorrections(Registry &names, const Shared &reading)
+{
+    const auto add = [&](const char *name, std::initializer_list<const char *> needed, const char *method, const char *path,
+                         std::function<std::expected<Json, Failure>(const Json &given)> bodyOf) {
+        addChange(names, name, needed, [reading, method, path, bodyOf = std::move(bodyOf)](const Json &given, const OwnChanges::Report &report) {
+            auto request = filledRequest(method, path, given, [&](const Json &) { return bodyOf(given); });
+            if (!request) return report(std::unexpected(std::move(request.error())));
+            reading->changes.send(std::move(*request), "The correction could not be saved. Try again.", report);
+        });
+    };
+    add("reading.renamePublication", {"publicationId", "title"}, "PATCH", "/api/admin/reading/publications/{publicationId}", [](const Json &given) -> std::expected<Json, Failure> {
+        const std::string title(trimmed(given["title"].string()));
+        if (title.empty()) return refused("title_missing", "Enter a title.");
+        return Json::object({{"title", title}});
+    });
+    add("reading.correctIssue", {"issueId", "fields"}, "PATCH", "/api/admin/reading/issues/{issueId}", [](const Json &given) {
+        return designationChanges(given["designation"], given["fields"]);
+    });
+    add("reading.moveIssue", {"issueId"}, "PATCH", "/api/admin/reading/issues/{issueId}", [](const Json &given) -> std::expected<Json, Failure> {
+        if (const auto publication = given["publication"].maybeString()) return Json::object({{"publication", *publication}});
+        const std::string title(trimmed(given["newPublicationTitle"].string()));
+        if (title.empty()) return refused("title_missing", "Choose a title, or enter a new one.");
+        return Json::object({{"newPublicationTitle", title}});
+    });
+    add("reading.joinIssue", {"issueId", "issue"}, "POST", "/api/admin/reading/issues/{issueId}/join", [](const Json &given) {
+        return Json::object({{"issue", given["issue"]}});
+    });
+    add("reading.separateCopy", {"issueId", "copy"}, "POST", "/api/admin/reading/issues/{issueId}/separate", [](const Json &given) {
+        return Json::object({{"copy", given["copy"]}});
+    });
+    names.addAction("reading.designationForm", [](const NamedCall &call) {
+        return NamedReply{.value = designationForm(call.parameters["designation"], call.parameters["fields"])};
+    });
+}
+
+void addReadMark(Registry &names, const Shared &reading)
+{
+    addChange(names, "reading.setRead", {"issueId", "read"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        const bool read = given["read"].boolean();
+        const std::string sentence = std::string("Could not mark the issue as ") + (read ? "read" : "unread") + ". Try again.";
+        reading->changes.send(jsonRequest("PUT", "/api/reading/issues/" + percentEncoded(given["issueId"].string()) + "/read", Json::object({{"read", read}})),
+                              sentence, report);
+    });
+}
+
+StagePoint pointOf(const Json &given)
+{
+    return {.x = given["x"].number(), .y = given["y"].number()};
+}
+
+void touch(ReaderHands &hands, const Json &given)
+{
+    const std::string phase = given["phase"].string();
+    const std::int64_t id = given["id"].integer();
+    const milliseconds time(static_cast<std::int64_t>(given["time"].number()));
+    if (phase == "down") hands.down(id, pointOf(given), given["mouse"].boolean());
+    else if (phase == "move") hands.moved(id, pointOf(given), time);
+    else if (phase == "up") hands.up(id, pointOf(given), time);
+    else if (phase == "cancel") hands.cancelled(id);
+}
+
+void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &api)
+{
+    names.addState("reading.reader", [reading, &loop, &api](const NamedCall &call, const Registry::Report &report) {
+        struct Watch
+        {
+            /** The reader reports to it when it goes. */
+            Shared reading;
+            std::shared_ptr<IssueReader> reader;
+            Scope scope;
+        };
+        auto watch = std::make_shared<Watch>();
+        watch->reading = reading;
+        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, call.parameters["issueId"].string(), dateWordsOf(call.parameters["dates"]));
+        reading->reader = watch->reader;
+        const bool once = !call.commands;
+        const auto tell = [reader = watch->reader.get(), report, once] {
+            Json state = reader->state();
+            if (!once || state["status"].string() != "opening") report(NamedReply{.value = std::move(state)});
+        };
+        watch->scope.connect(watch->reader->changed, tell);
+        if (!once) {
+            watch->scope.connect(*call.commands, [reader = watch->reader.get()](WatchCommand command) {
+                if (command == WatchCommand::Retry) reader->retry();
+                // The system may end an app that is out of sight.
+                if (command == WatchCommand::Hide) reader->leave();
+            });
+        }
+        tell();
+        return Connection([watch]() mutable { watch.reset(); });
+    });
+
+    using Act = void (*)(IssueReader &reader, const Json &given);
+    const auto act = [&](const char *name, Act action) {
+        names.addAction(name, [reading, action](const NamedCall &call) -> NamedOutcome {
+            const auto reader = reading->reader.lock();
+            if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
+            action(*reader, call.parameters);
+            return NamedReply{};
+        });
+    };
+    names.addAction("reading.resize", [reading](const NamedCall &call) -> NamedOutcome {
+        const Json &given = call.parameters;
+        const auto reader = reading->reader.lock();
+        if (!reader) return refused("not_possible", "No issue is open.");
+        reader->resize({.width = given["width"].number(), .height = given["height"].number()}, given["pixelRatio"].number(1));
+        return NamedReply{};
+    });
+    act("reading.turn", [](IssueReader &reader, const Json &given) {
+        reader.change([step = given["step"].integer(1)](ReaderPages &pages) { pages.turn(step < 0 ? -1 : 1); });
+    });
+    act("reading.goTo", [](IssueReader &reader, const Json &given) {
+        reader.change([page = intOf(given["page"])](ReaderPages &pages) { pages.goTo(page); });
+    });
+    act("reading.press", [](IssueReader &reader, const Json &given) {
+        const auto key = readerKeyOf(given["key"].string());
+        if (key) reader.change([key](ReaderPages &pages) { pages.press(*key); });
+    });
+    act("reading.switchFit", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.switchFit(); }); });
+    act("reading.shiftPairs", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.shiftPairs(); }); });
+    act("reading.zoom", [](IssueReader &reader, const Json &given) {
+        reader.change([factor = given["factor"].number(1), at = pointOf(given)](ReaderPages &pages) { pages.zoomBy(factor, at); });
+    });
+    act("reading.touch", [](IssueReader &reader, const Json &given) {
+        reader.touch([&given](ReaderHands &hands) { touch(hands, given); });
+    });
+    act("reading.wheel", [](IssueReader &reader, const Json &given) {
+        reader.touch([&given](ReaderHands &hands) {
+            hands.wheel(pointOf(given), given["right"].number(), given["down"].number(), given["zooms"].boolean());
+        });
+    });
+    act("reading.retryPage", [](IssueReader &reader, const Json &given) { reader.retryPage(intOf(given["page"])); });
+    names.addAction("reading.picture", [reading](const NamedCall &call) -> NamedOutcome {
+        const Json &given = call.parameters;
+        const auto reader = reading->reader.lock();
+        const PagePictures::Picture *const picture = reader && reader->issueId() == given["issueId"].string()
+            ? reader->picture(intOf(given["page"]), intOf(given["width"])) : nullptr;
+        if (picture == nullptr) return refused("not_possible", "The page has gone.");
+        return NamedReply{.body = picture->bytes, .bodyType = picture->type};
+    });
+}
+
+} // namespace
+
+void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live)
+{
+    ApiClient &api = account.api();
+    const auto reading = std::make_shared<Reading>(loop, account);
+    NamedRoutes routes(names, loop, api, live);
+    addReads(routes, reading);
+    addReadMark(names, reading);
+    addCorrections(names, reading);
+    addReader(names, reading, loop, api);
+}
+
+void addReadingFileName(Registry &names, Loop &loop, ApiClient &api, Files &files)
+{
+    names.addOperation("reading.saveFile", [&loop, &api, &files](const NamedCall &call, const Registry::Report &report) {
+        struct Saving
+        {
+            std::string path;
+            std::unique_ptr<FileWriter> file;
+            Connection request;
+            bool ended = false;
+        };
+        const auto saving = std::make_shared<Saving>(Saving{.path = call.parameters["path"].string(), .file = files.writer(), .request = {}});
+        Json parameters = call.parameters;
+        auto path = filledPath("/api/reading/issues/{issueId}/file", parameters);
+        if (!path || saving->path.empty() || !saving->file->open(saving->path, 0)) {
+            report(path ? refused("file_not_stored", "The file could not be written there.") : std::unexpected(std::move(path.error())));
+            return Connection();
+        }
+        ApiRequest request = getRequest(std::move(*path));
+        request.sink = saving->file->sink();
+        request.inactivityTimeout = seconds(60);
+        const auto discard = [&files](Saving &one) {
+            one.ended = true;
+            one.file.reset();
+            files.remove(one.path);
+        };
+        const auto id = api.send(std::move(request), [&loop, report, saving, discard](const ApiAnswer &answer) {
+            if (!answer.ok()) {
+                discard(*saving);
+                return report(std::unexpected(withFallback(failureOf(answer, loop.wallNow()), "Could not download the issue. Try again.")));
+            }
+            saving->ended = true;
+            saving->file.reset();
+            report(NamedReply{});
+        });
+        saving->request = api.cancelAtEnd(id);
+        return Connection([saving, discard] {
+            saving->request.disconnect();
+            if (!saving->ended) discard(*saving);
+        });
+    });
+}
+
+} // namespace baander::client

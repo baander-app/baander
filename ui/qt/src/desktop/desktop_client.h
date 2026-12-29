@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/bridge/qt_files.h"
 #include "desktop/client_names.h"
 
 namespace baander::client {
@@ -24,6 +25,10 @@ public:
 
     /** The source for an Image: a picture that needs the account's credentials goes through DesktopImageProvider. */
     Q_INVOKABLE QString imageSource(const QString &url) const;
+
+private:
+    /** For what the person saves at a place of their choice. */
+    core::QtFiles files_;
 };
 
 } // namespace baander::desktop

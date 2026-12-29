@@ -1,5 +1,7 @@
 #include "app/desktop_image_provider.h"
+#include "app/page_picture_provider.h"
 #include "core/file_key_store.h"
+#include "desktop/client_names.h"
 #include "desktop/desktop_auth_controller.h"
 #include "desktop/desktop_image_source.h"
 
@@ -41,6 +43,20 @@ struct Asked
     {
         const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
         return texture ? texture->textureSize() : QSize();
+    }
+};
+
+/** A client core whose open reader has the third page of the issue `spring` in the usual width. */
+class OpenReader : public desktop::ClientNames
+{
+public:
+    OpenReader()
+    {
+        registry_.addAction("reading.picture", [](const client::NamedCall &call) -> client::NamedOutcome {
+            const client::Json third = client::Json::object({{"issueId", "spring"}, {"page", 3}, {"width", 1600}});
+            if (!(call.parameters == third)) return client::refused("not_possible", "The page has gone.");
+            return client::NamedReply{.body = png({1600, 2400}).toStdString(), .bodyType = "image/png"};
+        });
     }
 };
 
@@ -206,17 +222,41 @@ private slots:
         QCOMPARE(server_->requests().size(), 1);
     }
 
+    void aPageOfTheReaderComesFromTheClientCoreInTheSizeItIsShownIn()
+    {
+        const OpenReader reader;
+        const desktop::ClientNames *open = &reader;
+        app::PagePictureProvider pages([&open] { return open; });
+        const auto page = askId(u"spring/3/1600"_s, {600, 901}, &pages);
+        QTRY_COMPARE(page->finished, 1);
+        QCOMPARE(page->response->errorString(), QString());
+        QCOMPARE(page->size(), QSize(600, 901));
+        // It is never made larger than the server drew it.
+        const auto zoomed = askId(u"spring/3/1600"_s, {3200, 4800}, &pages);
+        QTRY_COMPARE(zoomed->finished, 1);
+        QCOMPARE(zoomed->size(), QSize(1600, 2400));
+
+        const auto gone = askId(u"spring/4/1600"_s, {600, 900}, &pages);
+        QTRY_COMPARE(gone->finished, 1);
+        QCOMPARE(gone->response->errorString(), u"The page has gone."_s);
+        open = nullptr;
+        const auto signedOut = askId(u"spring/3/1600"_s, {600, 900}, &pages);
+        QTRY_COMPARE(signedOut->finished, 1);
+        QCOMPARE(signedOut->size(), QSize());
+    }
+
 private:
     std::shared_ptr<Asked> ask(const QString &path, const QSize &size)
     {
         return askId(desktop::desktopImageSource(path).mid(u"image://desktop/"_s.size()), size);
     }
 
-    std::shared_ptr<Asked> askId(const QString &id, const QSize &size)
+    std::shared_ptr<Asked> askId(const QString &id, const QSize &size, QQuickAsyncImageProvider *from = nullptr)
     {
+        QQuickAsyncImageProvider *const provider = from == nullptr ? provider_.get() : from;
         auto asked = std::make_shared<Asked>();
         const std::unique_ptr<QThread> thread(QThread::create([&] {
-            asked->response.reset(provider_->requestImageResponse(id, size));
+            asked->response.reset(provider->requestImageResponse(id, size));
             // The engine's thread goes on; this one ends.
             asked->response->moveToThread(QCoreApplication::instance()->thread());
         }));

@@ -61,6 +61,9 @@ FocusScope {
     readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
     readonly property bool isGuest: root.auth !== null && root.auth.guest === true
     readonly property alias tvModeDialog: tvModeDialog
+    /** The page has the whole screen, as an open issue can. */
+    readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
+    property int visibilityBeforePage: Window.Windowed
 
     signal searchRequested()
     signal toggleSidebarRequested()
@@ -75,6 +78,12 @@ FocusScope {
 
     DesktopRouter {
         id: router
+    }
+
+    Binding {
+        target: IssueDownloads
+        property: "client"
+        value: root.client
     }
 
     Binding {
@@ -143,6 +152,11 @@ FocusScope {
 
     Keys.onPressed: event => {
         const focused = root.Window.activeFocusItem;
+        const page = routeView.currentScreen;
+        // An open issue keeps its keys when a press on the player has taken the focus out of it.
+        const isElsewhere = root.covered || root.panelHasFocus() || focused instanceof TextInput || focused instanceof TextEdit;
+        event.accepted = !isElsewhere && page !== null && typeof page.takesKey === "function" && page.takesKey(event);
+        if (event.accepted) return;
         event.accepted = DesktopKeys.scrolls(event, root.scrolledArea());
         if (event.accepted || focused instanceof TextInput || focused instanceof TextEdit) return;
         event.accepted = shortcuts.handle(event);
@@ -152,6 +166,27 @@ FocusScope {
     onCanUndoClearQueueChanged: {
         if (root.canUndoClearQueue) root.notify(root.queueClearedNotice, "info", "Undo", () => root.playback.undoClearQueue());
         else toasts.dismiss(root.queueClearedNotice);
+    }
+
+    onPageFillsWindowChanged: {
+        const window = root.Window.window;
+        if (!window) return;
+        if (root.pageFillsWindow) {
+            root.visibilityBeforePage = window.visibility;
+            window.visibility = Window.FullScreen;
+        } else if (window.visibility === Window.FullScreen) {
+            window.visibility = root.visibilityBeforePage;
+        }
+    }
+
+    // F11 and the system take a window out of full screen too.
+    Connections {
+        target: root.pageFillsWindow ? root.Window.window : null
+        function onVisibilityChanged() {
+            const visibility = root.Window.window.visibility;
+            // The page may have gone just now, and with it the wish for the whole window.
+            if (root.pageFillsWindow && (visibility === Window.Windowed || visibility === Window.Maximized)) routeView.currentScreen.fillsWindow = false;
+        }
     }
 
     onNarrowChanged: {
@@ -504,11 +539,12 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: nowPlayingBar.top
+        anchors.bottom: root.pageFillsWindow ? parent.bottom : nowPlayingBar.top
 
         DesktopSidebar {
             id: sidebar
             objectName: "desktopSidebar"
+            visible: !root.pageFillsWindow
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -530,10 +566,10 @@ FocusScope {
 
         Item {
             id: contentHost
-            anchors.left: sidebar.right
+            anchors.left: root.pageFillsWindow ? parent.left : sidebar.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            anchors.right: root.contextPanelOpen && !root.narrow ? contextPanel.left : parent.right
+            anchors.right: root.contextPanelOpen && !root.narrow && !root.pageFillsWindow ? contextPanel.left : parent.right
 
             DesktopRouteView {
                 id: routeView
@@ -563,7 +599,7 @@ FocusScope {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            visible: root.contextPanelOpen
+            visible: root.contextPanelOpen && !root.pageFillsWindow
             enabled: visible
             controller: root.controller
             client: root.client
@@ -586,6 +622,7 @@ FocusScope {
     DesktopNowPlayingBar {
         id: nowPlayingBar
         objectName: "desktopNowPlayingBar"
+        visible: !root.pageFillsWindow
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -619,7 +656,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: nowPlayingBar.top
+        anchors.bottom: root.pageFillsWindow ? parent.bottom : nowPlayingBar.top
         z: 1500
         onFocusLost: root.focusInitial()
     }
@@ -683,7 +720,7 @@ FocusScope {
     Connections {
         target: routeView
         function onCurrentMatchChanged() {
-            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie" };
+            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue" };
             const match = routeView.currentMatch;
             if (kinds[match.name]) root.followItem(kinds[match.name], match.params.publicId);
         }

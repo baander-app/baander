@@ -1,0 +1,152 @@
+#include "baander/client/library/reader_hands.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+/** A press becomes a drag after this many points. */
+constexpr double kDragFrom = 10;
+/** Two taps within this time and this distance are a double tap. */
+constexpr milliseconds kDoubleTap{300};
+constexpr double kDoubleTapReach = 32;
+/** The part of a swipe that its speed is measured over. */
+constexpr milliseconds kFlickWindow{80};
+/** The exponent of the zoom for each point of the wheel, and the most points that one event counts for: a notch zooms by 28 %. */
+constexpr double kWheelZoom = 0.01;
+constexpr double kWheelNotch = 25;
+
+double distance(const StagePoint &a, const StagePoint &b)
+{
+    return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+StagePoint middle(const StagePoint &a, const StagePoint &b)
+{
+    return {.x = (a.x + b.x) / 2, .y = (a.y + b.y) / 2};
+}
+
+} // namespace
+
+ReaderHands::ReaderHands(Loop &loop, std::function<ReaderPages &()> pages) : pages_(std::move(pages)), tapWait_(loop, [this] { tapped(); }) {}
+
+ReaderHands::Finger *ReaderHands::find(std::int64_t id)
+{
+    const auto finger = std::ranges::find(fingers_, id, &Finger::id);
+    return finger == fingers_.end() ? nullptr : &*finger;
+}
+
+void ReaderHands::reset()
+{
+    fingers_.clear();
+    gesture_ = {};
+    lastTap_.reset();
+    tapWait_.stop();
+}
+
+void ReaderHands::down(std::int64_t id, const StagePoint &at, bool isMouse)
+{
+    if (find(id) != nullptr) return;
+    fingers_.push_back({.id = id, .at = at});
+    if (fingers_.size() == 1) {
+        gesture_ = {.kind = Kind::Press, .start = at, .isMouse = isMouse};
+    } else if (fingers_.size() == 2) {
+        const StagePoint &first = fingers_[0].at;
+        gesture_ = {
+            .kind = Kind::Pinch,
+            .start = middle(first, at),
+            .spread = std::max(1.0, distance(first, at)),
+            .view = pages_().view(),
+        };
+    }
+}
+
+ReaderHands::Gesture ReaderHands::dragged(const Gesture &press, const StagePoint &at)
+{
+    const SheetRoom room = pages_().room();
+    const bool sideways = std::abs(at.x - press.start.x) > std::abs(at.y - press.start.y);
+    const bool roomAhead = at.x < press.start.x ? room.right : room.left;
+    if (!press.isMouse && sideways && !roomAhead) return {.kind = Kind::Swipe, .start = press.start};
+    return {.kind = room.any() ? Kind::Move : Kind::None, .start = press.start};
+}
+
+void ReaderHands::moved(std::int64_t id, const StagePoint &at, milliseconds time)
+{
+    Finger *const finger = find(id);
+    if (finger == nullptr) return;
+    finger->at = at;
+    if (gesture_.kind == Kind::Press && distance(gesture_.start, at) > kDragFrom) gesture_ = dragged(gesture_, at);
+    follow(at, time);
+}
+
+void ReaderHands::follow(const StagePoint &at, milliseconds time)
+{
+    ReaderPages &pages = pages_();
+    switch (gesture_.kind) {
+    case Kind::Pinch: {
+        const StagePoint &first = fingers_[0].at;
+        const StagePoint &second = fingers_[1].at;
+        return pages.zoomTo(gesture_.view.zoom * distance(first, second) / gesture_.spread, gesture_.start, middle(first, second), gesture_.view);
+    }
+    case Kind::Move:
+        pages.move({.x = at.x - gesture_.start.x, .y = at.y - gesture_.start.y});
+        gesture_.start = at;
+        return;
+    case Kind::Swipe:
+        std::erase_if(gesture_.trail, [time](const Moment &moment) { return time - moment.time >= kFlickWindow; });
+        gesture_.trail.push_back({.at = at, .time = time});
+        return pages.swipeBy(at.x - gesture_.start.x);
+    case Kind::None:
+    case Kind::Press: return;
+    }
+}
+
+void ReaderHands::remove(std::int64_t id)
+{
+    std::erase_if(fingers_, [id](const Finger &finger) { return finger.id == id; });
+    // The finger that stays after a pinch goes on moving the page.
+    if (gesture_.kind == Kind::Pinch && !fingers_.empty()) gesture_ = {.kind = Kind::Move, .start = fingers_.front().at};
+    else gesture_ = {};
+}
+
+void ReaderHands::up(std::int64_t id, const StagePoint &at, milliseconds time)
+{
+    if (find(id) == nullptr) return;
+    const Gesture ended = gesture_;
+    remove(id);
+    if (ended.kind == Kind::Press) return tap(at, time, ended.isMouse);
+    if (ended.kind != Kind::Swipe) return;
+    const Moment &first = ended.trail.front();
+    const auto took = static_cast<double>((time - first.time).count());
+    pages_().releaseSwipe(took > 0 ? (at.x - first.at.x) / took : 0);
+}
+
+void ReaderHands::cancelled(std::int64_t id)
+{
+    if (find(id) == nullptr) return;
+    const bool swiped = gesture_.kind == Kind::Swipe;
+    remove(id);
+    if (swiped) pages_().swipeBy(0);
+}
+
+void ReaderHands::tap(const StagePoint &at, milliseconds time, bool isMouse)
+{
+    tapWait_.stop();
+    if (lastTap_ && time - lastTap_->time < kDoubleTap && distance(lastTap_->at, at) < kDoubleTapReach) {
+        lastTap_.reset();
+        return pages_().zoomInOrOut(at);
+    }
+    lastTap_ = {.at = at, .time = time};
+    if (!isMouse) tapWait_.start(kDoubleTap);
+}
+
+void ReaderHands::wheel(const StagePoint &at, double right, double down, bool zooms)
+{
+    if (zooms) pages_().zoomBy(std::exp(-std::clamp(down, -kWheelNotch, kWheelNotch) * kWheelZoom), at);
+    else pages_().move({.x = -right, .y = -down});
+}
+
+} // namespace baander::client

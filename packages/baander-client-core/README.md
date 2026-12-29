@@ -56,7 +56,7 @@ a call from a wrong thread ends the tests.
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files, and the device's limit for metered connections |
 | `include/baander/client/app` | The client of one person and the one of a household, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
-| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums |
+| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums; magazines and newspapers, and the reader of an issue |
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
@@ -114,7 +114,7 @@ layout and the theme, so those names fail there with its answer.
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText`. It has no numbered parts: `value` names the end of a part as `next_cursor`, and with that as `cursor` a list begins there |
 | `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, `detailText`, and as `accentColor` the strongest color of its cover, such as `#6d8ac6`, or an empty text; its songs are those of a list |
-| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, and `podcasts` when the account can see a library of them. The server has no libraries of concerts or ebooks yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
+| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, `podcasts` when the account can see a library of them, and `ebooks` when it can see one of publications. The apps call that one Reading. The server has no libraries of concerts yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
@@ -166,6 +166,13 @@ layout and the theme, so those names fail there with its answer.
 | `people.person`, `people.credits` | The person `personId`, and a list of the works of a `kind`, with `q` |
 | `viewing.continueWatching` | A list of what the member has begun, with `kind` for movies or episodes only. A row goes when its time runs out |
 | `viewing.upNext` | A list of the next episodes to watch |
+| `reading.continueReading` | A list of the issues that the member has begun, the last read first |
+| `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `except` leaves one out, for the choice of another |
+| `reading.publication` | The title `publicationId` |
+| `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first: a list, from which `except` leaves one out, and the same as rows with `year`, `label` and `issues`. The issues without a year come last |
+| `reading.issue` | The issue `issueId`, for administrators with its `copies` |
+| `reading.review` | A list of the files that an administrator should look at, each with its `issue`, its `copy` and `reasonText` |
+| `reading.reader` | The open issue `issueId`, for as long as it is watched. See below |
 | `downloads.list` | The downloads that the server prepares or keeps, those that ended without reaching a device and the files of this computer, the newest first and one row for each, see below. `more` reads the next page of those that did not arrive. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
@@ -249,6 +256,37 @@ season 0 is `Specials`.
 | `people.person` | `facts` as `label` and `value`, `creditKinds` as `key` and `label`, and `creditKind`, the one to open |
 | `people.credits` | `roleLine` |
 | What is being watched | `label`, `positionText`, `resumes`, `resumeText`, `resumeLine`, `fileName`; for a card with a few short lines `cardTitle`, the series of an episode or the movie, and `cardLine`, the episode |
+
+The reads of magazines and newspapers take `dates`, how the device writes a date: `day` and `month`, patterns
+of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months` and `monthsAlone`, the names that `MMMM` and
+`LLLL` stand for, January first. What is missing is English. They add these members:
+
+| Row | Members |
+|---|---|
+| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known; `issueLine`, the name unless it is the title; `fullName` with both; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read` |
+| An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
+| A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text |
+
+`reading.reader` reads the issue once when the watch begins, and reports the page where the member stands one second
+after the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
+again every 30 seconds until the app ends, the oldest first. Only the reader that was opened last hears the
+operations. The command `retry` reads an issue again that could not be opened.
+
+| Member | Value |
+|---|---|
+| `status` | `opening`, `reading`, `failed` when the issue could not be loaded, or `unreadable` |
+| `issue`, `busy` | the row of an issue, or null; whether it is being read |
+| `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
+| `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64` |
+| `before`, `after` | whether there is something to turn to |
+| `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether the area is wide enough for two pages, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
+| `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
+| `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1), `offset`, where its area begins, `left`, `top`, `width` and `height` in that area, and `pages` |
+| `sheets[].pages` | `page`, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, and for a shown page its `text` for a screen reader |
+| `taps` | how many single taps there were, each of which shows or hides the controls |
+| `controlsRest` | after how many milliseconds without input the controls go away |
+
+The core holds the pictures of the shown pages, two before them and four after them, and forgets all others.
 
 A row of `downloads.list` has these members. It leaves the list at once when it is deleted or
 hidden, and returns when the server refuses to delete it.
@@ -468,6 +506,22 @@ again after a failure.
 | `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
 | `equalizer.removeOutput` | `publicId` | the server's answer |
 | `series.neighbours` | `episode` as a state has it | the episodes beside it that have a video: the `previous` one, or null, and a list of those `following` it in its season. At the end of a season these are the episodes of the next one, and at its start the last episode of the season before is the previous one. The specials and the episodes without a season stand in no order with the seasons |
+| `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
+| `reading.designationForm` | `designation` as a state has it; `fields` with the entered `date`, `week`, `number` and `year` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
+| `reading.correctIssue` | `issueId`, `designation`, `fields` | the server's, as for the next four rows |
+| `reading.renamePublication` | `publicationId`, `title` | |
+| `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
+| `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
+| `reading.separateCopy` | `issueId`, `copy` | |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows |
+| `reading.turn`, `reading.goTo` | `step`, 1 or -1; `page` | |
+| `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`. It moves within a page that is larger than the area, and turns at its edge | |
+| `reading.switchFit`, `reading.shiftPairs` | | |
+| `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
+| `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
+| `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |
+| `reading.retryPage` | `page` | |
+| `reading.picture` | `issueId`, `page`, and `width` as the state has it | the bytes of the picture with their media type, within the call. It fails with `not_possible` once the page is out of reach |
 | `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |
 | `downloads.fetch` | `downloadId` | nothing. It saves the file to this computer, or goes on with a paused or failed transfer at the address that the server names now |
 | `downloads.hide` | `downloadId` | nothing. The row stays away until the next sign-in or the next time the list opens |
@@ -562,7 +616,8 @@ holds, the song and the title that play stay as they are, and it ends for those 
 its stream comes from the station.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
-the files, their transfers and the folder. The C interface does not have them.
+the files, their transfers and the folder. It adds `reading.saveFile` with `addReadingFileName`, which needs its
+`Files`: the operation stores the original file of `issueId` at `path`. The C interface has neither.
 
 `live.pause` first waits until the server knows what stands here, for example a pause of a second ago. Then it
 reports that this device goes, closes the connection and answers. All of it takes five seconds at most, and the

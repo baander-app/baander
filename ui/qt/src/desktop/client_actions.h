@@ -38,6 +38,8 @@ public:
     Q_INVOKABLE void call(const QString &name, const QVariantMap &parameters = {}, const QJSValue &callback = {});
     /** Calls an operation that takes a picture with the one in this file. */
     Q_INVOKABLE void upload(const QString &name, const QVariantMap &parameters, const QUrl &file, const QJSValue &callback = {});
+    /** Calls an operation that writes a file, with the one that the person chose as its `path`. */
+    Q_INVOKABLE void saveTo(const QString &name, QVariantMap parameters, const QUrl &file, const QJSValue &callback = {});
 
     void classBegin() override {}
     void componentComplete() override;

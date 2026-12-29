@@ -1,7 +1,11 @@
+#include "desktop/desktop_client.h"
 #include "desktop/desktop_downloads.h"
+#include "desktop/desktop_live.h"
 
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
+
+#include "baander/client/party/party_client.h"
 
 #include "desktop_test_helpers.h"
 #include "../downloads/transfer_server.h"
@@ -412,6 +416,40 @@ private slots:
         QVERIFY(waitReady(downloads));
         QCOMPARE(downloads.core().storedBytes(), 400'000);
         QVERIFY(files.requests.first().headers.value("authorization").isEmpty());
+    }
+
+    void theOriginalFileOfAnIssueGoesWhereThePersonChose()
+    {
+        Server server;
+        Device device(server.http.baseUrl());
+        auto auth = device.controller();
+        QVERIFY(login(*auth));
+        DesktopDownloads downloads(auth.get(), device.downloadOptions());
+        DesktopLive live(auth.get());
+        client::PartyClient party(appLoop());
+        const DesktopClient desktop(auth.get(), &live, &downloads, &party);
+
+        const QString path = device.directory.filePath(u"Harbour Weekly, 31 December 2026.pdf"_s);
+        const auto save = [&] {
+            std::optional<client::NamedOutcome> outcome;
+            const client::Connection saving = desktop.registry().call("reading.saveFile",
+                {.parameters = client::Json::object({{"issueId", "winter"}, {"path", toCore(path)}})},
+                [&outcome](client::NamedOutcome reply) { outcome = std::move(reply); });
+            waitUntil([&outcome] { return outcome.has_value(); });
+            return outcome.value_or(client::refused("silent", "Nothing was heard."));
+        };
+        QVERIFY(save());
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), kFile);
+        file.close();
+        const auto asked = server.sent("/api/reading/issues/winter/file");
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.first().headers.value("authorization"), "DPoP token-alice");
+
+        QVERIFY(logout(*auth));
+        QVERIFY(!save());
+        QVERIFY(!QFile::exists(path));
     }
 };
 

@@ -3,8 +3,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Home page of a media type that has nothing but its recent items. The server has no dedicated podcast, concert or
- * ebook endpoints yet.
+ * Home page of a media type that has nothing but its recent items. The server has no dedicated podcast or
+ * concert endpoints yet.
  */
 FocusScope {
     id: root
@@ -92,9 +92,7 @@ FocusScope {
                 title: root.emptyText
                 description: root.mediaType === "podcasts"
                     ? "Play something from the server's recent items to see it here."
-                    : (root.mediaType === "concerts"
-                        ? "No concerts have been recorded in your recent activity."
-                        : "No ebooks are in your recent activity yet.")
+                    : "No concerts have been recorded in your recent activity."
                 iconName: root.iconName
             }
 

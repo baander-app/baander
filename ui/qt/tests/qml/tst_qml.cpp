@@ -1,3 +1,4 @@
+#include "app/page_picture_provider.h"
 #include "desktop/desktop_files.h"
 #include "facts.h"
 #include "playback/audio_settings.h"
@@ -42,7 +43,11 @@ class BundledFontSetup : public QObject
     Q_OBJECT
 
 public slots:
-    void qmlEngineAvailable(QQmlEngine *engine) { engine->addImageProvider(QStringLiteral("sized"), new SizedImages); }
+    void qmlEngineAvailable(QQmlEngine *engine)
+    {
+        engine->addImageProvider(QStringLiteral("sized"), new SizedImages);
+        engine->addImageProvider(QStringLiteral("pages"), new baander::app::PagePictureProvider([] { return baander::desktop::test::ScriptedClient::latest(); }));
+    }
 
     void applicationAvailable()
     {

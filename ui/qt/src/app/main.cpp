@@ -1,6 +1,7 @@
 #include "app/app_controller.h"
 #include "app/desktop_image_provider.h"
 #include "app/display_identifier.h"
+#include "app/page_picture_provider.h"
 #include "app/playback_overlay.h"
 #include "app/system_integration.h"
 #include "app/system_quit.h"
@@ -274,6 +275,7 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("desktop"),
                             new baander::app::DesktopImageProvider([&controller] { return controller.mediaApi(); }));
+    engine.addImageProvider(QStringLiteral("pages"), new baander::app::PagePictureProvider([&desktopClient] { return &desktopClient; }));
     engine.rootContext()->setContextProperty(QStringLiteral("appController"), &controller);
     engine.rootContext()->setContextProperty(QStringLiteral("playbackOverlay"), &overlay);
     engine.rootContext()->setContextProperty(QStringLiteral("applicationMenu"), system.menu());

@@ -957,8 +957,8 @@ button toggle full screen through the window's `FullScreen` visibility. The side
 media-type switcher, the navigation sections per media type, and a footer of one row with Settings, Admin when
 allowed, and the bell. The core gives the links of the footer (`sidebar.pinned`) and what the navigation shows of the
 saved sections (`sidebar.shown`); `ui/DESIGN.md` says what has its place where. The switcher shows the types of
-`library.mediaTypes`: music, movies and TV, and podcasts when the member has a library of them. The server has no
-libraries of concerts or ebooks yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the
+`library.mediaTypes`: music, movies and TV, and podcasts and Reading when the member has a library of them. The server
+has no libraries of concerts yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the
 same list. The sidebar collapses to a 56 px icon rail, which keeps every entry: the links become icons whose names
 show on hover and on keyboard focus. Under `/admin` the sidebar switches to the Admin menu (Overview, Library,
 Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins) with a Back to app link
@@ -1381,12 +1381,11 @@ requests one.
 tab. The client core's `RadioPlayer`, `MusicEngine::radio` in QML, plays the chosen station, so it goes on while
 other pages are open. It takes the most reliable stream first and the next one when a stream fails or has not started
 after 30 seconds, and starts and stops the server's radio session. Pages and the player bar reach it through
-`DesktopRadio`. Podcasts, Concerts and
-Ebooks have recent-item home pages on `activity.recent` because the server has no richer media endpoints; the sidebar
-offers Podcasts when the member has a library of them, and does not offer Concerts or Ebooks yet.
+`DesktopRadio`. Podcasts and Concerts have recent-item home pages on `activity.recent` because the server has no richer
+media endpoints; the sidebar offers Podcasts when the member has a library of them, and does not offer Concerts yet.
 Party invitations, rooms and session pages cover previews, joining, requests, host controls, the queue, stepping out,
 leaving and saving a recap as a playlist; [Party screens](#party-screens) describes them. Starting or joining a party
-plays it on this computer, as [Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts, ebooks
+plays it on this computer, as [Party playback](#party-playback) describes. Dead sidebar routes for podcasts, concerts
 and music recommendations were removed from the default schemas and router; unhandled paths redirect to `/music`.
 
 The `/downloads` page joins the rows of `GET /api/downloads` with the files that `desktopDownloads` holds on this
@@ -1427,6 +1426,27 @@ for another device of the account.
 menu `entries` "Download…" and "Download with" the default preset, and carries them out in `trigger(id)`; a preset the
 server refuses with 409 opens the dialog with the server's reason. `DesktopVideoMenu` holds one as `download`, and
 `DesktopExtrasRow` one for its cards. Where `desktopDownloads` is absent, the entries are too.
+
+### Magazines and newspapers
+
+The media type `ebooks` is called Reading and has the pages below `/reading`: the start page with Continue Reading, all
+titles, the issues of a title under their years, and the reader. The names of the client core that begin with
+`reading.` read and change everything there. `ReadingDates` gives them the date patterns and month names of the
+system's language. A click on a cover shows the issue in the Details tab, where the member marks it as read or saves
+its PDF, and an administrator corrects it. `IssueCorrections` holds the dialog for the corrections, which the list
+"Reading reviews" in the Metadata tab of the admin library uses too.
+
+`IssueReaderPage` draws the state `reading.reader`. The core decides which pages stand side by side, where they are and
+what a key, the wheel, a mouse or a finger does; `ReaderStage` places the pages and passes the input on. The core also
+holds the pictures of the pages around the shown one. `PagePictureProvider` takes them from it as
+`image://pages/{issue}/{page}/{width}` and decodes each for the size it is shown in, so that its letters are clear.
+Music goes on, and the player bar stays. While a control has the focus, or the pointer has moved in the last three seconds, the
+reader shows its two bars.
+
+`F` or the button gives the reader the whole screen: the page sets `fillsWindow`, for which `DesktopShell` hides the
+sidebar, the panel and the player bar and makes the window full screen. Escape, F11 or another page takes that back. The
+shell offers the reader every key first, through its function `takesKey`, unless a text field or the panel has the
+focus. `IssueDownloads` belongs to the shell and not to the page, so that a large PDF goes on arriving after the reader has closed.
 
 ### Responsive UI updates
 

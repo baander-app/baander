@@ -102,7 +102,9 @@ TestCase {
         compare(router.query.scope, "music");
         compare(router.searchPath("echoes", "tv"), "/search?q=echoes&scope=tv");
         compare(router.normalizePath("music//albums/"), "/music/albums");
-        compare(router.routeForMedia("ebooks"), "/ebooks");
+        compare(router.routeForMedia("ebooks"), "/reading");
+        router.navigate("/reading/publications/harbour");
+        compare(router.mediaMode, "ebooks");
     }
 
     function test_duplicate_navigation_is_ignored() {

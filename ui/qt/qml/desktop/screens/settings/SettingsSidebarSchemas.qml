@@ -7,7 +7,7 @@ QtObject {
     readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "concerts", "ebooks"]
     readonly property var mediaLabels: ({
         music: "Music", movies: "Movies", tv: "TV",
-        podcasts: "Podcasts", concerts: "Concerts", ebooks: "Ebooks"
+        podcasts: "Podcasts", concerts: "Concerts", ebooks: "Reading"
     })
     readonly property var iconOptions: [
         "home", "browse", "albums", "artists", "songs", "genres", "playlists", "favorites",
@@ -41,8 +41,8 @@ QtObject {
         case "tag": return "genres"
         case "star": return "favorites"
         case "sparkles": return "recommended"
-        case "book": return "ebooks"
-        case "book-open": return "layers"
+        case "book":
+        case "book-open": return "ebooks"
         default: return String(name || "browse")
         }
     }

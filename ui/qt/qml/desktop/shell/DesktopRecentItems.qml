@@ -32,6 +32,7 @@ Item {
         id: recentRead
         client: root.client
         name: "activity.recent"
+        active: root.media !== "ebooks"
         parameters: ({ mediaType: root.media, limit: 5 })
     }
 

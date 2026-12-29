@@ -7,6 +7,8 @@ Rectangle {
     property string source: ""
     property string iconName: "music"
     property int iconSize: 18
+    /** Shows the whole picture with room beside it, instead of cutting it to the shape of the item. */
+    property alias whole: picture.whole
 
     readonly property alias imageItem: picture.image
     readonly property alias sizeRatio: picture.sizeRatio

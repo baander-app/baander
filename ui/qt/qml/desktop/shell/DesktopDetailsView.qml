@@ -4,7 +4,7 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * The Details tab: the album, artist, song or movie last selected, or the playing track while
+ * The Details tab: the album, artist, song, movie or issue last selected, or the playing track while
  * nothing is. The item is read when the tab is on screen, and again when the server reports a change.
  * While `editing`, an administrator sees the metadata form of an album, artist or song instead.
  */
@@ -17,7 +17,7 @@ Item {
     property bool isAdmin: false
     property bool editing: false
 
-    /** `album`, `artist`, `song`, `movie` or empty. */
+    /** `album`, `artist`, `song`, `movie`, `issue` or empty. An issue is read and shown by a part of its own. */
     property string kind: ""
     property string publicId: ""
     /** The item has been on screen since it was selected, so it is read; its tab may be hidden again. */
@@ -36,6 +36,8 @@ Item {
     readonly property alias trackSource: trackSource
     readonly property alias trackOutput: trackOutput
     readonly property alias draft: draft
+    /** Null while no issue is selected. */
+    readonly property Item issueDetails: issueLoader.item
     readonly property var matchDialog: editorLoader.item ? editorLoader.item.matchDialog : null
     readonly property bool editable: root.isAdmin && root.status === "ready" && draft.fields.has(root.kind)
 
@@ -198,6 +200,19 @@ Item {
                     typeRoleOverride: DesktopTheme.text.caption
                     onClicked: root.editing = !root.editing
                 }
+            }
+        }
+
+        Loader {
+            id: issueLoader
+            anchors.fill: parent
+            anchors.topMargin: selectionHeader.height
+            active: root.kind === "issue"
+            sourceComponent: IssueDetails {
+                client: root.client
+                issueId: root.publicId
+                active: root.opened
+                onNavigateRequested: path => root.navigateRequested(path)
             }
         }
 

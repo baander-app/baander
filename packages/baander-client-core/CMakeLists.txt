@@ -51,6 +51,7 @@ add_library(baander-client STATIC
     src/app/playback_names.cpp
     src/app/playlist_names.cpp
     src/app/radio_names.cpp
+    src/app/reading_names.cpp
     src/app/registry.cpp
     src/app/search_names.cpp
     src/app/server_names.cpp
@@ -102,6 +103,8 @@ add_library(baander-client STATIC
     src/library/duplicates.cpp
     src/library/favorites.cpp
     src/library/images.cpp
+    src/library/issue_label.cpp
+    src/library/issue_reader.cpp
     src/library/lyrics.cpp
     src/library/media_facts.cpp
     src/library/metadata_draft.cpp
@@ -114,9 +117,16 @@ add_library(baander-client STATIC
     src/library/music_tracks.cpp
     src/library/named_routes.cpp
     src/library/own_changes.cpp
+    src/library/page_geometry.cpp
+    src/library/page_pictures.cpp
+    src/library/page_spreads.cpp
     src/library/people.cpp
     src/library/playlists.cpp
     src/library/radio.cpp
+    src/library/reader_hands.cpp
+    src/library/reader_pages.cpp
+    src/library/reading.cpp
+    src/library/reading_positions.cpp
     src/library/reload_schedule.cpp
     src/library/resource.cpp
     src/library/search.cpp

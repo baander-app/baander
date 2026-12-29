@@ -534,7 +534,8 @@ Rectangle {
             DesktopRecentItems {
                 id: recentItems
                 width: parent.width
-                visible: !root.adminMode && !root.collapsed
+                // Nothing is played in Reading.
+                visible: !root.adminMode && !root.collapsed && media !== "ebooks"
                 client: root.client
                 media: root.router ? root.router.mediaMode : "music"
                 onOpenRequested: path => root.navigate(path)

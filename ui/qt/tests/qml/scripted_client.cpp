@@ -9,6 +9,8 @@
 #include "baander/client/app/server_names.h"
 #include "baander/client/auth/session_store.h"
 
+#include <QFile>
+#include <QMimeDatabase>
 #include <QQmlEngine>
 #include <QUrlQuery>
 
@@ -31,6 +33,15 @@ struct ScriptedClient::Call
         head.headers.emplace_back("Content-Type", "application/json");
         to.head(head);
         if (!std::exchange(ended, true)) to.done({.error = client::HttpError::None, .detail = {}, .body = body.dump()});
+    }
+    void give(const QString &path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) return fail("The test has no file " + core::toCore(path) + ".");
+        if (std::exchange(ended, true)) return;
+        const client::HttpHandlers to = handlers;
+        to.head({.status = 200, .headers = {{"Content-Type", core::toCore(QMimeDatabase().mimeTypeForFile(path).name())}}});
+        to.done({.error = client::HttpError::None, .detail = {}, .body = file.readAll().toStdString()});
     }
     void fail(const std::string &detail)
     {
@@ -65,6 +76,8 @@ public:
 private:
     std::function<void(const client::Json &)> take_;
 };
+
+QPointer<ScriptedClient> latestClient;
 
 client::Json queryOf(const client::Url &url)
 {
@@ -111,6 +124,12 @@ ScriptedClient::ScriptedClient(QObject *parent)
     Q_ASSERT(key && stored);
     session_.start(address);
     live_.start();
+    latestClient = this;
+}
+
+ScriptedClient *ScriptedClient::latest()
+{
+    return latestClient;
 }
 
 ScriptedClient::~ScriptedClient()
@@ -211,6 +230,7 @@ void ScriptedClient::ask(const std::shared_ptr<Call> &call)
     auto *answer = new Answer([call](const client::Json &response) {
         const auto status = static_cast<int>(response["status"].integer(response["ok"].boolean() ? 200 : 0));
         if (status == 0) return call->fail(response["error"].string());
+        if (const auto file = response["file"].maybeString()) return call->give(QUrl(core::toQt(*file)).toLocalFile());
         if (response["ok"].boolean() || !response["data"].isNull()) return call->answer(status, response["data"]);
         client::HttpHeaders headers;
         if (response["retryAfterSeconds"].integer() > 0) headers.emplace_back("Retry-After", std::to_string(response["retryAfterSeconds"].integer()));

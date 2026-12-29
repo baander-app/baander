@@ -66,6 +66,12 @@ void ClientActions::upload(const QString &name, const QVariantMap &parameters, c
           callback);
 }
 
+void ClientActions::saveTo(const QString &name, QVariantMap parameters, const QUrl &file, const QJSValue &callback)
+{
+    parameters.insert(QStringLiteral("path"), file.toLocalFile());
+    call(name, parameters, callback);
+}
+
 void ClientActions::start(const QString &name, client::NamedCall call, const QJSValue &callback)
 {
     const auto *names = qobject_cast<ClientNames *>(client_);

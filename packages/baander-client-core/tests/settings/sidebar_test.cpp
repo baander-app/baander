@@ -11,7 +11,9 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
     CHECK(defaultSidebar("music").at(1)["items"].at(0)["config"]["route"] == Json("/music/albums"));
     CHECK(defaultSidebar("ebooks") == *Json::parse(R"([
         {"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
-            {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/ebooks"}}]},
+            {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/reading"}}]},
+        {"id": "ebooks-library", "label": "Library", "type": "navigation", "items": [
+            {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "book-open", "config": {"route": "/reading/publications"}}]},
         {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
             {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
             {"id": "ebooks-downloads", "type": "page_link", "label": "Downloads", "icon": "download", "config": {"route": "/downloads"}}]}])"));
@@ -73,6 +75,14 @@ TEST_CASE("podcasts are offered beside a library of them")
     const auto library = [](const char *type) { return Json::object({{"type", type}}); };
     CHECK(offeredMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music", "movies", "tv"}));
     CHECK(offeredMediaTypes(Json::array({library("podcast"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts"}));
+}
+
+TEST_CASE("Reading is offered beside a library of magazines and newspapers only")
+{
+    const auto library = [](const char *type) { return Json::object({{"type", type}}); };
+    CHECK(offeredMediaTypes(Json::array({library("publication"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts", "ebooks"}));
+    CHECK(offeredMediaTypes(Json::array({library("music")})) == Json::array({"music", "movies", "tv"}));
+    CHECK(filledMediaTypes(Json::array({library("publication")})) == Json::array({"ebooks"}));
 }
 
 TEST_CASE("the filled media types are the offered ones with a library")

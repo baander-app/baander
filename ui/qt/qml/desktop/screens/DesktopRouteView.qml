@@ -52,7 +52,10 @@ FocusScope {
         { name: "tv.episode", title: "Episode", pattern: "/tv/episodes/:publicId", source: "tv/TvEpisodeDetailPage.qml" },
         { name: "podcasts.home", title: "Podcasts", pattern: "/podcasts", source: "podcasts/PodcastsHomePage.qml" },
         { name: "concerts.home", title: "Concerts", pattern: "/concerts", source: "concerts/ConcertsHomePage.qml" },
-        { name: "ebooks.home", title: "Ebooks", pattern: "/ebooks", source: "ebooks/EbooksHomePage.qml" },
+        { name: "reading.home", title: "Reading", pattern: "/reading", source: "reading/ReadingHomePage.qml" },
+        { name: "reading.publications", title: "All titles", pattern: "/reading/publications", source: "reading/ReadingTitlesPage.qml" },
+        { name: "reading.publication", title: "Title", pattern: "/reading/publications/:publicId", source: "reading/ReadingTitlePage.qml" },
+        { name: "reading.issue", title: "Issue", pattern: "/reading/issues/:publicId", source: "reading/IssueReaderPage.qml" },
         { name: "people.list", title: "People", pattern: "/people", source: "PeoplePage.qml" },
         { name: "people.person", title: "Person", pattern: "/people/:publicId", source: "PersonDetailPage.qml" },
         { name: "search", title: "Search", pattern: "/search", source: "SearchPage.qml" },
@@ -133,9 +136,8 @@ FocusScope {
         if (!root.router) return;
         const match = root.resolve(root.router.path);
         if (match === null) {
-            const mediaRoots = root.router && root.router.mediaRoots ? root.router.mediaRoots : {};
-            const firstSegment = String(root.router.path || "").split("/")[1] || "";
-            const fallback = mediaRoots[firstSegment] ? String(mediaRoots[firstSegment]) : "/music";
+            const media = typeof root.router.mediaOf === "function" ? root.router.mediaOf(root.router.path) : "";
+            const fallback = media.length > 0 ? root.router.mediaRoots[media] : "/music";
             if (typeof root.router.replace === "function") root.router.replace(fallback);
             else if (typeof root.router.navigate === "function") root.router.navigate(fallback);
             return;

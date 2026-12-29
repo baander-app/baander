@@ -27,7 +27,8 @@ class ScriptedDownloads;
  * The client core over a server that a QML test writes in JavaScript, so a page test covers the names, the
  * routes behind them and how their answers are read. `server` has the functions of the `FakeServer`:
  * `get(path, callback)` or `getWithQuery(path, query, callback)`, and so on, or `request` for all of them. A
- * number in a query arrives as one, and a name such as `channels[]` holds an array. The client is signed in, and
+ * number in a query arrives as one, and a name such as `channels[]` holds an array. An answer with a `file` in place of
+ * `data` has the bytes of that file, a picture for example. The client is signed in, and
  * answers itself what the server says of the account.
  */
 class ScriptedClient : public ClientNames, private client::Http, private client::WebSocket
@@ -65,6 +66,9 @@ public:
     int accountReads() const { return accountReads_; }
 
     bool isCurrent() const { return live_.state().ready; }
+
+    /** The one that a test made last, or null. */
+    static ScriptedClient *latest();
 
     /** Tells of a change in these families, which are read again a moment later. */
     Q_INVOKABLE void change(const QStringList &families);

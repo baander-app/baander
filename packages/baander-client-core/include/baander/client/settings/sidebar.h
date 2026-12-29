@@ -10,8 +10,8 @@
 namespace baander::client {
 
 /**
- * The media types to offer, in their order: podcasts only beside a library of them. A library of the server
- * cannot hold concerts or ebooks, so neither is offered yet.
+ * The media types to offer, in their order: podcasts only beside a library of them, and `ebooks`, which the apps call
+ * Reading, beside one of publications. A library of the server cannot hold concerts, so they are not offered yet.
  */
 Json offeredMediaTypes(const Json &libraries);
 

@@ -12,6 +12,7 @@
 #include "baander/client/app/party_names.h"
 #include "baander/client/app/playlist_names.h"
 #include "baander/client/app/radio_names.h"
+#include "baander/client/app/reading_names.h"
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
 #include "baander/client/app/video_names.h"
@@ -28,6 +29,7 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
     addNotificationNames(names, loop, api, live);
     addPlaylistNames(names, loop, api, live);
     addRadioNames(names, loop, api, live);
+    addReadingNames(names, loop, session, live);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);

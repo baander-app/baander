@@ -82,6 +82,18 @@ Json tvSidebar()
     });
 }
 
+Json readingSidebar()
+{
+    return Json::array({
+        section("ebooks-quick-jump", "Quick Jump", "navigation", {
+            page("ebooks-home", "Home", "home", "/reading"),
+        }),
+        section("ebooks-library", "Library", "navigation", {
+            page("ebooks-publications", "All Titles", "book-open", "/reading/publications"),
+        }),
+    });
+}
+
 /** A medium without pages beside its home. */
 Json homeSidebar(const std::string &mediaType)
 {
@@ -129,13 +141,14 @@ Json offeredMediaTypes(const Json &libraries)
 {
     Json types = Json::array({"music", "movies", "tv"});
     if (hasLibrary(libraries, "podcast")) types.append("podcasts");
+    if (hasLibrary(libraries, "publication")) types.append("ebooks");
     return types;
 }
 
 Json filledMediaTypes(const Json &libraries)
 {
     static constexpr auto kLibraries = std::to_array<std::pair<std::string_view, std::string_view>>(
-        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}});
+        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}, {"ebooks", "publication"}});
     Json types = Json::array();
     for (const auto &[type, library] : kLibraries) {
         if (hasLibrary(libraries, library)) types.append(type);
@@ -151,7 +164,8 @@ Json defaultSidebar(std::string_view mediaType)
     };
     if (mediaType == "movies") return with(moviesSidebar(), mediaType);
     if (mediaType == "tv") return with(tvSidebar(), mediaType);
-    if (mediaType == "podcasts" || mediaType == "concerts" || mediaType == "ebooks") return with(homeSidebar(std::string(mediaType)), mediaType);
+    if (mediaType == "ebooks") return with(readingSidebar(), mediaType);
+    if (mediaType == "podcasts" || mediaType == "concerts") return with(homeSidebar(std::string(mediaType)), mediaType);
     return with(musicSidebar(), "music");
 }
 

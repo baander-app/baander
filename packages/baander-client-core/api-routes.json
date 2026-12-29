@@ -6906,6 +6906,266 @@
       "responses": {
         "204": []
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/publications",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.issueCount",
+          "data.unreadCount",
+          "data.latestIssue.publicId",
+          "data.latestIssue.publication.publicId",
+          "data.latestIssue.publication.title",
+          "data.latestIssue.designation.date",
+          "data.latestIssue.designation.week",
+          "data.latestIssue.designation.number",
+          "data.latestIssue.designation.year",
+          "data.latestIssue.pageCount",
+          "data.latestIssue.coverUrl",
+          "data.latestIssue.state",
+          "data.latestIssue.reading.page",
+          "data.latestIssue.reading.readAt",
+          "data.latestIssue.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/publications/{publicationId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.issueCount",
+          "data.unreadCount",
+          "data.latestIssue.publicId",
+          "data.latestIssue.publication.publicId",
+          "data.latestIssue.publication.title",
+          "data.latestIssue.designation.date",
+          "data.latestIssue.designation.week",
+          "data.latestIssue.designation.number",
+          "data.latestIssue.designation.year",
+          "data.latestIssue.pageCount",
+          "data.latestIssue.coverUrl",
+          "data.latestIssue.state",
+          "data.latestIssue.reading.page",
+          "data.latestIssue.reading.readAt",
+          "data.latestIssue.libraryPublicId"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/publications/{publicationId}/issues",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.publication.publicId",
+          "data.publication.title",
+          "data.designation.date",
+          "data.designation.week",
+          "data.designation.number",
+          "data.designation.year",
+          "data.pageCount",
+          "data.coverUrl",
+          "data.state",
+          "data.reading.page",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/continue-reading",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.publication.publicId",
+          "data.publication.title",
+          "data.designation.date",
+          "data.designation.week",
+          "data.designation.number",
+          "data.designation.year",
+          "data.pageCount",
+          "data.coverUrl",
+          "data.state",
+          "data.reading.page",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{issueId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.publication.publicId",
+          "data.publication.title",
+          "data.designation.date",
+          "data.designation.week",
+          "data.designation.number",
+          "data.designation.year",
+          "data.pageCount",
+          "data.coverUrl",
+          "data.state",
+          "data.reading.page",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "data.pageSizes",
+          "data.hasText",
+          "data.canDownload",
+          "data.copies.publicId",
+          "data.copies.path",
+          "data.copies.size",
+          "data.copies.available"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/reading/issues/{issueId}/position",
+      "request": [
+        "page",
+        "observedAt"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/reading/issues/{issueId}/read",
+      "request": [
+        "read"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{issueId}/pages/{page}",
+      "request": [],
+      "responses": {
+        "200": [],
+        "409": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{issueId}/pages/{page}/text",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.text"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{issueId}/file",
+      "request": [],
+      "responses": {
+        "200": [],
+        "403": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/reading/publications/{publicationId}",
+      "request": [
+        "title"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/reading/issues/{issueId}",
+      "request": [
+        "date",
+        "week",
+        "number",
+        "year",
+        "publication",
+        "newPublicationTitle"
+      ],
+      "responses": {
+        "200": [],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/reading/issues/{issueId}/join",
+      "request": [
+        "issue"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/reading/issues/{issueId}/separate",
+      "request": [
+        "copy"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/reading/review",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.issue.publicId",
+          "data.issue.publication.publicId",
+          "data.issue.publication.title",
+          "data.issue.designation.date",
+          "data.issue.designation.week",
+          "data.issue.designation.number",
+          "data.issue.designation.year",
+          "data.issue.pageCount",
+          "data.issue.coverUrl",
+          "data.issue.state",
+          "data.issue.reading.page",
+          "data.issue.reading.readAt",
+          "data.issue.libraryPublicId",
+          "data.copy.publicId",
+          "data.copy.path",
+          "data.reason",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
     }
   ]
 }

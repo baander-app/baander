@@ -1,0 +1,81 @@
+#pragma once
+
+#include "baander/client/base/loop.h"
+#include "baander/client/base/signal.h"
+#include "baander/client/base/timer.h"
+#include "baander/client/library/page_geometry.h"
+#include "baander/client/library/reader_pages.h"
+
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <vector>
+
+namespace baander::client {
+
+/**
+ * What a hand does on the pages of the reader: a finger turns or moves the page, two fingers zoom, a mouse moves it, a
+ * double tap zooms in and out, and the wheel moves or zooms. Points are those of the stage, and `time` is the time of
+ * the event on any clock.
+ */
+class ReaderHands
+{
+public:
+    /** `pages` answers with the pages that are open, and outlives this. */
+    ReaderHands(Loop &loop, std::function<ReaderPages &()> pages);
+
+    /** A finger or the left button of a mouse goes down. Each finger has its own id. */
+    void down(std::int64_t id, const StagePoint &at, bool isMouse);
+    void moved(std::int64_t id, const StagePoint &at, milliseconds time);
+    void up(std::int64_t id, const StagePoint &at, milliseconds time);
+    /** The system has taken the finger away, as for a gesture of its own. */
+    void cancelled(std::int64_t id);
+    /** How far the wheel went down and to the right, in points. With `zooms`, as with Ctrl held, it zooms at the pointer. */
+    void wheel(const StagePoint &at, double right, double down, bool zooms);
+    void reset();
+
+    /** A finger has tapped once, and no second tap has followed: the controls of the reader come or go. */
+    Signal<> tapped;
+
+private:
+    enum class Kind { None, Press, Move, Swipe, Pinch };
+
+    struct Finger
+    {
+        std::int64_t id = 0;
+        StagePoint at;
+    };
+    struct Moment
+    {
+        StagePoint at;
+        milliseconds time{0};
+    };
+    struct Gesture
+    {
+        Kind kind = Kind::None;
+        /** Where it began; for a move, the last point. */
+        StagePoint start{};
+        bool isMouse = false;
+        /** The latest part of a swipe, which says how fast it is. */
+        std::vector<Moment> trail{};
+        /** Between the two fingers of a pinch as it began, and the view then. */
+        double spread = 1;
+        PageView view{};
+    };
+
+    Finger *find(std::int64_t id);
+    void remove(std::int64_t id);
+    /** What a press becomes once the hand has moved. A page with nothing left on that side turns under a finger. */
+    Gesture dragged(const Gesture &press, const StagePoint &at);
+    void follow(const StagePoint &at, milliseconds time);
+    void tap(const StagePoint &at, milliseconds time, bool isMouse);
+
+    std::function<ReaderPages &()> pages_;
+    std::vector<Finger> fingers_;
+    Gesture gesture_;
+    std::optional<Moment> lastTap_;
+    /** A tap counts as a single one when the time for a second has passed. */
+    Timer tapWait_;
+};
+
+} // namespace baander::client

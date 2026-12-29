@@ -1,4 +1,5 @@
-set_source_files_properties(music/MusicSongActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml reading/ReadingDates.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_screens STATIC)
 qt_add_qml_module(desktop_screens
@@ -124,7 +125,27 @@ qt_add_qml_module(desktop_screens
         tv/TvEpisodeDetailPage.qml
         podcasts/PodcastsHomePage.qml
         concerts/ConcertsHomePage.qml
-        ebooks/EbooksHomePage.qml
+        reading/IssueActions.qml
+        reading/IssueCard.qml
+        reading/IssueCorrections.qml
+        reading/IssueCover.qml
+        reading/IssueDetails.qml
+        reading/IssueDownloads.qml
+        reading/IssueReaderPage.qml
+        reading/PublicationCard.qml
+        reading/ReaderChooser.qml
+        reading/ReaderImage.qml
+        reading/ReaderPicture.qml
+        reading/ReaderStage.qml
+        reading/ReaderTouch.qml
+        reading/ReadingCard.qml
+        reading/ReadingChoice.qml
+        reading/ReadingDates.qml
+        reading/ReadingHomePage.qml
+        reading/ReadingPager.qml
+        reading/ReadingTitlePage.qml
+        reading/ReadingTitlesPage.qml
+        reading/ReadMark.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml
@@ -224,6 +245,7 @@ qt_add_qml_module(desktop_screens
         admin/library/MusicBrainzMatchDialog.qml
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
+        admin/library/ReadingReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml
         admin/library/IntroAnalysisPanel.qml
         admin/security/DialogActions.qml

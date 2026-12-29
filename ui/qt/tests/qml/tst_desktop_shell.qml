@@ -207,7 +207,7 @@ TestCase {
     function test_every_route_manifest_entry_loads_its_placeholder_screen() {        const f = createShell();
         const shell = f.shell;
         const routes = shell.routeView.routes;
-        compare(routes.length, 54);
+        compare(routes.length, 57);
         let staticCount = 0;
         for (let i = 0; i < routes.length; ++i) {
             const route = routes[i];
@@ -244,12 +244,7 @@ TestCase {
             { path: "/concerts/artists", root: "/concerts", routeName: "concerts.home" },
             { path: "/concerts/nearby", root: "/concerts", routeName: "concerts.home" },
             { path: "/concerts/recommended", root: "/concerts", routeName: "concerts.home" },
-            { path: "/ebooks/browse", root: "/ebooks", routeName: "ebooks.home" },
-            { path: "/ebooks/authors", root: "/ebooks", routeName: "ebooks.home" },
-            { path: "/ebooks/series", root: "/ebooks", routeName: "ebooks.home" },
-            { path: "/ebooks/shelves", root: "/ebooks", routeName: "ebooks.home" },
-            { path: "/ebooks/reading-lists", root: "/ebooks", routeName: "ebooks.home" },
-            { path: "/ebooks/recommended", root: "/ebooks", routeName: "ebooks.home" },
+            { path: "/reading/shelves", root: "/reading", routeName: "reading.home" },
             { path: "/tv/networks", root: "/tv", routeName: "tv.home" },
             { path: "/tv/genres", root: "/tv", routeName: "tv.home" },
             { path: "/tv/watchlists", root: "/tv", routeName: "tv.home" },

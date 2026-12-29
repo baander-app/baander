@@ -7,6 +7,7 @@
 #include "desktop/desktop_live.h"
 
 #include "baander/client/app/download_names.h"
+#include "baander/client/app/reading_names.h"
 #include "baander/client/app/server_names.h"
 
 namespace baander::desktop {
@@ -17,6 +18,7 @@ DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, Des
     client::AccountSession &session = auth->session();
     client::addServerNames(registry_, core::appLoop(), session, live->updates(), party);
     client::addDownloadNames(registry_, core::appLoop(), session.api(), live->updates(), downloads->core(), downloads->device());
+    client::addReadingFileName(registry_, core::appLoop(), session.api(), files_);
 }
 
 DesktopClient::~DesktopClient()

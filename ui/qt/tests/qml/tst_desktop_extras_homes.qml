@@ -56,11 +56,6 @@ TestCase {
     }
 
     Component {
-        id: ebooksComponent
-        EbooksHomePage {}
-    }
-
-    Component {
         id: routerComponent
         QtObject {
             property var navigations: []
@@ -91,8 +86,7 @@ TestCase {
     function test_recent_home_pages_request_media_type_and_render_items() {
         const cases = [
             { component: podcastsComponent, routeName: "podcasts.home", mediaType: "podcasts", title: "Podcasts", recentLabel: "Recently Played" },
-            { component: concertsComponent, routeName: "concerts.home", mediaType: "concerts", title: "Concerts", recentLabel: "Recently Watched" },
-            { component: ebooksComponent, routeName: "ebooks.home", mediaType: "ebooks", title: "Ebooks", recentLabel: "Recently Read" }
+            { component: concertsComponent, routeName: "concerts.home", mediaType: "concerts", title: "Concerts", recentLabel: "Recently Watched" }
         ];
         for (let i = 0; i < cases.length; ++i) {
             const testCaseData = cases[i];

@@ -98,7 +98,9 @@ add_test(NAME tst_mpv_video_surface COMMAND tst_mpv_video_surface)
 qt_add_executable(tst_desktop_image_provider
     app/tst_desktop_image_provider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.h)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.h)
 set_target_properties(tst_desktop_image_provider PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 target_link_libraries(tst_desktop_image_provider PRIVATE desktop core Qt6::Test Qt6::Gui Qt6::Quick)
 add_test(NAME tst_desktop_image_provider COMMAND tst_desktop_image_provider)
@@ -186,7 +188,9 @@ target_link_libraries(tst_late_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
 add_test(NAME tst_late_fonts COMMAND tst_late_fonts)
 
 qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/held_key.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
-    qml/scripted_downloads.cpp qml/scripted_downloads.h)
+    qml/scripted_downloads.cpp qml/scripted_downloads.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.h)
 target_link_libraries(tst_qml PRIVATE playback desktop typographycore themeplugin typographyplugin componentsplugin screensplugin desktop_themeplugin desktop_componentsplugin desktop_shellplugin desktop_screensplugin Qt6::Quick Qt6::QuickTest)
 # The key of the client core's own tests signs the requests of ScriptedClient.
 target_include_directories(tst_qml PRIVATE "${PROJECT_SOURCE_DIR}/../../packages/baander-client-core/tests")
