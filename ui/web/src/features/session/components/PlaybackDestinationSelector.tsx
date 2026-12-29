@@ -106,7 +106,8 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
   }
   const overrideConsequence = 'Play here anyway ends its hold; if it is still playing, it continues until it reconnects.'
   const castCurrent = async () => {
-    if (!snapshot?.media) return
+    if (!snapshot?.media || snapshot.media.kind === 'spoken') return
+    const media = { mediaKind: snapshot.media.kind, mediaPublicId: snapshot.media.publicId }
     const destinationId = snapshot.destinations.find(destination => destination.incarnationId === endpoint?.incarnationId)?.destinationId
       ?? snapshot.destinations.find(destination => destination.destinationId === snapshot.selectedDestinationId)?.destinationId
       ?? snapshot.destinations[0]?.destinationId
@@ -116,8 +117,7 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
     }
     if (await perform(() => castPlaybackMedia({
       destinationId,
-      mediaKind: snapshot.media!.kind as 'song' | 'video',
-      mediaPublicId: snapshot.media!.publicId,
+      ...media,
       position: snapshot.position,
       paused: snapshot.desiredState === 'paused',
     }))) {
@@ -172,8 +172,8 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
               </>
             ) : (
               <>
-                <DropdownMenuItem disabled={busy || !snapshot?.media || !connected} onSelect={() => { void castCurrent() }}>Cast…</DropdownMenuItem>
-                <Status>Send the current {snapshot?.media?.kind === 'video' ? 'video' : 'music'} to a Chromecast receiver.</Status>
+                <DropdownMenuItem disabled={busy || !snapshot?.media || snapshot.media.kind === 'spoken' || !connected} onSelect={() => { void castCurrent() }}>Cast…</DropdownMenuItem>
+                <Status>{snapshot?.media?.kind === 'spoken' ? 'A Chromecast receiver plays no books or episodes.' : `Send the current ${snapshot?.media?.kind === 'video' ? 'video' : 'music'} to a Chromecast receiver.`}</Status>
               </>
             )}
           </>

@@ -1,0 +1,72 @@
+#pragma once
+
+#include "baander/client/base/json.h"
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace baander::client {
+
+/** A book or a podcast episode as the server describes it to a player. All times are seconds. */
+struct SpokenItem
+{
+    struct File
+    {
+        std::string publicId;
+        /** From the beginning of the item. */
+        double start = 0;
+        double duration = 0;
+
+        friend bool operator==(const File &, const File &) = default;
+    };
+
+    struct Chapter
+    {
+        /** Empty when nothing names it. */
+        std::string title;
+        /** From the beginning of the item, whichever file it lies in. */
+        double start = 0;
+        double end = 0;
+
+        friend bool operator==(const Chapter &, const Chapter &) = default;
+    };
+
+    /** A place in one of the files. */
+    struct Place
+    {
+        std::size_t file = 0;
+        /** From the beginning of the file. */
+        double offset = 0;
+
+        friend bool operator==(const Place &, const Place &) = default;
+    };
+
+    std::string publicId;
+    std::string title;
+    /** The authors of a book, or the show of an episode. */
+    std::string byline;
+    std::string coverUrl;
+    double duration = 0;
+    /** In playing order, never empty. */
+    std::vector<File> files;
+    std::vector<Chapter> chapters;
+
+    /**
+     * Where a time in the item lies. The end of a file is the beginning of the next one, and a time past the end is
+     * the end of the last file.
+     */
+    Place placeAt(double seconds) const;
+    double timeAt(const Place &place) const;
+
+    friend bool operator==(const SpokenItem &, const SpokenItem &) = default;
+};
+
+/** Where to read the item that playback media of the kind `spoken` names. */
+std::string spokenItemPath(std::string_view publicId);
+/** The item from the answer at that path; nothing without a file to play. */
+std::optional<SpokenItem> spokenItemFrom(const Json &answer);
+
+} // namespace baander::client

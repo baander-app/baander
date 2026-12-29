@@ -1,11 +1,18 @@
-import type { PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
+import type { PlaybackMediaResource, PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
+
+export type PlaybackMediaKind = PlaybackMediaResource['kind']
 
 const states = new Set(['playing', 'paused', 'stopped'])
 const observedStates = new Set([...states, 'unknown'])
 const phases = new Set(['preparing', 'quiescing', 'starting', 'uncertain'])
 const transferResults = new Set([...phases, 'committed', 'failed'])
-const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle'])
-const capabilities = new Set(['song', 'video', 'volume', 'subtitle-rendering'])
+const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle', 'rate'])
+/** A spoken item is a book or an episode. */
+export const MEDIA_KINDS = ['song', 'video', 'spoken'] as const satisfies readonly PlaybackMediaKind[]
+const mediaKinds = new Set<string>(MEDIA_KINDS)
+const capabilities = new Set([...mediaKinds, 'volume', 'subtitle-rendering'])
+const MIN_RATE = 0.5
+const MAX_RATE = 3
 const destinationKinds = new Set(['browser', 'tv', 'mobile', 'dlna', 'cast'])
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -32,6 +39,10 @@ function volume(value: unknown): value is number {
   return position(value) && value <= 1
 }
 
+function rate(value: unknown): value is number {
+  return typeof value === 'number' && value >= MIN_RATE && value <= MAX_RATE
+}
+
 function member(value: unknown, values: ReadonlySet<string>): boolean {
   return typeof value === 'string' && values.has(value)
 }
@@ -47,7 +58,7 @@ function logicalViewing(value: unknown): boolean {
 }
 
 function media(value: unknown): boolean {
-  return value === null || (record(value) && (value.kind === 'song' || value.kind === 'video') && identity(value.publicId)
+  return value === null || (record(value) && member(value.kind, mediaKinds) && identity(value.publicId)
     && (value.viewing === undefined || (value.kind === 'video' && viewing(value.viewing))))
 }
 
@@ -55,6 +66,7 @@ function playback(value: Record<string, unknown>): boolean {
   return media(value.media) && Array.isArray(value.queue) && value.queue.every(identity)
     && integer(value.currentTrackIndex) && value.currentTrackIndex < Math.max(1, value.queue.length)
     && position(value.position) && member(value.desiredState, states)
+    && (value.rate === undefined || rate(value.rate))
 }
 
 function destination(value: unknown): boolean {
@@ -78,6 +90,7 @@ function command(value: unknown): boolean {
     && record(value.payload) && playback(value.payload)
     && (value.payload.volume == null || volume(value.payload.volume))
     && (value.type !== 'volume' || volume(value.payload.volume))
+    && (value.type !== 'rate' || rate(value.payload.rate))
     && (value.type !== 'advance' || (record(value.payload.media) && value.payload.media.kind === 'video'
       && record(value.payload.media.viewing) && value.payload.media.viewing.titleKind === 'episode'
       && identity(value.payload.sourceGeneration) && typeof value.payload.sameFile === 'boolean'))
@@ -106,4 +119,19 @@ export function parsePlaybackSnapshot(value: unknown): PlaybackSnapshotResource 
     || !Array.isArray(value.commands) || !value.commands.every(command) || !endpoint(value.endpoint)) return null
 
   return value as unknown as PlaybackSnapshotResource
+}
+
+/** Music and videos have no rate, and a snapshot may leave it out. */
+export function playbackRate(snapshot: Pick<PlaybackSnapshotResource, 'rate'>): number {
+  return snapshot.rate ?? 1
+}
+
+/** Where another device is that has played on for `elapsed` milliseconds since the snapshot came. */
+export function projectedPosition(snapshot: Pick<PlaybackSnapshotResource, 'position' | 'rate'>, elapsed: number): number {
+  return snapshot.position + elapsed / 1000 * playbackRate(snapshot)
+}
+
+/** A video, a book or an episode stands beside the music queue, which stays as it is meanwhile. */
+export function isBesideQueue(media: PlaybackMediaResource | null | undefined): boolean {
+  return media != null && media.kind !== 'song'
 }

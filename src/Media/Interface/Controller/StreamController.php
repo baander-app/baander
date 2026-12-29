@@ -8,6 +8,7 @@ use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\StreamPortInterface;
+use App\Media\Interface\Http\ProgressiveAudioResponse;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -19,7 +20,6 @@ use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
-use App\Transcode\Application\Port\AudioRendition;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
@@ -29,7 +29,6 @@ use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResp
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[OA\Tag(name: 'Media', description: 'Media file and streaming endpoints')]
@@ -259,7 +258,7 @@ final class StreamController
 
         return $rendition->isComplete()
             ? self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType())
-            : $this->progressiveResponse($rendition);
+            : ProgressiveAudioResponse::to($request, $rendition);
     }
 
     /** Whether the party the request names admits the track that the caller's own libraries refuse. */
@@ -289,24 +288,5 @@ final class StreamController
         $response->headers->set('Content-Security-Policy', "default-src 'none'; sandbox");
 
         return $response;
-    }
-
-    private function progressiveResponse(AudioRendition $rendition): Response
-    {
-        return new StreamedResponse(
-            static function () use ($rendition): void {
-                foreach ($rendition->chunks() as $chunk) {
-                    echo $chunk;
-                    flush();
-                }
-            },
-            Response::HTTP_OK,
-            [
-                'Content-Type' => $rendition->format->mimeType(),
-                // The rendition is still being written, so its length is unknown.
-                'Accept-Ranges' => 'none',
-                'Cache-Control' => 'private, no-store',
-            ],
-        );
     }
 }

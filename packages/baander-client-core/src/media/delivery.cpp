@@ -36,6 +36,7 @@ constexpr auto kIncompatibilities = std::to_array<std::pair<std::string_view, co
     {"audio_stream_selection_requires_remux", "The selected audio track needs remuxing into a format this device can play."},
     {"audio_stream_unavailable", "The selected audio track is no longer available. Choose another audio track."},
     {"audio_transcoding_disabled", "This audio needs re-encoding, which is disabled in the server's settings."},
+    {"audio_too_long_to_convert", "This device cannot play the file's format, and the file is too long for the server to convert."},
     {"media_unavailable", "This item's file is no longer inside its library on the server, so it cannot play."},
 });
 
@@ -65,6 +66,7 @@ Json requestBody(const DeliveryRequest &request, const DestinationCapabilities &
         {"supportsHdr", capabilities.supportsHdr},
         {"selectsTracksInFile", capabilities.selectsTracksInFile},
     });
+    if (capabilities.findsPlacesInMp3) body.set("findsPlacesInMp3", true);
     body.setPresent("maxWidth", capabilities.maxWidth);
     body.setPresent("maxHeight", capabilities.maxHeight);
     body.setPresent("maxAudioChannels", capabilities.maxAudioChannels);
@@ -114,9 +116,11 @@ std::optional<Delivery> readDelivery(const Json &answer, const std::string &requ
         // The address of a copied video comes with its signature, and that of a song is here.
         if (!delivery.jobId.empty() && !delivery.sessionId.empty()) return delivery;
     }
-    if (delivery.kind != DeliveryKind::Encoded && delivery.kind != DeliveryKind::Incompatible) {
+    if (delivery.kind != DeliveryKind::Incompatible) {
         delivery.url = answer["url"].string();
-        if (!isWebAddress(delivery.url)) return std::nullopt;
+        // Only the conversion of a spoken file has an address in this answer.
+        const bool mayLack = delivery.kind == DeliveryKind::Encoded && delivery.url.empty();
+        if (!mayLack && !isWebAddress(delivery.url)) return std::nullopt;
     }
     return delivery;
 }
@@ -138,6 +142,7 @@ DestinationCapabilities destinationCapabilitiesOf(const Json &described)
         .maxBitDepth = static_cast<int>(described["maxBitDepth"].integer(8)),
         .supportsHdr = described["supportsHdr"].boolean(),
         .selectsTracksInFile = described["selectsTracksInFile"].boolean(),
+        .findsPlacesInMp3 = described["findsPlacesInMp3"].boolean(),
     };
 }
 

@@ -39,6 +39,15 @@ use Symfony\Component\Validator\Constraints as Assert;
             maximum: 1,
             default: null,
         ),
+        'rate' => new OA\Schema(
+            description: 'The rate that the device plays at after a `rate` command, which is answered with it.',
+            type: 'number',
+            format: 'float',
+            nullable: true,
+            minimum: 0.5,
+            maximum: 3,
+            default: null,
+        ),
         'rejectionReason' => new OA\Schema(
             type: 'string',
             nullable: true,
@@ -57,6 +66,7 @@ use Symfony\Component\Validator\Constraints as Assert;
                 'container_unsupported',
                 'audio_stream_unavailable',
                 'audio_transcoding_disabled',
+                'audio_too_long_to_convert',
                 'destination_media_unsupported',
                 'subtitle_delivery_unsupported',
                 'subtitle_unavailable',
@@ -96,6 +106,8 @@ final readonly class AcknowledgePlaybackRequest
         #[Assert\Choice(choices: PlaybackRejectionReason::VALUES)]
         #[Assert\Expression('value == null or this.outcome == "rejected"', message: 'A rejection reason requires a rejected outcome.')]
         public ?string $rejectionReason = null,
+        #[Assert\Range(min: 0.5, max: 3)]
+        public ?float $rate = null,
     ) {}
 
     /** @return array<string,mixed> */

@@ -53,6 +53,7 @@ bool wasReached(const PlaybackCommand &command, const PlaybackObservation &obser
     if (type == "stop") return state == "stopped";
     if (type == "load" || type == "start" || type == "advance") return state == command.payload["desiredState"].string();
     if (type == "volume") return observation.volume && *observation.volume >= 0 && *observation.volume <= 1;
+    if (type == "rate") return observation.rate.has_value();
     return true;
 }
 
@@ -348,7 +349,7 @@ void PlaybackEndpointClient::sendAck(const PlaybackCommand &command, const Playb
         {"epoch", command.epoch},
         {"outcome", outcome ? outcomeOf(command.type) : "rejected"},
     });
-    if (outcome) ack.set("position", validPosition(outcome->position)).setPresent("volume", outcome->volume);
+    if (outcome) ack.set("position", validPosition(outcome->position)).setPresent("volume", outcome->volume).setPresent("rate", outcome->rate);
     else ack.set("rejectionReason", outcome.error());
 
     auto send = commands_.callback([this, &command, &ack] {
@@ -378,7 +379,7 @@ void PlaybackEndpointClient::sendObserve()
         {"observedState", observation.state},
         {"position", validPosition(observation.position)},
     });
-    message.setPresent("volume", observation.volume);
+    message.setPresent("volume", observation.volume).setPresent("rate", observation.rate);
     socket_->send(message);
 }
 

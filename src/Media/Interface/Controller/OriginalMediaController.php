@@ -7,7 +7,11 @@ namespace App\Media\Interface\Controller;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\PlaybackMediaUnavailable;
+use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
+use App\Media\Application\Service\SpokenDelivery;
+use App\Media\Interface\Http\ProgressiveAudioResponse;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\MediaOperation;
@@ -21,6 +25,7 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\Http\LibraryFileResponse;
+use App\Transcode\Application\Port\AudioRendition;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\StreamAuthPortInterface;
@@ -45,6 +50,7 @@ final readonly class OriginalMediaController
         private StreamPortInterface $tracks,
         private AudioRenditionPortInterface $renditions,
         private StreamAuthPortInterface $signatures,
+        private SpokenSourcePortInterface $spokenSources,
     ) {
     }
 
@@ -186,7 +192,7 @@ final readonly class OriginalMediaController
     )]
     #[OA\Response(
         response: 503,
-        description: 'Every audio slot stayed busy for the whole start wait, so the stream copy has not started yet. The copy stays queued; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.',
+        description: 'The stream copy is not ready after the whole start wait, because every audio slot stayed busy or the file is long. The copy goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.',
         headers: [
             new OA\Header(
                 header: 'Retry-After',
@@ -229,17 +235,8 @@ final readonly class OriginalMediaController
                 || $metadata->streamIndex !== (int) $index || $metadata->codec !== 'aac' || $metadata->sourceHash === null) {
                 return $this->errorResponse('The selected audio cannot be copied.', Response::HTTP_CONFLICT, ['reason' => 'source_stream_metadata_unavailable']);
             }
-            try {
-                $copy = $this->renditions->findCompleteCopy($id->toString(), $path, $metadata->sourceHash, $metadata->streamIndex)
-                    ?? $this->renditions->openCopy($id->toString(), $path, $metadata->sourceHash, $metadata->streamIndex);
-            } catch (AudioRenditionBusyException) {
-                $response = $this->errorResponse('Every audio slot is busy. Try again shortly.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => 'audio_slots_busy']);
-                $response->headers->set('Retry-After', (string) AudioRenditionBusyException::RETRY_AFTER_SECONDS);
-                return $response;
-            } catch (AudioRenditionFailedException) {
-                return $this->errorResponse('Audio copy failed.', Response::HTTP_CONFLICT, ['reason' => 'copy_failed']);
-            }
-            return $this->file((string) $copy->path, $copy->mimeType());
+            return $this->rendition($request, 'copy', fn (): AudioRendition => $this->renditions->findCompleteCopy($id->toString(), $path, $metadata->sourceHash, $metadata->streamIndex)
+                ?? $this->renditions->openCopy($id->toString(), $path, $metadata->sourceHash, $metadata->streamIndex));
         }
         $format = $request->query->getString('format');
         if ($format !== '') {
@@ -255,6 +252,96 @@ final readonly class OriginalMediaController
             return $cached === null ? $this->errorResponse('Negotiate delivery again.', 409, ['reason' => 'artifact_unavailable']) : $this->file((string) $cached->path, $target->mimeType());
         }
         return $this->original($path, $metadata->mimeType);
+    }
+
+    #[OA\Operation\Get(
+        path: SpokenDelivery::PATH,
+        summary: 'Deliver a file of a book or an episode',
+        description: 'The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.',
+    )]
+    #[OA\Operation\Head(
+        path: SpokenDelivery::PATH,
+        summary: 'Return the headers of a file of a book or an episode without a body',
+    )]
+    #[OA\Parameter(name: 'id', in: 'query', description: 'Public ID of the file', required: true, schema: new OA\Schema(type: 'string'), fan: OA\Fan::All)]
+    #[OA\Response(response: 200, description: 'The audio of the file', fan: OA\Fan::All)]
+    #[OA\Response(response: 206, description: 'Byte range', fan: OA\Fan::All)]
+    #[OA\Response(
+        response: 403,
+        description: 'Media access denied, or audio conversion is turned off',
+        content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+        fan: OA\Fan::All,
+    )]
+    #[OA\Response(
+        response: 409,
+        description: 'The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again',
+        content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+        fan: OA\Fan::All,
+    )]
+    #[OA\Response(
+        response: 503,
+        description: 'The copy or the conversion has nothing to send yet after the whole start wait. It goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.',
+        headers: [
+            new OA\Header(
+                header: 'Retry-After',
+                description: 'Seconds to wait before retrying',
+                schema: new OA\Schema(type: 'integer', example: AudioRenditionBusyException::RETRY_AFTER_SECONDS),
+            ),
+        ],
+        content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+        fan: OA\Fan::All,
+    )]
+    #[Route(SpokenDelivery::PATH, name: 'stream_original_spoken', methods: ['GET', 'HEAD'])]
+    public function spoken(Request $request): Response
+    {
+        $owner = $this->owner($request);
+        if ($owner === null) {
+            return $this->forbidden('A valid media signature or authenticated user is required.');
+        }
+        try {
+            $source = $this->spokenSources->source($owner, PublicId::fromString($request->query->getString('id')));
+        } catch (\InvalidArgumentException|PlaybackMediaUnavailable) {
+            return $this->forbidden('Playback media is unavailable.');
+        }
+        $file = $source->file;
+        $key = $file->publicId->toString();
+        if ($request->query->getString('mode') === 'copy') {
+            $codec = AudioRenditionFormat::tryFrom((string) $file->codec);
+            if ($codec?->isCopied() !== true || $file->sourceHash === null || $file->streamIndex === null) {
+                return $this->errorResponse('The selected audio cannot be copied.', Response::HTTP_CONFLICT, ['reason' => 'source_stream_metadata_unavailable']);
+            }
+
+            return $this->rendition($request, 'copy', fn (): AudioRendition => $this->renditions->findCompleteCopy($key, $source->path, $file->sourceHash, $file->streamIndex, $codec)
+                ?? $this->renditions->openCopy($key, $source->path, $file->sourceHash, $file->streamIndex, $codec));
+        }
+        $format = AudioRenditionFormat::tryFrom($request->query->getString('format'));
+        if ($format === null) {
+            return $this->original($source->path, $source->mediaType());
+        }
+        if ($this->settings->get(TranscodeSettingDefinitions::ENABLED) !== true) {
+            return $this->forbidden('Audio transcoding is turned off on this server.');
+        }
+
+        return $this->rendition($request, 'conversion', fn (): AudioRendition => $this->renditions->open($key, $source->path, $format, max(1, $request->query->getInt('bitrate'))));
+    }
+
+    /** @param \Closure(): AudioRendition $open */
+    private function rendition(Request $request, string $work, \Closure $open): Response
+    {
+        try {
+            $rendition = $open();
+        } catch (AudioRenditionBusyException) {
+            $response = $this->errorResponse('Every audio slot is busy. Try again shortly.', Response::HTTP_SERVICE_UNAVAILABLE, ['reason' => 'audio_slots_busy']);
+            $response->headers->set('Retry-After', (string) AudioRenditionBusyException::RETRY_AFTER_SECONDS);
+
+            return $response;
+        } catch (AudioRenditionFailedException) {
+            return $this->errorResponse("Audio {$work} failed.", Response::HTTP_CONFLICT, ['reason' => "{$work}_failed"]);
+        }
+
+        return $rendition->isComplete()
+            ? $this->file((string) $rendition->path, $rendition->mimeType())
+            : ProgressiveAudioResponse::to($request, $rendition);
     }
 
     private function owner(Request $request): ?Uuid

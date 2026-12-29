@@ -60,6 +60,7 @@ final class DpopBindingListener
      */
     public const array RECEIVER_DELIVERY_ROUTES = [
         'receiver_track',
+        'receiver_spoken',
         'receiver_video',
         'receiver_master_manifest',
         'receiver_media_manifest',

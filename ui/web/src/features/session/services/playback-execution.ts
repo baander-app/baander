@@ -1,4 +1,5 @@
 import type { PlaybackCommandResource, PlaybackMediaResource, PlaybackViewingContextResource } from '@/shared/api-client/gen/endpoints'
+import type { PlaybackMediaKind } from './playback-protocol'
 
 /** How long a control keeps the chosen volume without a report from the playing device. */
 export const VOLUME_REPORT_WAIT_MS = 4000
@@ -10,10 +11,12 @@ export interface PlaybackObservation {
   observedState: 'playing' | 'paused' | 'stopped' | 'unknown'
   position: number
   volume?: number
+  /** How fast a book or an episode plays. */
+  rate?: number
 }
 
 export interface PlaybackExecutionAdapter {
-  readonly kind: 'song' | 'video'
+  readonly kind: PlaybackMediaKind
   readonly supportsVolume: boolean
   readonly supportsSubtitles?: boolean
   readonly localRecovery?: {
@@ -81,6 +84,8 @@ export type PlaybackIntent =
   | EpisodeCancellationIntent
   | {
       action: 'load'; media: PlaybackMediaResource; queue?: string[]; currentTrackIndex?: number; position?: number; desiredState?: 'playing' | 'paused' | 'stopped'; preferLocalWhenStopped?: true
+      /** Of a book or an episode. Without it the same item keeps its rate, and another one plays at 1. */
+      rate?: number
       /** Aborted when the listener gives the request up: a transfer it opened for this tab then fails before it starts. */
       abandon?: AbortSignal
     }
@@ -95,6 +100,8 @@ export type PlaybackIntent =
   | { action: 'seek'; position: number }
   | { action: 'seek-intro'; position: number; expected: VideoIntroSeekTarget }
   | { action: 'volume'; volume: number }
+  /** From 0.5 to 3 in steps of 0.05, while the session holds a book or an episode. */
+  | { action: 'rate'; rate: number }
   | { action: 'subtitle'; media: PlaybackMediaResource; expected: VideoIntroSeekTarget; persistSubtitlePreference?: boolean }
 
 export type PlaybackQueueOperation =
@@ -106,7 +113,7 @@ export type PlaybackQueueOperation =
   | { type: 'restore'; tracks: string[]; currentTrackIndex: number; playback?: { position: number; desiredState: 'playing' | 'paused' } }
   | { type: 'reorder'; publicId: string; occurrence?: number; beforePublicId: string | null; beforeOccurrence?: number }
 
-const adapters = new Map<'song' | 'video', PlaybackExecutionAdapter>()
+const adapters = new Map<PlaybackMediaKind, PlaybackExecutionAdapter>()
 let outsideSession: (() => boolean) | undefined
 let intentHandler: ((intent: PlaybackIntent) => Promise<void>) | undefined
 
@@ -117,7 +124,7 @@ export function registerPlaybackAdapter(adapter: PlaybackExecutionAdapter): () =
   }
 }
 
-export function getPlaybackAdapter(kind: 'song' | 'video'): PlaybackExecutionAdapter | undefined {
+export function getPlaybackAdapter(kind: PlaybackMediaKind): PlaybackExecutionAdapter | undefined {
   return adapters.get(kind)
 }
 

@@ -10,6 +10,7 @@ use App\Catalog\Interface\Controller\Subsonic\SubsonicError;
 use App\Catalog\Interface\Controller\Subsonic\SubsonicStreamService;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
 use App\Media\Interface\Controller\OriginalMediaController;
@@ -120,6 +121,7 @@ final class SwappedLibraryFileTest extends TestCase
             $this->tracks(),
             $this->createStub(AudioRenditionPortInterface::class),
             $this->createStub(StreamAuthPortInterface::class),
+            $this->createStub(SpokenSourcePortInterface::class),
         );
     }
 
@@ -161,6 +163,7 @@ final class SwappedLibraryFileTest extends TestCase
             $this->createStub(AudioRenditionPortInterface::class),
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(SystemSettingsPortInterface::class),
+            $this->createStub(SpokenSourcePortInterface::class),
         );
     }
 

@@ -7,7 +7,9 @@ namespace App\Media\Interface\Controller;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
+use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
+use App\Media\Interface\Http\ProgressiveAudioResponse;
 use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
@@ -27,7 +29,6 @@ use OpenApi\Spec as OA;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 
@@ -45,6 +46,7 @@ final readonly class ReceiverMediaController
         private AudioRenditionPortInterface $renditions,
         private MediaExecutionPolicyInterface $executionPolicy,
         private SystemSettingsPortInterface $settings,
+        private SpokenSourcePortInterface $spokenSources,
     ) {}
 
     #[OA\Operation\Get(
@@ -80,12 +82,61 @@ final readonly class ReceiverMediaController
         } catch (\InvalidArgumentException|ConflictException|PlaybackMediaUnavailable) {
             return $this->notFound('Playback media is unavailable.');
         }
+
+        return $this->audio($request, $grant, $id, $path, $metadata->mimeType);
+    }
+
+    #[OA\Operation\Get(
+        path: '/api/receiver/spoken',
+        summary: 'Deliver a file of a granted book or episode',
+        parameters: [
+            new OA\Parameter(name: 'token', in: 'query', required: true, schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(
+                name: 'file',
+                in: 'query',
+                description: 'Public ID of one of the files that `/api/spoken-items/{publicId}` lists; a grant is for all of them',
+                required: true,
+                schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+            ),
+        ],
+        responses: [
+            new OA\Response(response: '200', description: 'The audio of the file'),
+            new OA\Response(response: '206', description: 'Byte range'),
+            new OA\Response(response: '404', description: 'Receiver grant or media not found, or a file of another item'),
+        ],
+    )]
+    #[OA\Operation\Head(
+        path: '/api/receiver/spoken',
+        summary: 'Return the headers of a granted file without a body',
+        responses: [new OA\Response(response: '200', description: 'File headers')],
+    )]
+    #[Route('/spoken', name: 'spoken', methods: ['GET', 'HEAD'])]
+    public function spoken(Request $request): Response
+    {
+        $grant = $this->grant($request, 'spoken');
+        if ($grant === null) {
+            return $this->notFound('Playback media is unavailable.');
+        }
+        try {
+            $source = $this->spokenSources->source(Uuid::fromString($grant['user_id']), PublicId::fromString($request->query->getString('file')));
+        } catch (\InvalidArgumentException|ConflictException) {
+            return $this->notFound('Playback media is unavailable.');
+        }
+
+        return $source->file->item->toString() === $grant['media_public_id']
+            ? $this->audio($request, $grant, $source->file->publicId, $source->path, $source->mediaType())
+            : $this->notFound('Playback media is unavailable.');
+    }
+
+    /** @param array<string,mixed> $grant */
+    private function audio(Request $request, array $grant, PublicId $id, string $path, string $mimeType): Response
+    {
         if (!is_file($path) || !is_readable($path)) {
             return $this->notFound('Playback media is unavailable.');
         }
         $delivery = is_array($grant['delivery'] ?? null) ? $grant['delivery'] : ['kind' => 'original'];
         if (($delivery['kind'] ?? null) === 'original') {
-            return $this->original($path, $metadata->mimeType);
+            return $this->original($path, $mimeType);
         }
         $format = AudioRenditionFormat::tryFrom((string) ($delivery['format'] ?? ''));
         if ($format === null || ($delivery['kind'] ?? null) !== 'rendition') {
@@ -114,28 +165,8 @@ final readonly class ReceiverMediaController
         if ($rendition->isComplete() && is_file((string) $rendition->path)) {
             return self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType());
         }
-        if ($request->isMethod('HEAD')) {
-            return new Response('', Response::HTTP_OK, [
-                'Content-Type' => $rendition->mimeType(),
-                'Accept-Ranges' => 'none',
-                'Cache-Control' => 'private, no-store',
-            ]);
-        }
 
-        return new StreamedResponse(
-            static function () use ($rendition): void {
-                foreach ($rendition->chunks() as $chunk) {
-                    echo $chunk;
-                    flush();
-                }
-            },
-            Response::HTTP_OK,
-            [
-                'Content-Type' => $rendition->mimeType(),
-                'Accept-Ranges' => 'none',
-                'Cache-Control' => 'private, no-store',
-            ],
-        );
+        return ProgressiveAudioResponse::to($request, $rendition);
     }
 
     #[OA\Operation\Get(

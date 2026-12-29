@@ -23,9 +23,9 @@ struct PlaybackCommand
     std::int64_t revision = 0;
     std::string incarnationId;
     std::int64_t epoch = 0;
-    /** `prepare`, `quiesce`, `start`, `load`, `play`, `pause`, `stop`, `seek`, `volume`, `queue` and others. */
+    /** `prepare`, `quiesce`, `start`, `load`, `play`, `pause`, `stop`, `seek`, `volume`, `queue`, `rate` and others. */
     std::string type;
-    /** `media`, `queue`, `currentTrackIndex`, `position`, `desiredState` and what the type needs besides. */
+    /** `media`, `queue`, `currentTrackIndex`, `position`, `rate`, `desiredState` and what the type needs besides. */
     Json payload;
     WallTime expiresAt{};
 
@@ -43,6 +43,8 @@ struct PlaybackObservation
     double position = 0;
     /** 0 to 1. */
     std::optional<double> volume;
+    /** How fast a book or an episode plays, 0.5 to 3; nothing for anything else. */
+    std::optional<double> rate = {};
 
     friend bool operator==(const PlaybackObservation &, const PlaybackObservation &) = default;
 };

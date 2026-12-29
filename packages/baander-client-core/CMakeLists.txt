@@ -210,6 +210,7 @@ add_library(baander-client STATIC
     src/playback/session_client.cpp
     src/playback/shared_player.cpp
     src/playback/song_lookup.cpp
+    src/playback/spoken_item.cpp
     src/playback/track_sources.cpp
     src/playback/video_playback.cpp
     src/playback/video_session.cpp

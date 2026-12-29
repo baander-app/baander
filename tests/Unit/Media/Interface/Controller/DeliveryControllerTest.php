@@ -9,6 +9,7 @@ use App\Media\Application\DTO\DeliveryDestination;
 use App\Media\Application\DTO\DeliveryKind;
 use App\Media\Application\Port\DeliveryDecisionPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\SpokenDeliveryPortInterface;
 use App\Media\Interface\Controller\DeliveryController;
 use App\Media\Interface\Request\DeliveryRequest;
 use App\Shared\Application\Http\PublicOrigins;
@@ -34,7 +35,7 @@ final class DeliveryControllerTest extends TestCase
             ->willReturn(new DeliveryDecision(DeliveryKind::Incompatible, 'browser_rejected_source'));
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::unrestricted()));
-        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class));
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class), $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest('track', $track->toString(), ['mp3'], sourcePlaybackFailed: true));
         $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -60,7 +61,7 @@ final class DeliveryControllerTest extends TestCase
             $expiry = $value;
             return $value > time();
         }))->willReturn($retained);
-        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $completed);
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $completed, $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest('video', new PublicId()->toString(), ['mp4'], requestId: new Uuid()->toString()));
         $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -92,7 +93,7 @@ final class DeliveryControllerTest extends TestCase
             ->willReturn(new DeliveryDecision(DeliveryKind::Original));
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::unrestricted()));
-        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class));
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class), $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest('video', $video->toString(), ['mp4'], requestId: $requestId));
         $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -125,6 +126,7 @@ final class DeliveryControllerTest extends TestCase
             $scopes,
             new HmacStreamAuthAdapter('delivery-test-secret'),
             $this->createStub(CompletedVideoDeliveryPort::class),
+            $this->createStub(SpokenDeliveryPortInterface::class),
         );
 
         $response = $controller->decide(new DeliveryRequest(
@@ -153,7 +155,7 @@ final class DeliveryControllerTest extends TestCase
         )->willReturn((new DeliveryDecision(DeliveryKind::Encoded))->withSourceQuality(true));
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::authenticated($owner, LibraryReadScope::unrestricted()));
-        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class));
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class), $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest('video', new PublicId()->toString(), ['mp4'], requestId: $requestId, qualityTier: 'SOURCE'));
         $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);
@@ -168,7 +170,7 @@ final class DeliveryControllerTest extends TestCase
         $delivery->expects(self::never())->method('video');
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::authenticated(new Uuid(), LibraryReadScope::unrestricted()));
-        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class));
+        $controller = new DeliveryController($delivery, $scopes, new HmacStreamAuthAdapter('delivery-test-secret'), $this->createStub(CompletedVideoDeliveryPort::class), $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest('video', new PublicId()->toString(), ['mp4']));
 
@@ -193,7 +195,7 @@ final class DeliveryControllerTest extends TestCase
         $signing = new HmacStreamAuthAdapter('delivery-test-secret', new PublicOrigins('https://baander.app'));
         $completed = $this->createStub(CompletedVideoDeliveryPort::class);
         $completed->method('grant')->willReturn(true);
-        $controller = new DeliveryController($delivery, $scopes, $signing, $completed);
+        $controller = new DeliveryController($delivery, $scopes, $signing, $completed, $this->createStub(SpokenDeliveryPortInterface::class));
 
         $response = $controller->decide(new DeliveryRequest($mediaKind, $track->toString(), ['mp4'], audioCodecs: ['aac'], requestId: new Uuid()->toString()));
         $body = json_decode($response->getContent(), true, flags: JSON_THROW_ON_ERROR);

@@ -29,16 +29,22 @@ final readonly class AudioRenditionInput
             || !str_starts_with($sourcePath, '/') || !str_starts_with($outputDirectory, '/')
             || !in_array($mode, ['encode', 'copy'], true)
             || ($mode === 'encode' && ($bitrate === null || $bitrate < 1 || $streamIndex !== null || $outputContainer !== null || $sourceHash !== null))
-            || ($mode === 'copy' && ($bitrate !== null || $format !== AudioRenditionFormat::Aac || $streamIndex === null || $streamIndex < 0 || $outputContainer !== 'mp4'
+            || ($mode === 'copy' && ($bitrate !== null || !$format->isCopied() || $streamIndex === null || $streamIndex < 0 || $outputContainer !== 'mp4'
                 || $sourceHash === null || preg_match('/^[a-f0-9]{16}$/D', $sourceHash) !== 1))
         ) {
             throw new \InvalidArgumentException('Audio rendition requires a canonical source and absolute paths.');
         }
     }
 
-    public static function copySourceSignature(string $sourcePath, string $sourceHash, int $streamIndex, int $modified, int $size): string
-    {
-        return 'copy-aac-mp4-' . $streamIndex . '-' . hash('xxh128', json_encode([$sourcePath, $sourceHash, $streamIndex, $modified, $size], JSON_THROW_ON_ERROR)) . '.m4a';
+    public static function copySourceSignature(
+        string $sourcePath,
+        string $sourceHash,
+        int $streamIndex,
+        int $modified,
+        int $size,
+        AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
+    ): string {
+        return 'copy-' . $codec->value . '-mp4-' . $streamIndex . '-' . hash('xxh128', json_encode([$sourcePath, $sourceHash, $streamIndex, $modified, $size], JSON_THROW_ON_ERROR)) . '.m4a';
     }
 
     public function key(): string

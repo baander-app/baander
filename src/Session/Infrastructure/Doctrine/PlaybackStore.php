@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Infrastructure\Doctrine;
 
 use App\Session\Application\DTO\PlaybackDestinationKind;
+use App\Session\Application\DTO\PlaybackProtocol;
 use App\Session\Application\Port\PlaybackStoreInterface;
 use App\Session\Infrastructure\Doctrine\Entity\DeviceEntity;
 use App\Session\Infrastructure\Doctrine\Entity\ListeningSessionEntity;
@@ -46,7 +47,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
 {
     /** True while the incarnation's registration holds: neither lapsed nor retired. */
     private const string AVAILABLE = 'CASE WHEN i.expiresAt > CURRENT_TIMESTAMP() AND i.retiredAt IS NULL THEN true ELSE false END';
-    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance', 'subtitle'";
+    private const string CONTROL_TYPES = "'play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'advance', 'subtitle', 'rate'";
     /** Seconds a command or a transfer step waits for its answer. */
     private const int COMMAND_LIFETIME = 20;
     /**
@@ -104,10 +105,10 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             'UPDATE ' . ListeningSessionEntity::class . ' s SET s.revision = :revision, s.media = :media, s.queue = :queue,'
             . ' s.currentTrackIndex = :index, s.position = :position, s.playbackState = :desired, s.desiredState = :desired,'
             . ' s.observedState = :observed, s.selectedDestinationId = :destination, s.activeIncarnationId = :incarnation,'
-            . ' s.viewingGeneration = :generation, s.autoplayCancelled = :cancelled, s.previousViewingGeneration = :previousGeneration,'
+            . ' s.rate = :rate, s.viewingGeneration = :generation, s.autoplayCancelled = :cancelled, s.previousViewingGeneration = :previousGeneration,'
             . ' s.updatedAt = CURRENT_TIMESTAMP(), s.lastUsedAt = CURRENT_TIMESTAMP() WHERE s.id = :id',
             ['revision' => $session['revision'], 'media' => $session['media'], 'queue' => $session['queue'], 'index' => $session['current_track_index'],
-                'position' => $session['position'], 'desired' => $session['desired_state'], 'observed' => $session['observed_state'],
+                'position' => $session['position'], 'rate' => $session['rate'], 'desired' => $session['desired_state'], 'observed' => $session['observed_state'],
                 'destination' => $session['selected_destination_id'], 'incarnation' => $session['active_incarnation_id'], 'id' => $session['id'],
                 'generation' => $session['viewing_generation'], 'cancelled' => $session['autoplay_cancelled'], 'previousGeneration' => $session['previous_viewing_generation']],
             ['media' => Types::JSON, 'queue' => Types::JSON],
@@ -124,8 +125,8 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         // The acknowledgement must be the last thing that could have moved playback. A command settled
         // as never effective since then cannot have changed the runner, so it is no later command, and
         // the session may stand at the revision the last such settlement recorded instead of the one
-        // the acknowledgement left. A queue edit or a volume change is no later command either: neither
-        // can start or move playback, whether the runner applied it or not. Each leaves the session
+        // the acknowledgement left. A queue edit or a change of volume or rate is no later command either:
+        // none can start or move playback, whether the runner applied it or not. Each leaves the session
         // exactly one revision past its own once it is answered or expires, so the session must stand
         // there or at the last settlement, whichever is later. Any other movement keeps the runner, and
         // so does every other superseded command: its runner was shown it.
@@ -159,7 +160,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
                             (
                                 SELECT max(passed.revision)+1 FROM playback_commands passed
                                 WHERE passed.session_id=proof.session_id AND passed.id<>proof.id
-                                    AND passed.type IN ('queue','volume')
+                                    AND passed.type IN ('queue','volume','rate')
                                     AND (passed.revision>=proof.revision OR passed.created_at>proof.created_at)
                             )
                         )
@@ -167,7 +168,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
                             SELECT 1 FROM playback_commands later
                             WHERE later.session_id=proof.session_id AND later.id<>proof.id
                                 AND later.outcome IS DISTINCT FROM 'never_effective'
-                                AND later.type NOT IN ('queue','volume')
+                                AND later.type NOT IN ('queue','volume','rate')
                                 AND (later.revision>=proof.revision OR later.created_at>proof.created_at)
                         )
                 )
@@ -246,8 +247,8 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             throw new \InvalidArgumentException('Unsupported playback destination kind.');
         }
         $capabilities = $input['capabilities'] ?? ['song', 'video'];
-        if (!is_array($capabilities) || !array_is_list($capabilities) || array_intersect($capabilities, ['song', 'video']) === [] || array_filter($capabilities, static fn(mixed $kind): bool => !is_string($kind)) !== [] || array_diff($capabilities, ['song', 'video', 'volume', 'subtitle-rendering']) !== []) {
-            throw new \InvalidArgumentException('Endpoint capabilities require song or video and may include volume.');
+        if (!is_array($capabilities) || !array_is_list($capabilities) || array_intersect($capabilities, PlaybackProtocol::MEDIA_KINDS) === [] || array_filter($capabilities, static fn(mixed $kind): bool => !is_string($kind)) !== [] || array_diff($capabilities, PlaybackProtocol::CAPABILITIES) !== []) {
+            throw new \InvalidArgumentException('Endpoint capabilities require a kind of media and may include volume.');
         }
         $now = new \DateTimeImmutable($device['now']);
         // Every writer of these rows holds the account lock, so a destination the update did not
@@ -676,7 +677,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
         $transfer = $this->currentTransfer($session['id']);
         return ['schemaVersion' => 1, 'publicId' => $session['public_id'], 'revision' => (int) $session['revision'],
             'media' => $session['media'], 'queue' => $session['queue'], 'currentTrackIndex' => (int) $session['current_track_index'],
-            'position' => (float) $session['position'], 'playbackState' => $session['desired_state'], 'desiredState' => $session['desired_state'],
+            'position' => (float) $session['position'], 'rate' => (float) $session['rate'], 'playbackState' => $session['desired_state'], 'desiredState' => $session['desired_state'],
             'observedState' => $session['observed_state'], 'selectedDestinationId' => $selected, 'activeDestinationId' => $active,
             'activeIncarnationId' => $session['active_incarnation_id'],
             'viewing' => $aggregate->viewing(),
@@ -842,6 +843,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             viewingGeneration: $row['viewingGeneration'],
             autoplayCancelled: $row['autoplayCancelled'],
             previousViewingGeneration: $row['previousViewingGeneration'],
+            rate: $row['rate'],
         ));
     }
 
@@ -852,7 +854,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
 
         return ['id' => $session->getId()->toString(), 'public_id' => $session->getPublicId()->toString(), 'user_id' => $session->getUserId()->toString(),
             'revision' => $session->revision(), 'media' => $session->media()?->toArray(), 'queue' => $session->getQueue(),
-            'current_track_index' => $session->getCurrentTrackIndex(), 'position' => $session->getPosition(), 'desired_state' => $session->desiredState()->value,
+            'current_track_index' => $session->getCurrentTrackIndex(), 'position' => $session->getPosition(), 'rate' => $session->rate(), 'desired_state' => $session->desiredState()->value,
             'observed_state' => $session->observedState()->value, 'selected_destination_id' => $session->selectedDestinationId()?->toString(),
             'active_incarnation_id' => $session->activeIncarnationId()?->toString(),
             'viewing_generation' => $viewing['generation'], 'autoplay_cancelled' => $viewing['cancelled'],

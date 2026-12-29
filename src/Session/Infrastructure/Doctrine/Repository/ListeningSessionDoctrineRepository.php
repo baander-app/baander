@@ -93,6 +93,7 @@ final class ListeningSessionDoctrineRepository implements ListeningSessionReposi
             viewingGeneration: $entity->getViewingGeneration(),
             autoplayCancelled: $entity->isAutoplayCancelled(),
             previousViewingGeneration: $entity->getPreviousViewingGeneration(),
+            rate: $entity->getRate(),
         ));
     }
 
@@ -115,5 +116,6 @@ final class ListeningSessionDoctrineRepository implements ListeningSessionReposi
         $entity->setViewingGeneration($state->viewingGeneration);
         $entity->setAutoplayCancelled($state->autoplayCancelled);
         $entity->setPreviousViewingGeneration($state->previousViewingGeneration);
+        $entity->setRate($state->rate);
     }
 }

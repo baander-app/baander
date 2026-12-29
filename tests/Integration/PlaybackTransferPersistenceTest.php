@@ -694,6 +694,27 @@ final class PlaybackTransferPersistenceTest extends TestCase
         self::assertSame($queue, $snapshot['queue']);
     }
 
+    public function testASubtitleChosenWhileNothingPlaysHoldsForTheDeviceThatContinues(): void
+    {
+        $owner = $this->createUser();
+        $library = new LibraryEntity('Movies', 'movies', '/playback/video', 'video', 'local');
+        $movie = new MovieEntity(new PublicId(), $library, 'Movie');
+        $video = new VideoEntity(new PublicId(), '/playback/video/movie.mkv', 'fixture-hash');
+        foreach ([$library, $movie, $video, new MovieVideoEntity($movie, $video), new UserLibraryAccessEntity($owner, $library, new \DateTimeImmutable())] as $entity) {
+            $this->manager->persist($entity);
+        }
+        $this->manager->flush();
+        $service = $this->coordinator();
+        $media = ['kind' => 'video', 'publicId' => $video->getPublicId()->toString()];
+        $loaded = $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => 0, 'action' => 'load', 'media' => $media]);
+
+        $snapshot = $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $loaded['revision'],
+            'action' => 'subtitle', 'media' => $media + ['selectedSubtitleKey' => 'off']]);
+
+        self::assertSame('retained', $snapshot['requestResult']['outcome']);
+        self::assertSame($media + ['selectedSubtitleKey' => 'off'], $snapshot['media']);
+    }
+
     public function testCommittedUndeliveredIntentSurvivesAClosedProducerConnection(): void
     {
         $owner = $this->createUser();

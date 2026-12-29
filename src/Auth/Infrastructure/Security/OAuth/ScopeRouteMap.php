@@ -40,7 +40,7 @@ final class ScopeRouteMap
         'stream_artifact_init', 'stream_artifact_segment', 'stream_master_manifest', 'stream_media_manifest',
         'stream_dash_manifest', 'stream_subtitle_manifest', 'stream_segment_init_segment',
         'stream_segment_segment', 'stream_segment_subtitle_segment', 'subtitle_asset_file',
-        'receiver_track', 'receiver_video', 'receiver_master_manifest', 'receiver_media_manifest',
+        'receiver_track', 'receiver_spoken', 'receiver_video', 'receiver_master_manifest', 'receiver_media_manifest',
         'receiver_init_segment', 'receiver_segment', 'receiver_subtitle_manifest', 'receiver_subtitle_segment',
         'receiver_grant_renew_token',
         'companion_register', 'companion_channel_ticket', 'companion_receiver_grant_create',
@@ -279,6 +279,8 @@ final class ScopeRouteMap
         // A signed URL needs no token; a presented token also needs the library scope.
         'stream_original_video' => [self::LIBRARY],
         'stream_original_track' => [self::LIBRARY],
+        'stream_original_spoken' => [self::LIBRARY],
+        'spoken_item_show' => [self::LIBRARY],
         'radio_subscription_list' => [self::LIBRARY],
         'radio_subscription_subscribe' => [self::LIBRARY],
         'radio_subscription_unsubscribe' => [self::LIBRARY],

@@ -9,7 +9,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
- * Whether an owner may play a track or a video: through their own libraries, or, when the request
+ * Whether an owner may play a track, a video or a spoken item: through their own libraries, or, when the request
  * names a party, through that party's playback grant once their own libraries refuse it. A request
  * that names no party is decided by the owner's libraries alone.
  */
@@ -29,6 +29,13 @@ interface PlaybackMediaAccessInterface
 
     /** @throws PlaybackMediaUnavailable when current scoped visibility is denied and no named party grants the video. */
     public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void;
+
+    /**
+     * No party plays a book or an episode, so the owner's libraries alone decide.
+     *
+     * @throws PlaybackMediaUnavailable when there is no such item, or current scoped visibility is denied
+     */
+    public function assertSpokenAccess(Uuid $owner, PublicId $item): void;
 
     /**
      * The libraries the owner reads the video's own playback data in, such as its source, tracks and

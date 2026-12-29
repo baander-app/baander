@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Interface\Request;
 
 use App\Session\Application\DTO\PlaybackDestinationKind;
+use App\Session\Application\DTO\PlaybackProtocol;
 use OpenApi\Spec as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
@@ -28,10 +29,10 @@ use Symfony\Component\Validator\Constraints as Assert;
             type: 'array',
             items: new OA\Schema(
                 type: 'string',
-                enum: ['song', 'video', 'volume', 'subtitle-rendering'],
+                enum: PlaybackProtocol::CAPABILITIES,
             ),
             minItems: 1,
-            maxItems: 4,
+            maxItems: 5,
             default: ['song', 'video'],
         ),
         'tabId' => new OA\Schema(
@@ -62,8 +63,8 @@ final readonly class RegisterPlaybackEndpointRequest
         #[Assert\NotBlank]
         #[Assert\Length(min: 1, max: 128)]
         public string $name = 'Browser',
-        #[Assert\Count(min: 1, max: 4)]
-        #[Assert\All(constraints: [new Assert\Choice(choices: ['song', 'video', 'volume', 'subtitle-rendering'])])]
+        #[Assert\Count(min: 1, max: 5)]
+        #[Assert\All(constraints: [new Assert\Choice(choices: PlaybackProtocol::CAPABILITIES)])]
         public array $capabilities = ['song', 'video'],
         #[Assert\Uuid]
         public ?string $tabId = null,

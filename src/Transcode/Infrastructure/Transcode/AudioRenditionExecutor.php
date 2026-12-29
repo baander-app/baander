@@ -54,7 +54,7 @@ final class AudioRenditionExecutor
             $modified = @filemtime($input->sourcePath);
             $size = @filesize($input->sourcePath);
             $signature = $modified === false || $size === false ? null : ($input->mode === 'copy'
-                ? AudioRenditionInput::copySourceSignature($input->sourcePath, (string) $input->sourceHash, (int) $input->streamIndex, $modified, $size)
+                ? AudioRenditionInput::copySourceSignature($input->sourcePath, (string) $input->sourceHash, (int) $input->streamIndex, $modified, $size, $input->format)
                 : $input->format->sourceSignature($input->sourcePath, (int) $input->bitrate, $modified, $size));
             if ($signature !== $input->sourceSignature) {
                 throw new RuntimeException('the admitted audio source changed before encoding');
@@ -261,8 +261,8 @@ final class AudioRenditionExecutor
         $data = $probe['code'] === 0 ? json_decode($probe['output'], true, 32, JSON_THROW_ON_ERROR) : null;
         $stream = is_array($data) ? ($data['streams'][0] ?? null) : null;
         if (!is_array($stream) || ($stream['index'] ?? null) !== $input->streamIndex
-            || ($stream['codec_type'] ?? null) !== 'audio' || ($stream['codec_name'] ?? null) !== 'aac') {
-            throw new RuntimeException('The selected source stream is not AAC audio.');
+            || ($stream['codec_type'] ?? null) !== 'audio' || ($stream['codec_name'] ?? null) !== $input->format->value) {
+            throw new RuntimeException(sprintf('The selected source stream is not %s audio.', strtoupper($input->format->value)));
         }
         return true;
     }

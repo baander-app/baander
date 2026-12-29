@@ -199,7 +199,7 @@ final class OpenApiSpecTest extends KernelTestCase
         self::assertNull($currentRole['default']);
 
         $capabilities = $schemas['RegisterPlaybackEndpointRequest']['properties']['capabilities'];
-        self::assertSame(['song', 'video', 'volume', 'subtitle-rendering'], $capabilities['items']['enum']);
+        self::assertSame(['song', 'video', 'spoken', 'volume', 'subtitle-rendering'], $capabilities['items']['enum']);
         self::assertSame(['song', 'video'], $capabilities['default']);
 
         foreach ([
@@ -233,7 +233,7 @@ final class OpenApiSpecTest extends KernelTestCase
         $media = $schemas['PlaybackMediaResource'];
         self::assertSame('object', $media['type']);
         self::assertEqualsCanonicalizing(['kind', 'publicId'], $media['required']);
-        self::assertSame(['song', 'video'], $media['properties']['kind']['enum']);
+        self::assertSame(['song', 'video', 'spoken'], $media['properties']['kind']['enum']);
         self::assertSame('string', $media['properties']['publicId']['type']);
         self::assertSame('#/components/schemas/PlaybackViewingContextResource', $media['properties']['viewing']['$ref']);
 
@@ -921,6 +921,8 @@ final class OpenApiSpecTest extends KernelTestCase
             'GET /api/transcode/{jobPublicId}/subtitles/{language}/{segment}.vtt',  // WebVTT subtitle
             'GET /api/receiver/track',
             'HEAD /api/receiver/track',
+            'GET /api/receiver/spoken',
+            'HEAD /api/receiver/spoken',
             'GET /api/receiver/video',
             'HEAD /api/receiver/video',
             'GET /api/receiver/transcode/{videoId}/master.m3u8',

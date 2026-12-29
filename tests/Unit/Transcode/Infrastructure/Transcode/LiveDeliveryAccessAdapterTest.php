@@ -131,6 +131,11 @@ final class LiveDeliveryAccessAdapterTest extends TestCase
                 }
             }
 
+            public function assertSpokenAccess(Uuid $owner, PublicId $item): void
+            {
+                throw new \LogicException('Live delivery checks video access only.');
+            }
+
             public function videoScope(Uuid $owner, PublicId $video, ?PublicId $party = null): LibraryReadScope
             {
                 throw new \LogicException('Live delivery checks video access only.');

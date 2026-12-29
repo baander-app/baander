@@ -7,8 +7,11 @@ namespace App\Tests\Unit\Media\Interface\Controller;
 use App\Auth\Infrastructure\Security\ApiRateLimitListener;
 use App\Catalog\Application\Dto\VideoSourceMetadata;
 use App\Catalog\Application\Port\VideoPortInterface;
+use App\Media\Application\DTO\SpokenFile;
+use App\Media\Application\DTO\SpokenSource;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Interface\Controller\OriginalMediaController;
 use App\Media\Domain\Model\TrackStreamMetadata;
@@ -24,6 +27,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\DiscFormat;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaReadScope;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
@@ -31,6 +35,7 @@ use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\NullLogger;
+use SwooleBundle\SwooleBundle\Bridge\Symfony\HttpFoundation\SwooleBinaryFileResponse;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -87,7 +92,7 @@ final class OriginalMediaControllerTest extends TestCase
     /** @return iterable<string, array{string, string, array<string, string>, int}> */
     public static function originalResponses(): iterable
     {
-        foreach (['video', 'track'] as $resource) {
+        foreach (['video', 'track', 'spoken'] as $resource) {
             yield $resource . ' GET' => [$resource, 'GET', [], 200];
             yield $resource . ' HEAD' => [$resource, 'HEAD', [], 200];
             yield $resource . ' range' => [$resource, 'GET', ['Range' => 'bytes=2-5'], 206];
@@ -98,7 +103,7 @@ final class OriginalMediaControllerTest extends TestCase
     #[DataProvider('originalResponses')]
     public function testEveryOriginalIsASandboxedDownload(string $resource, string $method, array $headers, int $status): void
     {
-        $request = Request::create($resource === 'video' ? $this->url() : $this->trackUrl(), $method);
+        $request = Request::create($this->originalUrl($resource), $method);
         $request->headers->add($headers);
         $response = $this->controller()->{$resource}($request);
         $response->prepare($request);
@@ -123,7 +128,7 @@ final class OriginalMediaControllerTest extends TestCase
         self::assertTrue(rename($this->file, $this->directory . '/' . $name));
         $this->file = $this->directory . '/' . $name;
 
-        $request = Request::create($resource === 'video' ? $this->url() : $this->trackUrl());
+        $request = Request::create($this->originalUrl($resource));
         $response = $this->controller()->{$resource}($request);
         $response->prepare($request);
 
@@ -153,7 +158,7 @@ final class OriginalMediaControllerTest extends TestCase
     /** @return iterable<string, array{string, string, bool}> */
     public static function signedOriginalRequests(): iterable
     {
-        foreach (['video', 'track'] as $resource) {
+        foreach (['video', 'track', 'spoken'] as $resource) {
             foreach (['GET', 'HEAD'] as $method) {
                 foreach ([false, true] as $unavailable) {
                     yield $resource . ' ' . $method . ($unavailable ? ' unavailable' : ' exhausted') => [$resource, $method, $unavailable];
@@ -177,8 +182,7 @@ final class OriginalMediaControllerTest extends TestCase
         $events = new EventDispatcher();
         $listener = new ApiRateLimitListener($factory, $factory, new TokenStorage(), new NullLogger(), 'prod');
         $events->addListener(KernelEvents::REQUEST, $listener->onKernelRequest(...), 7);
-        $path = $resource === 'video' ? '/api/stream/video' : '/api/stream/original/track';
-        $url = $this->signatures->signUrl($path . '?' . http_build_query(['id' => $this->video->toString(), 'owner' => $this->owner->toString()]))['url'];
+        $url = $this->originalUrl($resource);
         $request = Request::create($url, $method);
         $request->attributes->set('_route', 'stream_original_' . $resource);
         $request->attributes->set('_controller', $this->controller()->{$resource}(...));
@@ -264,11 +268,91 @@ final class OriginalMediaControllerTest extends TestCase
         self::assertSame(409, $this->controller(audio: $audio)->track($request)->getStatusCode());
     }
 
+    #[DataProvider('copyStates')]
+    public function testACopyOfASpokenFileIsServedWithRanges(bool $cached): void
+    {
+        $artifact = AudioRendition::complete(AudioRenditionFormat::Mp3, $this->file, 'audio/mp4');
+        $audio = $this->createMock(AudioRenditionPortInterface::class);
+        $audio->expects(self::once())->method('findCompleteCopy')
+            ->with($this->video->toString(), $this->file, '0123456789abcdef', 0, AudioRenditionFormat::Mp3)->willReturn($cached ? $artifact : null);
+        $audio->expects($cached ? self::never() : self::once())->method('openCopy')
+            ->with($this->video->toString(), $this->file, '0123456789abcdef', 0, AudioRenditionFormat::Mp3)->willReturn($artifact);
+        $request = Request::create($this->spokenUrl(['mode' => 'copy']));
+        $request->headers->set('Range', 'bytes=2-5');
+
+        $response = $this->controller(audio: $audio)->spoken($request);
+        $response->prepare($request);
+
+        self::assertSame([206, 'audio/mp4', 'bytes 2-5/10'], [$response->getStatusCode(), $response->headers->get('Content-Type'), $response->headers->get('Content-Range')]);
+    }
+
+    public function testACopyOfALongSpokenFileThatStillRunsAsksToComeBack(): void
+    {
+        $audio = $this->createStub(AudioRenditionPortInterface::class);
+        $audio->method('openCopy')->willThrowException(new AudioRenditionBusyException('The stream copy still runs after the whole start wait.'));
+
+        $response = $this->controller(audio: $audio)->spoken(Request::create($this->spokenUrl(['mode' => 'copy'])));
+
+        self::assertSame([503, '5'], [$response->getStatusCode(), $response->headers->get('Retry-After')]);
+    }
+
+    public function testAConversionOfASpokenFileIsSentFromItsBeginningWhileItRunsAndWithRangesAfterwards(): void
+    {
+        $audio = $this->createMock(AudioRenditionPortInterface::class);
+        $audio->expects(self::exactly(3))->method('open')->with($this->video->toString(), $this->file, AudioRenditionFormat::Opus, 128_000)->willReturn(
+            AudioRendition::progressive(AudioRenditionFormat::Opus, ['part ', 'one']),
+            AudioRendition::progressive(AudioRenditionFormat::Opus, ['unread']),
+            AudioRendition::complete(AudioRenditionFormat::Opus, $this->file),
+        );
+        $controller = $this->controller(audio: $audio);
+        $url = $this->spokenUrl(['format' => 'opus', 'bitrate' => 128_000]);
+
+        $running = $controller->spoken(Request::create($url));
+        $headers = $controller->spoken(Request::create($url, 'HEAD'));
+        $complete = $controller->spoken(Request::create($url));
+
+        ob_start();
+        $running->sendContent();
+        self::assertSame('part one', ob_get_clean());
+        ob_start();
+        $headers->sendContent();
+        self::assertSame('', ob_get_clean());
+        foreach ([$running, $headers] as $response) {
+            self::assertSame(['audio/ogg', 'none'], [$response->headers->get('Content-Type'), $response->headers->get('Accept-Ranges')]);
+        }
+        self::assertInstanceOf(SwooleBinaryFileResponse::class, $complete);
+    }
+
+    public function testAConversionOfASpokenFileFollowsTheServersSetting(): void
+    {
+        $audio = $this->createMock(AudioRenditionPortInterface::class);
+        $audio->expects(self::never())->method('open');
+
+        $response = $this->controller(audio: $audio, isConversionOn: false)->spoken(Request::create($this->spokenUrl(['format' => 'opus', 'bitrate' => 128_000])));
+
+        self::assertSame(403, $response->getStatusCode());
+    }
+
+    /** @param array<string, int|string> $rendition */
+    private function spokenUrl(array $rendition): string
+    {
+        return $this->signatures->signUrl('/api/stream/original/spoken?' . http_build_query(['id' => $this->video->toString(), 'owner' => $this->owner->toString()] + $rendition))['url'];
+    }
+
     private function copyUrl(int $index = 3): string
     {
         return $this->signatures->signUrl('/api/stream/original/track?' . http_build_query([
             'id' => $this->video->toString(), 'owner' => $this->owner->toString(), 'format' => 'aac', 'mode' => 'copy', 'container' => 'mp4', 'index' => $index,
         ]))['url'];
+    }
+
+    private function originalUrl(string $resource): string
+    {
+        return match ($resource) {
+            'video' => $this->url(),
+            'track' => $this->trackUrl(),
+            default => $this->spokenUrl([]),
+        };
     }
 
     private function trackUrl(): string
@@ -285,6 +369,7 @@ final class OriginalMediaControllerTest extends TestCase
         ?PlaybackMediaAccessInterface $access = null,
         ?AudioRenditionPortInterface $audio = null,
         ?DiscTitle $discTitle = null,
+        bool $isConversionOn = true,
     ): OriginalMediaController {
         $scopes = $this->createStub(MediaReadScopeProviderInterface::class);
         $scopes->method('current')->willReturn(MediaReadScope::none());
@@ -308,6 +393,14 @@ final class OriginalMediaControllerTest extends TestCase
             '0123456789abcdef',
         ));
         $tracks->method('resolveTrackPath')->willReturn($this->file);
-        return new OriginalMediaController(new MediaExecutionPolicy(new DeploymentProfile()), $this->createStub(SystemSettingsPortInterface::class), $scopes, $access ?? $this->createStub(PlaybackMediaAccessInterface::class), $videos, $tracks, $audio ?? $this->createStub(AudioRenditionPortInterface::class), $this->signatures);
+        $settings = $this->createStub(SystemSettingsPortInterface::class);
+        $settings->method('get')->willReturn($isConversionOn);
+        $spoken = $this->createStub(SpokenSourcePortInterface::class);
+        $spoken->method('source')->willReturn(new SpokenSource(
+            new SpokenFile($this->video, new PublicId(), new Uuid(), $this->file, 3_600_000, 'mp3', 0, 1, sourceHash: '0123456789abcdef'),
+            $this->file,
+            MediaContainer::Mp3,
+        ));
+        return new OriginalMediaController(new MediaExecutionPolicy(new DeploymentProfile()), $settings, $scopes, $access ?? $this->createStub(PlaybackMediaAccessInterface::class), $videos, $tracks, $audio ?? $this->createStub(AudioRenditionPortInterface::class), $this->signatures, $spoken);
     }
 }

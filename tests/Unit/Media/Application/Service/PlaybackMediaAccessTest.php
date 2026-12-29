@@ -16,6 +16,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Domain\ValueObject\MediaReadScope;
+use App\Tests\Fixtures\Media\InMemorySpokenItems;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -43,7 +44,7 @@ final class PlaybackMediaAccessTest extends TestCase
             $this->expectException(ConflictException::class);
             $this->expectExceptionMessage('Playback media is unavailable.');
         }
-        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty())->assertTrackAccess($owner, $track);
+        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty(), new InMemorySpokenItems())->assertTrackAccess($owner, $track);
         if ($allowed) {
             self::assertTrue($scope->allows($library));
         }
@@ -74,7 +75,7 @@ final class PlaybackMediaAccessTest extends TestCase
             $this->expectException(ConflictException::class);
             $this->expectExceptionMessage('Playback media is unavailable.');
         }
-        new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $this->noParty())->assertVideoAccess($owner, $video);
+        new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $this->noParty(), new InMemorySpokenItems())->assertVideoAccess($owner, $video);
     }
 
     /** @return iterable<string, array{bool}> */
@@ -101,7 +102,7 @@ final class PlaybackMediaAccessTest extends TestCase
         $parties = $this->createMock(PartyPlaybackGrantPortInterface::class);
         $parties->expects(self::exactly(2))->method('grant')->with($owner, $party, $videoId)->willReturnOnConsecutiveCalls($grant, null);
         $parties->expects(self::once())->method('videoScope')->with($grant)->willReturn($granted);
-        $access = new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $parties);
+        $access = new PlaybackMediaAccess($scopes, $this->createStub(StreamPortInterface::class), $videos, $parties, new InMemorySpokenItems());
 
         self::assertSame($own, $access->videoScope($owner, new PublicId(), $party));
         self::assertSame($granted, $access->videoScope($owner, new PublicId(), $party));
@@ -123,7 +124,7 @@ final class PlaybackMediaAccessTest extends TestCase
         $parties = $this->createMock(PartyPlaybackGrantPortInterface::class);
         $parties->expects(self::exactly(2))->method('grant')->with($owner, $party, $song)
             ->willReturnOnConsecutiveCalls(new PartyPlaybackGrant(new Uuid(), $party, new Uuid(), $song), null);
-        $access = new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $parties);
+        $access = new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $parties, new InMemorySpokenItems());
 
         $access->assertTrackAccess($owner, $track, $party);
         try {
@@ -154,7 +155,7 @@ final class PlaybackMediaAccessTest extends TestCase
             $this->expectException(ConflictException::class);
         }
 
-        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty())->assertTracksAccess($owner, $tracks);
+        new PlaybackMediaAccess($scopes, $streams, $this->createStub(VideoPortInterface::class), $this->noParty(), new InMemorySpokenItems())->assertTracksAccess($owner, $tracks);
     }
 
     /** @return iterable<string, array{list<string>, bool}> */

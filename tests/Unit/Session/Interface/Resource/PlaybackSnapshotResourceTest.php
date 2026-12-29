@@ -20,6 +20,7 @@ final class PlaybackSnapshotResourceTest extends TestCase
             'queue' => ['playbackSong000000001'],
             'currentTrackIndex' => 0,
             'position' => 12.5,
+            'rate' => 1.0,
             'playbackState' => 'paused',
             'desiredState' => 'paused',
             'observedState' => 'paused',

@@ -14,7 +14,7 @@ namespace baander::client {
 /** Something the listener asked of playback on this device. */
 struct PlaybackIntent
 {
-    enum class Action { Load, Play, Pause, TogglePause, Next, Previous, Seek, Volume, Queue };
+    enum class Action { Load, Play, Pause, TogglePause, Next, Previous, Seek, Volume, Queue, Rate };
 
     Action action = Action::Play;
     /** Load: what to play, in the playback protocol's form (`kind`, `publicId`, `viewing`). */
@@ -26,7 +26,7 @@ struct PlaybackIntent
      * device's shuffle and repeat, or -1 where the queue ends.
      */
     int index = 0;
-    /** Load and Seek: seconds; Volume: 0 to 1. */
+    /** Load and Seek: seconds; Volume: 0 to 1; Rate of a book or an episode: 0.5 to 3 in steps of 0.05. */
     double value = 0;
     /** Load: keep a paused session paused, as when the current track leaves the queue. */
     bool keepState = false;

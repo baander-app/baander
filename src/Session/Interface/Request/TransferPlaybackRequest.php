@@ -51,6 +51,15 @@ use Symfony\Component\Validator\Constraints as Assert;
             minimum: 0,
             default: null,
         ),
+        'rate' => new OA\Schema(
+            description: 'How fast the media plays, for a book or an episode, in steps of 0.05. Without it the item that the session holds keeps its rate, and another one plays at 1.',
+            type: 'number',
+            format: 'float',
+            nullable: true,
+            minimum: 0.5,
+            maximum: 3,
+            default: null,
+        ),
         'desiredState' => new OA\Schema(
             description: 'Whether the media plays or waits at its position. It plays without this member.',
             type: 'string',
@@ -87,6 +96,8 @@ final readonly class TransferPlaybackRequest
         public ?float $position = null,
         #[Assert\Choice(choices: ['playing', 'paused'])]
         public ?string $desiredState = null,
+        #[Assert\Range(min: 0.5, max: 3)]
+        public ?float $rate = null,
     ) {}
 
     /** @return array<string,mixed> */

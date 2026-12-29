@@ -388,24 +388,15 @@ final readonly class DeliveryDecisionService implements DeliveryDecisionPortInte
     }
 
     /**
-     * The name a destination lists for the source's container: the demuxer's name, except
-     * inside a family one demuxer reads, where the file extension and the codecs pick the
-     * member. A probed format that no container of the kind is read by has no name, so it is
-     * never an original.
+     * The name a destination lists for the source's container. Inside a family that one demuxer
+     * reads, the file extension and the codecs pick the member.
      *
      * @param list<?string> $audioCodecs
      */
     private function container(MediaKind $kind, ?string $format, string $filename, ?string $videoCodec = null, array $audioCodecs = []): ?string
     {
-        $container = MediaContainer::identify($kind, $format, pathinfo($filename, PATHINFO_EXTENSION), $videoCodec, $audioCodecs);
-
-        return match ($container) {
-            null => null,
-            MediaContainer::Mpeg4, MediaContainer::Mpeg4Audio => 'mp4',
-            MediaContainer::QuickTime => 'mov',
-            MediaContainer::WebM => 'webm',
-            default => $container->demuxer(),
-        };
+        return MediaContainer::identify($kind, $format, pathinfo($filename, PATHINFO_EXTENSION), $videoCodec, $audioCodecs)
+            |> DeliverySource::containerName(...);
     }
 
     private function bitDepth(?string $format): ?int

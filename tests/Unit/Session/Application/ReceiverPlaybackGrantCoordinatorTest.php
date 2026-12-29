@@ -231,6 +231,13 @@ final class FakePlaybackMediaAccess implements PlaybackMediaAccessInterface
         }
     }
 
+    public function assertSpokenAccess(Uuid $owner, PublicId $item): void
+    {
+        if (!$this->allow) {
+            throw new PlaybackMediaUnavailable();
+        }
+    }
+
     public function videoScope(Uuid $owner, PublicId $video, ?PublicId $party = null): LibraryReadScope
     {
         if (!$this->allow) {

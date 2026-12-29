@@ -424,8 +424,9 @@ bool PartyPlayback::route(const PlaybackIntent &intent)
     case Action::Previous: seekFor(0); return true;
     case Action::Next: skip(); return true;
     case Action::Volume: player_.setVolume(intent.value); return true;
-    // The listener's own queue, which the party's items are no part of.
-    case Action::Queue: return false;
+    // The listener's own queue, which the party's items are no part of, and a rate, which they do not have.
+    case Action::Queue:
+    case Action::Rate: return false;
     }
     return false;
 }

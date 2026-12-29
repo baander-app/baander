@@ -15,7 +15,7 @@ interface PlaybackStoreInterface
      * Retire only an unavailable browser, TV or mobile runner with a durable, fenced acknowledgement that it is
      * silent: of a pause, a quiesce, a stop, or a start that wanted the paused state.
      * Commands settled as never effective since that acknowledgement do not count against it, and
-     * neither do queue edits and volume changes, which cannot start or move playback. The session must
+     * neither do queue edits and changes of volume or rate, which cannot start or move playback. The session must
      * stand at the revision the acknowledgement, the last such settlement or the last such edit left.
      */
     public function retireConfirmedPausedBrowser(ListeningSession $session): bool;

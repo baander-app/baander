@@ -1054,6 +1054,107 @@ TEST_CASE("a video on the other device is named")
     CHECK(program.session->remoteKind() == "video");
 }
 
+/** The phone plays a book, an hour into it. */
+void playBook(World &world, std::optional<double> rate)
+{
+    world.server.addDevice("Phone", "mobile").capabilities = Json::array({"song", "video", "spoken"});
+    world.server.playOn("Phone", {"a", "b"}, 1, 3600);
+    world.server.media = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
+    world.server.rate = rate;
+    ++world.server.revision;
+}
+
+TEST_CASE("the time of a book on another device moves at its rate")
+{
+    World world;
+    double rate = 1;
+    std::optional<double> told;
+    SUBCASE("at one and a half times") { told = rate = 1.5; }
+    SUBCASE("at half the pace") { told = rate = 0.5; }
+    SUBCASE("at its own pace when the server names no rate") {}
+    playBook(world, told);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+
+    CHECK(program.session->remoteKind() == "spoken");
+    CHECK(program.session->rate() == rate);
+    const double before = program.session->position();
+    world.clock.advance(10s);
+    CHECK(program.session->position() == doctest::Approx(before + 10 * rate));
+}
+
+TEST_CASE("a rate from here reaches the device that plays the book and moves the time from where it is")
+{
+    World world;
+    playBook(world, 1);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    world.clock.advance(10s);
+    const double before = program.session->position();
+
+    CHECK(program.offer(Action::Rate, 1.9));
+    CHECK(program.offer(Action::Rate, 1.95));
+    CHECK(program.offer(Action::Rate, 2));
+    CHECK(program.until([&] { return program.session->rate() == 2 && !program.session->isBusy(); }));
+
+    CHECK(world.server.actions() == Strings{"rate", "rate"});
+    CHECK(world.server.bodies("/api/session/control").back()["rate"].number() == 2);
+    CHECK(program.failures.empty());
+    const double at = program.session->position();
+    CHECK(before >= 3610);
+    world.clock.advance(10s);
+    CHECK(program.session->position() == doctest::Approx(at + 20));
+}
+
+TEST_CASE("a rate that the phone's own listener chose goes on from the time that is shown")
+{
+    World world;
+    playBook(world, 1);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    world.clock.advance(8s);
+    const double before = program.session->position();
+    // The report has the same position as the one before, because only the rate is news.
+    world.server.rate = 1.5;
+    world.server.push();
+    CHECK(program.until([&] { return program.session->rate() == 1.5; }));
+    CHECK(program.session->position() == doctest::Approx(before));
+    world.clock.advance(10s);
+    CHECK(program.session->position() == doctest::Approx(before + 15));
+}
+
+TEST_CASE("a book on the other device is named")
+{
+    World world;
+    playBook(world, 1.5);
+    Program program(world);
+    REQUIRE(program.join());
+    CHECK(program.until([&] { return program.session->spokenItem().has_value(); }));
+    CHECK(program.session->spokenItem()->title == "The Lighthouse Keeper");
+    CHECK(program.session->spokenItem()->files.size() == 2);
+    CHECK(program.session->duration() == 7200);
+    // The kitchen's queue stands beside it, and this device cannot take the book over.
+    CHECK(program.mirrors.back().titles == Strings{"Title a", "Title b"});
+    CHECK(program.session->destinations().front() == PlaybackDestination{
+        .incarnationId = world.server.client()->incarnationId, .name = "Study", .kind = "browser", .local = true, .active = false, .compatible = false});
+}
+
+TEST_CASE("clearing the queue leaves a book on the other device alone")
+{
+    World world;
+    playBook(world, 1.5);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    CHECK(program.authority.offer({.action = Action::Queue}));
+    CHECK(program.until([&] { return world.server.queue.size() == 0 && !program.session->isBusy(); }));
+    CHECK(world.server.actions() == Strings{"queue"});
+    CHECK(program.session->isPlaying());
+}
+
 // Requests
 
 TEST_CASE("a conflict rebuilds the request on the session's new revision once")

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Interface\Resource;
 
 use App\Session\Application\DTO\PlaybackDestinationKind;
+use App\Session\Application\DTO\PlaybackProtocol;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -21,7 +22,7 @@ use OpenApi\Spec as OA;
             type: 'array',
             items: new OA\Schema(
                 type: 'string',
-                enum: ['song', 'video', 'volume', 'subtitle-rendering'],
+                enum: PlaybackProtocol::CAPABILITIES,
             ),
         ),
         'incarnationId' => new OA\Schema(

@@ -13,7 +13,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     type: 'object',
     properties: [
         'destinationId' => new OA\Schema(type: 'string', description: 'Playback destination public identifier the grant is scoped to.'),
-        'mediaKind' => new OA\Schema(type: 'string', enum: ['song', 'video']),
+        'mediaKind' => new OA\Schema(type: 'string', enum: ['song', 'video', 'spoken']),
         'mediaPublicId' => new OA\Schema(type: 'string', description: 'Public identifier of the current playback media.'),
         'delivery' => new OA\Schema(type: 'string', enum: ['original', 'rendition', 'hls'], default: 'original'),
         'format' => new OA\Schema(type: 'string', enum: ['mp3', 'aac', 'opus'], nullable: true),
@@ -38,7 +38,7 @@ final readonly class CreateReceiverGrantRequest
         #[Assert\NotBlank]
         #[Assert\Length(min: 21, max: 21)]
         public string $destinationId,
-        #[Assert\Choice(choices: ['song', 'video'])]
+        #[Assert\Choice(choices: ['song', 'video', 'spoken'])]
         public string $mediaKind,
         #[Assert\NotBlank]
         #[Assert\Length(min: 21, max: 21)]

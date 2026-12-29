@@ -9,6 +9,7 @@ use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
 use App\Session\Application\Port\ReceiverPlaybackGrantStoreInterface;
 use App\Session\Application\Port\PlaybackStoreInterface;
+use App\Session\Domain\Model\Playback\PlaybackMedia;
 use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Application\Exception\InvalidInputException;
@@ -223,7 +224,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
     private function mediaKind(array $input): string
     {
         $kind = $this->requiredString($input, 'mediaKind');
-        if (!in_array($kind, ['song', 'video'], true)) {
+        if (!in_array($kind, PlaybackMedia::KINDS, true)) {
             throw new InvalidArgumentException('Unsupported receiver media kind.');
         }
 
@@ -280,12 +281,7 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
     private function assertLibraryAccess(Uuid $owner, string $mediaKind, string $mediaPublicId): void
     {
         try {
-            $media = PublicId::fromString($mediaPublicId);
-            if ($mediaKind === 'song') {
-                $this->access->assertTrackAccess($owner, $media);
-            } else {
-                $this->access->assertVideoAccess($owner, $media);
-            }
+            PlaybackTransferMedia::assertAccess($owner, new PlaybackMedia($mediaKind, PublicId::fromString($mediaPublicId)), $this->access);
         } catch (PlaybackMediaUnavailable) {
             throw new ConflictException('Playback media is unavailable.');
         }
@@ -303,12 +299,12 @@ final readonly class ReceiverPlaybackGrantCoordinator implements ReceiverPlaybac
         if (!is_array($delivery) || !is_string($delivery['kind'] ?? null)) {
             throw new InvalidArgumentException('Receiver delivery must name its kind.');
         }
-        if ($mediaKind === 'song') {
+        if ($mediaKind !== 'video') {
             if ($delivery['kind'] === 'original') {
                 return ['kind' => 'original'];
             }
             if ($delivery['kind'] !== 'rendition') {
-                throw new InvalidArgumentException('Unsupported receiver track delivery.');
+                throw new InvalidArgumentException('Unsupported receiver audio delivery.');
             }
             $format = $delivery['format'] ?? null;
             if (!is_string($format) || !in_array($format, ['mp3', 'aac', 'opus'], true)) {

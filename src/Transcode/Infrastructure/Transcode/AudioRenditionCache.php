@@ -90,31 +90,41 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         return new AudioRenditionInput($trackKey, $signature, $sourcePath, $format, $bitrate, $this->paths->resolveAudioRenditionPath($trackKey, $signature));
     }
 
-    public function findCompleteCopy(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex): ?AudioRendition
-    {
-        $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex);
+    public function findCompleteCopy(
+        string $trackKey,
+        string $sourcePath,
+        string $sourceHash,
+        int $streamIndex,
+        AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
+    ): ?AudioRendition {
+        $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec);
         return $input === null ? null : $this->completed($input);
     }
 
-    public function openCopy(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex): AudioRendition
-    {
+    public function openCopy(
+        string $trackKey,
+        string $sourcePath,
+        string $sourceHash,
+        int $streamIndex,
+        AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
+    ): AudioRendition {
         $this->executionPolicy->assertAllowed(MediaOperation::AudioStreamCopy);
-        $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex);
+        $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec);
         if ($input === null) {
             $this->fail('the source file cannot be read');
         }
         return $this->openInput($input);
     }
 
-    private function copyInput(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex): ?AudioRenditionInput
+    private function copyInput(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex, AudioRenditionFormat $codec): ?AudioRenditionInput
     {
         $stat = self::sourceStat($sourcePath);
         if ($stat === null) {
             return null;
         }
         [$modified, $size] = $stat;
-        $signature = AudioRenditionInput::copySourceSignature($sourcePath, $sourceHash, $streamIndex, $modified, $size);
-        return new AudioRenditionInput($trackKey, $signature, $sourcePath, AudioRenditionFormat::Aac, null,
+        $signature = AudioRenditionInput::copySourceSignature($sourcePath, $sourceHash, $streamIndex, $modified, $size, $codec);
+        return new AudioRenditionInput($trackKey, $signature, $sourcePath, $codec, null,
             $this->paths->resolveAudioRenditionPath($trackKey, $signature), 'copy', $streamIndex, 'mp4', $sourceHash);
     }
 
@@ -134,7 +144,29 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         return $this->openInput($input);
     }
 
-    private function openInput(AudioRenditionInput $input): AudioRendition
+    public function prepare(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition
+    {
+        $input = $this->input($trackKey, $sourcePath, $format, $bitrate);
+        if ($input === null) {
+            $this->fail('the source file cannot be read');
+        }
+        $complete = $this->completed($input);
+        if ($complete !== null) {
+            return $complete;
+        }
+        $this->executionPolicy->assertAllowed(MediaOperation::AudioEncode);
+        $admitted = $this->admit($input);
+        if ($admitted->state === 'complete') {
+            $this->runtime->resetCompleted($admitted->key, $admitted->generation);
+        }
+        if ($admitted->state === 'failed' && !$admitted->failureRetryable && !$this->retryUnderCurrentAacImplementation($admitted)) {
+            $this->fail($admitted->error ?? 'the encoder failed');
+        }
+
+        return null;
+    }
+
+    private function admit(AudioRenditionInput $input): AudioRenditionRuntimeSnapshot
     {
         try {
             $admitted = $this->runtime->admit($input);
@@ -142,6 +174,13 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
             $this->fail($error->getMessage());
         }
         $this->retryRefusal($admitted);
+
+        return $admitted;
+    }
+
+    private function openInput(AudioRenditionInput $input): AudioRendition
+    {
+        $admitted = $this->admit($input);
         $deadline = microtime(true) + $this->startTimeoutSeconds;
         do {
             $current = $this->runtime->find($admitted->key) ?? $admitted;
@@ -169,7 +208,11 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
             }
             if (microtime(true) >= $deadline) {
                 if ($current->state === 'pending' && !$current->ownershipLive) {
-                    $this->busy();
+                    $this->busy('Every audio slot stayed busy for the whole start wait.');
+                }
+                // A copy has nothing to send before its end, which a long file on a slow disk reaches later.
+                if ($current->state === 'running' && $input->mode === 'copy') {
+                    $this->busy('The stream copy still runs after the whole start wait.');
                 }
                 $this->fail('the encode did not start in time');
             }
@@ -267,11 +310,11 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         }
     }
 
-    /** No worker claimed the admitted work within the start wait; it keeps its place in the queue. */
-    private function busy(): never
+    /** The work is not done within the start wait and goes on; a later request finds it. */
+    private function busy(string $why): never
     {
-        $this->logger->warning('Audio rendition start waited {seconds} seconds without a free audio slot; the work stays queued', ['seconds' => $this->startTimeoutSeconds]);
-        throw new AudioRenditionBusyException('Every audio slot stayed busy for the whole start wait.');
+        $this->logger->warning('Audio rendition start waited {seconds} seconds; the work goes on: {why}', ['seconds' => $this->startTimeoutSeconds, 'why' => $why]);
+        throw new AudioRenditionBusyException($why);
     }
 
     private function fail(string $reason): never

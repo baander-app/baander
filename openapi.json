@@ -19932,7 +19932,7 @@
                         }
                     },
                     "503": {
-                        "description": "Every audio slot stayed busy for the whole start wait, so the stream copy has not started yet. The copy stays queued; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
+                        "description": "The stream copy is not ready after the whole start wait, because every audio slot stayed busy or the file is long. The copy goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
                         "headers": {
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
@@ -20026,7 +20026,140 @@
                         }
                     },
                     "503": {
-                        "description": "Every audio slot stayed busy for the whole start wait, so the stream copy has not started yet. The copy stays queued; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
+                        "description": "The stream copy is not ready after the whole start wait, because every audio slot stayed busy or the file is long. The copy goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 5
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/stream/original/spoken": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Deliver a file of a book or an episode",
+                "description": "The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.",
+                "operationId": "get_stream_original_spoken",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "query",
+                        "description": "Public ID of the file",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The audio of the file"
+                    },
+                    "206": {
+                        "description": "Byte range"
+                    },
+                    "403": {
+                        "description": "Media access denied, or audio conversion is turned off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The copy or the conversion has nothing to send yet after the whole start wait. It goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 5
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "head": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Return the headers of a file of a book or an episode without a body",
+                "operationId": "head_stream_original_spoken",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "query",
+                        "description": "Public ID of the file",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The audio of the file"
+                    },
+                    "206": {
+                        "description": "Byte range"
+                    },
+                    "403": {
+                        "description": "Media access denied, or audio conversion is turned off",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The copy or the conversion has nothing to send yet after the whole start wait. It goes on; retry after the Retry-After delay to follow it. The error details carry reason audio_slots_busy.",
                         "headers": {
                             "Retry-After": {
                                 "description": "Seconds to wait before retrying",
@@ -20277,6 +20410,58 @@
                 }
             }
         },
+        "/api/receiver/spoken": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Deliver a file of a granted book or episode",
+                "operationId": "get_receiver_spoken",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "file",
+                        "in": "query",
+                        "description": "Public ID of one of the files that `/api/spoken-items/{publicId}` lists; a grant is for all of them",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The audio of the file"
+                    },
+                    "206": {
+                        "description": "Byte range"
+                    },
+                    "404": {
+                        "description": "Receiver grant or media not found, or a file of another item"
+                    }
+                }
+            },
+            "head": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "Return the headers of a granted file without a body",
+                "operationId": "head_receiver_spoken",
+                "responses": {
+                    "200": {
+                        "description": "File headers"
+                    }
+                }
+            }
+        },
         "/api/receiver/video": {
             "get": {
                 "tags": [
@@ -20315,6 +20500,62 @@
                 "responses": {
                     "200": {
                         "description": "Video headers"
+                    }
+                }
+            }
+        },
+        "/api/spoken-items/{publicId}": {
+            "get": {
+                "tags": [
+                    "Media"
+                ],
+                "summary": "What a player needs of a book or a podcast episode",
+                "description": "The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.",
+                "operationId": "get_spoken_item_show",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 21,
+                            "maxLength": 21,
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The item",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/SpokenItemResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such item in a library that the caller can open, or none of its files can play",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required"
                     }
                 }
             }
@@ -43334,7 +43575,8 @@
                         "type": "string",
                         "enum": [
                             "song",
-                            "video"
+                            "video",
+                            "spoken"
                         ]
                     },
                     "mediaPublicId": {
@@ -43433,11 +43675,13 @@
                         "type": "string",
                         "enum": [
                             "track",
-                            "video"
+                            "video",
+                            "spoken"
                         ]
                     },
                     "id": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Public ID of the track or the video. For `spoken`, that of one file of a book or an episode, as `/api/spoken-items/{publicId}` lists them"
                     },
                     "containers": {
                         "type": "array",
@@ -43552,6 +43796,11 @@
                         },
                         "maxItems": 32,
                         "default": []
+                    },
+                    "findsPlacesInMp3": {
+                        "type": "boolean",
+                        "description": "Whether the destination plays from any place of an MP3 file of variable bit rate or without a length header, as mpv does by reading the file up to there. A browser or Media3 lands seconds or minutes away, so without this member a `spoken` file of that kind is delivered as a copy in MP4. No effect on a track or a video",
+                        "default": false
                     },
                     "pixelFormats": {
                         "type": "array",
@@ -44635,12 +44884,13 @@
                             "enum": [
                                 "song",
                                 "video",
+                                "spoken",
                                 "volume",
                                 "subtitle-rendering"
                             ]
                         },
                         "minItems": 1,
-                        "maxItems": 4,
+                        "maxItems": 5,
                         "default": [
                             "song",
                             "video"
@@ -44718,6 +44968,15 @@
                         "minimum": 0,
                         "default": null
                     },
+                    "rate": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "How fast the media plays, for a book or an episode, in steps of 0.05. Without it the item that the session holds keeps its rate, and another one plays at 1.",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3,
+                        "default": null
+                    },
                     "desiredState": {
                         "type": "string",
                         "description": "Whether the media plays or waits at its position. It plays without this member.",
@@ -44785,6 +45044,15 @@
                         "maximum": 1,
                         "default": null
                     },
+                    "rate": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "The rate that the device plays at after a `rate` command, which is answered with it.",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3,
+                        "default": null
+                    },
                     "rejectionReason": {
                         "type": "string",
                         "nullable": true,
@@ -44803,6 +45071,7 @@
                             "container_unsupported",
                             "audio_stream_unavailable",
                             "audio_transcoding_disabled",
+                            "audio_too_long_to_convert",
                             "destination_media_unsupported",
                             "subtitle_delivery_unsupported",
                             "subtitle_unavailable",
@@ -44857,6 +45126,15 @@
                         "minimum": 0,
                         "maximum": 1,
                         "default": null
+                    },
+                    "rate": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "The rate that a book or an episode plays at, in steps of 0.05. The session leaves out the rate of a device that plays something else.",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3,
+                        "default": null
                     }
                 },
                 "required": [
@@ -44886,7 +45164,8 @@
                             "stop",
                             "volume",
                             "queue",
-                            "subtitle"
+                            "subtitle",
+                            "rate"
                         ]
                     },
                     "position": {
@@ -44941,6 +45220,15 @@
                         "nullable": true,
                         "minimum": 0,
                         "maximum": 1,
+                        "default": null
+                    },
+                    "rate": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "How fast a book or an episode plays, in steps of 0.05: what the action `rate` sets, or what a `load` begins at. A load without it keeps the rate of the same item and begins another one at 1.",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3,
                         "default": null
                     },
                     "persistSubtitlePreference": {
@@ -51715,7 +52003,7 @@
                     },
                     "url": {
                         "type": "string",
-                        "description": "Relative receiver media URL; returned when issued."
+                        "description": "Relative receiver media URL; returned when issued. For a spoken item the receiver adds `file`, the public ID of one of its files."
                     },
                     "expiresAt": {
                         "type": "string",
@@ -51725,7 +52013,8 @@
                         "type": "string",
                         "enum": [
                             "song",
-                            "video"
+                            "video",
+                            "spoken"
                         ]
                     },
                     "mediaPublicId": {
@@ -51764,6 +52053,7 @@
                     },
                     "kind": {
                         "type": "string",
+                        "description": "A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place.",
                         "enum": [
                             "original",
                             "cached",
@@ -51910,6 +52200,95 @@
                     "imageableType",
                     "createdAt",
                     "updatedAt"
+                ]
+            },
+            "SpokenItemResource": {
+                "type": "object",
+                "properties": {
+                    "publicId": {
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "byline": {
+                        "type": "string",
+                        "description": "The authors of a book, or the show of an episode",
+                        "nullable": true
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "duration": {
+                        "type": "number",
+                        "description": "Seconds of all files together",
+                        "minimum": 0
+                    },
+                    "files": {
+                        "type": "array",
+                        "description": "In playing order. A time in the item lies in the last file that starts at or before it, so the end of a file is the beginning of the next one",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "publicId": {
+                                    "type": "string",
+                                    "description": "Asks `/api/stream/delivery` for the file with the kind `spoken`"
+                                },
+                                "start": {
+                                    "type": "number",
+                                    "description": "Seconds from the beginning of the item",
+                                    "minimum": 0
+                                },
+                                "duration": {
+                                    "type": "number",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "publicId",
+                                "start",
+                                "duration"
+                            ]
+                        },
+                        "minItems": 1
+                    },
+                    "chapters": {
+                        "type": "array",
+                        "description": "In the order of time, with seconds from the beginning of the item. Empty for an item without chapters",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {
+                                    "type": "string",
+                                    "description": "Null when nothing names the chapter",
+                                    "nullable": true
+                                },
+                                "start": {
+                                    "type": "number",
+                                    "minimum": 0
+                                },
+                                "end": {
+                                    "type": "number",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "title",
+                                "start",
+                                "end"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "byline",
+                    "coverUrl",
+                    "duration",
+                    "files",
+                    "chapters"
                 ]
             },
             "MetadataProviderResource": {
@@ -54041,6 +54420,12 @@
                     "position": {
                         "type": "number",
                         "minimum": 0
+                    },
+                    "rate": {
+                        "type": "number",
+                        "description": "How fast the media plays: a client that shows the time of another device moves it at this pace. Only a book or an episode has a rate other than 1, which also holds where it is absent.",
+                        "minimum": 0.5,
+                        "maximum": 3
                     },
                     "playbackState": {
                         "type": "string",
@@ -56680,9 +57065,11 @@
                 "properties": {
                     "kind": {
                         "type": "string",
+                        "description": "A spoken item is a book or a podcast episode; its files and chapters are at `/api/spoken-items/{publicId}`.",
                         "enum": [
                             "song",
-                            "video"
+                            "video",
+                            "spoken"
                         ]
                     },
                     "publicId": {
@@ -58089,6 +58476,7 @@
                             "enum": [
                                 "song",
                                 "video",
+                                "spoken",
                                 "volume",
                                 "subtitle-rendering"
                             ]
@@ -58171,16 +58559,17 @@
                             "prepare",
                             "quiesce",
                             "start",
-                            "stop",
+                            "observe",
+                            "advance",
                             "play",
                             "pause",
                             "seek",
                             "load",
-                            "observe",
+                            "stop",
                             "volume",
                             "queue",
-                            "advance",
-                            "subtitle"
+                            "subtitle",
+                            "rate"
                         ]
                     },
                     "payload": {
@@ -58240,6 +58629,12 @@
                                 "nullable": true,
                                 "minimum": 0,
                                 "maximum": 1
+                            },
+                            "rate": {
+                                "type": "number",
+                                "description": "How fast the media plays; 1 where it is absent. A `rate` command asks for this rate.",
+                                "minimum": 0.5,
+                                "maximum": 3
                             }
                         },
                         "required": [

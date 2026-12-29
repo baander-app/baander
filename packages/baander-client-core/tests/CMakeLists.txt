@@ -165,6 +165,7 @@ add_executable(baander_client_tests
     playback/session_client_test.cpp
     playback/shared_player_test.cpp
     playback/song_lookup_test.cpp
+    playback/spoken_item_test.cpp
     playback/track_sources_test.cpp
     playback/video_playback_test.cpp
     playback/video_session_test.cpp

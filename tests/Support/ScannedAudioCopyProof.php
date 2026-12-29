@@ -9,6 +9,7 @@ use App\Media\Application\DTO\DeliveryDestination;
 use App\Media\Application\DTO\DeliveryKind;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\Media\Application\Service\DeliveryCompatibility;
@@ -72,7 +73,7 @@ trait ScannedAudioCopyProof
         self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM audio_rendition_runtime'));
         $signatures = new HmacStreamAuthAdapter('scanned-audio-copy-secret');
         $signed = $signatures->signUrl($decision->url)['url'];
-        $controller = new OriginalMediaController($policy, $settings, $scopes, $access, $videos, $streams, $cache, $signatures);
+        $controller = new OriginalMediaController($policy, $settings, $scopes, $access, $videos, $streams, $cache, $signatures, $this->createStub(SpokenSourcePortInterface::class));
         $native = new NativeExecutionFixture('baander.app:test', str_repeat('b', 32), profile: $profile);
         $worker = new Process([PHP_BINARY, dirname(__DIR__) . '/Fixtures/Media/audio-rendition-worker.php', $schema, '.05'], env: [
             'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),

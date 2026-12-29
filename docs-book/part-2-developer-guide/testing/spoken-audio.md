@@ -120,9 +120,30 @@ Real files agree. In a LibriVox chapter of 46 minutes with a variable bit rate a
 was 1.1 seconds early at 500 seconds. As stream copies in MP4, made with the options of `AudioRenditionExecutor`, both
 files started within 0.4 seconds of the place.
 
-- **What to do about it.** A stream copy in MP4 lists the place of every packet, so all players above find the place in
-  it. Give it to browsers and Android for each MP3 file that has a variable bit rate or no length header.
+- **What the server does about it.** A stream copy in MP4 lists the place of every packet, so all players above find the
+  place in it. Browsers and Android get one for each MP3 file of a book or an episode that has a variable bit rate or no
+  length header ([Books and episodes](../contexts/media.md#books-and-episodes)). The copy of an MP3 file of twenty hours
+  and 969 MB took 22 seconds.
 - **mpv** finds the place in any MP3 file by reading it from the beginning: 27 to 31 MB for a place near the end of the
   files here, against less than 1 MB in the stream copy.
 - **WebKit** is the GStreamer build of Playwright in its Linux image. Safari has a player of its own and was not tried.
 - **Media3** was measured with the app's own `Media3Player` on an emulator with Android 16.
+
+## How long a conversion takes
+
+A file that a browser cannot decode is converted as a whole, and the worker breaks a conversion off after an hour. These
+are the times of a Ryzen 7 5800X3D on 2026-12-29, with the FFmpeg 8.1.4 of the test image, the arguments of
+`AudioRenditionExecutor` and one thread for each conversion, three or four of them at a time. The sources were WMA files
+of 10 and 20 hours at 44.1 kHz in stereo, made of a LibriVox chapter that repeats.
+
+| Encoder | 10 hours at the highest rate | 20 hours at 128 kbps | Hours of audio in an hour, at 128 kbps |
+|---|---|---|---|
+| Opus | 394 s (256 kbps) | 882 s | 82 |
+| AAC, Bånder Audio Core | 633 s (320 kbps) | 1,370 s | 53 |
+| AAC, fdk-aac | 2,408 s (320 kbps) | not run; one hour took 220 s, so about 4,400 s | 16 |
+| MP3 | 1,097 s (320 kbps) | 2,369 s | 30 |
+
+`SpokenDelivery` converts to 128 kbps and refuses what is longer than 20 hours for Opus and 10 hours for AAC and MP3.
+Every browser of the table above decodes Opus. The longest files need a server with a quarter of this speed for Opus, a
+fifth for Bånder Audio Core, a third for MP3 and two thirds for fdk-aac. FFmpeg's own AAC encoder was not measured. A
+conversion that takes over an hour fails, and the file then cannot play there.

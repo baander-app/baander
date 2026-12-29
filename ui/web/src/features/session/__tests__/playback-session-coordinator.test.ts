@@ -677,6 +677,41 @@ describe('browser playback coordination', () => {
     expect(h.requests).toHaveLength(2)
   })
 
+  it('sends the last of several rates chosen while an earlier intent executes', async () => {
+    const h = controlledServer({ media: { kind: 'spoken', publicId: 'book' } })
+    const first = requestPlayback({ action: 'rate', rate: 1.05 })
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1))
+    expect(h.requests[0].payload).toMatchObject({ action: 'rate', rate: 1.05 })
+    const second = requestPlayback({ action: 'rate', rate: 1.1 })
+    const third = requestPlayback({ action: 'rate', rate: 1.15 })
+    h.settle(0)
+    h.publish()
+    await first
+    await vi.waitFor(() => expect(h.requests).toHaveLength(2))
+    expect(h.requests[1].payload).toMatchObject({ action: 'rate', rate: 1.15 })
+    h.settle(1)
+    h.publish()
+    await Promise.all([second, third])
+  })
+
+  it('names the kinds of its players when it registers, and observes the rate of a book', async () => {
+    const book = { kind: 'spoken' as const, publicId: 'book' }
+    cleanup.push(registerPlaybackAdapter({ kind: 'spoken', supportsVolume: true, prepare: vi.fn(async () => {}), quiesce: vi.fn(),
+      execute: vi.fn(async () => ({ observedState: 'playing' as const, position: 60, rate: 1.5 })),
+      observe: () => ({ observedState: 'playing', position: 60, rate: 1.5 }) }))
+    const h = harness(); cleanup.push(h.stop)
+    await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'session.endpoint', capabilities: ['spoken', 'volume'] })))
+    const playing = snapshot({ media: book, rate: 1.5, activeIncarnationId: endpoint.incarnationId, desiredState: 'playing' })
+    vi.mocked(AXIOS_INSTANCE.post).mockResolvedValue({ data: { data: playing } })
+    h.receive({ ...playing, endpoint, commands: [issue('load', {
+      payload: { media: book, queue: [], currentTrackIndex: 0, position: 60, rate: 1.5, desiredState: 'playing' } })] })
+    await vi.waitFor(() => expect(AXIOS_INSTANCE.post).toHaveBeenCalledWith('/api/session/ack',
+      expect.objectContaining({ outcome: 'applied', rate: 1.5 }), expect.anything()))
+    await vi.waitFor(() => expect(AXIOS_INSTANCE.post).toHaveBeenCalledWith('/api/session/observe',
+      expect.objectContaining({ observedState: 'playing', position: 60, rate: 1.5 }), expect.anything()))
+  })
+
   it('sets the volume of this tab without a control while nothing plays anywhere', async () => {
     const setVolume = vi.fn()
     cleanup.push(registerPlaybackAdapter({ ...player().adapter, setVolume }))
@@ -1377,8 +1412,8 @@ describe('browser playback coordination', () => {
     await appended
   })
 
-  it('leaves a film alone when it clears the music queue', async () => {
-    const h = controlledServer({ media: { kind: 'video', publicId: 'film' } })
+  it.each(['video', 'spoken'] as const)('leaves a %s alone when it clears the music queue', async kind => {
+    const h = controlledServer({ media: { kind, publicId: 'beside-the-queue' } })
     const clearing = requestPlayback({ action: 'queue', operation: { type: 'clear' } })
     await vi.waitFor(() => expect(h.requests).toHaveLength(1))
     expect(h.requests[0].payload).toMatchObject({ action: 'queue', queue: [], currentTrackIndex: 0 })
@@ -1434,8 +1469,8 @@ describe('browser playback coordination', () => {
       await restoring
     })
 
-    it('starts nothing beside a film', async () => {
-      const h = controlledServer({ media: { kind: 'video', publicId: 'film' } })
+    it.each(['video', 'spoken'] as const)('starts nothing beside a %s', async kind => {
+      const h = controlledServer({ media: { kind, publicId: 'beside-the-queue' } })
       const restoring = requestPlayback(restore)
       await vi.waitFor(() => expect(h.requests).toHaveLength(1))
       expect(h.requests[0].payload).toMatchObject(queueOnly)
@@ -2071,6 +2106,7 @@ describe('browser playback coordination', () => {
 
     it.each([
       ['a film that is open', { ...film, desiredState: 'paused', observedState: 'paused' }],
+      ['a book that is open', { ...film, media: { kind: 'spoken', publicId: 'book' }, desiredState: 'paused', observedState: 'paused' }],
       ['the song', { position: 40, desiredState: 'paused', observedState: 'paused' }],
     ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with %s', async (_, state) => {
       const h = controlledServer(state)

@@ -96,6 +96,30 @@ TEST_CASE("a delivery names only the choices that were made")
     CHECK(full["party"].string() == "party-1");
 }
 
+TEST_CASE("a file of a book is asked for by a player that finds its places in it")
+{
+    Fixture f;
+    const DeliveryRequest request{.kind = "spoken", .id = "part-1"};
+    CHECK_FALSE(f.posted(request).contains("findsPlacesInMp3"));
+    const Json body = f.posted(request, {.containers = {"mp3"}, .findsPlacesInMp3 = true});
+    CHECK(body["kind"].string() == "spoken");
+    CHECK(body["findsPlacesInMp3"].boolean());
+    CHECK(destinationCapabilitiesOf(body).findsPlacesInMp3);
+}
+
+TEST_CASE("a file of a book that is still converted has an address of its own")
+{
+    Fixture f;
+    const char *address = "https://tv.baander.app/api/stream/original/spoken?id=part-1&format=opus&sig=sig&exp=100";
+    const std::string answer = R"({"kind": "encoded", "reason": "audio_codec_unsupported", "url": ")" + std::string(address) + R"("})";
+    const auto delivery = f.answered(answer.c_str(), {});
+    REQUIRE(delivery);
+    CHECK(delivery->kind == DeliveryKind::Encoded);
+    CHECK(delivery->url == address);
+    CHECK(incompatibilityText("audio_too_long_to_convert")
+          == "This device cannot play the file's format, and the file is too long for the server to convert.");
+}
+
 TEST_CASE("a disc's title is asked for in source quality")
 {
     Fixture f;

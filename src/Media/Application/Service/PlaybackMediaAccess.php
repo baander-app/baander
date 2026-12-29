@@ -7,6 +7,7 @@ namespace App\Media\Application\Service;
 use App\Catalog\Application\Port\VideoPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
 use App\Media\Application\Port\PlaybackMediaAccessInterface;
+use App\Media\Application\Port\SpokenItemsInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Party\Application\DTO\PartyPlaybackGrant;
@@ -23,6 +24,7 @@ final readonly class PlaybackMediaAccess implements PlaybackMediaAccessInterface
         private StreamPortInterface $streams,
         private VideoPortInterface $videos,
         private PartyPlaybackGrantPortInterface $parties,
+        private SpokenItemsInterface $spokenItems,
     ) {}
 
     public function assertTrackAccess(Uuid $owner, PublicId $track, ?PublicId $party = null): void
@@ -53,6 +55,14 @@ final readonly class PlaybackMediaAccess implements PlaybackMediaAccessInterface
     public function assertVideoAccess(Uuid $owner, PublicId $video, ?PublicId $party = null): void
     {
         $this->videoScope($owner, $video, $party);
+    }
+
+    public function assertSpokenAccess(Uuid $owner, PublicId $item): void
+    {
+        $library = $this->spokenItems->libraryOf($item);
+        if ($library === null || !$this->scopes->forUser($owner)->getLibraries()->allows($library)) {
+            throw new PlaybackMediaUnavailable();
+        }
     }
 
     public function videoScope(Uuid $owner, PublicId $video, ?PublicId $party = null): LibraryReadScope

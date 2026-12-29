@@ -420,7 +420,8 @@ typedef struct baander_platform
      * other devices and its list of sign-ins show, its `kind`, `tv`, `mobile` or `browser`, and what the player plays of `music` and of `video`.
      * Those two are objects with the lists `containers`, `videoCodecs`, `audioCodecs`, `passthroughAudioCodecs`,
      * `transports` and `pixelFormats`, in FFmpeg's names, and with `maxWidth`, `maxHeight`, `maxAudioChannels`,
-     * `maxBitDepth`, `supportsHdr` and `selectsTracksInFile`. The server picks a version of the media by them,
+     * `maxBitDepth`, `supportsHdr`, `selectsTracksInFile` and, for music, `findsPlacesInMp3`: whether the player plays from
+     * any place of an MP3 file of variable bit rate. The server picks a version of the media by them,
      * so a player without them plays nothing. `device.changed` replaces `video` when the device gets another screen or sound output.
      */
     baander_bytes device;

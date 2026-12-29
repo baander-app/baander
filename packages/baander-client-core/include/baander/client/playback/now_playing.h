@@ -17,13 +17,13 @@ namespace baander::client {
 /** What plays, here or on the device that holds the account's playback. */
 struct PlayingItem
 {
-    enum class Kind { None, Song, Station, Video };
+    enum class Kind { None, Song, Station, Video, Spoken };
 
     Kind kind = Kind::None;
     /** Tells one item from the next; that of a song is the song's own. */
     std::string id;
     std::string title;
-    /** The artist, the country and genres of a station, or `Video`. */
+    /** The artist, the country and genres of a station, `Video`, or the authors of a book or the show of an episode. */
     std::string subtitle;
     std::string album;
     /** A path at the server or the address of a station's logo; empty until it is known and without one. */
@@ -49,7 +49,7 @@ struct PlayingItem
     friend bool operator==(const PlayingItem &, const PlayingItem &) = default;
 };
 
-/** `song`, `station`, `video`, or empty for nothing. */
+/** `song`, `station`, `video`, `spoken` for a book or an episode, or empty for nothing. */
 std::string_view nameOf(PlayingItem::Kind kind);
 /** Its members, with the name of the kind. */
 Json toJson(const PlayingItem &item);

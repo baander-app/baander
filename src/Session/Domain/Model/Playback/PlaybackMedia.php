@@ -9,6 +9,9 @@ use InvalidArgumentException;
 
 final readonly class PlaybackMedia
 {
+    /** A spoken item is a book or a podcast episode, whatever number of files it has. */
+    public const array KINDS = ['song', 'video', 'spoken'];
+
     public function __construct(
         public string $kind,
         public PublicId $publicId,
@@ -17,7 +20,7 @@ final readonly class PlaybackMedia
         public ?string $selectedSubtitleRevision = null,
         public int $subtitleOffsetMs = 0,
     ) {
-        if (!in_array($kind, ['song', 'video'], true)) {
+        if (!in_array($kind, self::KINDS, true)) {
             throw new InvalidArgumentException('Unsupported playback media kind.');
         }
         if (abs($subtitleOffsetMs) > 10000 || ($kind !== 'video' && $subtitleOffsetMs !== 0)) {
@@ -42,8 +45,8 @@ final readonly class PlaybackMedia
         if ($media === null) {
             return null;
         }
-        if (!is_array($media) || !in_array($media['kind'] ?? null, ['song', 'video'], true) || !is_string($media['publicId'] ?? null)) {
-            throw new InvalidArgumentException('Media requires a song or video public identity.');
+        if (!is_array($media) || !in_array($media['kind'] ?? null, self::KINDS, true) || !is_string($media['publicId'] ?? null)) {
+            throw new InvalidArgumentException('Media requires a kind and a public identity.');
         }
         return self::fromArray($media);
     }
@@ -52,7 +55,7 @@ final readonly class PlaybackMedia
     public static function fromArray(array $media): self
     {
         if (!is_string($media['kind'] ?? null) || !is_string($media['publicId'] ?? null)) {
-            throw new InvalidArgumentException('Media requires a song or video public identity.');
+            throw new InvalidArgumentException('Media requires a kind and a public identity.');
         }
         foreach (['selectedSubtitleKey', 'selectedSubtitleRevision'] as $field) {
             if (isset($media[$field]) && !is_string($media[$field])) {

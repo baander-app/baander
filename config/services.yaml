@@ -1004,6 +1004,18 @@ services:
     App\Media\Application\Port\OriginalPlayabilityInterface:
         alias: App\Media\Application\Service\DeliveryDecisionService
 
+    App\Media\Application\Port\SpokenItemsInterface:
+        alias: App\Media\Infrastructure\NoSpokenItems
+
+    App\Media\Application\Port\SpokenSourcePortInterface:
+        alias: App\Media\Infrastructure\Service\SpokenSourceService
+
+    App\Media\Application\Port\SpokenDeliveryPortInterface:
+        alias: App\Media\Application\Service\SpokenDelivery
+
+    App\Media\Application\Port\Mp3PlacesInterface:
+        alias: App\Media\Infrastructure\Mp3FileHead
+
     App\Media\Application\Port\VideoQualityChoicesPortInterface:
         alias: App\Transcode\Infrastructure\VideoQualityChoices
 

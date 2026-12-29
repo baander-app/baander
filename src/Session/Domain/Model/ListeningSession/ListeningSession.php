@@ -7,7 +7,9 @@ namespace App\Session\Domain\Model\ListeningSession;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\Model\PublicId;
 use DateTimeImmutable;
+use App\Session\Domain\Model\Playback\PlaybackCommandType;
 use App\Session\Domain\Model\Playback\PlaybackMedia;
+use App\Session\Domain\Model\Playback\PlaybackRate;
 use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Session\Domain\Model\Playback\ObservedPlaybackState;
 use InvalidArgumentException;
@@ -94,9 +96,27 @@ final class ListeningSession
         ?float $position,
         ?PlaybackState $desired,
         ?float $volume = null,
+        ?float $rate = null,
     ): void {
-        if (!in_array($action, ['load', 'play', 'pause', 'seek', 'stop', 'volume', 'queue', 'subtitle'], true)) {
+        if (!in_array($action, PlaybackCommandType::CONTROLS, true)) {
             throw new InvalidArgumentException('Invalid playback action.');
+        }
+        if ($action === 'rate') {
+            if ($rate === null) {
+                throw new InvalidArgumentException('A rate command requires a rate.');
+            }
+            if ($media !== null || $queue !== null || $index !== null || $position !== null || $desired !== null || $volume !== null) {
+                throw new InvalidArgumentException('Rate commands cannot change media, queue, position, volume or playback state.');
+            }
+            self::assertHasRate($this->state->media);
+            $this->advanceRevision();
+            return;
+        }
+        if ($rate !== null) {
+            if ($action !== 'load' || $media === null) {
+                throw new InvalidArgumentException('Only loading media and the rate action may supply a rate.');
+            }
+            self::assertHasRate($media);
         }
         if ($action === 'subtitle' && (
             $media === null || $media->kind !== 'video' || !$media->matches($this->state->media)
@@ -143,10 +163,13 @@ final class ListeningSession
         $this->state->queue = $nextQueue;
         $this->state->currentTrackIndex = $nextIndex;
         if ($media !== null) {
-            if ($action === 'load' && $position === null && !$media->matches($this->state->media)) {
+            $isOther = !$media->matches($this->state->media);
+            if ($action === 'load' && $position === null && $isOther) {
                 // The session has one cursor and no resume position per media, so other media starts at zero.
                 $position = 0.0;
             }
+            // For the same reason other media starts at its own pace.
+            $this->state->rate = $rate ?? ($isOther ? PlaybackRate::NORMAL : $this->state->rate);
             if ($media->matches($this->state->media)
                 && ($action !== 'load' || ($this->state->activeIncarnationId !== null && $this->state->desiredState !== PlaybackState::Stopped))
                 && $media->viewing?->toArray() === $this->state->media?->viewing?->toArray()
@@ -197,9 +220,10 @@ final class ListeningSession
      *
      * @param list<string> $queue
      */
-    public function takeTitle(PlaybackMedia $media, array $queue, int $index): void
+    public function takeTitle(PlaybackMedia $media, array $queue, int $index, float $rate = PlaybackRate::NORMAL): void
     {
         $this->state->media = $media;
+        $this->state->rate = $rate;
         $this->state->queue = $queue;
         $this->state->currentTrackIndex = $index;
         $this->beginViewing();
@@ -332,13 +356,31 @@ final class ListeningSession
         $this->state->selectedDestinationId = $destinationId;
     }
 
-    public function observePlayback(ObservedPlaybackState $observed, float $position): void
+    /** A rate that the runner reports beside a song or a video is left out: those have none. */
+    public function observePlayback(ObservedPlaybackState $observed, float $position, ?float $rate = null): void
     {
         if (!is_finite($position) || $position < 0) {
             throw new InvalidArgumentException('Invalid observed cursor.');
         }
         $this->state->observedState = $observed;
         $this->state->position = $position;
+        if ($rate !== null && $this->state->media?->kind === 'spoken') {
+            $this->state->rate = $rate;
+        }
+    }
+
+    /** The rate that a rate command left: the runner's own answer, or the member's word while nothing runs. */
+    public function changeRate(float $rate): void
+    {
+        self::assertHasRate($this->state->media);
+        $this->state->rate = $rate;
+    }
+
+    private static function assertHasRate(?PlaybackMedia $media): void
+    {
+        if ($media?->kind !== 'spoken') {
+            throw new InvalidArgumentException('Only a book or an episode has a rate.');
+        }
     }
 
     public function confirmControl(bool $rejected, ?float $position): void
@@ -358,15 +400,17 @@ final class ListeningSession
         return $this->state->revision;
     }
 
-    public function clearStoppedVideo(): void
+    /** A song is part of the queue; a video or a spoken item only stands beside it. */
+    public function clearStoppedMediaBesideQueue(): void
     {
-        if ($this->state->media?->kind !== 'video' || $this->state->desiredState !== PlaybackState::Stopped
+        if (in_array($this->state->media?->kind, [null, 'song'], true) || $this->state->desiredState !== PlaybackState::Stopped
             || $this->state->observedState !== ObservedPlaybackState::Stopped) {
-            throw new \DomainException('Only a confirmed stopped video may discard its transient selection.');
+            throw new \DomainException('Only a confirmed stopped video, book or episode may discard its transient selection.');
         }
         $this->state->media = null;
-        // What remains is the music queue, and the cursor was the video's.
+        // What remains is the music queue, and the cursor and the rate were the media's.
         $this->state->position = 0.0;
+        $this->state->rate = PlaybackRate::NORMAL;
         $this->state->viewingGeneration = null;
         $this->state->previousViewingGeneration = null;
         $this->state->autoplayCancelled = false;
@@ -451,6 +495,11 @@ final class ListeningSession
     public function getPosition(): float
     {
         return $this->state->position;
+    }
+
+    public function rate(): float
+    {
+        return $this->state->rate;
     }
 
     public function getPlaybackState(): string

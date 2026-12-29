@@ -11,12 +11,13 @@ export interface PlaybackAcknowledgement {
   outcome: string
   position?: number
   volume?: number
+  rate?: number
   rejectionReason?: string
 }
 
 const outcomes: Record<PlaybackCommandResource['type'], string> = {
   prepare: 'prepared', quiesce: 'quiesced', start: 'started', stop: 'stopped',
-  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', subtitle: 'applied', volume: 'applied', observe: 'applied',
+  queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', subtitle: 'applied', volume: 'applied', rate: 'applied', observe: 'applied',
 }
 
 export class PlaybackCommandRunner {
@@ -131,9 +132,11 @@ export class PlaybackCommandRunner {
         if (command.type === 'pause' && observation.observedState !== 'paused') throw new Error('Playback did not pause.')
       }
       if (command.type === 'volume' && (observation.volume === undefined || !Number.isFinite(observation.volume) || observation.volume < 0 || observation.volume > 1)) throw new Error('The destination did not report its volume.')
+      if (command.type === 'rate' && observation.rate === undefined) throw new Error('The destination did not report its rate.')
       if (!current()) return staleAnswer()
       return { ...ack, outcome: outcomes[command.type], position: observation.position,
-        ...(observation.volume === undefined ? {} : { volume: observation.volume }) }
+        ...(observation.volume === undefined ? {} : { volume: observation.volume }),
+        ...(observation.rate === undefined ? {} : { rate: observation.rate }) }
     } catch (error) {
       if (error instanceof MediaCompatibilityError) ack.rejectionReason = error.reason
       return current() ? ack : staleAnswer()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Session\Interface\Request;
 
 use App\Shared\Domain\Model\PublicId;
+use App\Session\Application\DTO\PlaybackProtocol;
 use App\Session\Interface\Resource\PlaybackMediaResource;
 use App\Session\Interface\Validator\PlaybackMediaSelection;
 use OpenApi\Spec as OA;
@@ -17,7 +18,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         'expectedRevision' => new OA\Schema(type: 'integer', minimum: 0),
         'action' => new OA\Schema(
             type: 'string',
-            enum: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'],
+            enum: PlaybackProtocol::CONTROLS,
         ),
         'position' => new OA\Schema(
             type: 'number',
@@ -64,6 +65,15 @@ use Symfony\Component\Validator\Constraints as Assert;
             maximum: 1,
             default: null,
         ),
+        'rate' => new OA\Schema(
+            description: 'How fast a book or an episode plays, in steps of 0.05: what the action `rate` sets, or what a `load` begins at. A load without it keeps the rate of the same item and begins another one at 1.',
+            type: 'number',
+            format: 'float',
+            nullable: true,
+            minimum: 0.5,
+            maximum: 3,
+            default: null,
+        ),
         'persistSubtitlePreference' => new OA\Schema(type: 'boolean', nullable: true, default: null),
         'incarnationId' => new OA\Schema(
             type: 'string',
@@ -87,7 +97,7 @@ final readonly class ControlPlaybackRequest
         public string $requestId,
         #[Assert\PositiveOrZero]
         public int $expectedRevision,
-        #[Assert\Choice(choices: ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'])]
+        #[Assert\Choice(choices: PlaybackProtocol::CONTROLS)]
         public string $action,
         #[Assert\PositiveOrZero]
         public ?float $position = null,
@@ -106,6 +116,8 @@ final readonly class ControlPlaybackRequest
         #[Assert\Uuid]
         public ?string $incarnationId = null,
         public ?bool $persistSubtitlePreference = null,
+        #[Assert\Range(min: 0.5, max: 3)]
+        public ?float $rate = null,
     ) {}
 
     /** @return array<string,mixed> */

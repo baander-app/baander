@@ -8,7 +8,7 @@ The Session context coordinates an account's playback destination, media selecti
 
 | Model | Purpose |
 |-------|---------|
-| `ListeningSession` | One aggregate per user (`user_id` unique): holds the song or video selection, music queue, track index, source-time position, desired and observed playback states, selected destination, active endpoint incarnation, and revision |
+| `ListeningSession` | One aggregate per user (`user_id` unique): holds the selection (a song, a video, or a book or episode), music queue, track index, source-time position, rate, desired and observed playback states, selected destination, active endpoint incarnation, and revision |
 | `Device` | A registered browser device identified by its client-generated `device_id` and owner |
 
 `ListeningSession` and `Device` keep their fields in `ListeningSessionState` and `DeviceState`, which each model's private constructor, `create()` and `reconstitute()` share, as the project's aggregate root convention requires.
@@ -18,7 +18,9 @@ The Session context coordinates an account's playback destination, media selecti
 | Model | Kind | Purpose |
 |-------|------|---------|
 | `PlaybackTransfer` | Domain model | Tracks a handoff attempt between source and target incarnations through `preparing`, `quiescing`, and `starting` until it commits, fails, or becomes `uncertain` |
-| `PlaybackMedia` | Value object | Selected media item (`song` or `video` kind and `PublicId`) |
+| `PlaybackMedia` | Value object | Selected media item (`song`, `video` or `spoken` kind and `PublicId`); a spoken item is a book or a podcast episode |
+| `PlaybackRate` | Rule | How fast a book or an episode plays: 0.5 to 3 in steps of 0.05 |
+| `PlaybackCommandType` | Constants | The commands of the protocol, and which of them a member can ask for. `PlaybackProtocolVocabularyTest` compares them, the kinds, the capabilities and the rejection reasons with the database checks, the web parser and the client core |
 | `PlaybackState` | Enum | Desired playback state: `Playing`, `Paused`, `Stopped` |
 | `ObservedPlaybackState` | Enum | Endpoint-reported playback state: `Playing`, `Paused`, `Stopped`, `Unknown` |
 | `PlaybackOperation` | Enum | Coordination operation dispatched to `PlaybackCoordinationInterface`: `Endpoint`, `Transfer`, `Acknowledge`, `Observe`, `Control`, `Reconcile`, `Snapshot`, `RecoverLocal`, `Close`, `Override` |
@@ -29,7 +31,7 @@ Session uses `PlaybackCoordinator` instead of Messenger command handlers for ses
 
 | Interface | Implementation | Purpose |
 |-----------|---------------|---------|
-| `PlaybackCoordinationInterface` | `PlaybackCoordinator` | Apply controls (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`), endpoint registration, transfers, acknowledgements, observations, local recovery, close reports, overrides, snapshots, and reconciliation |
+| `PlaybackCoordinationInterface` | `PlaybackCoordinator` | Apply controls (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`, `subtitle`, `rate`), endpoint registration, transfers, acknowledgements, observations, local recovery, close reports, overrides, snapshots, and reconciliation |
 | `DevicePortInterface` | `DeviceAdapter` | Register, list, rename, and forget devices; forgetting the device a companion runs on revokes that companion |
 | `PlaybackStoreInterface` | `PlaybackStore` | Lock session state and persist destinations, incarnations, transfers, command intent, and request identity |
 | `PlaybackConnectionsInterface` | `PlaybackCommandRelay` | Bind authenticated WebSocket connections and replay changed complete snapshots and pending commands |
@@ -58,7 +60,7 @@ Endpoint-authenticated operations take the endpoint capability token in the `X-B
 | POST | `/api/session/transfer` | Begin an acknowledged playback transfer between incarnations, of what the session holds or of a title that the request brings |
 | POST | `/api/session/ack` | Acknowledge an owned endpoint command (`X-Baander-Playback-Endpoint` required) |
 | POST | `/api/session/observe` | Renew endpoint presence and report observed playback state (`X-Baander-Playback-Endpoint` required) |
-| POST | `/api/session/control` | Control the committed playback runner (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`) |
+| POST | `/api/session/control` | Control the committed playback runner (`load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`, `subtitle`, `rate`) |
 | POST | `/api/session/reconcile` | Stop an uncertain transfer target |
 | POST | `/api/session/recover-local` | Recover a proven stopped local browser incarnation using its recovery credential |
 | POST | `/api/session/close` | Report that an endpoint is going away and its players have stopped; the session is released from it in the same request (`X-Baander-Playback-Endpoint` required) |
@@ -83,7 +85,7 @@ Device mutation routes address a device by its 21-character `PublicId` (`{public
 | Direction | Context | Details |
 |-----------|---------|---------|
 | Depends on | Auth | `AuthenticatedUserIdentityInterface` for authenticated user resolution |
-| Depends on | Media | `PlaybackMediaAccessInterface` to authorize selected songs, videos, and queue entries |
+| Depends on | Media | `PlaybackMediaAccessInterface` to authorize selected songs, videos, books, episodes, and queue entries |
 | Depends on | Shared | `Uuid`, `PublicId`, `AbstractDomainEvent`, `ApiResponsesTrait`, `TransactionPortInterface`, and `ListeningSessionInteractionInterface` |
 | Depended on by | Shared | `WebSocketController` delegates playback messages and connection lifecycle through `ListeningSessionInteractionInterface` (implemented by `ListeningSessionInteractionAdapter`) |
 

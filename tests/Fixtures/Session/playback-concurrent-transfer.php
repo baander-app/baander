@@ -39,6 +39,7 @@ use App\Shared\Infrastructure\Doctrine\DoctrineTransaction;
 use App\Shared\Infrastructure\Doctrine\Type\CustomTypesRegistrar;
 use App\Shared\Infrastructure\Pagination\CursorCodec;
 use App\Shared\Infrastructure\Pagination\CursorPaginator;
+use App\Tests\Fixtures\Media\InMemorySpokenItems;
 use App\Tests\Support\LockOrder\RecordedConnection;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Decorator\EntityManagerDecorator;
@@ -86,7 +87,7 @@ final class PlaybackPersistenceFixture
         return new EntityManager($connection, $config);
     }
 
-    public static function coordinator(EntityManager $manager): PlaybackCoordinator
+    public static function coordinator(EntityManager $manager, InMemorySpokenItems $spokenItems = new InMemorySpokenItems()): PlaybackCoordinator
     {
         $registry = self::registry($manager);
         // In the application the store holds a pooled proxy that always resolves the current
@@ -108,16 +109,16 @@ final class PlaybackPersistenceFixture
 
             public function __construct(private readonly AbstractManagerRegistry $registry) {}
         };
-        return new PlaybackCoordinator(new PlaybackStore($current), new DoctrineTransaction($registry, new Swoole()), self::mediaAccess($manager));
+        return new PlaybackCoordinator(new PlaybackStore($current), new DoctrineTransaction($registry, new Swoole()), self::mediaAccess($manager, $spokenItems));
     }
 
-    public static function receiverGrants(EntityManager $manager): ReceiverPlaybackGrantCoordinator
+    public static function receiverGrants(EntityManager $manager, InMemorySpokenItems $spokenItems = new InMemorySpokenItems()): ReceiverPlaybackGrantCoordinator
     {
         return new ReceiverPlaybackGrantCoordinator(
             new ReceiverPlaybackGrantStore($manager),
             new PlaybackStore($manager),
             new DoctrineTransaction(self::registry($manager), new Swoole()),
-            self::mediaAccess($manager),
+            self::mediaAccess($manager, $spokenItems),
         );
     }
 
@@ -139,7 +140,7 @@ final class PlaybackPersistenceFixture
         };
     }
 
-    private static function mediaAccess(EntityManager $manager): PlaybackMediaAccessInterface
+    private static function mediaAccess(EntityManager $manager, InMemorySpokenItems $spokenItems): PlaybackMediaAccessInterface
     {
         $security = new Security(new Container());
         $libraries = new LibraryReadScopeProvider(
@@ -211,6 +212,7 @@ final class PlaybackPersistenceFixture
                 {
                 }
             },
+            $spokenItems,
         );
     }
 

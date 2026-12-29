@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parsePlaybackSnapshot } from '../services/playback-protocol'
+import { parsePlaybackSnapshot, playbackRate, projectedPosition } from '../services/playback-protocol'
 
 const snapshot = {
   schemaVersion: 1, publicId: 'playbackSession0000001', revision: 3,
@@ -165,5 +165,47 @@ describe('video viewing context in playback handoffs', () => {
       ...snapshot,
       media: { publicId: 'selectedVideo00000001', ...supplied }
     })).toBeNull()
+  })
+})
+
+
+describe('spoken items in the protocol', () => {
+  const media = { kind: 'spoken', publicId: 'spokenItem00000000001' }
+  const payload = { ...snapshot.commands[0].payload, media, rate: 1.5 }
+  const phone = {
+    destinationId: 'playbackTarget0000001', name: 'Phone', kind: 'mobile', capabilities: ['song', 'video', 'spoken'],
+    incarnationId: snapshot.activeIncarnationId, epoch: 1, observedState: 'playing', position: 3600, observedVolume: null, available: true,
+  }
+  const value = { ...snapshot, media, rate: 1.5, position: 3600, destinations: [phone], commands: [{ ...snapshot.commands[0], type: 'rate', payload }] }
+
+  it('reads a book with its rate, a device that plays books and a rate command', () => {
+    expect(parsePlaybackSnapshot(value)).toEqual(value)
+  })
+
+  it.each([0, 0.45, 3.05, '1.5', Number.NaN, null])('refuses the rate %s', rate => {
+    expect(parsePlaybackSnapshot({ ...value, rate })).toBeNull()
+    expect(parsePlaybackSnapshot({ ...value, commands: [{ ...value.commands[0], payload: { ...payload, rate } }] })).toBeNull()
+  })
+
+  it('refuses a rate command without a rate, and a viewing context for a book', () => {
+    expect(parsePlaybackSnapshot({ ...value, commands: [{ ...value.commands[0], payload: { ...payload, rate: undefined } }] })).toBeNull()
+    expect(parsePlaybackSnapshot({ ...value, media: { ...media, viewing: { titleKind: 'movie', titleId: 'selectedTitle00000001' } } })).toBeNull()
+  })
+
+  it('still refuses a kind that nobody has defined', () => {
+    expect(parsePlaybackSnapshot({ ...value, media: { ...media, kind: 'podcast' } })).toBeNull()
+    expect(parsePlaybackSnapshot({ ...value, destinations: [{ ...phone, capabilities: ['podcast'] }] })).toBeNull()
+  })
+
+  it('reads a snapshot without a rate as rate 1', () => {
+    const parsed = parsePlaybackSnapshot({ ...value, rate: undefined, commands: [] })
+    expect(parsed).not.toBeNull()
+    expect(playbackRate(parsed!)).toBe(1)
+    expect(projectedPosition(parsed!, 10_000)).toBe(3610)
+  })
+
+  it('moves the time of another device at its rate', () => {
+    expect(projectedPosition(parsePlaybackSnapshot(value)!, 10_000)).toBe(3615)
+    expect(projectedPosition(parsePlaybackSnapshot({ ...value, rate: 0.5 })!, 10_000)).toBe(3605)
   })
 })

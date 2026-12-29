@@ -2188,7 +2188,7 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["id", "public_id", "user_id", "active_device_id", "queue", "current_track_index", "playback_state", "created_at", "revision", "media", "desired_state", "observed_state", "selected_destination_id", "active_incarnation_id", "viewing_generation", "previous_viewing_generation", "autoplay_cancelled"],
-      "excluded_columns": ["position", "last_used_at", "updated_at"],
+      "excluded_columns": ["position", "rate", "last_used_at", "updated_at"],
       "families": ["sessions"],
       "scope_routes": ["user"],
       "readers": ["src/Session/Infrastructure/Doctrine/Repository/ListeningSessionDoctrineRepository.php", "src/Session/Infrastructure/Doctrine/PlaybackStore.php"],

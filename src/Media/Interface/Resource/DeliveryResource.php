@@ -14,6 +14,7 @@ use OpenApi\Spec as OA;
         'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),
         'subtitleDelivery' => new OA\Schema(type: 'string', enum: ['off', 'independent', 'burn-in']),
         'kind' => new OA\Schema(
+            description: 'A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place.',
             type: 'string',
             enum: ['original', 'cached', 'copy', 'encoded', 'incompatible'],
         ),

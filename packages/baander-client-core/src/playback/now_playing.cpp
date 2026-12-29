@@ -40,6 +40,7 @@ std::string_view nameOf(PlayingItem::Kind kind)
     case PlayingItem::Kind::Song: return "song";
     case PlayingItem::Kind::Station: return "station";
     case PlayingItem::Kind::Video: return "video";
+    case PlayingItem::Kind::Spoken: return "spoken";
     }
     return {};
 }
@@ -198,6 +199,13 @@ void NowPlaying::readRemote(PlayingItem &item) const
         item.title = session.videoTitle().empty() ? "Video" : session.videoTitle();
         item.subtitle = "Video";
         item.artworkUrl = session.videoArtworkUrl();
+    } else if (session.remoteKind() == "spoken") {
+        const SpokenItem spoken = session.spokenItem().value_or(SpokenItem());
+        item.kind = PlayingItem::Kind::Spoken;
+        item.id = spoken.publicId;
+        item.title = spoken.title.empty() ? "Spoken audio" : spoken.title;
+        item.subtitle = spoken.byline;
+        item.artworkUrl = spoken.coverUrl;
     } else {
         readSong(item);
     }
@@ -245,7 +253,8 @@ void NowPlaying::askArtwork()
 void NowPlaying::followPosition()
 {
     const MonotonicTime now = loop_.now();
-    const double elapsed = item_.playing ? std::chrono::duration<double>(now - lastPositionAt_).count() : 0;
+    const double pace = isRemote() ? parts_.session.rate() : 1;
+    const double elapsed = item_.playing ? std::chrono::duration<double>(now - lastPositionAt_).count() * pace : 0;
     const double expected = lastPosition_ + elapsed;
     lastPosition_ = position();
     lastPositionAt_ = now;
@@ -340,7 +349,7 @@ void NowPlaying::followRefusal()
 bool NowPlaying::isMusicWaiting() const
 {
     if (parts_.party.playsHere() || players_.music.radio()) return true;
-    if (isRemote()) return parts_.session.remoteKind() == "video" && !parts_.session.isStopped();
+    if (isRemote()) return !parts_.session.isStopped() && (parts_.session.remoteKind() == "video" || parts_.session.remoteKind() == "spoken");
     return isVideoHere();
 }
 

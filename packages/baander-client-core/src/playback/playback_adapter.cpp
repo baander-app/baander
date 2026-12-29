@@ -29,7 +29,7 @@ std::optional<PlaybackCommand> playbackCommandFrom(const Json &json)
 
 std::string normalizedRejectionReason(std::string_view reason)
 {
-    static constexpr std::array<std::string_view, 22> kReasons{
+    static constexpr std::array<std::string_view, 23> kReasons{
         "source_color_metadata_unavailable",
         "video_pixel_format_unsupported",
         "video_bit_depth_unsupported",
@@ -44,6 +44,7 @@ std::string normalizedRejectionReason(std::string_view reason)
         "container_unsupported",
         "audio_stream_unavailable",
         "audio_transcoding_disabled",
+        "audio_too_long_to_convert",
         "destination_media_unsupported",
         "subtitle_delivery_unsupported",
         "subtitle_unavailable",

@@ -77,6 +77,8 @@ public:
     Json queue = Json::array();
     int index = 0;
     double position = 0;
+    /** Left out of the snapshots while there is none, as by a server that has no rate for the media. */
+    std::optional<double> rate;
     std::string desired = "stopped";
     std::string observed = "stopped";
     std::string active;
@@ -429,7 +431,7 @@ private:
         for (const Json &command : commands) {
             if (!forIncarnation.empty() && command["incarnationId"].string() == forIncarnation) own.append(command);
         }
-        return Json::object({
+        Json state = Json::object({
             {"schemaVersion", 1},
             {"publicId", "session"},
             {"revision", revision},
@@ -444,6 +446,7 @@ private:
             {"destinations", std::move(destinations)},
             {"commands", std::move(own)},
         });
+        return state.setPresent("rate", rate);
     }
 
     void order(const std::string &incarnation, const std::string &type, const std::string &attempt, const std::string &request,
@@ -479,6 +482,7 @@ private:
             if (type == "quiesce" || type == "pause") endpoint.observed = "paused";
             else if (type == "stop") endpoint.observed = "stopped";
             else if (type == "volume") endpoint.volume = payload["volume"].number();
+            else if (type == "rate") rate = payload["rate"].number();
             else endpoint.observed = payload["desiredState"].string();
         }
         static const std::map<std::string, std::string, std::less<>> outcomes{
@@ -663,6 +667,14 @@ private:
                 {"posterUrl", "/api/movies/movie-1/poster"},
                 {"videos", Json::array({Json::object({{"publicId", "video-1"}, {"duration", 6960}})})}}));
         }
+        if (path == "/api/spoken-items/book-1") {
+            return data(Json::object({
+                {"publicId", "book-1"}, {"title", "The Lighthouse Keeper"}, {"byline", "Ada Winter"}, {"coverUrl", "/api/images/cover-1/file"},
+                {"duration", 7200},
+                {"files", Json::array({Json::object({{"publicId", "part-1"}, {"start", 0}, {"duration", 3600}}),
+                                       Json::object({{"publicId", "part-2"}, {"start", 3600}, {"duration", 3600}})})},
+                {"chapters", Json::array()}}));
+        }
         if (path == "/api/session/snapshot") return data(snapshot());
         if (path == "/api/session/recover-local") return recover(body);
         if (path == "/api/session/close") return close(body);
@@ -774,7 +786,7 @@ private:
         else if (action == "load") desired = body["desiredState"].string("playing");
         ++revision;
         controlResults_[request] = Json::object({{"requestId", request}, {"outcome", active.empty() ? Json("retained") : Json()}});
-        if (!active.empty()) order(active, action, request, request, Json::object().setPresent("volume", body["volume"]));
+        if (!active.empty()) order(active, action, request, request, Json::object().setPresent("volume", body["volume"]).setPresent("rate", body["rate"]));
         push();
     }
 

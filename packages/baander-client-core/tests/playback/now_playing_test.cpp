@@ -557,6 +557,28 @@ TEST_CASE("the queue of another device comes back paused when it was, also after
     CHECK(f.now.position() == 30);
 }
 
+TEST_CASE("a book on another device is shown with its length and at its pace")
+{
+    Fixture f;
+    f.coordinator.setAccount(f.account());
+    f.server.addDevice("Kitchen").capabilities = Json::array({"song", "video", "spoken"});
+    f.server.playOn("Kitchen", {"song-1", "song-2"}, 1, 3600);
+    f.server.media = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
+    f.server.rate = 3;
+    ++f.server.revision;
+    REQUIRE(f.join());
+    REQUIRE(f.shows("The Lighthouse Keeper"));
+    CHECK(f.item() == PlayingItem{.kind = Kind::Spoken, .id = "book-1", .title = "The Lighthouse Keeper", .subtitle = "Ada Winter",
+                                  .artworkUrl = "/api/images/cover-1/file", .remote = true, .playing = true, .duration = 7200, .volume = 1,
+                                  .canSkip = false, .canSeek = true});
+    CHECK(toJson(f.item())["kind"].string() == "spoken");
+    const double before = f.now.position();
+    const int jumps = f.jumps;
+    f.clock.advance(10s);
+    CHECK(f.now.position() == doctest::Approx(before + 30));
+    CHECK(f.jumps == jumps);
+}
+
 TEST_CASE("the other devices learn that the queue here was cleared and that it came back")
 {
     Fixture f;

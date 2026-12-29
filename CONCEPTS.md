@@ -974,6 +974,14 @@ Admission and signing carry this identity as `requestId`; individual playback co
 A playback handoff whose target may have started but has not confirmed its state.
 The source retains its media and cursor while paused until reconciliation establishes whether it can resume without overlapping the target.
 
+### Spoken item
+
+A book or a podcast episode as a playback session holds it: one item with one length and one position, whatever number of files it has. The files have an order, and a time in the item lies in one of them. It stands beside the music queue, which keeps its place meanwhile.
+
+### Playback rate
+
+How fast a spoken item plays, from 0.5 to 3 times its own pace. It belongs to the playback session, so another device that shows the item moves the time at the same pace, and can change it. Songs and videos play at 1.
+
 ### Disclosed command
 
 A playback command that was included in a snapshot built for the endpoint incarnation it addresses. That snapshot is the only way a command leaves the server, and the command records the first time it happened.

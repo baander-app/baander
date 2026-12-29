@@ -1460,6 +1460,7 @@ export type CreateReceiverGrantRequestMediaKind = typeof CreateReceiverGrantRequ
 export const CreateReceiverGrantRequestMediaKind = {
   song: 'song',
   video: 'video',
+  spoken: 'spoken',
 } as const;
 
 export type CreateReceiverGrantRequestDelivery = typeof CreateReceiverGrantRequestDelivery[keyof typeof CreateReceiverGrantRequestDelivery];
@@ -1548,6 +1549,7 @@ export type DeliveryRequestKind = typeof DeliveryRequestKind[keyof typeof Delive
 export const DeliveryRequestKind = {
   track: 'track',
   video: 'video',
+  spoken: 'spoken',
 } as const;
 
 /**
@@ -1573,6 +1575,7 @@ export const DeliveryRequestQualityTier = {
 
 export interface DeliveryRequest {
   kind: DeliveryRequestKind;
+  /** Public ID of the track or the video. For `spoken`, that of one file of a book or an episode, as `/api/spoken-items/{publicId}` lists them */
   id: string;
   /**
      * @minItems 1
@@ -1643,6 +1646,8 @@ export interface DeliveryRequest {
      * @items.maxLength 32
      */
   passthroughAudioCodecs?: string[];
+  /** Whether the destination plays from any place of an MP3 file of variable bit rate or without a length header, as mpv does by reading the file up to there. A browser or Media3 lands seconds or minutes away, so without this member a `spoken` file of that kind is delivered as a copy in MP4. No effect on a track or a video */
+  findsPlacesInMp3?: boolean;
   /**
      * @maxItems 32
      * @items.maxLength 32
@@ -2326,6 +2331,7 @@ export type RegisterPlaybackEndpointRequestCapabilitiesItem = typeof RegisterPla
 export const RegisterPlaybackEndpointRequestCapabilitiesItem = {
   song: 'song',
   video: 'video',
+  spoken: 'spoken',
   volume: 'volume',
   'subtitle-rendering': 'subtitle-rendering',
 } as const;
@@ -2341,7 +2347,7 @@ export interface RegisterPlaybackEndpointRequest {
   kind?: RegisterPlaybackEndpointRequestKind;
   /**
      * @minItems 1
-     * @maxItems 4
+     * @maxItems 5
      */
   capabilities?: RegisterPlaybackEndpointRequestCapabilitiesItem[];
   /** @nullable */
@@ -2363,12 +2369,16 @@ export const TransferPlaybackRequestDesiredState = {
   paused: 'paused',
 } as const;
 
+/**
+ * A spoken item is a book or a podcast episode; its files and chapters are at `/api/spoken-items/{publicId}`.
+ */
 export type PlaybackMediaResourceKind = typeof PlaybackMediaResourceKind[keyof typeof PlaybackMediaResourceKind];
 
 
 export const PlaybackMediaResourceKind = {
   song: 'song',
   video: 'video',
+  spoken: 'spoken',
 } as const;
 
 export type PlaybackViewingContextResourceTitleKind = typeof PlaybackViewingContextResourceTitleKind[keyof typeof PlaybackViewingContextResourceTitleKind];
@@ -2391,6 +2401,7 @@ export interface PlaybackViewingContextResource {
 }
 
 export interface PlaybackMediaResource {
+  /** A spoken item is a book or a podcast episode; its files and chapters are at `/api/spoken-items/{publicId}`. */
   kind: PlaybackMediaResourceKind;
   publicId: string;
   /** @nullable */
@@ -2437,6 +2448,13 @@ export interface TransferPlaybackRequest {
      */
   position?: number | null;
   /**
+     * How fast the media plays, for a book or an episode, in steps of 0.05. Without it the item that the session holds keeps its rate, and another one plays at 1.
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  rate?: number | null;
+  /**
      * Whether the media plays or waits at its position. It plays without this member.
      * @nullable
      */
@@ -2478,6 +2496,7 @@ export const AcknowledgePlaybackRequestRejectionReason = {
   container_unsupported: 'container_unsupported',
   audio_stream_unavailable: 'audio_stream_unavailable',
   audio_transcoding_disabled: 'audio_transcoding_disabled',
+  audio_too_long_to_convert: 'audio_too_long_to_convert',
   destination_media_unsupported: 'destination_media_unsupported',
   subtitle_delivery_unsupported: 'subtitle_delivery_unsupported',
   subtitle_unavailable: 'subtitle_unavailable',
@@ -2509,6 +2528,13 @@ export interface AcknowledgePlaybackRequest {
      * @nullable
      */
   volume?: number | null;
+  /**
+     * The rate that the device plays at after a `rate` command, which is answered with it.
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  rate?: number | null;
   /** @nullable */
   rejectionReason?: AcknowledgePlaybackRequestRejectionReason;
 }
@@ -2536,6 +2562,13 @@ export interface ObservePlaybackRequest {
      * @nullable
      */
   volume?: number | null;
+  /**
+     * The rate that a book or an episode plays at, in steps of 0.05. The session leaves out the rate of a device that plays something else.
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  rate?: number | null;
 }
 
 export type ControlPlaybackRequestAction = typeof ControlPlaybackRequestAction[keyof typeof ControlPlaybackRequestAction];
@@ -2550,6 +2583,7 @@ export const ControlPlaybackRequestAction = {
   volume: 'volume',
   queue: 'queue',
   subtitle: 'subtitle',
+  rate: 'rate',
 } as const;
 
 /**
@@ -2597,6 +2631,13 @@ export interface ControlPlaybackRequest {
      * @nullable
      */
   volume?: number | null;
+  /**
+     * How fast a book or an episode plays, in steps of 0.05: what the action `rate` sets, or what a `load` begins at. A load without it keeps the rate of the same item and begins another one at 1.
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  rate?: number | null;
   /** @nullable */
   persistSubtitlePreference?: boolean | null;
   /** @nullable */
@@ -7537,6 +7578,7 @@ export type ReceiverGrantResourceMediaKind = typeof ReceiverGrantResourceMediaKi
 export const ReceiverGrantResourceMediaKind = {
   song: 'song',
   video: 'video',
+  spoken: 'spoken',
 } as const;
 
 export type ReceiverGrantResourceDelivery = { [key: string]: unknown };
@@ -7548,7 +7590,7 @@ export interface ReceiverGrantResource {
   token?: string;
   /** Narrow receiver renewal credential; returned only when issued. */
   renewalToken?: string;
-  /** Relative receiver media URL; returned when issued. */
+  /** Relative receiver media URL; returned when issued. For a spoken item the receiver adds `file`, the public ID of one of its files. */
   url?: string;
   expiresAt: string;
   mediaKind: ReceiverGrantResourceMediaKind;
@@ -7566,6 +7608,9 @@ export const DeliveryResourceSubtitleDelivery = {
   'burn-in': 'burn-in',
 } as const;
 
+/**
+ * A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place.
+ */
 export type DeliveryResourceKind = typeof DeliveryResourceKind[keyof typeof DeliveryResourceKind];
 
 
@@ -7599,6 +7644,7 @@ export interface DeliveryResource {
   /** @nullable */
   selectedSubtitleKey?: string | null;
   subtitleDelivery?: DeliveryResourceSubtitleDelivery;
+  /** A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place. */
   kind: DeliveryResourceKind;
   /** @nullable */
   reason?: string | null;
@@ -7674,6 +7720,54 @@ export interface ImageResource {
   createdAt: string;
   /** Last update timestamp */
   updatedAt: string;
+}
+
+export type SpokenItemResourceFilesItem = {
+  /** Asks `/api/stream/delivery` for the file with the kind `spoken` */
+  publicId: string;
+  /**
+     * Seconds from the beginning of the item
+     * @minimum 0
+     */
+  start: number;
+  /** @minimum 0 */
+  duration: number;
+};
+
+export type SpokenItemResourceChaptersItem = {
+  /**
+     * Null when nothing names the chapter
+     * @nullable
+     */
+  title: string | null;
+  /** @minimum 0 */
+  start: number;
+  /** @minimum 0 */
+  end: number;
+};
+
+export interface SpokenItemResource {
+  publicId: string;
+  title: string;
+  /**
+     * The authors of a book, or the show of an episode
+     * @nullable
+     */
+  byline: string | null;
+  /** @nullable */
+  coverUrl: string | null;
+  /**
+     * Seconds of all files together
+     * @minimum 0
+     */
+  duration: number;
+  /**
+     * In playing order. A time in the item lies in the last file that starts at or before it, so the end of a file is the beginning of the next one
+     * @minItems 1
+     */
+  files: SpokenItemResourceFilesItem[];
+  /** In the order of time, with seconds from the beginning of the item. Empty for an item without chapters */
+  chapters: SpokenItemResourceChaptersItem[];
 }
 
 export interface MetadataProviderResource {
@@ -9374,6 +9468,7 @@ export type PlaybackDestinationResourceCapabilitiesItem = typeof PlaybackDestina
 export const PlaybackDestinationResourceCapabilitiesItem = {
   song: 'song',
   video: 'video',
+  spoken: 'spoken',
   volume: 'volume',
   'subtitle-rendering': 'subtitle-rendering',
 } as const;
@@ -9429,16 +9524,17 @@ export const PlaybackCommandResourceType = {
   prepare: 'prepare',
   quiesce: 'quiesce',
   start: 'start',
-  stop: 'stop',
+  observe: 'observe',
+  advance: 'advance',
   play: 'play',
   pause: 'pause',
   seek: 'seek',
   load: 'load',
-  observe: 'observe',
+  stop: 'stop',
   volume: 'volume',
   queue: 'queue',
-  advance: 'advance',
   subtitle: 'subtitle',
+  rate: 'rate',
 } as const;
 
 export type PlaybackCommandResourcePayloadDesiredState = typeof PlaybackCommandResourcePayloadDesiredState[keyof typeof PlaybackCommandResourcePayloadDesiredState];
@@ -9468,6 +9564,12 @@ export type PlaybackCommandResourcePayload = {
      * @nullable
      */
   volume?: number | null;
+  /**
+     * How fast the media plays; 1 where it is absent. A `rate` command asks for this rate.
+     * @minimum 0.5
+     * @maximum 3
+     */
+  rate?: number;
 };
 
 export interface PlaybackCommandResource {
@@ -9523,6 +9625,12 @@ export interface PlaybackSnapshotResource {
   currentTrackIndex: number;
   /** @minimum 0 */
   position: number;
+  /**
+     * How fast the media plays: a client that shows the time of another device moves it at this pace. Only a book or an episode has a rate other than 1, which also holds where it is absent.
+     * @minimum 0.5
+     * @maximum 3
+     */
+  rate?: number;
   playbackState: PlaybackSnapshotResourcePlaybackState;
   desiredState: PlaybackSnapshotResourceDesiredState;
   observedState: PlaybackSnapshotResourceObservedState;
@@ -13900,6 +14008,16 @@ export type HeadStreamOriginalTrackParams = {
   party?: string;
 };
 
+export type GetStreamOriginalSpokenParams = {
+  /** Public ID of the file */
+  id: string;
+};
+
+export type HeadStreamOriginalSpokenParams = {
+  /** Public ID of the file */
+  id: string;
+};
+
 export type PostReceiverGrantCreate200 = {
   data: ReceiverGrantResource;
 };
@@ -13916,8 +14034,21 @@ export type GetReceiverTrackParams = {
   token: string;
 };
 
+export type GetReceiverSpokenParams = {
+  token: string;
+  /**
+   * Public ID of one of the files that `/api/spoken-items/{publicId}` lists; a grant is for all of them
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  file: string;
+};
+
 export type GetReceiverVideoParams = {
   token: string;
+};
+
+export type GetSpokenItemShow200 = {
+  data: SpokenItemResource;
 };
 
 export type GetStreamTrackParams = {
@@ -40942,6 +41073,206 @@ export const useHeadStreamOriginalTrack = <TError = ErrorType<ApiError>,
       return useMutation(getHeadStreamOriginalTrackMutationOptions(options), queryClient);
     }
 
+export const getGetStreamOriginalSpokenUrl = (params: GetStreamOriginalSpokenParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/stream/original/spoken?${stringifiedParams}` : `/api/stream/original/spoken`
+}
+
+/**
+ * The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.
+ * @summary Deliver a file of a book or an episode
+ */
+export const getStreamOriginalSpoken = async (params: GetStreamOriginalSpokenParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetStreamOriginalSpokenUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStreamOriginalSpokenQueryKey = (params?: GetStreamOriginalSpokenParams,) => {
+    return [
+    `/api/stream/original/spoken`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetStreamOriginalSpokenQueryOptions = <TData = Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError = ErrorType<ApiError>>(params: GetStreamOriginalSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStreamOriginalSpokenQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStreamOriginalSpoken>>> = ({ signal }) => getStreamOriginalSpoken(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetStreamOriginalSpokenQueryResult = NonNullable<Awaited<ReturnType<typeof getStreamOriginalSpoken>>>
+export type GetStreamOriginalSpokenQueryError = ErrorType<ApiError>
+
+
+/**
+ * The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.
+ * @summary Deliver a file of a book or an episode
+ */
+export function useGetStreamOriginalSpoken<TData = Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError = ErrorType<ApiError>>(
+ params: GetStreamOriginalSpokenParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStreamOriginalSpoken>>,
+          TError,
+          Awaited<ReturnType<typeof getStreamOriginalSpoken>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.
+ * @summary Deliver a file of a book or an episode
+ */
+export function useGetStreamOriginalSpoken<TData = Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError = ErrorType<ApiError>>(
+ params: GetStreamOriginalSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getStreamOriginalSpoken>>,
+          TError,
+          Awaited<ReturnType<typeof getStreamOriginalSpoken>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.
+ * @summary Deliver a file of a book or an episode
+ */
+export function useGetStreamOriginalSpoken<TData = Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError = ErrorType<ApiError>>(
+ params: GetStreamOriginalSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The signed address that `/api/stream/delivery` gives for the kind `spoken`: the file itself, a copy of its audio in MP4 (`mode=copy`), or its conversion (`format`). A conversion that still runs is sent from its beginning and has no byte ranges.
+ * @summary Deliver a file of a book or an episode
+ */
+export function useGetStreamOriginalSpoken<TData = Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError = ErrorType<ApiError>>(
+ params: GetStreamOriginalSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getStreamOriginalSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetStreamOriginalSpokenQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getHeadStreamOriginalSpokenUrl = (params: HeadStreamOriginalSpokenParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/stream/original/spoken?${stringifiedParams}` : `/api/stream/original/spoken`
+}
+
+/**
+ * @summary Return the headers of a file of a book or an episode without a body
+ */
+export const headStreamOriginalSpoken = async (params: HeadStreamOriginalSpokenParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getHeadStreamOriginalSpokenUrl(params),
+  {
+    ...options,
+    method: 'HEAD'
+
+
+  }
+);}
+
+
+
+
+
+export const getHeadStreamOriginalSpokenMutationKey = () => ['headStreamOriginalSpoken'] as const;
+
+export const getHeadStreamOriginalSpokenMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headStreamOriginalSpoken>>, TError,HeadStreamOriginalSpokenMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof headStreamOriginalSpoken>>, TError,HeadStreamOriginalSpokenMutationVariables, TContext> => {
+
+const mutationKey = getHeadStreamOriginalSpokenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof headStreamOriginalSpoken>>, HeadStreamOriginalSpokenMutationVariables> = (props) => {
+          const {params} = props ?? {};
+
+          return  headStreamOriginalSpoken(params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type HeadStreamOriginalSpokenMutationResult = NonNullable<Awaited<ReturnType<typeof headStreamOriginalSpoken>>>
+
+    export type HeadStreamOriginalSpokenMutationError = ErrorType<ApiError>
+    export type HeadStreamOriginalSpokenMutationVariables = {params: HeadStreamOriginalSpokenParams}
+
+    /** @summary Return the headers of a file of a book or an episode without a body */
+export const useHeadStreamOriginalSpoken = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headStreamOriginalSpoken>>, TError,HeadStreamOriginalSpokenMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof headStreamOriginalSpoken>>,
+        TError,
+        HeadStreamOriginalSpokenMutationVariables,
+        TContext
+      > => {
+      return useMutation(getHeadStreamOriginalSpokenMutationOptions(options), queryClient);
+    }
+
 export const getPostReceiverGrantCreateUrl = () => {
 
 
@@ -41410,6 +41741,186 @@ export const useHeadReceiverTrack = <TError = ErrorType<unknown>,
       return useMutation(getHeadReceiverTrackMutationOptions(options), queryClient);
     }
 
+export const getGetReceiverSpokenUrl = (params: GetReceiverSpokenParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/receiver/spoken?${stringifiedParams}` : `/api/receiver/spoken`
+}
+
+/**
+ * @summary Deliver a file of a granted book or episode
+ */
+export const getReceiverSpoken = async (params: GetReceiverSpokenParams, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getGetReceiverSpokenUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReceiverSpokenQueryKey = (params?: GetReceiverSpokenParams,) => {
+    return [
+    `/api/receiver/spoken`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetReceiverSpokenQueryOptions = <TData = Awaited<ReturnType<typeof getReceiverSpoken>>, TError = ErrorType<void>>(params: GetReceiverSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReceiverSpokenQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReceiverSpoken>>> = ({ signal }) => getReceiverSpoken(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetReceiverSpokenQueryResult = NonNullable<Awaited<ReturnType<typeof getReceiverSpoken>>>
+export type GetReceiverSpokenQueryError = ErrorType<void>
+
+
+/** @summary Deliver a file of a granted book or episode */
+export function useGetReceiverSpoken<TData = Awaited<ReturnType<typeof getReceiverSpoken>>, TError = ErrorType<void>>(
+ params: GetReceiverSpokenParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSpoken>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSpoken>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a file of a granted book or episode */
+export function useGetReceiverSpoken<TData = Awaited<ReturnType<typeof getReceiverSpoken>>, TError = ErrorType<void>>(
+ params: GetReceiverSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReceiverSpoken>>,
+          TError,
+          Awaited<ReturnType<typeof getReceiverSpoken>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a file of a granted book or episode */
+export function useGetReceiverSpoken<TData = Awaited<ReturnType<typeof getReceiverSpoken>>, TError = ErrorType<void>>(
+ params: GetReceiverSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Deliver a file of a granted book or episode */
+export function useGetReceiverSpoken<TData = Awaited<ReturnType<typeof getReceiverSpoken>>, TError = ErrorType<void>>(
+ params: GetReceiverSpokenParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReceiverSpoken>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetReceiverSpokenQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getHeadReceiverSpokenUrl = () => {
+
+
+
+
+  return `/api/receiver/spoken`
+}
+
+/**
+ * @summary Return the headers of a granted file without a body
+ */
+export const headReceiverSpoken = async ( options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getHeadReceiverSpokenUrl(),
+  {
+    ...options,
+    method: 'HEAD'
+
+
+  }
+);}
+
+
+
+
+
+export const getHeadReceiverSpokenMutationKey = () => ['headReceiverSpoken'] as const;
+
+export const getHeadReceiverSpokenMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverSpoken>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof headReceiverSpoken>>, TError,void, TContext> => {
+
+const mutationKey = getHeadReceiverSpokenMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof headReceiverSpoken>>, void> = () => {
+
+
+          return  headReceiverSpoken(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type HeadReceiverSpokenMutationResult = NonNullable<Awaited<ReturnType<typeof headReceiverSpoken>>>
+
+    export type HeadReceiverSpokenMutationError = ErrorType<unknown>
+
+
+    /** @summary Return the headers of a granted file without a body */
+export const useHeadReceiverSpoken = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof headReceiverSpoken>>, TError,void, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof headReceiverSpoken>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getHeadReceiverSpokenMutationOptions(options), queryClient);
+    }
+
 export const getGetReceiverVideoUrl = (params: GetReceiverVideoParams,) => {
   const normalizedParams = new URLSearchParams();
 
@@ -41589,6 +42100,120 @@ export const useHeadReceiverVideo = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getHeadReceiverVideoMutationOptions(options), queryClient);
     }
+
+export const getGetSpokenItemShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/spoken-items/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.
+ * @summary What a player needs of a book or a podcast episode
+ */
+export const getSpokenItemShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<GetSpokenItemShow200> => {
+
+  return customInstance<GetSpokenItemShow200>(getGetSpokenItemShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSpokenItemShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/spoken-items/${publicId}`
+    ] as const;
+    }
+
+
+export const getGetSpokenItemShowQueryOptions = <TData = Awaited<ReturnType<typeof getSpokenItemShow>>, TError = ErrorType<void | ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSpokenItemShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSpokenItemShow>>> = ({ signal }) => getSpokenItemShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetSpokenItemShowQueryResult = NonNullable<Awaited<ReturnType<typeof getSpokenItemShow>>>
+export type GetSpokenItemShowQueryError = ErrorType<void | ApiError>
+
+
+/**
+ * The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.
+ * @summary What a player needs of a book or a podcast episode
+ */
+export function useGetSpokenItemShow<TData = Awaited<ReturnType<typeof getSpokenItemShow>>, TError = ErrorType<void | ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSpokenItemShow>>,
+          TError,
+          Awaited<ReturnType<typeof getSpokenItemShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.
+ * @summary What a player needs of a book or a podcast episode
+ */
+export function useGetSpokenItemShow<TData = Awaited<ReturnType<typeof getSpokenItemShow>>, TError = ErrorType<void | ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSpokenItemShow>>,
+          TError,
+          Awaited<ReturnType<typeof getSpokenItemShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.
+ * @summary What a player needs of a book or a podcast episode
+ */
+export function useGetSpokenItemShow<TData = Awaited<ReturnType<typeof getSpokenItemShow>>, TError = ErrorType<void | ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * The item that the playback media of the kind `spoken` names: its files with their places in the whole item, and its chapters. The position of a playback session is a time in the whole item.
+ * @summary What a player needs of a book or a podcast episode
+ */
+export function useGetSpokenItemShow<TData = Awaited<ReturnType<typeof getSpokenItemShow>>, TError = ErrorType<void | ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getSpokenItemShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetSpokenItemShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetStreamTrackUrl = (params: GetStreamTrackParams,) => {
   const normalizedParams = new URLSearchParams();

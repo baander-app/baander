@@ -122,6 +122,17 @@ describe('playback command execution', () => {
     expect(ack).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'rejected' }))
   })
 
+  it('answers a rate with what the player reports, and rejects it when the player reports none', async () => {
+    const { runner, adapter, ack } = setup()
+    const rate = { ...command('rate'), payload: { ...command().payload, rate: 1.5 } }
+    adapter.execute.mockResolvedValue({ observedState: 'playing', position: 40, rate: 1.5 })
+    await runner.accept(rate, 4)
+    expect(ack).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'applied', position: 40, rate: 1.5 }))
+    adapter.execute.mockResolvedValue({ observedState: 'playing', position: 41 })
+    await runner.accept({ ...rate, id: 'without-a-report' }, 4)
+    expect(ack).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'rejected' }))
+  })
+
   it('rejects load when the native state does not match its desired state', async () => {
     const { runner, adapter, ack } = setup()
     adapter.execute.mockResolvedValue({ observedState: 'paused', position: 12 })

@@ -57,8 +57,10 @@ final class ApiRateLimitListener
         'stream_track',
         'stream_original_video',
         'stream_original_track',
+        'stream_original_spoken',
         // Receiver grant delivery; a DLNA/Cast receiver fetches manifests, segments and ranges directly.
         'receiver_track',
+        'receiver_spoken',
         'receiver_video',
         'receiver_master_manifest',
         'receiver_media_manifest',

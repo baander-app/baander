@@ -489,6 +489,7 @@ export function VideoPlaybackRuntime() {
         if (type === 'observe' || type === 'queue')
           return stoppedObservation ?? execution.observe()
         if (type === 'quiesce') return execution.quiesce(signal)
+        if (type === 'rate') throw new Error('A video has no rate.')
         if (type === 'stop') return stop(signal)
         if (type === 'prepare') {
           await prepare(payload, signal)

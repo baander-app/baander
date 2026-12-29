@@ -9,7 +9,9 @@ use App\Session\Application\DTO\PlaybackDestinationKind;
 use App\Session\Application\DTO\PlaybackRejectionReason;
 use App\Session\Application\Port\PlaybackStoreInterface;
 use App\Session\Application\Port\PlaybackOperation;
+use App\Session\Domain\Model\Playback\PlaybackCommandType;
 use App\Session\Domain\Model\Playback\PlaybackMedia;
+use App\Session\Domain\Model\Playback\PlaybackRate;
 use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Session\Domain\Model\Playback\ObservedPlaybackState;
 use App\Session\Domain\Model\ListeningSession\ListeningSession;
@@ -142,6 +144,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     if ($observedVolume !== null && !in_array('volume', $endpoint['capabilities'], true)) {
                         throw new ConflictException('The destination does not support volume control.');
                     }
+                    $observedRate = array_key_exists('rate', $input) ? PlaybackRate::fromInput($input['rate']) : null;
                     $this->store->observe($endpoint['id'], $state, $position, $observedVolume);
                     if ($session->activeIncarnationId()?->toString() === $endpoint['id'] && $transfer === null && !$this->store->hasPendingControl($session->getId()->toString())) {
                         $this->expectRevision($session, $input);
@@ -153,7 +156,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             // for as long as that runner stays registered.
                             $session->releaseStoppedRunner($position);
                         } else {
-                            $session->observePlayback(ObservedPlaybackState::from($state), $position);
+                            $session->observePlayback(ObservedPlaybackState::from($state), $position, $observedRate);
                         }
                     }
                     break;
@@ -172,7 +175,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     }
                     $this->expectRevision($session, $input, $refusalDetails);
                     $action = $input['action'] ?? null;
-                    if (!in_array($action, ['play', 'pause', 'seek', 'load', 'stop', 'volume', 'queue', 'subtitle'], true)) {
+                    if (!in_array($action, PlaybackCommandType::CONTROLS, true)) {
                         throw new InvalidArgumentException('Invalid playback action.');
                     }
                     $pending = $this->store->pendingControl($session->getId()->toString());
@@ -198,6 +201,13 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             throw new ConflictException('The video subtitle target has changed.');
                         }
                     }
+                    $runner = $session->activeIncarnationId() === null
+                        ? null
+                        : $this->store->endpoint($owner, $session->activeIncarnationId()->toString());
+                    if ($runner !== null && $selectedMedia !== null) {
+                        PlaybackTransferMedia::assertPlays($runner['capabilities'], $selectedMedia);
+                    }
+                    $rate = array_key_exists('rate', $input) ? PlaybackRate::fromInput($input['rate']) : null;
                     $previousQueue = $session->getQueue();
                     $session->control(
                         $action,
@@ -207,18 +217,25 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         array_key_exists('position', $input) ? $this->position($input) : null,
                         isset($input['desiredState']) ? (PlaybackState::tryFrom($input['desiredState']) ?? throw new InvalidArgumentException('Invalid desired state.')) : null,
                         array_key_exists('volume', $input) ? $this->volume($input) : null,
+                        $rate,
                     );
                     if ($action === 'load') {
                         $session->beginViewing();
                     }
                     if (in_array($action, ['play', 'load', 'seek'], true) || isset($input['media']) || isset($input['queue'])) {
                         if ($session->media() !== null) {
-                            $this->assertPlayable($userId, $session->media());
+                            PlaybackTransferMedia::assertAccess($userId, $session->media(), $this->mediaAccess);
                         }
                         $this->assertQueuePlayable($userId, $session, $previousQueue);
                     }
-                    if ($session->activeIncarnationId()?->toString() !== null) {
-                        $runner = $this->store->endpoint($owner, $session->activeIncarnationId()->toString());
+                    // What a volume, subtitle or rate command says beside the session's contents.
+                    $extra = match ($action) {
+                        'volume' => ['volume' => $this->volume($input)],
+                        'subtitle' => ['persistSubtitlePreference' => $input['persistSubtitlePreference'] ?? true],
+                        'rate' => ['rate' => $rate],
+                        default => [],
+                    };
+                    if ($runner !== null) {
                         if ($action === 'volume' && !in_array('volume', $runner['capabilities'], true)) {
                             throw new ConflictException('The destination does not support volume control.');
                         }
@@ -233,15 +250,16 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             $action,
                             PlaybackRequestIdentity::digest($operation, $input),
                             $requestId,
-                            $action === 'volume' ? ['volume' => $this->volume($input)]
-                                : ($action === 'subtitle' ? ['persistSubtitlePreference' => $input['persistSubtitlePreference'] ?? true] : []),
+                            $extra,
                         );
                     } else {
                         if ($action === 'volume') {
                             throw new ConflictException('No active destination supports volume control.');
                         }
-                        $this->enqueue($session, $requestId, $requestId, null, $action, PlaybackRequestIdentity::digest($operation, $input), $requestId,
-                            $action === 'subtitle' ? ['persistSubtitlePreference' => $input['persistSubtitlePreference'] ?? true] : []);
+                        if ($rate !== null && $action === 'rate') {
+                            $session->changeRate($rate);
+                        }
+                        $this->enqueue($session, $requestId, $requestId, null, $action, PlaybackRequestIdentity::digest($operation, $input), $requestId, $extra);
                     }
                     break;
                 case PlaybackOperation::Advance:
@@ -583,8 +601,8 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         if ($command === null || new DateTimeImmutable($command['expires_at']) > new DateTimeImmutable()) {
             return;
         }
-        if (in_array($command['type'], ['volume', 'queue'], true)) {
-            // Neither can start or stop playback, so the session keeps what it wants and owes no stop.
+        if (in_array($command['type'], ['volume', 'queue', 'rate'], true)) {
+            // None of them can start or stop playback, so the session keeps what it wants and owes no stop.
             // One that never left the server is settled as such; one the runner was shown stays a
             // command the runner may have applied.
             $session->advanceRevision();
@@ -850,7 +868,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                 $position = $model->position();
                 if ($title !== null) {
                     $position = (float) $title['position'];
-                    $session->takeTitle(PlaybackMedia::fromArray($title['media']), $title['queue'], $title['currentTrackIndex']);
+                    $session->takeTitle(PlaybackMedia::fromArray($title['media']), $title['queue'], $title['currentTrackIndex'], (float) ($title['rate'] ?? PlaybackRate::NORMAL));
                 }
                 $session->commitDestination(Uuid::fromString($transfer['target_incarnation_id']), Uuid::fromString($target['destination_id']), PlaybackState::from($transfer['desired_state']), $position);
                 $this->store->observe($target['id'], $transfer['desired_state'], $position);
@@ -879,7 +897,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             return;
         }
         $expected = match ($command['type']) {
-            'play' => 'playing','pause' => 'paused','stop' => 'stopped','seek','load','volume','queue','subtitle' => 'applied', default => null,
+            'play' => 'playing','pause' => 'paused','stop' => 'stopped','seek','load','volume','queue','subtitle','rate' => 'applied', default => null,
         };
         if ($outcome !== $expected && $outcome !== 'rejected') {
             throw new ConflictException('Unexpected command acknowledgement.');
@@ -892,10 +910,13 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             $session->advanceRevision();
             return;
         }
-        if ($command['type'] === 'queue') {
-            // A queue edit cannot start, stop or move playback, so its answer says nothing about
-            // playback, applied or rejected: what the session and the runner last knew stands. The
-            // answer records the cursor and renews the runner's presence.
+        if ($command['type'] === 'rate' && $outcome === 'applied') {
+            $session->changeRate(PlaybackRate::fromInput($input['rate'] ?? null));
+        }
+        if ($command['type'] === 'queue' || $command['type'] === 'rate') {
+            // Neither a queue edit nor a change of the rate can start, stop or move playback, so its
+            // answer says nothing about playback, applied or rejected: what the session and the
+            // runner last knew stands. The answer records the cursor and renews the runner's presence.
             $cursor = isset($input['position']) ? $this->position($input) : $session->getPosition();
             $this->store->acknowledgeCommand($command['id'], $outcome, $rejectionReason);
             $session->observePlayback($session->observedState(), $cursor);
@@ -994,15 +1015,6 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
         );
     }
 
-    private function assertPlayable(Uuid $owner, PlaybackMedia $media): void
-    {
-        if ($media->kind === 'song') {
-            $this->mediaAccess->assertTrackAccess($owner, $media->publicId);
-        } else {
-            $this->mediaAccess->assertVideoAccess($owner, $media->publicId);
-        }
-    }
-
     /** @param list<string> $previousQueue Whose songs were checked when they came. */
     private function assertQueuePlayable(Uuid $owner, ListeningSession $session, array $previousQueue): void
     {
@@ -1024,8 +1036,8 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     {
         $media = PlaybackMedia::fromInput($input['media'] ?? null);
         if ($media === null) {
-            if (array_any(['queue', 'currentTrackIndex', 'position', 'desiredState'], static fn(string $field): bool => isset($input[$field]))) {
-                throw new InvalidArgumentException('A transfer takes a queue, a position or a state only together with media.');
+            if (array_any(['queue', 'currentTrackIndex', 'position', 'desiredState', 'rate'], static fn(string $field): bool => isset($input[$field]))) {
+                throw new InvalidArgumentException('A transfer takes a queue, a position, a state or a rate only together with media.');
             }
             return null;
         }
@@ -1041,16 +1053,17 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             $input['currentTrackIndex'] ?? null,
             isset($input['position']) ? $this->position($input) : null,
             $desired,
+            rate: isset($input['rate']) ? PlaybackRate::fromInput($input['rate']) : null,
         );
         $this->assertQueuePlayable($userId, $started, $session->getQueue());
         return $started;
     }
 
-    /** @return array{media:?array<string,mixed>,queue:array<array-key,mixed>,currentTrackIndex:int,position:float,desiredState:string} What a command says about the session. */
+    /** @return array{media:?array<string,mixed>,queue:array<array-key,mixed>,currentTrackIndex:int,position:float,rate:float,desiredState:string} What a command says about the session. */
     private static function contents(ListeningSession $session): array
     {
         return ['media' => $session->media()?->toArray(), 'queue' => $session->getQueue(), 'currentTrackIndex' => $session->getCurrentTrackIndex(),
-            'position' => $session->getPosition(), 'desiredState' => $session->desiredState()->value];
+            'position' => $session->getPosition(), 'rate' => $session->rate(), 'desiredState' => $session->desiredState()->value];
     }
 
     /** @param array<string,mixed> $input */

@@ -807,6 +807,26 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/spoken-items/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.byline",
+          "data.coverUrl",
+          "data.duration",
+          "data.files.publicId",
+          "data.files.start",
+          "data.files.duration",
+          "data.chapters.title",
+          "data.chapters.start",
+          "data.chapters.end"
+        ]
+      }
+    },
+    {
       "method": "patch",
       "path": "/api/songs/{publicId}",
       "request": [
@@ -926,6 +946,7 @@
         "maxBitDepth",
         "supportsHdr",
         "selectsTracksInFile",
+        "findsPlacesInMp3",
         "audioStreamIndex",
         "audioOffsetMs",
         "qualityTier",
@@ -1771,6 +1792,7 @@
         "position",
         "desiredState",
         "volume",
+        "rate",
         "persistSubtitlePreference",
         "incarnationId"
       ],
@@ -1799,6 +1821,7 @@
         "queue",
         "currentTrackIndex",
         "position",
+        "rate",
         "desiredState"
       ],
       "responses": {

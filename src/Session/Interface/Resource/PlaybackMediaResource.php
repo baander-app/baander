@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Interface\Resource;
 
+use App\Session\Application\DTO\PlaybackProtocol;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -11,8 +12,9 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'kind' => new OA\Schema(
+            description: 'A spoken item is a book or a podcast episode; its files and chapters are at `/api/spoken-items/{publicId}`.',
             type: 'string',
-            enum: ['song', 'video'],
+            enum: PlaybackProtocol::MEDIA_KINDS,
         ),
         'publicId' => new OA\Schema(type: 'string'),
         'selectedSubtitleKey' => new OA\Schema(type: 'string', nullable: true),

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Transcode\Application\DTO;
 
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\Port\AudioRenditionFormat;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 final class AudioRenditionInputTest extends TestCase
@@ -28,6 +29,18 @@ final class AudioRenditionInputTest extends TestCase
 
         self::assertMatchesRegularExpression('/\Acopy-aac-mp4-2-[a-f0-9]{32}\.m4a\z/D', $signature);
         self::assertNotSame($signature, AudioRenditionInput::copySourceSignature('/library/movie.mkv', '0123456789abcdef', 2, 1700000001, 4096));
+    }
+
+    public function testOnlyAacAndMp3AreCopied(): void
+    {
+        $copy = static fn (AudioRenditionFormat $codec): AudioRenditionInput => new AudioRenditionInput(
+            'part-1', 'copy.m4a', '/library/part 1.mp3', $codec, null, '/output', 'copy', 0, 'mp4', '0123456789abcdef',
+        );
+
+        self::assertNotSame($copy(AudioRenditionFormat::Mp3)->key(), $copy(AudioRenditionFormat::Aac)->key());
+        self::assertStringStartsWith('copy-mp3-mp4-0-', AudioRenditionInput::copySourceSignature('/library/part 1.mp3', '0123456789abcdef', 0, 1700000000, 4096, AudioRenditionFormat::Mp3));
+        $this->expectException(InvalidArgumentException::class);
+        $copy(AudioRenditionFormat::Opus);
     }
 
     private function input(string $signature): AudioRenditionInput

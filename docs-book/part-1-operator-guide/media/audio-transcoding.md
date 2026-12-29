@@ -33,6 +33,15 @@ Renditions are admitted through durable PostgreSQL runtime state. Under `transco
 
 When every audio slot stays busy for that whole wait, `/api/stream/track` and `/api/stream/original/track` answer `503` with `Retry-After: 5` and the reason `audio_slots_busy`. The work keeps its place in the queue, and the web player's retry follows it once a slot frees.
 
+### Books and podcast episodes
+
+A file of an audiobook or an episode plays as it is wherever the browser or the app decodes it. Two kinds of file are prepared first, under the same settings and slots:
+
+- An MP3 file with a variable bit rate or without a length header is copied into MP4 for browsers and Android, because they would continue a book seconds or minutes away from where it stopped. The audio stays the same. Such a copy is also made while `transcode.enabled` is off.
+- A format that the browser cannot decode, such as WMA, is converted to at most 128 kbps, which needs `transcode.enabled`. While the conversion runs, the file plays from its beginning only; a member who stopped later waits until all of it is converted. A file longer than 20 hours, or 10 hours where the browser does not decode Opus, is not converted.
+
+The transcode cache sweep removes both like any other rendition, and the next listener has them prepared again.
+
 ### AAC implementation
 
 The FFmpeg in the application image carries three AAC codecs: Bånder Audio Core, the codec library Bånder develops in `packages/baander-audio-core`; Fraunhofer's fdk-aac; and FFmpeg's own. The `transcode.aac_implementation` setting selects which one encodes AAC renditions and the audio track of DASH video sessions, and which one decodes an AAC source for those encodes.

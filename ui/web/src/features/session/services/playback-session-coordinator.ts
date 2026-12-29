@@ -10,7 +10,7 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/transport'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { getDeviceId, getDeviceName } from '../utils/device-id'
-import { parsePlaybackSnapshot } from './playback-protocol'
+import { isBesideQueue, MEDIA_KINDS, parsePlaybackSnapshot } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
 import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, RESTART_AFTER_SECONDS, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
@@ -124,7 +124,7 @@ export class PlaybackSessionCoordinator {
   private readonly pendingRequests = new Map<string, PendingRequest>()
   private readonly registrationReady = new Set<() => void>()
   private intentTail: Promise<void> = Promise.resolve()
-  private queuedStep: { intent: Extract<PlaybackIntent, { action: 'seek' | 'volume' }>; result: Promise<void> } | null = null
+  private queuedStep: { intent: Extract<PlaybackIntent, { action: 'seek' | 'volume' | 'rate' }>; result: Promise<void> } | null = null
   private disposed = false
   private connection = 0
   private localQualified = false
@@ -523,7 +523,7 @@ export class PlaybackSessionCoordinator {
     ))
     if (!current()) return
     observePlaybackDate(response.headers?.date, startedAt, response.config?.baseURL)
-    const adapters = (['song', 'video'] as const).map(kind => getPlaybackAdapter(kind)).filter(adapter => adapter !== undefined)
+    const adapters = MEDIA_KINDS.map(kind => getPlaybackAdapter(kind)).filter(adapter => adapter !== undefined)
     const capabilities: string[] = adapters.map(adapter => adapter.kind)
     if (adapters.length > 0 && adapters.every(adapter => adapter.supportsVolume)) capabilities.push('volume')
     if (adapters.some(adapter => adapter.kind === 'video' && adapter.supportsSubtitles)) capabilities.push('subtitle-rendering')
@@ -790,13 +790,13 @@ export class PlaybackSessionCoordinator {
     if (captured.action === 'cancel-episode-advance') return this.executeIntent(captured)
     // Scrubbing and held volume keys commit several values while an earlier intent is still
     // executing; only the last one matters, so consecutive queued seeks collapse into one, and so
-    // do volume changes. Neither jumps ahead of another queued intent: a later intent of another
+    // do changes of the volume or the rate. None jumps ahead of another queued intent: a later intent of another
     // kind closes the window.
     if (this.queuedStep?.intent.action === captured.action) {
       Object.assign(this.queuedStep.intent, captured)
       return this.queuedStep.result
     }
-    const queued = captured.action === 'seek' || captured.action === 'volume' ? { intent: captured, result: Promise.resolve() } : null
+    const queued = captured.action === 'seek' || captured.action === 'volume' || captured.action === 'rate' ? { intent: captured, result: Promise.resolve() } : null
     const result = this.intentTail.then(() => {
       if (queued && this.queuedStep === queued) this.queuedStep = null
       return this.executeIntent(captured)
@@ -911,18 +911,17 @@ export class PlaybackSessionCoordinator {
         await this.ensureLocalEndpoint()
       }
       if ((intent.action === 'load' || intent.action === 'play') && hasUnconfirmedPlayback(this.snapshot)) {
-        // Only a Play or a song selection that wanted to play is worth starting after an override:
+        // Only a Play or a choice of audio that wanted to play is worth starting after an override:
         // a queue restore wants paused, and a movie opens its view from its own Play button.
         const wantsPlaying = intent.action === 'play'
-          || (intent.action === 'load' && intent.media.kind === 'song' && intent.desiredState === 'playing')
+          || (intent.action === 'load' && intent.media.kind !== 'video' && intent.desiredState === 'playing')
         this.refused = wantsPlaying ? new RefusedRequest(intent, Date.now()) : null
         throw new Error(UNCONFIRMED_PLAYBACK_REFUSAL)
       }
       if (intent.action === 'queue' && 'operation' in intent) {
         intent = this.editQueue(intent.operation)
-        // The queue holds no videos, so one that plays goes on.
-        const isVideo = this.snapshot.media?.kind === 'video'
-        if (intent.action === 'queue' && 'queue' in intent && intent.queue.length === 0 && !isVideo) await this.executeIntent({ action: 'stop' })
+        // What stands beside the queue goes on without it.
+        if (intent.action === 'queue' && 'queue' in intent && intent.queue.length === 0 && !isBesideQueue(this.snapshot.media)) await this.executeIntent({ action: 'stop' })
       }
       if (intent.action === 'load' && intent.media.kind === 'song' && intent.queue === undefined) {
         const queue = [...this.snapshot.queue]
@@ -1112,18 +1111,18 @@ export class PlaybackSessionCoordinator {
 
   private restoreQueue({ tracks, currentTrackIndex, playback }: Extract<PlaybackQueueOperation, { type: 'restore' }>): PlaybackIntent {
     const { media, desiredState } = this.snapshot!
-    const isVideoOpen = media?.kind === 'video' && desiredState !== 'stopped'
-    if (!playback || isVideoOpen || playsOutsideSession() || partyPlaysHere()) {
+    const isOtherOpen = isBesideQueue(media) && desiredState !== 'stopped'
+    if (!playback || isOtherOpen || playsOutsideSession() || partyPlaysHere()) {
       return { action: 'queue', queue: tracks, currentTrackIndex }
     }
     return { action: 'load', media: { kind: 'song', publicId: tracks[currentTrackIndex] }, queue: tracks, currentTrackIndex, ...playback }
   }
 
-  /** The session still names the last film when no device has it open any more, and a plain play would start that film. */
+  /** The session still names the last film or book when no device has it open any more, and a plain play would start that one. */
   private playSong(song: { publicId: string; position: number }): PlaybackIntent {
     const { media, desiredState, activeIncarnationId, transfer } = this.snapshot!
-    const isFilmOpen = media?.kind === 'video' && desiredState !== 'stopped' && (activeIncarnationId !== null || transfer !== null)
-    if (media?.kind === 'song' || isFilmOpen) return { action: 'play' }
+    const isOtherOpen = isBesideQueue(media) && desiredState !== 'stopped' && (activeIncarnationId !== null || transfer !== null)
+    if (media?.kind === 'song' || isOtherOpen) return { action: 'play' }
     return { action: 'load', media: { kind: 'song', publicId: song.publicId }, position: song.position, desiredState: 'playing' }
   }
 

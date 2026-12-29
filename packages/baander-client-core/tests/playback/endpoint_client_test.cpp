@@ -329,6 +329,19 @@ TEST_CASE("an acknowledgement tells what the player does")
     CHECK(f.said("session.ack") == acknowledged);
 }
 
+TEST_CASE("the endpoint tells the rate of a book")
+{
+    Fixture f;
+    f.join();
+    f.player.state = {.state = "playing", .position = 40, .volume = {}, .rate = 1.5};
+    f.receive(f.snapshot(2, Json::array({f.command("c", "rate", 2, Json::object({{"rate", 1.5}}))})));
+    CHECK(f.said("session.ack") == std::vector{Json::object({
+        {"type", "session.ack"}, {"commandId", "c"}, {"attemptId", "attempt"}, {"revision", 2},
+        {"incarnationId", "incarnation-1"}, {"epoch", 1}, {"outcome", "applied"}, {"position", 40}, {"rate", 1.5}})});
+    f.clock.advance(10s);
+    CHECK(f.said("session.observe").back()["rate"].number() == 1.5);
+}
+
 TEST_CASE("a command whose effect did not happen is refused")
 {
     Fixture f;
@@ -348,12 +361,12 @@ TEST_CASE("a command whose effect did not happen is refused")
     } player;
     f.endpoint->setAdapter(&player);
     Json commands = Json::array();
-    for (const char *type : {"quiesce", "start", "load", "advance", "play", "pause", "stop", "volume", "seek", "queue"}) {
+    for (const char *type : {"quiesce", "start", "load", "advance", "play", "pause", "stop", "volume", "rate", "seek", "queue"}) {
         commands.append(f.command(type, type, 2));
     }
     f.receive(f.snapshot(2, commands));
     CHECK(f.acks() == Strings{"quiesce unknown", "start unknown", "load unknown", "advance unknown", "play unknown", "pause unknown",
-                              "stop unknown", "volume unknown", "seek applied", "queue applied"});
+                              "stop unknown", "volume unknown", "rate unknown", "seek applied", "queue applied"});
 }
 
 TEST_CASE("commands of a session without media")

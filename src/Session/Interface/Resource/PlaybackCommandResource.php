@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Interface\Resource;
 
+use App\Session\Domain\Model\Playback\PlaybackCommandType;
 use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
@@ -20,7 +21,7 @@ use OpenApi\Spec as OA;
         'epoch' => new OA\Schema(type: 'integer', minimum: 1),
         'type' => new OA\Schema(
             type: 'string',
-            enum: ['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle'],
+            enum: PlaybackCommandType::VALUES,
         ),
         'payload' => new OA\Schema(
             type: 'object',
@@ -45,6 +46,12 @@ use OpenApi\Spec as OA;
                     nullable: true,
                     minimum: 0,
                     maximum: 1,
+                ),
+                'rate' => new OA\Schema(
+                    description: 'How fast the media plays; 1 where it is absent. A `rate` command asks for this rate.',
+                    type: 'number',
+                    minimum: 0.5,
+                    maximum: 3,
                 ),
             ],
             required: ['media', 'queue', 'currentTrackIndex', 'position', 'desiredState'],
@@ -77,6 +84,7 @@ final class PlaybackCommandResource extends AbstractResource
                 'desiredState' => $payload['desiredState'],
                 ...(isset($payload['persistSubtitlePreference']) ? ['persistSubtitlePreference' => $payload['persistSubtitlePreference']] : []),
                 ...(isset($payload['subtitleRendererSupported']) ? ['subtitleRendererSupported' => $payload['subtitleRendererSupported']] : []),
+                ...(isset($payload['rate']) ? ['rate' => $payload['rate']] : []),
                 ...(isset($payload['volume']) ? ['volume' => $payload['volume']] : []),
                 ...(isset($payload['sameFile']) ? ['sameFile' => $payload['sameFile']] : []),
                 ...(isset($payload['sourceGeneration']) ? ['sourceGeneration' => $payload['sourceGeneration']] : []),

@@ -45,7 +45,7 @@ security:
         - { path: '^/api/oauth/(token|par|device/authorize)$', roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: '^/api/discovery/register$', roles: ROLE_ADMIN, methods: [POST] }
         - { path: '^/api/discovery/', roles: IS_AUTHENTICATED_FULLY }
-        - { path: '^/api/stream/(video|original/track)$', roles: PUBLIC_ACCESS, methods: [GET, HEAD] }
+        - { path: '^/api/stream/(video|original/(track|spoken))$', roles: PUBLIC_ACCESS, methods: [GET, HEAD] }
         # Receiver media grants are opaque bearer capabilities in the query, never browser credentials.
         - { path: '^/api/receiver/', roles: PUBLIC_ACCESS, methods: [GET, HEAD, OPTIONS] }
         # Companion registration, channel tickets and receiver grants authenticate themselves.

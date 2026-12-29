@@ -13,6 +13,7 @@
 #include "baander/client/playback/playback_authority.h"
 #include "baander/client/playback/recovery_store.h"
 #include "baander/client/playback/song_lookup.h"
+#include "baander/client/playback/spoken_item.h"
 #include "baander/client/playback/video_title.h"
 
 #include <cstdint>
@@ -139,7 +140,7 @@ public:
     /** Another device holds the session's playback, so the player shows and controls that one. */
     bool isRemote() const { return remote_; }
     std::string activeName() const;
-    /** `song`, `video` or empty: what the other device plays. */
+    /** `song`, `video`, `spoken` or empty: what the other device plays. */
     std::string remoteKind() const;
     /** What the other device played has ended, though the session still names it. */
     bool isStopped() const { return session()["desiredState"].string() == "stopped"; }
@@ -147,6 +148,10 @@ public:
     const std::string &videoTitle() const { return video_.name; }
     /** The picture of that video; empty until it is known and without one. */
     const std::string &videoArtworkUrl() const { return video_.artworkUrl; }
+    /** The book or the episode on the other device; nothing until it is known. */
+    const std::optional<SpokenItem> &spokenItem() const { return spoken_; }
+    /** How fast the other device plays it; 1 for anything else. */
+    double rate() const;
     bool isPlaying() const;
     double position() const;
     double duration() const;
@@ -257,7 +262,8 @@ private:
     void updateOwner();
     void holdAuthority(bool holds);
     void updateClock();
-    void updateVideoTitle();
+    /** Reads what a video, a book or an episode on the other device is called. */
+    void updateTitle();
     /** `force` shows it again although nothing about it changed. */
     void showMirror(bool force);
 
@@ -386,11 +392,14 @@ private:
     Json clockSource_;
     double clockPosition_ = 0;
     MonotonicTime clockStart_{};
+    double clockRate_ = 1;
     Timer clockTimer_;
     std::optional<double> pendingVolume_;
 
-    Json videoMedia_;
+    /** The media whose title was read last; null for a song, whose title comes with the queue. */
+    Json titledMedia_;
     VideoTitle video_;
+    std::optional<SpokenItem> spoken_;
 
     double reportedPosition_ = 0;
     std::optional<MonotonicTime> reportedAt_;

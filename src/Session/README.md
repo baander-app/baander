@@ -23,9 +23,10 @@ title remains subject to Activity's progress access and association checks
 ## Domain Concepts
 
 - **ListeningSession** — One aggregate per user, enforced by unique `user_id`.
-  It holds a song or video selection, music queue, current track index, source-time
-  position, desired and observed playback states, selected destination, active
-  endpoint incarnation and revision.
+  It holds a selection, music queue, current track index, source-time position,
+  rate, desired and observed playback states, selected destination, active
+  endpoint incarnation and revision. The selection is a song, a video or a spoken
+  item, which is a book or a podcast episode.
 - **Device** — A registered browser device identified by its client-generated
   `device_id` and owner. A device's first registration supplies its name, and later
   ones only its history; endpoint registration supplies the authority to execute
@@ -175,7 +176,10 @@ command ledger.
    capability before it registers again. A page whose socket was replaced without
    a close keeps playing and registers again as the same page.
 2. Controls carry a request identity and expected session revision. The available
-   actions are `load`, `play`, `pause`, `seek`, `stop`, `volume` and `queue`.
+   actions are `load`, `play`, `pause`, `seek`, `stop`, `volume`, `queue`,
+   `subtitle` and [`rate`](#books-and-episodes). A control that brings media is
+   refused with `The destination cannot play this media kind.` when the active
+   destination does not name the kind among its capabilities, as a transfer is.
    Loading supplies the media selection; queue edits preserve the current media,
    position and playback state. Volume is a fraction from zero to one and requires
    destination support. A load that changes the media and names no position starts
@@ -269,6 +273,35 @@ Changing tracks on the active device is an ordinary control. The selected media
 is authorized on load, play and seek. Queue entries are rechecked when the queue
 changes; an unchanged queue adds no repeated access lookups. Both immediate HTTP
 delivery and relay delivery use the same command identity and execution guards.
+
+## Books and episodes
+
+Media of the kind `spoken` names a book or a podcast episode by its public ID,
+whatever number of files it has. It stands beside the music queue, as a video
+does: the queue and its index stay as they are. The session's position is the time
+in the whole item. `GET /api/spoken-items/{publicId}` lists the files with their
+start in the item, and a client maps a time to a file and an offset with it. The
+end of a file is the beginning of the next one.
+
+`rate` says how fast the item plays, from 0.5 to 3 in steps of 0.05
+([PlaybackRate](Domain/Model/Playback/PlaybackRate.php)). A song and a video play
+at 1. Snapshots carry the rate, and a client that shows the time of another device
+moves it at that pace. Where a snapshot or a command has no rate, it is 1.
+
+- A `load` or a transfer with media may bring a rate. Without one the item that the
+  session holds keeps its rate, and another one begins at 1.
+- The `rate` control sets it on the active destination. The session takes the rate
+  with the answer, not with the request. The answer is `applied` with the `rate`
+  that the player has and the `position` where it changed, from which the other
+  clients count on. A device that names `spoken` among its capabilities takes a
+  rate; there is no capability for it.
+- While no device runs, the control changes the session at once and closes as
+  `retained`.
+- An observation of the active destination may carry the rate, so a change that the
+  listener makes on the device itself arrives with it.
+
+A rate can neither start nor stop playback. Everything this page says about an
+unanswered or later volume change holds for a change of the rate too.
 
 ## Browser-local recovery
 

@@ -107,6 +107,25 @@ final class AudioRenditionWorkerHandoffTest extends TestCase
         self::assertSame(1, (int) $this->first->fetchOne('SELECT stream_index FROM audio_rendition_runtime'));
     }
 
+    public function testMp3AudioOfVariableBitRateIsCopiedIntoMp4PacketByPacket(): void
+    {
+        $source = $this->root . '/part 1.mp3';
+        new Process(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', $this->source,
+            '-c:a', 'libmp3lame', '-q:a', '5', '-write_xing', '0', '-f', 'mp3', $source])->mustRun();
+        $packets = static fn (string $path): string => new Process(['/usr/bin/ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', $path,
+            '-map', '0:a:0', '-c', 'copy', '-f', 'streamhash', '-hash', 'md5', '-'])->mustRun()->getOutput();
+        $this->startWorker(.1);
+
+        $copy = $this->cache()->openCopy('part', $source, (string) hash_file('xxh3', $source), 0, AudioRenditionFormat::Mp3);
+
+        self::assertSame('audio/mp4', $copy->mimeType());
+        self::assertSame(0, $this->workerProcess->wait(), $this->workerProcess->getErrorOutput());
+        self::assertSame($packets($source), $packets((string) $copy->path));
+        $probe = new Process(['/usr/bin/ffprobe', '-v', 'error', '-show_entries', 'format=format_name:stream=codec_name', '-of', 'csv=p=0', (string) $copy->path])->mustRun();
+        $names = str_replace('"', '', $probe->getOutput());
+        self::assertSame("mp3\nmov,mp4,m4a,3gp,3g2,mj2", trim($names));
+    }
+
     public function testStartWaitWithoutAFreeAudioSlotReportsBusyAndKeepsTheWorkQueued(): void
     {
         try {

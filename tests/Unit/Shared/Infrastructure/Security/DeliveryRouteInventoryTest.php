@@ -165,7 +165,7 @@ final class DeliveryRouteInventoryTest extends TestCase
     {
         $inventory = $this->publicDeliveryRoutes('/api/stream/');
 
-        self::assertEqualsCanonicalizing(['stream_original_video', 'stream_original_track'], $inventory);
+        self::assertEqualsCanonicalizing(['stream_original_video', 'stream_original_track', 'stream_original_spoken'], $inventory);
         self::assertEqualsCanonicalizing($inventory, $this->publicDeliveryRoutes('/api/stream/', 'HEAD'));
         $rateLimited = array_diff($inventory, ApiRateLimitListener::EXEMPT_ROUTES);
         self::assertSame([], array_values($rateLimited));

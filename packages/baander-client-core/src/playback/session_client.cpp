@@ -66,6 +66,17 @@ bool isSong(const Json &media)
     return media["kind"].string() == "song";
 }
 
+/** A video, a book or an episode, which the music queue waits for. */
+bool isBesideQueue(const Json &media)
+{
+    return media.isObject() && !isSong(media);
+}
+
+bool isSpoken(const Json &media)
+{
+    return media["kind"].string() == "spoken";
+}
+
 /** The server leaves both out at their defaults. */
 std::pair<std::string, std::int64_t> subtitlesOf(const Json &video)
 {
@@ -464,7 +475,7 @@ const Json &PlaybackSessionClient::requestedTitle() const
 double PlaybackSessionClient::position() const
 {
     if (!remote_) return 0;
-    const double at = clockPosition_ + (isPlaying() ? secondsOf(loop_.now() - clockStart_) : 0);
+    const double at = clockPosition_ + (isPlaying() ? secondsOf(loop_.now() - clockStart_) * clockRate_ : 0);
     const double end = duration();
     return end > 0 ? std::min(at, end) : at;
 }
@@ -473,7 +484,13 @@ double PlaybackSessionClient::duration() const
 {
     if (!remote_) return 0;
     const Json &media = session()["media"];
-    return isSong(media) ? songs_.durationOf(media["publicId"].string()) : video_.duration;
+    if (isSong(media)) return songs_.durationOf(media["publicId"].string());
+    return isSpoken(media) ? (spoken_ ? spoken_->duration : 0) : video_.duration;
+}
+
+double PlaybackSessionClient::rate() const
+{
+    return remote_ ? session()["rate"].number(1) : 1;
 }
 
 std::optional<double> PlaybackSessionClient::volume() const
@@ -538,7 +555,7 @@ void PlaybackSessionClient::update()
     updateSharedQueue();
     updateOwner();
     updateClock();
-    updateVideoTitle();
+    updateTitle();
     changed_ = true;
 }
 
@@ -659,28 +676,42 @@ void PlaybackSessionClient::updateClock()
         {"media", session()["media"]},
         {"index", session()["currentTrackIndex"]},
     });
-    if (source != clockSource_) {
-        clockSource_ = source;
-        clockPosition_ = source["position"].number();
+    const bool isReport = source != clockSource_;
+    if (isReport || rate() != clockRate_) {
+        // What has played until now has played at the earlier rate.
+        clockPosition_ = isReport ? source["position"].number() : position();
         clockStart_ = loop_.now();
+        clockRate_ = rate();
+        clockSource_ = source;
         notify([this] { positionChanged(); });
     }
     if (!isPlaying()) clockTimer_.stop();
     else if (!clockTimer_.isActive()) clockTimer_.repeat(kClockStep);
 }
 
-void PlaybackSessionClient::updateVideoTitle()
+void PlaybackSessionClient::updateTitle()
 {
-    const Json media = remoteKind() == "video" ? session()["media"] : Json();
-    if (sameMedia(media, videoMedia_) && media.empty() == videoMedia_.empty()) return;
-    videoMedia_ = media;
+    const Json media = remote_ && isBesideQueue(session()["media"]) ? session()["media"] : Json();
+    if (sameMedia(media, titledMedia_) && media.empty() == titledMedia_.empty()) return;
+    titledMedia_ = media;
     video_ = {};
+    spoken_.reset();
     if (media.empty()) return;
+    if (isSpoken(media)) {
+        api_->send(getRequest(spokenItemPath(media["publicId"].string())), attachment_.callback([this, media](const ApiAnswer &answer) {
+            if (titledMedia_ != media || !answer.ok()) return;
+            act([this, item = spokenItemFrom(answer.json())] {
+                spoken_ = item;
+                changed_ = true;
+            });
+        }));
+        return;
+    }
     video_.name = "Video";
     const std::string path = videoTitlePath(media);
     if (path.empty()) return;
     api_->send(getRequest(path), attachment_.callback([this, media](const ApiAnswer &answer) {
-        if (videoMedia_ != media || !answer.ok()) return;
+        if (titledMedia_ != media || !answer.ok()) return;
         act([this, title = videoTitleFrom(media, answer.json())] {
             const std::string name = title.name.empty() ? video_.name : title.name;
             video_ = title;
@@ -746,8 +777,8 @@ void PlaybackSessionClient::control(const PlaybackIntent &intent)
     message_.clear();
     if (choosesHere_ && isChoice(intent)) return enqueueStart({}, intent);
     songs_.remember(intent.tracks);
-    // The queue holds no videos, so one that plays goes on.
-    if (intent.action == Action::Queue && intent.tracks.empty() && remoteKind() != "video") sendControl(named("stop"));
+    // What stands beside the queue goes on without it.
+    if (intent.action == Action::Queue && intent.tracks.empty() && !isBesideQueue(session()["media"])) sendControl(named("stop"));
     const Json body = controlBody(intent);
     if (body.empty()) return;
     if (intent.action == Action::Volume) pendingVolume_ = body["volume"].number();
@@ -804,6 +835,8 @@ Json PlaybackSessionClient::controlBody(const PlaybackIntent &intent) const
         return seek(intent.value);
     case Action::Volume:
         return named("volume").set("volume", std::clamp(intent.value, 0.0, 1.0));
+    case Action::Rate:
+        return named("rate").set("rate", intent.value);
     case Action::Queue:
         return named("queue").set("queue", idsOf(intent.tracks)).set("currentTrackIndex", intent.tracks.empty() ? 0 : intent.index);
     }
@@ -965,6 +998,7 @@ Json PlaybackSessionClient::loadBody(const PlaybackContent &content) const
         .set("position", content.loaded ? std::max(0.0, observation.position) : 0.0)
         .set("desiredState", content.loaded && observation.state != "paused" ? "playing" : "paused");
     if (isSong(content.media)) body.set("queue", idsOf(content.queue)).set("currentTrackIndex", content.index);
+    body.setPresent("rate", observation.rate);
     return body;
 }
 
@@ -1234,8 +1268,8 @@ void PlaybackSessionClient::enqueueStart(const std::string &incarnationId, const
 
 void PlaybackSessionClient::enqueue(Operation operation)
 {
-    // Only the last of several waiting seeks or volume changes matters.
-    const bool replaces = operation.action == "seek" || operation.action == "volume";
+    // Only the last of several waiting seeks or changes of the volume or the rate matters.
+    const bool replaces = operation.action == "seek" || operation.action == "volume" || operation.action == "rate";
     if (replaces && !operations_.empty() && operations_.back().action == operation.action) operations_.pop_back();
     operations_.push_back(std::move(operation));
     startNext();

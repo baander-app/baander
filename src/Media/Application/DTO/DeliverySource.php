@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Media\Application\DTO;
 
 use App\Shared\Domain\ValueObject\DiscTitle;
+use App\Shared\Domain\ValueObject\MediaContainer;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 #[Exclude]
@@ -33,5 +34,20 @@ final readonly class DeliverySource
         /** The width of a pixel as it shows, in units of its height. */
         public float $sampleAspectRatio = 1.0,
     ) {
+    }
+
+    /**
+     * The name a destination lists for a container: the demuxer's, except where one demuxer reads several.
+     * A probed format that no container of its kind is read by has no name, so it is never an original.
+     */
+    public static function containerName(?MediaContainer $container): ?string
+    {
+        return match ($container) {
+            null => null,
+            MediaContainer::Mpeg4, MediaContainer::Mpeg4Audio => 'mp4',
+            MediaContainer::QuickTime => 'mov',
+            MediaContainer::WebM => 'webm',
+            default => $container->demuxer(),
+        };
     }
 }

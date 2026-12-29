@@ -3,15 +3,16 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
 import { PlaybackDestinationSelector } from '../components/PlaybackDestinationSelector'
+import * as castSender from '../services/cast-sender'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
 import { useNativeReceiverStore } from '../stores/native-receiver-store'
 
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
-function renderSelector(uncertain = false, idle = false, error: string | null = null, compact = false, transferring = false) {
+function renderSelector(uncertain = false, idle = false, error: string | null = null, compact = false, transferring = false, kind = 'song') {
   const client = new QueryClient()
   client.setQueryData(PLAYBACK_CONNECTION_KEY, { connected: error === null, endpoint: { destinationId: 'local', incarnationId: 'local-tab', epoch: 1 }, error })
   client.setQueryData(PLAYBACK_SESSION_KEY, {
-    media: idle ? null : { kind: 'song', publicId: 'song' }, activeDestinationId: 'local', activeIncarnationId: 'local-tab', observedState: 'paused',
+    media: idle ? null : { kind, publicId: 'song' }, activeDestinationId: 'local', activeIncarnationId: 'local-tab', observedState: 'paused',
     destinations: [{ destinationId: 'local', incarnationId: 'local-tab', name: 'Browser', available: true, capabilities: ['song', 'video'] },
       ...(idle ? [{ destinationId: 'remote', incarnationId: 'remote-tab', name: 'Living room', available: true, capabilities: ['song', 'video'] }] : [])],
     transfer: uncertain ? { state: 'uncertain' } : transferring ? { state: 'starting' } : null,
@@ -80,6 +81,16 @@ describe('playback destinations', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })
     expect(await screen.findByRole('menuitem', { name: 'This browser — Active' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Equalizer' })).not.toBeInTheDocument()
+  })
+
+  it.each([['song', false], ['spoken', true]] as const)('lets a %s be cast, refused: %s', async (kind, refused) => {
+    vi.spyOn(castSender, 'supportsCastSender').mockReturnValue(true)
+    renderSelector(false, false, null, false, false, kind)
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Playback destination' }), { key: 'ArrowDown' })
+    const cast = await screen.findByRole('menuitem', { name: 'Cast…' })
+    expect(cast.hasAttribute('data-disabled')).toBe(refused)
+    expect(screen.queryByText('A Chromecast receiver plays no books or episodes.') !== null).toBe(refused)
+    expect(screen.getByRole('menuitem', { name: /This browser/ }).textContent?.includes('Media not supported')).toBe(refused)
   })
 
   it('allows choosing an available destination before loading media', async () => {

@@ -32,6 +32,12 @@ use OpenApi\Spec as OA;
         ),
         'currentTrackIndex' => new OA\Schema(type: 'integer', minimum: 0),
         'position' => new OA\Schema(type: 'number', minimum: 0),
+        'rate' => new OA\Schema(
+            description: 'How fast the media plays: a client that shows the time of another device moves it at this pace. Only a book or an episode has a rate other than 1, which also holds where it is absent.',
+            type: 'number',
+            minimum: 0.5,
+            maximum: 3,
+        ),
         'playbackState' => new OA\Schema(
             type: 'string',
             enum: ['playing', 'paused', 'stopped'],
@@ -143,6 +149,7 @@ final class PlaybackSnapshotResource extends AbstractResource
             'queue' => $source['queue'],
             'currentTrackIndex' => $source['currentTrackIndex'],
             'position' => $source['position'],
+            'rate' => $source['rate'],
             'playbackState' => $source['playbackState'],
             'desiredState' => $source['desiredState'],
             'observedState' => $source['observedState'],

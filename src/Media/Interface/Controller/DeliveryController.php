@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Media\Interface\Controller;
 
+use App\Media\Application\DTO\DeliveryDecision;
 use App\Media\Application\DTO\DeliveryDestination;
 use App\Media\Application\DTO\DeliveryKind;
 use App\Media\Application\Port\DeliveryDecisionPortInterface;
 use App\Media\Application\Port\MediaReadScopeProviderInterface;
+use App\Media\Application\Port\SpokenDeliveryPortInterface;
 use App\Media\Interface\Request\DeliveryRequest;
 use App\Media\Interface\Resource\DeliveryResource;
 use App\Shared\Domain\Model\PublicId;
@@ -33,6 +35,7 @@ final readonly class DeliveryController
         private MediaReadScopeProviderInterface $scopes,
         private StreamAuthPortInterface $signing,
         private CompletedVideoDeliveryPort $completed,
+        private SpokenDeliveryPortInterface $spoken,
     ) {}
 
     #[OA\Operation\Post(
@@ -111,9 +114,15 @@ final readonly class DeliveryController
                 $request->selectedSubtitleRevision,
                 $request->selectsTracksInFile,
                 $request->passthroughAudioCodecs,
+                $request->findsPlacesInMp3,
             );
         } catch (\InvalidArgumentException $error) {
             return $this->errorResponse($error->getMessage());
+        }
+        if ($request->kind === 'spoken') {
+            $decision = $this->spoken->decide($owner, $id, $destination);
+
+            return $this->answer($decision->url === null ? $decision : $decision->withUrl($this->signing->signUrl($decision->url)['url']));
         }
         $decision = $requestId !== null
             ? $this->delivery->video($owner, $id, $destination, $requestId, $party)->withRequestId($requestId)
@@ -145,6 +154,11 @@ final readonly class DeliveryController
                 'party' => $party?->toString(),
             ]))['url']);
         }
+        return $this->answer($decision);
+    }
+
+    private function answer(DeliveryDecision $decision): JsonResponse
+    {
         return $this->json(DeliveryResource::from($decision), headers: ['Cache-Control' => 'private, no-store']);
     }
 }

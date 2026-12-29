@@ -21,6 +21,7 @@ final class PlaybackRejectionReason
         'container_unsupported',
         'audio_stream_unavailable',
         'audio_transcoding_disabled',
+        'audio_too_long_to_convert',
         'destination_media_unsupported',
         'subtitle_delivery_unsupported',
         'subtitle_unavailable',

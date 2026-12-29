@@ -82,14 +82,83 @@ final class AudioRenditionCacheTest extends TestCase
         self::assertTrue($rendition->isComplete());
     }
 
-    public function testCopyNeverExposesIncompleteMp4Bytes(): void
+    public function testCopyNeverExposesIncompleteMp4BytesAndAsksToComeBack(): void
     {
         $this->runtime->method('find')->willReturnCallback(function (): AudioRenditionRuntimeSnapshot {
             $this->write('incomplete', true);
             return $this->snapshot('running');
         });
-        $this->expectException(AudioRenditionFailedException::class);
+        $this->expectExceptionObject(new AudioRenditionBusyException('The stream copy still runs after the whole start wait.'));
         $this->cache()->openCopy('track', $this->source, hash_file('xxh3', $this->source), 0);
+    }
+
+    public function testACopyOfMp3AudioIsAnotherPresentationThanOneOfAac(): void
+    {
+        $this->runtime->method('find')->willReturnCallback(function (): AudioRenditionRuntimeSnapshot {
+            $this->write('copied');
+            return $this->snapshot('complete');
+        });
+        $hash = (string) hash_file('xxh3', $this->source);
+        $this->cache()->openCopy('track', $this->source, $hash, 0);
+        $aac = $this->input;
+
+        $copy = $this->cache()->openCopy('track', $this->source, $hash, 0, AudioRenditionFormat::Mp3);
+
+        self::assertSame(['copy', AudioRenditionFormat::Mp3, 'mp4', null], [$this->input->mode, $this->input->format, $this->input->outputContainer, $this->input->bitrate]);
+        self::assertNotSame($aac->key(), $this->input->key());
+        self::assertNotSame($aac->sourceSignature, $this->input->sourceSignature);
+        self::assertSame('audio/mp4', $copy->mimeType());
+    }
+
+    public function testPreparingAnEncodeAsksForItOnceAndDoesNotWait(): void
+    {
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('find')->willReturnCallback(fn (): ?AudioRenditionRuntimeSnapshot => isset($this->input) ? $this->snapshot('running') : null);
+        $runtime->expects(self::exactly(2))->method('admit')->willReturnCallback(function (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot {
+            $state = isset($this->input) ? 'running' : 'pending';
+            $this->input = $input;
+            return $this->snapshot($state);
+        });
+        $cache = $this->cache(startTimeoutSeconds: 5, runtime: $runtime);
+
+        $start = microtime(true);
+        self::assertNull($cache->prepare('part', $this->source, AudioRenditionFormat::Opus, 128_000));
+        self::assertNull($cache->prepare('part', $this->source, AudioRenditionFormat::Opus, 128_000));
+
+        self::assertLessThan(1, microtime(true) - $start);
+        self::assertSame(['encode', AudioRenditionFormat::Opus, 128_000], [$this->input->mode, $this->input->format, $this->input->bitrate]);
+    }
+
+    public function testPreparingACompleteEncodeReturnsItWithoutAskingAgain(): void
+    {
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(function (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot {
+            $this->input = $input;
+            return $this->snapshot('pending');
+        });
+        $runtime->method('find')->willReturnCallback(function (): ?AudioRenditionRuntimeSnapshot {
+            return isset($this->input) ? $this->complete() : null;
+        });
+        $cache = $this->cache(runtime: $runtime);
+        self::assertNull($cache->prepare('part', $this->source, AudioRenditionFormat::Opus, 128_000));
+        $this->write('encoded');
+        $runtime->expects(self::never())->method('admit');
+
+        $complete = $cache->prepare('part', $this->source, AudioRenditionFormat::Opus, 128_000);
+
+        self::assertNotNull($complete);
+        self::assertSame('encoded', file_get_contents((string) $complete->path));
+    }
+
+    public function testPreparingAnEncodeThatFailedForGoodSaysSo(): void
+    {
+        $runtime = $this->createStub(AudioRenditionRuntimePort::class);
+        $runtime->method('admit')->willReturnCallback(static fn (AudioRenditionInput $input): AudioRenditionRuntimeSnapshot
+            => new AudioRenditionRuntimeSnapshot($input->key(), $input, 'failed', 1, null, null, 'invalid input'));
+
+        $this->expectException(AudioRenditionFailedException::class);
+        $this->expectExceptionMessage('invalid input');
+        $this->cache(runtime: $runtime)->prepare('part', $this->source, AudioRenditionFormat::Opus, 128_000);
     }
 
     public function testGrowingReaderRetainsItsOpenFileAcrossFinalRename(): void

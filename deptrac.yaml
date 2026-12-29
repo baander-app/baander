@@ -40,7 +40,7 @@ deptrac:
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
         Lyrics: ['Lyrics Fetch Request Contract', 'Lyrics Song Read Contract', 'Lyrics Album Merge Contract', 'Lyrics Domain', 'Lyrics Application', 'Lyrics Infrastructure', 'Lyrics Resources', 'Lyrics Interface']
-        Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Image Contract', 'Media Library Images Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
+        Media: ['Media Stream Contract', 'Media Video Quality Contract', 'Media Playback Access Contract', 'Media Original Playability Contract', 'Media Spoken Items Contract', 'Media Image Contract', 'Media Library Images Contract', 'Media Domain', 'Media Application', 'Media Infrastructure', 'Media Resources', 'Media Interface']
         Metadata: ['Metadata Sync Contract', 'Metadata MusicBrainz Lookup Contract', 'Metadata Video Provider Contract', 'Metadata Video Provider Data', 'Metadata Person Provider Contract', 'Metadata Domain', 'Metadata Application', 'Metadata Infrastructure', 'Metadata Interface']
         Notification: ['Notification Domain', 'Notification Application', 'Notification Infrastructure', 'Notification Resources', 'Notification Interface']
         Party: ['Party Watch Membership Contract', 'Party Playback Grant Contract', 'Party Item Completed Event Contract', 'Party Invitation Event Contract', 'Party Domain', 'Party Application', 'Party Infrastructure', 'Party Resources', 'Party Interface']
@@ -822,6 +822,11 @@ deptrac:
         - type: classLike
           value: '^App\\Media\\Application\\(Port\\OriginalPlayabilityInterface|DTO\\DeliveryDestination)$'
 
+    - name: 'Media Spoken Items Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Media\\Application\\(Port\\SpokenItemsInterface|DTO\\(SpokenItem|SpokenFile|SpokenChapter))$'
+
     - name: 'Media Application'
       collectors:
         - type: bool
@@ -831,6 +836,8 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Media\\Application\\Port\\VideoQualityChoicesPortInterface$'
+            - type: classLike
+              value: '^App\\Media\\Application\\(Port\\SpokenItemsInterface|DTO\\(SpokenItem|SpokenFile|SpokenChapter))$'
             - type: classLike
               value: '^App\\Media\\Application\\Port\\LibraryImagesInterface$'
             - type: classLike
@@ -2352,7 +2359,11 @@ deptrac:
     'Media Original Playability Contract':
       - 'Transcode Quality Contract'
       - 'Catalog Video Contract'
+    'Media Spoken Items Contract':
+      - Core
+      - 'Shared Domain'
     'Media Application':
+      - 'Media Spoken Items Contract'
       - 'Party Playback Grant Contract'
       - 'Transcode Quality Contract'
       - 'Media Video Quality Contract'
@@ -2369,6 +2380,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Application'
     'Media Infrastructure':
+      - 'Media Spoken Items Contract'
       - 'Media Library Images Contract'
       - 'Media Playback Access Contract'
       - 'Media Stream Contract'
@@ -2386,6 +2398,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Infrastructure'
     'Media Resources':
+      - 'Media Spoken Items Contract'
       - Core
       - 'Media Image Contract'
       - 'Media Application'
@@ -2394,6 +2407,7 @@ deptrac:
       - 'Shared Domain'
       - 'Shared Interface'
     'Media Interface':
+      - 'Media Spoken Items Contract'
       - 'Session Companion Association Contract'
       - 'Session Receiver Playback Grant Contract'
       - 'Transcode Receiver Delivery Contract'

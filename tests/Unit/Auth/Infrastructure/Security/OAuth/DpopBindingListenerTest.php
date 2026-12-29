@@ -63,6 +63,7 @@ final class DpopBindingListenerTest extends TestCase
         foreach (['GET', 'HEAD'] as $method) {
             yield ['/api/stream/video', 'stream_original_video', $method];
             yield ['/api/stream/original/track', 'stream_original_track', $method];
+            yield ['/api/stream/original/spoken', 'stream_original_spoken', $method];
         }
     }
 

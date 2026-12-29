@@ -8,6 +8,7 @@ import { readTrackResource } from '../stores/player-availability'
 import type { Track } from '../stores/player-types'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { registerPlaybackAdapter, requestPlayback } from '@/features/session/services/playback-execution'
+import { projectedPosition } from '@/features/session/services/playback-protocol'
 import { createMusicPlaybackAdapter } from '../services/music-playback-adapter'
 import { audioService } from '@/features/player/services/audio-service'
 import { usePlayerStore, resolveNextIndex, syncPlaybackVolume, getPlaybackSelectionGeneration } from '@/features/player/stores/player-store'
@@ -73,7 +74,7 @@ export function useAudioPlayback() {
     const tick = () => {
       const current = usePlayerStore.getState()
       if (current.playbackExecutionActive || queryClient.getQueryData(PLAYBACK_SESSION_KEY) !== snapshot) return
-      const projected = snapshot.position + (performance.now() - observedAt) / 1000
+      const projected = projectedPosition(snapshot, performance.now() - observedAt)
       updateTime(current.duration > 0 ? Math.min(projected, current.duration) : projected)
     }
     const timer = !showsOnlyQueue && connected && destination?.available !== false && snapshot.activeIncarnationId

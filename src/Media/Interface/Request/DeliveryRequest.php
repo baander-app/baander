@@ -16,9 +16,12 @@ use Symfony\Component\Validator\Constraints as Assert;
     properties: [
         'kind' => new OA\Schema(
             type: 'string',
-            enum: ['track', 'video'],
+            enum: ['track', 'video', 'spoken'],
         ),
-        'id' => new OA\Schema(type: 'string'),
+        'id' => new OA\Schema(
+            description: 'Public ID of the track or the video. For `spoken`, that of one file of a book or an episode, as `/api/spoken-items/{publicId}` lists them',
+            type: 'string',
+        ),
         'containers' => new OA\Schema(
             type: 'array',
             items: new OA\Schema(
@@ -109,6 +112,11 @@ use Symfony\Component\Validator\Constraints as Assert;
             maxItems: 32,
             default: [],
         ),
+        'findsPlacesInMp3' => new OA\Schema(
+            description: 'Whether the destination plays from any place of an MP3 file of variable bit rate or without a length header, as mpv does by reading the file up to there. A browser or Media3 lands seconds or minutes away, so without this member a `spoken` file of that kind is delivered as a copy in MP4. No effect on a track or a video',
+            type: 'boolean',
+            default: false,
+        ),
         'pixelFormats' => new OA\Schema(
             type: 'array',
             items: new OA\Schema(
@@ -164,7 +172,7 @@ final readonly class DeliveryRequest
      * @param list<string> $passthroughAudioCodecs
      */
     public function __construct(
-        #[Assert\Choice(choices: ['track', 'video'])]
+        #[Assert\Choice(choices: ['track', 'video', 'spoken'])]
         public string $kind,
         #[Assert\NotBlank]
         public string $id,
@@ -215,5 +223,6 @@ final readonly class DeliveryRequest
         #[Assert\Count(max: 32)]
         #[Assert\All([new Assert\Type('string'), new Assert\Length(max: self::CAPABILITY_LENGTH)])]
         public array $passthroughAudioCodecs = [],
+        public bool $findsPlacesInMp3 = false,
     ) {}
 }

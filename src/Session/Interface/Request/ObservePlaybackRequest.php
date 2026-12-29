@@ -29,6 +29,15 @@ use Symfony\Component\Validator\Constraints as Assert;
             maximum: 1,
             default: null,
         ),
+        'rate' => new OA\Schema(
+            description: 'The rate that a book or an episode plays at, in steps of 0.05. The session leaves out the rate of a device that plays something else.',
+            type: 'number',
+            format: 'float',
+            nullable: true,
+            minimum: 0.5,
+            maximum: 3,
+            default: null,
+        ),
     ],
     required: ['incarnationId', 'expectedRevision', 'observedState', 'position'],
     component: 'ObservePlaybackRequest',
@@ -46,6 +55,8 @@ final readonly class ObservePlaybackRequest
         public float $position,
         #[Assert\Range(min: 0, max: 1)]
         public ?float $volume = null,
+        #[Assert\Range(min: 0.5, max: 3)]
+        public ?float $rate = null,
     ) {}
 
     /** @return array<string,mixed> */

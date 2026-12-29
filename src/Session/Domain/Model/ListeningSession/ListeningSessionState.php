@@ -6,6 +6,7 @@ namespace App\Session\Domain\Model\ListeningSession;
 
 use App\Session\Domain\Model\Playback\ObservedPlaybackState;
 use App\Session\Domain\Model\Playback\PlaybackMedia;
+use App\Session\Domain\Model\Playback\PlaybackRate;
 use App\Session\Domain\Model\Playback\PlaybackState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -43,5 +44,6 @@ final class ListeningSessionState
         public ?Uuid $viewingGeneration = null,
         public bool $autoplayCancelled = false,
         public ?Uuid $previousViewingGeneration = null,
+        public float $rate = PlaybackRate::NORMAL,
     ) {}
 }

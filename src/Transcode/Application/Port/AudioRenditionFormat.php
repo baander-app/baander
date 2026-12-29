@@ -26,6 +26,12 @@ enum AudioRenditionFormat: string
         };
     }
 
+    /** Whether MP4 takes the codec unchanged, and every player of MP4 plays it from there. */
+    public function isCopied(): bool
+    {
+        return $this !== self::Opus;
+    }
+
     public function extension(): string
     {
         return match ($this) {

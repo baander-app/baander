@@ -28,6 +28,11 @@ struct DestinationCapabilities
     int maxBitDepth = 8;
     bool supportsHdr = false;
     bool selectsTracksInFile = false;
+    /**
+     * The player plays from any place of an MP3 file of variable bit rate or without a length header. For one that does
+     * not, the server copies the audio of such a file of a book or an episode into MP4.
+     */
+    bool findsPlacesInMp3 = false;
 };
 
 /** From an object with these members, each of which may be missing. */
@@ -35,7 +40,7 @@ DestinationCapabilities destinationCapabilitiesOf(const Json &described);
 
 struct DeliveryRequest
 {
-    /** `video` or `track` */
+    /** `video`, `track`, or `spoken` for a file of a book or an episode */
     std::string kind = "video";
     std::string id;
     /** A UUID the client makes for a video. The answer repeats it, and signing needs it again. */
@@ -80,7 +85,10 @@ struct Delivery
     DeliveryKind kind = DeliveryKind::Incompatible;
     /** Why it cannot play here, for incompatibilityText(). */
     std::string reason;
-    /** The address to play, empty for one that comes with a signature and for an incompatible one. */
+    /**
+     * The address to play, empty for one that comes with a signature and for an incompatible one. That of a spoken file
+     * which the server still converts plays from the beginning only.
+     */
     std::string url;
     /** The work and its session that the server began with this answer, for the copy of a video. */
     std::string jobId;

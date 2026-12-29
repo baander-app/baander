@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Session\Interface\Validator;
 
+use App\Session\Application\DTO\PlaybackProtocol;
 use App\Shared\Domain\Model\PublicId;
 use Attribute;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -20,7 +21,7 @@ final class PlaybackMediaSelection extends Assert\Compound
     {
         return [
             new Assert\Collection(fields: [
-                'kind' => new Assert\Choice(choices: ['song', 'video']),
+                'kind' => new Assert\Choice(choices: PlaybackProtocol::MEDIA_KINDS),
                 'publicId' => new Assert\Regex(pattern: PublicId::REGEX),
                 'selectedSubtitleKey' => new Assert\Optional(constraints: [new Assert\Regex(pattern: '/^(off|s[0-9]+|x[a-f0-9]{32})$/D')]),
                 'subtitleOffsetMs' => new Assert\Optional(constraints: [new Assert\Type('integer'), new Assert\Range(min: -10000, max: 10000)]),

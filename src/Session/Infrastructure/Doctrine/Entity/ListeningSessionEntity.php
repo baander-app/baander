@@ -71,6 +71,9 @@ class ListeningSessionEntity
     #[ORM\Column(type: 'boolean', options: ['default' => false])]
     private bool $autoplayCancelled = false;
 
+    #[ORM\Column(type: 'float', options: ['default' => '1'])]
+    private float $rate = 1.0;
+
     #[ORM\Column(type: 'text', options: ['default' => 'stopped'])]
     private string $desiredState = 'stopped';
 
@@ -290,5 +293,15 @@ class ListeningSessionEntity
     public function setAutoplayCancelled(bool $cancelled): void
     {
         $this->autoplayCancelled = $cancelled;
+    }
+
+    public function getRate(): float
+    {
+        return $this->rate;
+    }
+
+    public function setRate(float $rate): void
+    {
+        $this->rate = $rate;
     }
 }

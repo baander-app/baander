@@ -44,6 +44,8 @@ final readonly class DeliveryDestination
         public bool $selectsTracksInFile = false,
         /** The audio codecs the destination passes to its output undecoded. */
         public array $passthroughAudioCodecs = [],
+        /** The destination finds a place in any MP3 file, also without a table of its frames, because it reads the file up to there. */
+        public bool $findsPlacesInMp3 = false,
     ) {
         if ($selectedSubtitleRevision !== null && ($selectedSubtitleRevision === '' || strlen($selectedSubtitleRevision) > 128)) {
             throw new \InvalidArgumentException('Invalid selected subtitle revision.');
