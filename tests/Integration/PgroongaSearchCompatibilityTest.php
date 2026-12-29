@@ -134,7 +134,7 @@ final class PgroongaSearchCompatibilityTest extends TestCase
             $this->entityManager->persist(new GenreEntity($name, 'capital-' . $index));
             $this->entityManager->flush();
 
-            $found = $this->probe->filter(SearchOptions::create(mb_strtolower($name)));
+            $found = mb_strtolower($name) |> SearchOptions::create(...) |> $this->probe->filter(...);
             self::assertSame([$name], $this->names($found));
         }
     }
