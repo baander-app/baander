@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure;
 
+use App\Activity\Application\Port\MusicDeletionLockPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\SongRepositoryInterface;
@@ -21,6 +22,7 @@ final class SongService implements SongPortInterface
     public function __construct(
         private readonly SongRepositoryInterface $songRepository,
         private readonly Connection $connection,
+        private readonly MusicDeletionLockPortInterface $activities,
     ) {
     }
 
@@ -202,6 +204,8 @@ final class SongService implements SongPortInterface
 
     public function delete(Song $song): void
     {
+        $this->songRepository->lockForRemoval([$song->getId()]);
+        $this->activities->lock(null, [$song->getId()]);
         $this->songRepository->delete($song);
     }
 

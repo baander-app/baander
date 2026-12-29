@@ -22,7 +22,7 @@ use Psr\Clock\ClockInterface;
  * The production member love and rating services over a disposable schema, shared by LoveSetRaceTest and the
  * child process it runs (member-love-set.php) as a second PostgreSQL session. The catalog services
  * and their transaction port come from {@see MatchApplyRace}; connections, entity managers and the
- * child's result from {@see ArtistImportIdentityRace}. The races love songs and albums, never a
+ * child's result from {@see ArtistImportIdentityRace}. The races love music, never a
  * movie, so the movie lookups refuse.
  */
 final class MemberLoveRace
@@ -56,11 +56,11 @@ final class MemberLoveRace
     }
 
     /**
-     * Starts the child session, which sets the member's love of the song or album with this public
-     * ID, or their rating of it, through the service, and prints what it answered.
+     * Starts the child session, which sets the member's love of the song, album or artist with this
+     * public ID, or their rating of it, through the service, and prints what it answered.
      *
-     * @param 'song'|'album'  $kind
-     * @param 'love'|'rating' $mark
+     * @param 'song'|'album'|'artist' $kind
+     * @param 'love'|'rating'         $mark
      *
      * @return array{process: resource, output: resource, application: string}
      */

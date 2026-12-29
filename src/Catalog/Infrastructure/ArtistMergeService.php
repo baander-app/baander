@@ -106,6 +106,7 @@ final readonly class ArtistMergeService implements ArtistMergePortInterface
         $this->entityManager->flush();
         $artist = $this->lockedArtists([$artistId])[$artistId->toString()] ?? throw self::notFound($artistId);
 
+        $this->lockMemberRows([$artistId]);
         $this->recommendations->remove($artistId);
         $this->deleteArtist($artistId, null);
 

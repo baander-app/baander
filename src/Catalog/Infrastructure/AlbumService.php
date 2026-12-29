@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Catalog\Infrastructure;
 
+use App\Activity\Application\Port\MusicDeletionLockPortInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\ArtistIdentity;
 use App\Catalog\Application\Port\ArtistIdentityResolverInterface;
@@ -27,6 +28,7 @@ final class AlbumService implements AlbumPortInterface
         private readonly CoverImageDiscarder $covers,
         private readonly TransactionPortInterface $transaction,
         private readonly ArtistIdentityResolverInterface $artistIdentities,
+        private readonly MusicDeletionLockPortInterface $activities,
     ) {
     }
 
@@ -165,6 +167,8 @@ final class AlbumService implements AlbumPortInterface
     {
         $coverImageId = $deleteCover ? $album->getCoverImageId() : null;
 
+        $songs = $this->albumRepository->lockForDeletion($album->getId());
+        $this->activities->lock($album->getId(), $songs);
         $this->albumRepository->delete($album);
 
         if ($coverImageId !== null) {

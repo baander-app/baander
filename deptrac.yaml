@@ -34,7 +34,7 @@ deptrac:
     graphviz:
       groups:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
-        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Member Mark Contract', 'Activity Member Plays Contract', 'Activity Saved Play Queue Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
+        Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Music Deletion Contract', 'Activity Member Mark Contract', 'Activity Member Plays Contract', 'Activity Saved Play Queue Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth SignIn Session Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Video Title Contract', 'Catalog Audio Track Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
@@ -146,6 +146,11 @@ deptrac:
         - type: classLike
           value: '^App\\Activity\\Application\\Port\\AlbumActivityMergePortInterface$'
 
+    - name: 'Activity Music Deletion Contract'
+      collectors:
+        - type: classLike
+          value: '^App\\Activity\\Application\\Port\\MusicDeletionLockPortInterface$'
+
     - name: 'Activity Watched Mark Move Contract'
       collectors:
         - type: classLike
@@ -211,6 +216,8 @@ deptrac:
               value: '^App\\Activity\\Application\\Port\\ArtistActivityMergePortInterface$'
             - type: classLike
               value: '^App\\Activity\\Application\\Port\\AlbumActivityMergePortInterface$'
+            - type: classLike
+              value: '^App\\Activity\\Application\\Port\\MusicDeletionLockPortInterface$'
 
             - type: classLike
               value: '^App\\Activity\\Application\\(Port\\WatchedMarkMovePortInterface|DTO\\WatchedMark(VideoMove|EpisodeMerge))$'
@@ -1662,6 +1669,8 @@ deptrac:
     'Activity Album Merge Contract':
       - Core
       - 'Shared Domain'
+    'Activity Music Deletion Contract':
+      - 'Shared Domain'
     'Activity Watched Mark Move Contract':
       - 'Shared Domain'
     'Activity Viewing State Contract':
@@ -1715,6 +1724,7 @@ deptrac:
       - Core
       - 'Activity Artist Merge Contract'
       - 'Activity Album Merge Contract'
+      - 'Activity Music Deletion Contract'
       - 'Activity Watched Mark Move Contract'
       - 'Library Read Scope Contract'
       - 'Catalog Song Availability Contract'
@@ -1961,6 +1971,7 @@ deptrac:
       - 'Transcode Timeline Preview Contract'
       - 'Activity Artist Merge Contract'
       - 'Activity Album Merge Contract'
+      - 'Activity Music Deletion Contract'
       - 'Activity Watched Mark Move Contract'
       - 'Playlist Album Merge Contract'
       - 'Lyrics Album Merge Contract'

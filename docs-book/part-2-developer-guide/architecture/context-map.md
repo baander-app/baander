@@ -470,7 +470,7 @@ graph TD
 
 ### Catalog -> Activity, Recommendation (Infrastructure layer)
 
-- **What:** `Catalog\Infrastructure\ArtistMergeService` moves a merged artist's play history, loves, ratings and artist recommendations to the artist it merges into, and deletes a removed artist's recommendations, through `ArtistActivityMergePortInterface` and `ArtistRecommendationMergePortInterface`; a removed artist's loves go with its row. The ports form the `Activity Artist Merge Contract` and `Recommendation Artist Merge Contract` Deptrac layers, and each runs as statements inside the caller's transaction.
+- **What:** `Catalog\Infrastructure\ArtistMergeService` moves a merged artist's play history, loves, ratings and artist recommendations to the artist it merges into, and deletes a removed artist's recommendations, through `ArtistActivityMergePortInterface` and `ArtistRecommendationMergePortInterface`; a removed artist's loves go with its row. `AlbumService` and `SongService` lock the plays, loves and ratings of what they delete through `MusicDeletionLockPortInterface`. The ports form the `Activity Artist Merge Contract`, `Recommendation Artist Merge Contract` and `Activity Music Deletion Contract` Deptrac layers, and each runs as statements inside the caller's transaction.
 - **Why:** A MusicBrainz match merges artists that turn out to be one performer, so that their plays, loves and ratings follow the surviving artist. Each context writes its own tables; Catalog only orders the steps.
 
 ### Catalog -> Playlist, Lyrics, Activity, Recommendation (Infrastructure layer)

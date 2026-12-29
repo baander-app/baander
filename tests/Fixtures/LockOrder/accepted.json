@@ -238,16 +238,8 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["album_loves", "media_activities"], ["album_loves", "song_loves"], ["album_ratings", "album_loves"],
-            ["album_ratings", "media_activities"], ["album_ratings", "song_loves"],
-            ["album_ratings", "song_ratings"], ["images", "album_loves"], ["images", "album_ratings"],
-            ["images", "media_activities"], ["images", "party_items"], ["images", "playlist_song"],
-            ["images", "song_loves"], ["images", "song_ratings"], ["party_items", "album_loves"],
-            ["party_items", "album_ratings"], ["party_items", "media_activities"], ["party_items", "song_loves"],
-            ["party_items", "song_ratings"], ["playlist_song", "album_loves"], ["playlist_song", "album_ratings"],
-            ["playlist_song", "images"], ["playlist_song", "media_activities"], ["playlist_song", "party_items"],
-            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"], ["song_loves", "media_activities"],
-            ["song_ratings", "album_loves"], ["song_ratings", "media_activities"], ["song_ratings", "song_loves"]
+            ["images", "party_items"], ["images", "playlist_song"], ["playlist_song", "images"],
+            ["playlist_song", "party_items"]
         ],
         "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },
@@ -312,10 +304,7 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["party_items", "media_activities"], ["party_items", "song_loves"], ["party_items", "song_ratings"],
-            ["playlist_song", "media_activities"], ["playlist_song", "party_items"], ["playlist_song", "song_loves"],
-            ["playlist_song", "song_ratings"], ["song_loves", "media_activities"],
-            ["song_ratings", "media_activities"], ["song_ratings", "song_loves"]
+            ["playlist_song", "party_items"]
         ],
         "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },
@@ -330,19 +319,6 @@
             ["playlists", "users"], ["users", "party_items"]
         ],
         "reason": "Nothing is lost: the merge answers a deadlock with a conflict that the administrator repeats, and the deletion runs again."
-    },
-    {
-        "openers": [
-            "App\\Catalog\\Infrastructure\\ArtistService::delete",
-            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
-        ],
-        "tables": [
-            ["artist_loves", "media_activities"], ["artist_ratings", "artist_loves"],
-            ["artist_ratings", "media_activities"], ["images", "artist_loves"], ["images", "artist_ratings"],
-            ["images", "media_activities"], ["recommendations", "artist_loves"],
-            ["recommendations", "artist_ratings"], ["recommendations", "media_activities"]
-        ],
-        "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },
     {
         "openers": [

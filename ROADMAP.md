@@ -643,13 +643,9 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
 
 ## Catalog, library and matching
 
-- **Locks of deletions.** One order is read in the code and tried by no race test. An
-  item deletion takes a member's plays and loves in index-scan order, and an account
-  deletion locks them in ID order. An album deletion removes its songs in one cascading
-  statement, so whether it locks a love before a play depends on the order of the
-  referential-action triggers. `ArtistMergeRaceTest` covers a love of the merge's target;
-  no race test sets a love of the artist that a merge or deletion removes.
-  `LoveSetRaceTest` covers that case for albums, which takes the same lock.
+- **Locks of deletions.** The deletions of a movie and of a library still take members' rows
+  in the order of their cascades, so each can deadlock with an account deletion. Both sides
+  then run again. Albums, songs and artists lock these rows first.
 - **Similar sound: what the measure leaves out.** It hears timbre and rhythm, not mood or
   melody, and it recognises neither copies of one recording nor its remasters. The eight
   audio columns of `songs` (`energy` to `loudness`) and `Song::updateAudioFeatures()` still

@@ -480,6 +480,16 @@ final class AlbumRepository implements AlbumRepositoryInterface
         return array_map(static fn(string $id): Uuid => Uuid::fromString($id), $ids);
     }
 
+    public function lockForDeletion(Uuid $albumId): array
+    {
+        // SQL, so that no song is loaded.
+        $connection = $this->entityManager->getConnection();
+        $connection->executeQuery('SELECT id FROM albums WHERE id = :id FOR UPDATE', ['id' => $albumId->toString()])->free();
+
+        return $connection->fetchFirstColumn('SELECT id FROM songs WHERE album_id = :id ORDER BY id FOR UPDATE', ['id' => $albumId->toString()])
+            |> (static fn (array $ids): array => array_map(static fn (mixed $id): Uuid => Uuid::fromString((string) $id), $ids));
+    }
+
     public function delete(Album $album): void
     {
         $entity = $this->entityManager->find(AlbumEntity::class, $album->getId());

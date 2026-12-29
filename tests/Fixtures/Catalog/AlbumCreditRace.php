@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Catalog;
 
+use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
 use App\Catalog\Application\Port\ArtistIdentity;
 use App\Catalog\Application\Service\CoverImageDiscarder;
 use App\Catalog\Infrastructure\AlbumService;
@@ -29,10 +30,11 @@ final class AlbumCreditRace
     {
         new AlbumService(
             new AlbumRepository($manager),
-            // The credit decision never discards a cover image.
+            // The credit decision neither discards a cover image nor deletes an album.
             new \ReflectionClass(CoverImageDiscarder::class)->newInstanceWithoutConstructor(),
             new PassThroughTransaction(),
             new ArtistIdentityResolver($manager),
+            new \ReflectionClass(MusicDeletionLock::class)->newInstanceWithoutConstructor(),
         )->creditArtistIfUncredited(
             Uuid::fromString($albumId),
             $albumArtist === null ? null : new ArtistIdentity($albumArtist[0], $albumArtist[1]),

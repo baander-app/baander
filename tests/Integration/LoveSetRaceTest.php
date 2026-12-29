@@ -10,9 +10,12 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\AlbumMergeRace;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
+use App\Tests\Fixtures\Catalog\ArtistMergeRace;
+use App\Tests\Fixtures\Catalog\MatchApplyRace;
 use App\Tests\Fixtures\Catalog\MemberLoveRace;
 use App\Tests\Fixtures\Shared\BlockedLockWait;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
@@ -166,6 +169,34 @@ final class LoveSetRaceTest extends TestCase
         self::assertSame([], $this->loves('album'));
     }
 
+    /** @return iterable<string, array{bool, 'love'|'rating'}> whether the artist is merged rather than removed, and the mark set meanwhile */
+    public static function artistsThatGo(): iterable
+    {
+        yield 'a love of an artist that is merged' => [true, 'love'];
+        yield 'a love of an artist that is removed' => [false, 'love'];
+        yield 'a rating of an artist that is removed' => [false, 'rating'];
+    }
+
+    /** @param 'love'|'rating' $mark */
+    #[DataProvider('artistsThatGo')]
+    public function testASetOfAnArtistThatGoesWaitsAtTheArtistAndAnswersNotFound(bool $merged, string $mark): void
+    {
+        [$gone, $kept] = array_map(fn (string $name): string => MatchApplyRace::insertArtist($this->observer, $name . ' ' . $this->tag), ['HeadHunterz', 'Headhunterz']);
+        $merges = ArtistImportIdentityRace::entityManager($this->writer) |> ArtistMergeRace::merges(...);
+
+        $this->writer->beginTransaction();
+        $merges->lock([Uuid::fromString($gone), Uuid::fromString($kept)]);
+        $removal = $merged ? $merges->merge(Uuid::fromString($gone), Uuid::fromString($kept)) : $merges->remove(Uuid::fromString($gone));
+        self::assertSame([], $removal->imagesToDiscard);
+        $set = $this->startSet('artist', $gone, $mark);
+        $waiting = BlockedLockWait::await($this->observer, $set, $this->writerPid);
+        self::assertStringStartsWith('SELECT 1 FROM artists', $this->statementOf($waiting['pid']));
+        $this->writer->commit();
+
+        self::assertSame(['notFound' => true], $this->finish($set));
+        self::assertSame(0, (int) $this->observer->fetchOne(sprintf('SELECT count(*) FROM artist_%ss', $mark)));
+    }
+
     /**
      * The member loves the source's copy of a song the target holds. The merge locks every song of
      * both albums FOR NO KEY UPDATE, then waits at a playlist that holds the copy, which the test
@@ -252,8 +283,8 @@ final class LoveSetRaceTest extends TestCase
     }
 
     /**
-     * @param 'song'|'album'  $kind
-     * @param 'love'|'rating' $mark
+     * @param 'song'|'album'|'artist' $kind
+     * @param 'love'|'rating'         $mark
      *
      * @return array{process: resource, output: resource, application: string}
      */
@@ -277,13 +308,10 @@ final class LoveSetRaceTest extends TestCase
         return ArtistImportIdentityRace::finish($child, $this->observer);
     }
 
-    /** @param 'song'|'album' $kind */
+    /** @param 'song'|'album'|'artist' $kind */
     private function publicIdOf(string $kind, string $id): string
     {
-        return (string) $this->observer->fetchOne(
-            $kind === 'song' ? 'SELECT public_id FROM songs WHERE id = ?' : 'SELECT public_id FROM albums WHERE id = ?',
-            [$id],
-        );
+        return (string) $this->observer->fetchOne(sprintf('SELECT public_id FROM %ss WHERE id = ?', $kind), [$id]);
     }
 
     /**

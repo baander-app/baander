@@ -41,7 +41,8 @@ $manager = ArtistImportIdentityRace::entityManager($connection);
 $kind = match ($kind) {
     'song' => LoveKind::Song,
     'album' => LoveKind::Album,
-    default => throw new InvalidArgumentException('Expected the kind song or album.'),
+    'artist' => LoveKind::Artist,
+    default => throw new InvalidArgumentException('Expected the kind song, album or artist.'),
 };
 
 try {

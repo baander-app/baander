@@ -7,6 +7,7 @@ namespace App\Tests\Integration;
 use App\Activity\Infrastructure\Doctrine\ActivityAccountDeletionLock;
 use App\Activity\Infrastructure\Doctrine\AlbumActivityMerge;
 use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
 use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Recommendation\Infrastructure\Doctrine\RecommendationAccountDeletionLock;
 use App\Shared\Domain\Model\PublicId;
@@ -39,8 +40,8 @@ use Symfony\Component\Clock\NativeClock;
 
 /**
  * An album or artist merge and the deletion of a member whose plays, loves and ratings the merge
- * moves both complete. The merge runs in the test process through the production merge services, and pauses
- * before a chosen statement; a child process deletes the member's account through the production
+ * moves both complete, and so does a deletion of an album, a song or an artist beside it. The merge runs in
+ * the test process through the production services, and pauses before a chosen statement; a child process deletes the member's account through the production
  * account deletion over its own PostgreSQL session, and the test waits until that session waits
  * on the merge before the merge goes on.
  *
@@ -405,6 +406,80 @@ final class AccountDeletionMergeLockTest extends TestCase
         });
 
         $this->assertBothComplete('committed', $applied, $departing['id'], 'rec.id FROM recommendations rec WHERE rec.user_id');
+    }
+
+    /** @return iterable<string, array{'album'|'song'|'artist', list<string>}> the item an administrator deletes, and the order in which the account deletion's cascades reach the tables */
+    public static function deletedItems(): iterable
+    {
+        foreach (['album', 'song', 'artist'] as $kind) {
+            foreach (self::cascadeOrders() as $order => [$cascades]) {
+                yield $kind . ', ' . $order => [$kind, $cascades];
+            }
+        }
+    }
+
+    /**
+     * An administrator deletes an album, a song or an artist that the member played, loves and rated. The
+     * account deletion starts just before the item's row goes, whose cascades would take the member's rows
+     * in an order of their own.
+     *
+     * @param 'album'|'song'|'artist' $kind
+     * @param list<string>            $cascades
+     */
+    #[DataProvider('deletedItems')]
+    public function testADeletionWhileAnItemTheMemberPlayedLovesAndRatedIsDeletedBothComplete(string $kind, array $cascades): void
+    {
+        $this->cascadeFromUsers($cascades);
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $artist = MatchApplyRace::insertArtist($this->observer, 'Headhunterz ' . $this->tag);
+        $departing = $this->member();
+        [$lower, $higher] = self::ascending(2);
+        $this->play($departing['id'], song: $seed['moved'], album: $seed['source'], artist: $artist, id: $higher);
+        $this->play($departing['id'], song: $seed['duplicate'], album: $seed['source'], artist: $artist, id: $lower);
+        foreach (['song' => $seed['moved'], 'album' => $seed['source'], 'artist' => $artist] as $marked => $item) {
+            AlbumMergeRace::love($this->observer, $marked, $departing['id'], $item);
+            AlbumMergeRace::rate($this->observer, $marked, $departing['id'], $item, 4);
+        }
+        $services = MatchApplyRace::services($this->manager, null);
+        $this->pauses['/^DELETE FROM ' . $kind . 's\b/'] = $this->deletionOf($departing);
+
+        $deleted = $this->outcome(function () use ($services, $kind, $seed, $artist): void {
+            $item = Uuid::fromString(['album' => $seed['source'], 'song' => $seed['moved'], 'artist' => $artist][$kind]);
+            $delete = static fn () => $services[$kind . 's']->delete($services[$kind . 's']->findByUuid($item) ?? self::fail('The item is stored.'));
+            // An artist's service opens its own transaction; the album's and the song's handlers open theirs.
+            $kind === 'artist' ? $delete() : $this->merger->transactional($delete);
+        });
+
+        $this->assertBothComplete('committed', $deleted, $departing['id']);
+        self::assertSame(0, (int) $this->observer->fetchOne("SELECT count(*) FROM {$kind}s WHERE id = ?", [['album' => $seed['source'], 'song' => $seed['moved'], 'artist' => $artist][$kind]]));
+    }
+
+    /** The lock takes what names the album or one of its songs, whoever it belongs to, and nothing else. */
+    public function testTheLockOfAnAlbumsDeletionTakesTheMarksOfTheAlbumAndItsSongsAndNoOther(): void
+    {
+        $seed = AlbumMergeRace::seed($this->observer, $this->tag);
+        $member = $this->member()['id'];
+        $plays = array_map(fn (string $song): string => $this->play($member, song: $song), ['of the album' => $seed['moved'], 'of another' => $seed['kept']]);
+        foreach (['moved' => 'source', 'kept' => 'target'] as $song => $album) {
+            AlbumMergeRace::love($this->observer, 'song', $member, $seed[$song]);
+            AlbumMergeRace::rate($this->observer, 'song', $member, $seed[$song], 4);
+            $this->love('album', $member, $seed[$album]);
+            AlbumMergeRace::rate($this->observer, 'album', $member, $seed[$album], 4);
+        }
+
+        $this->merger->beginTransaction();
+        $clock = new NativeClock();
+        new MusicDeletionLock($this->merger, new LoveStore($this->manager, $clock), new RatingStore($this->manager, $clock))
+            ->lock(Uuid::fromString($seed['source']), [Uuid::fromString($seed['duplicate']), Uuid::fromString($seed['moved'])]);
+
+        $marks = fn (string $song, string $album): array => [
+            $this->isLocked('song_loves', ['song_id' => $seed[$song]]), $this->isLocked('song_ratings', ['song_id' => $seed[$song]]),
+            $this->isLocked('album_loves', ['album_id' => $seed[$album]]), $this->isLocked('album_ratings', ['album_id' => $seed[$album]]),
+        ];
+        self::assertSame(
+            [['of the album' => true, 'of another' => false], [true, true, true, true], [false, false, false, false]],
+            [array_map(fn (string $play): bool => $this->isLocked('media_activities', ['id' => $play]), $plays), $marks('moved', 'source'), $marks('kept', 'target')],
+        );
     }
 
     public function testTheDeletionsLockTakesEveryPlayLoveAndRatingOfTheMemberAndNoOther(): void

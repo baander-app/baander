@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Catalog;
 
+use App\Activity\Infrastructure\Doctrine\LoveStore;
+use App\Activity\Infrastructure\Doctrine\MusicDeletionLock;
+use App\Activity\Infrastructure\Doctrine\RatingStore;
 use App\Catalog\Application\CommandHandler\MusicBrainzMatch\ApplyMatchHandler;
 use App\Catalog\Application\CommandHandler\MusicBrainzMatch\MatchCovers;
 use App\Filesystem\Mime\MimeDetector;
@@ -300,8 +303,9 @@ final class MatchApplyRace
         $merges = ArtistMergeRace::merges($manager);
         $images = new ImageService(new ImageRepository($manager));
         $discarder = new CoverImageDiscarder($images, new FlysystemStorage(sys_get_temp_dir() . '/baander-match-apply-race'), new NullLogger());
-        $albums = new AlbumService(new AlbumRepository($manager), $discarder, $transaction, new ArtistIdentityResolver($manager));
-        $songs = new SongService(new SongRepository($manager, new CursorPaginator(), new CursorCodec(new JsonEncoder())), $manager->getConnection());
+        $activities = new MusicDeletionLock($manager->getConnection(), new LoveStore($manager, new NativeClock()), new RatingStore($manager, new NativeClock()));
+        $albums = new AlbumService(new AlbumRepository($manager), $discarder, $transaction, new ArtistIdentityResolver($manager), $activities);
+        $songs = new SongService(new SongRepository($manager, new CursorPaginator(), new CursorCodec(new JsonEncoder())), $manager->getConnection(), $activities);
         $artists = new ArtistService(new ArtistRepository($manager), $transaction, $merges, $discarder);
         $catalog = new MatchCatalogReadQuery($manager);
 

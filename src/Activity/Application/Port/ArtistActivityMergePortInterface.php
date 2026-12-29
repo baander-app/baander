@@ -8,7 +8,7 @@ use App\Shared\Domain\Model\Uuid;
 
 /**
  * Keeps play history, loves and ratings with the artist that survives when Catalog merges one artist into
- * another. A removed artist needs no call: its activities keep their song and lose the artist
+ * another. A removed artist needs only lock(): its activities keep their song and lose the artist
  * through the foreign key, and its loves and ratings go with it.
  */
 interface ArtistActivityMergePortInterface
