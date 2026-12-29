@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NowPlayingBar } from '../NowPlayingBar'
 import { usePlayerStore } from '../../stores/player-store'
@@ -58,7 +59,7 @@ afterEach(() => {
 
 describe('player volume control', () => {
   it('displays a local drag draft and submits one unmuted volume command on release', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     const thumb = screen.getByRole('slider', { name: 'Volume' })
     const slider = thumb.closest('[data-slot="slider"]') as HTMLElement
     vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 100 } as DOMRect)
@@ -87,7 +88,7 @@ describe('player volume control', () => {
 
   it('commits keyboard volume changes without a second mute command', async () => {
     const user = userEvent.setup()
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     act(() => screen.getByRole('slider', { name: 'Volume' }).focus())
     await user.keyboard('{ArrowRight}')
     expect(setVolume).toHaveBeenCalledExactlyOnceWith(1)
@@ -97,7 +98,7 @@ describe('player volume control', () => {
 
 describe('shuffle and repeat', () => {
   it('shows whether shuffle is on and switches it', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     const shuffle = screen.getByRole('button', { name: 'Shuffle' })
     expect(shuffle).toHaveAttribute('aria-pressed', 'false')
     expect(shuffle).toHaveAttribute('data-on', 'false')
@@ -110,7 +111,7 @@ describe('shuffle and repeat', () => {
   })
 
   it('steps repeat from off to the queue to the song, and names each state', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     const repeat = screen.getByRole('button', { name: /^Repeat/ })
     const states = [0, 1, 2, 3].map(() => {
       const shown = [
@@ -130,7 +131,7 @@ describe('shuffle and repeat', () => {
   })
 
   it('follows a change made elsewhere', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     act(() => usePlayerStore.getState().applyPreferences({ repeat: 'one' }))
 
@@ -140,7 +141,7 @@ describe('shuffle and repeat', () => {
 
 describe('party entry', () => {
   it('offers Invite people for the music playing, and no party chip outside a party', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     expect(screen.getByTestId('party-invite')).toHaveAttribute('data-kind', 'jam')
     expect(screen.queryByTestId('party-chip')).toBeNull()
@@ -153,7 +154,7 @@ describe('party entry', () => {
       currentIndex: 1,
     })
     updateTime(42.5)
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     fireEvent.click(screen.getByTestId('party-invite'))
 
@@ -182,7 +183,7 @@ describe('now playing text', () => {
       },
     })
 
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     const nowPlaying = screen.getByRole('group', { name: 'Now playing' })
 
     expect(within(nowPlaying).getByText('直')).toHaveAttribute('lang', 'ja')
@@ -197,7 +198,7 @@ describe('the well', () => {
   })
 
   it('yields the well while the notification pane is open and holds it again once the pane closes', () => {
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
     const nowPlaying = screen.getByRole('group', { name: 'Now playing' })
     expect(nowPlaying).toHaveAttribute('data-well', 'held')
 
@@ -212,7 +213,7 @@ describe('the well', () => {
     useRadioStore.setState({ activeStation: station })
     act(() => useNotificationStore.getState().setPopoutOpen(true))
 
-    const { container } = render(<NowPlayingBar />)
+    const { container } = render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     expect(screen.getByTestId('radio-bar')).toBeInTheDocument()
     expect(container.querySelector('[data-well]')).toBeNull()
@@ -263,7 +264,7 @@ describe('the party player bar', () => {
 
   it('carries the jam\'s chip in place of Invite people', () => {
     act(() => usePartyPlaybackStore.getState().setMode('following'))
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     expect(screen.getByTestId('party-chip')).toHaveAttribute('data-kind', 'jam')
     expect(screen.queryByTestId('party-invite')).toBeNull()
@@ -271,7 +272,7 @@ describe('the party player bar', () => {
 
   it('says the party plays on another device, and plays it here on a tap', async () => {
     act(() => usePartyPlaybackStore.getState().setMode('elsewhere'))
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     expect(screen.getByRole('status')).toHaveTextContent('Playing on another device')
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
@@ -284,7 +285,7 @@ describe('the party player bar', () => {
 
   it('shows the jam\'s song in place of the personal track, and offers the way back after a step out', async () => {
     act(() => usePartyPlaybackStore.getState().setMode('stepped-out'))
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     const nowPlaying = screen.getByRole('group', { name: 'Now playing' })
     expect(within(nowPlaying).getByText('Harbour Lights')).toBeInTheDocument()
@@ -311,7 +312,7 @@ describe('the party player bar', () => {
         addable: true,
       })
     })
-    render(<NowPlayingBar />)
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     const dialog = screen.getByRole('dialog', { name: 'Leave the party to play this?' })
     expect(within(dialog).getByRole('button', { name: 'Leave and play' })).toBeInTheDocument()

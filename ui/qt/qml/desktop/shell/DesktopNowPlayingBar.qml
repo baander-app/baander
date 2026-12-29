@@ -388,6 +388,19 @@ Rectangle {
                     onCommitted: function(value) { playback.setVolume(value) }
                 }
 
+                DesktopIconButton {
+                    id: equalizerButton
+                    objectName: "desktopEqualizerButton"
+                    // The narrow bar has no room; the output menu leads to the equalizer at every width.
+                    visible: !root.compact
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "equalizer"
+                    tooltip: "Equalizer"
+                    size: "icon"
+                    variant: "ghost"
+                    onClicked: root.equalizerRequested()
+                }
+
                 Item { width: 4; height: 1 }
 
                 PartyChip {

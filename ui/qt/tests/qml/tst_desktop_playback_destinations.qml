@@ -210,6 +210,18 @@ TestCase {
         verify(equalizer.enabled);
     }
 
+    function test_the_wide_bar_has_a_button_for_the_equalizer() {
+        const button = findChild(bar, "desktopEqualizerButton");
+        equalizerRequests.target = bar;
+        equalizerRequests.clear();
+        bar.width = 1200;
+        verify(button.visible);
+        button.activate();
+        compare(equalizerRequests.count, 1);
+        bar.width = 800;
+        verify(!button.visible);
+    }
+
     function test_the_menu_opens_inside_the_window() {
         openMenu();
         const top = menu.contentItem.mapToItem(null, 0, 0).y;

@@ -224,7 +224,7 @@ of the navigation, "Yours", holds the places that a member keeps things in:
 |---|---|
 | Party rooms; for a guest, Party invitations | "Yours", for every media type |
 | Downloads | "Yours", in clients that have downloads |
-| Equalizer | the output menu of the music player, and Settings |
+| Equalizer | a button beside the volume in the music player where the bar has room, the output menu at every width, and Settings |
 | TV mode | the title bar's menu below "Toggle Full Screen", and Settings |
 | Customize sidebar | Settings, "Sidebar" |
 

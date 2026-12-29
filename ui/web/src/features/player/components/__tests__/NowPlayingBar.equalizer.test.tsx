@@ -22,8 +22,7 @@ afterEach(() => {
   usePlayerStore.setState(initialPlayer, true)
 })
 
-it('ends the output menu of the music player with the way to the equalizer', async () => {
-  const user = userEvent.setup()
+function renderBar() {
   usePlayerStore.setState({ currentTrack: { publicId: 'song', title: 'Song', available: true } })
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -33,6 +32,19 @@ it('ends the output menu of the music player with the way to the equalizer', asy
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+it('has a button beside the volume that leads to the equalizer', async () => {
+  renderBar()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Equalizer' }))
+
+  expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/equalizer')
+})
+
+it('ends the output menu of the music player with the way to the equalizer', async () => {
+  const user = userEvent.setup()
+  renderBar()
 
   act(() => screen.getByRole('button', { name: 'Playback destination' }).focus())
   await user.keyboard('{Enter}')

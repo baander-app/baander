@@ -4,7 +4,7 @@ import { DropdownMenuItem } from '@/shared/components/ui/dropdown-menu'
 import { Slider } from '@/shared/components/ui/slider'
 import styled from 'styled-components'
 import { useNavigate } from 'react-router-dom'
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
@@ -197,6 +197,13 @@ const VolumeSliderWrap = styled.div`
   align-items: center;
 `
 
+/** A button the bar has room for only in a wide window. */
+const WideBarButton = styled(Button)`
+  @media (max-width: 1199px) {
+    display: none;
+  }
+`
+
 function MusicPlayerBar() {
   const currentTrack = usePlayerStore((s) => s.currentTrack)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
@@ -281,6 +288,16 @@ function musicPlayback(): PartyPlayback | null {
   }
 }
 
+function EqualizerButton() {
+  const navigate = useNavigate()
+
+  return (
+    <WideBarButton variant="ghost" size="icon" onClick={() => { navigate('/equalizer') }} aria-label="Equalizer">
+      <SlidersHorizontal size={16} />
+    </WideBarButton>
+  )
+}
+
 function EqualizerEntry() {
   const navigate = useNavigate()
 
@@ -307,6 +324,7 @@ function VolumeSlider({ children }: { children?: ReactNode }) {
       <VolumeSliderWrap>
         <Slider {...slider} aria-label="Volume" />
       </VolumeSliderWrap>
+      <EqualizerButton />
       <PlaybackDestinationSelector compact>
         <EqualizerEntry />
       </PlaybackDestinationSelector>

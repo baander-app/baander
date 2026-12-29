@@ -754,6 +754,8 @@ TestCase {
         compare(engine.seekCount, 1);
         verify(engine.lastSeek > 45 + pixel * 0.8, "Right never goes back.");
         shell.focusInitial();
+        // Two moves of more than a pixel, however wide one is.
+        engine.position = 50;
         engine.position = 45;
         engine.position = 45 + pixel * 1.2;
         // Nothing moves below a film, and all is right again after it.
