@@ -19,7 +19,7 @@ FocusScope {
     readonly property string movieId: root.movie && root.movie.publicId ? String(root.movie.publicId) : ""
     readonly property string movieTitle: root.movie && root.movie.title ? String(root.movie.title) : "Untitled"
     readonly property bool isWatched: videoMenu.isWatched
-    readonly property bool selected: DesktopSelection.shows("movie", root.movieId)
+    readonly property bool selected: DesktopSelection.shows("movie", root.movieId, root.positionKey)
     readonly property color cardColor: DesktopTheme.color.card
     readonly property real progressFraction: {
         const value = Number(root.movie && root.movie.progress);
@@ -54,7 +54,7 @@ FocusScope {
 
     function preview() {
         root.forceActiveFocus();
-        DesktopSelection.select("movie", root.movieId);
+        DesktopSelection.select("movie", root.movieId, root.positionKey);
     }
 
     MouseArea {

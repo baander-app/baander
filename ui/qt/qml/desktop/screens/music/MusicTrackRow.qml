@@ -54,7 +54,7 @@ FocusScope {
     readonly property alias activateArea: activateMouse
     readonly property alias playButton: indexCell.playButton
     readonly property bool playing: player.isCurrent(String(root.contextItem.publicId || ""))
-    readonly property bool selected: DesktopSelection.shows("song", String(root.contextItem.publicId || ""))
+    readonly property alias selected: activateMouse.selected
     readonly property alias contextMenu: itemContextMenu
 
     signal activated()
@@ -96,6 +96,7 @@ FocusScope {
         kind: "song"
         selection: root.selection
         rowKey: root.rowKey
+        place: root.positionKey
         publicId: String(root.contextItem.publicId || "")
         onActivated: root.activate()
         onPlayRequested: root.activate()

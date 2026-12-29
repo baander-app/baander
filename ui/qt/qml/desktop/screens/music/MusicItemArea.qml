@@ -19,6 +19,10 @@ MouseArea {
     property var selection: null
     /** Names the row in the selection. */
     property string rowKey: root.publicId
+    /** Names the card or row on its page, where another one can stand for the same item. */
+    property string place: root.rowKey
+    /** Whether the card or row stands for the item that a click selects. */
+    property bool own: true
     readonly property bool marked: root.selection !== null && root.selection.rows.revision >= 0 && root.selection.rows.holds(root.rowKey)
     property bool dragging: false
     /** The press has become a drag, which is no click. */
@@ -30,7 +34,7 @@ MouseArea {
     signal menuRequested(real x, real y)
 
     readonly property bool selectable: root.kind.length > 0 && root.publicId.length > 0
-    readonly property bool selected: root.selectable && DesktopSelection.shows(root.kind, root.publicId)
+    readonly property bool selected: root.selectable && DesktopSelection.shows(root.kind, root.publicId, root.place, root.own)
 
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     hoverEnabled: true
@@ -84,7 +88,7 @@ MouseArea {
             root.activated();
             return;
         }
-        DesktopSelection.follow(root.kind, root.publicId);
+        DesktopSelection.follow(root.kind, root.publicId, root.place);
         panelDelay.restart();
     }
     onDoubleClicked: mouse => {
@@ -99,7 +103,8 @@ MouseArea {
         onTriggered: {
             // By now it can be one of several, while the panel is about one, or the page would move under a drag.
             if (DesktopSongDrag.active || root.selection !== null && root.selection.several) return;
-            DesktopSelection.select(root.kind, root.publicId);
+            if (!DesktopSelection.isLastClick(root.kind, root.publicId, root.place)) return;
+            DesktopSelection.select(root.kind, root.publicId, root.place);
         }
     }
 }

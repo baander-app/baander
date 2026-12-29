@@ -6,11 +6,10 @@ MusicCoverCard {
     /** `album`, `artist` or `song`. */
     property string kind: "album"
     property var item: ({})
-    /** Names the card to `DesktopPageScrollArea`. */
-    property string positionKey: facts.publicId
 
     width: 168
     height: implicitHeight
+    positionKey: facts.publicId
     contextKind: root.kind
     contextItem: root.item
     selectKind: root.kind

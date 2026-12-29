@@ -55,6 +55,7 @@ FocusScope {
         anchors.fill: parent
         kind: root.kind
         publicId: facts.publicId
+        place: root.positionKey
         onPlayRequested: itemContextMenu.play(root.kind, root.item)
         onMenuRequested: (x, y) => itemContextMenu.openFor(x, y, root.kind, root.item)
     }

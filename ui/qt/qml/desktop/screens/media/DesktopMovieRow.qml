@@ -15,7 +15,7 @@ FocusScope {
     /** Names the row to `DesktopPageScrollArea`. */
     property string positionKey: videoMenu.titleId
 
-    readonly property bool selected: DesktopSelection.shows("movie", videoMenu.titleId)
+    readonly property bool selected: DesktopSelection.shows("movie", videoMenu.titleId, root.positionKey)
 
     readonly property alias poster: posterBox
     readonly property alias titleText: titleLabel
@@ -81,7 +81,7 @@ FocusScope {
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 root.forceActiveFocus();
-                DesktopSelection.select("movie", videoMenu.titleId);
+                DesktopSelection.select("movie", videoMenu.titleId, root.positionKey);
             }
         }
     }

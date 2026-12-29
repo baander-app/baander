@@ -978,9 +978,10 @@ scrolls, for four seconds after the last scroll. `DesktopDetailsView` shows the 
 selected last, and the playing track while nothing is selected. `DesktopSelection.select(kind, publicId)` selects one
 and opens the tab, as the "Get Info" menu entry and a click on a movie's poster do; `DesktopSelection.follow(kind,
 publicId)` leaves the panel as it is, as opening an item's page does.
-`DesktopSelection.shows(kind, publicId)` tells whether the tab holds an item. The movie and music cards and list rows
-mark that item with an accent on their left edge; the title of a movie, album or artist, or Return or Space, opens its
-page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
+`DesktopSelection.shows(kind, publicId, place)` tells whether the tab holds an item. The movie and music cards and list
+rows mark that item with an accent on their left edge. When a click chose it, only the card or row that was clicked is
+marked, by its `place` on the page, also where others show the same item. The title of a movie, album or artist, or
+Return or Space, opens its page. An administrator edits an album, artist or song in the same tab; see [Metadata editing](#metadata-editing).
 
 Several songs of a list are selected in its `MusicSongSelection`, which the rows take as their `selection` and
 `MusicSelectionBar` shows from the second song on. The C++ `DesktopRowSelection` in it knows the rows by a key of their
@@ -1129,7 +1130,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
 | `DesktopTooltip` | `text`, `shown`, `target`, rendered in `DesktopTooltipLayer` |
-| `DesktopSelection` | singleton with `select(kind, publicId)`, `follow(kind, publicId)` and `shows(kind, publicId)` for the album, artist, song or movie in the context panel, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
+| `DesktopSelection` | singleton with `select(kind, publicId, place)`, `follow(kind, publicId, place)` and `shows(kind, publicId, place)` for the album, artist, song or movie in the context panel and the card or row that was clicked for it, `edit(kind, publicId)` for its metadata form and the signal `saved(kind, item)` |
 | `DesktopFact` | a `label` above its `value`, or a dash when it has none |
 | `DesktopToasts` | singleton with `refused(answer)`, `success(text)`, `error(text)`, `show(text, kind)`, `offer(text, actionText, action)` |
 | `DesktopRadio` | singleton for the chosen radio station: `station`, `stationId`, `state`, `statusText`, `play(station)`, `stop()`, `toggle(station)`; see [Radio](#radio-party-media-homes-and-downloads) |

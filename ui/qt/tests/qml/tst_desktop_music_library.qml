@@ -240,6 +240,7 @@ TestCase {
     function init() {
         testCase.desktopSettings.kept = {};
         testCase.selection = createTemporaryObject(selectionHostComponent, testCase);
+        DesktopSelection.clicked = null;
         testCase.toasts = createTemporaryObject(toastHostComponent, testCase);
         DesktopSelection.host = testCase.selection;
         DesktopToasts.host = testCase.toasts;
@@ -353,6 +354,36 @@ TestCase {
         verify(!recent.artwork.parted && recent.artwork.single.visible);
         mouseClick(named(page, "musicHomePlaylist-0"), 60, 60);
         compare(router.navigations, ["/music/playlists/pl1"]);
+    }
+
+    /** Songs of one album select the album, which "Recently Added" and "Albums" also show. */
+    function test_a_click_marks_the_card_it_hits_and_no_other_of_the_album() {
+        const play = number => ({ publicId: "act" + number, songTitle: "Song " + number, songPublicId: "song" + number, albumTitle: "Album One", albumPublicId: "album1", artistName: "Artist One", songAvailable: true });
+        const page = openHome({ "GET /api/activity/history": ok(envelope([play(1), play(2)], { total: 2, limit: 10, offset: 0 })) });
+        tryVerify(() => !page.radioRow.visible);
+        const first = named(page, "musicHomeRecent-0");
+        const second = named(page, "musicHomeRecent-1");
+        const added = page.addedRow.cards.itemAtIndex(0);
+        const inAlbums = page.albumRow.cards.itemAtIndex(0);
+        const marked = () => [first, second, added, inAlbums].map(card => card.selected);
+
+        mouseClick(first, 60, 60);
+        compare(marked(), [true, false, false, false]);
+        mouseClick(second, 60, 60);
+        compare(marked(), [false, true, false, false]);
+        tryCompare(testCase.selection, "opened", ["album album1"]);
+        compare(marked(), [false, true, false, false]);
+
+        page.contentScroll.flickableItem.contentY = page.addedRow.y;
+        mouseClick(added, 60, 60);
+        compare(marked(), [false, false, true, false]);
+
+        DesktopSelection.follow("album", "album1");
+        compare(marked(), [false, false, true, false], "opening the album's page keeps the mark");
+        DesktopSelection.follow("song", "song9");
+        compare(marked(), [false, false, false, false]);
+        DesktopSelection.follow("album", "album1");
+        compare(marked(), [false, false, true, true], "chosen elsewhere, the album is marked where it stands for itself");
     }
 
     function test_a_failed_home_request_leaves_the_other_rows() {

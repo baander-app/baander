@@ -24,6 +24,8 @@ FocusScope {
     /** The item a click selects. `selectId` is the menu's item unless it is set. */
     property string selectKind: ""
     property string selectId: root.contextItem && root.contextItem.publicId ? String(root.contextItem.publicId) : ""
+    /** Names the card on its page, to `DesktopPageScrollArea` and to the selection. */
+    property string positionKey: root.selectId
     /** Marks the card, for what a card shows apart from the selection. */
     property bool marked: false
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
@@ -79,6 +81,8 @@ FocusScope {
         anchors.fill: parent
         kind: root.selectKind
         publicId: root.selectId
+        place: root.positionKey
+        own: root.selectKind === root.contextKind
         onActivated: root.activate()
         onPlayRequested: itemContextMenu.play(root.contextKind, root.contextItem)
         onMenuRequested: (x, y) => {

@@ -134,7 +134,7 @@ FocusScope {
                 onRetryRequested: stationsRead.retry()
                 delegate: MusicCoverCard {
                     readonly property var station: JSON.parse(model.json)
-                    readonly property string positionKey: "radio-" + station.publicId
+                    positionKey: "radio-" + station.publicId
                     objectName: "musicHomeStation-" + index
                     width: 164
                     height: implicitHeight
@@ -163,7 +163,7 @@ FocusScope {
                 delegate: MusicCoverCard {
                     id: forYouCard
                     readonly property var entry: JSON.parse(model.json)
-                    readonly property string positionKey: "forYou-" + entry.song.publicId
+                    positionKey: "forYou-" + entry.song.publicId
                     objectName: "musicHomeSuggestion-" + index
                     width: 164
                     height: implicitHeight
@@ -196,7 +196,7 @@ FocusScope {
                 delegate: MusicCoverCard {
                     readonly property var entry: JSON.parse(model.json)
                     readonly property var song: entry.song
-                    readonly property string positionKey: "recent-" + entry.publicId
+                    positionKey: "recent-" + entry.publicId
                     objectName: "musicHomeRecent-" + index
                     width: 164
                     height: implicitHeight
@@ -246,7 +246,7 @@ FocusScope {
                 onRetryRequested: playlistRead.retry()
                 delegate: MusicCoverCard {
                     readonly property var playlist: JSON.parse(model.json)
-                    readonly property string positionKey: "playlist-" + playlist.publicId
+                    positionKey: "playlist-" + playlist.publicId
                     objectName: "musicHomePlaylist-" + index
                     width: 164
                     height: implicitHeight
@@ -281,6 +281,7 @@ FocusScope {
             width: 164
             kind: "album"
             item: JSON.parse(model.json)
+            positionKey: (ListView.view === albumRow.cards ? "album-" : "added-") + item.publicId
             subtitle2: String(item.year || "")
             client: page.client
             controller: page.controller

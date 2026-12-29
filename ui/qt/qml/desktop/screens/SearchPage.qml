@@ -510,7 +510,7 @@ FocusScope {
                             model: DesktopRowModel { items: root.musicArtists }
                             delegate: MusicCoverCard {
                                 readonly property var artist: JSON.parse(model.json)
-                                readonly property string positionKey: "artist:" + String(artist.publicId)
+                                positionKey: "artist:" + String(artist.publicId)
                                 width: 140
                                 height: implicitHeight
                                 contextKind: "artist"
@@ -551,7 +551,7 @@ FocusScope {
                             model: DesktopRowModel { items: root.musicAlbums }
                             delegate: MusicCoverCard {
                                 readonly property var album: JSON.parse(model.json)
-                                readonly property string positionKey: "album:" + String(album.publicId)
+                                positionKey: "album:" + String(album.publicId)
                                 width: 168
                                 height: implicitHeight
                                 contextKind: "album"
