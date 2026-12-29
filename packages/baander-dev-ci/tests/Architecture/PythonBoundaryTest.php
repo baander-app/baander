@@ -102,7 +102,8 @@ final class PythonBoundaryTest extends TestCase
         $root = dirname(__DIR__, 4);
         $violations = [];
         foreach (self::workflowFiles($root) as $file) {
-            if (!is_file($root . '/' . $file)) {
+            // Before the read: an ignored build output can be larger than the memory limit.
+            if (!self::isWorkflow($file) || !is_file($root . '/' . $file)) {
                 continue;
             }
             $reason = self::check($file, (string) file_get_contents($root . '/' . $file));

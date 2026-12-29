@@ -38,8 +38,9 @@ switch ($argv[1]) {
         echo 'producer-observed';
         break;
     case 'silent':
-        file_put_contents($argv[2], (string) getmypid());
+        // The driver ends this process as soon as it sees the file.
         echo 'silent-child-ready';
+        file_put_contents($argv[2], (string) getmypid());
         sleep(30);
         break;
     case 'pause-ownership-driver':

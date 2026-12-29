@@ -53,6 +53,8 @@ final class LauncherTest extends TestCase
                 'BACKEND_FAIL_STAGE' => $failure,
                 'BACKEND_SERVICES' => '0',
                 'BAANDER_TEST_ARTIFACTS' => $this->directory . '/artifacts',
+                // Or the launched run waits for a real one on this machine.
+                'BAANDER_TEST_HOST_DIRECTORY' => $this->directory . '/host',
                 'BAANDER_TEST_CHECKOUT_IN_IMAGE' => '1',
             ],
         );
