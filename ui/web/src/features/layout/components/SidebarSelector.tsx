@@ -9,7 +9,8 @@ import {
   BookOpen,
 } from 'lucide-react'
 import { useMediaMode } from '../hooks/use-media-mode'
-import { MEDIA_TYPES, MEDIA_TYPE_LABELS, type MediaType } from '../stores/media-mode-store'
+import { useOfferedMediaTypes } from '../hooks/use-offered-media-types'
+import { MEDIA_TYPE_LABELS, type MediaType } from '../stores/media-mode-store'
 import {
   Tooltip,
   TooltipContent,
@@ -76,12 +77,13 @@ const IconWrapper = styled.span`
 
 export function SidebarSelector() {
   const { activeMedia, switchMedia } = useMediaMode()
+  const offered = useOfferedMediaTypes()
 
   return (
     <SelectorWrapper role="tablist" aria-label="Media type">
       <TooltipProvider delayDuration={300}>
         <SelectorBar>
-          {MEDIA_TYPES.map((mt) => {
+          {offered.map((mt) => {
             const Icon = MEDIA_TYPE_ICONS[mt]
             const isActive = activeMedia === mt
             return (

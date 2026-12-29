@@ -10,14 +10,14 @@ import { API_DEFAULT_HEADERS, AXIOS_INSTANCE, buildHtu } from './axios-instance'
  * URL, for as long as the server accepts its age.
  */
 export interface PreparedKeepaliveRequest {
-  readonly method: 'POST' | 'DELETE'
+  readonly method: 'POST' | 'PUT' | 'DELETE'
   readonly url: string
   readonly headers: Readonly<Record<string, string>>
 }
 
 /**
  * Builds the headers the API client's request interceptor would add for one request to `path`,
- * from the access token, key pair and nonce as they stand now. A `POST` carries a JSON body.
+ * from the access token, key pair and nonce as they stand now. A `POST` and a `PUT` carry a JSON body.
  * Returns null when there are no credentials to sign with, or when they changed while the proof
  * was being signed.
  */
@@ -37,7 +37,7 @@ export async function prepareKeepaliveRequest(
     url,
     headers: {
       ...API_DEFAULT_HEADERS,
-      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
+      ...(method === 'DELETE' ? {} : { 'Content-Type': 'application/json' }),
       ...headers,
       Authorization: `DPoP ${accessToken}`,
       DPoP: proof,

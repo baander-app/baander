@@ -1,0 +1,24 @@
+import { apiPath } from '@/shared/api-client/api-path'
+
+export interface PublicationListParams {
+  page?: number
+  limit?: number
+  q?: string
+  library?: string
+}
+
+export interface PageParams {
+  page: number
+  limit: number
+}
+
+/** Shaped as the generated client shapes its keys: the path, then the parameters. */
+export const readingKeys = {
+  publications: (params: PublicationListParams) => ['/api/reading/publications', params] as const,
+  publication: (publicationId: string) => [apiPath`/api/reading/publications/${publicationId}`] as const,
+  issues: (publicationId: string, params: PageParams) =>
+    [apiPath`/api/reading/publications/${publicationId}/issues`, params] as const,
+  issue: (issueId: string) => [apiPath`/api/reading/issues/${issueId}`] as const,
+  continueReading: (params: PageParams) => ['/api/user/continue-reading', params] as const,
+  review: (params: PageParams) => ['/api/admin/reading/review', params] as const,
+}

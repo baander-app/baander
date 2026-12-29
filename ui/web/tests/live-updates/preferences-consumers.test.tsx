@@ -1,4 +1,5 @@
 vi.mock('@/features/equalizer/hooks/use-output-assignments', () => ({ useOutputAssignments: () => undefined }))
+vi.mock('@/features/library/hooks/use-libraries', () => ({ useLibraries: () => ({ data: [] }) }))
 import { TestThemeProvider } from '../TestThemeProvider'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'

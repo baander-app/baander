@@ -49,7 +49,6 @@ ui/web/
 │   │   ├── auth/                 #   Login, registration, protected routes
 │   │   ├── catalog/              #   Artists, albums, songs, genres, search
 │   │   ├── concerts/             #   Concert videos
-│   │   ├── ebooks/               #   E-books and reader
 │   │   ├── equalizer/            #   Audio equalizer
 │   │   ├── layout/               #   App shell, sidebar, header
 │   │   ├── library/              #   Library selection and management
@@ -59,6 +58,7 @@ ui/web/
 │   │   ├── playlist/             #   Playlist management
 │   │   ├── podcasts/             #   Podcast shows and episodes
 │   │   ├── radio/                #   Internet radio stations
+│   │   ├── reading/              #   Magazines and newspapers, and the reader
 │   │   ├── session/              #   Devices, playback sessions, and party mode
 │   │   ├── settings/             #   User settings and preferences
 │   │   ├── tv/                   #   TV shows, seasons, and episodes
@@ -143,13 +143,14 @@ browser's `Accept-Encoding` allows, so a gateway in front of it needs no compres
 its own.
 
 Every visitor waits for the start files, the script and style sheet named in
-`public/.vite/entrypoints.json`. Two parts of the app therefore load later:
+`public/.vite/entrypoints.json`. Three parts of the app therefore load later:
 
 - The admin pages, through the `lazy` routes in `src/features/layout/routes.tsx` and
   `src/features/admin/admin-area.ts`. An open page can ask for a file that an update has
   removed; such a route throws a `PageCodeError` and needs a parent with an
   `errorElement`. The parent must not be `lazy` itself: React Router shows no error
   element on a route whose own code failed to load.
+- The reader of the Reading pages, through a `lazy` route of the same kind.
 - The `@font-face` rules of the Chinese, Japanese and Korean fonts, after the first
   render.
 

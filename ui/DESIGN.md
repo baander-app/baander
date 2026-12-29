@@ -694,6 +694,30 @@ View mode preference persists across sessions (Zustand + localStorage).
 - **Discography**: Albums in grid or list, respecting user's view mode preference.
 - **No `<a href>`** — always use React Router `<Link>` or `useNavigate()`.
 
+### Reader
+The reader shows the pages of a magazine issue in the main area, on the background of the mood. A page
+is a plain sheet without rounding or shadow. The player bar stays, and full screen is a choice. Every
+client uses the values below.
+
+- One page stands alone below 900px of the reader's own width, and two stand side by side from there on,
+  with the cover alone. "Shift pairs" moves the pairs by one page. A page that is wider than high always
+  stands alone.
+- The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under
+  the pointer or the fingers in its place. A double tap leads to 250 % and back. The zoom stays when the
+  page turns.
+- Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
+  of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
+  global shortcuts while the reader is open.
+- A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
+- A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
+  motion a turn has none either.
+- The controls lie on `card` over the upper and lower edge of the page. They go away after three seconds
+  without input and return for the pointer, a tap or the focus.
+- The place of a page has the page's proportions before its picture is there, so nothing jumps. A page
+  that fails says so in its place, with Retry, and the other pages still turn.
+- The text of the shown page stands beside its picture for screen readers, and every turn announces the
+  page.
+
 ---
 
 ## Phone, tablet and TV apps
@@ -870,7 +894,8 @@ console. A device that the system calls a TV has the TV's.
 
 Native fetch exceptions are limited to service-worker request forwarding and
 streaming interception, binary/static asset loading such as WASM, and the
-playback close report an unloading page sends with `keepalive` from
+playback close report and the reading position an unloading page sends with
+`keepalive` from
 `ui/web/src/shared/api-client/keepalive-request.ts`. They do not relax origin,
 client, credential, redirect, or authentication requirements.
 See `.agents/rules/frontend.md` for the implementation boundary.

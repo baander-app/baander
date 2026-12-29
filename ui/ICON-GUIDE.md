@@ -139,6 +139,7 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Party, party rooms | `Users` | Party chip, sidebar |
 | Downloads | `Download` | Sidebar of the Qt client |
 | TV series | `Tv` | Media type. TV mode has no icon of its own |
+| Reading (magazines and newspapers) | `BookOpen` | Media type, and an issue without a cover |
 | Exit fullscreen | `Minimize` | Lyrics overlay |
 | Missing image | `ImageOff` | Fallback |
 | Globe | `Globe` | Country picker |

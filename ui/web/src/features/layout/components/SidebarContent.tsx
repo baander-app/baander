@@ -4,7 +4,7 @@ import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
-import { MEDIA_TYPE_LABELS, useMediaModeStore } from '../stores/media-mode-store'
+import { MEDIA_TYPE_LABELS, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
 import { currentItem } from '../schemas/current-item'
 import { shownSections } from '../schemas/shown-sections'
 import { SidebarSection } from './SidebarSection'
@@ -69,16 +69,21 @@ function TvSections({ onItemClick }: SidebarContentProps) {
   return <Sections tvLibraries={items} onItemClick={onItemClick} />
 }
 
+function RecentlyPlayed({ media }: { media: MediaType }) {
+  const { items, isLoading } = useRecentItems({ limit: 5, mediaType: media })
+
+  return <SidebarRecentItems items={items} isLoading={isLoading} />
+}
+
 export function SidebarContent({ onItemClick }: SidebarContentProps) {
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
-  const { items: recentItems, isLoading: recentLoading } = useRecentItems({ limit: 5, mediaType: activeMedia })
 
   return (
     <Nav aria-label={MEDIA_TYPE_LABELS[activeMedia]}>
       {activeMedia === 'tv'
         ? <TvSections onItemClick={onItemClick} />
         : <Sections onItemClick={onItemClick} />}
-      <SidebarRecentItems items={recentItems} isLoading={recentLoading} />
+      {activeMedia !== 'ebooks' && <RecentlyPlayed media={activeMedia} />}
     </Nav>
   )
 }

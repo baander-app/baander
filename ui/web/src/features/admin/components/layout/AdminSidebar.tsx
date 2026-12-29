@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import styled, { css } from 'styled-components'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
-import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+import { MEDIA_ROUTES, useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { ArrowLeft } from 'lucide-react'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
 import { useTranslation } from '@/shared/i18n'
@@ -175,7 +175,7 @@ export function AdminSidebar() {
       </Nav>
 
       <BottomSection>
-        <BackLink to={`/${activeMedia}`}>
+        <BackLink to={MEDIA_ROUTES[activeMedia]}>
           <ArrowLeft size={15} strokeWidth={1.5} />
           {t('admin.nav.backToApp')}
         </BackLink>

@@ -133,7 +133,16 @@ describe('route structure', () => {
     expect(paths).toContain('/tv')
     expect(paths).toContain('/podcasts')
     expect(paths).toContain('/concerts')
-    expect(paths).toContain('/ebooks')
+    expect(paths).toContain('/reading')
+  })
+
+  it('serves Reading under its own name alone', () => {
+    const pageAt = (url: string) => matchRoutes(protectedRoutes, url)?.at(-1)?.route.path
+
+    expect(pageAt('/reading/publications')).toBe('/reading/publications')
+    expect(pageAt('/reading/publications/harbour')).toBe('/reading/publications/:publicationId')
+    expect(pageAt('/reading/issues/spring')).toBe('/reading/issues/:issueId')
+    expect(pageAt('/ebooks')).toBe('*')
   })
 })
 

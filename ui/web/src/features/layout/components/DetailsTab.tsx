@@ -5,6 +5,7 @@ import { ArtistDetailsPanel } from './panels/ArtistDetailsPanel'
 import { SongPreviewPanel } from '@/features/catalog/components/panels/SongPreviewPanel'
 import { InfoPanel } from '@/features/catalog/components/metadata/InfoPanel'
 import { MoviePreviewPanel } from '@/features/movies/components/MoviePreviewPanel'
+import { IssueDetailsPanel } from '@/features/reading/components/IssueDetailsPanel'
 import { textRole } from '@/shared/theme'
 
 const EmptyState = styled.div`
@@ -63,6 +64,10 @@ export function DetailsTab() {
 
   if (selectedItem.type === 'movie') {
     return <MoviePreviewPanel publicId={selectedItem.publicId} />
+  }
+
+  if (selectedItem.type === 'issue') {
+    return <IssueDetailsPanel issueId={selectedItem.publicId} />
   }
 
   if (selectedItem.type === 'song') {

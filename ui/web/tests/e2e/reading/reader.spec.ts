@@ -1,0 +1,259 @@
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { ISSUE_PATH, serveSampleIssue, type PositionReport, type SampleIssue } from './sample-issue'
+
+const PHONE = { width: 390, height: 844 }
+
+// WebKit cannot map a host name to the loopback, so its fixture requests are answered from the loopback server.
+test.beforeEach(async ({ context, baseURL }, testInfo) => {
+  if (testInfo.project.name === 'webkit') await reachLoopback(context, baseURL!)
+})
+
+async function reachLoopback(context: BrowserContext, baseURL: string) {
+  const fixture = new URL(baseURL)
+  await context.route(url => url.host === fixture.host, async route => {
+    const target = new URL(route.request().url())
+    target.hostname = '127.0.0.1'
+    await route.fulfill({ response: await route.fetch({ url: target.href }) })
+  })
+}
+
+const reader = (page: Page) => page.getByRole('region', { name: /Sample Weekly/ })
+const announced = (page: Page) => reader(page).getByRole('status')
+const picture = (page: Page, number: number) => page.getByRole('img', { name: `Page ${number}`, exact: true })
+
+async function openIssue(page: Page, issue: SampleIssue = {}) {
+  const server = await serveSampleIssue(page, issue)
+  await page.goto(ISSUE_PATH)
+  await expect(reader(page)).toBeVisible()
+
+  return server
+}
+
+async function box(locator: Locator) {
+  const found = await locator.boundingBox()
+  if (!found) throw new Error('The element has no box.')
+
+  return found
+}
+
+/** Reads the box once nothing moves there any more, since a page that turns or zooms takes its time. */
+async function restingBox(locator: Locator) {
+  await expect(locator).toBeVisible()
+  await locator.evaluate(() => Promise.allSettled(
+    document.getAnimations().filter(animation => animation instanceof CSSTransition).map(({ finished }) => finished),
+  ))
+
+  return box(locator)
+}
+
+test('turns, zooms, reads on with the keyboard alone and resumes', async ({ page }) => {
+  const server = await openIssue(page, { readPage: 6 })
+  await expect(announced(page)).toHaveText('Pages 6 and 7 of 12')
+  await expect(picture(page, 6)).toBeVisible()
+  const [left, right] = [await restingBox(picture(page, 6)), await restingBox(picture(page, 7))]
+  // The left picture goes on by one px under the right one, so that no line shows between them.
+  expect(left.x + left.width - right.x).toBeCloseTo(1, 1)
+  expect(left.height).toBeCloseTo((await box(reader(page))).height, 0)
+
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 8 and 9 of 12')
+
+  // The wheel zooms at the pointer: the same spot of the page stays under it.
+  const fitted = await restingBox(picture(page, 8))
+  const pointer = { x: fitted.x + fitted.width * 0.75, y: fitted.y + fitted.height * 0.4 }
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.keyboard.down('Control')
+  for (let notch = 0; notch < 3; notch++) await page.mouse.wheel(0, -120)
+  await expect.poll(async () => (await box(picture(page, 8))).width / fitted.width).toBeGreaterThan(2)
+  await page.keyboard.up('Control')
+  const zoomed = await restingBox(picture(page, 8))
+  expect((pointer.x - zoomed.x) / zoomed.width).toBeCloseTo(0.75, 1)
+  expect((pointer.y - zoomed.y) / zoomed.height).toBeCloseTo(0.4, 1)
+
+  let presses = 0
+  while (await announced(page).textContent() === 'Pages 8 and 9 of 12' && presses < 40) {
+    await page.keyboard.press('Space')
+    presses++
+  }
+  expect(presses).toBeGreaterThan(3)
+  await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
+
+  await expect.poll(() => server.reports.at(-1)?.page).toBe(10)
+  await page.reload()
+  await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
+})
+
+test('turns with Space while the music goes on and the player bar stays in reach', async ({ page }) => {
+  await serveSampleIssue(page)
+  await page.goto('/')
+  await page.getByText('Music plays').click()
+  // Outside the reader Space belongs to the music.
+  await page.keyboard.press('Space')
+  await expect(page.getByText('Music is paused')).toBeVisible()
+  await page.keyboard.press('Space')
+  await page.getByRole('link', { name: 'Open the issue' }).click()
+  await expect(reader(page)).toBeVisible()
+
+  await page.keyboard.press('Space')
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+  await expect(page.getByText('Music plays')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText('Music is paused')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 4 and 5 of 12')
+})
+
+test('keeps the place of a page while its picture loads', async ({ page }) => {
+  const server = await serveSampleIssue(page, { widePages: [4] })
+  server.delay = 600
+  await page.goto(`${ISSUE_PATH}`)
+  await expect(reader(page)).toBeVisible()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Home')
+  const place = page.locator('[data-page="1"]')
+  const waiting = await restingBox(place)
+  await expect(picture(page, 1)).toBeVisible()
+  expect(await restingBox(picture(page, 1))).toEqual(waiting)
+  expect(waiting.width / waiting.height).toBeCloseTo(595 / 842, 2)
+})
+
+test('offers a failed page again in its place, and goes on turning', async ({ page }) => {
+  const server = await serveSampleIssue(page)
+  server.failing.add(1)
+  await page.goto(ISSUE_PATH)
+  const retry = page.getByRole('button', { name: 'Retry page 1' })
+  await expect(retry).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(picture(page, 2)).toBeVisible()
+  // Coming back asks for the page once more by itself.
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => server.pictures.filter(request => request.page === 1).length).toBe(2)
+  await expect(retry).toBeVisible()
+
+  server.failing.clear()
+  await retry.click()
+  await expect(picture(page, 1)).toBeVisible()
+})
+
+test('leaves full screen before it leaves the issue', async ({ page }) => {
+  await serveSampleIssue(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Open the issue' }).click()
+  await expect(reader(page)).toBeVisible()
+  await page.keyboard.press('f')
+  await expect.poll(async () => (await box(reader(page))).height).toBe(await page.evaluate(() => innerHeight))
+  await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Full screen', exact: true })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull()
+  await expect(reader(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: 'Open the issue' })).toBeVisible()
+})
+
+test('hides the controls while a member reads, and shows them for the pointer and the focus', async ({ page }) => {
+  await openIssue(page)
+  const back = page.getByRole('button', { name: 'Back' })
+  await page.mouse.move(700, 400)
+  await expect(back).toHaveCSS('opacity', '1')
+  await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+  await page.mouse.move(720, 420)
+  await expect(page.locator('[data-rested]')).toHaveCount(0)
+  await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-rested]')).toHaveCount(0)
+})
+
+test('keeps few pictures over 60 turned pages', async ({ page }) => {
+  await page.addInitScript(() => {
+    const held = new Set<string>()
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = object => {
+      const url = createObjectURL.call(URL, object)
+      held.add(url)
+      return url
+    }
+    URL.revokeObjectURL = url => {
+      held.delete(url)
+      revokeObjectURL.call(URL, url)
+    }
+    Object.assign(window, { heldPictures: () => held.size })
+  })
+  await page.setViewportSize(PHONE)
+  await openIssue(page, { pageCount: 106 })
+  let most = 0
+  for (let turn = 2; turn <= 61; turn++) {
+    await page.keyboard.press('ArrowRight')
+    await expect(picture(page, turn)).toBeVisible()
+    most = Math.max(most, await page.evaluate(() => (window as unknown as { heldPictures: () => number }).heldPictures()))
+  }
+  expect(most).toBeLessThanOrEqual(7)
+})
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test('zooms with a double tap, and shows and hides the controls with a tap', async ({ page }) => {
+    await openIssue(page, { readPage: 3 })
+    const fitted = await restingBox(picture(page, 3))
+    await page.touchscreen.tap(200, 380)
+    await page.touchscreen.tap(200, 380)
+    await expect.poll(async () => (await box(picture(page, 3))).width / fitted.width).toBeCloseTo(2.5, 1)
+    await expect(announced(page)).toHaveText('Page 3 of 12')
+
+    await expect(page.locator('[data-rested]')).toBeVisible({ timeout: 6000 })
+    await page.touchscreen.tap(200, 380)
+    await expect(page.locator('[data-rested]')).toHaveCount(0)
+  })
+
+  test('follows a finger to the next page, and two fingers into the page', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Playwright moves fingers through the DevTools protocol of Chromium alone.')
+    await openIssue(page, { readPage: 3 })
+    const session = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: [number, number][]) => (
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+    )
+    const resting = await restingBox(picture(page, 3))
+
+    await touch('touchStart', [[300, 380]])
+    for (let step = 1; step <= 8; step++) await touch('touchMove', [[300 - step * 15, 380]])
+    await expect.poll(async () => (await box(picture(page, 3))).x).toBeCloseTo(resting.x - 120, 0)
+    await touch('touchEnd', [])
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+
+    const fitted = await restingBox(picture(page, 4))
+    await touch('touchStart', [[150, 380], [250, 380]])
+    for (let step = 1; step <= 10; step++) await touch('touchMove', [[150 - step * 10, 380], [250 + step * 10, 380]])
+    await touch('touchEnd', [])
+    await expect.poll(async () => (await box(picture(page, 4))).width / fitted.width).toBeCloseTo(3, 1)
+
+    // Inside the zoomed page a finger moves it; at its edge the next swipe turns.
+    await touch('touchStart', [[300, 380]])
+    for (let step = 1; step <= 8; step++) await touch('touchMove', [[300 - step * 10, 380]])
+    await touch('touchEnd', [])
+    await expect(announced(page)).toHaveText('Page 4 of 12')
+  })
+})
+
+test('turns without movement when the member asked for less of it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openIssue(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+  await expect(page.locator('[data-settles]')).toHaveCount(0)
+})
+
+test('reports the page as the browser leaves', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit reaches the server through intercepted requests, and these cannot be.')
+  await openIssue(page)
+  await page.keyboard.press('ArrowRight')
+  await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
+  await page.waitForTimeout(300)
+  await page.goto('about:blank')
+  await expect.poll(async () => {
+    const answer = await page.request.get('https://127.0.0.1:5189/reported')
+
+    return (await answer.json() as PositionReport[]).map(report => report.page)
+  }).toContain(2)
+})

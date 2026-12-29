@@ -81,7 +81,11 @@ final class SidebarConfigControllerTest extends TestCase
         ]];
         yield 'podcasts' => ['podcasts', ['podcasts-quick-jump' => ['Home' => '/podcasts'], 'podcasts-yours' => self::YOURS]];
         yield 'concerts' => ['concerts', ['concerts-quick-jump' => ['Home' => '/concerts'], 'concerts-yours' => self::YOURS]];
-        yield 'ebooks' => ['ebooks', ['ebooks-quick-jump' => ['Home' => '/ebooks'], 'ebooks-yours' => self::YOURS]];
+        yield 'ebooks' => ['ebooks', [
+            'ebooks-quick-jump' => ['Home' => '/reading'],
+            'ebooks-library' => ['All Titles' => '/reading/publications'],
+            'ebooks-yours' => self::YOURS,
+        ]];
     }
 
     /** @param array<string, array<string, string>> $expected */

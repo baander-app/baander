@@ -9,7 +9,8 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { apiPath } from '@/shared/api-client/api-path'
 import { hasDownloadBridge } from '@/features/downloads/services/download-bridge'
 import { useSidebarStore, type SidebarItemData } from '../stores/sidebar-store'
-import { MEDIA_TYPE_LABELS, MEDIA_TYPES, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { MEDIA_TYPE_LABELS, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
+import { useOfferedMediaTypes } from '../hooks/use-offered-media-types'
 import { useSidebarConfig } from '../hooks/use-sidebar-config'
 import { type MediaSidebarSchema, type SidebarSection } from '../schemas/types'
 import { getSidebarIcon, SIDEBAR_ICONS } from '../schemas/icons'
@@ -243,6 +244,7 @@ export function SidebarEditor() {
 /** Mounted only while the editor is open, so every opening starts at the media type of the page. */
 function SidebarEditorDialog() {
   const setEditorOpen = useSidebarStore((state) => state.setEditorOpen)
+  const offered = useOfferedMediaTypes()
   const [media, setMedia] = useState(() => useMediaModeStore.getState().activeMedia)
   const [unsaved, setUnsaved] = useState(false)
   const [destination, setDestination] = useState<Destination | null>(null)
@@ -295,7 +297,7 @@ function SidebarEditorDialog() {
               keepEditing.current.focus()
             }}
           >
-            {MEDIA_TYPES.map((type) => (
+            {offered.map((type) => (
               <SelectItem key={type} value={type}>{MEDIA_TYPE_LABELS[type]}</SelectItem>
             ))}
           </SelectContent>

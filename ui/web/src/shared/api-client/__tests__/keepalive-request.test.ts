@@ -126,6 +126,18 @@ describe('a request prepared ahead of an unload', () => {
     expect(fetched).toHaveBeenCalledExactlyOnceWith(url, { method: 'DELETE', keepalive: true, headers: prepared.headers })
   })
 
+  it('signs a PUT for its own URL and sends it with keepalive and a JSON body', async () => {
+    const fetched = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', fetched)
+    const prepared = (await prepareKeepaliveRequest('PUT', '/api/reading/issues/issue-1/position'))!
+
+    const url = new URL('/api/reading/issues/issue-1/position', window.location.href).href
+    expect(createDpopProof).toHaveBeenCalledExactlyOnceWith(dpop.keyPair, 'PUT', url, { accessToken: 'access-token', nonce: 'server-nonce' })
+    expect(lowercased({ ...prepared.headers })).toMatchObject({ 'content-type': 'application/json' })
+    sendKeepaliveRequest(prepared, { page: 12 })
+    expect(fetched).toHaveBeenCalledExactlyOnceWith(url, { method: 'PUT', keepalive: true, headers: prepared.headers, body: '{"page":12}' })
+  })
+
   // The run fails on an unhandled rejection, so a dropped request that was left unhandled fails here.
   it('handles the rejection of a request the browser dropped', async () => {
     const fetched = vi.fn(async () => { throw new TypeError('Failed to fetch') })

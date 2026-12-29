@@ -52,6 +52,10 @@ describe('the current entry', () => {
     ['tv', '/tv/shows', 'Shows'],
     ['tv', '/tv/shows?library=orbit', 'Orbit'],
     ['podcasts', '/podcasts', 'Home'],
+    ['ebooks', '/reading', 'Home'],
+    ['ebooks', '/reading/publications', 'All Titles'],
+    ['ebooks', '/reading/publications/harbour', 'All Titles'],
+    ['ebooks', '/reading/issues/spring', 'Home'],
     ['music', '/party/rooms', 'Party rooms'],
   ] as const)('is one alone: in %s at %s it is "%s"', (media, route, label) => {
     useMediaModeStore.setState({ activeMedia: media })
@@ -118,5 +122,17 @@ describe('the section "Yours"', () => {
 
     expect(screen.queryByText('Yours')).toBeNull()
     expect(screen.getByText('Discover')).toBeInTheDocument()
+  })
+})
+
+describe('what was played last', () => {
+  it('is listed for a media type that plays, and not for Reading', () => {
+    renderContent()
+    expect(screen.getByRole('group', { name: 'Recent' })).toBeInTheDocument()
+    cleanup()
+
+    useMediaModeStore.setState({ activeMedia: 'ebooks' })
+    renderContent('/reading')
+    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull()
   })
 })

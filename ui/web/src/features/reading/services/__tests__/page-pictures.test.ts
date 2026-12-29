@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../reader-api', async importOriginal => ({
+  ...await importOriginal<typeof import('../reader-api')>(),
+  fetchPagePicture: vi.fn(),
+}))
+
+import { PagePictures, type ShownPages } from '../page-pictures'
+import { fetchPagePicture, IssueRefused } from '../reader-api'
+
+interface Request {
+  page: number
+  width: number
+  signal: AbortSignal
+  answer: (blob?: Blob) => Promise<void>
+  fail: (error?: Error) => Promise<void>
+}
+
+let requests: Request[]
+let alive: Set<string>
+let pictures: PagePictures
+
+const settled = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
+const asked = () => requests.map(({ page, width }) => width === 1600 ? page : `${page} large`)
+const show = (pages: number[], more: Partial<ShownPages> = {}) => (
+  pictures.show({ pages, pageCount: 106, forward: true, large: false, ...more })
+)
+/** Answers every request, those that follow included. */
+async function answerAll() {
+  for (let index = 0; index < requests.length; index++) await requests[index].answer()
+}
+const held = (pages: number[]) => pages.filter(page => pictures.picture(page).src !== null)
+const everyPage = Array.from({ length: 106 }, (_, index) => index + 1)
+
+beforeEach(() => {
+  requests = []
+  alive = new Set()
+  let made = 0
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+    const url = `blob:page-${++made}`
+    alive.add(url)
+    return url
+  })
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(url => { alive.delete(url) })
+  vi.mocked(fetchPagePicture).mockReset().mockImplementation((_, page, width, signal) => (
+    new Promise((resolve, reject) => {
+      requests.push({
+        page,
+        width,
+        signal,
+        answer: (blob = new Blob(['jpeg'])) => {
+          resolve(blob)
+          return settled()
+        },
+        fail: (error = new Error('Network Error')) => {
+          reject(error)
+          return settled()
+        },
+      })
+    })
+  ))
+  pictures = new PagePictures('issue-1')
+})
+
+afterEach(() => { vi.restoreAllMocks() })
+
+describe('the pictures of an open issue', () => {
+  it('asks for the shown pages first, then ahead, then behind, three at a time', async () => {
+    show([12, 13])
+    expect(asked()).toEqual([12, 13, 14])
+    await answerAll()
+    expect(asked()).toEqual([12, 13, 14, 15, 16, 17, 11, 10])
+  })
+
+  it('asks backwards after a turn back', async () => {
+    show([12, 13], { forward: false })
+    await answerAll()
+    expect(asked()).toEqual([12, 13, 11, 10, 14, 15, 16, 17])
+  })
+
+  it('asks for no page beyond the issue', async () => {
+    show([1], { pageCount: 3 })
+    await answerAll()
+    expect(asked()).toEqual([1, 2, 3])
+  })
+
+  it('holds the shown page, two before and four after it, and revokes the rest', async () => {
+    for (let page = 1; page <= 60; page++) {
+      show([page])
+      await answerAll()
+      expect(alive.size).toBeLessThanOrEqual(7)
+    }
+    expect(held(everyPage)).toEqual([58, 59, 60, 61, 62, 63, 64])
+  })
+
+  it('aborts a request for a page the reader left behind, and gives its place to another', async () => {
+    show([12])
+    const [first] = requests
+    show([80])
+    expect(first.signal.aborted).toBe(true)
+    expect(asked()).toEqual([12, 13, 14, 80, 81, 82])
+    await first.answer()
+    expect(alive.size).toBe(0)
+    expect(pictures.picture(12).src).toBeNull()
+  })
+
+  it('lays a large picture over the usual one, and lets go of it when the page turns', async () => {
+    show([12], { large: true })
+    await answerAll()
+    expect(asked()).toEqual([12, '12 large', 13, 14, 15, 16, 11, 10])
+    expect(pictures.picture(12)).toMatchObject({ src: expect.any(String), largeSrc: expect.any(String) })
+
+    // Zooming out keeps the sharper picture, since it is there.
+    show([12])
+    expect(pictures.picture(12).largeSrc).not.toBeNull()
+    show([13])
+    expect(pictures.picture(12)).toMatchObject({ src: expect.any(String), largeSrc: null })
+    await answerAll()
+    expect(alive.size).toBe(7)
+  })
+
+  it('keeps a failed page failed until it is asked for again', async () => {
+    show([12])
+    await requests[0].fail()
+    expect(pictures.picture(12)).toEqual({ src: null, largeSrc: null, failure: 'failed' })
+    show([12], { large: true })
+    expect(pictures.picture(12).failure).toBe('failed')
+
+    pictures.retry(12)
+    expect(pictures.picture(12).failure).toBeNull()
+    await answerAll()
+    expect(pictures.picture(12)).toMatchObject({ src: expect.any(String), failure: null })
+  })
+
+  it('asks again for a page that failed ahead when the reader comes to it', async () => {
+    show([12])
+    await requests[1].fail()
+    expect(pictures.picture(13).failure).toBe('failed')
+    show([13])
+    expect(pictures.picture(13).failure).toBeNull()
+    await answerAll()
+    expect(pictures.picture(13).src).not.toBeNull()
+  })
+
+  it('names the reason of a server that refuses the issue', async () => {
+    show([12])
+    await requests[0].fail(new IssueRefused('unavailable'))
+    expect(pictures.picture(12).failure).toBe('unavailable')
+  })
+
+  it('tells its readers when a picture comes, and answers the same object until then', async () => {
+    const told = vi.fn()
+    show([12])
+    pictures.subscribe(told)
+    const before = pictures.picture(12)
+    expect(pictures.picture(12)).toBe(before)
+    await requests[0].answer()
+    expect(told).toHaveBeenCalledOnce()
+    expect(pictures.picture(12)).not.toBe(before)
+  })
+
+  it('starts again after it was cleared', async () => {
+    show([12])
+    await answerAll()
+    pictures.clear()
+    expect(alive.size).toBe(0)
+    requests = []
+    show([12])
+    expect(asked()).toEqual([12, 13, 14])
+  })
+})

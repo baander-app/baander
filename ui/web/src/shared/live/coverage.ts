@@ -10,6 +10,7 @@ import { partyLiveCoverage } from '@/features/party/live-coverage'
 import { playerLiveCoverage } from '@/features/player/live-coverage'
 import { playlistLiveCoverage } from '@/features/playlist/live-coverage'
 import { radioLiveCoverage } from '@/features/radio/live-coverage'
+import { readingLiveCoverage } from '@/features/reading/live-coverage'
 import { sessionLiveCoverage } from '@/features/session/live-coverage'
 import { settingsLiveCoverage } from '@/features/settings/live-coverage'
 import { visualizerLiveCoverage } from '@/features/visualizer/live-coverage'
@@ -28,6 +29,7 @@ export const LIVE_COVERAGE = [
   ...playerLiveCoverage,
   ...playlistLiveCoverage,
   ...radioLiveCoverage,
+  ...readingLiveCoverage,
   ...sessionLiveCoverage,
   ...settingsLiveCoverage,
   ...visualizerLiveCoverage,

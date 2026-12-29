@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { useMediaModeStore, MEDIA_TYPES, MEDIA_TYPE_LABELS } from '@/features/layout/stores/media-mode-store'
+import { mediaAt, useMediaModeStore, MEDIA_ROUTES, MEDIA_TYPES, MEDIA_TYPE_LABELS } from '@/features/layout/stores/media-mode-store'
 
 beforeEach(() => {
   localStorage.clear()
@@ -44,6 +44,22 @@ describe('media-mode-store', () => {
     })
   })
 
+  describe('the media type of a page', () => {
+    it('is the one whose home is at or above it', () => {
+      MEDIA_TYPES.forEach((mt) => {
+        expect(mediaAt(MEDIA_ROUTES[mt])).toBe(mt)
+        expect(mediaAt(`${MEDIA_ROUTES[mt]}/item`)).toBe(mt)
+      })
+      expect(mediaAt('/reading/issues/spring')).toBe('ebooks')
+    })
+
+    it('is none for a page that belongs to no media type', () => {
+      expect(mediaAt('/settings')).toBeUndefined()
+      expect(mediaAt('/readings')).toBeUndefined()
+      expect(mediaAt('/ebooks')).toBeUndefined()
+    })
+  })
+
   describe('MEDIA_TYPE_LABELS', () => {
     it('has labels for all media types', () => {
       expect(MEDIA_TYPE_LABELS.music).toBe('Music')
@@ -51,7 +67,7 @@ describe('media-mode-store', () => {
       expect(MEDIA_TYPE_LABELS.tv).toBe('TV')
       expect(MEDIA_TYPE_LABELS.podcasts).toBe('Podcasts')
       expect(MEDIA_TYPE_LABELS.concerts).toBe('Concerts')
-      expect(MEDIA_TYPE_LABELS.ebooks).toBe('Ebooks')
+      expect(MEDIA_TYPE_LABELS.ebooks).toBe('Reading')
     })
 
     it('has a label for every MEDIA_TYPES entry', () => {

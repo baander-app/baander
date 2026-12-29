@@ -13,6 +13,8 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }))
 
+vi.mock('@/features/library/hooks/use-libraries', () => ({ useLibraries: () => ({ data: [] }) }))
+
 const get = vi.mocked(AXIOS_INSTANCE.get)
 const put = vi.mocked(AXIOS_INSTANCE.put)
 const reset = vi.mocked(AXIOS_INSTANCE.delete)
@@ -63,6 +65,15 @@ async function chooseMedia(user: ReturnType<typeof userEvent.setup>, name: strin
 }
 
 describe('the sidebar editor', () => {
+  it('offers no sidebar for Reading to a member without a library of publications', async () => {
+    const user = await openEditor()
+    act(() => screen.getByRole('combobox', { name: 'Media type' }).focus())
+    await user.keyboard('{Enter}')
+
+    expect(await screen.findByRole('option', { name: 'Concerts' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Reading' })).toBeNull()
+  })
+
   it('starts each opening from the current sections, and an old save cannot close a reopened editor', async () => {
     let finish!: (value: unknown) => void
     put.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -42,6 +42,7 @@ function renderSidebar(initialPath = '/') {
 
 beforeEach(() => {
   localStorage.clear()
+  vi.mocked(AXIOS_INSTANCE.get).mockReset().mockResolvedValue({ data: { data: [] } })
   useMediaModeStore.setState({ activeMedia: 'music' })
   useSidebarStore.setState({
     isEditorOpen: false,
@@ -69,14 +70,24 @@ describe('Sidebar', () => {
     expect(screen.getByPlaceholderText('Search...')).toBeVisible()
   })
 
-  it('renders media type selector with all 6 types via data-testid', () => {
+  it('offers every media type to a member with a library of publications', async () => {
+    vi.mocked(AXIOS_INSTANCE.get).mockImplementation(async (url) => ({
+      data: { data: url === '/api/libraries' ? [{ publicId: 'stand', name: 'Newsstand', type: 'publication' }] : [] },
+    }))
     renderSidebar()
+    expect(await screen.findByTestId('media-tab-ebooks')).toBeVisible()
     expect(screen.getByTestId('media-tab-music')).toBeVisible()
     expect(screen.getByTestId('media-tab-movies')).toBeVisible()
     expect(screen.getByTestId('media-tab-tv')).toBeVisible()
     expect(screen.getByTestId('media-tab-podcasts')).toBeVisible()
     expect(screen.getByTestId('media-tab-concerts')).toBeVisible()
-    expect(screen.getByTestId('media-tab-ebooks')).toBeVisible()
+  })
+
+  it('leaves Reading out for a member without one', async () => {
+    renderSidebar()
+    await waitFor(() => expect(AXIOS_INSTANCE.get).toHaveBeenCalledWith('/api/libraries', expect.anything()))
+    expect(screen.getByTestId('media-tab-concerts')).toBeVisible()
+    expect(screen.queryByTestId('media-tab-ebooks')).toBeNull()
   })
 
   it('marks music as selected by default', () => {

@@ -90,8 +90,9 @@ do not hand-edit generated endpoints.
 
 Native `fetch` is appropriate for the service worker's native request forwarding
 and streaming interception, and for binary/static assets such as WASM. The third
-exception is the playback close report, confined to
-`ui/web/src/shared/api-client/keepalive-request.ts`: a page that unloads cannot
+exception is the reports of a page that unloads, the playback close report and the
+reading position, confined to
+`ui/web/src/shared/api-client/keepalive-request.ts`: such a page cannot
 wait for the client's asynchronous DPoP signing, so the request is prepared ahead
 with the headers the client's interceptor would add and sent at `pagehide` with
 `keepalive`; it gets no nonce retry or token refresh. Keep those exceptions local

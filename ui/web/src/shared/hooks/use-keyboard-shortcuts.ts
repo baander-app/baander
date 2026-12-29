@@ -36,11 +36,13 @@ interface KeyboardShortcutsOptions {
   onToggleHelp?: () => void
   /** Called when / is pressed to focus search */
   onFocusSearch?: () => void
+  /** Lists the shortcut to Reading in the help. */
+  offersReading?: boolean
 }
 
 export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
   const navigate = useNavigate()
-  const { onToggleHelp, onFocusSearch } = options
+  const { onToggleHelp, onFocusSearch, offersReading } = options
   const { pathname } = useLocation()
   const currentPath = useRef(pathname)
   useEffect(() => {
@@ -90,6 +92,8 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
         if (currentPath.current !== '/settings') navigate('/settings')
       },
 
+      offersReading,
+
       // Callbacks
       onToggleHelp,
       onFocusSearch,
@@ -100,7 +104,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     }
 
     return clearRegistry
-  }, [navigate, onToggleHelp, onFocusSearch])
+  }, [navigate, onToggleHelp, onFocusSearch, offersReading])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {

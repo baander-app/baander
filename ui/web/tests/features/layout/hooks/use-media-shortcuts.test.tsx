@@ -1,7 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
+import { useLibraries } from '@/features/library/hooks/use-libraries'
 import { useMediaShortcuts } from '@/features/layout/hooks/use-media-shortcuts'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+
+vi.mock('@/features/library/hooks/use-libraries', () => ({ useLibraries: vi.fn() }))
+
+function openLibraries(...types: string[]) {
+  vi.mocked(useLibraries).mockReturnValue({
+    data: types.map((type) => ({ type })),
+  } as ReturnType<typeof useLibraries>)
+}
 
 // Mock react-router-dom hooks since useMediaShortcuts uses useNavigate/useLocation
 const mockNavigate = vi.fn()
@@ -18,6 +27,7 @@ beforeEach(() => {
   localStorage.clear()
   useMediaModeStore.setState({ activeMedia: 'music' })
   mockNavigate.mockClear()
+  openLibraries('music')
 })
 
 describe('useMediaShortcuts', () => {
@@ -72,7 +82,8 @@ describe('useMediaShortcuts', () => {
     expect(useMediaModeStore.getState().activeMedia).toBe('concerts')
   })
 
-  it('Cmd+6 switches to ebooks', () => {
+  it('Cmd+6 switches to Reading for a member with a library of publications', () => {
+    openLibraries('music', 'publication')
     renderHook(() => useMediaShortcuts())
 
     act(() => {
@@ -80,6 +91,20 @@ describe('useMediaShortcuts', () => {
     })
 
     expect(useMediaModeStore.getState().activeMedia).toBe('ebooks')
+    expect(mockNavigate).toHaveBeenCalledWith('/reading')
+  })
+
+  it('Cmd+6 does nothing for a member without one', () => {
+    renderHook(() => useMediaShortcuts())
+    const press = new KeyboardEvent('keydown', { key: '6', metaKey: true, cancelable: true })
+
+    act(() => {
+      document.dispatchEvent(press)
+    })
+
+    expect(useMediaModeStore.getState().activeMedia).toBe('music')
+    expect(mockNavigate).not.toHaveBeenCalled()
+    expect(press.defaultPrevented).toBe(false)
   })
 
   it('does not switch when input is focused', () => {

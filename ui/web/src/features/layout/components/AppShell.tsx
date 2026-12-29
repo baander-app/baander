@@ -19,12 +19,13 @@ import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 import { useClearedQueueOffer } from '@/features/player/hooks/use-cleared-queue-offer'
 import { useElectronPlaybackIpc } from '@/shared/hooks/use-electron-playback-ipc'
 import { useMediaShortcuts } from '../hooks/use-media-shortcuts'
+import { useOfferedMediaTypes, useReadingExit } from '../hooks/use-offered-media-types'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { MediatorDevPanel } from '@/shared/components/mediator-dev-panel'
 import { TitleBar } from './TitleBar'
 import { MovieActionProvider } from '@/features/movies/components/MovieActionProvider'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
-import { MEDIA_TYPES, useMediaModeStore } from '../stores/media-mode-store'
+import { mediaAt, useMediaModeStore } from '../stores/media-mode-store'
 
 const Shell = styled.div`
   display: flex;
@@ -49,12 +50,14 @@ const MainContent = styled.main`
 export function AppShell() {
   const [helpOpen, setHelpOpen] = useState(false)
   const { pathname } = useLocation()
+  const offersReading = useOfferedMediaTypes().includes('ebooks')
 
   useLayoutEffect(() => {
-    const media = MEDIA_TYPES.find(type => pathname === `/${type}` || pathname.startsWith(`/${type}/`))
+    const media = mediaAt(pathname)
     if (media) useMediaModeStore.getState().setActiveMedia(media)
   }, [pathname])
 
+  useReadingExit()
   useAudioPlayback()
   useRadioAudio()
   useMediaSession()
@@ -69,6 +72,7 @@ export function AppShell() {
 
   useKeyboardShortcuts({
     onToggleHelp: toggleHelp,
+    offersReading,
   })
 
   return (

@@ -3246,6 +3246,9 @@ jobs:
             -   name: Store isolation and debugger browser workflow
                 working-directory: ui/web
                 run: yarn test:store-debug
+            -   name: The magazine reader in Chromium, Firefox and WebKit
+                working-directory: ui/web
+                run: yarn test:reading
             -   name: Typography in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:typography

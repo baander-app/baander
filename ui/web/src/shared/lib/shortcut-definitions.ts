@@ -36,6 +36,9 @@ export interface ShortcutDependencies {
   goToPlaying: () => void
   openSettings: () => void
 
+  /** Whether the member has a library of publications to switch to. */
+  offersReading?: boolean
+
   // Callbacks
   onToggleHelp?: () => void
   onFocusSearch?: () => void
@@ -203,7 +206,7 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
     },
 
     // ── Media Type (Cmd+1-6) — display-only ──
-    ...createMediaTypeEntries(),
+    ...createMediaTypeEntries(deps.offersReading === true),
 
     // ── View Mode (1-6) — display-only ──
     ...createViewModeEntries(),
@@ -314,15 +317,16 @@ const MEDIA_TYPE_LABELS = [
   { id: 'media.tv', label: 'TV Shows', num: 3 },
   { id: 'media.podcasts', label: 'Podcasts', num: 4 },
   { id: 'media.concerts', label: 'Concerts', num: 5 },
-  { id: 'media.ebooks', label: 'Ebooks', num: 6 },
+  { id: 'media.ebooks', label: 'Reading', num: 6 },
 ]
 
-function createMediaTypeEntries(): ShortcutEntry[] {
+function createMediaTypeEntries(offersReading: boolean): ShortcutEntry[] {
   return MEDIA_TYPE_LABELS.map(({ id, label, num }) => ({
     id,
     category: ShortcutCategory.MediaType,
     keys: { mac: `Cmd+${num}`, default: `Ctrl+${num}` },
     description: label,
+    hidden: id === 'media.ebooks' && !offersReading,
     // Display-only: useMediaShortcuts owns the keydown listener
     matches: () => false,
   }))

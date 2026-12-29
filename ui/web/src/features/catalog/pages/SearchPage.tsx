@@ -4,7 +4,7 @@ import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { SearchResults } from '../components/SearchResults'
 import { MoviesSearchResults } from '@/features/movies/components/MoviesSearchResults'
-import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+import { MEDIA_TYPE_LABELS, useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { textRole } from '@/shared/theme'
@@ -52,6 +52,8 @@ const EmptyText = styled.p`
   ${textRole('body')}
 `
 
+const SCOPE_LABELS: Record<string, string> = MEDIA_TYPE_LABELS
+
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
@@ -90,9 +92,9 @@ export function SearchPage() {
           <Button type="submit" variant="secondary"><Search size={16} aria-hidden="true" /> Search</Button>
         </SearchForm>
         <Button type="button" variant="ghost" onClick={toggleScope}>
-          {scope === 'all' ? 'All media' : scope.charAt(0).toUpperCase() + scope.slice(1)}
+          {scope === 'all' ? 'All media' : SCOPE_LABELS[scope] ?? scope}
           {' · '}
-          {scope === 'all' ? `Switch to ${activeMedia}` : 'Switch to all'}
+          {scope === 'all' ? `Switch to ${MEDIA_TYPE_LABELS[activeMedia]}` : 'Switch to all'}
         </Button>
       </TopBar>
       <ContentArea ref={content}>

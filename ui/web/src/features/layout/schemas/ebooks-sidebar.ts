@@ -9,7 +9,15 @@ export const ebooksSidebar: MediaSidebarSchema = {
       label: 'Quick Jump',
       type: 'navigation',
       items: [
-        { id: 'ebooks-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/ebooks' } },
+        { id: 'ebooks-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/reading' } },
+      ],
+    },
+    {
+      id: 'ebooks-library',
+      label: 'Library',
+      type: 'navigation',
+      items: [
+        { id: 'ebooks-publications', type: 'page_link', label: 'All Titles', icon: 'book-open', config: { route: '/reading/publications' } },
       ],
     },
     yoursSection('ebooks'),

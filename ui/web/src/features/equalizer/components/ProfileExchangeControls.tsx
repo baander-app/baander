@@ -3,6 +3,7 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import { textRole } from '@/shared/theme'
+import { saveFile } from '@/shared/utils/save-file'
 import type { EqProfile } from '../stores/eq-profiles-store'
 import { exportApoCorrection, exportBaanderProfile, importEqProfile, PROFILE_FILE_MAX_BYTES, type ImportedEqProfile } from '../profile-exchange'
 
@@ -24,17 +25,6 @@ const Message = styled.p`
   width: 100%;
   margin: 0;
 `
-
-function download(text: string, name: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = name.replace(/[\\/:*?"<>|\r\n]/g, '_')
-  document.body.append(anchor)
-  anchor.click()
-  anchor.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
 
 export function ProfileExchangeControls({ profile, onImport, disabled = false }: ProfileExchangeControlsProps) {
   const input = useRef<HTMLInputElement>(null)
@@ -63,7 +53,8 @@ export function ProfileExchangeControls({ profile, onImport, disabled = false }:
     setError(null)
     try {
       const text = format === 'baander' ? exportBaanderProfile(profile) : exportApoCorrection(profile)
-      download(text, `${profile.name}.${format === 'baander' ? 'json' : 'txt'}`, format === 'baander' ? 'application/json' : 'text/plain')
+      const type = format === 'baander' ? 'application/json' : 'text/plain'
+      saveFile(new Blob([text], { type }), `${profile.name}.${format === 'baander' ? 'json' : 'txt'}`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The profile could not be exported.')
     }

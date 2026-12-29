@@ -45,7 +45,9 @@ import { PeoplePage } from '../catalog/pages/PeoplePage'
 import { PersonDetailPage } from '../catalog/pages/PersonDetailPage'
 import { PodcastsHomePage } from '../podcasts/pages/PodcastsHomePage'
 import { ConcertsHomePage } from '../concerts/pages/ConcertsHomePage'
-import { EbooksHomePage } from '../ebooks/pages/EbooksHomePage'
+import { ReadingHomePage } from '../reading/pages/ReadingHomePage'
+import { PublicationsPage } from '../reading/pages/PublicationsPage'
+import { PublicationPage } from '../reading/pages/PublicationPage'
 import { PlaylistsPage } from '../playlist/pages/PlaylistsPage'
 import { PlaylistDetailPage } from '../playlist/pages/PlaylistDetailPage'
 import { EqualizerPage } from '../equalizer/pages/EqualizerPage'
@@ -74,6 +76,18 @@ function adminArea(name: keyof AdminArea) {
       logger.error('Loading the admin area failed:', cause)
       throw new PageCodeError(cause)
     }
+  }
+}
+
+/** The reader's code loads with the first issue that is opened. */
+async function issueReader() {
+  try {
+    const { IssueReaderPage } = await import('../reading/pages/IssueReaderPage')
+
+    return { Component: IssueReaderPage }
+  } catch (cause) {
+    logger.error('Loading the reader failed:', cause)
+    throw new PageCodeError(cause)
   }
 }
 
@@ -140,8 +154,17 @@ export const protectedRoutes: RouteObject[] = [
           // -- Concerts routes --
           { path: '/concerts', element: <ConcertsHomePage /> },
 
-          // -- Ebooks routes --
-          { path: '/ebooks', element: <EbooksHomePage /> },
+          // -- Reading routes --
+          { path: '/reading', element: <ReadingHomePage /> },
+          { path: '/reading/publications', element: <PublicationsPage /> },
+          { path: '/reading/publications/:publicationId', element: <PublicationPage /> },
+          {
+            // The router shows an error element only on a route that has no code of its own to load.
+            errorElement: <PageLoadError inShell />,
+            children: [
+              { path: '/reading/issues/:issueId', lazy: issueReader },
+            ],
+          },
 
           // -- Global routes --
           { path: '/people', element: <PeoplePage /> },

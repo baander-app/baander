@@ -1,0 +1,28 @@
+import type { IssueState, IssueSummary } from '../api/types'
+
+const STATE_LABELS: Record<Exclude<IssueState, 'readable'>, string> = {
+  damaged: 'Damaged file',
+  encrypted: 'Protected by a password',
+  unsupported: 'Not readable on this server',
+  unavailable: 'File not available',
+}
+
+/** Why an issue cannot be read now, or null when it can. */
+export function issueProblem(state: IssueState): string | null {
+  return state === 'readable' ? null : STATE_LABELS[state]
+}
+
+export function isRead({ reading }: Pick<IssueSummary, 'reading'>): boolean {
+  return reading.readAt !== null
+}
+
+/** Where the member stopped, or null for an issue that is not begun or is read. */
+export function readingProgress({ reading, pageCount }: Pick<IssueSummary, 'reading' | 'pageCount'>): string | null {
+  if (reading.page === null || reading.readAt !== null) return null
+
+  return pageCount === null ? `Page ${reading.page}` : `Page ${reading.page} of ${pageCount}`
+}
+
+export function issueCountText(count: number): string {
+  return `${count} ${count === 1 ? 'issue' : 'issues'}`
+}

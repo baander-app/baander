@@ -14,7 +14,22 @@ export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   tv: 'TV',
   podcasts: 'Podcasts',
   concerts: 'Concerts',
-  ebooks: 'Ebooks',
+  ebooks: 'Reading',
+}
+
+/** The home page of each media type; its other pages lie below it. */
+export const MEDIA_ROUTES: Record<MediaType, string> = {
+  music: '/music',
+  movies: '/movies',
+  tv: '/tv',
+  podcasts: '/podcasts',
+  concerts: '/concerts',
+  ebooks: '/reading',
+}
+
+/** The media type that the page at `pathname` belongs to. */
+export function mediaAt(pathname: string): MediaType | undefined {
+  return MEDIA_TYPES.find((type) => pathname === MEDIA_ROUTES[type] || pathname.startsWith(`${MEDIA_ROUTES[type]}/`))
 }
 
 interface MediaModeState {

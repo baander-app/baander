@@ -1,0 +1,251 @@
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import {
+  anIssue,
+  anIssueOf,
+  aPublication,
+  begun,
+  dayName,
+  NOT_BEGUN,
+  pageOf,
+  READ,
+  refusedWith,
+  renderAt,
+} from '../../__tests__/fixtures'
+import type { IssueSummary, Publication } from '../../api/types'
+import { PublicationPage } from '../PublicationPage'
+import { PublicationsPage } from '../PublicationsPage'
+import { ReadingHomePage } from '../ReadingHomePage'
+
+vi.mock('@/shared/api-client/axios-instance', () => ({
+  AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn() },
+}))
+
+const get = vi.mocked(AXIOS_INSTANCE.get)
+const put = vi.mocked(AXIOS_INSTANCE.put)
+
+const server: {
+  publications: Publication[]
+  issues: IssueSummary[]
+  unfinished: IssueSummary[]
+} = { publications: [], issues: [], unfinished: [] }
+
+const PAGES = [
+  { path: '/reading', element: <ReadingHomePage /> },
+  { path: '/reading/publications', element: <PublicationsPage /> },
+  { path: '/reading/publications/:publicationId', element: <PublicationPage /> },
+  { path: '/reading/issues/:issueId', element: <p>The reader</p> },
+]
+
+async function answer(url: string) {
+  if (url === '/api/user/continue-reading') return pageOf(server.unfinished)
+  if (url === '/api/reading/publications') return pageOf(server.publications)
+  if (url.endsWith('/issues')) return pageOf(server.issues)
+
+  const publication = server.publications.find(({ publicId }) => url.endsWith(`/${publicId}`))
+  if (!publication) throw refusedWith(404, 'Not found')
+  return { data: publication }
+}
+
+/** The menu of the element, as the right mouse button opens it. */
+async function openMenu(user: ReturnType<typeof userEvent.setup>, element: HTMLElement) {
+  await user.pointer({ keys: '[MouseRight]', target: element })
+  return screen.findByRole('menu')
+}
+
+beforeEach(() => {
+  Object.assign(server, {
+    publications: [aPublication()],
+    issues: [anIssueOf('2026-12-17'), anIssueOf('2026-12-10')],
+    unfinished: [],
+  })
+  get.mockImplementation(async url => ({ data: await answer(url) }))
+  useSelectionStore.getState().clear()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+describe('the home of Reading', () => {
+  it('shows the unfinished issues with their page, then the titles with their newest issue', async () => {
+    server.unfinished = [anIssueOf('2026-12-10', { reading: begun(12) })]
+    renderAt('/reading', PAGES)
+
+    const row = within(await screen.findByRole('region', { name: 'Continue Reading' }))
+    expect(await row.findByRole('link', { name: `Continue Harbour Weekly, ${dayName('2026-12-10')}` }))
+      .toHaveAttribute('href', '/reading/issues/2026-12-10')
+    expect(row.getByText('Page 12 of 64')).toBeInTheDocument()
+
+    const titles = within(screen.getByRole('region', { name: 'Titles' }))
+    const card = within(await titles.findByRole('article', { name: 'Harbour Weekly' }))
+    expect(card.getByText(dayName('2026-12-17'))).toBeInTheDocument()
+    expect(card.getByText('2 unread')).toBeInTheDocument()
+  })
+
+  it('takes an issue that was marked as read out of Continue Reading before the server lists them again', async () => {
+    const user = userEvent.setup()
+    server.unfinished = [anIssueOf('2026-12-10', { reading: begun(12) })]
+    put.mockResolvedValue({ data: { data: READ } })
+    renderAt('/reading', PAGES)
+    const card = await screen.findByRole('article', { name: `Harbour Weekly, ${dayName('2026-12-10')}` })
+    get.mockReturnValue(new Promise(() => undefined))
+
+    const menu = within(await openMenu(user, card))
+    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open', 'Mark as read', 'Mark as unread'])
+    await user.click(menu.getByRole('menuitem', { name: 'Mark as read' }))
+
+    expect(await screen.findByText('Nothing to continue yet.')).toBeInTheDocument()
+    expect(put).toHaveBeenCalledWith('/api/reading/issues/2026-12-10/read', { read: true })
+  })
+
+  it('leads from a title with several issues to its issues, and from a title with one to that issue', async () => {
+    const user = userEvent.setup()
+    server.publications = [
+      aPublication(),
+      aPublication({
+        publicId: 'garden',
+        title: 'Garden Almanac',
+        issueCount: 1,
+        unreadCount: 1,
+        latestIssue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac' } }),
+      }),
+    ]
+    const { router } = renderAt('/reading', PAGES)
+
+    expect(await screen.findByRole('link', { name: 'Harbour Weekly' })).toHaveAttribute('href', '/reading/publications/harbour')
+    await user.click(screen.getByRole('link', { name: 'Garden Almanac' }))
+
+    expect(router.state.location.pathname).toBe('/reading/issues/almanac')
+  })
+
+  it('offers to load again what could not be loaded', async () => {
+    const user = userEvent.setup()
+    get.mockRejectedValue(refusedWith(404, 'Not found'))
+    renderAt('/reading', PAGES)
+    const titles = within(screen.getByRole('region', { name: 'Titles' }))
+    expect(await titles.findByRole('alert')).toHaveTextContent('Titles could not be loaded.')
+
+    get.mockImplementation(async url => ({ data: await answer(url) }))
+    await user.click(titles.getByRole('button', { name: 'Retry' }))
+
+    expect(await titles.findByRole('article', { name: 'Harbour Weekly' })).toBeInTheDocument()
+  })
+})
+
+describe('the page of a title', () => {
+  it('groups the issues by year, newest first', async () => {
+    server.issues = [
+      anIssueOf('2027-01-07'),
+      anIssueOf('2026-12-17'),
+      anIssueOf('2026-12-10'),
+      anIssue('special'),
+    ]
+    renderAt('/reading/publications/harbour', PAGES)
+
+    expect(await screen.findByRole('heading', { name: 'Harbour Weekly', level: 1 })).toBeInTheDocument()
+    await screen.findByRole('article', { name: dayName('2027-01-07') })
+    expect(screen.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))
+      .toEqual(['2027', '2026', 'Without a year'])
+    const ofYear = within(screen.getByRole('region', { name: '2026' }))
+    expect(ofYear.getAllByRole('article').map(card => card.getAttribute('aria-label')))
+      .toEqual([dayName('2026-12-17'), dayName('2026-12-10')])
+  })
+
+  it('needs no heading when no issue has a year', async () => {
+    server.issues = [anIssue('special')]
+    renderAt('/reading/publications/harbour', PAGES)
+
+    await screen.findByRole('article', { name: 'Harbour Weekly' })
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+
+  it('selects an issue on a click and opens it on Enter', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt('/reading/publications/harbour', PAGES)
+    const cover = await screen.findByRole('button', { name: `Preview Harbour Weekly, ${dayName('2026-12-17')}` })
+
+    await user.click(cover)
+    expect(useSelectionStore.getState()).toMatchObject({ selectedType: 'issue', selectedId: '2026-12-17' })
+    expect(cover).toHaveAttribute('aria-pressed', 'true')
+
+    await user.keyboard('{Enter}')
+    expect(router.state.location.pathname).toBe('/reading/issues/2026-12-17')
+  })
+
+  it('says on the card of an issue that it was read, and offers the opposite mark', async () => {
+    const user = userEvent.setup()
+    server.issues = [anIssueOf('2026-12-17')]
+    put.mockResolvedValueOnce({ data: { data: READ } }).mockResolvedValueOnce({ data: { data: NOT_BEGUN } })
+    renderAt('/reading/publications/harbour', PAGES)
+    const name = dayName('2026-12-17')
+    const card = await screen.findByRole('article', { name })
+    expect(within(card).queryByText('Read')).toBeNull()
+    get.mockReturnValue(new Promise(() => undefined))
+
+    await user.click(within(await openMenu(user, card)).getByRole('menuitem', { name: 'Mark as read' }))
+    expect(await within(screen.getByRole('article', { name })).findByText('Read')).toBeInTheDocument()
+  })
+
+  it('offers to mark a read issue as unread', async () => {
+    const user = userEvent.setup()
+    server.issues = [anIssueOf('2026-12-17', { reading: READ })]
+    put.mockResolvedValue({ data: { data: NOT_BEGUN } })
+    renderAt('/reading/publications/harbour', PAGES)
+    const card = await screen.findByRole('article', { name: dayName('2026-12-17') })
+    get.mockReturnValue(new Promise(() => undefined))
+
+    const menu = within(await openMenu(user, card))
+    expect(menu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Open', 'Mark as unread'])
+    await user.click(menu.getByRole('menuitem', { name: 'Mark as unread' }))
+
+    await waitFor(() => expect(within(card).queryByText('Read')).toBeNull())
+    expect(put).toHaveBeenCalledWith('/api/reading/issues/2026-12-17/read', { read: false })
+  })
+
+  it('names what stands in the way of reading an issue', async () => {
+    server.issues = [anIssueOf('2026-12-17', { state: 'encrypted' })]
+    renderAt('/reading/publications/harbour', PAGES)
+
+    const card = within(await screen.findByRole('article', { name: dayName('2026-12-17') }))
+    expect(card.getByText('Protected by a password')).toBeInTheDocument()
+  })
+
+  it('says so when the title is gone', async () => {
+    renderAt('/reading/publications/unknown', PAGES)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This title is no longer in your libraries.')
+  })
+})
+
+describe('all titles', () => {
+  it('asks the server for the titles that a member searches', async () => {
+    const user = userEvent.setup()
+    const { router } = renderAt('/reading/publications', PAGES)
+    await screen.findByRole('article', { name: 'Harbour Weekly' })
+    server.publications = []
+
+    await user.type(screen.getByRole('textbox', { name: 'Search titles' }), 'garden{Enter}')
+
+    expect(await screen.findByText('No title has this name.')).toBeInTheDocument()
+    expect(router.state.location.search).toBe('?q=garden')
+    expect(get).toHaveBeenLastCalledWith('/api/reading/publications', expect.objectContaining({
+      params: { page: 1, limit: 50, q: 'garden' },
+    }))
+  })
+
+  it('goes to the last page when the asked one no longer exists', async () => {
+    get.mockImplementation(async (_, config) => {
+      const { page } = config?.params as { page: number }
+      return { data: pageOf([aPublication()], { current_page: page, last_page: 2 }) }
+    })
+    const { router } = renderAt('/reading/publications?page=9', PAGES)
+
+    await screen.findByRole('article', { name: 'Harbour Weekly' })
+    expect(router.state.location.search).toBe('?page=2')
+  })
+})

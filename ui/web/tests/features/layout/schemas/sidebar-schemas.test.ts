@@ -2,7 +2,7 @@ import { matchRoutes } from 'react-router-dom'
 import { describe, it, expect } from 'vitest'
 import { protectedRoutes, publicRoutes } from '@/features/layout/routes'
 import { ALL_SCHEMAS } from '@/features/layout/schemas'
-import { MEDIA_TYPES } from '@/features/layout/stores/media-mode-store'
+import { MEDIA_ROUTES, MEDIA_TYPES } from '@/features/layout/stores/media-mode-store'
 
 describe('sidebar schemas', () => {
   it('every MediaType has a schema', () => {
@@ -15,7 +15,7 @@ describe('sidebar schemas', () => {
 
   it('every schema starts with its home page', () => {
     MEDIA_TYPES.forEach((mt) => {
-      expect(ALL_SCHEMAS[mt].sections[0].items[0].config.route).toBe(`/${mt}`)
+      expect(ALL_SCHEMAS[mt].sections[0].items[0].config.route).toBe(MEDIA_ROUTES[mt])
     })
   })
 

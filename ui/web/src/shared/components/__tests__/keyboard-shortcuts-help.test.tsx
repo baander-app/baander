@@ -18,12 +18,14 @@ function shortcutRow(description: string): HTMLElement {
   return screen.getByText(description).parentElement!
 }
 
+function registerShortcuts(dependencies: Partial<ShortcutDependencies> = {}) {
+  for (const entry of createShortcutDefinitions(dependencies as ShortcutDependencies)) {
+    registerShortcut(entry)
+  }
+}
+
 describe('keyboard shortcuts help', () => {
-  beforeEach(() => {
-    for (const entry of createShortcutDefinitions({} as ShortcutDependencies)) {
-      registerShortcut(entry)
-    }
-  })
+  beforeEach(() => registerShortcuts())
 
   afterEach(() => {
     cleanup()
@@ -45,6 +47,17 @@ describe('keyboard shortcuts help', () => {
     expect(within(shortcutRow('Append to queue')).getByRole('img', { name: 'Return' })).toBeInTheDocument()
     expect(within(shortcutRow('Go back')).getByRole('img', { name: 'Delete' })).toBeInTheDocument()
     expect(within(shortcutRow('Open spotlight')).getByText('K')).toBeInTheDocument()
+  })
+
+  it('lists the shortcut to Reading only when Reading is offered', () => {
+    renderHelp('Linux x86_64')
+    expect(within(shortcutRow('Concerts')).getByText('5')).toBeInTheDocument()
+    expect(screen.queryByText('Reading')).toBeNull()
+    cleanup()
+
+    registerShortcuts({ offersReading: true })
+    renderHelp('Linux x86_64')
+    expect(within(shortcutRow('Reading')).getByText('6')).toBeInTheDocument()
   })
 
   it('names modifiers in words on other platforms and keeps arrow keys as icons', () => {

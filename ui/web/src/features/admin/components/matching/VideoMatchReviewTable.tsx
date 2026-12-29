@@ -6,17 +6,9 @@ import { ContentText } from '@/shared/typography'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 import type { VideoMatchReviewPageResourceItemsItem } from '@/shared/api-client/gen/endpoints'
 import { useVideoMatchReviews } from '../../hooks/use-video-match-admin'
+import { Failure, Heading, Path, Scroll, Section, Status, Table } from './review-styles'
 import { VideoMatchDialog } from './VideoMatchDialog'
 
-const Section = styled.section`
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  min-width: 0;
-`
-const Heading = styled.h2`
-  ${textRole('subtitle')}
-`
 const Filters = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -34,35 +26,6 @@ const Filters = styled.div`
     border: 1px solid var(--color-input);
     border-radius: ${({ theme }) => theme.radii.md};
   }
-`
-const Scroll = styled.div`
-  overflow-x: auto;
-`
-const Table = styled.table`
-  width: 100%;
-  border-collapse: collapse;
-  ${textRole('body-sm')}
-  th, td {
-    padding: 0.75rem;
-    text-align: left;
-    border-bottom: 1px solid var(--color-border);
-  }
-  th {
-    ${textRole('caption')}
-    color: var(--color-muted-foreground);
-  }
-`
-const Path = styled.div`
-  ${textRole('mono-sm')}
-  overflow-wrap: anywhere;
-  color: var(--color-muted-foreground);
-`
-const Status = styled.p`
-  ${textRole('body-sm')}
-  margin: 0;
-`
-const Failure = styled(Status)`
-  color: var(--color-destructive);
 `
 
 const VIDEO_REVIEW_REASONS: Record<string, string> = {

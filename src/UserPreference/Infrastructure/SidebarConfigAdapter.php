@@ -65,7 +65,14 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         ],
         'podcasts' => ['Quick Jump' => ['home' => ['Home', 'home', '/podcasts']]],
         'concerts' => ['Quick Jump' => ['home' => ['Home', 'home', '/concerts']]],
-        'ebooks' => ['Quick Jump' => ['home' => ['Home', 'home', '/ebooks']]],
+        'ebooks' => [
+            'Quick Jump' => [
+                'home' => ['Home', 'home', '/reading'],
+            ],
+            'Library' => [
+                'publications' => ['All Titles', 'book-open', '/reading/publications'],
+            ],
+        ],
     ];
 
     /** The last section of every media type. */

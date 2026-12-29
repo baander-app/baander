@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useMediaModeStore } from '../stores/media-mode-store'
-import type { MediaType } from '../stores/media-mode-store'
+import { mediaAt, MEDIA_ROUTES, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
 
 export function useMediaMode() {
   const activeMedia = useMediaModeStore((s) => s.activeMedia)
@@ -14,10 +13,7 @@ export function useMediaMode() {
       setActiveMedia(media)
 
       // Navigate to media home unless already on a route under this media prefix
-      const isAlreadyOnMediaRoute = location.pathname.startsWith(`/${media}`)
-      if (!isAlreadyOnMediaRoute) {
-        navigate(`/${media}`)
-      }
+      if (mediaAt(location.pathname) !== media) navigate(MEDIA_ROUTES[media])
     },
     [setActiveMedia, navigate, location.pathname],
   )

@@ -1,6 +1,7 @@
 import { useEffect, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useMediaModeStore, MEDIA_TYPES } from '../stores/media-mode-store'
+import { mediaAt, MEDIA_ROUTES, MEDIA_TYPES, useMediaModeStore } from '../stores/media-mode-store'
+import { useOfferedMediaTypes } from './use-offered-media-types'
 
 function isInputFocused(): boolean {
   const el = document.activeElement
@@ -15,6 +16,7 @@ export function useMediaShortcuts() {
   const setActiveMedia = useMediaModeStore((s) => s.setActiveMedia)
   const navigate = useNavigate()
   const location = useLocation()
+  const readingOffered = useOfferedMediaTypes().includes('ebooks')
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -26,17 +28,16 @@ export function useMediaShortcuts() {
       // Cmd+1 through Cmd+6 for media type switching
       const num = parseInt(e.key, 10)
       if (num >= 1 && num <= MEDIA_TYPES.length) {
-        e.preventDefault()
         const mediaType = MEDIA_TYPES[num - 1]
+        if (mediaType === 'ebooks' && !readingOffered) return
+        e.preventDefault()
         setActiveMedia(mediaType)
 
         // Navigate to media home unless already on a route under this media prefix
-        if (!location.pathname.startsWith(`/${mediaType}`)) {
-          navigate(`/${mediaType}`)
-        }
+        if (mediaAt(location.pathname) !== mediaType) navigate(MEDIA_ROUTES[mediaType])
       }
     },
-    [setActiveMedia, navigate, location.pathname],
+    [setActiveMedia, navigate, location.pathname, readingOffered],
   )
 
   useEffect(() => {
