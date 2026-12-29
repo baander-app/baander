@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 const THIRD_PARTY = {
     'src/base/json.cpp': ['nlohmann/json.hpp'],
-    // The loudness meter of packages/baander-audio-core.
+    // The loudness meter and the limiter of packages/baander-audio-core.
     'src/media/loudness.cpp': ['aac.h'],
+    'src/media/sound_chain.cpp': ['limiter.h'],
     'src/base/qr_code.cpp': ['qrcodegen/qrcodegen.hpp'],
 };
 

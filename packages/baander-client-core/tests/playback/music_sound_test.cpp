@@ -164,6 +164,52 @@ TEST_CASE("a track without a measurement plays as it is until it has one")
     CHECK(f.meter.asked.size() == 2);
 }
 
+TEST_CASE("the songs that follow begin with their own sound of now")
+{
+    Fixture f;
+    f.playback->setAudioPreferences(normalized());
+    f.start(songs({"a", "b", "c"}));
+    REQUIRE(f.player.items.size() == 3);
+    // The player has them already.
+    f.meter.asked.at(1).second(loudnessOf(-8));
+    CHECK(hasGain(f.player.items[1].sound, 0.501187));
+    CHECK_FALSE(hasGain(f.player.items[0].sound, 0.501187));
+
+    AudioPreferences quieter = normalized();
+    quieter.masterGain = -6;
+    f.playback->setAudioPreferences(quieter);
+    for (const auto &item : f.player.items) CHECK(hasGain(item.sound, 0.501187));
+}
+
+TEST_CASE("the songs that follow are handed over again when the output changes its mode")
+{
+    Fixture f;
+    f.start(songs({"a", "b", "c"}));
+    const auto following = [&f] { return std::pair(f.player.items.at(1).opened.id, f.player.items.at(2).opened.id); };
+    const auto before = following();
+    CHECK(f.player.exclusive);
+
+    f.playback->setAudioPreferences(normalized());
+    f.run();
+    CHECK_FALSE(f.player.exclusive);
+    REQUIRE(f.player.items.size() == 3);
+    const auto processed = following();
+    CHECK(processed.first > before.second);
+    CHECK_FALSE(f.player.items[1].sound.empty());
+
+    AudioPreferences quieter = normalized();
+    quieter.masterGain = -6;
+    f.playback->setAudioPreferences(quieter);
+    f.run();
+    CHECK(following() == processed);
+
+    f.playback->setAudioPreferences(plain());
+    f.run();
+    CHECK(f.player.exclusive);
+    CHECK(following() != processed);
+    CHECK(f.player.items[2].sound.empty());
+}
+
 TEST_CASE("a measurement that fails is tried again with the next start")
 {
     Fixture f;

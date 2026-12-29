@@ -112,6 +112,7 @@ add_executable(baander_client_tests
     media/player_preferences_sync_test.cpp
     media/queue_navigation_test.cpp
     media/series_track_preferences_test.cpp
+    media/sound_chain_test.cpp
     media/stream_recovery_test.cpp
     media/stream_signing_test.cpp
     media/subtitle_assets_test.cpp
@@ -167,13 +168,9 @@ add_executable(baander_client_tests
     settings/equalizer_test.cpp
     settings/quality_limit_test.cpp
     settings/sidebar_test.cpp
-    # The sound chain of the Kotlin layer, whose filters are measured against the curve of the equalizer.
-    ../kotlin/src/main/cpp/sound_chain.cpp
-    ../../baander-audio-core/src/limiter.cpp
-    kotlin/sound_chain_test.cpp
 )
 target_link_libraries(baander_client_tests PRIVATE baander::client)
-target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ../src ../kotlin/src/main/cpp ../../baander-audio-core/include)
+target_include_directories(baander_client_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ../src)
 target_include_directories(baander_client_tests SYSTEM PRIVATE ../third_party)
 target_compile_definitions(baander_client_tests PRIVATE
     BAANDER_REPOSITORY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../../tests/Fixtures"

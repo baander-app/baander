@@ -1612,11 +1612,20 @@ void MusicPlayback::updateSound()
     if (abilities_.exclusiveOutput && exclusive_ == isProcessed()) {
         exclusive_ = !exclusive_;
         player_.setExclusive(exclusive_);
+        // The player has opened the songs that follow for the other mode.
+        if (!following_.empty()) replanFollowing();
     }
     if (current_ == 0) return;
-    if (abilities_.processing) player_.setSound(current_, sound_);
-    else if (fade_) setFadeLevels();
+    if (abilities_.processing) {
+        player_.setSound(current_, sound_);
+        updateFollowingSound();
+    } else if (fade_) setFadeLevels();
     else player_.setLevel(current_, levelOf(id));
+}
+
+void MusicPlayback::updateFollowingSound()
+{
+    for (const ItemId id : following_) player_.setSound(id, soundOf(trackAt(items_[id].index)));
 }
 
 bool MusicPlayback::isExact() const
@@ -1674,7 +1683,10 @@ void MusicPlayback::measured(const std::string &track, const std::optional<Loudn
         log_.warning("The measured loudness could not be saved: " + written.error());
     }
     change_.measuredTrack = track;
-    if (track != this->track()) return;
+    if (track != this->track()) {
+        if (abilities_.processing) updateFollowingSound();
+        return;
+    }
     if (loudness->sampleRate > 0) sampleRate_ = loudness->sampleRate;
     updateSound();
 }

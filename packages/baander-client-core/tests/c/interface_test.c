@@ -1039,9 +1039,64 @@ static void a_household_plays_what_is_sent_to_it(void)
     finish(app);
 }
 
+static void a_sound_chain_needs_no_client(void)
+{
+    enum { FRAMES = 1000 };
+    static const uint8_t opposite[2] = {1, 0};
+    static const uint8_t beyond[2] = {1, 2};
+    const baander_sound_stage sound[] = {
+        {BAANDER_SOUND_GAIN, {0.5}},
+        {BAANDER_SOUND_CHANNEL_MATRIX, {0, 1}},
+        {BAANDER_SOUND_LIMITER, {0.9}},
+    };
+    const baander_sound_stage unknown = {9, {0}};
+    const baander_sound_stage swapped[] = {sound[2], sound[0]};
+    float samples[2 * FRAMES];
+    int16_t integers[2 * FRAMES];
+    baander_sound_chain *chain = baander_sound_chain_create(sound, 3, 48000, 2, opposite);
+    size_t written;
+    int i;
+    int right = 1;
+
+    CHECK(chain != NULL);
+    CHECK(baander_sound_chain_delay(chain) == 240);
+    for (i = 0; i < FRAMES; i++) {
+        samples[2 * i] = (float)i / FRAMES;
+        samples[2 * i + 1] = 0;
+        integers[2 * i] = (int16_t)(4 * i);
+        integers[2 * i + 1] = 0;
+    }
+    written = baander_sound_chain_process(chain, samples, FRAMES, samples);
+    CHECK(written == FRAMES - 240);
+    written += baander_sound_chain_end(chain, samples + 2 * written);
+    CHECK(written == FRAMES);
+    for (i = 0; i < FRAMES; i++) right = right && samples[2 * i] == 0 && samples[2 * i + 1] == 0.5f * ((float)i / FRAMES);
+    CHECK(right);
+
+    /* The song that follows. */
+    written = baander_sound_chain_process_int16(chain, integers, FRAMES, integers);
+    written += baander_sound_chain_end_int16(chain, integers + 2 * written);
+    CHECK(written == FRAMES);
+    for (i = 0; i < FRAMES; i++) right = right && integers[2 * i] == 0 && integers[2 * i + 1] == 2 * i;
+    CHECK(right);
+
+    CHECK(baander_sound_chain_set(chain, &unknown, 1) == BAANDER_FAILED);
+    CHECK(baander_sound_chain_set(chain, swapped, 2) == BAANDER_FAILED);
+    CHECK(baander_sound_chain_set(chain, NULL, 0) == BAANDER_DONE);
+    baander_sound_chain_destroy(chain);
+    baander_sound_chain_destroy(NULL);
+
+    CHECK(baander_sound_chain_create(&unknown, 1, 48000, 2, opposite) == NULL);
+    CHECK(baander_sound_chain_create(sound, 3, 0, 2, opposite) == NULL);
+    CHECK(baander_sound_chain_create(sound, 3, 48000, 0, opposite) == NULL);
+    CHECK(baander_sound_chain_create(sound, 3, 48000, 2, NULL) == NULL);
+    CHECK(baander_sound_chain_create(sound, 3, 48000, 2, beyond) == NULL);
+}
+
 int main(void)
 {
     CHECK(baander_client_interface() == BAANDER_CLIENT_INTERFACE);
+    a_sound_chain_needs_no_client();
     a_person_uses_the_client();
     a_malformed_message_fails_with_its_id();
     the_app_answers_when_it_likes();

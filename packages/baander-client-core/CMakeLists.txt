@@ -148,6 +148,7 @@ add_library(baander-client STATIC
     src/media/queue_navigation.cpp
     src/media/series_track_preferences.cpp
     src/media/signed_url.cpp
+    src/media/sound_chain.cpp
     src/media/stream_recovery.cpp
     src/media/stream_signing.cpp
     src/media/subtitle_assets.cpp
@@ -222,7 +223,7 @@ target_compile_options(baander-client PRIVATE
 # The equalizer has the same coefficients on processors with a fused multiply-add as on others.
 target_compile_options(baander-client PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
 
-# Audio Core has the loudness meter. An app that uses the library too adds it before this package.
+# Audio Core has the loudness meter and the limiter. An app that uses the library too adds it before this package.
 if(NOT TARGET baander-audio-core)
     foreach(part ENCODER DECODER TESTS TOOLS)
         set(BAC_AAC_BUILD_${part} OFF CACHE BOOL "" FORCE)
@@ -234,6 +235,10 @@ if(NOT TARGET baander-audio-core)
     add_subdirectory(../baander-audio-core baander-audio-core EXCLUDE_FROM_ALL)
 endif()
 target_link_libraries(baander-client PRIVATE baander-audio-core)
+# The sound chain and its limiter run while music plays and are too slow without optimization.
+set_source_files_properties(src/media/sound_chain.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-O2>")
+set_source_files_properties(../baander-audio-core/src/limiter.cpp TARGET_DIRECTORY baander-audio-core
+    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-O2>")
 # Its warnings are its authors' to judge.
 set_source_files_properties(third_party/qrcodegen/qrcodegen.cpp PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/W0,-w>")
 

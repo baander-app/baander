@@ -88,6 +88,10 @@ class SoundProcessor : BaseAudioProcessor(), SoundStages {
 
     override fun onQueueEndOfStream() {
         hasEnded = true
+        val ended = chain ?: return
+        val output = replaceOutputBuffer(ended.delayInBytes)
+        ended.end(output)
+        output.flip()
     }
 
     override fun onReset() {

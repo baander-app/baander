@@ -463,6 +463,8 @@ private:
     /** The gain that a player without processing gets. */
     double levelOf(const std::string &track) const;
     void updateSound();
+    /** The player has the songs that follow already, with the sound of that time. */
+    void updateFollowingSound();
 
     void changePlayerPreferences(const PlayerPreferences &preferences);
     void preferencesArrived();

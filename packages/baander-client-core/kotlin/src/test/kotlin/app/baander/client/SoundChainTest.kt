@@ -46,10 +46,13 @@ internal class SoundChainTest {
     fun `samples are read and written where the buffers stand`() {
         SoundChain(listOf(SoundStage.Gain(0.5), SoundStage.ChannelMatrix(1.0, 1.0)), 48_000, 2).use { chain ->
             val input = samples(1, 1, 1000, 2000, -3000, 0, 7, 7).apply { position(4).limit(12) }
-            val output = buffer(20).putShort(42)
+            val output = buffer(10 + chain.delayInBytes).putShort(42)
             chain.process(input, output)
-            assertEquals(listOf(42, 1500, 1500, -1500, -1500), output.values())
             assertEquals(12, input.position())
+            // The chain holds them back, because a limiter would look ahead.
+            assertEquals(listOf(42), output.values())
+            chain.end(output)
+            assertEquals(listOf(42, 1500, 1500, -1500, -1500), output.values())
         }
     }
 
@@ -58,7 +61,7 @@ internal class SoundChainTest {
         SoundChain(emptyList(), 48_000, 1).use { chain ->
             chain.change(listOf(SoundStage.Gain(0.5)))
             val output = buffer(9600)
-            repeat(2) { chain.process(samples(*IntArray(4800) { 1000 }), output.clear() as ByteBuffer) }
+            repeat(3) { chain.process(samples(*IntArray(4800) { 1000 }), output.clear() as ByteBuffer) }
             assertTrue(output.values().all { it == 500 })
         }
     }
@@ -68,6 +71,7 @@ internal class SoundChainTest {
         SoundChain(stages, 48_000, 2).use { chain ->
             thrownBy<IllegalArgumentException> { chain.process(samples(1, 2, 3, 4), buffer(6)) }
             thrownBy<IllegalArgumentException> { chain.process(ByteBuffer.allocate(4), buffer(4)) }
+            thrownBy<IllegalArgumentException> { chain.end(buffer(chain.delayInBytes - 2)) }
         }
     }
 }

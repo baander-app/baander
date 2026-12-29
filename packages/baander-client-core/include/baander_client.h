@@ -682,6 +682,40 @@ void baander_sample_sink_write(baander_sample_sink *sink, const float *samples, 
 int32_t baander_measure_loudness(int32_t sample_rate, int32_t channels, int32_t (*source)(void *context, baander_sample_sink *sink),
                                  void *context, baander_loudness *loudness);
 
+/** Processes the samples of songs with the stages of a player's item. */
+typedef struct baander_sound_chain baander_sound_chain;
+
+/**
+ * `opposite` has one number for each channel: that of the channel on the other side, or its own for one in the
+ * middle. Of the stages only the last may be a limiter. NULL for a sound, a sample rate or channels that do not
+ * make sense.
+ *
+ * A chain belongs to no client. One thread at a time uses it, and each may be another one.
+ */
+baander_sound_chain *baander_sound_chain_create(const baander_sound_stage *sound, size_t count, int32_t sample_rate, int32_t channels,
+                                                const uint8_t *opposite);
+void baander_sound_chain_destroy(baander_sound_chain *chain);
+
+/** Fades to this sound within a tenth of a second. BAANDER_FAILED for a sound that no chain has, which changes nothing. */
+int32_t baander_sound_chain_set(baander_sound_chain *chain, const baander_sound_stage *sound, size_t count);
+
+/** The frames that the chain holds back at most, because a limiter looks ahead. */
+size_t baander_sound_chain_delay(const baander_sound_chain *chain);
+
+/**
+ * Reads interleaved samples at full scale 1.0 and answers how many frames it wrote, which are no more. The chain
+ * holds the others back until the end of the song. The output may be where the input is.
+ */
+size_t baander_sound_chain_process(baander_sound_chain *chain, const float *samples, size_t frames, float *output);
+size_t baander_sound_chain_process_int16(baander_sound_chain *chain, const int16_t *samples, size_t frames, int16_t *output);
+
+/**
+ * Writes the frames that the song still lacks, at most those of the delay, and answers how many. The next samples are
+ * those of a song that follows without a gap. A jump needs a new chain.
+ */
+size_t baander_sound_chain_end(baander_sound_chain *chain, float *output);
+size_t baander_sound_chain_end_int16(baander_sound_chain *chain, int16_t *output);
+
 /**
  * The answer to `measure_loudness`, on the client's thread like every function of a client. Null for media that
  * could not be measured, or not now: the core asks again when the track starts the next time. BAANDER_MISSING for

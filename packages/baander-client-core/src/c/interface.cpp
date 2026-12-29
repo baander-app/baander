@@ -1,7 +1,9 @@
 #include "baander_client.h"
 
+#include "baander/client/media/sound_chain.h"
 #include "c/client.h"
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -123,11 +125,43 @@ std::optional<Loudness> loudnessOf(const baander_loudness *given)
     };
 }
 
+std::optional<SoundStage> stageOf(const baander_sound_stage &given)
+{
+    const auto &values = given.values;
+    switch (given.kind) {
+    case BAANDER_SOUND_GAIN: return Gain{.factor = values[0]};
+    case BAANDER_SOUND_BIQUAD: return Biquad{.b0 = values[0], .b1 = values[1], .b2 = values[2], .a1 = values[3], .a2 = values[4]};
+    case BAANDER_SOUND_COMPRESSOR:
+        return Compressor{.threshold = values[0], .ratio = values[1], .knee = values[2], .attack = values[3], .release = values[4]};
+    case BAANDER_SOUND_CHANNEL_MATRIX: return ChannelMatrix{.direct = values[0], .cross = values[1]};
+    case BAANDER_SOUND_LIMITER: return Limiter{.limit = values[0]};
+    default: return std::nullopt;
+    }
+}
+
+/** Nothing for a stage that is unknown and for a limiter with a stage behind it. */
+std::optional<std::vector<SoundStage>> soundOf(const baander_sound_stage *stages, size_t count)
+{
+    std::vector<SoundStage> sound;
+    sound.reserve(count);
+    for (const baander_sound_stage &given : std::span(stages, count)) {
+        const std::optional<SoundStage> stage = stageOf(given);
+        if (!stage || (!sound.empty() && std::holds_alternative<Limiter>(sound.back()))) return std::nullopt;
+        sound.push_back(*stage);
+    }
+    return sound;
+}
+
 } // namespace
 
 struct baander_sample_sink
 {
     const SampleSink &take;
+};
+
+struct baander_sound_chain
+{
+    SoundChain chain;
 };
 
 extern "C" {
@@ -296,6 +330,62 @@ int32_t baander_measure_loudness(int32_t sample_rate, int32_t channels, int32_t 
     } catch (...) {
         return BAANDER_FAILED;
     }
+}
+
+baander_sound_chain *baander_sound_chain_create(const baander_sound_stage *sound, size_t count, int32_t sample_rate, int32_t channels,
+                                                const uint8_t *opposite)
+{
+    if (opposite == nullptr || sample_rate <= 0 || channels <= 0) return nullptr;
+    try {
+        const std::span sides(opposite, static_cast<std::size_t>(channels));
+        const auto stages = soundOf(sound, count);
+        if (!stages || std::ranges::any_of(sides, [channels](uint8_t side) { return side >= channels; })) return nullptr;
+        return new baander_sound_chain{SoundChain(*stages, sample_rate, {sides.begin(), sides.end()})};
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+void baander_sound_chain_destroy(baander_sound_chain *chain)
+{
+    delete chain;
+}
+
+int32_t baander_sound_chain_set(baander_sound_chain *chain, const baander_sound_stage *sound, size_t count)
+{
+    try {
+        const auto stages = soundOf(sound, count);
+        if (!stages) return BAANDER_FAILED;
+        chain->chain.set(*stages);
+        return BAANDER_DONE;
+    } catch (...) {
+        return BAANDER_FAILED;
+    }
+}
+
+size_t baander_sound_chain_delay(const baander_sound_chain *chain)
+{
+    return chain->chain.delay();
+}
+
+size_t baander_sound_chain_process(baander_sound_chain *chain, const float *samples, size_t frames, float *output)
+{
+    return chain->chain.process(std::span(samples, frames * chain->chain.channels()), output);
+}
+
+size_t baander_sound_chain_process_int16(baander_sound_chain *chain, const int16_t *samples, size_t frames, int16_t *output)
+{
+    return chain->chain.process(std::span(samples, frames * chain->chain.channels()), output);
+}
+
+size_t baander_sound_chain_end(baander_sound_chain *chain, float *output)
+{
+    return chain->chain.end(output);
+}
+
+size_t baander_sound_chain_end_int16(baander_sound_chain *chain, int16_t *output)
+{
+    return chain->chain.end(output);
 }
 
 int32_t baander_client_loudness_measured(baander_client *client, int64_t measurement, const baander_loudness *loudness)

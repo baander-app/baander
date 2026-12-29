@@ -57,6 +57,9 @@ internal object Native {
     @JvmStatic external fun createSoundChain(sound: DoubleArray, sampleRate: Int, channels: Int): Long
     @JvmStatic external fun destroySoundChain(chain: Long)
     @JvmStatic external fun changeSound(chain: Long, sound: DoubleArray)
-    /** The positions are in bytes and the count in samples. */
-    @JvmStatic external fun processSound(chain: Long, input: ByteBuffer, position: Int, count: Int, output: ByteBuffer, outputPosition: Int)
+    /** In frames, as the counts below. */
+    @JvmStatic external fun soundDelay(chain: Long): Int
+    /** The positions are in bytes. Returns how many frames it wrote, as [endSound] does. */
+    @JvmStatic external fun processSound(chain: Long, input: ByteBuffer, position: Int, frames: Int, output: ByteBuffer, outputPosition: Int): Int
+    @JvmStatic external fun endSound(chain: Long, output: ByteBuffer, position: Int): Int
 }

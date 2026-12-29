@@ -27,19 +27,9 @@ add_library(baander-client-jni SHARED
     library.cpp
     platform.cpp
     player.cpp
-    sound_chain.cpp
 )
 target_compile_options(baander-client-jni PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Wshadow;-Wconversion>)
 target_link_libraries(baander-client-jni PRIVATE argon2 baander::client)
-
-# The sound chain has the limiter of Audio Core, whose build leaves it out here with the decoder it belongs to. Both
-# run during playback and are too slow without optimization.
-set(LIMITER ../../../../../baander-audio-core/src/limiter.cpp)
-target_sources(baander-client-jni PRIVATE ${LIMITER})
-target_include_directories(baander-client-jni SYSTEM PRIVATE ../../../../../baander-audio-core/include)
-set_source_files_properties(sound_chain.cpp PROPERTIES COMPILE_OPTIONS -O2)
-# Its warnings are its authors' to judge.
-set_source_files_properties(${LIMITER} PROPERTIES COMPILE_OPTIONS "-O2;-w")
 
 if(NOT ANDROID)
     find_package(JNI REQUIRED COMPONENTS JVM)

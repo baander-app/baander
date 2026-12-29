@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableList
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,7 +81,14 @@ class SoundProcessorTest {
         begin(1)
         val heard = play(first) + end()
         begin(2)
-        assertEquals(alone(deep, tone), heard + play(second) + end())
+        assertEquals(first.size, heard.size)
+        val whole = heard + play(second) + end()
+        val uncut = alone(deep, tone)
+        assertEquals(uncut.size, whole.size)
+        // The limiter wrote the end of the first song before it knew the second one, and goes over to it within 5 ms.
+        assertEquals(uncut.take(first.size - 480), whole.take(first.size - 480))
+        assertEquals(uncut.drop(first.size + 480), whole.drop(first.size + 480))
+        assertTrue(uncut.zip(whole).all { (one, other) -> abs(one - other) < 1000 })
     }
 
     @Test
@@ -117,12 +125,14 @@ class SoundProcessorTest {
     @Test
     fun `stages change during a song`() {
         begin(7)
-        assertEquals(first, play(first))
+        val heard = play(first)
         processor.apply(7, half)
-        assertEquals(half(second).drop(9600), play(second).drop(9600))
+        val changed = heard + play(second)
         // Of a song that has passed.
         processor.apply(6, emptyList())
-        assertEquals(half(first), play(first))
+        val whole = changed + play(first) + end()
+        assertEquals(first, whole.take(first.size))
+        assertEquals((half(second) + half(first)).drop(10_080), whole.drop(first.size + 10_080))
     }
 
     @Test
@@ -148,6 +158,6 @@ class SoundProcessorTest {
         play(first)
         sink.reset()
         begin(1)
-        assertEquals(half(second), play(second))
+        assertEquals(half(second), play(second) + end())
     }
 }

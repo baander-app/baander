@@ -20,9 +20,10 @@ test('a third-party header is allowed only where it is wrapped', () => {
     assert.equal(refused('#include <nlohmann/json.hpp>'), 1);
 });
 
-test('the audio core is allowed only for the loudness meter', () => {
+test('the audio core is allowed only for the loudness meter and the limiter', () => {
     assert.equal(refused('#include <aac.h>', 'src/media/loudness.cpp'), 0);
     assert.equal(refused('#include <decoder.h>', 'src/media/loudness.cpp'), 1);
+    assert.equal(refused('#include <limiter.h>', 'src/media/sound_chain.cpp'), 0);
     assert.equal(refused('#include <aac.h>', 'src/media/equalizer_chain.cpp'), 1);
 });
 
