@@ -217,6 +217,7 @@ the deletion of an account was not recorded. A run of selected files checks neit
 | Guide | What it checks |
 | --- | --- |
 | [Native Media](native-media.md) | FFmpeg segment encoder suites and AAC implementation |
+| [Spoken Audio Files](spoken-audio.md) | Real and generated audiobook and podcast files, what FFprobe and the tag readers return for each, and how far players miss a place |
 | [Playback Lifecycle](playback-lifecycle.md) | Deployment-to-browser playback and client controls |
 | [Subtitles](subtitles.md) | Timed visible cues, authored fonts, burn-in, native menus and physical receiver evidence |
 | [Media Capacity](media-capacity.md) | Shared execution slots and load qualification |

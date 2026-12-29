@@ -16,3 +16,9 @@ ffmpeg -hide_banner -loglevel error -f lavfi \
   -c:a alac -metadata title='Encoded ALAC' -metadata artist='Baander' \
   -y packages/baander-media-metadata/tests/Fixtures/tagged-alac.m4a
 ```
+
+## Spoken audio
+
+`spoken-audio/` holds one short file for each way in which audiobooks and podcasts keep their chapters.
+`SpokenAudioFiles` writes them, and `spoken-audio/generate.php` calls it. What FFprobe and the readers return for each
+file is in the [testing guide](../../../../docs-book/part-2-developer-guide/testing/spoken-audio.md).
