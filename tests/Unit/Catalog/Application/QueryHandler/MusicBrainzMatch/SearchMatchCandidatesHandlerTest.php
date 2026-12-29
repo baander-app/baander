@@ -6,12 +6,14 @@ namespace App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch;
 
 use App\Catalog\Application\Query\MusicBrainzMatch\ArtistCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCandidates;
+use App\Catalog\Application\Query\MusicBrainzMatch\MatchEvidence;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\ReleaseCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\SearchMatchCandidatesQuery;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\SearchMatchCandidatesHandler;
 use App\Catalog\Application\Service\MusicBrainzMatch\AlbumReleaseSearch;
+use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseTags;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\ValueObject\ArtistRole;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzArtist;
@@ -121,19 +123,20 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
         foreach ([...$better, $tagged] as $release) {
             $this->musicBrainz->releases[$release->id] = $release;
         }
-        $this->taggedReleases->tag($album, $tagged->id);
+        $this->matchTags->tag($album, $tagged->id);
 
         // The API passes a title that was not given as an empty one.
         $found = $this->search($album, title: '')->candidates;
 
         self::assertSame([$tagged->id, ...array_column(array_slice($better, 0, 4), 'id')], self::ids($found));
         self::assertLessThan($found[1]->score, $found[0]->score);
+        self::assertSame([MatchEvidence::FileId, null, null, null, null], array_column($found, 'namedBy'));
     }
 
     public function testASearchTheAdminTypedLeavesOutTheReleaseTheFilesName(): void
     {
         $album = $this->longBed();
-        $this->taggedReleases->tag($album, self::releaseId(9));
+        $this->matchTags->tag($album, self::releaseId(9));
         $this->musicBrainz->releases[self::releaseId(9)] = self::release(self::releaseId(9));
 
         self::assertSame([], $this->search($album, title: 'Austin')->candidates);
@@ -155,7 +158,26 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
             $this->musicBrainz->releases[$release->id] = $release;
         }
 
-        self::assertSame(array_map(self::releaseId(...), [7, 1, 2, 3, 4]), self::ids($this->search($album)->candidates));
+        $found = $this->search($album)->candidates;
+
+        self::assertSame(array_map(self::releaseId(...), [7, 1, 2, 3, 4]), self::ids($found));
+        self::assertSame([MatchEvidence::TitleCatalogNumber, null, null, null, null], array_column($found, 'namedBy'));
+    }
+
+    public function testAnEditionTheFilesNameByItsBarcodeComesBeforeOthersThatScoreAlike(): void
+    {
+        $editions = array_map(static fn (int $number): MusicBrainzRelease => self::releaseWith(self::release(self::releaseId($number)), barcode: '60247592000' . $number), range(1, 7));
+        $album = $this->longBed();
+        $this->musicBrainz->releaseSearches[self::SEARCH] = array_map(self::summary(...), $editions);
+        foreach ($editions as $release) {
+            $this->musicBrainz->releases[$release->id] = $release;
+        }
+        $this->matchTags->tagWith($album, new ReleaseTags(barcode: '602475920006'));
+
+        $found = $this->search($album)->candidates;
+
+        self::assertSame(array_map(self::releaseId(...), [6, 1, 2, 3, 4]), self::ids($found));
+        self::assertSame([MatchEvidence::FileBarcode, null, null, null, null], array_column($found, 'namedBy'));
     }
 
     public function testARefinedSearchWithAnEditedTitleAndArtistReplacesTheCandidates(): void
@@ -375,6 +397,51 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
         self::assertSame(self::ALBUM_TITLE, $best->releases[0]->title);
     }
 
+    public function testTheRecordingTheSongsFileNamesComesFirstOnceUnlessTheAdminTypedASearch(): void
+    {
+        $song = $this->addSongsOf($this->addAlbum(), self::release(self::releaseId(1), [4]))[3];
+        $hits = array_map(static fn (int $number): MusicBrainzRecording => self::recording($number, 'Track 1-4', self::credit('Post Malone'), null), range(1, 6));
+        $live = self::recording(7, 'Another Name (Live)', self::credit('Post Malone'), null);
+        // Among the hits, so no request looks it up.
+        $this->musicBrainz->recordingSearch = [...$hits, $live];
+        $this->matchTags->tagSong($song, $live->id);
+        $search = fn (?string $title): array => $this->handler()(new SearchMatchCandidatesQuery(MatchItemType::Song, $song->getPublicId()->toString(), $title))->candidates;
+
+        $named = $search(null);
+        self::assertSame([$live->id, ...array_column(array_slice($hits, 0, 4), 'id')], self::ids($named));
+        self::assertSame([MatchEvidence::FileId, null, null, null, null], array_column($named, 'namedBy'));
+        self::assertCount(1, $this->musicBrainz->calls);
+        self::assertSame(array_fill(0, 5, null), array_column($search('Track 1-4'), 'namedBy'));
+        self::assertCount(2, $this->musicBrainz->calls);
+    }
+
+    /** MusicBrainz answers a merged ID with the recording it went into. */
+    public function testTheRecordingTheSongsFileNamesIsLookedUpWhenTheSearchDoesNotFindItUnderThatId(): void
+    {
+        $song = $this->addSongsOf($this->addAlbum(), self::release(self::releaseId(1), [4]))[3];
+        [$other, $survivor] = array_map(static fn (int $number): MusicBrainzRecording => self::recording($number, 'Track 1-4', self::credit('Post Malone'), null), [1, 2]);
+        $merged = self::recording(3, '', self::credit('Post Malone'), null)->id;
+        $this->musicBrainz->recordingSearch = [$other, $survivor];
+        $this->musicBrainz->recordings[$merged] = $survivor;
+        $this->matchTags->tagSong($song, $merged);
+
+        $found = $this->handler()(new SearchMatchCandidatesQuery(MatchItemType::Song, $song->getPublicId()->toString()))->candidates;
+
+        self::assertSame([$survivor->id, $other->id], self::ids($found));
+        self::assertSame([MatchEvidence::FileId, null], array_column($found, 'namedBy'));
+    }
+
+    public function testARecordingTheFileNamesThatMusicBrainzDoesNotKnowIsLeftOut(): void
+    {
+        $song = $this->addSongsOf($this->addAlbum(), self::release(self::releaseId(1), [4]))[3];
+        $this->musicBrainz->recordingSearch = [$hit = self::recording(1, 'Track 1-4', self::credit('Post Malone'), null)];
+        $gone = self::recording(2, '', self::credit('Post Malone'), null)->id;
+        $this->matchTags->tagSong($song, $gone);
+
+        self::assertSame([$hit->id], self::ids($this->handler()(new SearchMatchCandidatesQuery(MatchItemType::Song, $song->getPublicId()->toString()))->candidates));
+        self::assertContains('fetchRecording:' . $gone, $this->musicBrainz->calls);
+    }
+
     public function testAnArtistSearchListsArtistsByTheirFitToTheArtistBestFirst(): void
     {
         $artist = $this->catalog->artist('Headhunterz');
@@ -429,7 +496,7 @@ final class SearchMatchCandidatesHandlerTest extends TestCase
 
     private function handler(): SearchMatchCandidatesHandler
     {
-        return new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->taggedReleases, new AlbumReleaseSearch($this->musicBrainz));
+        return new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->matchTags, new AlbumReleaseSearch($this->musicBrainz));
     }
 
     private function search(Album $album, ?string $title = null, ?string $artist = null): MatchCandidates

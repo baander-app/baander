@@ -50,6 +50,7 @@ export function release(overrides: Partial<ReleaseCandidate> & Pick<ReleaseCandi
     releaseGroupId: 'b1a4c2a5-0000-4000-8000-000000000001',
     releaseGroupType: 'Album',
     hasFrontCover: true,
+    namedBy: null,
     ...overrides,
   }
 }

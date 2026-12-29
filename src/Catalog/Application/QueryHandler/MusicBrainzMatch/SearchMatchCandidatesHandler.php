@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Catalog\Application\QueryHandler\MusicBrainzMatch;
 
-use App\Catalog\Application\Port\TaggedReleaseInterface;
+use App\Catalog\Application\Port\MatchTagsInterface;
 use App\Catalog\Application\Query\MusicBrainzMatch\AlbumSnapshot;
 use App\Catalog\Application\Query\MusicBrainzMatch\ArtistCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCandidates;
+use App\Catalog\Application\Query\MusicBrainzMatch\MatchEvidence;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\ReleaseCandidate;
@@ -18,6 +19,7 @@ use App\Catalog\Application\Service\MusicBrainzMatch\LocalAlbum;
 use App\Catalog\Application\Service\MusicBrainzMatch\LocalArtist;
 use App\Catalog\Application\Service\MusicBrainzMatch\LocalSong;
 use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseSearchHits;
+use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseTags;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzArtist;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRecording;
 use App\Metadata\Application\DTO\MusicBrainz\MusicBrainzRelease;
@@ -42,9 +44,10 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *   has one and finds no release; the candidates are then scored against that shortened title,
  *   which the answer names as the title searched. Unless the admin typed a title or an artist, the
  *   release that the album's files name in their tags comes first, whatever its score, as one of the
- *   five. An edition whose catalogue number the album's title names is always looked up and comes
- *   before others that score alike.
- * - A song runs one recording search on its title and the artist text it shows.
+ *   five. An edition whose barcode or catalogue number the files name, or whose catalogue number the
+ *   album's title names, is always looked up and comes before others that score alike.
+ * - A song runs one recording search on its title and the artist text it shows. Unless the admin typed
+ *   a title or an artist, the recording that its file names comes first, whatever its score.
  * - An artist runs one artist search on its name.
  *
  * Every list holds at most five candidates, best first; candidates that score alike keep
@@ -61,7 +64,7 @@ final readonly class SearchMatchCandidatesHandler
         private MusicBrainzLookupInterface $musicBrainz,
         private CandidateScorer $scorer,
         private MatchSnapshots $snapshots,
-        private TaggedReleaseInterface $taggedReleases,
+        private MatchTagsInterface $tags,
         private AlbumReleaseSearch $releaseSearch,
     ) {
     }
@@ -88,31 +91,24 @@ final readonly class SearchMatchCandidatesHandler
         $found = $this->releaseHits(self::edited($query->title), $snapshot->album->getTitle(), $artist);
         $album = $snapshot->localAlbum($found->title, self::edited($query->artist));
 
-        $tagged = self::edited($query->title) === null && $query->artist === null ? $this->taggedRelease($snapshot) : null;
+        $tags = self::isTyped($query) ? new ReleaseTags() : $this->tags->ofAlbum($snapshot->album, $snapshot->songs);
+        $tagged = $tags->releaseId === null ? null : $this->lookUpRelease($tags->releaseId);
         $others = array_filter($found->hits, static fn (MusicBrainzReleaseSummary $hit): bool => $hit->id !== $tagged?->id) |> array_values(...);
-        $named = $found->editionsTheTitleNames();
+        $named = $found->namedEditions($tags);
 
         $candidates = self::best(
             $others,
-            fn (MusicBrainzReleaseSummary $hit): array => [in_array($hit->id, $named, true), $this->scorer->scoreReleaseSummary($hit, $album)],
+            fn (MusicBrainzReleaseSummary $hit): array => [$named->include($hit->id), $this->scorer->scoreReleaseSummary($hit, $album)],
             $tagged === null ? self::CANDIDATE_LIMIT : self::CANDIDATE_LIMIT - 1,
         )
             |> (fn (array $best): array => array_map(fn (MusicBrainzReleaseSummary $hit): ?MusicBrainzRelease => $this->lookUpRelease($hit->id), $best))
             |> array_filter(...)
-            |> (fn (array $releases): array => array_map(fn (MusicBrainzRelease $release): ReleaseCandidate => $this->releaseCandidate($release, $album), $releases))
+            |> (fn (array $releases): array => array_map(fn (MusicBrainzRelease $release): ReleaseCandidate => $this->releaseCandidate($release, $album, $named->evidenceOf($release->id)), $releases))
             |> array_values(...)
             |> (static fn (array $scored): array => self::best($scored, static fn (ReleaseCandidate $candidate): int => $candidate->score));
-        $first = $tagged === null ? [] : [$this->releaseCandidate($tagged, $album)];
+        $first = $tagged === null ? [] : [$this->releaseCandidate($tagged, $album, MatchEvidence::FileId)];
 
         return new MatchCandidates(MatchItemType::Album, $query->publicId, $found->title, $artist, [...$first, ...$candidates]);
-    }
-
-    /** The release the album's files name; null when they name none or MusicBrainz does not know it. */
-    private function taggedRelease(AlbumSnapshot $snapshot): ?MusicBrainzRelease
-    {
-        $releaseId = $this->taggedReleases->releaseIdOf($snapshot->album, $snapshot->songs);
-
-        return $releaseId === null ? null : $this->lookUpRelease($releaseId);
     }
 
     /**
@@ -133,12 +129,22 @@ final readonly class SearchMatchCandidatesHandler
         $artist = self::searchedArtist($query->artist, $snapshot->primaryArtistName());
         $song = $snapshot->localSong($title, self::edited($query->artist));
 
-        $candidates = $this->musicBrainz->findRecordings($title, $artist)
-            |> MusicBrainzAnswer::unwrap(...)
-            |> (fn (array $hits): array => array_map(fn (MusicBrainzRecording $hit): RecordingCandidate => $this->recordingCandidate($hit, $song), $hits))
-            |> (static fn (array $scored): array => self::best($scored, static fn (RecordingCandidate $candidate): int => $candidate->score));
+        $hits = $this->musicBrainz->findRecordings($title, $artist) |> MusicBrainzAnswer::unwrap(...);
+        $taggedId = self::isTyped($query) ? null : $this->tags->recordingIdOf($snapshot->song);
+        $tagged = $taggedId === null ? null : array_find($hits, static fn (MusicBrainzRecording $hit): bool => $hit->id === $taggedId)
+            ?? ($this->musicBrainz->fetchRecording($taggedId) |> MusicBrainzAnswer::unwrap(...));
 
-        return new MatchCandidates(MatchItemType::Song, $query->publicId, $title, $artist, $candidates);
+        $candidates = array_filter($hits, static fn (MusicBrainzRecording $hit): bool => $hit->id !== $tagged?->id)
+            |> array_values(...)
+            |> (fn (array $others): array => array_map(fn (MusicBrainzRecording $hit): RecordingCandidate => $this->recordingCandidate($hit, $song), $others))
+            |> (static fn (array $scored): array => self::best(
+                $scored,
+                static fn (RecordingCandidate $candidate): int => $candidate->score,
+                $tagged === null ? self::CANDIDATE_LIMIT : self::CANDIDATE_LIMIT - 1,
+            ));
+        $first = $tagged === null ? [] : [$this->recordingCandidate($tagged, $song, MatchEvidence::FileId)];
+
+        return new MatchCandidates(MatchItemType::Song, $query->publicId, $title, $artist, [...$first, ...$candidates]);
     }
 
     private function artistCandidates(SearchMatchCandidatesQuery $query): MatchCandidates
@@ -161,14 +167,20 @@ final readonly class SearchMatchCandidatesHandler
         return $this->musicBrainz->fetchRelease($releaseId) |> MusicBrainzAnswer::unwrap(...);
     }
 
-    private function releaseCandidate(MusicBrainzRelease $release, LocalAlbum $album): ReleaseCandidate
+    /** Whether the admin typed what to search for, which then counts instead of what the files say. */
+    private static function isTyped(SearchMatchCandidatesQuery $query): bool
     {
-        return ReleaseCandidate::of($release, $this->scorer->scoreRelease($release, $album)->score);
+        return self::edited($query->title) !== null || $query->artist !== null;
     }
 
-    private function recordingCandidate(MusicBrainzRecording $recording, LocalSong $song): RecordingCandidate
+    private function releaseCandidate(MusicBrainzRelease $release, LocalAlbum $album, ?MatchEvidence $namedBy): ReleaseCandidate
     {
-        return RecordingCandidate::of($recording, $this->scorer->scoreRecording($recording, $song));
+        return ReleaseCandidate::of($release, $this->scorer->scoreRelease($release, $album)->score, $namedBy);
+    }
+
+    private function recordingCandidate(MusicBrainzRecording $recording, LocalSong $song, ?MatchEvidence $namedBy = null): RecordingCandidate
+    {
+        return RecordingCandidate::of($recording, $this->scorer->scoreRecording($recording, $song), $namedBy);
     }
 
     /**

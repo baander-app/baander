@@ -25,6 +25,8 @@ final class Mp4ReaderTest extends TestCase
             . self::tag('tmpo', pack('n', 128), 21)
             . self::freeform('MusicBrainz Track Id', ['recording'])
             . self::freeform('MusicBrainz Album Id', ['release'])
+            . self::freeform('BARCODE', ['093624943327'])
+            . self::freeform('CATALOGNUMBER', ['9362-49433-2', 'W2 49433'])
             . self::freeform('MusicBrainz Artist Id', ['artist-1', 'artist-2'])
             . self::freeform('MusicBrainz Album Artist Id', ['album-artist-1', 'album-artist-2'])
             . self::freeform('ARTISTS', ['Singer', 'Guest'])
@@ -40,6 +42,8 @@ final class Mp4ReaderTest extends TestCase
         self::assertSame(['Band', 'Ensemble'], $metadata->getAlbumArtists());
         self::assertSame('recording', $metadata->getMbid());
         self::assertSame('release', $metadata->getMbAlbumId());
+        self::assertSame('093624943327', $metadata->getBarcode());
+        self::assertSame(['9362-49433-2', 'W2 49433'], $metadata->getCatalogNumbers());
         self::assertSame(['artist-1', 'artist-2'], $metadata->getMbArtistIds());
         self::assertNull($metadata->getMbArtistId());
         self::assertSame(['album-artist-1', 'album-artist-2'], $metadata->getMbAlbumArtistIds());

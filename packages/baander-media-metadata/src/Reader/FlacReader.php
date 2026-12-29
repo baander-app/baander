@@ -131,6 +131,8 @@ final class FlacReader
             $metadata->setMbAlbumId($this->first($comments, 'MUSICBRAINZ_ALBUMID'));
             $metadata->setMbArtistIds($this->values($comments, 'MUSICBRAINZ_ARTISTID'));
             $metadata->setMbAlbumArtistIds($this->values($comments, 'MUSICBRAINZ_ALBUMARTISTID'));
+            $metadata->setBarcode($this->first($comments, 'BARCODE'));
+            $metadata->setCatalogNumbers($this->values($comments, 'CATALOGNUMBER'));
         }
 
         // Pictures

@@ -104,6 +104,7 @@ final class MusicBrainzMatchCommandsTest extends TestCase
         $release = self::release(self::releaseId(1), [3]);
         $this->musicBrainz->releaseSearches[self::ALBUM_TITLE . '|' . self::ALBUM_ARTIST] = [self::summary($release)];
         $this->musicBrainz->releases[$release->id] = $release;
+        $this->matchTags->tag($album, $release->id);
         $publicId = $album->getPublicId()->toString();
         $search = $this->search();
 
@@ -111,7 +112,7 @@ final class MusicBrainzMatchCommandsTest extends TestCase
 
         $display = $search->getDisplay();
         self::assertStringContainsString('MusicBrainz releases for "F-1 Trillion: Long Bed" by "Post Malone"', $display);
-        self::assertMatchesRegularExpression('/' . $release->id . '\s+100\s+F-1 Trillion: Long Bed\s+Post Malone\s+2024-08-16\s+XW\s+-\s+Digital Media\s+3\s+no/', $display);
+        self::assertMatchesRegularExpression('/' . $release->id . '\s+100\s+F-1 Trillion: Long Bed\s+Post Malone\s+2024-08-16\s+XW\s+-\s+Digital Media\s+3\s+no\s+ID in the files/', $display);
         self::assertStringContainsString(sprintf('app:metadata:match:compare album %s <ID>', $publicId), $display);
     }
 
@@ -296,7 +297,7 @@ final class MusicBrainzMatchCommandsTest extends TestCase
     private function bus(): MessageBus
     {
         return new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            SearchMatchCandidatesQuery::class => [new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->taggedReleases, new AlbumReleaseSearch($this->musicBrainz))],
+            SearchMatchCandidatesQuery::class => [new SearchMatchCandidatesHandler($this->musicBrainz, $this->scorer(), $this->snapshots(), $this->matchTags, new AlbumReleaseSearch($this->musicBrainz))],
             CompareMatchQuery::class => [new CompareMatchHandler(
                 $this->musicBrainz,
                 $this->scorer(),

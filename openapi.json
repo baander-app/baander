@@ -53545,6 +53545,17 @@
                     "hasFrontCover": {
                         "type": "boolean",
                         "description": "Whether the Cover Art Archive holds a front cover for the release"
+                    },
+                    "namedBy": {
+                        "type": "string",
+                        "description": "What names this release, apart from its fit: its MusicBrainz ID, barcode or catalogue number in the files, or its catalogue number in the list at the end of the album's title; null when nothing does",
+                        "nullable": true,
+                        "enum": [
+                            "file_id",
+                            "file_barcode",
+                            "file_catalog_number",
+                            "title_catalog_number"
+                        ]
                     }
                 },
                 "required": [
@@ -53564,7 +53575,8 @@
                     "mediumCount",
                     "releaseGroupId",
                     "releaseGroupType",
-                    "hasFrontCover"
+                    "hasFrontCover",
+                    "namedBy"
                 ]
             },
             "MatchRecordingCandidateResource": {
@@ -53640,6 +53652,14 @@
                                 "trackCount"
                             ]
                         }
+                    },
+                    "namedBy": {
+                        "type": "string",
+                        "description": "file_id when the song's file holds the recording's MusicBrainz ID; null otherwise",
+                        "nullable": true,
+                        "enum": [
+                            "file_id"
+                        ]
                     }
                 },
                 "required": [
@@ -53649,7 +53669,8 @@
                     "artistCredit",
                     "lengthMs",
                     "disambiguation",
-                    "releases"
+                    "releases",
+                    "namedBy"
                 ]
             },
             "MatchArtistCandidateResource": {

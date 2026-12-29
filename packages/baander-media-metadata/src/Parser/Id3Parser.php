@@ -48,6 +48,8 @@ final class Id3Parser
         'musicbrainz artist id' => 'MUSICBRAINZ_ARTISTID',
         'musicbrainz album artist id' => 'MUSICBRAINZ_ALBUMARTISTID',
         'musicbrainz album id' => 'MUSICBRAINZ_ALBUMID',
+        'barcode' => 'BARCODE',
+        'catalognumber' => 'CATALOGNUMBER',
     ];
 
     private bool $isValid = false;
@@ -266,10 +268,11 @@ final class Id3Parser
 
         $values = self::values($strings, $majorVersion);
         // Picard joins several values with "/" in ID3v2.3. A MusicBrainz ID never contains one, so
-        // IDs split in any version; names split in ID3v2.3 only, where a name such as "AC/DC" splits
-        // as well.
-        if ($tagName !== 'ARTISTS' || $majorVersion < 4) {
-            $values = self::splitOnSlashes($values);
+        // IDs split in any version; other values split in ID3v2.3 only, where a name such as "AC/DC"
+        // splits as well. A catalogue number such as "UICY-1234/5" is kept beside its parts.
+        if ($majorVersion < 4 || str_starts_with($tagName, 'MUSICBRAINZ_')) {
+            $whole = $tagName === 'CATALOGNUMBER' ? $values : [];
+            $values = [...$whole, ...self::splitOnSlashes($values)] |> array_unique(...) |> array_values(...);
         }
 
         $this->addTag($tagName, array_map(trim(...), $values) |> self::nonEmpty(...));

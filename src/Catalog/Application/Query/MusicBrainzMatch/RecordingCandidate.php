@@ -17,6 +17,7 @@ final readonly class RecordingCandidate
      * @param string                          $artistCredit the recording's artist credit as printed, such as "Post Malone feat. Luke Combs"
      * @param int|null                        $lengthMs     null when MusicBrainz does not know the length
      * @param list<RecordingCandidateRelease> $releases     at most 25: MusicBrainz lists no more
+     * @param MatchEvidence|null                $namedBy       what in the files or the album's title names the candidate
      */
     public function __construct(
         public string $id,
@@ -26,11 +27,12 @@ final readonly class RecordingCandidate
         public ?int $lengthMs,
         public ?string $disambiguation,
         public array $releases,
+        public ?MatchEvidence $namedBy,
     ) {
     }
 
     /** @param int<0, 100> $score */
-    public static function of(MusicBrainzRecording $recording, int $score): self
+    public static function of(MusicBrainzRecording $recording, int $score, ?MatchEvidence $namedBy = null): self
     {
         return new self(
             id: $recording->id,
@@ -40,6 +42,7 @@ final readonly class RecordingCandidate
             lengthMs: $recording->lengthMs,
             disambiguation: $recording->disambiguation,
             releases: array_map(RecordingCandidateRelease::of(...), $recording->releases),
+            namedBy: $namedBy,
         );
     }
 }

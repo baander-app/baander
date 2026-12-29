@@ -42,6 +42,17 @@ std::optional<double> secondsOf(const Json &milliseconds)
     return milliseconds.maybeNumber().transform([](double length) { return length / 1000; });
 }
 
+/** What names the candidate apart from its fit. */
+std::string evidenceText(const Json &candidate)
+{
+    static const std::map<std::string, std::string, std::less<>> texts{
+        {"file_id", "ID in the files"}, {"file_barcode", "Barcode in the files"},
+        {"file_catalog_number", "Catalog number in the files"}, {"title_catalog_number", "Catalog number in the title"},
+    };
+    const auto text = texts.find(candidate["namedBy"].string());
+    return text == texts.end() ? std::string() : text->second;
+}
+
 std::string releaseDetails(const Json &release)
 {
     const auto count = [&release](const char *name, const char *one, const char *many) {
@@ -49,12 +60,13 @@ std::string releaseDetails(const Json &release)
         return number ? countText(*number, one, many) : std::string();
     };
     const std::string barcode = release["barcode"].string();
-    return dotted({
+    const std::string facts = dotted({
         release["artistCredit"].string(), release["date"].string(), release["country"].string(), release["status"].string(),
         joinPresent({count("trackCount", "track", "tracks"), count("mediumCount", "medium", "media")}, ", "),
         listed(release["labels"]), listed(release["catalogNumbers"]), listed(release["formats"]),
         barcode.empty() ? "" : "Barcode " + barcode, release["releaseGroupType"].string(), release["hasFrontCover"].boolean() ? "Front cover" : "",
     });
+    return joinPresent({facts, evidenceText(release)}, "\n");
 }
 
 /** A recording is on many releases; the first three tell which one it is. */
@@ -73,6 +85,7 @@ std::string recordingDetails(const Json &recording)
     if (releases.size() > kShown) {
         lines.push_back("and " + countText(static_cast<std::int64_t>(releases.size() - kShown), "more release", "more releases"));
     }
+    lines.push_back(evidenceText(recording));
     return joinPresent(lines, "\n");
 }
 

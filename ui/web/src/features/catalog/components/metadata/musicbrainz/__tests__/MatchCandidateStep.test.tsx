@@ -153,6 +153,7 @@ describe('MatchCandidateStep', () => {
             { id: 'r3', title: 'Pour Me a Drink', date: '2024-06-28', country: 'US', status: 'Promotion', trackCount: 1 },
             { id: 'r4', title: 'Country Hits 2024', date: '2024-10-01', country: 'GB', status: 'Official', trackCount: 40 },
           ],
+          namedBy: 'file_id',
         },
       ],
     }
@@ -164,6 +165,24 @@ describe('MatchCandidateStep', () => {
     expect(within(item).getByText('03:33')).toBeInTheDocument()
     expect(within(item).getByText('F-1 Trillion: Long Bed')).toBeInTheDocument()
     expect(within(item).getByText('and 1 more release')).toBeInTheDocument()
+    expect(within(item).getByText('ID in the files')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['file_id', 'ID in the files'],
+    ['file_barcode', 'Barcode in the files'],
+    ['file_catalog_number', 'Catalog number in the files'],
+    ['title_catalog_number', 'Catalog number in the title'],
+  ] as const)('says that %s names the release', (namedBy, text) => {
+    const candidates: MatchCandidates = { ...ALBUM_CANDIDATES, candidates: [release({ id: 'named', score: 80, title: 'F-1 Trillion', namedBy }), release({ id: 'other', score: 90, title: 'F-1 Trillion' })] }
+    render(themed(<MatchCandidateStep {...props({ candidates })} />))
+
+    const items = candidateItems()
+
+    expect(within(items[0]).getByText(text)).toBeInTheDocument()
+    expect(within(items[0]).getByRole('button', { name: 'Compare' })).toHaveAccessibleDescription(`F-1 Trillion ${text}`)
+    expect(within(items[1]).getByRole('button', { name: 'Compare' })).toHaveAccessibleDescription('F-1 Trillion')
+    expect(within(items[1]).queryByText(/in the (files|title)/)).not.toBeInTheDocument()
   })
 
   it('searches an artist by name alone', () => {

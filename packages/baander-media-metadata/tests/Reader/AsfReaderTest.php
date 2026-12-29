@@ -35,6 +35,9 @@ final class AsfReaderTest extends TestCase
             ['WM/BeatsPerMinute', 0, self::wide('123')],
             ['MusicBrainz/Track Id', 0, self::wide('recording-id')],
             ['MusicBrainz/Album Id', 0, self::wide('album-id')],
+            ['WM/Barcode', 0, self::wide('093624943327')],
+            ['WM/CatalogNo', 0, self::wide('9362-49433-2')],
+            ['WM/CatalogNo', 0, self::wide('W2 49433')],
             ['MusicBrainz/Artist Id', 0, self::wide('artist-one')],
             ['MusicBrainz/Artist Id', 0, self::wide('artist-two')],
             ['MusicBrainz/Album Artist Id', 0, self::wide('album-artist-id')],
@@ -71,6 +74,8 @@ final class AsfReaderTest extends TestCase
         self::assertSame('A comment', $metadata->getComment());
         self::assertSame('recording-id', $metadata->getMbid());
         self::assertSame('album-id', $metadata->getMbAlbumId());
+        self::assertSame('093624943327', $metadata->getBarcode());
+        self::assertSame(['9362-49433-2', 'W2 49433'], $metadata->getCatalogNumbers());
         self::assertSame(['artist-one', 'artist-two'], $metadata->getMbArtistIds());
         self::assertSame(['album-artist-id'], $metadata->getMbAlbumArtistIds());
         self::assertSame(5.0, $metadata->getDuration());

@@ -129,15 +129,15 @@ TEST_CASE("candidates are told apart by their facts")
 {
     const Json release = musicCandidates("album", json(R"([{"id": "r", "title": "Blue", "disambiguation": "mono", "artistCredit": "Joni", "date": "1971-06-22",
         "country": "US", "status": "Official", "trackCount": 1, "mediumCount": 2, "labels": ["Reprise", "WEA"], "catalogNumbers": ["MS 2038"],
-        "formats": ["LP"], "barcode": "123", "releaseGroupType": "Album", "hasFrontCover": true, "score": null}])"));
+        "formats": ["LP"], "barcode": "123", "releaseGroupType": "Album", "hasFrontCover": true, "namedBy": "file_barcode", "score": null}])"));
     CHECK(release.at(0)["text"] == Json("Blue (mono)"));
     CHECK(release.at(0)["score"] == Json("—"));
     CHECK(release.at(0)["details"]
-          == Json("Joni · 1971-06-22 · US · Official · 1 track, 2 media · Reprise, WEA · MS 2038 · LP · Barcode 123 · Album · Front cover"));
+          == Json("Joni · 1971-06-22 · US · Official · 1 track, 2 media · Reprise, WEA · MS 2038 · LP · Barcode 123 · Album · Front cover\nBarcode in the files"));
 
-    const Json recording = musicCandidates("song", json(R"([{"title": "Carey", "artistCredit": "Joni", "lengthMs": 182900, "releases": [
+    const Json recording = musicCandidates("song", json(R"([{"title": "Carey", "artistCredit": "Joni", "lengthMs": 182900, "namedBy": "file_id", "releases": [
         {"title": "Blue", "date": "1971", "trackCount": 10}, {"title": "Hits", "country": "US"}, {"title": "Live", "trackCount": 0}, {"title": "4"}, {"title": "5"}]}])"));
-    CHECK(recording.at(0)["details"] == Json("Joni · 3:03\nBlue · 1971 · 10 tracks\nHits · US\nLive\nand 2 more releases"));
+    CHECK(recording.at(0)["details"] == Json("Joni · 3:03\nBlue · 1971 · 10 tracks\nHits · US\nLive\nand 2 more releases\nID in the files"));
 
     const auto life = [](const char *artist) { return musicCandidates("artist", Json::array({json(artist)})).at(0)["details"].string(); };
     CHECK(life(R"({"lifeSpanBegin": "1943-11-07", "type": "Person", "country": "CA", "sortName": "Mitchell, Joni"})") == "1943–present · Person · CA · Sort: Mitchell, Joni");

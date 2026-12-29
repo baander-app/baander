@@ -48,6 +48,8 @@ final class AsfReader
         $metadata->setMbAlbumId($first('MUSICBRAINZ/ALBUM ID'));
         $metadata->setMbArtistIds($fields['MUSICBRAINZ/ARTIST ID'] ?? []);
         $metadata->setMbAlbumArtistIds($fields['MUSICBRAINZ/ALBUM ARTIST ID'] ?? []);
+        $metadata->setBarcode($first('WM/BARCODE'));
+        $metadata->setCatalogNumbers($fields['WM/CATALOGNO'] ?? []);
         $metadata->setPictures($parser->getPictures());
         $info = $parser->getStreamInfo();
         $metadata->setDuration($info['duration'] ?? null);

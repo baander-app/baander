@@ -6,6 +6,7 @@ namespace App\Catalog\Interface\Console;
 
 use App\Catalog\Application\Query\MusicBrainzMatch\ArtistCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCandidates;
+use App\Catalog\Application\Query\MusicBrainzMatch\MatchEvidence;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidateRelease;
@@ -120,11 +121,11 @@ final class MusicBrainzMatchSearchCommand extends Command
     {
         return match ($candidates->type) {
             MatchItemType::Album => [
-                ['ID', 'Score', 'Title', 'Artist', 'Date', 'Country', 'Label', 'Format', 'Tracks', 'Cover'],
+                ['ID', 'Score', 'Title', 'Artist', 'Date', 'Country', 'Label', 'Format', 'Tracks', 'Cover', 'Named by'],
                 array_map(self::release(...), self::of(ReleaseCandidate::class, $candidates->candidates)),
             ],
             MatchItemType::Song => [
-                ['ID', 'Score', 'Title', 'Artist', 'Length', 'Releases'],
+                ['ID', 'Score', 'Title', 'Artist', 'Length', 'Releases', 'Named by'],
                 array_map(self::recording(...), self::of(RecordingCandidate::class, $candidates->candidates)),
             ],
             MatchItemType::Artist => [
@@ -148,6 +149,7 @@ final class MusicBrainzMatchSearchCommand extends Command
             MusicBrainzMatchOutput::cell($release->formats),
             $release->trackCount,
             AdminCommandSupport::yesNo($release->hasFrontCover),
+            self::namedBy($release->namedBy),
         ];
     }
 
@@ -161,7 +163,19 @@ final class MusicBrainzMatchSearchCommand extends Command
             $recording->artistCredit,
             MusicBrainzMatchOutput::milliseconds($recording->lengthMs),
             self::releases($recording->releases),
+            self::namedBy($recording->namedBy),
         ];
+    }
+
+    private static function namedBy(?MatchEvidence $evidence): string
+    {
+        return match ($evidence) {
+            MatchEvidence::FileId => 'ID in the files',
+            MatchEvidence::FileBarcode => 'barcode in the files',
+            MatchEvidence::FileCatalogNumber => 'catalog number in the files',
+            MatchEvidence::TitleCatalogNumber => 'catalog number in the title',
+            null => '-',
+        };
     }
 
     /** @return list<string|int> */

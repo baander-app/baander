@@ -80,6 +80,12 @@ use OpenApi\Spec as OA;
             description: 'Whether the Cover Art Archive holds a front cover for the release',
             type: 'boolean',
         ),
+        'namedBy' => new OA\Schema(
+            description: 'What names this release, apart from its fit: its MusicBrainz ID, barcode or catalogue number in the files, or its catalogue number in the list at the end of the album\'s title; null when nothing does',
+            type: 'string',
+            nullable: true,
+            enum: ['file_id', 'file_barcode', 'file_catalog_number', 'title_catalog_number'],
+        ),
     ],
     required: [
         'id',
@@ -99,6 +105,7 @@ use OpenApi\Spec as OA;
         'releaseGroupId',
         'releaseGroupType',
         'hasFrontCover',
+        'namedBy',
     ],
     component: 'MatchReleaseCandidateResource',
 )]
@@ -128,6 +135,7 @@ final class MatchReleaseCandidateResource extends AbstractResource
             'releaseGroupId' => $source->releaseGroupId,
             'releaseGroupType' => $source->releaseGroupType,
             'hasFrontCover' => $source->hasFrontCover,
+            'namedBy' => $source->namedBy?->value,
         ];
     }
 }

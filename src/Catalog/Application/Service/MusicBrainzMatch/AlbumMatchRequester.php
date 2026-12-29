@@ -8,7 +8,7 @@ use App\Catalog\Application\Message\DrainAlbumMatchesMessage;
 use App\Catalog\Application\Port\AlbumMatchRequestInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\SongPortInterface;
-use App\Catalog\Application\Port\TaggedReleaseInterface;
+use App\Catalog\Application\Port\MatchTagsInterface;
 use App\Catalog\Domain\Model\Song;
 use App\Catalog\Domain\Repository\AlbumMatchStateRepositoryInterface;
 use App\Catalog\Domain\ValueObject\AlbumMatchSource;
@@ -44,7 +44,7 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
         private AlbumMatchStateRepositoryInterface $states,
         private AlbumPortInterface $albums,
         private SongPortInterface $songs,
-        private TaggedReleaseInterface $taggedReleases,
+        private MatchTagsInterface $tags,
         private SystemSettingsPortInterface $settings,
         private MessageBusInterface $bus,
         private ClockInterface $clock,
@@ -110,6 +110,6 @@ final readonly class AlbumMatchRequester implements AlbumMatchRequestInterface
         return $source === AlbumMatchSource::Admin
             || $state?->status !== AlbumMatchStatus::NeedsReview
             || $state->checkedSongCount !== $this->songs->countByAlbum($albumId)
-            || $this->taggedReleases->releaseIdOf($album, $this->songs->findByAlbumSortedByTrack($albumId) |> array_values(...), $state->checkedAt) !== null;
+            || $this->tags->ofAlbum($album, $this->songs->findByAlbumSortedByTrack($albumId) |> array_values(...), $state->checkedAt)->nameARelease();
     }
 }

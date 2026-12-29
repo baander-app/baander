@@ -666,10 +666,9 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   release and work relationships need mapping and precedence rules
   ([people and credits](docs-book/part-1-operator-guide/media/library-management.md#people-and-credits)).
 - **Lyrics.** Plan the website's lyrics page, scene and pictures.
-- **Matching.** The match dialog lists the release that the files name first but does not say
-  why; that needs a field in the API and a label in the clients. The recording IDs and the
-  `CATALOGNUMBER` and `BARCODE` tags of the files are not used. A qualification run whose
-  albums end up below 100 matches does not name the albums left for review.
+- **Matching.** A barcode in the files chooses among the 25 releases that a search by title
+  finds; MusicBrainz is not asked for the barcode itself. A qualification run whose albums
+  end up below 100 matches does not name the albums left for review.
 - **Artist sync.** An import requests the fill of an artist it created or gave a
   MusicBrainz ID. An artist it only credited, and whose earlier fill failed, waits for the
   next admin sync.
@@ -882,7 +881,8 @@ plays music, radio, films and series online. Open:
   after which PostgreSQL can end the other session instead; the test role may not set
   `deadlock_timeout`, so the race needs another design. `LiveRuntimeProbeTest` and
   `RevisionProjectionTest::testABurstIsProjectedWithinTheDeadlineOnStatisticsOfANearlyEmptyInbox`
-  hit the statement timeout.
+  hit the statement timeout. `DpopStoreOutageTest` allows a refused refresh 5 s and measured
+  7.6 s at a load of 37 on 2026-12-29, beside PHPStan; alone it passes.
 - **Test runner.** Not verified: the Forgejo runs API shape (tested against a stub
   only), any CI run of `select`, and Forgejo's handling of the full run's
   `ci-full-<run id>` group. The requirement probes in the release skill's `gates.sh` are

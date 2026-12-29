@@ -180,6 +180,8 @@ final class Mp4Parser
         $this->metadata->setMbAlbumId($this->tags['MUSICBRAINZ ALBUM ID'][0] ?? null);
         $this->metadata->setMbArtistIds($this->tags['MUSICBRAINZ ARTIST ID'] ?? []);
         $this->metadata->setMbAlbumArtistIds($this->tags['MUSICBRAINZ ALBUM ARTIST ID'] ?? []);
+        $this->metadata->setBarcode($this->tags['BARCODE'][0] ?? null);
+        $this->metadata->setCatalogNumbers($this->tags['CATALOGNUMBER'] ?? []);
     }
 
     /** @param resource $handle */

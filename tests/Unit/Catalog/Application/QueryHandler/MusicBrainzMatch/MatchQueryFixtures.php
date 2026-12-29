@@ -33,7 +33,7 @@ trait MatchQueryFixtures
 
     private FakeMusicBrainzLookup $musicBrainz;
     private InMemoryMatchCatalog $catalog;
-    private FakeTaggedReleases $taggedReleases;
+    private FakeMatchTags $matchTags;
 
     /** @var list<Album> */
     private array $albums = [];
@@ -45,7 +45,7 @@ trait MatchQueryFixtures
     {
         $this->musicBrainz = new FakeMusicBrainzLookup();
         $this->catalog = new InMemoryMatchCatalog();
-        $this->taggedReleases = new FakeTaggedReleases();
+        $this->matchTags = new FakeMatchTags();
     }
 
     private function addAlbum(string $title = self::ALBUM_TITLE, ?int $year = null): Album

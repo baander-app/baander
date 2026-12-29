@@ -20,7 +20,7 @@ use App\Metadata\Application\Message\SyncAlbumMessage;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\InMemoryAlbumMatchStates;
-use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMatchTags;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
@@ -222,7 +222,7 @@ final class RequestAlbumMatchHandlerTest extends TestCase
             return new Envelope($message, $stamps);
         });
 
-        new RequestAlbumMatchHandler(new AlbumMatchRequester($this->states, $albums, $songs, new FakeTaggedReleases(), $settings, $bus, new MockClock(self::NOW)))($message);
+        new RequestAlbumMatchHandler(new AlbumMatchRequester($this->states, $albums, $songs, new FakeMatchTags(), $settings, $bus, new MockClock(self::NOW)))($message);
     }
 
     private function album(): Album

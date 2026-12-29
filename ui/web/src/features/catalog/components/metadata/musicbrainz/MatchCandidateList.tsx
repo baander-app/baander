@@ -55,6 +55,12 @@ const Muted = styled.span`
   color: var(--color-muted-foreground);
 `
 
+const Evidence = styled.p`
+  margin: 0;
+  ${textRole('caption')}
+  color: var(--color-foreground);
+`
+
 const DetailLine = styled.p`
   display: flex;
   flex-wrap: wrap;
@@ -94,13 +100,13 @@ export function MatchCandidateList({ candidates, disabled, onPick }: MatchCandid
     <List aria-label="Candidates" aria-busy={disabled}>
       {candidates.type === 'album' &&
         candidates.candidates.map((candidate) => (
-          <CandidateItem key={candidate.id} id={candidate.id} score={candidate.score} disabled={disabled} onPick={onPick}>
+          <CandidateItem key={candidate.id} id={candidate.id} score={candidate.score} namedBy={candidate.namedBy} disabled={disabled} onPick={onPick}>
             {(titleId) => <ReleaseSummary titleId={titleId} release={candidate} />}
           </CandidateItem>
         ))}
       {candidates.type === 'song' &&
         candidates.candidates.map((candidate) => (
-          <CandidateItem key={candidate.id} id={candidate.id} score={candidate.score} disabled={disabled} onPick={onPick}>
+          <CandidateItem key={candidate.id} id={candidate.id} score={candidate.score} namedBy={candidate.namedBy} disabled={disabled} onPick={onPick}>
             {(titleId) => <RecordingSummary titleId={titleId} recording={candidate} />}
           </CandidateItem>
         ))}
@@ -117,14 +123,17 @@ export function MatchCandidateList({ candidates, disabled, onPick }: MatchCandid
 interface CandidateItemProps {
   readonly id: string
   readonly score: number
+  /** What names the candidate apart from its fit; an artist has nothing of the kind. */
+  readonly namedBy?: ReleaseCandidate['namedBy']
   readonly disabled: boolean
   readonly onPick: (candidateId: string) => void
   /** The candidate's summary, given the ID its title line takes so the compare button can name it. */
   readonly children: (titleId: string) => ReactNode
 }
 
-function CandidateItem({ id, score, disabled, onPick, children }: CandidateItemProps) {
+function CandidateItem({ id, score, namedBy = null, disabled, onPick, children }: CandidateItemProps) {
   const titleId = useId()
+  const namedById = useId()
 
   return (
     <Item>
@@ -132,8 +141,11 @@ function CandidateItem({ id, score, disabled, onPick, children }: CandidateItemP
         <VisuallyHidden.Root>Score </VisuallyHidden.Root>
         {score}
       </Badge>
-      <Body>{children(titleId)}</Body>
-      <Button size="sm" variant="outline" disabled={disabled} aria-describedby={titleId} onClick={() => onPick(id)}>
+      <Body>
+        {children(titleId)}
+        {namedBy !== null && <Evidence id={namedById}>{NAMED_BY[namedBy]}</Evidence>}
+      </Body>
+      <Button size="sm" variant="outline" disabled={disabled} aria-describedby={namedBy === null ? titleId : `${titleId} ${namedById}`} onClick={() => onPick(id)}>
         Compare
       </Button>
     </Item>
@@ -160,6 +172,14 @@ function Details({ items }: { readonly items: readonly (ReactNode | null)[] }) {
   const known = items.filter((item) => item !== null)
 
   return known.length === 0 ? null : <DetailLine>{known.map((item, index) => <Detail key={index}>{item}</Detail>)}</DetailLine>
+}
+
+/** What names a candidate apart from its fit, as the list says it. */
+const NAMED_BY: Record<NonNullable<ReleaseCandidate['namedBy']>, string> = {
+  file_id: 'ID in the files',
+  file_barcode: 'Barcode in the files',
+  file_catalog_number: 'Catalog number in the files',
+  title_catalog_number: 'Catalog number in the title',
 }
 
 function ReleaseSummary({ titleId, release }: { readonly titleId: string; readonly release: ReleaseCandidate }) {

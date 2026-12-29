@@ -16,13 +16,15 @@ final class Id3MusicBrainzTest extends TestCase
 {
     /** @param 'mp3'|'wav'|'aiff'|'aac' $container */
     #[DataProvider('containers')]
-    public function testPreservesRecordingAndReleaseIdentifiers(string $container): void
+    public function testPreservesWhatNamesTheRecordingAndTheRelease(string $container): void
     {
         $recording = 'b3e5c878-d1e4-4ba1-a659-a8341c6310ec';
         $release = 'a99e5c52-5d6c-42ed-a343-e510de9aeb54';
         $frames = self::frame('UFID', 'https://baander.app' . "\0unrelated")
             . self::frame('UFID', 'http://musicbrainz.org' . "\0" . $recording)
-            . self::frame('TXXX', "\x03MusicBrainz Album Id\0" . $release);
+            . self::frame('TXXX', "\x03MusicBrainz Album Id\0" . $release)
+            . self::frame('TXXX', "\x03BARCODE\0" . '093624943327')
+            . self::frame('TXXX', "\x03CATALOGNUMBER\0" . '9362-49433-2/W2 49433');
         $length = strlen($frames);
         $tag = "ID3\x03\0\0" . pack('CCCC', ($length >> 21) & 127, ($length >> 14) & 127, ($length >> 7) & 127, $length & 127) . $frames;
         $logger = new NullLogger();
@@ -38,6 +40,8 @@ final class Id3MusicBrainzTest extends TestCase
             $metadata = $reader->read($path);
             self::assertSame($recording, $metadata->getMbid());
             self::assertSame($release, $metadata->getMbAlbumId());
+            self::assertSame('093624943327', $metadata->getBarcode());
+            self::assertSame(['9362-49433-2/W2 49433', '9362-49433-2', 'W2 49433'], $metadata->getCatalogNumbers());
         } finally {
             unlink($path);
         }

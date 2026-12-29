@@ -8,7 +8,7 @@ use App\Catalog\Application\Command\MusicBrainzMatch\ApplyMatchCommand;
 use App\Catalog\Application\Command\MusicBrainzMatch\MatchApplyOutcome;
 use App\Catalog\Application\Command\MusicBrainzMatch\MatchApplyResult;
 use App\Catalog\Application\Port\AlbumPortInterface;
-use App\Catalog\Application\Port\TaggedReleaseInterface;
+use App\Catalog\Application\Port\MatchTagsInterface;
 use App\Catalog\Application\Query\MusicBrainzMatch\AlbumSnapshot;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchSnapshots;
 use App\Catalog\Application\QueryHandler\MusicBrainzMatch\MusicBrainzAnswer;
@@ -37,9 +37,9 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
  * release search on its title and primary artist, repeated once without the comma-separated list
  * in square brackets at the title's end when it has one and finds no release. The hits are ranked
  * by title, artist and track count, and the best five are looked up and scored by their tracks
- * too, all against the title that found them. Editions whose catalogue number the album's title
- * names come first and are decided among themselves. MatchConfidence decides; a confident candidate is
- * applied in fill-only automatic mode, which leaves the stored title as it is. A matched album
+ * too, all against the title that found them. Editions whose barcode or catalogue number the files
+ * name, or whose catalogue number the album's title names, come first and are decided among
+ * themselves. MatchConfidence decides; a confident candidate is applied in fill-only automatic mode, which leaves the stored title as it is. A matched album
  * looks up its stored release only and pairs the songs no match has compared yet, the album's
  * other songs holding the tracks they pair with. A song pairs this way only when its length is
  * within the pairing tolerance of the track.
@@ -65,7 +65,7 @@ final readonly class AutomaticAlbumMatcher implements AutomaticAlbumMatcherInter
         private AlbumPortInterface $albums,
         private MatchSnapshots $snapshots,
         private MusicBrainzLookupInterface $musicBrainz,
-        private TaggedReleaseInterface $taggedReleases,
+        private MatchTagsInterface $tags,
         private AlbumReleaseSearch $releaseSearch,
         private CandidateScorer $scorer,
         private MatchConfidence $confidence,
@@ -88,7 +88,7 @@ final readonly class AutomaticAlbumMatcher implements AutomaticAlbumMatcherInter
         $releaseId = $album->getReleaseMbid();
         try {
             $decision = $releaseId === null
-                ? $this->taggedRelease($snapshot) ?? $this->search($snapshot)
+                ? $this->unmatched($snapshot)
                 : $this->newSongs($snapshot, $releaseId);
         } catch (ServiceUnavailableException) {
             return AutomaticMatchOutcome::unavailable();
@@ -111,36 +111,47 @@ final readonly class AutomaticAlbumMatcher implements AutomaticAlbumMatcherInter
         return ApplyMatchCommand::automatic($albumId, $decision->match, $releaseId) |> $this->apply(...);
     }
 
-    /** Searches MusicBrainz for the album's release and decides whether the best one is confident. */
-    private function search(AlbumSnapshot $snapshot): MatchDecision
+    private function unmatched(AlbumSnapshot $snapshot): MatchDecision
+    {
+        $tags = $this->tags->ofAlbum($snapshot->album, $snapshot->songs);
+
+        $tagged = $tags->releaseId === null ? null : $this->lookUp($tags->releaseId);
+
+        return ($tagged === null ? null : $this->fitOf($snapshot, $tagged)) ?? $this->search($snapshot, $tags, $tagged);
+    }
+
+    /**
+     * Searches MusicBrainz for the album's release and decides whether the best one is confident.
+     *
+     * @param MusicBrainzRelease|null $known a release that needs no second look-up
+     */
+    private function search(AlbumSnapshot $snapshot, ReleaseTags $tags, ?MusicBrainzRelease $known): MatchDecision
     {
         $found = $this->releaseSearch->find($snapshot->album->getTitle(), $snapshot->primaryArtistName(), MusicBrainzSlotWait::Unbounded);
         $album = $snapshot->localAlbum($found->title);
         $hits = $found->hits;
-        $named = $found->editionsTheTitleNames();
-        $ranks = array_map(fn (MusicBrainzReleaseSummary $hit): array => [in_array($hit->id, $named, true), $this->scorer->scoreReleaseSummary($hit, $album)], $hits);
+        $named = $found->namedEditions($tags);
+        $ranks = array_map(fn (MusicBrainzReleaseSummary $hit): array => [$named->include($hit->id), $this->scorer->scoreReleaseSummary($hit, $album)], $hits);
         $ranked = array_keys($hits);
         usort($ranked, static fn (int $one, int $other): int => $ranks[$other] <=> $ranks[$one]);
 
         $releases = array_slice($ranked, 0, self::LOOKUP_LIMIT)
-            |> (fn (array $best): array => array_map(fn (int $index): ?MusicBrainzRelease => $this->lookUp($hits[$index]->id), $best))
+            |> (fn (array $best): array => array_map(fn (int $index): ?MusicBrainzRelease => $hits[$index]->id === $known?->id ? $known : $this->lookUp($hits[$index]->id), $best))
             |> array_filter(...)
             |> (fn (array $releases): array => array_map(fn (MusicBrainzRelease $release): ScoredRelease => $this->scorer->scoreRelease($release, $album), $releases))
             |> array_values(...);
-        $amongNamed = array_filter($releases, static fn (ScoredRelease $scored): bool => in_array($scored->release->id, $named, true))
-            |> array_values(...)
-            |> $this->confidence->decide(...);
+        $amongNamed = $this->confidence->decide(
+            array_filter($releases, static fn (ScoredRelease $scored): bool => $named->include($scored->release->id)) |> array_values(...),
+            array_filter($releases, static fn (ScoredRelease $scored): bool => $named->leaveOpen($scored->release->id)) |> array_values(...),
+        );
 
         return $amongNamed->isConfident() ? $amongNamed : $this->confidence->decide($releases);
     }
 
-    /** The match with the release the album's files name; null when they name none or a song does not fit it. */
-    private function taggedRelease(AlbumSnapshot $snapshot): ?MatchDecision
+    /** The match with the release the album's files name; null when a song does not fit it. */
+    private function fitOf(AlbumSnapshot $snapshot, MusicBrainzRelease $release): ?MatchDecision
     {
-        $releaseId = $this->taggedReleases->releaseIdOf($snapshot->album, $snapshot->songs);
-        $release = $releaseId === null ? null : $this->lookUp($releaseId);
-
-        return $release === null ? null : $this->confidence->fitsNamed($this->scorer->scoreRelease($release, $snapshot->localAlbum()), $snapshot->album->getTitle());
+        return $this->confidence->fitsNamed($this->scorer->scoreRelease($release, $snapshot->localAlbum()), $snapshot->album->getTitle());
     }
 
     /**

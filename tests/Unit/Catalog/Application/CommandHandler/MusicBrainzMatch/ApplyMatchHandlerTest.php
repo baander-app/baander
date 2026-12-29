@@ -74,7 +74,7 @@ use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\InMemoryAlbumMatchStates;
-use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMatchTags;
 use App\Tests\Fixtures\Catalog\InMemoryQueuedArtistSyncs;
 use App\Tests\Fixtures\Catalog\MatchSelections;
 use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\MatchQueryFixtures;
@@ -1175,7 +1175,7 @@ final class ApplyMatchHandlerTest extends TestCase
 
             return new Envelope($command, [new HandledStamp(MatchApplyResult::notApplied(MatchApplyOutcome::Stale, null, ''), 'apply')]);
         });
-        new AutomaticAlbumMatcher($this->albumPort(), $this->snapshotsOverPorts(), $this->lookup, new FakeTaggedReleases(), new AlbumReleaseSearch($this->lookup), $this->scorer(), new MatchConfidence(), $bus)
+        new AutomaticAlbumMatcher($this->albumPort(), $this->snapshotsOverPorts(), $this->lookup, new FakeMatchTags(), new AlbumReleaseSearch($this->lookup), $this->scorer(), new MatchConfidence(), $bus)
             ->match($album->getId());
 
         return $dispatched instanceof ApplyMatchCommand ? $dispatched : throw new \LogicException('The matcher applied nothing.');
@@ -1526,7 +1526,7 @@ final class ApplyMatchHandlerTest extends TestCase
             return new Envelope($message, $stamps);
         });
 
-        return new AlbumMatchRequester($this->states, $this->albumPort(), $this->songPort(), new FakeTaggedReleases(), $this->settings(), $bus, new MockClock(self::NOW));
+        return new AlbumMatchRequester($this->states, $this->albumPort(), $this->songPort(), new FakeMatchTags(), $this->settings(), $bus, new MockClock(self::NOW));
     }
 
     /**

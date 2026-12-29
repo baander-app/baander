@@ -42,6 +42,8 @@ final class OggReaderTest extends TestCase
             'DURATION' => ['200.5'],
             'MUSICBRAINZ_TRACKID' => ['mb-track'],
             'MUSICBRAINZ_ALBUMID' => ['mb-album'],
+            'BARCODE' => ['093624943327'],
+            'CATALOGNUMBER' => ['9362-49433-2', 'W2 49433'],
             'MUSICBRAINZ_ARTISTID' => ['mb-artist'],
         ]);
 
@@ -62,6 +64,8 @@ final class OggReaderTest extends TestCase
         $this->assertEqualsWithDelta(200.5, $metadata->getDuration(), 0.001);
         $this->assertSame('mb-track', $metadata->getMbid());
         $this->assertSame('mb-album', $metadata->getMbAlbumId());
+        $this->assertSame('093624943327', $metadata->getBarcode());
+        $this->assertSame(['9362-49433-2', 'W2 49433'], $metadata->getCatalogNumbers());
         $this->assertSame('mb-artist', $metadata->getMbArtistId());
     }
 

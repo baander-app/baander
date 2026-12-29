@@ -15,6 +15,7 @@ use App\Catalog\Domain\Repository\MovieRepositoryInterface;
 use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Application\Port\VideoMatchRequestInterface;
 use App\Catalog\Application\Service\MusicBrainzMatch\AlbumMatchRequester;
+use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseTags;
 use App\Catalog\Application\Service\VideoFileIngest;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
@@ -33,12 +34,13 @@ use App\Metadata\Application\Settings\MetadataSettingDefinitions;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\DiscoveredFileObservations;
-use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeTaggedReleases;
+use App\Tests\Unit\Catalog\Application\QueryHandler\MusicBrainzMatch\FakeMatchTags;
 use App\Tests\Fixtures\Catalog\InMemoryAlbumMatchStates;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeAdapter;
 use Baander\MediaMetadata\Model\ExtractedMetadata;
 use DateTimeImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -64,7 +66,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
     private const string RELEASE_ID = '6d1c3e5a-0b2f-4a7e-9c1d-3f5e7a9b1c2d';
 
     private InMemoryAlbumMatchStates $states;
-    private FakeTaggedReleases $taggedReleases;
+    private FakeMatchTags $matchTags;
     private bool $automaticMatching = true;
     /** @var list<Album> */
     private array $albums = [];
@@ -80,7 +82,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
     protected function setUp(): void
     {
         $this->states = new InMemoryAlbumMatchStates();
-        $this->taggedReleases = new FakeTaggedReleases();
+        $this->matchTags = new FakeMatchTags();
     }
 
     public function testANewAlbumIsRequestedOnceItsSongsAreCommittedAndFallsDueAfterTheSettlingDelay(): void
@@ -166,11 +168,20 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
         self::assertSame($review, $this->states->stateOf($album->getId()));
     }
 
-    public function testAnAlbumLeftForReviewWhoseFilesWereTaggedSinceIsRequestedThoughItHasTheSongsTheMatcherChecked(): void
+    /** @return iterable<string, array{ReleaseTags}> */
+    public static function tagsThatNameARelease(): iterable
+    {
+        yield 'its ID' => [new ReleaseTags(self::RELEASE_ID)];
+        yield 'its barcode' => [new ReleaseTags(barcode: '093624943327')];
+        yield 'its catalogue number' => [new ReleaseTags(catalogNumbers: ['9362-49433-2'])];
+    }
+
+    #[DataProvider('tagsThatNameARelease')]
+    public function testAnAlbumLeftForReviewWhoseFilesWereTaggedSinceIsRequestedThoughItHasTheSongsTheMatcherChecked(ReleaseTags $tags): void
     {
         $album = $this->storedAlbum(storedSongs: 13);
         $this->states->has($this->review($album, checkedSongCount: 14));
-        $this->taggedReleases->tag($album, self::RELEASE_ID, new DateTimeImmutable(self::NOW . ' -1 hour'));
+        $this->matchTags->tagWith($album, $tags, new DateTimeImmutable(self::NOW . ' -1 hour'));
 
         $this->handler()($this->message($this->file('01 One.mp3', 'hash-one')));
 
@@ -182,7 +193,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
         $album = $this->storedAlbum(storedSongs: 13);
         $review = $this->review($album, checkedSongCount: 14);
         $this->states->has($review);
-        $this->taggedReleases->tag($album, self::RELEASE_ID, new DateTimeImmutable(self::NOW . ' -2 days'));
+        $this->matchTags->tag($album, self::RELEASE_ID, new DateTimeImmutable(self::NOW . ' -2 days'));
 
         $this->handler()($this->message($this->file('01 One.mp3', 'hash-one')));
 
@@ -317,7 +328,7 @@ final class FilesDiscoveredAlbumSyncRequestTest extends TestCase
             $metadata,
             $bus,
             $this->createStub(LyricsFetchRequestInterface::class),
-            $requests ?? new AlbumMatchRequester($this->states, $albums, $songs, $this->taggedReleases, $settings, $bus, new MockClock(self::NOW)),
+            $requests ?? new AlbumMatchRequester($this->states, $albums, $songs, $this->matchTags, $settings, $bus, new MockClock(self::NOW)),
             $videoIngestLogger,
             $videoIngestMedia,
             $videoIngestTransaction,

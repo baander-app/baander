@@ -65,6 +65,8 @@ final class Id3Reader
         $metadata->setMbAlbumArtistIds($tags['MUSICBRAINZ_ALBUMARTISTID'] ?? []);
         $metadata->setMbid($this->first($tags, 'MUSICBRAINZ_TRACKID'));
         $metadata->setMbAlbumId($this->first($tags, 'MUSICBRAINZ_ALBUMID'));
+        $metadata->setBarcode($this->first($tags, 'BARCODE'));
+        $metadata->setCatalogNumbers($tags['CATALOGNUMBER'] ?? []);
         $metadata->setComposer($this->first($tags, 'COMPOSER'));
         $metadata->setComment($this->first($tags, 'COMMENT'));
 

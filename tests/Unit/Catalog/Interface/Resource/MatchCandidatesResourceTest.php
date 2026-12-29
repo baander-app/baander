@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Catalog\Interface\Resource;
 
 use App\Catalog\Application\Query\MusicBrainzMatch\ArtistCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchCandidates;
+use App\Catalog\Application\Query\MusicBrainzMatch\MatchEvidence;
 use App\Catalog\Application\Query\MusicBrainzMatch\MatchItemType;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidate;
 use App\Catalog\Application\Query\MusicBrainzMatch\RecordingCandidateRelease;
@@ -36,6 +37,7 @@ final class MatchCandidatesResourceTest extends TestCase
             releaseGroupId: 'a1b0f000-0000-4000-8000-000000000001',
             releaseGroupType: 'Album',
             hasFrontCover: true,
+            namedBy: MatchEvidence::FileCatalogNumber,
         );
 
         $data = MatchCandidatesResource::from(new MatchCandidates(MatchItemType::Album, 'longBedAlbumPublicId1', 'F-1 Trillion: Long Bed', 'Post Malone', [$release]));
@@ -63,6 +65,7 @@ final class MatchCandidatesResourceTest extends TestCase
                 'releaseGroupId' => 'a1b0f000-0000-4000-8000-000000000001',
                 'releaseGroupType' => 'Album',
                 'hasFrontCover' => true,
+                'namedBy' => 'file_catalog_number',
             ]],
         ], $data);
     }
@@ -77,6 +80,7 @@ final class MatchCandidatesResourceTest extends TestCase
             lengthMs: 211_000,
             disambiguation: null,
             releases: [new RecordingCandidateRelease('0e1ea5e0-0000-4000-8000-000000000001', 'F-1 Trillion', '2024-08-16', 'XW', 'Official', 18)],
+            namedBy: null,
         );
 
         $data = MatchCandidatesResource::from(new MatchCandidates(MatchItemType::Song, 'pourMeADrinkSongId001', 'Pour Me a Drink', 'Post Malone', [$recording]));
@@ -97,6 +101,7 @@ final class MatchCandidatesResourceTest extends TestCase
                 'status' => 'Official',
                 'trackCount' => 18,
             ]],
+            'namedBy' => null,
         ]], $data['candidates']);
     }
 

@@ -41,6 +41,8 @@ final class FlacReaderTest extends TestCase
             'DESCRIPTION' => ['A note'],
             'MUSICBRAINZ_TRACKID' => ['mb-track-1'],
             'MUSICBRAINZ_ALBUMID' => ['mb-album-1'],
+            'BARCODE' => ['093624943327'],
+            'CATALOGNUMBER' => ['9362-49433-2', 'W2 49433'],
             'MUSICBRAINZ_ARTISTID' => ['mb-artist-1'],
         ]);
 
@@ -60,6 +62,8 @@ final class FlacReaderTest extends TestCase
         $this->assertSame('A note', $metadata->getComment());
         $this->assertSame('mb-track-1', $metadata->getMbid());
         $this->assertSame('mb-album-1', $metadata->getMbAlbumId());
+        $this->assertSame('093624943327', $metadata->getBarcode());
+        $this->assertSame(['9362-49433-2', 'W2 49433'], $metadata->getCatalogNumbers());
         $this->assertSame('mb-artist-1', $metadata->getMbArtistId());
     }
 

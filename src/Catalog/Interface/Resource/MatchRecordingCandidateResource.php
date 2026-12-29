@@ -67,8 +67,14 @@ use OpenApi\Spec as OA;
                 required: ['id', 'title', 'date', 'country', 'status', 'trackCount'],
             ),
         ),
+        'namedBy' => new OA\Schema(
+            description: 'file_id when the song\'s file holds the recording\'s MusicBrainz ID; null otherwise',
+            type: 'string',
+            nullable: true,
+            enum: ['file_id'],
+        ),
     ],
-    required: ['id', 'score', 'title', 'artistCredit', 'lengthMs', 'disambiguation', 'releases'],
+    required: ['id', 'score', 'title', 'artistCredit', 'lengthMs', 'disambiguation', 'releases', 'namedBy'],
     component: 'MatchRecordingCandidateResource',
 )]
 final class MatchRecordingCandidateResource extends AbstractResource
@@ -87,6 +93,7 @@ final class MatchRecordingCandidateResource extends AbstractResource
             'lengthMs' => $source->lengthMs,
             'disambiguation' => $source->disambiguation,
             'releases' => array_map(self::release(...), $source->releases),
+            'namedBy' => $source->namedBy?->value,
         ];
     }
 

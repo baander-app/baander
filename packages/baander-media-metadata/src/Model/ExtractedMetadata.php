@@ -18,6 +18,9 @@ final class ExtractedMetadata
     private array $mbArtistIds = [];
     /** @var list<string> */
     private array $mbAlbumArtistIds = [];
+    private ?string $barcode = null;
+    /** @var list<string> */
+    private array $catalogNumbers = [];
 
     public function __construct(
         private ?string $title = null,
@@ -327,6 +330,31 @@ final class ExtractedMetadata
     public function getMbAlbumArtistIds(): array
     {
         return $this->mbAlbumArtistIds;
+    }
+
+    /** The release's barcode, as the tag holds it. */
+    public function setBarcode(?string $barcode): self
+    {
+        $this->barcode = $barcode;
+        return $this;
+    }
+
+    public function getBarcode(): ?string
+    {
+        return $this->barcode;
+    }
+
+    /** @param list<string> $catalogNumbers every catalogue number of the release, in tag order */
+    public function setCatalogNumbers(array $catalogNumbers): self
+    {
+        $this->catalogNumbers = $catalogNumbers;
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getCatalogNumbers(): array
+    {
+        return $this->catalogNumbers;
     }
 
     /** @return string[] */

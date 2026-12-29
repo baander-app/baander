@@ -25,8 +25,12 @@ final class MatchConfidence
     public const int MINIMUM_SCORE = 90;
     public const int MINIMUM_LEAD = 10;
 
-    /** @param list<ScoredRelease> $releases the album's looked-up releases, in any order */
-    public function decide(array $releases): MatchDecision
+    /**
+     * @param list<ScoredRelease> $releases the album's looked-up releases, in any order
+     * @param list<ScoredRelease> $possible releases that only count when they are twins of the best one: the
+     *                                      candidate stands for them too, but never records one of them
+     */
+    public function decide(array $releases, array $possible = []): MatchDecision
     {
         usort($releases, self::better(...));
         $best = array_first($releases);
@@ -36,7 +40,10 @@ final class MatchConfidence
 
         $isTwin = static fn (ScoredRelease $scored): bool => $scored === $best
             || ($best->score - $scored->score < self::MINIMUM_LEAD && self::areTwins($best->release, $scored->release));
-        $candidate = array_filter($releases, $isTwin) |> array_values(...) |> self::collapse(...);
+        $candidate = self::collapse(
+            array_filter($releases, $isTwin) |> array_values(...),
+            array_filter($possible, $isTwin) |> array_values(...),
+        );
         $runnerUp = array_find($releases, static fn (ScoredRelease $scored): bool => !$isTwin($scored));
         $reason = self::reviewReason($candidate, $runnerUp);
 
@@ -87,10 +94,14 @@ final class MatchConfidence
      * earliest released of those, and pairs the songs as that twin does.
      *
      * @param non-empty-list<ScoredRelease> $twins
+     * @param list<ScoredRelease>           $possible twins that the candidate does not record
      */
-    private static function collapse(array $twins): MatchCandidate
+    private static function collapse(array $twins, array $possible): MatchCandidate
     {
-        usort($twins, static fn (ScoredRelease $one, ScoredRelease $other): int => self::earlier($one->release, $other->release));
+        $earlier = static fn (ScoredRelease $one, ScoredRelease $other): int => self::earlier($one->release, $other->release);
+        usort($twins, $earlier);
+        $editions = [...$twins, ...$possible];
+        usort($editions, $earlier);
         $mostInPlace = array_map(self::songsInPlace(...), $twins) |> max(...);
         $recorded = array_find($twins, static fn (ScoredRelease $twin): bool => self::songsInPlace($twin) === $mostInPlace) ?? $twins[0];
 
@@ -98,7 +109,7 @@ final class MatchConfidence
             release: $recorded->release,
             score: array_column($twins, 'score') |> max(...),
             pairs: $recorded->pairs,
-            editions: array_column($twins, 'release'),
+            editions: array_column($editions, 'release'),
         );
     }
 

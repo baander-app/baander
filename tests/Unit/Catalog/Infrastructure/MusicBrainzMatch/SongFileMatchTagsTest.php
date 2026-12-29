@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Infrastructure\MusicBrainzMatch;
 
+use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\MetadataContentReaderPortInterface;
+use App\Catalog\Application\Service\MusicBrainzMatch\ReleaseTags;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Domain\Model\Song;
-use App\Catalog\Infrastructure\MusicBrainzMatch\SongFileTaggedRelease;
+use App\Catalog\Infrastructure\MusicBrainzMatch\SongFileMatchTags;
 use App\Library\Application\Port\LibraryMediaFileRefusedException;
 use App\Library\Application\Port\LibraryMediaFileResolverInterface;
 use App\Shared\Domain\Model\Uuid;
@@ -17,7 +19,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
-final class SongFileTaggedReleaseTest extends TestCase
+final class SongFileMatchTagsTest extends TestCase
 {
     private const string RELEASE_ID = '6d1c3e5a-0b2f-4a7e-9c1d-3f5e7a9b1c2d';
     private const string OTHER_ID = 'a1b0f000-0000-4000-8000-000000000001';
@@ -44,7 +46,7 @@ final class SongFileTaggedReleaseTest extends TestCase
     {
         [$album, $songs] = self::album($files);
 
-        self::assertSame($expected, $this->taggedReleases($album, $files)->releaseIdOf($album, $songs));
+        self::assertSame($expected, $this->matchTags($album, $files)->ofAlbum($album, $songs)->releaseId);
         self::assertLessThanOrEqual(3, count($this->read));
     }
 
@@ -55,11 +57,11 @@ final class SongFileTaggedReleaseTest extends TestCase
         try {
             touch($file, 1_700_000_000);
             [$album, $songs] = self::album([self::RELEASE_ID]);
-            $tagged = $this->taggedReleases($album, [self::RELEASE_ID], $file);
+            $tagged = $this->matchTags($album, [self::RELEASE_ID], $file);
 
-            self::assertNull($tagged->releaseIdOf($album, $songs, new DateTimeImmutable('@1700000001')));
+            self::assertFalse($tagged->ofAlbum($album, $songs, new DateTimeImmutable('@1700000001'))->nameARelease());
             self::assertSame([], $this->read);
-            self::assertSame(self::RELEASE_ID, $tagged->releaseIdOf($album, $songs, new DateTimeImmutable('@1700000000')));
+            self::assertSame(self::RELEASE_ID, $tagged->ofAlbum($album, $songs, new DateTimeImmutable('@1700000000'))->releaseId);
         } finally {
             unlink($file);
         }
@@ -72,11 +74,45 @@ final class SongFileTaggedReleaseTest extends TestCase
         $resolver->method('resolve')->willThrowException(new \LogicException('The connection is lost.'));
 
         $this->expectExceptionMessage('The connection is lost.');
-        new SongFileTaggedRelease($resolver, $this->createStub(MetadataContentReaderPortInterface::class), new NullLogger())->releaseIdOf($album, $songs);
+        new SongFileMatchTags($resolver, $this->createStub(AlbumPortInterface::class), $this->createStub(MetadataContentReaderPortInterface::class), new NullLogger())->ofAlbum($album, $songs);
+    }
+
+    public function testTheBarcodeAndTheCatalogueNumbersCountWhenTheFilesThatHoldSomeAgree(): void
+    {
+        $file = static fn (?string $barcode, string ...$numbers): ExtractedMetadata => new ExtractedMetadata()->setBarcode($barcode)->setCatalogNumbers(array_values($numbers));
+        $agreeing = [$file('093624943327', '9362-49433-2', 'W2 49433'), $file(null), $file('093624943327', '9362-49433-2', 'W2 49433')];
+        $differing = [$file('093624943327', '9362-49433-2'), $file('602475920000', 'CAT-1')];
+        $placeholders = [$file('000000000000', '[none]'), $file('[none]')];
+
+        [$album, $songs] = self::album($agreeing);
+        self::assertEquals(new ReleaseTags(null, '093624943327', ['9362-49433-2', 'W2 49433']), $this->matchTags($album, $agreeing)->ofAlbum($album, $songs));
+        [$album, $songs] = self::album($differing);
+        self::assertEquals(new ReleaseTags(), $this->matchTags($album, $differing)->ofAlbum($album, $songs));
+        [$album, $songs] = self::album($placeholders);
+        self::assertFalse($this->matchTags($album, $placeholders)->ofAlbum($album, $songs)->nameARelease());
+    }
+
+    /** @return iterable<string, array{string|\Throwable|null, string|null}> what the song's file holds and the ID found */
+    public static function songs(): iterable
+    {
+        yield 'an ID' => [strtoupper(self::OTHER_ID), self::OTHER_ID];
+        yield 'none' => [null, null];
+        yield 'text that is no ID' => ['unknown', null];
+        yield 'a file the reader fails on' => [new \RuntimeException('truncated'), null];
+        yield 'a file outside the library' => [new LibraryMediaFileRefusedException('outside'), null];
+    }
+
+    #[DataProvider('songs')]
+    public function testASongsFileNamesItsRecording(string|\Throwable|null $held, ?string $expected): void
+    {
+        $files = [is_string($held) ? new ExtractedMetadata()->setMbid($held) : $held];
+        [$album, [$song]] = self::album($files);
+
+        self::assertSame($expected, $this->matchTags($album, $files)->recordingIdOf($song));
     }
 
     /**
-     * @param list<string|\Throwable|null> $files
+     * @param list<mixed> $files
      *
      * @return array{Album, list<Song>}
      */
@@ -88,10 +124,10 @@ final class SongFileTaggedReleaseTest extends TestCase
     }
 
     /**
-     * @param list<string|\Throwable|null> $files
-     * @param string|null                  $realPath where every file really is; by default a path that does not exist
+     * @param list<ExtractedMetadata|string|\Throwable|null> $files    what each holds; a string is a release ID
+     * @param string|null                                    $realPath where every file really is; by default a path that does not exist
      */
-    private function taggedReleases(Album $album, array $files, ?string $realPath = null): SongFileTaggedRelease
+    private function matchTags(Album $album, array $files, ?string $realPath = null): SongFileMatchTags
     {
         $resolver = $this->createStub(LibraryMediaFileResolverInterface::class);
         $resolver->method('resolve')->willReturnCallback(static function (Uuid $libraryId, string $path) use ($album, $files, $realPath): string {
@@ -105,9 +141,16 @@ final class SongFileTaggedReleaseTest extends TestCase
             $this->read[] = $path;
             $held = $files[(int) basename($path, '.flac')];
 
-            return $held instanceof \Throwable ? throw $held : new ExtractedMetadata()->setMbAlbumId($held);
+            return match (true) {
+                $held instanceof \Throwable => throw $held,
+                $held instanceof ExtractedMetadata => $held,
+                default => new ExtractedMetadata()->setMbAlbumId($held),
+            };
         });
 
-        return new SongFileTaggedRelease($resolver, $reader, new NullLogger());
+        $albums = $this->createStub(AlbumPortInterface::class);
+        $albums->method('findByUuid')->willReturnCallback(static fn (Uuid $id): ?Album => $id->equals($album->getId()) ? $album : null);
+
+        return new SongFileMatchTags($resolver, $albums, $reader, new NullLogger());
     }
 }

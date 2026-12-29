@@ -22,6 +22,7 @@ final readonly class ReleaseCandidate
      * @param list<string> $catalogNumbers the catalogue numbers on those labels, each once
      * @param list<string> $formats        the media formats, such as "CD" or "Digital Media", each once
      * @param bool         $hasFrontCover  whether the Cover Art Archive holds a front cover for the release
+     * @param MatchEvidence|null $namedBy      what in the files or the album's title names the candidate
      */
     public function __construct(
         public string $id,
@@ -41,11 +42,12 @@ final readonly class ReleaseCandidate
         public ?string $releaseGroupId,
         public ?string $releaseGroupType,
         public bool $hasFrontCover,
+        public ?MatchEvidence $namedBy,
     ) {
     }
 
     /** @param int<0, 100> $score */
-    public static function of(MusicBrainzRelease $release, int $score): self
+    public static function of(MusicBrainzRelease $release, int $score, ?MatchEvidence $namedBy = null): self
     {
         return new self(
             id: $release->id,
@@ -65,6 +67,7 @@ final readonly class ReleaseCandidate
             releaseGroupId: $release->releaseGroup?->id,
             releaseGroupType: $release->releaseGroup?->primaryType,
             hasFrontCover: $release->hasFrontCover,
+            namedBy: $namedBy,
         );
     }
 

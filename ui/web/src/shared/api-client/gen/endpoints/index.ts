@@ -5258,6 +5258,20 @@ export const MatchCandidatesResourceType = {
 } as const;
 
 /**
+ * What names this release, apart from its fit: its MusicBrainz ID, barcode or catalogue number in the files, or its catalogue number in the list at the end of the album's title; null when nothing does
+ * @nullable
+ */
+export type MatchReleaseCandidateResourceNamedBy = typeof MatchReleaseCandidateResourceNamedBy[keyof typeof MatchReleaseCandidateResourceNamedBy] | null;
+
+
+export const MatchReleaseCandidateResourceNamedBy = {
+  file_id: 'file_id',
+  file_barcode: 'file_barcode',
+  file_catalog_number: 'file_catalog_number',
+  title_catalog_number: 'title_catalog_number',
+} as const;
+
+/**
  * A MusicBrainz release (one edition of an album) an album may match
  */
 export interface MatchReleaseCandidateResource {
@@ -5316,7 +5330,23 @@ export interface MatchReleaseCandidateResource {
   releaseGroupType: string | null;
   /** Whether the Cover Art Archive holds a front cover for the release */
   hasFrontCover: boolean;
+  /**
+     * What names this release, apart from its fit: its MusicBrainz ID, barcode or catalogue number in the files, or its catalogue number in the list at the end of the album's title; null when nothing does
+     * @nullable
+     */
+  namedBy: MatchReleaseCandidateResourceNamedBy;
 }
+
+/**
+ * file_id when the song's file holds the recording's MusicBrainz ID; null otherwise
+ * @nullable
+ */
+export type MatchRecordingCandidateResourceNamedBy = typeof MatchRecordingCandidateResourceNamedBy[keyof typeof MatchRecordingCandidateResourceNamedBy] | null;
+
+
+export const MatchRecordingCandidateResourceNamedBy = {
+  file_id: 'file_id',
+} as const;
 
 export type MatchRecordingCandidateResourceReleasesItem = {
   /** The release's MusicBrainz ID */
@@ -5368,6 +5398,11 @@ export interface MatchRecordingCandidateResource {
   disambiguation: string | null;
   /** The releases the recording appears on, at most 25 */
   releases: MatchRecordingCandidateResourceReleasesItem[];
+  /**
+     * file_id when the song's file holds the recording's MusicBrainz ID; null otherwise
+     * @nullable
+     */
+  namedBy: MatchRecordingCandidateResourceNamedBy;
 }
 
 /**
