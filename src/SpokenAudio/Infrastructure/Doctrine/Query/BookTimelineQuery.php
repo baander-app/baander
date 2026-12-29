@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Infrastructure\Doctrine\Query;
 
+use App\Shared\Domain\Model\PublicId;
 use App\SpokenAudio\Application\Port\BookTimelinesInterface;
 use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
 use App\SpokenAudio\Domain\Service\BookChapters;
@@ -14,10 +15,30 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-/** SQL because the file index belongs to another context and has no association to follow. */
+/**
+ * SQL because the file index belongs to another context and has no association to follow.
+ *
+ * @phpstan-type FileRow array{
+ *     id: string, book_id: string, public_id: string, library_id: string, path: string, relative_path: string, hash: string,
+ *     length_ms: int, codec: ?string, stream_index: ?int, channels: ?int, title: ?string, book_public_id: string,
+ * }
+ */
 #[AsAlias(BookTimelinesInterface::class)]
 final readonly class BookTimelineQuery implements BookTimelinesInterface
 {
+    private const string COLUMNS = <<<'SQL'
+        file.id, file.book_id, file.public_id, file.library_id, file.path, file.relative_path, file.hash, file.length_ms,
+        file.codec, file.stream_index, file.channels, file.tags ->> 'title' AS title, book.public_id AS book_public_id
+        SQL;
+
+    /** The files that have a place in their book and are there. */
+    private const string PLAYING = <<<'SQL'
+        FROM audiobook_files file
+        JOIN audiobooks book ON book.id = file.book_id
+        JOIN library_file_index known ON known.library_id = file.library_id AND known.path = file.path AND known.available
+        WHERE file.position IS NOT NULL
+        SQL;
+
     public function __construct(
         private Connection $connection,
         private AudiobookRepositoryInterface $books,
@@ -40,24 +61,30 @@ final readonly class BookTimelineQuery implements BookTimelinesInterface
      *
      * @param list<string> $books IDs
      *
-     * @return list<array{id: string, book_id: string, public_id: string, relative_path: string, length_ms: int, title: ?string}>
+     * @return list<FileRow>
      */
     public function files(array $books): array
     {
-        /** @var list<array{id: string, book_id: string, public_id: string, relative_path: string, length_ms: int, title: ?string}> $files */
+        /** @var list<FileRow> $files */
         $files = $books === [] ? [] : $this->connection->fetchAllAssociative(
-            <<<'SQL'
-                SELECT file.id, file.book_id, file.public_id, file.relative_path, file.length_ms, file.tags ->> 'title' AS title
-                FROM audiobook_files file
-                JOIN library_file_index known ON known.library_id = file.library_id AND known.path = file.path AND known.available
-                WHERE file.book_id IN (:books) AND file.position IS NOT NULL
-                ORDER BY file.book_id, file.position
-                SQL,
+            'SELECT ' . self::COLUMNS . ' ' . self::PLAYING . ' AND file.book_id IN (:books) ORDER BY file.book_id, file.position',
             ['books' => $books],
             ['books' => ArrayParameterType::STRING],
         );
 
         return $files;
+    }
+
+    /** @return FileRow|null */
+    public function file(PublicId $file): ?array
+    {
+        /** @var FileRow|false $row */
+        $row = $this->connection->fetchAssociative(
+            'SELECT ' . self::COLUMNS . ' ' . self::PLAYING . ' AND file.public_id = :file',
+            ['file' => $file->toString()],
+        );
+
+        return $row === false ? null : $row;
     }
 
     /**

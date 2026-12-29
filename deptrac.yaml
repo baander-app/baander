@@ -2293,6 +2293,7 @@ deptrac:
     'SpokenAudio Infrastructure':
       - Core
       - 'Library Media Files Contract'
+      - 'Media Spoken Items Contract'
       - 'Media Metadata Readers'
       - 'Media Metadata Values'
       - 'Transcode Probe Contract'
