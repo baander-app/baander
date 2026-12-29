@@ -47,6 +47,7 @@ deptrac:
         Playlist: ['Playlist Live Audience Contract', 'Playlist Deletion Preview Contract', 'Playlist Album Merge Contract', 'Playlist Creation Contract', 'Playlist Member Contract', 'Playlist Domain', 'Playlist Application', 'Playlist Infrastructure', 'Playlist Resources', 'Playlist Interface']
         Reading: ['Reading Domain', 'Reading Application', 'Reading Infrastructure', 'Reading Resources', 'Reading Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Album Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
+        SpokenAudio: ['SpokenAudio Domain', 'SpokenAudio Application', 'SpokenAudio Infrastructure', 'SpokenAudio Resources', 'SpokenAudio Interface']
         Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode PDF Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
@@ -729,6 +730,39 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Reading\\Interface\\Resource\\'
+
+    # =============================================
+    # SpokenAudio
+    # =============================================
+    - name: 'SpokenAudio Domain'
+      collectors:
+        - type: classLike
+          value: '^App\\SpokenAudio\\Domain\\'
+
+    - name: 'SpokenAudio Application'
+      collectors:
+        - type: classLike
+          value: '^App\\SpokenAudio\\Application\\'
+
+    - name: 'SpokenAudio Infrastructure'
+      collectors:
+        - type: classLike
+          value: '^App\\SpokenAudio\\Infrastructure\\'
+
+    - name: 'SpokenAudio Resources'
+      collectors:
+        - type: classLike
+          value: '^App\\SpokenAudio\\Interface\\Resource\\'
+
+    - name: 'SpokenAudio Interface'
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\SpokenAudio\\Interface\\'
+          must_not:
+            - type: classLike
+              value: '^App\\SpokenAudio\\Interface\\Resource\\'
 
     # =============================================
     # Lyrics
@@ -2232,6 +2266,37 @@ deptrac:
       - 'Reading Application'
       - 'Auth Identity Contract'
       - 'Library Read Scope Contract'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+
+    # --- SpokenAudio ---
+    'SpokenAudio Domain':
+      - Core
+      - 'Shared Domain'
+    'SpokenAudio Application':
+      - Core
+      - 'SpokenAudio Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+    'SpokenAudio Infrastructure':
+      - Core
+      - 'SpokenAudio Application'
+      - 'SpokenAudio Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Infrastructure'
+    'SpokenAudio Resources':
+      - Core
+      - 'SpokenAudio Application'
+      - 'SpokenAudio Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+    'SpokenAudio Interface':
+      - Core
+      - 'SpokenAudio Resources'
+      - 'SpokenAudio Application'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'

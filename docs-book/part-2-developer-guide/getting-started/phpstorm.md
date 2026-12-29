@@ -248,6 +248,7 @@ match the `README.md` that 16 contexts have and one stylesheet in `Command`.
 | `Context:Scheduler` | `file:src/Scheduler//*` | 73 |
 | `Context:Session` | `file:src/Session//*` | 65 |
 | `Context:Shared` | `file:src/Shared//*` | 507 |
+| `Context:SpokenAudio` | `file:src/SpokenAudio//*` | 12 |
 | `Context:Transcode` | `file:src/Transcode//*` | 298 |
 | `Context:UserPreference` | `file:src/UserPreference//*` | 106 |
 
