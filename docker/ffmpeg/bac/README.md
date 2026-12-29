@@ -26,6 +26,9 @@ edited copy. For a new tag:
 4. Point the Dockerfile at the new patch and bump `SMOKE_EXPECT_MAJOR` in
    the smoke step.
 
+The [Qt client's patch](../client/README.md) needs the same. `qt-media-build.sh` and
+`build-qt-media-native.py` name its file.
+
 The wrapper itself uses libavcodec's internal headers (`codec_internal.h`,
 `audio_frame_queue.h`, `encode.h`), which change between releases; compare
 `libavcodec/libfdk-aacenc.c` and `libfdk-aacdec.c` of the new release with

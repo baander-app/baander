@@ -3,6 +3,7 @@
 #include "playback/audio_analysis.h"
 #include "playback/encoded_track_streams.h"
 #include "playback/media_backend.h"
+#include "playback/sound_filter.h"
 
 #include "baander/client/platform/player.h"
 
@@ -10,10 +11,11 @@
 #include <QMap>
 #include <QObject>
 #include <QString>
-#include <QStringList>
 
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -84,16 +86,22 @@ private:
         bool paused = false;
         bool waiting = false;
         double level = 1;
-        /** The filters in the `af` property, which mpv builds a new graph from. */
-        QStringList builtFilters;
-        /** The filters of the running graph, which commands have changed since. */
-        QStringList runningFilters;
-        /** The `af` property. */
-        QString audioFilter;
+        std::shared_ptr<SoundLine> line = std::make_shared<SoundLine>();
+        /** The `af` of an entry has changed while it played. */
+        bool writesFilters = false;
     };
 
-    std::expected<void, std::string> initialize(Handle &handle, const std::vector<client::SoundStage> &sound);
-    QMap<QString, QString> options(const Handle &handle, const std::vector<client::SoundStage> &sound) const;
+    /** The sound of an item and the `af` of its playlist entry. */
+    struct Filter
+    {
+        EntrySound sound;
+        QString added;
+        /** Nothing when it is not certain. */
+        std::optional<QString> running;
+    };
+
+    std::expected<void, std::string> initialize(Handle &handle);
+    QMap<QString, QString> options(const Handle &handle) const;
     void listen(MediaBackend *backend);
     /** The URL mpv opens for the item. */
     QString urlOf(const client::PlayerItem &item);
@@ -117,11 +125,13 @@ private:
 
     void setEach(const QString &property, const QString &value);
     void writeVolume(Handle &handle);
-    /** Sends other values to the running filters where they are the same filters, and builds a new graph otherwise. */
-    void setFilters(Handle &handle, const QStringList &filters, bool rebuild);
-    /** Writes the values that commands have set into the property, before mpv builds a new graph from it. */
-    void renewFilters(Handle &handle);
-    void writeFilters(Handle &handle, bool always);
+    /** The analysis is that of the main handle. */
+    void analyseMain();
+    /** The `af` for an entry that is about to be added. */
+    QString addFilter(const Handle &handle, const client::PlayerItem &item);
+    QString wantedFilter(const Filter &filter) const;
+    /** Brings the `af` of the entry that plays to the present mode. */
+    void writeFilter(Handle &handle);
 
     client::PlayerHandlers handlers_;
     // The handles read from it on threads of their own, so it outlives them.
@@ -132,6 +142,8 @@ private:
     QString audioDriver_;
     Handle main_;
     Handle second_;
+    /** Of the items that play or may play. */
+    std::map<client::ItemId, Filter> filters_;
     /** The core is inside a command. */
     bool commanded_ = false;
 

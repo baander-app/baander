@@ -3,6 +3,7 @@
 
 #include "fake_music_backend.h"
 
+#include <QSet>
 #include <QTest>
 
 #include <memory>
@@ -194,15 +195,95 @@ private slots:
         QCOMPARE(f.take(), QStringList{u"position 2 7"_s});
     }
 
-    void soundIsProcessedAndLaterThanThePicture()
+    void eachEntryNamesItsOwnSound()
     {
         Fixture f;
         client::PlayerItem processed = item(1);
         processed.sound = {client::Gain{.factor = 0.5}};
         QVERIFY(f.player.open(processed, false));
-        QVERIFY(f.main->properties.value(u"af"_s).toString().startsWith(u"@baander:lavfi="_s));
-        f.player.setSound(1, {});
-        QCOMPARE(f.main->properties.value(u"af"_s).toString(), QString());
+        QVERIFY(f.player.append(item(2)));
+        QVERIFY(f.player.openBeside(item(3)));
+        const QString own = f.main->audioFilter();
+        QVERIFY(own.startsWith(u"@baander:lavfi=[baander_sound=key="_s));
+        const QString next = f.main->playlist.at(1).audioFilter;
+        QVERIFY(next.startsWith(u"@baander:lavfi=[baander_sound=key="_s));
+        QCOMPARE(QSet<QString>({own, next, f.beside->audioFilter()}).size(), 3);
+        QCOMPARE(f.main->initializedOptions.value(u"playlist-inherit-options"_s), u"yes"_s);
+        std::ignore = f.take();
+
+        // A change of the sound is no matter of mpv's.
+        f.main->propertyWrites.clear();
+        const qsizetype commands = f.main->commands.size();
+        f.player.setSound(1, {client::Gain{.factor = 0.25}, client::Limiter{.limit = 0.9}});
+        f.player.setSound(2, {});
+        f.player.seek(1, 3);
+        f.main->emitAdvance();
+        QCOMPARE(f.main->audioFilter(), next);
+        QVERIFY(f.main->propertyWrites.isEmpty());
+        QCOMPARE(f.main->commands.size(), commands);
+    }
+
+    void theBitPerfectModeHasNoFilterAndTheEntrySaysSo()
+    {
+        Fixture f;
+        f.player.setExclusive(true);
+        QVERIFY(f.player.open(item(1), false));
+        // Otherwise a filter that comes later would stay for all entries behind this one.
+        QVERIFY(!f.main->loads.last().audioFilter.isNull());
+        QCOMPARE(f.main->loads.last().audioFilter, QString());
+        QVERIFY(f.player.append(item(2)));
+        QVERIFY(f.main->commands.last().last().endsWith(u",af=%0%"_s));
+        f.player.setExclusive(false);
+        // mpv has not opened the entry, so the option would be that of all entries.
+        QCOMPARE(f.main->audioFilter(), QString());
+        std::ignore = f.take();
+        QVERIFY(f.main->audioFilter().startsWith(u"@baander:"_s));
+
+        f.player.setExclusive(true);
+        QCOMPARE(f.main->audioFilter(), QString());
+        f.player.setExclusive(false);
+        // The next one was added for the other mode.
+        f.main->emitAdvance();
+        QVERIFY(f.main->audioFilter().startsWith(u"@baander:"_s));
+    }
+
+    void theSpectrumIsNoMatterOfMpvs()
+    {
+        Fixture f;
+        QVERIFY(f.player.open(item(1), false));
+        std::ignore = f.take();
+        f.main->propertyWrites.clear();
+        QObject viewer;
+        f.player.analysis().watch(&viewer);
+        f.player.analysis().unwatch(&viewer);
+        QVERIFY(f.main->propertyWrites.isEmpty());
+    }
+
+    void aFilterThatReachesTheNextSongIsPutRight()
+    {
+        Fixture f;
+        f.player.setExclusive(true);
+        QVERIFY(f.player.open(item(1), false));
+        QVERIFY(f.player.append(item(2)));
+        std::ignore = f.take();
+        f.player.setExclusive(false);
+        // mpv moves on, and its events are still on their way when the mode changes back.
+        const QList<FakeMusicBackend::Entry> entries = f.main->playlist;
+        f.main->current = 1;
+        f.main->properties.insert(u"af"_s, entries.at(1).audioFilter);
+        f.player.setExclusive(true);
+        f.player.setExclusive(false);
+        const QString ofTheFirst = f.main->audioFilter();
+        emit f.main->endFile(u"eof"_s, entries.at(0).id);
+        emit f.main->fileLoaded(entries.at(1).id);
+        QVERIFY(f.main->audioFilter().startsWith(u"@baander:"_s));
+        QVERIFY(f.main->audioFilter() != ofTheFirst);
+    }
+
+    void soundIsLaterThanThePictureAndExactWithoutProcessing()
+    {
+        Fixture f;
+        QVERIFY(f.player.open(item(1), false));
         f.player.setAudioDelay(1, -0.25);
         QCOMPARE(f.main->properties.value(u"audio-delay"_s).toString(), u"-0.250"_s);
         f.main->setAudioFormat(u"s16"_s, 44100);

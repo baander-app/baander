@@ -69,7 +69,7 @@ QtObject {
         || (root.engineMutes && root.musicEngine && root.musicEngine.muted === true)
     readonly property string outputMode: root.musicEngine && root.musicEngine.outputMode !== undefined ? String(root.musicEngine.outputMode) : ""
     readonly property bool bitPerfect: root.musicEngine ? root.musicEngine.bitPerfect === true : false
-    readonly property string filterGraph: root.musicEngine && root.musicEngine.filterGraph !== undefined ? String(root.musicEngine.filterGraph) : ""
+    readonly property var soundStages: root.musicEngine && root.musicEngine.soundStages !== undefined ? root.musicEngine.soundStages : []
     readonly property real normalizationGainDb: root.musicEngine && root.musicEngine.normalizationGainDb !== undefined
         ? Number(root.musicEngine.normalizationGainDb) : 0
     readonly property var unavailableSettings: root.musicEngine && root.musicEngine.unavailableSettings !== undefined

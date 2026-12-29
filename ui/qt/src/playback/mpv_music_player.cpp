@@ -1,7 +1,6 @@
 #include "playback/mpv_music_player.h"
 
 #include "core/bridge/convert.h"
-#include "playback/equalizer_chain.h"
 #include "playback/mpv_player.h"
 #include "playback/trusted_roots.h"
 
@@ -61,9 +60,7 @@ MpvMusicPlayer::MpvMusicPlayer(QObject *parent)
     : QObject(parent)
     , factory_([] { return std::make_unique<MpvPlayer>(); })
 {
-    connect(&analysis_, &AudioAnalysis::filterChanged, this, [this] {
-        if (main_.initialized) writeFilters(main_, false);
-    });
+    connect(&analysis_, &AudioAnalysis::watchedChanged, this, &MpvMusicPlayer::analyseMain);
     connect(&buffers_, &EncodedTrackStreams::wanted, this, [this](client::BufferId id) { tell(handlers_.bufferWanted, id); });
     connect(&buffers_, &EncodedTrackStreams::grew, this, [this](client::BufferId id) { tell(handlers_.bufferGrew, id); });
     connect(&buffers_, &EncodedTrackStreams::failed, this, [this](client::BufferId id) { tell(handlers_.bufferFailed, id); });
@@ -84,7 +81,7 @@ client::PlayerAbilities MpvMusicPlayer::abilities() const
 
 // The two handles.
 
-QMap<QString, QString> MpvMusicPlayer::options(const Handle &handle, const std::vector<client::SoundStage> &sound) const
+QMap<QString, QString> MpvMusicPlayer::options(const Handle &handle) const
 {
     QMap<QString, QString> options{
         {QStringLiteral("config"), QStringLiteral("no")},
@@ -93,6 +90,8 @@ QMap<QString, QString> MpvMusicPlayer::options(const Handle &handle, const std::
         {QStringLiteral("force-window"), QStringLiteral("no")},
         {QStringLiteral("idle"), QStringLiteral("yes")},
         {QStringLiteral("prefetch-playlist"), QStringLiteral("yes")},
+        // The entries of an address that is a playlist have the sound of their item.
+        {QStringLiteral("playlist-inherit-options"), QStringLiteral("yes")},
         {QStringLiteral("cache"), QStringLiteral("yes")},
         {QStringLiteral("gapless-audio"), exclusive_ ? QStringLiteral("weak") : QStringLiteral("yes")},
         {QStringLiteral("audio-exclusive"), yesNo(exclusive_)},
@@ -103,19 +102,18 @@ QMap<QString, QString> MpvMusicPlayer::options(const Handle &handle, const std::
     };
     if (!audioDriver_.isEmpty()) options.insert(QStringLiteral("ao"), audioDriver_);
     if (!output_.isEmpty()) options.insert(kAudioDevice, output_);
-    if (!sound.empty()) options.insert(kAudioFilter, EqualizerChain::build(sound).mpvAudioFilter);
     options.insert(optionOverrides_);
     return options;
 }
 
-std::expected<void, std::string> MpvMusicPlayer::initialize(Handle &handle, const std::vector<client::SoundStage> &sound)
+std::expected<void, std::string> MpvMusicPlayer::initialize(Handle &handle)
 {
     if (handle.initialized) return {};
     if (!handle.backend && factory_) handle.backend = factory_();
     if (!handle.backend) return std::unexpected("No playback backend is available.");
     handle.backend->setStreamOpener([buffers = &buffers_](const QString &url) { return buffers->open(url); });
     QString error;
-    if (!handle.backend->initialize(options(handle, sound), &error)) {
+    if (!handle.backend->initialize(options(handle), &error)) {
         return std::unexpected(error.isEmpty() ? "The playback backend could not be initialized." : core::toCore(error));
     }
     handle.initialized = true;
@@ -160,10 +158,9 @@ std::expected<void, std::string> MpvMusicPlayer::open(const client::PlayerItem &
     const Command command(commanded_, true);
     if (second_.current != 0) release(second_);
     main_.level = item.level;
-    if (auto ready = initialize(main_, item.sound); !ready) return ready;
+    if (auto ready = initialize(main_); !ready) return ready;
     writeVolume(main_);
-    setFilters(main_, EqualizerChain::build(item.sound).stages, true);
-    if (!main_.backend->load(urlOf(item), item.start, paused)) return std::unexpected("mpv could not load the track.");
+    if (!main_.backend->load(urlOf(item), item.start, paused, addFilter(main_, item))) return std::unexpected("mpv could not load the track.");
     main_.paused = paused;
     take(main_, item.id);
     return {};
@@ -175,7 +172,8 @@ bool MpvMusicPlayer::append(const client::PlayerItem &item)
     refreshTrustedRoots(urlOf(item));
     if (main_.current == 0
         || !main_.backend->command({QStringLiteral("loadfile"), urlOf(item), QStringLiteral("append-play"), QStringLiteral("-1"),
-                                    MpvPlayer::loadOptions(item.start)})) {
+                                    MpvPlayer::loadOptions(item.start, addFilter(main_, item))})) {
+        filters_.erase(item.id);
         return false;
     }
     main_.items.insert(main_.backend->lastEntryId(), item.id);
@@ -195,10 +193,9 @@ bool MpvMusicPlayer::openBeside(const client::PlayerItem &item)
     const Command command(commanded_, true);
     if (main_.current == 0) return false;
     second_.level = item.level;
-    if (!initialize(second_, item.sound)) return false;
+    if (!initialize(second_)) return false;
     writeVolume(second_);
-    setFilters(second_, EqualizerChain::build(item.sound).stages, true);
-    if (!second_.backend->load(urlOf(item), item.start, false)) return false;
+    if (!second_.backend->load(urlOf(item), item.start, false, addFilter(second_, item))) return false;
     second_.paused = false;
     take(second_, item.id);
     return true;
@@ -214,6 +211,7 @@ void MpvMusicPlayer::close(client::ItemId id)
         handle = &second_;
     }
     release(*handle);
+    analyseMain();
 }
 
 void MpvMusicPlayer::setPaused(client::ItemId id, bool paused)
@@ -230,7 +228,6 @@ void MpvMusicPlayer::seek(client::ItemId id, double seconds)
     const Command command(commanded_, true);
     Handle *handle = find(id);
     if (handle == nullptr) return;
-    renewFilters(*handle);
     handle->backend->seek(seconds);
 }
 
@@ -293,6 +290,8 @@ void MpvMusicPlayer::setExclusive(bool exclusive)
     setEach(QStringLiteral("audio-exclusive"), yesNo(exclusive));
     // The samples of the next track may be of another format, and `yes` would convert them.
     setEach(QStringLiteral("gapless-audio"), exclusive ? QStringLiteral("weak") : QStringLiteral("yes"));
+    writeFilter(main_);
+    writeFilter(second_);
 }
 
 void MpvMusicPlayer::setAudioDelay(client::ItemId id, double seconds)
@@ -312,41 +311,39 @@ bool MpvMusicPlayer::isExact(client::ItemId id) const
 
 void MpvMusicPlayer::setSound(client::ItemId id, const std::vector<client::SoundStage> &sound)
 {
-    const Command command(commanded_, true);
-    if (Handle *handle = find(id)) setFilters(*handle, EqualizerChain::build(sound).stages, false);
+    if (const auto filter = filters_.find(id); filter != filters_.end()) filter->second.sound.set(sound);
 }
 
-void MpvMusicPlayer::setFilters(Handle &handle, const QStringList &filters, bool rebuild)
+void MpvMusicPlayer::analyseMain()
 {
-    const auto commands = rebuild || handle.builtFilters.isEmpty() || filters.isEmpty()
-        ? std::nullopt : EqualizerChain::commandsBetween(handle.runningFilters, filters);
-    const bool sent = commands && std::ranges::all_of(*commands, [&handle](const FilterCommand &command) {
-        return handle.backend->command({QStringLiteral("af-command"), QStringLiteral("baander"), command.key, command.value, command.target});
-    });
-    handle.runningFilters = filters;
-    if (!sent) handle.builtFilters = filters;
-    writeFilters(handle, rebuild);
+    main_.line->setTap(analysis_.isWatched() ? analysis_.tap() : SampleTap());
+    second_.line->setTap({});
 }
 
-void MpvMusicPlayer::renewFilters(Handle &handle)
+QString MpvMusicPlayer::addFilter(const Handle &handle, const client::PlayerItem &item)
 {
-    if (handle.runningFilters != handle.builtFilters) setFilters(handle, handle.runningFilters, true);
+    filters_.erase(item.id);
+    Filter &filter = filters_.emplace(item.id, Filter{.sound = EntrySound(handle.line, item.sound), .added = {}, .running = {}}).first->second;
+    filter.added = wantedFilter(filter);
+    filter.running = filter.added;
+    return filter.added;
 }
 
-void MpvMusicPlayer::writeFilters(Handle &handle, bool always)
+QString MpvMusicPlayer::wantedFilter(const Filter &filter) const
 {
-    QString property;
-    if (!handle.builtFilters.isEmpty()) {
-        // mpv keeps the running filter for an entry whose text is the same, so the analysis can come and
-        // go without a rebuild of the equalizer.
-        QStringList entries{&handle == &main_ ? analysis_.mpvAudioFilter() : QString(),
-                            EqualizerChain::graphOf(handle.builtFilters).mpvAudioFilter};
-        entries.removeAll(QString());
-        property = entries.join(QLatin1Char(','));
-    }
-    if (property == handle.audioFilter && (!always || property.isEmpty())) return;
-    handle.audioFilter = property;
-    handle.backend->setPropertyString(kAudioFilter, property);
+    // Not a null string: mpv ends a change of an option with the entry only when the entry names the option.
+    return exclusive_ ? QStringLiteral("") : filter.sound.mpvAudioFilter();
+}
+
+void MpvMusicPlayer::writeFilter(Handle &handle)
+{
+    // Before mpv has opened the entry, the option would be that of all entries.
+    const auto filter = filters_.find(handle.current);
+    if (!handle.opened || filter == filters_.end()) return;
+    const QString wanted = wantedFilter(filter->second);
+    if (std::exchange(filter->second.running, wanted) == wanted) return;
+    handle.writesFilters = true;
+    handle.backend->setPropertyString(kAudioFilter, wanted);
 }
 
 // The outputs.
@@ -356,9 +353,6 @@ void MpvMusicPlayer::setOutput(const std::string &name)
     const Command command(commanded_, true);
     output_ = core::toQt(name);
     setEach(kAudioDevice, deviceOption(output_));
-    for (Handle *handle : {&main_, &second_}) {
-        if (handle->initialized) renewFilters(*handle);
-    }
 }
 
 void MpvMusicPlayer::followOutputs()
@@ -370,7 +364,7 @@ void MpvMusicPlayer::followOutputs()
         }
     }
     // Without a handle there is no list. One that cannot start says why when an item is opened.
-    if (!initialize(main_, {})) return;
+    if (!initialize(main_)) return;
     // mpv itself reports the list only when it changes.
     QMetaObject::invokeMethod(this, [this] {
         if (const QVariant devices = main_.backend->property(kAudioDeviceList); devices.isValid()) reportOutputs(devices);
@@ -429,10 +423,16 @@ void MpvMusicPlayer::fileLoaded(Handle &handle, qint64 entry)
 {
     const client::ItemId id = handle.items.value(entry);
     if (id == 0) return;
-    // mpv built the graph of a following item from the property.
-    if (id != handle.current) handle.runningFilters = handle.builtFilters;
     handle.current = id;
     handle.opened = true;
+    // mpv has the filter that the entry was added with, and the mode may have changed since. A filter written for the
+    // entry before this one may have reached this one, if mpv had moved on by then.
+    if (const auto filter = filters_.find(id); filter != filters_.end()) {
+        filter->second.running = handle.writesFilters ? std::nullopt : std::optional(filter->second.added);
+    }
+    writeFilter(handle);
+    // The numbers of the items only grow.
+    std::erase_if(filters_, [&](const auto &filter) { return filter.first < id && filter.first != main_.current && filter.first != second_.current; });
     tell(handlers_.started, id);
     // What mpv found out as it opened the item. The core may have closed it since.
     if (const Handle *now = find(id)) {

@@ -997,6 +997,10 @@ The one list of songs, with its current song and position, that a member's Subso
 
 ## Audio playback
 
+### Sound chain
+
+The steps that a native client applies to the decoded sound of a song, in the member's order: preamp, equalizer, compressor, stereo width, crossfeed, loudness contour, master gain, and the loudness normalisation with its limiter. The client core has the code, so each native client sounds the same. A change of a setting fades. A song that follows without a gap goes on with the chain of the one before it. Bit-perfect playback has no sound chain.
+
 ### Loudness target
 
 The loudness, measured in LUFS, that playback normalization aims to reach.

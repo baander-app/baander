@@ -37,6 +37,8 @@ class SoundProcessor : BaseAudioProcessor(), SoundStages {
     private var chainStages: List<SoundStage> = emptyList()
     private var chainFormat = AudioFormat.NOT_SET
     private var hasEnded = false
+    /** The song has ended, and the chain still holds the last frames of it. */
+    private var isEndDue = false
 
     override fun apply(item: ItemId, stages: List<SoundStage>) {
         isNormalizing = stages.any { it is SoundStage.Limiter }
@@ -60,10 +62,12 @@ class SoundProcessor : BaseAudioProcessor(), SoundStages {
 
     override fun onFlush(streamMetadata: StreamMetadata) {
         itemOf(streamMetadata)?.let(::begin)
-        // The sink ends the stream before a song that follows, and not before a jump.
-        if (!hasEnded || inputAudioFormat != chainFormat) closeChain()
+        // The sink ends the stream before a song that follows, and not before a jump. It waits for the end of the song,
+        // too, unless a jump comes meanwhile.
+        if (!hasEnded || isEndDue || inputAudioFormat != chainFormat) closeChain()
         chainFormat = inputAudioFormat
         hasEnded = false
+        isEndDue = false
     }
 
     private fun itemOf(stream: StreamMetadata): ItemId? {
@@ -86,17 +90,31 @@ class SoundProcessor : BaseAudioProcessor(), SoundStages {
         return open ?: SoundChain(wanted, chainFormat.sampleRate, chainFormat.channelCount).also { chain = it }
     }
 
+    /** A processor in front of this one makes the sink say so several times. */
     override fun onQueueEndOfStream() {
+        if (hasEnded) return
         hasEnded = true
-        val ended = chain ?: return
-        val output = replaceOutputBuffer(ended.delayInBytes)
-        ended.end(output)
-        output.flip()
+        isEndDue = chain != null
+    }
+
+    override fun isEnded() = super.isEnded() && !isEndDue
+
+    /** The sink may still have a part of the last output when it ends the stream, so the end waits until that is taken. */
+    override fun getOutput(): ByteBuffer {
+        if (super.isEnded() && isEndDue) {
+            isEndDue = false
+            val ended = currentChain()
+            val output = replaceOutputBuffer(ended.delayInBytes)
+            ended.end(output)
+            output.flip()
+        }
+        return super.getOutput()
     }
 
     override fun onReset() {
         closeChain()
         chainFormat = AudioFormat.NOT_SET
+        isEndDue = false
     }
 
     private fun closeChain() {

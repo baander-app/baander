@@ -89,6 +89,29 @@ In C the player is the table `baander_player`. The app leaves out the functions 
 its player lacks, and reports with `baander_client_player_event()`. An HTTP request that fills a
 buffer names it: after the head, `http_receive` says whether the body goes into the buffer.
 
+## The sound chain
+
+`soundStages()` turns a member's audio preferences into stages, and the core gives every item of
+the player its own. `SoundChain` (`media/sound_chain.h`) applies them to decoded samples. The
+Android app and the Qt client both use it, so a setting sounds the same in both. An app in
+another language reaches it through `baander_sound_chain_create()` and the functions beside it.
+
+- It takes interleaved 16-bit integers or 32-bit floats and any number of channels, and
+  computes in 64-bit floats. The app says which channel lies on the other side of each one,
+  because decoders order the channels differently.
+- Its output is 5 ms late whatever the sound is, because the limiter looks that far ahead.
+  `process()` holds the first 5 ms of a song back and `end()` writes them, so a song keeps its
+  length. The chain then goes on with the song that follows without a gap. A jump needs a new
+  chain.
+- `set()` fades to another sound within a tenth of a second.
+- The limiter is that of Bånder Audio Core. It gets the loudest channel of each frame, and the
+  chain applies its gain to all of them.
+- The compressor follows `CompressorCurve`, the curve of the browsers'
+  `DynamicsCompressorNode`, because the web app and the native apps share the settings.
+
+Android runs the chain in an audio processor of ExoPlayer. libmpv has no such place, so the Qt
+client's FFmpeg has a [filter that hands the samples over](../../../docker/ffmpeg/client/README.md).
+
 ## Outages
 
 `StreamRecovery` in `src/media` brings back what the network interrupted. It asks the server whether it
@@ -519,11 +542,7 @@ albums.more()       // when the end of the list comes into view
 - Android has no Argon2id either, and the library has the reference implementation built in. A television
   passes `Household(Argon2)`.
 - `SoundChain` applies the stages of `MediaPlaying.setSound` to 16-bit samples in direct buffers, for a player
-  with the ability `PROCESSING`. Its filters sound as those of the Qt client do. A change of the
-  stages fades, so it makes no click.
-- `CompressorCurve` is what the compressor does to a level, and what its make-up gain adds. It is the curve of the
-  browsers' `DynamicsCompressorNode`, because the web app and the native apps share the settings. The sound chain
-  applies it as it is. The Qt client gives FFmpeg's `acompressor` the settings that come closest to it.
+  with the ability `PROCESSING`. [The sound chain](#the-sound-chain) describes what it does.
 - A service that throws has failed. The core gets the reason when it waits for an answer, and the app's
   log gets it otherwise.
 - The app closes the client before it ends the looper. Until then the core holds the services.

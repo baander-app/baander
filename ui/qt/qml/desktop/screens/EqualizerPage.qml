@@ -1488,7 +1488,7 @@ FocusScope {
                         DesktopText {
                             objectName: "equalizerProcessingNote"
                             width: parent.width
-                            text: "The Qt music engine applies the full processing chain in your saved stage order through mpv's lavfi filters: EQ and preamp, compressor, stereo width, crossfeed, loudness contour, master gain and loudness normalisation."
+                            text: "Bånder's sound chain applies every stage in your saved order: EQ and preamp, compressor, stereo width, crossfeed, loudness contour, master gain and loudness normalisation."
                             typeRole: DesktopTheme.text.caption
                             color: DesktopTheme.color.mutedForeground
                             wrapMode: Text.WordWrap
@@ -1697,7 +1697,7 @@ FocusScope {
                                 }
 
                                 DesktopText {
-                                    text: "Stages run in this order; each enabled stage is rendered by mpv's lavfi audio filter graph."
+                                    text: "Enabled stages run in this order. A change fades in while the music plays."
                                     width: parent.width
                                     typeRole: DesktopTheme.text.caption
                                     color: DesktopTheme.color.mutedForeground
@@ -1762,17 +1762,11 @@ FocusScope {
                                 }
 
                                 // Compressor
-                                Row {
-                                    width: parent.width
-                                    spacing: 8
-                                    DesktopSwitch {
-                                        objectName: "equalizerCompressionSwitch"
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        checked: equalizerModel.compressionEnabled
-                                        text: "Compressor"
-                                        onToggled: function(checked) { equalizerModel.setCompressionEnabled(checked) }
-                                    }
-                                    DesktopBadge { text: "lavfi acompressor"; variant: "outline" }
+                                DesktopSwitch {
+                                    objectName: "equalizerCompressionSwitch"
+                                    checked: equalizerModel.compressionEnabled
+                                    text: "Compressor"
+                                    onToggled: function(checked) { equalizerModel.setCompressionEnabled(checked) }
                                 }
                                 Row {
                                     width: parent.width
@@ -2780,11 +2774,12 @@ FocusScope {
                             Column {
                                 width: Math.min(340, parent.width)
                                 spacing: 2
-                                DesktopText { text: "ENGINE FILTER GRAPH"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
+                                DesktopText { text: "ENGINE SOUND CHAIN"; heading: true; typeRole: DesktopTheme.text.label; color: DesktopTheme.color.mutedForeground }
                                 DesktopText {
-                                    objectName: "equalizerFilterGraphText"
+                                    objectName: "equalizerSoundStagesText"
                                     width: parent.width
-                                    text: root.playback.filterGraph.length > 0 ? root.playback.filterGraph : "No active audio filters (bit-perfect path when supported)"
+                                    text: root.playback.soundStages.length > 0 ? root.playback.soundStages.join("\n")
+                                        : "No active audio filters (bit-perfect path when supported)"
                                     typeRole: DesktopTheme.text.caption
                                     mono: true
                                     color: DesktopTheme.color.mutedForeground

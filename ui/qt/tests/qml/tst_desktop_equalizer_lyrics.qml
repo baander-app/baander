@@ -30,7 +30,7 @@ TestCase {
                 property var currentTrack: ({ title: "Track", artistName: "Artist", albumName: "Album", publicId: "song-1", length: 240 })
                 property string outputMode: "processed"
                 property bool bitPerfect: false
-                property string filterGraph: ""
+                property var soundStages: []
                 property real normalizationGainDb: 0
                 property var unavailableSettings: []
                 property bool crossfadeActive: false

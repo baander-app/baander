@@ -1,5 +1,7 @@
 #include "playback/music_fixture.h"
 
+#include "baander/client/media/equalizer_chain.h"
+
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -333,6 +335,36 @@ TEST_CASE("one track fades into the next")
     CHECK(f.playback->state() == MusicState::Playing);
     CHECK(f.playedIds() == Ids{"a", "b"});
     CHECK(f.player.opens.size() == 1);
+}
+
+TEST_CASE("a song that fades in has filters for its own rate, and keeps them")
+{
+    FadeFixture f;
+    AudioPreferences preferences;
+    preferences.bands[5].gain = 6;
+    f.playback->setAudioPreferences(preferences);
+    f.fade();
+    REQUIRE(f.player.beside);
+    const std::vector<SoundStage> before = f.player.beside->sound;
+    f.player.handlers().sampleRate(f.player.beside->opened.id, 96000);
+    CHECK(f.player.beside->sound == soundStages(preferences, std::nullopt, 96000, 100));
+    CHECK(f.player.beside->sound != before);
+    CHECK(f.playback->sound() == before);
+    f.advance(5s);
+    REQUIRE(f.playing() == "b");
+    CHECK(f.playback->sound() == soundStages(preferences, std::nullopt, 96000, 100));
+}
+
+TEST_CASE("a song that fades in has the sound of now")
+{
+    FadeFixture f;
+    f.fade();
+    AudioPreferences quieter = normalized();
+    quieter.masterGain = -6;
+    f.playback->setAudioPreferences(quieter);
+    REQUIRE(f.player.beside);
+    CHECK(hasGain(f.player.beside->sound, 0.501187));
+    CHECK(hasGain(f.player.items.front().sound, 0.501187));
 }
 
 TEST_CASE("an edit during a fade keeps its track or takes another")

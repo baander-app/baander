@@ -27,9 +27,17 @@ constexpr double kFadeSeconds = 0.1;
 constexpr int kLimiterAttackMs = 5;
 constexpr int kLimiterReleaseMs = 200;
 
+/** Shorter at the rates of DSD, for which the limiter has no room. */
+int attackAt(int sampleRate)
+{
+    int milliseconds = kLimiterAttackMs;
+    while (aac_limiter_lookahead(sampleRate, milliseconds) > AAC_LIMITER_MAX_LOOKAHEAD) --milliseconds;
+    return milliseconds;
+}
+
 std::size_t delayAt(int sampleRate)
 {
-    return static_cast<std::size_t>(std::max(1LL, aac_limiter_lookahead(sampleRate, kLimiterAttackMs)));
+    return static_cast<std::size_t>(std::max(1LL, aac_limiter_lookahead(sampleRate, attackAt(sampleRate))));
 }
 
 struct GainStage
@@ -259,7 +267,7 @@ private:
                            .delay = delayOf(sampleRate, opposite.size()),
                            .peaks = delayOf(sampleRate, 1),
                            .limiter = std::vector<AacLimiter>(1)};
-        aac_limiter_init(stage.limiter.data(), 1, sampleRate, kLimiterAttackMs, kLimiterReleaseMs);
+        aac_limiter_init(stage.limiter.data(), 1, sampleRate, attackAt(sampleRate), kLimiterReleaseMs);
         return stage;
     }
 
@@ -280,7 +288,7 @@ private:
 
 double load(float sample)
 {
-    return sample;
+    return withoutDamage(sample);
 }
 
 double load(std::int16_t sample)
@@ -299,6 +307,12 @@ void store(double sample, std::int16_t &output)
 }
 
 } // namespace
+
+float withoutDamage(float sample)
+{
+    // It is false for what is no number.
+    return std::abs(sample) < 1000 ? sample : 0;
+}
 
 struct SoundChain::State
 {
@@ -430,6 +444,8 @@ std::size_t SoundChain::finish(Sample *output)
 {
     // The chain itself goes on in the song that follows.
     State end(*state_);
+    // Otherwise the limiter of a third sound could be the one that join() finds here.
+    end.changedAgain = false;
     Sample *at = output;
     for (std::size_t left = delay() * channels(); left > 0;) {
         const std::size_t samples = std::min(left, end.work.size());

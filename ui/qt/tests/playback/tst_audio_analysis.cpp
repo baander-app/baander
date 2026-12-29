@@ -1,83 +1,75 @@
 #include "playback/audio_analysis.h"
-#include "playback/mpv_player.h"
 
-#include <QFile>
-#include <QRegularExpression>
 #include <QSignalSpy>
-#include <QTemporaryDir>
 #include <QTest>
-#include <QUdpSocket>
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
+#include <thread>
+#include <vector>
 
-using namespace Qt::StringLiterals;
+#if BAANDER_QT_HAVE_FFMPEG
+extern "C" {
+#include <libavutil/channel_layout.h>
+}
+#endif
+
 using namespace baander::playback;
 
+#if BAANDER_QT_HAVE_FFMPEG
 namespace {
 
-/** A tone at -18.06 dBFS peak in both channels, changed by `volume`. */
-QString tone(int frequency, double seconds, const QString &volume = u"0dB"_s)
+/** A tone with this RMS level in dBFS on each channel, in the blocks that decoders give. */
+void feed(const SampleListener &listener, int frequency, double seconds, double from, double level, int rate = 48000, int channels = 2)
 {
-    return u"av://lavfi:sine=frequency=%1:sample_rate=48000:duration=%2,volume=%3,pan=stereo|c0=c0|c1=c0,aformat=sample_fmts=s16"_s
-        .arg(frequency).arg(seconds).arg(volume);
-}
-
-QMap<QString, QString> options(const QString &filter)
-{
-    return {{u"config"_s, u"no"_s}, {u"vo"_s, u"null"_s}, {u"vid"_s, u"no"_s}, {u"idle"_s, u"yes"_s},
-            {u"ao"_s, u"null"_s}, {u"af"_s, filter}};
-}
-
-void send(quint16 port, const QByteArray &text)
-{
-    QUdpSocket socket;
-    socket.writeDatagram(text, QHostAddress::LocalHost, port);
-    socket.waitForBytesWritten();
-}
-
-quint16 portOf(const AudioAnalysis &analysis)
-{
-    static const QRegularExpression expression(u"127\\.0\\.0\\.1\\\\\\\\:(\\d+)"_s);
-    return expression.match(analysis.mpvAudioFilter()).captured(1).toUShort();
-}
-
-QByteArray frame(double seconds, double level)
-{
-    QByteArray text = "frame:1    pts:48000   pts_time:" + QByteArray::number(seconds) + "\nlavfi.r128.M="
-        + QByteArray::number(level) + '\n';
-    for (int channel = 1; channel <= 4; ++channel) {
-        text += "lavfi.astats." + QByteArray::number(channel) + ".RMS_level=" + QByteArray::number(level) + '\n';
+    const double amplitude = std::numbers::sqrt2 * std::pow(10.0, level / 20);
+    const int frames = static_cast<int>(std::lround(seconds * rate));
+    std::vector<float> samples;
+    for (int frame = 0; frame < frames; ++frame) {
+        const auto sample = static_cast<float>(amplitude * std::sin(2 * std::numbers::pi * frequency * frame / rate));
+        samples.insert(samples.end(), static_cast<std::size_t>(channels), sample);
     }
-    for (int band = 1; band <= AudioAnalysis::kBandCount; ++band) {
-        text += "lavfi.astats." + QByteArray::number(band) + ".Peak_level=" + QByteArray::number(level) + '\n';
+    std::span<const float> rest(samples);
+    for (int frame = 0; !rest.empty(); frame += 1152) {
+        const auto block = rest.first(std::min<std::size_t>(rest.size(), 1152 * static_cast<std::size_t>(channels)));
+        listener(block, from + static_cast<double>(frame) / rate);
+        rest = rest.subspan(block.size());
     }
-    return text;
 }
+
+const AVChannelLayout kStereo = AV_CHANNEL_LAYOUT_STEREO;
 
 } // namespace
+#endif
 
 class AudioAnalysisTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+#if !BAANDER_QT_HAVE_FFMPEG
+        QSKIP("FFmpeg is not built into this client.", SkipAll);
+#endif
+    }
+
+#if BAANDER_QT_HAVE_FFMPEG
     void aToneOf1KhzPeaksInThe1KhzBand()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         AudioAnalysis analysis;
         QObject viewer;
         analysis.watch(&viewer);
-        MpvPlayer player;
-        analysis.setPlayhead([&player] { return player.position(); });
-        QString error;
-        QVERIFY2(player.initialize(options(analysis.mpvAudioFilter()), &error), qPrintable(error));
-        QVERIFY(player.load(tone(1000, 4), 0, false));
+        const auto listener = analysis.tap()(48000, kStereo);
+        QVERIFY(listener);
+        // mpv hands the samples over on a thread of its own.
+        std::thread([&listener] { feed(listener, 1000, 2, 0, -21.07); }).join();
         const qsizetype reference = AudioAnalysis::frequencies().indexOf(1000.0);
         const auto band = [&analysis, reference](int distance) { return analysis.bands().at(reference + distance); };
-        // The start of the tone reaches all bands for a moment.
-        QTRY_VERIFY(std::abs(band(0) + 18.06) < 0.2 && band(-1) < band(0) - 10 && band(1) < band(0) - 10);
+        QTRY_VERIFY(std::abs(band(0) + 18.06) < 0.2);
+        QVERIFY(band(-1) < band(0) - 10 && band(1) < band(0) - 10);
         const QList<double> bands = analysis.bands();
         QCOMPARE(std::ranges::max_element(bands) - bands.begin(), reference);
         // A sine's RMS is 3 dB below its peak, and equal channels have no side.
@@ -87,38 +79,22 @@ private slots:
         QCOMPARE(analysis.sideDb(), AudioAnalysis::kFloorDb);
         QVERIFY(std::abs(analysis.correlation() - 1.0) < 0.01);
         // BS.1770 counts both channels, so a stereo sine reads 3 dB above its RMS; K-weighting is flat at 1 kHz.
-        QTRY_VERIFY(std::abs(analysis.momentaryLufs() + 18.06) < 0.5);
-        player.stop();
+        QVERIFY(std::abs(analysis.momentaryLufs() + 18.06) < 0.5);
     }
 
-    void theSamplesThatPlayAreTheOnesThatWereDecoded()
+    void aSongOfAnyFormatIsMeasured()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        QTemporaryDir directory;
-        const auto render = [this, &directory](const QString &name, const QString &filter) {
-            const QString path = directory.filePath(name);
-            QMap<QString, QString> rendering = options(filter);
-            rendering.insert(u"ao"_s, u"pcm"_s);
-            rendering.insert(u"ao-pcm-file"_s, path);
-            rendering.insert(u"ao-pcm-waveheader"_s, u"no"_s);
-            {
-                MpvPlayer player;
-                bool ended = false;
-                connect(&player, &MediaBackend::endFile, this, [&ended] { ended = true; });
-                if (!player.initialize(rendering) || !player.load(tone(997, 2, u"15dB"_s), 0, false)
-                    || !QTest::qWaitFor([&ended] { return ended; }, 10000)) {
-                    return QByteArray();
-                }
-            }
-            QFile file(path);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        AudioAnalysis analysis;
-        QObject viewer;
-        analysis.watch(&viewer);
-        const QByteArray plain = render(u"plain.pcm"_s, {});
-        QVERIFY(plain.size() > 1.9 * 48000 * 4);
-        QVERIFY(render(u"analysed.pcm"_s, analysis.mpvAudioFilter()) == plain);
+        const AVChannelLayout mono = AV_CHANNEL_LAYOUT_MONO;
+        const AVChannelLayout surround = AV_CHANNEL_LAYOUT_5POINT1;
+        for (const auto &[rate, layout] : {std::pair{44100, &mono}, {96000, &surround}}) {
+            AudioAnalysis analysis;
+            QObject viewer;
+            analysis.watch(&viewer);
+            const auto listener = analysis.tap()(rate, *layout);
+            QVERIFY(listener);
+            feed(listener, 1000, 1, 0, -20, rate, layout->nb_channels);
+            QTRY_VERIFY(analysis.leftDb() > -30);
+        }
     }
 
     void framesWaitForThePlayhead()
@@ -128,35 +104,50 @@ private slots:
         analysis.watch(&viewer);
         double playhead = 9.9;
         analysis.setPlayhead([&playhead] { return playhead; });
-        const quint16 port = portOf(analysis);
-        QVERIFY(port > 0);
-
-        // A frame counts once the next one begins, and a datagram ends anywhere in a line.
-        const QByteArray frames = frame(10.0, -20) + frame(10.04, -30) + frame(10.08, -40);
-        send(port, frames.first(700));
-        send(port, frames.sliced(700));
+        const auto listener = analysis.tap()(48000, kStereo);
+        // The loudness is measured in blocks of 100 ms.
+        feed(listener, 1000, 0.2, 10.0, -20);
+        feed(listener, 1000, 0.2, 10.2, -30);
         QTest::qWait(80);
         QCOMPARE(analysis.leftDb(), AudioAnalysis::kFloorDb);
-        playhead = 10.01;
-        QTRY_COMPARE(analysis.leftDb(), -20.0);
-        QCOMPARE(analysis.bands().last(), -20.0);
-        QCOMPARE(analysis.momentaryLufs(), -20.0);
-        playhead = 10.05;
-        QTRY_COMPARE(analysis.leftDb(), -30.0);
+        playhead = 10.1;
+        QTRY_VERIFY(std::abs(analysis.leftDb() + 20) < 0.1);
+        playhead = 10.3;
+        QTRY_VERIFY(std::abs(analysis.leftDb() + 30) < 0.1);
 
         // After a jump back the frames of the old position are not shown.
-        playhead = 1;
-        send(port, frame(1.0, -10) + frame(1.04, -10));
-        QTRY_COMPARE(analysis.leftDb(), -10.0);
+        feed(listener, 1000, 0.2, 10.4, -40);
+        playhead = 1.1;
+        feed(analysis.tap()(48000, kStereo), 1000, 0.2, 1.0, -10);
+        QTRY_VERIFY(std::abs(analysis.leftDb() + 10) < 0.1);
         analysis.reset();
         QCOMPARE(analysis.leftDb(), AudioAnalysis::kFloorDb);
     }
 
-    void onlyAViewerKeepsTheFilter()
+    void whatArrivesAfterTheLastViewerIsNotShown()
+    {
+        SampleListener listener;
+        {
+            AudioAnalysis analysis;
+            QObject viewer;
+            analysis.watch(&viewer);
+            listener = analysis.tap()(48000, kStereo);
+            analysis.unwatch(&viewer);
+            feed(listener, 1000, 0.2, 0, -20);
+            QTest::qWait(60);
+            QCOMPARE(analysis.leftDb(), AudioAnalysis::kFloorDb);
+        }
+        // mpv may have a block more for an analysis that is gone.
+        feed(listener, 1000, 0.2, 0.2, -20);
+        QCoreApplication::processEvents();
+    }
+#endif
+
+    void onlyAViewerKeepsItRunning()
     {
         AudioAnalysis analysis;
-        QSignalSpy changed(&analysis, &AudioAnalysis::filterChanged);
-        QVERIFY(analysis.mpvAudioFilter().isEmpty());
+        QSignalSpy changed(&analysis, &AudioAnalysis::watchedChanged);
+        QVERIFY(!analysis.isWatched());
         QObject first;
         analysis.watch(&first);
         {
@@ -164,14 +155,11 @@ private slots:
             analysis.watch(&second);
             analysis.watch(&second);
             QCOMPARE(changed.count(), 1);
-            QVERIFY(!analysis.mpvAudioFilter().isEmpty());
         }
         QVERIFY(analysis.isWatched());
         analysis.unwatch(&first);
-        QVERIFY(analysis.mpvAudioFilter().isEmpty());
+        QVERIFY(!analysis.isWatched());
         QCOMPARE(changed.count(), 2);
-        analysis.watch(&first);
-        QVERIFY(portOf(analysis) > 0);
     }
 };
 

@@ -51,7 +51,7 @@ class MusicEngine : public QObject
     Q_PROPERTY(QVariantMap currentTrack READ currentTrack NOTIFY currentTrackChanged)
     Q_PROPERTY(QString outputMode READ outputMode NOTIFY outputModeChanged)
     Q_PROPERTY(bool bitPerfect READ bitPerfect NOTIFY outputModeChanged)
-    Q_PROPERTY(QString filterGraph READ filterGraph NOTIFY audioProcessingChanged)
+    Q_PROPERTY(QStringList soundStages READ soundStages NOTIFY audioProcessingChanged)
     Q_PROPERTY(double normalizationGainDb READ normalizationGainDb NOTIFY normalizationGainChanged)
     Q_PROPERTY(QStringList unavailableSettings READ unavailableSettings NOTIFY preferencesChanged)
     Q_PROPERTY(bool crossfadeActive READ crossfadeActive NOTIFY crossfadeActiveChanged)
@@ -130,8 +130,8 @@ public:
     QVariantMap currentTrack() const;
     QString outputMode() const { return bitPerfect() ? QStringLiteral("bit-perfect") : QStringLiteral("processed"); }
     bool bitPerfect() const { return playback_.isExact(); }
-    /** The filters that the current track asks for, as mpv reads them. */
-    QString filterGraph() const { return filterGraph_; }
+    /** What happens to the sound of the current track, step by step. */
+    QStringList soundStages() const { return describeSound(playback_.sound()); }
     double normalizationGainDb() const { return playback_.normalizationGainDb(); }
     QVariant trackLoudnessLufs() const;
     QStringList unavailableSettings() const { return core::listToQt(playback_.unavailableSettings()); }
@@ -201,7 +201,6 @@ private:
     client::MusicPlayback playback_;
     RadioPlayer radio_{playback_};
 
-    QString filterGraph_;
     QElapsedTimer positionAge_;
     QMetaObject::Connection apiDestroyed_;
     QMetaObject::Connection queueDestroyed_;

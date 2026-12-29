@@ -39,9 +39,10 @@ typedef struct AVBaanderSound {
     /**
      * Processes samples in place.
      *
+     * @param seconds the time of the first sample, or NAN when the stream has none
      * @return the number of frames written, at most `frames`. The stream holds the others back.
      */
-    int (*process)(void *stream, float *samples, int frames);
+    int (*process)(void *stream, float *samples, int frames, double seconds);
 
     /**
      * Writes what the stream holds back, after its last sample.

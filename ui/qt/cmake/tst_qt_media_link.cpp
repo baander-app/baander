@@ -13,6 +13,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <vector>
@@ -42,6 +43,8 @@ struct Calls
     int begun = 0;
     int ended = 0;
     int closed = 0;
+    /** Of the first sample in the block that came last. */
+    double seconds = 0;
 } calls;
 
 const AVBaanderSound kSound{
@@ -50,7 +53,10 @@ const AVBaanderSound kSound{
         ++calls.begun;
         return new Late;
     },
-    .process = [](void *stream, float *samples, int frames) { return static_cast<Late *>(stream)->run(samples, frames); },
+    .process = [](void *stream, float *samples, int frames, double seconds) {
+        calls.seconds = seconds;
+        return static_cast<Late *>(stream)->run(samples, frames);
+    },
     .end = [](void *stream, float *samples, int frames) {
         ++calls.ended;
         std::copy_n(static_cast<Late *>(stream)->held.end() - frames, frames, samples);
@@ -135,7 +141,8 @@ int main()
         return 1;
     }
     avfilter_baander_sound_set(&kSound);
-    if (!passes("key=7") || calls.begun != 1 || calls.ended != 1 || calls.closed != 1) {
+    if (!passes("key=7") || calls.begun != 1 || calls.ended != 1 || calls.closed != 1
+        || std::lround(calls.seconds * 48000) != 600) {
         std::fprintf(stderr, "baander_sound does not hand samples over\n");
         return 1;
     }

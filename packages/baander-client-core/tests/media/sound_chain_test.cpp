@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <ranges>
 
@@ -288,6 +289,7 @@ TEST_CASE("floats have the sound of integers and pass full scale")
     for (std::size_t i = 0; i < floats.size(); ++i) CHECK(std::abs(floats[i] * 32768 - integers[i]) <= 0.51);
     CHECK(std::ranges::max(as(gain(12))) == doctest::Approx(0.7 * std::pow(10.0, 0.6)).epsilon(0.001));
 }
+
 TEST_CASE("a change during a song makes no click")
 {
     constexpr double kTone = 220;
@@ -409,5 +411,61 @@ TEST_CASE("two songs that belong together join without a step while the limiter 
             // Behind the join it is the uncut one again.
             CHECK(std::ranges::equal(std::span(out).subspan(first.size() + 480), std::span(whole).subspan(first.size() + 480)));
         }
+    }
+}
+
+TEST_CASE("a song that ends while the sound changes twice joins the next one without a step")
+{
+    const Samples in = tone(50, 1, 40'000);
+    const int own = [&in] {
+        int most = 0;
+        for (std::size_t i = 2; i < in.size(); ++i) most = std::max(most, std::abs(in[i] - in[i - 2]));
+        return most;
+    }();
+    // The first change is complete 5040 frames after it began, and the second one waits for that.
+    for (std::size_t frames = 4700; frames < 5100; frames += 9) {
+        CAPTURE(frames);
+        SoundChain chain(limited(6), kRate, pairsOf(2));
+        const auto part = [&in](std::size_t from, std::size_t count) { return std::span(in).subspan(2 * from, 2 * count); };
+        const Samples before = feed(chain, part(0, 20'000));
+        chain.set(limited(5.9));
+        const Samples begun = feed(chain, part(20'000, 100));
+        chain.set(limited(5.8));
+        const Samples end = play(chain, part(20'100, frames));
+        const Samples next = play(chain, part(20'100 + frames, 5000));
+        const Samples out = joined({before, begun, end, next});
+        const std::size_t at = 2 * (20'100 + frames);
+        for (std::size_t i = at - 400; i < at + 400; ++i) REQUIRE(std::abs(out[i] - out[i - 2]) <= own);
+    }
+}
+
+TEST_CASE("a damaged sample is silence and leaves the filters alone")
+{
+    AudioPreferences preferences = withFilter(FilterShape::LowShelf, 200, 6, 0.7);
+    preferences.compressionEnabled = preferences.normalizationEnabled = true;
+    std::vector<float> samples;
+    for (const std::int16_t sample : tone(440, 0.25, kRate)) samples.push_back(static_cast<float>(sample) / 32768);
+    using Limits = std::numeric_limits<float>;
+    for (const float damage : {Limits::quiet_NaN(), Limits::infinity(), Limits::max(), -1e17F, 1e4F}) {
+        CAPTURE(damage);
+        SoundChain chain(stagesOf(preferences), kRate, pairsOf(2));
+        std::vector<float> damaged = samples;
+        damaged[2000] = damage;
+        const std::vector<float> out = play(chain, std::span(std::as_const(damaged)));
+        SoundChain other(stagesOf(preferences), kRate, pairsOf(2));
+        const std::vector<float> whole = play(other, std::span(std::as_const(samples)));
+        REQUIRE(out.size() == whole.size());
+        for (std::size_t i = kRate; i < out.size(); ++i) REQUIRE(std::abs(out[i] - whole[i]) < 0.001);
+    }}
+
+TEST_CASE("the highest rates have a limiter that looks less far ahead")
+{
+    for (const int rate : {1'638'000, 2'822'400, 22'579'200}) {
+        CAPTURE(rate);
+        const Samples in = tone(20'000, 1, 30'000, 1, rate);
+        const Samples out = processed(limited(6), in, 1, rate);
+        REQUIRE(out.size() == in.size());
+        CHECK(peak(out) <= 0.891251 * 32768);
+        CHECK(peak(out) > 0.88 * 32768);
     }
 }

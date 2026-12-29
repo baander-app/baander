@@ -3,7 +3,9 @@
 
 #include "media_http_server.h"
 #include "music_fixture.h"
-#include "sound_graph.h"
+
+#include "baander/client/media/equalizer_chain.h"
+#include "baander/client/media/sound_chain.h"
 
 #include <QDataStream>
 #include <QDateTime>
@@ -14,12 +16,16 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <numbers>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace Qt::StringLiterals;
@@ -28,23 +34,29 @@ using namespace baander::playback;
 
 namespace {
 
-QByteArray makeWav(const std::vector<qint16> &interleaved, int sampleRate, int channels)
+/** The mask has a bit for each speaker, in the order of the channels. */
+QByteArray makeWav(const std::vector<qint16> &interleaved, int sampleRate, int channels, quint32 speakers = 0)
 {
     QByteArray data;
     QDataStream stream(&data, QIODevice::WriteOnly);
     stream.setByteOrder(QDataStream::LittleEndian);
     const quint32 dataSize = static_cast<quint32>(interleaved.size() * 2);
     stream.writeRawData("RIFF", 4);
-    stream << static_cast<quint32>(36 + dataSize);
+    const quint32 formatSize = speakers == 0 ? 16 : 40;
+    stream << static_cast<quint32>(20 + formatSize + dataSize);
     stream.writeRawData("WAVE", 4);
     stream.writeRawData("fmt ", 4);
-    stream << static_cast<quint32>(16);
-    stream << static_cast<quint16>(1);
+    stream << formatSize;
+    stream << static_cast<quint16>(speakers == 0 ? 1 : 0xFFFE);
     stream << static_cast<quint16>(channels);
     stream << static_cast<quint32>(sampleRate);
     stream << static_cast<quint32>(sampleRate * channels * 2);
     stream << static_cast<quint16>(channels * 2);
     stream << static_cast<quint16>(16);
+    if (speakers != 0) {
+        stream << static_cast<quint16>(22) << static_cast<quint16>(16) << speakers << static_cast<quint16>(1);
+        stream.writeRawData("\x00\x00\x00\x00\x10\x00\x80\x00\x00\xAA\x00\x38\x9B\x71", 14);
+    }
     stream.writeRawData("data", 4);
     stream << dataSize;
     for (const qint16 sample : interleaved) stream << sample;
@@ -57,48 +69,25 @@ QByteArray constantWav(qint16 value, int frames, int sampleRate = 48000)
     return makeWav(samples, sampleRate, 2);
 }
 
-struct Tone
+/** A tone of the same phase on each channel, which is quieter the higher the number of the channel is. */
+std::vector<qint16> toneSamples(double amplitude, double frequency, int frames, int sampleRate = 48000, int channels = 2)
 {
-    QByteArray wav;
-    double inputRms = 0;
-    double inputPeak = 0;
-};
-
-Tone sineWav(double amplitude, double frequency, double seconds, int sampleRate = 48000)
-{
-    const int frames = static_cast<int>(seconds * sampleRate);
-    std::vector<qint16> samples(static_cast<size_t>(frames) * 2);
-    double sumSquares = 0;
-    double peak = 0;
+    std::vector<qint16> samples;
+    samples.reserve(static_cast<size_t>(frames) * channels);
     for (int i = 0; i < frames; ++i) {
-        const double raw = amplitude * std::sin(2.0 * M_PI * frequency * i / sampleRate);
-        const qint16 sample = static_cast<qint16>(std::lround(std::clamp(raw, -1.0, 1.0) * 32767.0));
-        samples[static_cast<size_t>(i) * 2] = sample;
-        samples[static_cast<size_t>(i) * 2 + 1] = sample;
-        const double decoded = static_cast<double>(sample) / 32768.0;
-        sumSquares += decoded * decoded * 2;
-        peak = std::max(peak, std::abs(decoded));
+        const double value = 32767.0 * amplitude * std::sin(2.0 * std::numbers::pi * frequency * i / sampleRate);
+        for (int channel = 0; channel < channels; ++channel) samples.push_back(static_cast<qint16>(std::lround(value / (1 + channel))));
     }
-    Tone tone;
-    tone.wav = makeWav(samples, sampleRate, 2);
-    tone.inputRms = std::sqrt(sumSquares / (static_cast<double>(frames) * 2));
-    tone.inputPeak = peak;
-    return tone;
+    return samples;
 }
 
-std::vector<float> readFloatPcm(const QString &path, int *channels = nullptr, int *rate = nullptr)
+std::vector<float> readFloatPcm(const QString &path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return {};
     const QByteArray bytes = file.readAll();
-    if (channels != nullptr) *channels = 2;
-    if (rate != nullptr) *rate = 48000;
     std::vector<float> samples(static_cast<size_t>(bytes.size() / 4));
-    for (size_t i = 0; i < samples.size(); ++i) {
-        float value = 0;
-        std::memcpy(&value, bytes.constData() + i * 4, 4);
-        samples[i] = value;
-    }
+    std::memcpy(samples.data(), bytes.constData(), samples.size() * 4);
     return samples;
 }
 
@@ -116,58 +105,113 @@ std::vector<qint16> readS16Pcm(const QString &path)
     return samples;
 }
 
-double rmsOf(const std::vector<float> &samples, int startFrame, int endFrame, int channels, int startChannel = 0)
+using Sound = std::vector<baander::client::SoundStage>;
+
+struct Song
 {
-    double sum = 0;
-    int count = 0;
-    for (int frame = startFrame; frame < endFrame; ++frame) {
-        for (int channel = 0; channel < channels; ++channel) {
-            const size_t index = static_cast<size_t>(frame) * channels + channel;
-            if (index >= samples.size()) break;
-            if (channel != startChannel && startChannel >= 0) continue;
-            const double value = samples[index];
-            sum += value * value;
-            ++count;
+    std::vector<qint16> samples;
+    Sound sound;
+};
+
+/** Every kind of stage, on a sound that the compressor and the limiter turn down. */
+Sound everyStage(double sampleRate = 48000)
+{
+    baander::client::AudioPreferences preferences;
+    preferences.bands[1].gain = 6;
+    preferences.bands[8].gain = -4;
+    preferences.compressionEnabled = preferences.stereoEnabled = preferences.crossfeedEnabled = preferences.normalizationEnabled = true;
+    preferences.masterGain = 3;
+    return baander::client::soundStages(preferences, std::nullopt, sampleRate, 100);
+}
+
+/** What a chain makes of the songs, one after the other. */
+std::vector<float> chained(const std::vector<Song> &songs, int sampleRate = 48000, std::vector<std::uint8_t> opposite = {1, 0})
+{
+    baander::client::SoundChain chain(songs.front().sound, sampleRate, std::move(opposite));
+    std::vector<float> all;
+    for (const Song &song : songs) {
+        chain.set(song.sound);
+        std::vector<float> samples;
+        samples.reserve(song.samples.size() + chain.delay() * chain.channels());
+        for (const qint16 sample : song.samples) samples.push_back(static_cast<float>(sample) / 32768);
+        size_t frames = chain.process(std::span<const float>(samples), samples.data());
+        samples.resize(song.samples.size() + chain.delay() * chain.channels());
+        frames += chain.end(samples.data() + frames * chain.channels());
+        all.insert(all.end(), samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(frames * chain.channels()));
+    }
+    return all;
+}
+
+/** More than the output into a file takes while it is paused, 65536 frames. A shorter first song would end before it is let go. */
+constexpr int kLong = 90'000;
+
+/** Plays songs into a file, as fast as mpv can. */
+class Render
+{
+public:
+    explicit Render(const std::vector<Song> &songs, int sampleRate = 48000, int channels = 2, const QMap<QString, QString> &options = {}, quint32 speakers = 0)
+    {
+        QMap<QString, QString> all{{u"ao"_s, u"pcm"_s}, {u"ao-pcm-file"_s, path()}, {u"ao-pcm-waveheader"_s, u"no"_s}, {u"audio-format"_s, u"float"_s}};
+        all.insert(options);
+        player.setOptionOverrides(all);
+        auto mpv = std::make_unique<MpvPlayer>();
+        backend = mpv.get();
+        player.setBackend(std::move(mpv));
+        player.setHandlers({.started = [this](baander::client::ItemId id) { started = id; },
+                            .ended = [this](baander::client::ItemId id, baander::client::PlayerEnd) { ended = id; }});
+        for (const Song &song : songs) {
+            const QString file = directory.filePath(u"%1.wav"_s.arg(++last));
+            QFile wav(file);
+            if (wav.open(QIODevice::WriteOnly)) wav.write(makeWav(song.samples, sampleRate, channels, speakers));
+            items.push_back({.id = last, .url = file.toStdString(), .sound = song.sound});
         }
     }
-    return count > 0 ? std::sqrt(sum / count) : 0;
+
+    /** Holds the first song until the others stand behind it. */
+    bool open()
+    {
+        if (!player.open(items.front(), true)) return false;
+        return std::ranges::all_of(items.begin() + 1, items.end(), [this](const auto &item) { return player.append(item); });
+    }
+
+    std::vector<float> play()
+    {
+        player.setPaused(started, false);
+        // A song ends when mpv has decoded it, and the file is whole when its output is closed.
+        const auto isWritten = [this] { return ended == last && backend->propertyString(u"current-ao"_s).isEmpty(); };
+        return QTest::qWaitFor(isWritten, 20'000) ? readFloatPcm(path()) : std::vector<float>();
+    }
+
+    std::vector<float> openAndPlay()
+    {
+        if (!open() || !QTest::qWaitFor([this] { return started == 1; })) return {};
+        return play();
+    }
+
+    QString path() const { return directory.filePath(u"output.pcm"_s); }
+
+    QTemporaryDir directory;
+    MpvMusicPlayer player;
+    MpvPlayer *backend = nullptr;
+    std::vector<baander::client::PlayerItem> items;
+    baander::client::ItemId last = 0;
+    baander::client::ItemId started = 0;
+    baander::client::ItemId ended = 0;
+};
+
+/** The largest step from one sample of a channel to the next. */
+double largestStep(std::span<const float> samples, size_t channels = 2)
+{
+    double most = 0;
+    for (size_t i = channels; i < samples.size(); ++i) most = std::max(most, std::abs(double{samples[i]} - samples[i - channels]));
+    return most;
 }
 
-double peakOf(const std::vector<float> &samples)
+double peakOf(std::span<const float> samples)
 {
     double peak = 0;
-    for (const float sample : samples) peak = std::max(peak, static_cast<double>(std::abs(sample)));
+    for (const float sample : samples) peak = std::max(peak, std::abs(double{sample}));
     return peak;
-}
-
-QMap<QString, QString> pcmOptions(const QString &path, const QString &filter = {})
-{
-    QMap<QString, QString> options;
-    options.insert(QStringLiteral("config"), QStringLiteral("no"));
-    options.insert(QStringLiteral("vo"), QStringLiteral("null"));
-    options.insert(QStringLiteral("vid"), QStringLiteral("no"));
-    options.insert(QStringLiteral("idle"), QStringLiteral("yes"));
-    options.insert(QStringLiteral("ao"), QStringLiteral("pcm"));
-    options.insert(QStringLiteral("ao-pcm-file"), path);
-    options.insert(QStringLiteral("ao-pcm-waveheader"), QStringLiteral("no"));
-    if (!filter.isEmpty()) options.insert(QStringLiteral("af"), filter);
-    return options;
-}
-
-bool playToEnd(MpvPlayer &player, const QString &url, int timeoutMs = 8000)
-{
-    bool ended = false;
-    QObject::connect(&player, &MediaBackend::endFile, &player, [&ended](const QString &reason) {
-        if (reason == QStringLiteral("eof")) ended = true;
-    });
-    if (!player.load(url, 0, false)) return false;
-    QElapsedTimer timer;
-    timer.start();
-    while (!ended && timer.elapsed() < timeoutMs) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        QTest::qWait(5);
-    }
-    return ended;
 }
 
 } // namespace
@@ -177,149 +221,239 @@ class MusicMpvTest : public QObject
     Q_OBJECT
 
 private slots:
-    void equalizerChainRendersExpectedResponseInMpv()
+    void initTestCase()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const Tone tone = sineWav(0.25, 1000.0, 1.0);
-        MediaHttpServer media(tone.wav);
-        const QString output = directory.filePath(u"eq.pcm"_s);
-
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        preferences.eqEnabled = true;
-        preferences.eqMode = u"graphic"_s;
-        preferences.bands[5].gain = 6.0;
-        preferences.bands[5].q = 1.0;
-        const FilterGraph graph = soundGraph(preferences, std::nullopt, 48000);
-        QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
-        options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
-
-        auto player = std::make_unique<MpvPlayer>();
-        QString error;
-        QVERIFY2(player->initialize(options, &error), qPrintable(error));
-        QVERIFY(playToEnd(*player, media.url()));
-        player.reset();
-
-        const std::vector<float> samples = readFloatPcm(output);
-        QVERIFY(!samples.empty());
-        const double outputRms = rmsOf(samples, 48000 / 2, 48000 * 9 / 10, 2, 0);
-        const double expectedRms = tone.inputRms * std::pow(10.0, 6.0 / 20.0);
-        const double measuredGainDb = 20.0 * std::log10(outputRms / tone.inputRms);
-        QVERIFY2(std::abs(measuredGainDb - 6.0) < 0.1,
-                 qPrintable(u"measured gain %1 dB (expected %2 dB rms %3, expected %4)"_s
-                                .arg(measuredGainDb).arg(6.0).arg(outputRms).arg(expectedRms)));
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipAll);
     }
 
-    void customProcessingChainRunsInMpv()
+    void mpvPlaysWhatTheSoundChainMakes()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const Tone tone = sineWav(0.08, 997.0, 1.0);
-        MediaHttpServer media(tone.wav);
-        const QString output = directory.filePath(u"custom.pcm"_s);
-
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        preferences.eqEnabled = true;
-        preferences.bands[5].gain = 2.0;
-        preferences.compressionEnabled = true;
-        preferences.compressorThreshold = -18;
-        preferences.compressorRatio = 4;
-        preferences.compressorKnee = 30;
-        preferences.compressorAttack = 5;
-        preferences.compressorRelease = 120;
-        preferences.stereoEnabled = true;
-        preferences.stereoWidth = 0.6;
-        preferences.stereoMode = u"normal"_s;
-        preferences.crossfeedEnabled = true;
-        preferences.crossfeedPreset = u"normal"_s;
-        preferences.loudnessContourEnabled = true;
-        preferences.masterGain = -2.0;
-        preferences.chainOrder = {u"compressor"_s, u"eq"_s, u"stereo"_s, u"crossfeed"_s,
-                                  u"masterGain"_s, u"loudness"_s};
-        const FilterGraph graph = soundGraph(preferences, std::nullopt, 48000, 20.0);
-        QVERIFY(graph.lavfi.contains(u"acompressor="_s));
-        QVERIFY(graph.lavfi.contains(u"pan=stereo"_s));
-        QVERIFY(graph.lavfi.contains(u"volume=1.3"_s));
-        QVERIFY(graph.lavfi.contains(u"volume=0.794328234724"_s));
-        QVERIFY(graph.lavfi.indexOf(u"acompressor="_s) < graph.lavfi.indexOf(u"biquad="_s));
-
-        QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
-        options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
-        auto player = std::make_unique<MpvPlayer>();
-        QString error;
-        QVERIFY2(player->initialize(options, &error), qPrintable(error));
-        QVERIFY(playToEnd(*player, media.url()));
-        player.reset();
-
-        const std::vector<float> samples = readFloatPcm(output);
-        QVERIFY(!samples.empty());
-        QVERIFY(peakOf(samples) < 1.0);
-        const double outputRms = rmsOf(samples, 48000 / 2, 48000 * 9 / 10, 2, 0);
-        QVERIFY(outputRms > 0.01);
+        using namespace baander::client;
+        for (const int rate : {44100, 48000}) {
+            const std::vector<qint16> tone = toneSamples(0.8, 210, kLong, rate);
+            const Sound all = everyStage(rate);
+            std::vector<Sound> sounds{all, {}};
+            for (const SoundStage &stage : all) sounds.push_back({stage});
+            for (const Sound &sound : sounds) {
+                Render render({{tone, sound}}, rate);
+                const std::vector<float> output = render.openAndPlay();
+                QCOMPARE(output.size(), tone.size());
+                const std::vector<float> expected = chained({{tone, sound}}, rate);
+                QVERIFY2(output == expected, qPrintable(describeSound(sound).join(u", "_s)));
+            }
+        }
     }
 
-    void normalizationGainMinusSixDbKeepsPeaksBelowFullScale()
+    void surroundSoundKeepsItsChannels_data()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        QTemporaryDir directory;
-        QVERIFY(directory.isValid());
-        const Tone tone = sineWav(std::pow(10.0, -8.0 / 20.0), 997.0, 2.0);
-        MediaHttpServer media(tone.wav);
-        const QString output = directory.filePath(u"norm.pcm"_s);
+        QTest::addColumn<quint32>("speakers");
+        QTest::addColumn<QByteArray>("opposite");
+        // Front, centre, low frequencies, back, back centre and side are the bits 0x3, 0x4, 0x8, 0x30, 0x100 and 0x600.
+        QTest::newRow("quad") << 0x33u << QByteArray("\1\0\3\2", 4);
+        QTest::newRow("4.0") << 0x107u << QByteArray("\1\0\2\3", 4);
+        QTest::newRow("5.1") << 0x3Fu << QByteArray("\1\0\2\3\5\4", 6);
+        QTest::newRow("6.1") << 0x70Fu << QByteArray("\1\0\2\3\4\6\5", 7);
+        QTest::newRow("7.1") << 0x63Fu << QByteArray("\1\0\2\3\5\4\7\6", 8);
+    }
 
-        const int rate = 48000;
-        // The loudness of the tone on both channels.
-        LoudnessMeasurement measurement;
-        measurement.valid = true;
-        measurement.integratedLufs = -8;
+    void surroundSoundKeepsItsChannels()
+    {
+        QFETCH(quint32, speakers);
+        QFETCH(QByteArray, opposite);
+        const int channels = static_cast<int>(opposite.size());
+        const std::vector<Song> songs{{toneSamples(0.5, 300, kLong, 48000, channels), everyStage()}};
+        Render render(songs, 48000, channels, {{u"audio-channels"_s, QString::fromUtf8(QTest::currentDataTag())}}, speakers);
+        QVERIFY(render.openAndPlay() == chained(songs, 48000, {opposite.begin(), opposite.end()}));
+    }
 
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        preferences.eqEnabled = false;
+    void songsCutFromOnePieceStayOnePiece()
+    {
+        // The second cut is a song shorter than what the limiter looks ahead.
+        const std::vector<qint16> whole = toneSamples(0.2, 60, kLong + 30'000);
+        const auto part = [&whole](int from, int to) { return std::vector<qint16>(whole.begin() + 2 * from, whole.begin() + 2 * to); };
+        baander::client::AudioPreferences preferences;
+        preferences.bands[1].gain = 9;
         preferences.normalizationEnabled = true;
-        preferences.targetLufs = -14;
-        const FilterGraph graph = soundGraph(preferences, measurement, rate);
+        const Sound sound = baander::client::soundStages(preferences, std::nullopt, 48000, 100);
+        const std::vector<float> uncut = Render({{whole, sound}}).openAndPlay();
+        QCOMPARE(uncut.size(), whole.size());
+        Render cut({{part(0, kLong + 1), sound}, {part(kLong + 1, kLong + 101), sound}, {part(kLong + 101, kLong + 30'000), sound}});
+        QVERIFY(cut.openAndPlay() == uncut);
 
-        QMap<QString, QString> options = pcmOptions(output, graph.mpvAudioFilter);
-        options.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
-        auto player = std::make_unique<MpvPlayer>();
-        QString error;
-        QVERIFY2(player->initialize(options, &error), qPrintable(error));
-        QVERIFY(playToEnd(*player, media.url()));
-        player.reset();
+        // The limiter takes 10 dB, and the join has no step that the tone has not.
+        Sound loud = sound;
+        loud.front() = baander::client::Gain{.factor = 6};
+        const std::vector<Song> songs{{part(0, kLong), loud}, {part(kLong, kLong + 30'000), loud}};
+        const std::vector<float> limited = Render(songs).openAndPlay();
+        QCOMPARE(limited.size(), whole.size());
+        QVERIFY(peakOf(limited) <= 0.8913);
+        QVERIFY(largestStep(std::span(limited).subspan(2 * kLong - 1000, 2000)) <= 1.05 * largestStep(std::span(limited).first(2 * kLong - 1000)));
+        QVERIFY(limited == chained(songs));
+    }
 
-        const std::vector<float> samples = readFloatPcm(output);
-        QVERIFY(!samples.empty());
-        const double outputRms = rmsOf(samples, 48000 / 2, 48000 * 17 / 10, 2, 0);
-        const double measuredGainDb = 20.0 * std::log10(outputRms / tone.inputRms);
-        QVERIFY2(std::abs(measuredGainDb + 6) < 0.1, qPrintable(u"measured %1 dB, expected -6 dB"_s.arg(measuredGainDb)));
-        QVERIFY2(peakOf(samples) < 1.0, qPrintable(u"peak %1 dBFS"_s.arg(20 * std::log10(peakOf(samples)))));
+    void eachSongBeginsWithItsOwnSound()
+    {
+        const std::vector<qint16> constant(2 * kLong, 16'384);
+        const std::vector<Song> songs{{constant, {baander::client::Gain{.factor = 0.5}}}, {constant, {baander::client::Gain{.factor = 0.25}}}};
+        const std::vector<float> output = Render(songs).openAndPlay();
+        QCOMPARE(output.size(), 2 * constant.size());
+        QCOMPARE(output[constant.size() - 1], 0.25f);
+        // It goes over to the other one within a tenth of a second.
+        QVERIFY(output[constant.size() + 2 * 2400] < 0.2f);
+        QCOMPARE(output[constant.size() + 2 * 5100], 0.125f);
+        QVERIFY(largestStep(output) < 0.0001);
+    }
 
-        // The limiter also guards a boosted hot signal below 0 dBFS.
-        const QString hotOutput = directory.filePath(u"hot.pcm"_s);
-        MediaHttpServer hotMedia(sineWav(0.8, 997.0, 1.0).wav);
-        MusicAudioPreferences hotPrefs = MusicAudioPreferences::defaults();
-        hotPrefs.eqEnabled = false;
-        hotPrefs.normalizationEnabled = true;
-        hotPrefs.targetLufs = measurement.integratedLufs;
-        hotPrefs.masterGain = 6.0;
-        const FilterGraph hotGraph = soundGraph(hotPrefs, measurement, rate);
-        QMap<QString, QString> hotOptions = pcmOptions(hotOutput, hotGraph.mpvAudioFilter);
-        hotOptions.insert(QStringLiteral("audio-format"), QStringLiteral("float"));
-        player = std::make_unique<MpvPlayer>();
-        QVERIFY2(player->initialize(hotOptions, &error), qPrintable(error));
-        QVERIFY(playToEnd(*player, hotMedia.url()));
-        player.reset();
-        const std::vector<float> hotSamples = readFloatPcm(hotOutput);
-        QVERIFY(!hotSamples.empty());
-        QVERIFY2(peakOf(hotSamples) < 1.0,
-                 qPrintable(u"hot peak %1 dBFS"_s.arg(20 * std::log10(peakOf(hotSamples)))));
+    void aSoundThatChangesWhileItPlaysLosesNothingAndMakesNoClick()
+    {
+        // About a minute, which mpv plays within a second.
+        const std::vector<qint16> tone = toneSamples(0.1, 220, 48'000 * 60);
+        const auto shelf = [](double gain) {
+            baander::client::AudioPreferences preferences;
+            preferences.bands[3].gain = gain;
+            Sound sound = baander::client::soundStages(preferences, std::nullopt, 48000, 100);
+            if (gain > 0) {
+                sound.insert(sound.begin(), baander::client::ChannelMatrix{.direct = 0.7, .cross = 0.3});
+                sound.push_back(baander::client::Limiter{.limit = 0.8});
+            }
+            return sound;
+        };
+        Render render({{tone, shelf(0)}});
+        QVERIFY(render.open());
+        QTRY_COMPARE(render.started, 1);
+        int changes = 0;
+        QTimer slider;
+        connect(&slider, &QTimer::timeout, &slider, [&] { render.player.setSound(1, shelf(++changes % 2 == 0 ? -11 : 11)); });
+        slider.start(2);
+        const std::vector<float> output = render.play();
+        QVERIFY2(changes > 5, qPrintable(QString::number(changes)));
+        QCOMPARE(output.size(), tone.size());
+        QVERIFY(peakOf(output) > 0.15);
+        // The loudest tone's own step, four times as loud as the input.
+        QVERIFY2(largestStep(output) < 4 * 0.1 * 2 * std::numbers::pi * 220 / 48000, qPrintable(QString::number(largestStep(output))));
+    }
+
+    void aJumpBeginsWithTheSoundOfNow()
+    {
+        const std::vector<qint16> constant(2 * 48'000 * 4, 16'384);
+        Render render({{constant, {baander::client::Gain{.factor = 0.5}}}});
+        QVERIFY(render.open());
+        QTRY_COMPARE(render.started, 1);
+        render.player.setSound(1, {baander::client::Gain{.factor = 0.25}});
+        render.player.seek(1, 3);
+        // mpv filters ahead of the output while it is paused, so the file has a part from before the jump.
+        const std::vector<float> output = render.play();
+        QVERIFY(output.size() >= 2 * 48'000);
+        QVERIFY(std::ranges::all_of(std::span(output).last(2 * 48'000), [](float sample) { return sample == 0.125f; }));
+    }
+
+    void aStationBehindAPlaylistFileHasItsSound()
+    {
+        const std::vector<qint16> constant(2 * kLong, 16'384);
+        Render render({{constant, {baander::client::Gain{.factor = 0.5}}}});
+        const QString list = render.directory.filePath(u"station.m3u"_s);
+        QFile file(list);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#EXTM3U\n" + QByteArray::fromStdString(render.items.front().url) + '\n');
+        file.close();
+        render.items.front().url = list.toStdString();
+        const std::vector<float> output = render.openAndPlay();
+        QCOMPARE(output.size(), constant.size());
+        QVERIFY(std::ranges::all_of(output, [](float sample) { return sample == 0.25f; }));
+    }
+
+    void aFilterEndsWithTheSongThatGotIt()
+    {
+        const std::vector<qint16> constant(48'000, 16'384);
+        const Sound half{baander::client::Gain{.factor = 0.5}};
+        // In real time, so that a song still plays when it says that it has begun.
+        Render render({{constant, {}}, {constant, half}, {constant, {}}}, 48000, 2, {{u"ao"_s, u"null"_s}});
+        render.player.setExclusive(true);
+        QVERIFY(render.player.open(render.items[0], true));
+        QTRY_COMPARE(render.started, 1);
+        QVERIFY(render.backend->propertyString(u"af"_s).isEmpty());
+        // Processing goes on during the first song and off behind the second.
+        render.player.setExclusive(false);
+        render.player.setSound(1, half);
+        QVERIFY(render.backend->propertyString(u"af"_s).contains(u"baander_sound"_s));
+        QVERIFY(render.player.append(render.items[1]));
+        QStringList filters;
+        connect(render.backend, &MediaBackend::fileLoaded, render.backend, [&] { filters.append(render.backend->propertyString(u"af"_s)); });
+        connect(render.backend, &MediaBackend::endFile, render.backend, [&] { filters.append(u"end"_s); });
+        render.player.setPaused(1, false);
+        QTRY_COMPARE(render.ended, 2);
+        QVERIFY(render.backend->propertyString(u"af"_s).isEmpty());
+        render.player.setExclusive(true);
+        QVERIFY(render.player.open(render.items[2], false));
+        QTRY_COMPARE(render.ended, 3);
+        QCOMPARE(filters.size(), 5);
+        QVERIFY(filters[1].contains(u"baander_sound"_s));
+        QCOMPARE(filters[3], QString());
+    }
+
+    void theSpectrumGoesOnInTheNextSongAndTouchesNoSample()
+    {
+        const std::vector<Song> songs{{toneSamples(0.25, 1000, kLong), everyStage()}, {toneSamples(0.25, 1000, kLong), everyStage()}};
+        QObject viewer;
+        Render watched(songs);
+        watched.player.analysis().watch(&viewer);
+        QVERIFY(watched.openAndPlay() == chained(songs));
+
+        Render heard(songs, 48000, 2, {{u"ao"_s, u"null"_s}});
+        heard.player.analysis().watch(&viewer);
+        heard.player.analysis().setPlayhead([] { return 1e9; });
+        QVERIFY(heard.open());
+        QTRY_COMPARE(heard.started, 1);
+        heard.player.setPaused(1, false);
+        QTRY_COMPARE(heard.started, 2);
+        heard.player.analysis().reset();
+        QTRY_VERIFY(heard.player.analysis().leftDb() > -30);
+        QTRY_COMPARE(heard.ended, 2);
+    }
+
+    void theSpectrumComesAndGoesBesideTheSound()
+    {
+        const std::vector<Song> songs{{toneSamples(0.25, 220, 48'000 * 60), everyStage()}};
+        Render render(songs);
+        QVERIFY(render.open());
+        QTRY_COMPARE(render.started, 1);
+        QObject viewer;
+        int changes = 0;
+        QTimer viewing;
+        connect(&viewing, &QTimer::timeout, &viewing, [&] {
+            if (++changes % 2 == 1) render.player.analysis().watch(&viewer);
+            else render.player.analysis().unwatch(&viewer);
+        });
+        viewing.start(5);
+        const std::vector<float> output = render.play();
+        QVERIFY2(changes > 5, qPrintable(QString::number(changes)));
+        QCOMPARE(output.size(), songs.front().samples.size());
+        QVERIFY(output == chained(songs));
+    }
+
+    void songsThatCloseWhileTheyPlayLetGoOfTheirSound()
+    {
+        const std::vector<qint16> tone = toneSamples(0.25, 440, 48'000 * 10);
+        Render render({{tone, everyStage()}, {tone, everyStage()}, {tone, everyStage()}}, 48000, 2, {{u"ao"_s, u"null"_s}});
+        baander::client::ItemId id = 0;
+        for (int round = 0; round < 8; ++round) {
+            for (auto &item : render.items) item.id = ++id;
+            QVERIFY(render.player.open(render.items[0], false));
+            QVERIFY(render.player.append(render.items[1]));
+            QTRY_COMPARE(render.started, render.items[0].id);
+            QVERIFY(render.player.openBeside(render.items[2]));
+            QTRY_COMPARE(render.started, render.items[2].id);
+            QTest::qWait(20);
+            for (const auto &item : render.items) render.player.setSound(item.id, {});
+            render.player.seek(render.items[2].id, 5);
+            render.player.close(render.items[0].id);
+            QTest::qWait(20);
+            render.player.close(render.items[2].id);
+        }
     }
 
     void gaplessTwoTracksJoinWithoutInsertedSilenceInMpvOutput()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const int frames = 24000; // 0.5 s at 48 kHz
@@ -401,7 +535,6 @@ private slots:
 
     void aPartysTrackSettlesWhilePausedAndFollowsTheSpeedInMpv()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         MusicFixture fixture;
         fixture.server.encodedIds = {u"song-1"_s};
         fixture.server.encodedBody = constantWav(1000, 48000 * 12);
@@ -437,7 +570,6 @@ private slots:
 
     void encodedTracksPlayFromTheClientInMpv()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         const int frames = 48000;
         std::vector<qint16> ramp(static_cast<size_t>(frames) * 2);
         for (size_t i = 0; i < ramp.size(); ++i) ramp[i] = static_cast<qint16>(i / 2 % 20000 + 1);
@@ -472,7 +604,6 @@ private slots:
 
     void aStationWhoseAddressIsAPlaylistFilePlaysInMpv()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         MediaHttpServer sound(constantWav(1000, 48000 * 20));
         const QByteArray address = sound.url(u"/live.wav"_s).toUtf8();
         const auto stationAt = [](const QString &url) {
@@ -497,10 +628,9 @@ private slots:
 
     void bitPerfectIndicatorAndProcessedSwitchWithNullOutput()
     {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        MediaHttpServer media(sineWav(0.25, 440.0, 2.0).wav);
+        MediaHttpServer media(makeWav(toneSamples(0.25, 440, 96'000), 48000, 2));
 
         FileKeyStore keys(directory.filePath(u"keys"_s));
         const auto key = keys.create(u"key-a"_s);
@@ -546,7 +676,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(engine.state(), u"playing"_s, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(engine.bitPerfect(), 5000);
         QCOMPARE(engine.outputMode(), u"bit-perfect"_s);
-        QVERIFY(engine.filterGraph().isEmpty());
+        QVERIFY(engine.soundStages().isEmpty());
 
         MusicAudioPreferences equalized = preferences;
         equalized.eqEnabled = true;
@@ -554,108 +684,8 @@ private slots:
         engine.setAudioPreferences(equalized);
         QTRY_COMPARE(engine.outputMode(), u"processed"_s);
         QVERIFY(!engine.bitPerfect());
-        QVERIFY(engine.filterGraph().contains(u"biquad="_s));
+        QCOMPARE(engine.soundStages().size(), 11);
         engine.stop();
-    }
-
-    void theNextEntryStartsFromTheFilterPropertyAndFollowsAChangeAsItLoads()
-    {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        const Tone tone = sineWav(0.1, 1000.0, 1.5);
-        MediaHttpServer media(tone.wav);
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        const FilterGraph from = soundGraph(preferences, std::nullopt, 48000);
-        preferences.bands[5].gain = 9;
-        const FilterGraph to = soundGraph(preferences, std::nullopt, 48000);
-        const auto commands = EqualizerChain::commandsBetween(from.stages, to.stages);
-        QVERIFY(commands.has_value());
-        const auto metered = [](const FilterGraph &graph) {
-            return graph.mpvAudioFilter
-                + u",@meter:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level]"_s;
-        };
-
-        MpvPlayer player;
-        QString error;
-        QVERIFY2(player.initialize({{u"config"_s, u"no"_s}, {u"vo"_s, u"null"_s}, {u"vid"_s, u"no"_s},
-                                    {u"idle"_s, u"yes"_s}, {u"ao"_s, u"null"_s}, {u"gapless-audio"_s, u"yes"_s},
-                                    {u"af"_s, metered(from)}}, &error), qPrintable(error));
-        const double input = 20.0 * std::log10(tone.inputRms);
-        const auto gain = [&player, input] {
-            return player.property(u"af-metadata/meter"_s).toMap().value(u"lavfi.astats.Overall.RMS_level"_s).toDouble() - input;
-        };
-        const auto send = [&player, &commands] {
-            return std::ranges::all_of(*commands, [&player](const FilterCommand &command) {
-                return player.command({u"af-command"_s, u"baander"_s, command.key, command.value, command.target});
-            });
-        };
-        int loaded = 0;
-        connect(&player, &MediaBackend::fileLoaded, &player, [&] {
-            // mpv may refuse commands until the first audio arrives; the engine then sets the property.
-            if (++loaded == 3 && !send()) player.setPropertyString(u"af"_s, metered(to));
-        });
-        QVERIFY(player.load(media.url(), 0, false));
-        QVERIFY(player.command({u"loadfile"_s, media.url(), u"append"_s}));
-        QVERIFY(player.command({u"loadfile"_s, media.url(), u"append"_s}));
-        QTRY_VERIFY(std::abs(gain()) < 0.2);
-        QVERIFY(send());
-        QTRY_VERIFY(std::abs(gain() - 9) < 0.2);
-        QTRY_COMPARE(loaded, 2);
-        QTest::qWait(500);
-        QVERIFY2(std::abs(gain()) < 0.2, qPrintable(QString::number(gain())));
-        QTRY_COMPARE(loaded, 3);
-        QTest::qWait(500);
-        QVERIFY2(std::abs(gain() - 9) < 0.2, qPrintable(QString::number(gain())));
-        player.stop();
-    }
-
-    void commandsToTheRunningFiltersSoundLikeANewGraph()
-    {
-        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
-        const Tone tone = sineWav(0.25, 1000.0, 20.0);
-        MediaHttpServer media(tone.wav);
-        const auto metered = [](const FilterGraph &graph) {
-            return graph.mpvAudioFilter
-                + u",@meter:lavfi=[astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level]"_s;
-        };
-        MusicAudioPreferences before = MusicAudioPreferences::defaults();
-        before.eqEnabled = true;
-        before.eqMode = u"graphic"_s;
-        before.compressionEnabled = true;
-        before.compressorThreshold = 0;
-        MusicAudioPreferences after = before;
-        after.preampDb = -3;
-        after.bands[5].gain = 9;
-        after.compressorThreshold = -30;
-        after.compressorRatio = 6;
-        const FilterGraph from = soundGraph(before, std::nullopt, 48000);
-        const FilterGraph to = soundGraph(after, std::nullopt, 48000);
-
-        MpvPlayer player;
-        QString error;
-        QVERIFY2(player.initialize({{u"config"_s, u"no"_s}, {u"vo"_s, u"null"_s}, {u"vid"_s, u"no"_s},
-                                    {u"idle"_s, u"yes"_s}, {u"ao"_s, u"null"_s}, {u"af"_s, metered(from)}}, &error),
-                 qPrintable(error));
-        const auto level = [&player] {
-            return player.property(u"af-metadata/meter"_s).toMap().value(u"lavfi.astats.Overall.RMS_level"_s).toDouble();
-        };
-        const double input = 20.0 * std::log10(tone.inputRms);
-        QVERIFY(player.load(media.url(), 0, false));
-        QTRY_VERIFY2(std::abs(level() - input) < 0.1, qPrintable(QString::number(level())));
-
-        const auto commands = EqualizerChain::commandsBetween(from.stages, to.stages);
-        QVERIFY(commands.has_value());
-        for (const FilterCommand &command : *commands) {
-            QVERIFY2(player.command({u"af-command"_s, u"baander"_s, command.key, command.value, command.target}, &error),
-                     qPrintable(command.key + u' ' + error));
-        }
-        // The compressor settles within its release time.
-        QTRY_VERIFY(std::abs(level() - input) > 3);
-        QTest::qWait(1000);
-        const double commanded = level();
-        QVERIFY(player.setPropertyString(u"af"_s, metered(to)));
-        QTest::qWait(1500);
-        QVERIFY2(std::abs(level() - commanded) < 0.1, qPrintable(u"%1 against %2"_s.arg(commanded).arg(level())));
-        player.stop();
     }
 };
 

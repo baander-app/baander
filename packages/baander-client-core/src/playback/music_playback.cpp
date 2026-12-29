@@ -943,7 +943,7 @@ PlayerItem MusicPlayback::newItem(const std::string &track, const std::string &a
 {
     const BufferId buffer = address.empty() ? sources_.buffer(track) : 0;
     items_[++lastItem_] = {.index = index, .buffer = buffer};
-    return {.id = lastItem_, .url = address, .buffer = buffer, .start = start, .level = levelOf(track), .sound = soundOf(track)};
+    return {.id = lastItem_, .url = address, .buffer = buffer, .start = start, .level = levelOf(track), .sound = soundOf(track, sampleRate_)};
 }
 
 void MusicPlayback::openTrack(const std::string &track, const std::string &address, double start)
@@ -1307,6 +1307,10 @@ void MusicPlayback::durationFound(ItemId id, double duration)
 
 void MusicPlayback::sampleRateFound(ItemId id, int rate)
 {
+    if (fade_ && fade_->item == id) {
+        fade_->sampleRate = rate;
+        if (abilities_.processing) updateFollowingSound();
+    }
     if (id != current_ || rate == sampleRate_ || loudness(track())) return;
     sampleRate_ = rate;
     updateSound();
@@ -1532,6 +1536,7 @@ void MusicPlayback::finishFade()
     recovery_.cancel();
     position_ = std::max(0.0, player_.position(current_));
     duration_ = fade.duration > 0 ? fade.duration : durationOf(currentTrack());
+    if (fade.sampleRate > 0) sampleRate_ = fade.sampleRate;
     setState(started_ ? MusicState::Playing : MusicState::Loading);
     updateStall();
     showIndex(index_);
@@ -1588,11 +1593,11 @@ bool MusicPlayback::isProcessed() const
         || audio.crossfeedEnabled || audio.loudnessContourEnabled || fades() || std::abs(audio.masterGain) > 1e-9;
 }
 
-std::vector<SoundStage> MusicPlayback::soundOf(const std::string &track) const
+std::vector<SoundStage> MusicPlayback::soundOf(const std::string &track, int sampleRate) const
 {
     if (!abilities_.processing || !isProcessed()) return {};
     const auto measured = loudness(track);
-    const int rate = measured && measured->sampleRate > 0 ? measured->sampleRate : sampleRate_;
+    const int rate = measured && measured->sampleRate > 0 ? measured->sampleRate : sampleRate;
     return soundStages(audioPreferences_, measured, rate, volume_ * 100);
 }
 
@@ -1607,7 +1612,7 @@ void MusicPlayback::updateSound()
 {
     const std::string id = track();
     normalizationGainDb_ = client::normalizationGainDb(audioPreferences_, loudness(id));
-    sound_ = soundOf(id);
+    sound_ = soundOf(id, sampleRate_);
     change_.sound = change_.exactness = true;
     if (abilities_.exclusiveOutput && exclusive_ == isProcessed()) {
         exclusive_ = !exclusive_;
@@ -1625,7 +1630,9 @@ void MusicPlayback::updateSound()
 
 void MusicPlayback::updateFollowingSound()
 {
-    for (const ItemId id : following_) player_.setSound(id, soundOf(trackAt(items_[id].index)));
+    const auto update = [this](ItemId id, int rate) { player_.setSound(id, soundOf(trackAt(items_[id].index), rate)); };
+    for (const ItemId id : following_) update(id, sampleRate_);
+    if (fade_) update(fade_->item, fade_->sampleRate > 0 ? fade_->sampleRate : sampleRate_);
 }
 
 bool MusicPlayback::isExact() const

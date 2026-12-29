@@ -47,7 +47,8 @@ public:
 
     virtual bool isAvailable() const = 0;
     virtual bool initialize(const QMap<QString, QString> &options, QString *error = nullptr) = 0;
-    virtual bool load(const QString &url, double startSeconds, bool paused) = 0;
+    /** `audioFilter` is mpv's `af` while this entry plays. A null string leaves the option as it is, and an empty one clears it. */
+    virtual bool load(const QString &url, double startSeconds, bool paused, const QString &audioFilter = {}) = 0;
     virtual void stop() = 0;
     virtual void setPaused(bool paused) = 0;
     virtual void seek(double seconds) = 0;

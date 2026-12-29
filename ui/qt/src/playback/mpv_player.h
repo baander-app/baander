@@ -32,7 +32,7 @@ public:
 
     bool isAvailable() const override { return available(); }
     bool initialize(const QMap<QString, QString> &options, QString *error = nullptr) override;
-    bool load(const QString &url, double startSeconds, bool paused) override;
+    bool load(const QString &url, double startSeconds, bool paused, const QString &audioFilter = {}) override;
     void stop() override;
     void setPaused(bool paused) override;
     void seek(double seconds) override;
@@ -65,7 +65,7 @@ public:
     QString lastError() const;
 
     /** mpv's loadfile option string, including `start=` for a resume position. */
-    static QString loadOptions(double startSeconds);
+    static QString loadOptions(double startSeconds, const QString &audioFilter = {});
 
 public slots:
     void processEvents();

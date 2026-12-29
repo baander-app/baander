@@ -1,28 +1,25 @@
 #pragma once
 
-#include <QByteArray>
+#include "playback/sample_tap.h"
+
 #include <QList>
 #include <QObject>
 #include <QQueue>
 #include <QSet>
-#include <QString>
 #include <QTimer>
-#include <QUdpSocket>
 
 #include <functional>
+#include <memory>
 
 namespace baander::playback {
 
 /**
- * Levels of the music as decoded, before the equalizer and every gain. mpv runs mpvAudioFilter()
- * ahead of the equalizer: `asplit` copies the samples into a branch that measures them and ends in
- * a null sink, so the samples that play pass through unchanged. mpv publishes filter metadata only
- * for frames that leave a filter, so the branch sends its measurements to a local UDP socket, which
- * cannot block the audio thread.
+ * Levels of the music as decoded, before the equalizer and every gain. The filter that runs the sound chain hands the
+ * samples to tap(), which measures them with filters of FFmpeg, on mpv's thread. mpv has no part in it: a change of its
+ * own filters while music plays can cost it a block of the samples.
  *
- * The filter exists only while a viewer watches, and never on the bit-perfect path, where mpv runs
- * no filter at all. It works ahead of the output by the audio buffer, so a frame is held until the
- * playhead reaches it.
+ * It measures only while a viewer watches, and never on the bit-perfect path, where mpv runs no filter at all. mpv works
+ * ahead of the output by the audio buffer, so a frame is held until the playhead reaches it.
  */
 class AudioAnalysis : public QObject
 {
@@ -49,9 +46,10 @@ public:
     static constexpr qsizetype kBandCount = 31;
 
     explicit AudioAnalysis(QObject *parent = nullptr);
+    ~AudioAnalysis() override;
 
-    /** The filter for mpv's `af`; empty while nobody watches. */
-    QString mpvAudioFilter() const;
+    /** Measures the song that it is given to. */
+    SampleTap tap() const;
     void setAvailable(bool available);
     /** Where the listener is in the track; frames ahead of it wait. */
     void setPlayhead(std::function<double()> playhead) { playhead_ = std::move(playhead); }
@@ -75,27 +73,27 @@ public:
 
 signals:
     void availableChanged();
-    /** Watching began or ended, so mpvAudioFilter() changed. */
-    void filterChanged();
+    void watchedChanged();
     void updated();
 
 private:
     struct Frame
     {
-        /** Its position in the track; -1 before the first line. */
-        double seconds = -1;
+        /** Its position in the track. */
+        double seconds = 0;
         QList<double> bands = QList<double>(kBandCount, kFloorDb);
         QList<double> levels = QList<double>(4, kFloorDb);
         double momentaryLufs = kFloorDb;
     };
 
+    /** Takes the frames over from the threads that measure. */
+    struct Arrivals;
+    class Measurement;
+
     void receive();
-    void readLine(const QByteArray &line);
     void showDueFrames();
 
-    QUdpSocket socket_;
-    QByteArray unread_;
-    Frame arriving_;
+    const std::shared_ptr<Arrivals> arrivals_;
     QQueue<Frame> waiting_;
     Frame current_;
     QTimer timer_;

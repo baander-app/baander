@@ -11,6 +11,12 @@
 namespace baander::client {
 
 /**
+ * Silence for a sample that is no number or a thousand times over full scale, which only a damaged file has. A filter
+ * that remembers its past would not get rid of one.
+ */
+float withoutDamage(float sample);
+
+/**
  * Processes the interleaved samples of one song after another with the stages of the core, on one thread at a time.
  *
  * The chain runs `delay()` frames behind its input, which is how far a limiter looks ahead. It holds the first ones

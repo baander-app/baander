@@ -348,9 +348,9 @@ qt_add_executable(tst_player_session playback/tst_player_session.cpp)
 target_link_libraries(tst_player_session PRIVATE playback core Qt6::Test)
 add_test(NAME tst_player_session COMMAND tst_player_session)
 
-qt_add_executable(tst_equalizer_chain playback/tst_equalizer_chain.cpp)
-target_link_libraries(tst_equalizer_chain PRIVATE playback core Qt6::Test)
-add_test(NAME tst_equalizer_chain COMMAND tst_equalizer_chain)
+qt_add_executable(tst_music_preferences playback/tst_music_preferences.cpp)
+target_link_libraries(tst_music_preferences PRIVATE playback core Qt6::Test)
+add_test(NAME tst_music_preferences COMMAND tst_music_preferences)
 
 qt_add_executable(tst_loudness playback/tst_loudness.cpp)
 target_link_libraries(tst_loudness PRIVATE playback core Qt6::Test)
@@ -382,6 +382,10 @@ add_test(NAME tst_audio_outputs COMMAND tst_audio_outputs)
 
 qt_add_executable(tst_audio_analysis playback/tst_audio_analysis.cpp)
 target_link_libraries(tst_audio_analysis PRIVATE playback core Qt6::Test)
+if(BAANDER_QT_HAVE_FFMPEG)
+    target_compile_definitions(tst_audio_analysis PRIVATE BAANDER_QT_HAVE_FFMPEG=1)
+    target_link_libraries(tst_audio_analysis PRIVATE baander::qt_ffmpeg)
+endif()
 add_test(NAME tst_audio_analysis COMMAND tst_audio_analysis)
 
 qt_add_executable(tst_disc_menu playback/tst_disc_menu.cpp)
@@ -446,7 +450,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_window_buttons tst_ui_mode_store tst_desktop_integration tst_catalog_models
     tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_sound_output_watch tst_mpv tst_mpv_resilience tst_media_certificates
-    tst_mpv_video_player tst_player_session tst_equalizer_chain tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
+    tst_mpv_video_player tst_player_session tst_music_preferences tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop tst_preview_names
     tst_desktop_server_config tst_desktop_discovery tst_desktop_auth tst_desktop_pending_logouts tst_desktop_live tst_desktop_auth_qml tst_fonts tst_window_placement
     tst_device_identity tst_qt_files tst_download_transfers tst_desktop_downloads

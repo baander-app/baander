@@ -60,7 +60,7 @@ public:
         if (error) error->clear();
         return true;
     }
-    bool load(const QString &url, double startSeconds, bool paused) override
+    bool load(const QString &url, double startSeconds, bool paused, const QString &) override
     {
         loadedUrl = url;
         ++loadCount;

@@ -330,6 +330,8 @@ private:
         /** How the current track ended meanwhile. It counts only if the fade is given up. */
         std::optional<PlayerEnd> currentEnd{};
         double duration = 0;
+        /** 0 while the player has not found it. */
+        int sampleRate = 0;
     };
 
     struct Party
@@ -459,11 +461,12 @@ private:
     void pauseFade(bool paused);
 
     bool isProcessed() const;
-    std::vector<SoundStage> soundOf(const std::string &track) const;
+    /** The rate is that of a track without a measurement. */
+    std::vector<SoundStage> soundOf(const std::string &track, int sampleRate) const;
     /** The gain that a player without processing gets. */
     double levelOf(const std::string &track) const;
     void updateSound();
-    /** The player has the songs that follow already, with the sound of that time. */
+    /** The player has the songs that follow or fade in already, with the sound of that time. */
     void updateFollowingSound();
 
     void changePlayerPreferences(const PlayerPreferences &preferences);

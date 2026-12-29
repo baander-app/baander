@@ -10,7 +10,8 @@ libmpv gives a program no access to the samples it plays, and it runs any filter
 libavfilter. This one hands the samples of a stream to functions that the program sets with
 `avfilter_baander_sound_set()` (`libavfilter/baander_sound.h` in the prefix). The Qt client
 sets those of `ui/qt/src/playback/sound_filter.cpp`, which run the sound chain of the client
-core. A change of the sound therefore needs no new build of FFmpeg.
+core and hand the samples to the spectrum. A change of the sound therefore needs no new build of
+FFmpeg.
 
 The filter's option `key` is a number by which the program knows the stream. Without
 functions, or when the program does not take the stream, the samples pass unchanged.

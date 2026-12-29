@@ -26,12 +26,15 @@ public:
         QString url;
         double start = 0;
         bool paused = false;
+        QString audioFilter;
     };
 
     struct Entry
     {
         qint64 id = -1;
         QString url;
+        /** The `af` that this entry names. */
+        QString audioFilter;
     };
 
     explicit FakeMusicBackend(double duration = 0) : duration_(duration) {}
@@ -46,20 +49,19 @@ public:
         properties.insert(QStringLiteral("mute"), false);
         properties.insert(QStringLiteral("replaygain"), QStringLiteral("no"));
         properties.insert(QStringLiteral("audio-exclusive"), options.value(QStringLiteral("audio-exclusive")));
-        if (options.contains(QStringLiteral("af"))) properties.insert(QStringLiteral("af"), options.value(QStringLiteral("af")));
         if (error) error->clear();
         return true;
     }
 
     void setStreamOpener(baander::playback::MediaStreamOpener opener) override { streamOpener = std::move(opener); }
 
-    bool load(const QString &url, double startSeconds, bool paused) override
+    bool load(const QString &url, double startSeconds, bool paused, const QString &audioFilter) override
     {
-        loads.append(LoadCall{url, startSeconds, paused});
+        loads.append(LoadCall{url, startSeconds, paused, audioFilter});
         ++loadCount;
         loadedUrl = url;
         endCurrent();
-        playlist = {Entry{++lastEntryId_, url}};
+        playlist = {Entry{++lastEntryId_, url, audioFilter}};
         position_ = startSeconds;
         paused_ = paused;
         begin(0);
@@ -120,7 +122,9 @@ public:
         commands.append(arguments);
         if (error) error->clear();
         if (arguments.value(0) == QStringLiteral("loadfile") && arguments.value(2).startsWith(QStringLiteral("append"))) {
-            playlist.append(Entry{++lastEntryId_, arguments.value(1)});
+            const QString options = arguments.value(4);
+            const qsizetype filter = options.indexOf(QStringLiteral(",af=%"));
+            playlist.append(Entry{++lastEntryId_, arguments.value(1), filter < 0 ? QString() : options.section(QLatin1Char('%'), 2)});
             if (current < 0 && arguments.value(2) == QStringLiteral("append-play")) begin(playlist.size() - 1);
             return true;
         }
@@ -164,6 +168,7 @@ public:
         emit endFile(QStringLiteral("eof"), playlist.at(current++).id);
         position_ = 0;
         const qint64 id = playlist.at(current).id;
+        properties.insert(QStringLiteral("af"), playlist.at(current).audioFilter);
         if (nextDuration > 0) emitDuration(nextDuration);
         emit fileLoaded(id);
     }
@@ -178,7 +183,7 @@ public:
     void emitRedirect(const QStringList &urls)
     {
         const Entry replaced = playlist.takeAt(current);
-        for (qsizetype i = 0; i < urls.size(); ++i) playlist.insert(current + i, Entry{++lastEntryId_, urls.at(i)});
+        for (qsizetype i = 0; i < urls.size(); ++i) playlist.insert(current + i, Entry{++lastEntryId_, urls.at(i), replaced.audioFilter});
         emit entryReplaced(replaced.id, lastEntryId_ - urls.size() + 1, static_cast<int>(urls.size()));
         emit endFile(QStringLiteral("redirect"), replaced.id);
         if (current < playlist.size()) begin(current);
@@ -227,14 +232,8 @@ public:
         return history;
     }
 
-    QList<QStringList> afCommands() const
-    {
-        QList<QStringList> result;
-        std::ranges::copy_if(commands, std::back_inserter(result), [](const QStringList &command) {
-            return command.value(0) == QStringLiteral("af-command");
-        });
-        return result;
-    }
+    /** The `af` of the entry that plays. */
+    QString audioFilter() const { return properties.value(QStringLiteral("af")).toString(); }
 
     QMap<QString, QString> initializedOptions;
     baander::playback::MediaStreamOpener streamOpener;
@@ -258,6 +257,7 @@ private:
     void begin(qsizetype index)
     {
         current = index;
+        properties.insert(QStringLiteral("af"), playlist.at(index).audioFilter);
         later([this, id = playlist.at(index).id] {
             if (outcome == QStringLiteral("loaded")) {
                 if (duration_ > 0) emit durationChanged(duration_);

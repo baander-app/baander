@@ -15,13 +15,12 @@ qt_add_library(playback STATIC
     video_player_session.cpp video_player_session.h
     disc_menu_client.cpp disc_menu_client.h
     music_preferences.cpp music_preferences.h
-    equalizer_chain.cpp equalizer_chain.h
-    ffmpeg_compressor.cpp ffmpeg_compressor.h
     loudness_measure.cpp loudness_measure.h
     audio_settings.cpp audio_settings.h
     audio_outputs.cpp audio_outputs.h
     audio_analysis.cpp audio_analysis.h
     encoded_track_streams.cpp encoded_track_streams.h
+    sound_filter.cpp sound_filter.h sample_tap.h
     mpv_music_player.cpp mpv_music_player.h
     background_loudness_meter.cpp background_loudness_meter.h
     music_storage.cpp music_storage.h

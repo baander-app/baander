@@ -22,7 +22,7 @@ class FakeBackend final : public MediaBackend
 public:
     bool isAvailable() const override { return true; }
     bool initialize(const QMap<QString, QString> &, QString *) override { return true; }
-    bool load(const QString &url, double, bool) override
+    bool load(const QString &url, double, bool, const QString &) override
     {
         urls.append(url);
         ++entry;

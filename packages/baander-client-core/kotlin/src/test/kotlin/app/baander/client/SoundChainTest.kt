@@ -57,6 +57,29 @@ internal class SoundChainTest {
     }
 
     @Test
+    fun `each channel is mixed with the one on the other side in Android's order`() {
+        // Front, centre, low frequencies, back, back centre and side, as the bits of AudioFormat's masks are ordered.
+        val opposite = mapOf(
+            1 to listOf(0),
+            2 to listOf(1, 0),
+            3 to listOf(1, 0, 2),
+            4 to listOf(1, 0, 3, 2),
+            5 to listOf(1, 0, 2, 4, 3),
+            6 to listOf(1, 0, 2, 3, 5, 4),
+            7 to listOf(1, 0, 2, 3, 5, 4, 6),
+            8 to listOf(1, 0, 2, 3, 5, 4, 7, 6),
+        )
+        opposite.forEach { (channels, others) ->
+            SoundChain(listOf(SoundStage.ChannelMatrix(0.0, 1.0)), 48_000, channels).use { chain ->
+                val output = buffer(channels * 2 + chain.delayInBytes)
+                chain.process(samples(*IntArray(channels) { 100 * (it + 1) }), output)
+                chain.end(output)
+                assertEquals(others.map { 100 * (it + 1) }, output.values())
+            }
+        }
+    }
+
+    @Test
     fun `a change is heard after its fade`() {
         SoundChain(emptyList(), 48_000, 1).use { chain ->
             chain.change(listOf(SoundStage.Gain(0.5)))

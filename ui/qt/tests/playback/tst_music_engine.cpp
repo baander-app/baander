@@ -207,10 +207,11 @@ private slots:
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.engine.outputMode(), u"processed"_s);
         QVERIFY(!fixture.engine.bitPerfect());
-        QVERIFY(fixture.engine.filterGraph().contains(u"biquad="_s));
+        QVERIFY(fixture.engine.soundStages().contains(u"Gain: +0.0 dB"_s));
+        QCOMPARE(fixture.engine.soundStages().size(), 11);
         QCOMPARE(fixture.mainBackend->initializedOptions.value(u"audio-exclusive"_s), u"no"_s);
         QVERIFY(!fixture.mainBackend->initializedOptions.contains(u"audio-spdif"_s));
-        QVERIFY(fixture.mainBackend->initializedOptions.value(u"af"_s).contains(u"biquad="_s));
+        QVERIFY(fixture.mainBackend->audioFilter().contains(u"baander_sound="_s));
 
         // Turning equalizer, normalisation and crossfade off switches to the exclusive
         // bit-perfect path once the output format matches the source.
@@ -218,7 +219,7 @@ private slots:
         fixture.engine.setAudioPreferences(transparentPreferences());
         QCOMPARE(fixture.engine.outputMode(), u"bit-perfect"_s);
         QVERIFY(fixture.engine.bitPerfect());
-        QVERIFY(fixture.engine.filterGraph().isEmpty());
+        QVERIFY(fixture.engine.soundStages().isEmpty());
         auto hasWrite = [](const FakeMusicBackend *backend, const QString &name, const QString &value) {
             for (const auto &write : backend->propertyWrites) {
                 if (write.first == name && write.second == value) return true;
@@ -259,32 +260,23 @@ private slots:
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.engine.outputMode(), u"processed"_s);
         QVERIFY(!fixture.engine.bitPerfect());
-        const QString graph = fixture.engine.filterGraph();
-        QVERIFY(graph.contains(u"acompressor="_s));
-        QVERIFY(graph.contains(u"pan=stereo"_s));
-        QVERIFY(graph.contains(u"volume=1.18850222744"_s));
+        const QStringList stages = fixture.engine.soundStages();
+        QCOMPARE(stages.first(), u"Compressor: -18.0 dB, 4.0:1, knee 30 dB, 3 ms, 250 ms"_s);
+        QCOMPARE(stages.filter(u"Channels: "_s).size(), 2);
+        QCOMPARE(stages.last(), u"Gain: +1.5 dB"_s);
         QVERIFY(fixture.engine.audioPreferences().chainOrder.first() == u"compressor"_s);
         QCOMPARE(fixture.engine.unavailableSettings(), QStringList());
 
         MusicAudioPreferences contour = transparentPreferences();
         contour.loudnessContourEnabled = true;
         fixture.engine.setAudioPreferences(contour);
-        QVERIFY(fixture.engine.filterGraph().contains(u"volume=1"_s));
+        QCOMPARE(fixture.engine.soundStages(), QStringList{u"Gain: +0.0 dB"_s});
         fixture.engine.setVolume(0.2);
-        QVERIFY(fixture.engine.filterGraph().contains(u"volume=1.3"_s));
-        bool loudnessCommand = false;
-        for (const QStringList &command : fixture.mainBackend->afCommands()) {
-            if (command.size() >= 5 && command.at(2) == u"volume"_s
-                && command.at(4) == u"Parsed_volume_0"_s
-                && std::abs(command.at(3).toDouble() - 1.3) < 1e-6) {
-                loudnessCommand = true;
-            }
-        }
-        QVERIFY(loudnessCommand);
+        QCOMPARE(fixture.engine.soundStages(), QStringList{u"Gain: +2.3 dB"_s});
         fixture.engine.setVolume(1.0);
         fixture.engine.setAudioPreferences(transparentPreferences());
         QTRY_COMPARE(fixture.engine.outputMode(), u"bit-perfect"_s);
-        QVERIFY(fixture.engine.filterGraph().isEmpty());
+        QVERIFY(fixture.engine.soundStages().isEmpty());
         fixture.engine.stop();
     }
 
@@ -307,7 +299,7 @@ private slots:
             if (command.size() >= 5 && command.at(0) == u"loadfile"_s && command.at(2) == u"append-play"_s) {
                 ++appendCommands;
                 QCOMPARE(command.at(3), u"-1"_s);
-                QCOMPARE(command.at(4), u"start=0.000"_s);
+                QCOMPARE(command.at(4), u"start=0.000,af=%0%"_s);
             }
         }
         QCOMPARE(appendCommands, 2);
@@ -340,8 +332,7 @@ private slots:
         QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
         QCOMPARE(fixture.engine.normalizationGainDb(), 0.0);
-        QVERIFY(fixture.engine.filterGraph().contains(u"volume=1"_s));
-        QVERIFY(fixture.engine.filterGraph().contains(u"alimiter="_s));
+        QCOMPARE(fixture.engine.soundStages(), QStringList({u"Gain: +0.0 dB"_s, u"Limiter: -1.0 dB"_s}));
 
         measurer->waitUntilStarted();
         QVERIFY(measurer->thread != QThread::currentThread());
@@ -350,16 +341,8 @@ private slots:
         measurer->release();
         QTRY_VERIFY(measuredSpy.count() >= 1);
         QTRY_VERIFY(std::abs(fixture.engine.normalizationGainDb() + 6.0) < 0.05);
-        QVERIFY(fixture.engine.filterGraph().contains(u"volume=0.501187"_s));
+        QCOMPARE(fixture.engine.soundStages(), QStringList({u"Gain: -6.0 dB"_s, u"Limiter: -1.0 dB"_s}));
 
-        bool volumeCommand = false;
-        for (const QStringList &command : fixture.mainBackend->afCommands()) {
-            if (command.size() >= 5 && command.at(2) == u"volume"_s && command.at(4) == u"Parsed_volume_0"_s) {
-                QVERIFY(std::abs(command.at(3).toDouble() - std::pow(10.0, -6.0 / 20.0)) < 0.001);
-                volumeCommand = true;
-            }
-        }
-        QVERIFY2(volumeCommand, "normalization gain was not pushed to the live volume filter");
         QVERIFY(QFile::exists(fixture.directory.filePath(u"loudness.json"_s)));
         fixture.engine.stop();
     }
@@ -394,89 +377,16 @@ private slots:
         QCOMPARE(fixture.engine.state(), u"playing"_s);
     }
 
-    void anEditedBandReachesTheRunningFilterAsCommands()
+    void theAnalysisIsAvailableWhileTheSoundIsProcessed()
     {
         MusicFixture fixture;
         MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
         fixture.engine.setAudioPreferences(preferences);
         QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
         QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        const qsizetype commandsBefore = fixture.mainBackend->afCommands().size();
-        fixture.mainBackend->propertyWrites.clear();
-
-        preferences.bands[5].gain = 6;
-        fixture.engine.setAudioPreferences(preferences);
-
-        // The preamp is stage 0, so band 5 is stage 6.
-        const QList<QStringList> commands = fixture.mainBackend->afCommands().mid(commandsBefore);
-        QVERIFY(!commands.isEmpty());
-        QStringList keys;
-        for (const QStringList &command : commands) {
-            QCOMPARE(command.at(1), u"baander"_s);
-            QCOMPARE(command.at(4), u"Parsed_biquad_6"_s);
-            keys.append(command.at(2));
-        }
-        QVERIFY(keys.contains(u"b0"_s));
-        QCOMPARE(QSet<QString>(keys.cbegin(), keys.cend()).size(), keys.size());
-        QVERIFY(std::ranges::none_of(fixture.mainBackend->propertyWrites,
-                                     [](const auto &write) { return write.first == u"af"_s; }));
-
-        // mpv builds a new graph from the property for a seek.
-        fixture.engine.seek(12);
-        const auto held = [&fixture] { return fixture.mainBackend->properties.value(u"af"_s).toString(); };
-        const auto wanted = [&fixture] { return u"@baander:lavfi=[%1]"_s.arg(fixture.engine.filterGraph()); };
-        QCOMPARE(held(), wanted());
-        preferences.bands[5].gain = 3;
-        fixture.engine.setAudioPreferences(preferences);
-        QVERIFY(held() != wanted());
-
-        // It also does for the next track, which has started by then: commands bring it up to date.
-        const qsizetype edits = fixture.mainBackend->afCommands().size();
-        const QList<QStringList> lastEdit = fixture.mainBackend->afCommands().sliced(commandsBefore + commands.size());
-        fixture.mainBackend->propertyWrites.clear();
-        fixture.mainBackend->emitAdvance(180);
-        QCOMPARE(fixture.engine.currentIndex(), 1);
-        QCOMPARE(fixture.mainBackend->afCommands().sliced(edits), lastEdit);
-        QVERIFY(std::ranges::none_of(fixture.mainBackend->propertyWrites,
-                                     [](const auto &write) { return write.first == u"af"_s; }));
-        fixture.engine.stop();
-    }
-
-    void anEditTheRunningFilterRefusesReplacesIt()
-    {
-        MusicFixture fixture;
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        fixture.engine.setAudioPreferences(preferences);
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-
-        fixture.mainBackend->commandsSucceed = false;
-        preferences.bands[5].gain = 6;
-        fixture.engine.setAudioPreferences(preferences);
-        QCOMPARE(fixture.mainBackend->properties.value(u"af"_s).toString(),
-                 u"@baander:lavfi=[%1]"_s.arg(fixture.engine.filterGraph()));
-        fixture.engine.stop();
-    }
-
-    void theAnalysisJoinsAndLeavesTheFiltersWithoutTouchingTheEqualizer()
-    {
-        MusicFixture fixture;
-        MusicAudioPreferences preferences = MusicAudioPreferences::defaults();
-        fixture.engine.setAudioPreferences(preferences);
-        QVERIFY(fixture.queue.startPlaylist(u"album"_s, u"Album"_s, fixture.twoTracks()));
-        QTRY_COMPARE(fixture.engine.state(), u"playing"_s);
-        const auto filters = [&fixture] { return fixture.mainBackend->properties.value(u"af"_s).toString(); };
-        const QString equalizer = filters();
-        QVERIFY(!equalizer.contains(u"@analysis"_s));
-        preferences.preampDb = -3;
-        fixture.engine.setAudioPreferences(preferences);
-
-        auto viewer = std::make_unique<QObject>();
-        fixture.engine.audioAnalysis()->watch(viewer.get());
-        QVERIFY(filters().startsWith(u"@analysis:lavfi=["_s));
-        QVERIFY(filters().endsWith(u","_s + equalizer));
-        viewer.reset();
-        QCOMPARE(filters(), equalizer);
+        const auto filters = [&fixture] { return fixture.mainBackend->audioFilter(); };
+        QVERIFY(filters().startsWith(u"@baander:"_s));
+        QVERIFY(fixture.engine.audioAnalysis()->isAvailable());
 
         // The bit-perfect path runs no filter, watched or not.
         QObject other;
@@ -486,7 +396,7 @@ private slots:
         QVERIFY(!fixture.engine.audioAnalysis()->isAvailable());
         fixture.engine.setAudioPreferences(preferences);
         QVERIFY(fixture.engine.audioAnalysis()->isAvailable());
-        QVERIFY(filters().startsWith(u"@analysis:"_s));
+        QVERIFY(filters().startsWith(u"@baander:"_s));
         fixture.engine.stop();
     }
 

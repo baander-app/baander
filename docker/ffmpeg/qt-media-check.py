@@ -190,9 +190,9 @@ def find_lib(prefix: Path, platform: str, stem: str, windows_only_bin: bool = Fa
 def require_files(prefix: Path, platform: str) -> dict[str, object]:
     require((prefix / "include" / "mpv" / "client.h").is_file(), "include/mpv/client.h is missing")
     require((prefix / "include" / "bac" / "aac.h").is_file(), "include/bac/aac.h is missing")
-    for header in ("libavformat/avformat.h", "libavcodec/avcodec.h", "libavutil/avutil.h", "libswresample/swresample.h"):
+    for header in ("libavfilter/baander_sound.h", "libavformat/avformat.h", "libavcodec/avcodec.h", "libavutil/avutil.h", "libswresample/swresample.h"):
         require((prefix / "include" / header).is_file(), f"include/{header} is missing")
-    for pc in ("libavformat", "libavcodec", "libavutil", "libswresample", "bac"):
+    for pc in ("libavfilter", "libavformat", "libavcodec", "libavutil", "libswresample", "bac"):
         candidates = [prefix / "lib" / "pkgconfig" / f"{pc}.pc", prefix / "lib64" / "pkgconfig" / f"{pc}.pc"]
         require(any(path.is_file() for path in candidates), f"{pc} pkg-config file is missing")
     if platform == "windows":
@@ -201,7 +201,7 @@ def require_files(prefix: Path, platform: str) -> dict[str, object]:
         static_bac = [prefix / "lib" / "libbac.a"]
     require(any(path.is_file() for path in static_bac), "libbac static library is missing")
     found: dict[str, object] = {}
-    for stem in ("avcodec", "avformat", "avutil", "swresample"):
+    for stem in ("avcodec", "avfilter", "avformat", "avutil", "swresample"):
         path = find_lib(prefix, platform, stem)
         require(path is not None, f"shared FFmpeg library {stem} is missing")
         found[stem] = path
@@ -386,7 +386,7 @@ def parse_ldd(text: str) -> list[tuple[str, str]]:
 def check_linux_linkage(prefix: Path, found: dict[str, object]) -> None:
     libdirs = [prefix / "lib", prefix / "lib64"]
     libdir = next((directory for directory in libdirs if directory.is_dir()), prefix / "lib")
-    names = ["mpv", "avcodec", "avformat", "avutil", "swresample"]
+    names = ["mpv", "avcodec", "avfilter", "avformat", "avutil", "swresample"]
     if found.get("placebo"):
         names.append("placebo")
     names += ["ffmpeg", "ffprobe"]
@@ -401,7 +401,7 @@ def check_linux_linkage(prefix: Path, found: dict[str, object]) -> None:
             if dependency.startswith(("libav", "libsw", "libmpv", "libplacebo")):
                 require(Path(resolved).resolve().is_relative_to(libdir.resolve()),
                         f"{target.name} links {dependency} outside the prefix: {resolved}")
-    check_paths = [found[name] for name in ("mpv", "avcodec", "avformat", "avutil", "swresample")]
+    check_paths = [found[name] for name in ("mpv", "avcodec", "avfilter", "avformat", "avutil", "swresample")]
     if found.get("placebo"):
         check_paths.append(found["placebo"])
     check_paths += [found["ffmpeg"], found["ffprobe"]]
@@ -422,7 +422,7 @@ def check_linux_linkage(prefix: Path, found: dict[str, object]) -> None:
 
 
 def check_macos_linkage(prefix: Path, found: dict[str, object]) -> None:
-    names = ["mpv", "avcodec", "avformat", "avutil", "swresample"]
+    names = ["mpv", "avcodec", "avfilter", "avformat", "avutil", "swresample"]
     if found.get("placebo"):
         names.append("placebo")
     names += ["ffmpeg", "ffprobe"]
@@ -532,7 +532,7 @@ def check_windows_linkage(prefix: Path, found: dict[str, object]) -> None:
             if lowered in WINDOWS_SYSTEM_DLLS or lowered.startswith(("api-ms-win-", "ext-ms-")):
                 continue
             fail(f"{path.name} imports {imported}, which is neither in bin/ nor part of Windows")
-    for stem in ("avcodec", "avformat", "avutil", "swresample"):
+    for stem in ("avcodec", "avfilter", "avformat", "avutil", "swresample"):
         require(any((libdir / name).is_file() for name in (f"{stem}.lib", f"lib{stem}.lib", f"lib{stem}.dll.a", f"lib{stem}.a")),
                 f"{stem} import library is missing in lib/")
     require(any((libdir / name).is_file() for name in ("mpv.lib", "libmpv.lib", "libmpv.dll.a", "libmpv.a")),

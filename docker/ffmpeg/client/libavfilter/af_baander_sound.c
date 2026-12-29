@@ -22,6 +22,7 @@
  * Hands the samples of a stream to the program that runs the filter graph
  */
 
+#include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
 
@@ -104,7 +105,8 @@ static int process(AVFilterContext *ctx, AVFrame *frame)
         return ret;
     }
 
-    written = s->sound->process(s->stream, (float *)frame->data[0], frames);
+    written = s->sound->process(s->stream, (float *)frame->data[0], frames,
+                                frame->pts == AV_NOPTS_VALUE ? NAN : frame->pts * av_q2d(inlink->time_base));
     if (written < 0 || written > frames) {
         av_frame_free(&frame);
         return AVERROR_EXTERNAL;

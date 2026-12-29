@@ -15,7 +15,7 @@ class FakeBackend final : public MediaBackend
 public:
     bool isAvailable() const override { return true; }
     bool initialize(const QMap<QString, QString> &, QString *) override { return true; }
-    bool load(const QString &, double, bool) override { return true; }
+    bool load(const QString &, double, bool, const QString &) override { return true; }
     void stop() override {}
     void setPaused(bool to) override
     {

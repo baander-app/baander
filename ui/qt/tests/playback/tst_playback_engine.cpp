@@ -54,7 +54,7 @@ public:
         return true;
     }
 
-    bool load(const QString &url, double startSeconds, bool paused) override
+    bool load(const QString &url, double startSeconds, bool paused, const QString &) override
     {
         loads.append(LoadCall{url, startSeconds, paused});
         position_ = startSeconds;

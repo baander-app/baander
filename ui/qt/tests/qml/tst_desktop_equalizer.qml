@@ -68,7 +68,7 @@ TestCase {
                 property var currentTrack: ({ title: "Track", artistName: "Artist", albumName: "Album", publicId: "song-1", length: 240 })
                 property string outputMode: "processed"
                 property bool bitPerfect: false
-                property string filterGraph: "volume='0.94':eval=frame"
+                property var soundStages: ["Gain: -0.5 dB", "Limiter: -1.0 dB"]
                 property real normalizationGainDb: -2.5
                 property var unavailableSettings: []
                 property bool crossfadeActive: false
@@ -565,7 +565,8 @@ TestCase {
         compare(findNamed(page, "equalizerCompressorAttackSlider").value, 5);
         compare(findNamed(page, "equalizerCompressorReleaseSlider").value, 200);
         compare(findNamed(page, "equalizerStereoWidthSlider").value, 1.4);
-        compare(findNamed(page, "equalizerProcessingNote").text.indexOf("full processing chain") >= 0, true);
+        compare(findNamed(page, "equalizerProcessingNote").text.indexOf("every stage in your saved order") >= 0, true);
+        compare(findNamed(page, "equalizerSoundStagesText").text, "Gain: -0.5 dB\nLimiter: -1.0 dB");
         compare(findNamed(page, "equalizerProcessingStages").visible, true);
 
         findNamed(page, "equalizerChainDown-0").activate();

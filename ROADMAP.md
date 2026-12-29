@@ -794,16 +794,9 @@ stays open for its hardware checks. Open:
 - Passkeys: the client has no platform WebAuthn, so an account that has only a passkey needs
   the web app.
 - Bånder Audio Core: the client should use the codec library properly (owner, 2026-12-23).
-  It takes the loudness meter from it today, through the client core, and nothing else. The
-  library also has AAC and FLAC codecs and a look-ahead limiter; it has no equalizer,
-  compressor or passthrough framing. What the client could take over, as a review of
-  2026-12-28 found it:
-  - One sound chain for all native clients. Android's (`kotlin/src/main/cpp/sound_chain.cpp`)
-    keeps surround sound and has the library's limiter; Qt builds its own from FFmpeg's
-    filters and mixes surround down to stereo for width and crossfeed. libmpv takes no audio
-    callback, so the chain would have to be a filter in the client's own FFmpeg build. The
-    10-foot mode plan settled on FFmpeg's filters, which the owner confirmed, so this needs
-    the owner.
+  It takes the loudness meter and the limiter from it, through the client core. The library
+  also has AAC and FLAC codecs; it has no passthrough framing. What the client could still
+  take over, as a review of 2026-12-28 found it:
   - AAC decoding. `libbac` is in the client's FFmpeg, and FFmpeg's own decoder comes before
     it. It would add MPEG Surround and more xHE-AAC streams, after the speaker labels and the
     surround delay of the [decoding defaults](#audio-core-and-codecs) are done.

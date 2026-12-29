@@ -115,33 +115,40 @@ The desktop turns on `MusicEngine::setLocalPlayback()`, which adds the web playe
 The TV box keeps its own volume, plays in queue order, and asks once for an encode of a track that fails, without
 reconnecting.
 
-The member's audio preferences build the full custom DSP chain in the saved stage order: the EQ uses the same RBJ
-`biquad` coefficients as the web player (`filter-response.ts`), using the ten graphic bands or the enabled
-parametric filters at the source sample rate, with preamp applied before the stages; the compressor uses
-`acompressor`, stereo width and crossfeed use two-channel `pan` matrices matching the web `StereoMatrix`
-coefficients, loudness contour applies the web low-volume gain from the current playback volume, master gain uses a
-`volume` stage, and loudness normalisation measures upcoming tracks with Bånder Audio Core's BS.1770 meter on a
-worker thread, caches the result in
-`~/.local/share/baander/loudness-cache.json`, and applies target minus measured gain (clamped like the web player)
-through the live volume filter, ending in `alimiter` at -1 dBFS; unmeasured tracks play at 0 dB until the
-measurement finishes. A change of gain, band, filter or compressor values goes to the running filters through
-`af-command`, without the click of a new filter graph; another number or order of stages, a channel matrix and the
-limiter replace mpv's `af` property. mpv builds its graph anew from `af` on a seek and for the next track:
-`MpvMusicPlayer` writes the current values there before a seek, and sends them to the next track's graph once that
-track has started. With crossfade on, a second mpv handle starts the next track `crossfadeDuration` before the end and
-both volumes ramp down and up over the fade. With every processing stage, normalisation and crossfade off, `MpvMusicPlayer` removes the audio filters and sets
-`audio-exclusive=yes` on the configured output; `outputMode` reports `bit-perfect` only while mpv's
-`audio-params` equal its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and
-replaygain off. The loudness meter of `packages/baander-audio-core` comes with the client core, which builds it with
-its exact-arithmetic flags (`-ffp-contract=off`, no associative-math options); the client decodes for it with the
-exported FFmpeg libraries built from `docker/ffmpeg`. PipeWire exclusive output on the owner's desktop remains a box-spike item.
+The member's audio preferences become the stages of the client core (`soundStages()`), in the saved order: preamp,
+equalizer, compressor with its make-up gain, stereo width, crossfeed, loudness contour, master gain, and the loudness
+normalisation with its limiter at -1 dBFS. The core's `SoundChain` applies them, as in the Android app, and keeps
+surround sound. The core measures upcoming tracks with Bånder Audio Core's BS.1770 meter on a worker thread and caches
+the result in `~/.local/share/baander/loudness-cache.json`. The normalisation applies the target minus the measured
+loudness, clamped like the web player, and unmeasured tracks play at 0 dB until the measurement finishes.
+
+libmpv gives no access to its samples, so the client's own FFmpeg has the filter `baander_sound`
+([its description](../../docker/ffmpeg/client/README.md)), which calls the functions in `sound_filter.cpp`. Each
+playlist entry names it in its own `af`, with a number under which `EntrySound` holds the sound of that entry. A changed
+sound reaches the running chain without mpv, which fades to it, and a track begins with its own sound. After a jump mpv
+opens the filter anew. A track that follows without a gap goes on with the chain of the one before it.
+
+With crossfade on, a second mpv handle starts the next track `crossfadeDuration` before the end, and both volumes ramp
+down and up over the fade.
+
+With every processing stage, normalisation and crossfade off, entries have no audio filter, and `MpvMusicPlayer` sets
+`audio-exclusive=yes` on the configured output. Such an entry names an empty `af`, because mpv otherwise keeps a filter
+that was written while an earlier entry played. When mpv has opened an entry, `MpvMusicPlayer` writes its `af` again if
+the mode has changed since the entry was added. `outputMode` reports `bit-perfect` only while mpv's `audio-params` equal
+its `audio-out-params`, the device reports the source rate, and mpv's volume is 100 with mute and replaygain off.
+PipeWire exclusive output on the owner's desktop remains a box-spike item.
+
+The loudness meter of `packages/baander-audio-core` comes with the client core, which builds it with its
+exact-arithmetic flags (`-ffp-contract=off`, no associative-math options). The client decodes for it with the exported
+FFmpeg libraries built from `docker/ffmpeg`.
 
 `MusicEngine::audioSettings` holds the three layers that can be heard: the saved preferences, the EQ profile in use
 over them, and an unsaved draft over both, so a reload of the saved preferences never replaces edits in progress.
-`MusicEngine::audioAnalysis` measures the decoded signal while a display has called `watch()`: a side branch in mpv's
-`af` splits off a copy, and its filters send the peak level of 31 third-octave bands, the RMS levels of left, right,
-mid and side, and EBU R128 momentary loudness to a UDP socket on 127.0.0.1. The branch leaves the played samples as
-they are, and the bit-perfect path has no analysis. `MusicEngine::audioOutputs` lists mpv's devices of the audio driver
+`MusicEngine::audioAnalysis` measures the decoded signal while a display has called `watch()`. It gets the samples from
+`baander_sound` before the sound chain changes them, and a filter graph of its own gives the peak level of 31
+third-octave bands, the RMS levels of left, right, mid and side, and the EBU R128 momentary loudness. mpv's own filters
+stay as they are, because mpv can lose a block of the music when they change while it plays. The bit-perfect path has no
+analysis. `MusicEngine::audioOutputs` lists mpv's devices of the audio driver
 in `AppOptions::audioDriver` (`pipewire` on Linux, `coreaudio` on macOS, `wasapi` on Windows), remembers the chosen
 one per account, uses the system default while it is missing, and applies the profile that the account assigned to
 that output of this device.
@@ -544,7 +551,7 @@ wrapper. It checks required files and shared libraries, `ffmpeg -buildconf` for 
 `libplacebo`, OpenSSL, platform accelerations and the absence of `--enable-gpl`, `--enable-nonfree`
 and `libfdk_aac` (and the other GPL-only components and linked libraries), required
 codecs/decoders/filters/protocols,
-`libbac` encode and filter probes, libmpv loading and features, platform linkage (`ldd` on Linux,
+`libbac` encode and `baander_sound` probes, libmpv loading and features, platform linkage (`ldd` on Linux,
 `otool -L`/install names on macOS, PE import resolution on Windows) with no missing or absolute
 build-tree paths, and the provenance/license manifest. The CMake integration resolves `libmpv` and
 the shared FFmpeg libraries from `BAANDER_QT_MEDIA_PREFIX` on all three platforms: Linux uses
@@ -564,11 +571,11 @@ cmake --build ui/qt/build
 export (Linux) and the checker; without a prefix, `qt-media` builds into `ui/qt/build/qt-media`.
 `tst_mpv_link` checks libmpv's configuration and `tst_qt_media_link` links libmpv, shared FFmpeg and
 libbac together. The music engine links the exported shared FFmpeg libraries under the same prefix
-for loudness measurement and builds Bånder Audio Core's loudness meter from
-`packages/baander-audio-core` with encoder, decoder, tools and its test suite disabled. The playback
+for loudness measurement and the sound chain, and builds Bånder Audio Core's loudness meter and limiter
+from `packages/baander-audio-core` with encoder, decoder, tools and its test suite disabled. The playback
 tests cover the music engine with fakes and with real mpv output, including PCM capture for gapless
-boundaries, filter response and normalisation peaks; the box steps for PipeWire exclusive output
-and the owner's desktop live-filter gap remain unverified until box qualification.
+boundaries and a comparison of mpv's samples with those of the core's sound chain; the box steps
+for PipeWire exclusive output remain unverified until box qualification.
 
 `.github/workflows/qt-media-cross.yaml` builds this prefix on `macos-15` (arm64) and
 `windows-latest` (x64), caches it by `docker/ffmpeg/**` and `packages/baander-audio-core/**`, runs

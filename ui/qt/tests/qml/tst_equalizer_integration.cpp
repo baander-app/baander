@@ -73,16 +73,17 @@ private slots:
         QVERIFY(model != nullptr);
         QTRY_VERIFY(model->property("prefsLoaded").toBool());
 
-        // The visualizer is on screen, so the signal is measured beside the untouched equalizer.
-        QTRY_VERIFY(filters().startsWith(u"@analysis:"_s));
-        QVERIFY(filters().endsWith(u","_s + equalizer));
+        // The visualizer is on screen, so the signal is measured, and mpv's filter stays as it is.
+        QTRY_VERIFY(fixture.engine.audioAnalysis()->isWatched());
+        QCOMPARE(filters(), equalizer);
 
-        const qsizetype before = fixture.mainBackend->afCommands().size();
+        const QStringList before = fixture.engine.soundStages();
         QVERIFY(QMetaObject::invokeMethod(model, "setBandGain", Q_ARG(QVariant, 5), Q_ARG(QVariant, 6.0)));
         QCOMPARE(fixture.engine.audioPreferences().bands.at(5).gain, 6.0);
-        const QList<QStringList> commands = fixture.mainBackend->afCommands();
-        QVERIFY(commands.size() > before);
-        QCOMPARE(commands.last().at(4), u"Parsed_biquad_6"_s);
+        // It is heard at once. The preamp is stage 0, so band 5 is stage 6.
+        const QStringList edited = fixture.engine.soundStages();
+        QCOMPARE(edited.size(), before.size());
+        QVERIFY(edited.at(6) != before.at(6));
         QVERIFY(QMetaObject::invokeMethod(page, "discardEdits"));
         QCOMPARE(fixture.engine.audioPreferences().bands.at(5).gain, 0.0);
         QCOMPARE(model->property("dirty").toBool(), false);
@@ -96,7 +97,7 @@ private slots:
         QCOMPARE(fixture.mainBackend->properties.value(u"audio-device"_s).toString(), u"pipewire/usb"_s);
 
         page->setVisible(false);
-        QCOMPARE(filters(), equalizer);
+        QVERIFY(!fixture.engine.audioAnalysis()->isWatched());
         fixture.engine.stop();
     }
 };

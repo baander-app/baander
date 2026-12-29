@@ -1,7 +1,6 @@
 #include "playback/music_engine.h"
 
 #include "core/bridge/qt_loop_host.h"
-#include "playback/equalizer_chain.h"
 #include "playback/media_delivery.h"
 
 #include <utility>
@@ -130,10 +129,7 @@ double MusicEngine::heardPosition() const
 void MusicEngine::show(const client::MusicChange &change)
 {
     if (change.position) positionAge_.start();
-    if (change.sound) {
-        filterGraph_ = EqualizerChain::build(playback_.sound()).lavfi;
-        player_.analysis().setAvailable(playback_.canAnalyse());
-    }
+    if (change.sound) player_.analysis().setAvailable(playback_.canAnalyse());
     if (change.track) emit currentTrackChanged();
     if (change.position) emit positionChanged();
     if (change.duration) emit durationChanged();

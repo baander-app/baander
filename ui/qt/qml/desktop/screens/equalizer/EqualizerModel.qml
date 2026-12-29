@@ -48,7 +48,6 @@ QtObject {
         { name: "Balanced", value: -16 },
         { name: "Louder", value: -14 }
     ]
-    // Every processing stage has a lavfi implementation in MusicEngine.
     readonly property var unsupportedFeatures: []
     readonly property var sampleRate: 48000
     readonly property int maxFilters: 15

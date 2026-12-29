@@ -84,7 +84,7 @@ class SoundInExoPlayerTest {
         val factor = play()
         assertEquals(0.5, factor(0..CUT - 1), 0.001)
         // It has faded within a tenth of a second.
-        assertEquals(0.25, factor(CUT + 4500..110_000), 0.001)
+        assertEquals(0.25, factor(CUT + 4700..110_000), 0.001)
     }
 
     @Test

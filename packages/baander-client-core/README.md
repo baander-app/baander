@@ -9,8 +9,10 @@ explains the layers, how an app supplies its services and how to add an operatio
 ## Build and test
 
 CMake 3.25 and a compiler with C++23 and its standard library: GCC 14, Clang 18 with
-libc++, Xcode 16 or Visual Studio 2022. The build takes the loudness meter from
-`packages/baander-audio-core`; there is nothing else to install.
+libc++, Xcode 16 or Visual Studio 2022. The build takes the loudness meter
+and the limiter from `packages/baander-audio-core`; there is nothing else to install. CMake
+optimizes the sound chain in a debug build too, because it runs while music plays. SwiftPM
+cannot, so an app plays processed music in a release build.
 
 ```sh
 cmake -S packages/baander-client-core -B packages/baander-client-core/cmake-build -G Ninja
@@ -45,7 +47,7 @@ a call from a wrong thread ends the tests.
 | `include/baander/client/auth` | DPoP proofs, the choice of a key store, the signed-in account and its sign-in, the sign-in of a shared device, stored sessions and members, pending logouts |
 | `include/baander/client/api` | Requests to the server, tokens and failures |
 | `include/baander/client/live` | The live connection and what a change on the server makes stale, and the servers that the local network announces |
-| `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages, loudness, lyrics, the order of a queue and recovery from an interruption |
+| `include/baander/client/media` | What plays and how: movies and series, delivery and signing, tracks, subtitles, watched progress; for music the outputs, the equalizer's stages and the sound chain that applies them, loudness, lyrics, the order of a queue and recovery from an interruption |
 | `include/baander/client/members` | The members of a shared device: their API clients and live sessions, who uses the device now, PINs, the choice of a member and signing one out, who watches together, and the progress reported for them |
 | `include/baander/client/admin` | The administration of the server: its logs, spans, settings, jobs, scheduler, diagnostics and figures, media, parties and radio stations; what administrators enter for users, OAuth clients, libraries, genres and intros, checked by the server's rules; and what the rows and reports say |
 | `include/baander/client/playback` | The music queue and its stored copy, music and video playback on the app's player, encoded streams, what a video player shows, the session that shares playback between devices and its recovery, who controls playback, and the titles of what plays |

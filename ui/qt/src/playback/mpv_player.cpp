@@ -80,6 +80,15 @@ QString endFileReason(const mpv_event_end_file &end)
 
 #endif
 
+QString entryOptions(double startSeconds, const QString &audioFilter)
+{
+    if (!std::isfinite(startSeconds) || startSeconds < 0) startSeconds = 0;
+    const QString start = QStringLiteral("start=") + QString::number(startSeconds, 'f', 3);
+    if (audioFilter.isNull()) return start;
+    // mpv separates the options with commas, which a filter may have too, so its length in bytes stands before it.
+    return start + QStringLiteral(",af=%") + QString::number(audioFilter.toUtf8().size()) + QLatin1Char('%') + audioFilter;
+}
+
 } // namespace
 
 struct MpvPlayer::Impl
@@ -294,13 +303,12 @@ bool MpvPlayer::command(const QStringList &arguments, QString *error)
     return true;
 }
 
-QString MpvPlayer::loadOptions(double startSeconds)
+QString MpvPlayer::loadOptions(double startSeconds, const QString &audioFilter)
 {
-    if (!std::isfinite(startSeconds) || startSeconds < 0) startSeconds = 0;
-    return QStringLiteral("start=%1").arg(startSeconds, 0, 'f', 3);
+    return entryOptions(startSeconds, audioFilter);
 }
 
-bool MpvPlayer::load(const QString &url, double startSeconds, bool paused)
+bool MpvPlayer::load(const QString &url, double startSeconds, bool paused, const QString &audioFilter)
 {
     if (impl_->handle == nullptr) return false;
     impl_->positionTimer.stop();
@@ -309,7 +317,7 @@ bool MpvPlayer::load(const QString &url, double startSeconds, bool paused)
     if (paused) setPaused(true);
     refreshTrustedRoots(url);
     const QStringList arguments = {
-        QStringLiteral("loadfile"), url, QStringLiteral("replace"), QStringLiteral("-1"), loadOptions(startSeconds),
+        QStringLiteral("loadfile"), url, QStringLiteral("replace"), QStringLiteral("-1"), loadOptions(startSeconds, audioFilter),
     };
     QString error;
     if (!command(arguments, &error)) return false;
@@ -665,10 +673,9 @@ bool MpvPlayer::initialize(const QMap<QString, QString> &, QString *error)
     return false;
 }
 
-QString MpvPlayer::loadOptions(double startSeconds)
+QString MpvPlayer::loadOptions(double startSeconds, const QString &audioFilter)
 {
-    if (!std::isfinite(startSeconds) || startSeconds < 0) startSeconds = 0;
-    return QStringLiteral("start=%1").arg(startSeconds, 0, 'f', 3);
+    return entryOptions(startSeconds, audioFilter);
 }
 
 bool MpvPlayer::command(const QStringList &, QString *error)

@@ -3,8 +3,10 @@ package app.baander.playback.sound
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessingPipeline
+import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessor.StreamMetadata
+import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.baander.client.ItemId
@@ -24,9 +26,11 @@ import org.junit.runner.RunWith
 
 /** The order in which ExoPlayer's sink calls its processors is that of DefaultAudioSink. */
 @RunWith(AndroidJUnit4::class)
-class SoundProcessorTest {
+class SoundProcessorTest private constructor(before: List<AudioProcessor>) {
+    constructor() : this(emptyList())
+
     private val processor = SoundProcessor()
-    private val sink = AudioProcessingPipeline(ImmutableList.of(processor))
+    private val sink = AudioProcessingPipeline(ImmutableList.copyOf(before + processor))
     private val stereo = AudioFormat(48_000, 2, C.ENCODING_PCM_16BIT)
 
     /** A bass that rings, and a limiter that has work to do and looks into the next song. */
@@ -92,10 +96,58 @@ class SoundProcessorTest {
     }
 
     @Test
+    fun `output that nobody has taken yet comes before the end of the song`() {
+        processor.apply(1, half)
+        begin(1)
+        val buffer = ByteBuffer.allocateDirect(first.size * 2).order(ByteOrder.nativeOrder())
+        first.forEach { buffer.putShort(it.toShort()) }
+        buffer.flip()
+        sink.queueInput(buffer)
+        // The output of the device is full, so the sink holds a part of it.
+        val held = sink.output
+        val taken = List(1000) { held.getShort().toInt() }
+        sink.queueEndOfStream()
+        assertFalse(sink.isEnded)
+        val rest = List(held.remaining() / 2) { held.getShort().toInt() }
+        assertEquals(half(first), taken + rest + drained())
+        assertTrue(sink.isEnded)
+    }
+
+    @Test
+    fun `a processor in front of it ends the song once`() {
+        // As the one that cuts off what an encoder has added. It ends its own stream later than the sink does.
+        val slow = object : BaseAudioProcessor() {
+            private val waiting = ArrayDeque<ByteBuffer>()
+            override fun onConfigure(inputAudioFormat: AudioFormat) = inputAudioFormat
+            override fun queueInput(inputBuffer: ByteBuffer) {
+                val copy = ByteBuffer.allocateDirect(inputBuffer.remaining()).order(ByteOrder.nativeOrder()).put(inputBuffer)
+                waiting.add(copy.flip() as ByteBuffer)
+            }
+            override fun isEnded() = super.isEnded() && waiting.isEmpty()
+            override fun getOutput(): ByteBuffer = waiting.removeFirstOrNull() ?: super.getOutput()
+        }
+        val test = SoundProcessorTest(listOf(slow))
+        test.processor.apply(1, half)
+        test.begin(1)
+        assertEquals(half(tone), test.play(tone) + test.end())
+    }
+
+    @Test
     fun `a jump starts the filters anew`() {
         processor.apply(1, deep)
         begin(1)
         play(first)
+        begin(1)
+        assertEquals(alone(deep, second), play(second) + end())
+    }
+
+    @Test
+    fun `a jump before the end of the song is taken starts the filters anew`() {
+        processor.apply(1, deep)
+        begin(1)
+        play(first)
+        // The output of the device is full, so nobody takes it.
+        sink.queueEndOfStream()
         begin(1)
         assertEquals(alone(deep, second), play(second) + end())
     }
