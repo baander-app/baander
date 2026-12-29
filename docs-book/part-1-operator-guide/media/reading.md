@@ -42,7 +42,7 @@ An issue keeps its place, its corrections and the members' pages when you rename
 
 ## Search
 
-The search of the web app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
+The search of the web app and of the desktop app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
 
 The field on the page **Reading** searches the pages themselves. It lists each page that holds all of the words, under its issue and with a line of its text; the page opens from there. The reader has the same search for the open issue.
 
