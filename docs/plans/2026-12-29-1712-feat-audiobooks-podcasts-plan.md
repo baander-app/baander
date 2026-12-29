@@ -189,7 +189,7 @@ stateDiagram-v2
 
 ### Sequencing
 
-The shared scan loop and the ingest contract are U1 of the [reading library plan](2026-12-29-1710-feat-reading-library-plan.md); this plan starts after it. U2 and U3 follow U1 and can run side by side. U4 needs them. U5 to U7 follow in order. U8 and U9 bring the first release for audiobooks; U10 adds podcasts, U11 the Android app.
+The shared scan loop and the ingest contract are U1 of the reading library plan (`git show 55e74561b:docs/plans/2026-12-29-1710-feat-reading-library-plan.md`); this plan starts after it. U2 and U3 follow U1 and can run side by side. U4 needs them. U5 to U7 follow in order. U8 and U9 bring the first release for audiobooks; U10 adds podcasts, U11 the Android app.
 
 ---
 

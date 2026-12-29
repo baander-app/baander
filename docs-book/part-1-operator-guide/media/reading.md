@@ -42,7 +42,7 @@ An issue keeps its place, its corrections and the members' pages when you rename
 
 ## Search
 
-The search of the web app and of the desktop app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
+The search of the web app, the desktop app and the Android app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
 
 The field on the page **Reading** searches the pages themselves. It lists each page that holds all of the words, under its issue and with a line of its text; the page opens from there. The reader has the same search for the open issue.
 
@@ -55,7 +55,7 @@ Members find only issues of libraries they can open.
 
 ## Corrections
 
-Administrators correct titles and issues in the web app or at the console. A correction changes Bånder's catalog and not the file, and it stays when the library is scanned again or the file gets another name.
+Administrators correct titles and issues in the web app, in the desktop app or at the console. A correction changes Bånder's catalog and not the file, and it stays when the library is scanned again or the file gets another name.
 
 | Correction | Command |
 |------------|---------|
@@ -69,7 +69,7 @@ Administrators correct titles and issues in the web app or at the console. A cor
 
 ## The review list
 
-The review list names the files that need a look. The web app shows it to administrators, and [app:reading:review](../commands/app-reading-review.md) prints it.
+The review list names the files that need a look. The web app and the desktop app show it to administrators, and [app:reading:review](../commands/app-reading-review.md) prints it.
 
 - **The name does not say which issue it is.** Set the date, week or number. If the PDF has none, save its issue without any, or run `app:reading:issue:correct` with `--none`; the file then leaves the list.
 - **The file cannot be read.** See below.
