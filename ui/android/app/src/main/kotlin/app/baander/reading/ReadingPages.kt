@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -30,6 +32,7 @@ import app.baander.design.CardLine
 import app.baander.design.CardSkeleton
 import app.baander.design.ErrorState
 import app.baander.design.Icon
+import app.baander.design.ListRow
 import app.baander.design.Lucide
 import app.baander.design.MenuItem
 import app.baander.design.SectionTitle
@@ -49,20 +52,30 @@ import app.baander.library.Quiet
 import app.baander.library.Section
 import app.baander.library.StartPage
 import app.baander.library.Ways
+import app.baander.library.dotted
 import app.baander.library.isWaiting
 import app.baander.library.rowPadding
 import app.baander.library.shelf
 import app.baander.library.wide
 import app.baander.start.outdented
 
-/** The issues that somebody has begun, and the titles. */
+/** The issues that somebody has begun, and the titles. The words of the field lead to the pages that have them. */
 @Composable
 fun ReadingHome(ways: Ways, onSection: (Section) -> Unit) {
     val reading = ways.personal.reading
-    StartPage(listOf(reading.begun, reading.somePublications)) {
-        shelf({ stringResource(R.string.shelf_continue_reading) }, "begun", reading.begun.rows) { BegunIssueCard(it, ways) }
-        shelf({ stringResource(R.string.shelf_titles) }, "titles", reading.somePublications.rows, { onSection(Section.AllTitles) }) {
-            PublicationCard(it, ways, Modifier.width(ArtworkShape.FrontPage.shelfWidth))
+    val field = rememberTextFieldState()
+    Column(Modifier.fillMaxSize()) {
+        WordsField(field, { words ->
+            if (words.isNotEmpty()) {
+                field.clearText()
+                ways.open(Page.PageSearch(words))
+            }
+        }, wordsPlace)
+        StartPage(listOf(reading.begun, reading.somePublications)) {
+            shelf({ stringResource(R.string.shelf_continue_reading) }, "begun", reading.begun.rows) { BegunIssueCard(it, ways) }
+            shelf({ stringResource(R.string.shelf_titles) }, "titles", reading.somePublications.rows, { onSection(Section.AllTitles) }) {
+                PublicationCard(it, ways, Modifier.width(ArtworkShape.FrontPage.shelfWidth))
+            }
         }
     }
 }
@@ -123,6 +136,31 @@ private fun PublicationCard(publication: Item, ways: Ways, modifier: Modifier = 
         Cover(newest?.text("coverUrl").orEmpty(), name, whole = true)
     }
 }
+
+/** A title that was found by its name. */
+@Composable
+fun PublicationRow(publication: Item, ways: Ways) {
+    val name = publication.title
+    val newest = publication.item("latestIssue")
+    val only = publication.text("opensIssueId")
+    ListRow(
+        name,
+        { ways.open(if (only.isEmpty()) Page.Publication(publication.id) else Page.Issue(only)) },
+        subtitle = dotted(publication.text("newestLine"), publication.text("unreadText")),
+        menu = newest?.takeIf { only.isNotEmpty() }?.let { { issueMenu(ways, it) } },
+        shape = ArtworkShape.FrontPage,
+    ) { Cover(newest?.text("coverUrl").orEmpty(), name, whole = true) }
+}
+
+/** An issue among those of other titles. */
+@Composable
+fun IssueRow(issue: Item, ways: Ways) = ListRow(
+    issue.publication.title,
+    { ways.open(Page.Issue(issue.id)) },
+    subtitle = issue.text("designationLine"),
+    menu = { issueMenu(ways, issue) },
+    shape = ArtworkShape.FrontPage,
+) { Cover(issue.text("coverUrl"), issue.publication.title, whole = true) }
 
 @Composable
 fun issueMenu(ways: Ways, issue: Item): List<MenuItem> =

@@ -25,7 +25,15 @@ class ReadingModel(private val core: ClientCore, private val news: News) {
 
     fun publication(id: String) = PublicationModel(core, id, dates)
     fun issue(id: String) = core.shown("reading.issue", "issueId" to id, "dates" to dates)
-    fun reader(id: String, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, id, dates, left)
+
+    /** The pages of all issues that have the [words]. */
+    fun pagesWith(words: String) = core.shown("reading.search", "q" to words, "dates" to dates)
+
+    /** The titles and issues whose names match the [words], at [most] so many of each. */
+    fun namedLike(words: String, most: Int) =
+        core.shown("search.reading", "q" to words, "titles" to most, "issues" to most, "dates" to dates)
+
+    fun reader(id: String, page: Int, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, id, page, dates, left)
 
     fun setRead(issue: String, read: Boolean) = news.work { core.perform("reading.setRead", "issueId" to issue, "read" to read) }
 

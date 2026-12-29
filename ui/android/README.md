@@ -369,6 +369,16 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **After a restart.** The page keeps where the member stood and since when. The issue opens there, unless the server
   knows a later position from another device.
 - **Keys.** While an issue is open the space bar reads on instead of pausing the music. Tab brings the controls back.
+- **Search by name.** `Found` asks for titles and issues while somebody types, as for the other kinds, and shows the
+  core's `message` where issues are missing.
+- **Search for words.** `WordsField` asks only when it is submitted. The pages of all issues are a page of their own,
+  `Page.PageSearch`, so Back leads from an issue to the results and from there to the start page.
+- **A found page.** `Page.Reader` names it, and the core then reports no position until the member turns to another
+  page. From then on `LeftPage` is there, and after a restart the found page counts no more.
+- **Search in the open issue.** `ReaderSearchList` stands beside the pages, which tell the core their smaller room, and
+  covers them in a window below 768 dp. The core keeps the words until the issue is closed. The page keeps them too, to
+  look for them again after a restart.
+- **Text of a page.** It comes from a file and is untrusted. `PassageText` joins its pieces and reads no markup.
 
 ## What plays
 

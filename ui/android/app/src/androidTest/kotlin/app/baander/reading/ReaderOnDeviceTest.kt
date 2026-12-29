@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
@@ -32,6 +33,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import okio.Buffer
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -123,18 +125,49 @@ class ReaderOnDeviceTest {
         compose.waitUntil("the position", 10_000) { "\"page\":6" in positions.lastOrNull().orEmpty() }
     }
 
+    @Test
+    fun aFoundPageIsNoPositionUntilTheMemberReadsOn() = ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+        compose.await("Continue reading")
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
+        compose.onNodeWithContentDescription("Search the pages").performClick()
+        compose.await("2 pages in 1 issue")
+        compose.onNode(hasText("Page $PAGES") and hasClickAction()).performClick()
+        awaitPages("Page $PAGES of $PAGES")
+        Thread.sleep(2_000)
+        back(scenario)
+        compose.await("2 pages in 1 issue")
+        assertEquals("The last page was only looked at.", emptyList<String>(), positions)
+
+        // The list of the open issue comes with the button in its bar.
+        compose.onNode(hasText("Page 12") and hasClickAction()).performClick()
+        awaitPages("Page 12 of $PAGES")
+        compose.onNodeWithContentDescription("Search this issue").performClick()
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("quay")
+        compose.onNodeWithContentDescription("Search the pages").performClick()
+        compose.await("1 page")
+        compose.onNode(hasText("Page 9") and hasClickAction()).performClick()
+        awaitPages("Page 9 of $PAGES")
+        compose.waitUntil("the position", 10_000) { "\"page\":9" in positions.lastOrNull().orEmpty() }
+        assertEquals(1, positions.size)
+    }
+
     private fun answer(request: RecordedRequest): MockResponse? {
         val path = request.url.encodedPath
         return when {
             path == "/api/libraries" -> json("""{"data":[{"publicId":"library-1","name":"Magazines","type":"publication"}]}""")
             path == "/api/user/continue-reading" -> json("""{"data":[$ISSUE],"meta":{"total":1,"last_page":1}}""")
             path == "/api/reading/publications" -> json("""{"data":[],"meta":{"total":0,"last_page":1}}""")
+            path == "/api/reading/search" ->
+                json("""{"data":{"total":2,"issues":[{"issue":$ISSUE,"pages":[{"page":12,"line":[{"text":"the ","match":false},{"text":"harbour","match":true}]},
+                    {"page":$PAGES,"line":[{"text":"Harbour","match":true}]}]}]}}""")
+            path == "/api/reading/issues/issue-1/search" -> json("""{"data":{"total":1,"pages":[{"page":9,"line":[{"text":"quay","match":true}]}]}}""")
             path == "/api/reading/issues/issue-1" -> json("""{"data":$ISSUE}""")
             path == "/api/reading/issues/issue-1/position" -> {
                 val body = request.body?.utf8().orEmpty()
                 positions += body
                 json("""{"data":{"page":6,"readAt":null,"updatedAt":"2026-12-29T18:00:00+00:00"}}""")
             }
+            path.endsWith("/text") -> json("""{"data":{"page":1,"text":"The harbour library opens its reading room again."}}""")
             path.startsWith("/api/reading/issues/issue-1/pages/") ->
                 MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(Buffer().write(drawn(request.url.queryParameter("width")!!.toInt()))).build()
             else -> null
@@ -151,6 +184,6 @@ class ReaderOnDeviceTest {
         val ISSUE = """{"publicId":"issue-1","publication":{"publicId":"harbour","title":"Harbour Weekly"},
             "designation":{"date":"2026-12-31","week":null,"number":53,"year":2026},"pageCount":$PAGES,"coverUrl":null,"state":"readable",
             "reading":{"page":5,"readAt":null,"updatedAt":"2026-12-29T10:00:00+00:00"},"libraryPublicId":"library-1",
-            "pageSizes":[${(1..PAGES).joinToString { "[595,842]" }}],"hasText":false,"canDownload":false}"""
+            "pageSizes":[${(1..PAGES).joinToString { "[595,842]" }}],"hasText":true,"canDownload":false}"""
     }
 }

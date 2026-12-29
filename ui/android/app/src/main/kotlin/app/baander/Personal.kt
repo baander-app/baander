@@ -40,7 +40,7 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account, isShared)
-    val search = SearchModel(core, library, isShared)
+    val search = SearchModel(core, library, reading, isShared)
     val settings = SettingsModel(core, scope)
 
     private val details = mutableMapOf<Page, Any>()
@@ -56,8 +56,10 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     fun publication(page: Page.Publication) = detail(page) { reading.publication(page.id) }
     fun issue(page: Page.Issue) = detail(page) { reading.issue(page.id) }
 
+    fun pageSearch(page: Page.PageSearch) = detail(page) { reading.pagesWith(page.words) }
+
     /** Android has kept which page of the issue somebody has [left], unless it is still open. */
-    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, scope, left) }
+    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, page.page, scope, left) }
 
     /** The pages of an issue lie over everything else. */
     var isReading = false

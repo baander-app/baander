@@ -18,8 +18,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.areStatusBarsVisible
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -67,6 +72,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -75,6 +81,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,6 +101,7 @@ import app.baander.design.Radius
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.ToggleButton
+import app.baander.design.below
 import app.baander.design.rememberPageChoice
 import app.baander.viewing.Controls
 import app.baander.viewing.SystemBars
@@ -102,6 +110,7 @@ import app.baander.viewing.keepsThere
 import app.baander.viewing.rememberControls
 import app.baander.viewing.rememberControlsTime
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /** An open issue in the whole window. Its controls and Android's bars go away while nobody uses them. */
 @Composable
@@ -110,15 +119,24 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onBack: () -> Unit) {
     val model = remember(page) { personal.reader(page, left) }
     val reader = model.reader
     WhileSeen(model, model::beSeen)
-    if (reader.isReading) LaunchedEffect(reader.page) { left = LeftPage(reader.page, System.currentTimeMillis()) }
+    if (reader.turned) LaunchedEffect(reader.page) { left = LeftPage(reader.page, System.currentTimeMillis()) }
     var window by remember { mutableStateOf(IntSize.Zero) }
     val pixels = LocalDensity.current.density
-    LaunchedEffect(model, window, pixels) {
-        if (window != IntSize.Zero) model.resize(window.width / pixels, window.height / pixels, pixels)
+    var isSearching by rememberSaveable { mutableStateOf(false) }
+    val isListOver = window.width / pixels < ListBesideFrom.value
+    val beside = if (isSearching && reader.isReading && !isListOver) ListWidth + edgeAtEnd else 0.dp
+    LaunchedEffect(model, window, pixels, beside) {
+        if (window != IntSize.Zero) model.resize(window.width / pixels - beside.value, window.height / pixels, pixels)
     }
+    // Android may have ended the app, and the core with the words.
+    var words by rememberSaveable { mutableStateOf("") }
+    if (reader.isReading) LaunchedEffect(model) { if (words != model.search.words) model.find(words) }
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onSizeChanged { window = it }) {
         when {
-            reader.isReading -> OpenIssue(model, personal, onBack)
+            reader.isReading -> OpenIssue(model, personal, isSearching, { isSearching = it }, isListOver, beside, onBack) {
+                words = it
+                model.find(it)
+            }
             reader.status == "opening" -> Opening()
             else -> NoPages(model, onBack)
         }
@@ -127,23 +145,38 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OpenIssue(model: ReaderModel, personal: Personal, onBack: () -> Unit) {
+private fun OpenIssue(
+    model: ReaderModel,
+    personal: Personal,
+    isSearching: Boolean,
+    onSearching: (Boolean) -> Unit,
+    isListOver: Boolean,
+    beside: Dp,
+    onBack: () -> Unit,
+    onFind: (String) -> Unit,
+) {
     val reader = model.reader
+    val isCovered = isSearching && isListOver
     var isUsingControls by remember { mutableStateOf(false) }
     val controls = rememberControls(staysFor = isUsingControls, rememberControlsTime(reader.controlsRest))
     val pages = remember { FocusRequester() }
-    SystemBars(areGone = !controls.isShown)
+    SystemBars(areGone = !controls.isShown && !isCovered)
     // A swipe from an edge of the screen brings Android's bars back, and they go away again with the controls.
     val areBarsThere = WindowInsets.areStatusBarsVisible
     LaunchedEffect(areBarsThere) { if (areBarsThere) controls.touch() }
     LaunchedEffect(model) { snapshotFlow { model.reader.taps }.drop(1).collect { controls.toggle() } }
-    // The keys belong to the pages while no control has them.
-    LaunchedEffect(controls.isShown) { if (!isUsingControls) pages.requestFocus() }
+    // The keys belong to the pages while neither a control nor the search has them, and once the search is closed.
+    LaunchedEffect(controls.isShown) { if (!isSearching && !isUsingControls) pages.requestFocus() }
+    LaunchedEffect(isSearching) { if (!isSearching) pages.requestFocus() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     BackHandler(reader.zoom > 1) { model.press("zoomReset") }
+    BackHandler(isSearching) { onSearching(false) }
     Box(
         Modifier
             .fillMaxSize()
-            .semantics { isTraversalGroup = true }
+            .padding(end = beside)
+            .below(isCovered)
             .onPreviewKeyEvent { event ->
                 val bringsControls = event.key == Key.Tab && !controls.isShown
                 if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
@@ -155,13 +188,11 @@ private fun OpenIssue(model: ReaderModel, personal: Personal, onBack: () -> Unit
                 true
             },
     ) {
-        ReaderStage(model, Modifier.fillMaxSize().readAsPart(1).focusRequester(pages).focusable()) {
-            if (isUsingControls) pages.requestFocus()
-        }
+        ReaderStage(model, Modifier.fillMaxSize().readAsPart(1).focusRequester(pages).focusable(), onTouch = pages::requestFocus)
         var covered by remember { mutableStateOf(0.dp) }
         AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
             Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
-                TopBar(model, onBack, Modifier.align(Alignment.TopCenter).readAsPart(0).keepsThere(controls))
+                TopBar(model, isSearching, { onSearching(!isSearching) }, onBack, Modifier.align(Alignment.TopCenter).readAsPart(0).keepsThere(controls))
                 TurnButton(model, controls, -1)
                 TurnButton(model, controls, 1)
                 BottomBar(
@@ -176,7 +207,34 @@ private fun OpenIssue(model: ReaderModel, personal: Personal, onBack: () -> Unit
             Modifier.align(Alignment.BottomCenter).padding(8.dp).padding(bottom = if (controls.isShown) covered else 0.dp).widthIn(max = 480.dp),
         )
     }
+    if (isSearching) {
+        Box(Modifier.fillMaxSize(), Alignment.CenterEnd) {
+            ReaderSearchList(
+                model.search,
+                list,
+                isListOver,
+                onFind = {
+                    onFind(it)
+                    scope.launch { list.scrollToItem(0) }
+                },
+                onChoose = {
+                    model.goTo(it)
+                    if (isListOver) onSearching(false)
+                },
+                onClose = { onSearching(false) },
+                if (isListOver) Modifier.fillMaxSize() else Modifier.fillMaxHeight().width(beside),
+            )
+        }
+    }
 }
+
+/** The search has this place beside the pages in a window of this width, and lies over them in a narrower one. */
+private val ListWidth = 320.dp
+private val ListBesideFrom = 768.dp
+
+/** What Android and the camera take of the window at the end of a line. */
+private val edgeAtEnd: Dp
+    @Composable get() = edges.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
 
 private val fading = tween<Float>(120, easing = EaseOut)
 
@@ -203,12 +261,12 @@ private fun nameOf(event: KeyEvent): String? = if (event.isCtrlPressed || event.
 }
 
 /** The edges of the window that Android's bars take while they are there, so that nothing moves when they come and go. */
-private val edges: WindowInsets
+internal val edges: WindowInsets
     @OptIn(ExperimentalLayoutApi::class)
     @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).union(WindowInsets.ime)
 
 @Composable
-private fun TopBar(model: ReaderModel, onBack: () -> Unit, modifier: Modifier) {
+private fun TopBar(model: ReaderModel, isSearching: Boolean, onSearch: () -> Unit, onBack: () -> Unit, modifier: Modifier) {
     val reader = model.reader
     val colors = BaanderTheme.colors
     Row(
@@ -230,6 +288,7 @@ private fun TopBar(model: ReaderModel, onBack: () -> Unit, modifier: Modifier) {
         }
         if (reader.twoPages) ToggleButton(stringResource(R.string.reader_shift_pairs), reader.shifted, model::shiftPairs)
         ToggleButton(stringResource(R.string.reader_fit_width), reader.fitsWidth, model::switchFit)
+        IconButton(Lucide.Search, stringResource(R.string.reader_search), onSearch, on = isSearching)
     }
 }
 

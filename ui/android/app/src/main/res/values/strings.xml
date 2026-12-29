@@ -42,6 +42,7 @@
     <!-- The shelves of the start pages. -->
     <string name="shelf_continue">Continue watching</string>
     <string name="shelf_continue_reading">Continue reading</string>
+    <string name="shelf_issues">Issues</string>
     <string name="shelf_not_played">Not played in a while</string>
     <string name="shelf_recently_added">Recently added</string>
     <string name="shelf_recently_played">Recently played</string>
@@ -101,12 +102,19 @@
     <!-- Marks an issue that was read, beside a check mark. -->
     <string name="read_mark">Read</string>
 
+    <!-- The field for words on the pages of magazines, its button and its page, and while the answer is on its way. -->
+    <string name="words_hint">Words on the pages</string>
+    <string name="words_search">Search the pages</string>
+    <string name="words_searching">Searching the pages…</string>
+
     <!-- The pages of an issue. -->
     <string name="reader_opening">Opening the issue…</string>
     <string name="reader_looking">Looking for the file…</string>
     <!-- Two pages stand side by side, and this moves the pairs by one page. -->
     <string name="reader_shift_pairs">Shift pairs</string>
     <string name="reader_fit_width">Fit width</string>
+    <!-- The button that opens the search in the open issue, and its title. -->
+    <string name="reader_search">Search this issue</string>
     <string name="reader_next">Next page</string>
     <string name="reader_previous">Previous page</string>
     <!-- The slider and the field at the lower edge, for a screen reader. -->
@@ -171,6 +179,8 @@
     <string name="countries_search">Search countries</string>
 
     <!-- Search. -->
+    <!-- Leads from titles and issues that were found by name to the pages that have the words. -->
+    <string name="search_pages">Search inside the issues</string>
     <string name="search_hint">Search your library</string>
     <string name="search_recent">Recent</string>
     <string name="search_nothing">Nothing in your library matches “%1$s”.</string>

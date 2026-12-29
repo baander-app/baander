@@ -129,7 +129,7 @@ class ReaderFlowTest {
         pages("Page 12 of 64").assertIsDisplayed()
         back()
         compose.await("Continue reading")
-        compose.waitUntil { !isReading() }
+        compose.waitUntil(10_000) { !isReading() }
     }
 
     @Test

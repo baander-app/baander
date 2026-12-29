@@ -41,6 +41,8 @@ data class Reader(
     val shownText: String = "",
     val before: Boolean = false,
     val after: Boolean = false,
+    /** The member has turned to another page since the issue was opened. */
+    val turned: Boolean = false,
     val twoPages: Boolean = false,
     val shifted: Boolean = false,
     val fitsWidth: Boolean = false,
@@ -82,25 +84,43 @@ data class Reader(
     )
 }
 
-/** The page that somebody has left with the app, and when. Android keeps it. */
+/** The state `reading.readerSearch`: the words that were looked for in the open issue, and the pages that have them. */
+@Serializable
+data class ReaderSearch(
+    /** The issue has text. Without it the [message] says so. */
+    val searchable: Boolean = false,
+    val words: String = "",
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+    val message: String = "",
+    val pages: List<Item> = emptyList(),
+)
+
+/** The page that somebody has turned to before they left the app, and when. Android keeps it. */
 data class LeftPage(val page: Int, val at: Long) : java.io.Serializable
 
 /**
  * An issue that is open until [close]. The client core turns, zooms and moves its pages, holds their pictures and reports
- * where the member stands. After Android has ended the app the issue opens at the page that was [left].
+ * where the member stands. The issue opens at a [page] that a search has found, or with 0 where the member stopped. After
+ * Android has ended the app it opens at the page that was [left], and no longer at the found one.
  */
 @Stable
 class ReaderModel(
     private val core: ClientCore,
     private val scope: CoroutineScope,
     private val id: String,
+    page: Int,
     dates: JsonObject,
     private var left: LeftPage?,
 ) : AutoCloseable {
-    private val watched = core.watch<Reader>("reading.reader", "issueId" to id, "dates" to dates)
+    private val watched = core.watch<Reader>("reading.reader", "issueId" to id, "page" to page.takeIf { it > 0 && left == null }, "dates" to dates)
     private var window: JsonObject? = null
 
     var reader by mutableStateOf(Reader())
+        private set
+
+    /** The search in this issue, which the core keeps until the issue is closed. */
+    var search by mutableStateOf(ReaderSearch())
         private set
 
     private val watching = scope.launch {
@@ -112,6 +132,10 @@ class ReaderModel(
             val page = if (it.isReading) pageToGoBackTo(it) else null
             if (page == null) reader = it else goTo(page)
         }
+    }
+
+    private val searching = scope.launch {
+        core.watch<ReaderSearch>("reading.readerSearch").failing { ReaderSearch() }.collect { search = it }
     }
 
     /** Asked once the issue is open. Somebody who has read on elsewhere since they left goes on from there. */
@@ -155,6 +179,9 @@ class ReaderModel(
 
     fun retryPage(page: Int) = act("retryPage", "page" to page)
 
+    /** Looks for the [words] in this issue, also again after a failure. Without words the search ends. */
+    fun find(words: String) = act("find", "q" to words)
+
     /** Reads an issue again that could not be opened. */
     fun retry() = watched.retry()
 
@@ -194,5 +221,8 @@ class ReaderModel(
             if (size.width < picture.size.width) decoder.setTargetSize(size.width, size.height)
         }.asImageBitmap()
 
-    override fun close() = watching.cancel()
+    override fun close() {
+        watching.cancel()
+        searching.cancel()
+    }
 }

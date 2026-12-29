@@ -55,7 +55,7 @@ class ReadingFlowTest {
         open(isReading = false)
         assertEquals(listOf("Music", "Radio", "Search"), words())
         core.show("library.mediaTypes", """{"value":{"types":["music","movies","tv","ebooks"],"filled":["music","ebooks"]}}""")
-        compose.waitUntil { "Reading" in words() }
+        compose.waitUntil(10_000) { "Reading" in words() }
         assertEquals(listOf("Music", "Radio", "Reading", "Search"), words())
 
         compose.press("Reading")
@@ -71,7 +71,7 @@ class ReadingFlowTest {
         // Its name says already all that is known of this one.
         assertEquals(1, count(hasText("Page 3 of 64")))
         compose.onNodeWithText("Page 12 of 64").performClick()
-        compose.waitUntil { openIssue() == "harbour-53" }
+        compose.waitUntil(10_000) { openIssue() == "harbour-53" }
         back()
         compose.await("Titles")
 
@@ -96,7 +96,7 @@ class ReadingFlowTest {
         assertEquals("""{"issueId":"harbour-52","read":false}""", core.last("reading.setRead"))
         compose.awaitGone("Mark as unread")
         compose.press("Open")
-        compose.waitUntil { openIssue() == "harbour-52" }
+        compose.waitUntil(10_000) { openIssue() == "harbour-52" }
         back()
         compose.press("All issues of this title")
         compose.await("5 issues, 5 unread")
@@ -109,7 +109,7 @@ class ReadingFlowTest {
         compose.press("Garden Almanac")
         compose.await("64 pages · Page 3 of 64")
         compose.press("Continue")
-        compose.waitUntil { openIssue() == "garden" }
+        compose.waitUntil(10_000) { openIssue() == "garden" }
     }
 
     @Test

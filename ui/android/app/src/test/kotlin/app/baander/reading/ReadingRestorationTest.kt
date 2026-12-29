@@ -2,12 +2,15 @@ package app.baander.reading
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import app.baander.TestApp
 import app.baander.await
@@ -15,6 +18,7 @@ import app.baander.press
 import app.baander.pressTab
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +84,53 @@ class ReadingRestorationTest {
         }
         awaitPages("Page 40 of 64")
         assertEquals(null, app.core.last("reading.goTo"))
+    }
+
+    private fun openFoundPage13() {
+        openReading()
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
+        compose.press("Search the pages")
+        compose.press("Page 13")
+        awaitPages("Page 13 of 64")
+    }
+
+    /** What the core was asked to open last. */
+    private fun opened() = app.core.following.last { it.startsWith("reading.reader ") }
+
+    @Test
+    fun anIssueThatWasOnlyLookedAtOpensAtTheFoundPageAgain() {
+        openFoundPage13()
+        returnInANewProcess()
+        awaitPages("Page 13 of 64")
+        assertTrue(opened(), """"page":13""" in opened())
+        assertEquals("It is no page that the member has turned to.", null, app.core.last("reading.goTo"))
+
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.await("4 pages in 2 issues")
+        compose.onNodeWithContentDescription("Words on the pages").assertTextContains("harbour")
+    }
+
+    @Test
+    fun anIssueThatWasReadOnFromTheFoundPageDoesNotComeBackToThat() {
+        openFoundPage13()
+        compose.press("Next page")
+        awaitPages("Page 14 of 64")
+        returnInANewProcess()
+        awaitPages("Page 14 of 64")
+        assertTrue(opened(), """"page":""" !in opened())
+    }
+
+    @Test
+    fun theSearchInAnIssueComesBackWithItsWords() {
+        openReading()
+        compose.press("Harbour Weekly")
+        compose.press("Search this issue")
+        compose.onNodeWithContentDescription("Words on the pages").performTextInput("harbour")
+        compose.press("Search the pages")
+        compose.await("8 pages")
+        returnInANewProcess()
+        compose.await("8 pages")
+        assertEquals("""{"q":"harbour"}""", app.core.last("reading.find"))
     }
 
     @Test

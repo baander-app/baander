@@ -510,6 +510,10 @@ class TvLibraryTest {
         // For a TV an account that sees nothing else has no library.
         tv.core.show("library.mediaTypes", """{"value":{"types":["music","ebooks"],"filled":["ebooks"]}}""")
         compose.await("Nothing to play yet")
+        remote.go(Entry.Search)
+        tv.miraOnTv.search.field.edit { append("harb") }
+        compose.await("Harbour 88")
+        assertTrue("search.reading" !in tv.core.followed)
     }
 
     @Test

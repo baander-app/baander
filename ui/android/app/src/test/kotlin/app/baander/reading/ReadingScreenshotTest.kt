@@ -4,7 +4,10 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
 import app.baander.Page
+import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitPictures
@@ -12,6 +15,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.press
 import app.baander.pressTab
+import app.baander.search.answerSearches
 import app.baander.turnOnScreenReader
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -22,6 +26,11 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.ParameterizedRobolectricTestRunner.Parameters
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+
+private fun ComposeTestRule.find(words: String) {
+    onNodeWithContentDescription("Words on the pages").performTextInput(words)
+    press("Search the pages")
+}
 
 /** Compares the pages of magazines and an open issue with their pictures in `src/test/screenshots`, on a phone and on tablets. */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -40,6 +49,15 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }),
         ReaderFailed("This page could not be loaded.", { press("Harbour Weekly") }, { failed += 12 }),
         ReaderUnreadable("Try again", { press("Harbour Weekly") }, { problems["harbour-53"] = "File not available" }),
+        ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
+        ReaderSearchWithoutText("This issue has no searchable text.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
+        PageSearch("4 pages in 2 issues", { find("harbour") }),
+        PageSearchNothing(SampleReading.NOT_FOUND, { find("zebra") }),
+        LibrarySearch("Search inside the issues", { press("Search"); onNodeWithContentDescription("Search your library").performTextInput("Harbour December") }),
+        LibrarySearchWithoutIssues("Add a date", {
+            press("Search")
+            onNodeWithContentDescription("Search your library").performTextInput("garden")
+        }),
     }
 
     @get:Rule
@@ -52,6 +70,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         if (page != Sample.ReaderAtRest) compose.activity.turnOnScreenReader()
         val app = TestApp()
         SampleReading(app.core).apply(page.prepare).into(app)
+        SampleLibrary.answerSearches(app)
         compose.setContent { app.Content() }
         compose.await("Recently played")
         compose.press("Reading")
@@ -73,8 +92,10 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
     }
 
     companion object {
-        private val onTablet = listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest)
-        private val inLargeText = listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed)
+        private val onTablet =
+            listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch)
+        private val inLargeText =
+            listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch)
 
         @JvmStatic
         @Parameters(name = "{0}, {1}, dark {2}, {3} percent")
@@ -82,7 +103,9 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             val usual = Sample.entries.map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }
             return usual.flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
-                listOf(arrayOf<Any>(Sample.Reader, Screen.Tablet, true, 200), arrayOf<Any>(Sample.Reader, Screen.UprightTablet, true, 100))
+                listOf(Sample.Reader, Sample.ReaderSearch).flatMap {
+                    listOf(arrayOf<Any>(it, Screen.Tablet, true, 200), arrayOf<Any>(it, Screen.UprightTablet, true, 100))
+                }
         }
     }
 }

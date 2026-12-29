@@ -30,6 +30,7 @@ import app.baander.library.PlaylistPage
 import app.baander.library.SeriesPage
 import app.baander.library.Ways
 import app.baander.reading.IssuePage
+import app.baander.reading.PageSearchPage
 import app.baander.reading.PublicationPage
 import app.baander.reading.ReaderPage
 import app.baander.settings.AppearanceModel
@@ -65,8 +66,11 @@ sealed interface Page : NavKey {
     @Serializable data class Publication(val id: String) : Page
     @Serializable data class Issue(val id: String) : Page
 
-    /** The pages of an issue, which have the whole window. */
-    @Serializable data class Reader(val id: String) : Page
+    /** The pages of all issues that have these words. */
+    @Serializable data class PageSearch(val words: String) : Page
+
+    /** The pages of an issue, which have the whole window. It opens at a [page] that was found, or with 0 where the member stopped. */
+    @Serializable data class Reader(val id: String, val page: Int = 0) : Page
     @Serializable data object Countries : Page
     @Serializable data object Settings : Page
     @Serializable data object QualityLimit : Page
@@ -162,6 +166,7 @@ private fun PersonalPage(
         is Page.Series -> Inside { SeriesPage(remember(page) { personal.series(page) }, ways, onBack) }
         is Page.Publication -> Inside { PublicationPage(remember(page) { personal.publication(page) }, ways, onBack) }
         is Page.Issue -> Inside { IssuePage(remember(page) { personal.issue(page) }, ways, onBack) }
+        is Page.PageSearch -> Inside { PageSearchPage(page.words, remember(page) { personal.pageSearch(page) }, ways, onBack) }
         is Page.Reader -> ReaderPage(page, personal, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)

@@ -64,7 +64,7 @@ import kotlinx.coroutines.delay
 
 /**
  * The pages of the open issue where the client core places them, with those beside them for a finger to pull in. It hands
- * on what the fingers do, and says when they [begin][onTouch].
+ * on what the fingers do, and says when one [begins][onTouch].
  */
 @Composable
 internal fun ReaderStage(model: ReaderModel, modifier: Modifier, onTouch: () -> Unit) {

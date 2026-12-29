@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import app.baander.Page
 import app.baander.R
 import app.baander.core.ClientCore
 import app.baander.core.Following
@@ -36,6 +37,8 @@ import app.baander.core.Shown
 import app.baander.core.WhileSeen
 import app.baander.core.shown
 import app.baander.design.BaanderTheme
+import app.baander.design.Button
+import app.baander.design.ButtonKind
 import app.baander.design.Field
 import app.baander.design.Form
 import app.baander.design.Lucide
@@ -43,6 +46,8 @@ import app.baander.design.Notice
 import app.baander.design.SectionTitle
 import app.baander.design.Skeleton
 import app.baander.design.Space
+import app.baander.design.Text
+import app.baander.design.TextRole
 import app.baander.library.AlbumRow
 import app.baander.library.ArtistRow
 import app.baander.library.Choice
@@ -58,6 +63,10 @@ import app.baander.library.isWaiting
 import app.baander.library.itemOf
 import app.baander.library.Ways
 import app.baander.library.rowPadding
+import app.baander.reading.IssueRow
+import app.baander.reading.PublicationRow
+import app.baander.reading.ReadingModel
+import app.baander.start.outdented
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
@@ -65,17 +74,21 @@ import kotlinx.coroutines.flow.debounce
  * What was found for some words. Each part comes when it is there, and one that fails leaves the others. The server
  * refuses the search for movies to a device that [isShared], which looks through their list instead.
  */
-class Found(core: ClientCore, val words: String, kinds: List<Kind>, isShared: Boolean = false) {
+class Found(core: ClientCore, reading: ReadingModel, val words: String, kinds: List<Kind>, isShared: Boolean = false) {
     val music = core.shown("search.music", "q" to words, "artists" to 3, "albums" to 4, "songs" to 5).takeIf { Kind.Music in kinds }
     val movies = (if (isShared) core.shown("movies.list", "q" to words, "limit" to MOST) else core.shown("search.movies", "q" to words))
         .takeIf { Kind.Movies in kinds }
     val series = core.shown("series.list", "q" to words, "limit" to MOST).takeIf { Kind.Tv in kinds }
     val stations = core.shown("radio.stations", "q" to words, "limit" to 3)
-    val parts = listOfNotNull(music, movies, series, stations)
+
+    /** Titles and issues of magazines, by name. */
+    val named = reading.namedLike(words, MOST).takeIf { Kind.Reading in kinds }
+    val parts = listOfNotNull(music, movies, series, stations, named)
 
     val isEmpty
         get() = parts.all { it.reading.isAnswered && it.rows.isEmpty() } &&
             listOf("artists", "albums", "songs").all { music?.value?.items(it).isNullOrEmpty() } &&
+            listOf("titles", "issues").all { named?.value?.items(it).isNullOrEmpty() } &&
             movieRows.isEmpty()
     val movieRows get() = movies?.run { rows.ifEmpty { value?.items("movies").orEmpty() } }.orEmpty()
 
@@ -85,7 +98,12 @@ class Found(core: ClientCore, val words: String, kinds: List<Kind>, isShared: Bo
 }
 
 @Stable
-class SearchModel(private val core: ClientCore, private val library: LibraryModel, private val isShared: Boolean = false) {
+class SearchModel(
+    private val core: ClientCore,
+    private val library: LibraryModel,
+    private val reading: ReadingModel,
+    private val isShared: Boolean = false,
+) {
     /** Before anything is typed. */
     val recent by lazy {
         listOf(Kind.Music, Kind.Movies).filter { it in library.kinds.orEmpty() }
@@ -98,7 +116,7 @@ class SearchModel(private val core: ClientCore, private val library: LibraryMode
     /** Searches when somebody pauses, and not for each letter. */
     @OptIn(FlowPreview::class)
     suspend fun follow() = snapshotFlow { field.text.trim().toString() }.debounce { if (it.isEmpty()) 0 else PAUSE }.collect { words ->
-        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, words, library.kinds.orEmpty(), isShared)
+        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, reading, words, library.kinds.orEmpty(), isShared)
     }
 
     private companion object {
@@ -175,8 +193,30 @@ private fun Results(found: Found, ways: Ways) {
         missing("tv", found.series, R.string.kind_tv)
         group("radio", R.string.kind_radio, found.stations.rows) { _, station -> StationRow(station, ways, starred.rows.any { it.id == station.id }) }
         missing("radio", found.stations, R.string.kind_radio)
+        magazines(found, ways)
         if (found.parts.any { it.reading.loading }) item("loading") { Skeleton(Modifier.padding(Space.Sm)) }
         if (found.isEmpty) item("nothing") { Nothing(stringResource(R.string.search_nothing, found.words)) }
+    }
+}
+
+/** Titles and issues that have the words in their names, what the core says of missing ones, and the way to the pages that have the words. */
+private fun LazyListScope.magazines(found: Found, ways: Ways) {
+    val named = found.named ?: return
+    val value = named.value
+    group("titles", R.string.shelf_titles, value?.items("titles").orEmpty()) { _, title -> PublicationRow(title, ways) }
+    group("issues", R.string.shelf_issues, value?.items("issues").orEmpty()) { _, issue -> IssueRow(issue, ways) }
+    missing("reading", named, R.string.kind_reading)
+    if (!named.reading.isAnswered) return
+    val message = value?.text("message").orEmpty()
+    item("pages") {
+        Column(Modifier.padding(horizontal = Space.Sm)) {
+            // The page says already when nothing at all was found.
+            if (message.isNotEmpty() && !found.isEmpty) {
+                SectionTitle(stringResource(R.string.shelf_issues), Modifier.padding(top = 8.dp))
+                Text(message, TextRole.Body, color = BaanderTheme.colors.mutedForeground)
+            }
+            Button(stringResource(R.string.search_pages), { ways.open(Page.PageSearch(found.words)) }, Modifier.outdented(20.dp), ButtonKind.Link)
+        }
     }
 }
 

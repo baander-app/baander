@@ -274,6 +274,16 @@ private fun ReadingSample() = Stack {
         ToggleButton("Fit width", true, {})
     }
     PageSlider(rememberPageChoice(12, 64, {}), "Page", "Page 12 of 64")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val passage = listOf(
+            PassagePiece("…after a winter of repairs. The old ", isMatch = false),
+            PassagePiece("harbour", isMatch = true),
+            PassagePiece(" library <b>opens</b> its reading room again…", isMatch = false),
+        )
+        PassageRow("Page 3", passage, {})
+        PassageRow("Page 12", passage, {}, isSelected = true)
+        PassageRow("Page 100", passage, {}, isWide = true)
+    }
 }
 
 /** A page that is not as high as its place. */

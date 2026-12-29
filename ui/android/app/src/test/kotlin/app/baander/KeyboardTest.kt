@@ -223,13 +223,21 @@ class KeyboardTest {
 
         tab()
         assertTrue(isShown())
-        assertEquals(listOf("Page 14 of 64", "Back", "Fit width", "Previous page", "Next page", "Page", "Page number"), round())
+        val controls = listOf("Back", "Fit width", "Search this issue", "Previous page", "Next page", "Page", "Page number")
+        assertEquals(listOf("Page 14 of 64") + controls, round())
         giveFocusTo("Next page")
         rest()
         assertTrue("They stay while one of them has the focus.", isShown())
         enter()
         compose.await("15")
         assertEquals("Next page", focused)
+
+        // Over the pages the search has the focus for itself, and gives it back to them.
+        giveFocusTo("Search this issue")
+        enter()
+        assertEquals(listOf("Words on the pages", "Search the pages", "Close"), round().map { it.substringBefore(" | ") })
+        keys.back()
+        assertEquals("Page 15 of 64", focused)
         keys.back()
         assertTrue(focused, focused.startsWith("Harbour Weekly"))
     }

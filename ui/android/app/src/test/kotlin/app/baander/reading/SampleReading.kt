@@ -44,7 +44,7 @@ class SampleReading(private val core: FakeCore) {
     var updatedAt = "1970-01-01T00:00:00+00:00"
 
     // The open reader.
-    private var open: Issue? = null
+    private var open: JsonObject? = null
     private var width = 0f
     private var height = 0f
     var page = 1
@@ -53,6 +53,13 @@ class SampleReading(private val core: FakeCore) {
     private var shifted = false
     private var settles = false
     private var taps = 0
+    private var turned = false
+
+    /** What was looked for in the open issue, and whether its answer does not come. */
+    var words = ""
+        private set
+    var hasText = true
+    var isSearchBroken = false
 
     private fun harbour(number: Int, day: String) = Issue("harbour-$number", "Harbour Weekly", day, "No. $number", day.takeLast(4), 200f)
 
@@ -60,6 +67,7 @@ class SampleReading(private val core: FakeCore) {
         SampleLibrary.into(app)
         serveLists()
         serveReader()
+        serveSearches()
         for (issue in issues) core.pictures["/fronts/${issue.id}"] = front(issue)
         core.pageOf = { picture(it) }
     }
@@ -101,9 +109,10 @@ class SampleReading(private val core: FakeCore) {
     private fun serveReader() = with(core) {
         serve("reading.reader") { asked ->
             val issue = issues.first { it.id == asked.text("issueId") }
-            if (issue != open) {
-                open = issue
-                page = pages[issue.id] ?: 1
+            if (asked != open) {
+                open = asked
+                page = asked["page"]?.jsonPrimitive?.int ?: pages[issue.id] ?: 1
+                turned = false
             }
             state(issue)
         }
@@ -119,7 +128,9 @@ class SampleReading(private val core: FakeCore) {
         }
         act("turn") { turn(it.text("step").toInt()) }
         act("goTo") {
-            page = it.text("page").toInt().coerceIn(1, COUNT)
+            val wanted = it.text("page").toInt().coerceIn(1, COUNT)
+            turned = turned || wanted != page
+            page = wanted
             settles = false
         }
         act("press") {
@@ -133,6 +144,46 @@ class SampleReading(private val core: FakeCore) {
         act("shiftPairs") { shifted = !shifted }
         act("retryPage") { failed -= it.text("page").toInt() }
         act("touch") {}
+        act("find") { words = it.text("q") }
+    }
+
+    private fun serveSearches() = with(core) {
+        serve("reading.search") { asked ->
+            if ("harbour" !in asked.text("q")) return@serve SampleLibrary.value("""{"message":"$NOT_FOUND Issues without searchable text are never found.","issues":[]}""")
+            val found = listOf(harbour[1] to listOf(12, 13, 40), garden to listOf(2))
+            val rows = found.joinToString { (issue, pages) -> """{"issue":${row(issue)},"pages":[${pages.joinToString { foundPage(it) }}]}""" }
+            SampleLibrary.value("""{"message":"4 pages in 2 issues","issues":[$rows]}""")
+        }
+        serve("reading.readerSearch") {
+            val shown = if (hasText && !isSearchBroken && "harbour" in words) listOf(3, 12, 13, 22, 40, 41, 50, 63) else emptyList()
+            val message = when {
+                !hasText -> "This issue has no searchable text."
+                isSearchBroken && words.isNotEmpty() -> "The pages could not be searched."
+                words.isEmpty() -> ""
+                shown.isEmpty() -> NOT_FOUND
+                else -> "${shown.size} pages"
+            }
+            val inSight = spreads().first { page in it }
+            """{"searchable":$hasText,"words":"$words","loading":false,"failed":${isSearchBroken && words.isNotEmpty()},"message":"$message",
+                "pages":[${shown.joinToString { foundPage(it, isShown = it in inSight) }}]}"""
+        }
+        serve("search.reading") { asked ->
+            val words = asked.text("q")
+            val titles = listOf(comet, garden, harbour.first()).filter { it.title.contains(words.substringBefore(' '), ignoreCase = true) }
+            val named = harbour.filter { ' ' in words && it.name.contains(words.substringAfter(' ')) }
+            val message = when {
+                named.isNotEmpty() -> ""
+                titles.isEmpty() -> "No titles or issues for “$words”."
+                else -> "Add a date, a week or a number to find an issue."
+            }
+            SampleLibrary.value("""{"titles":[${titles.joinToString { publication(it) }}],"issues":[${named.joinToString { row(it) }}],"message":"$message"}""")
+        }
+    }
+
+    private fun foundPage(page: Int, isShown: Boolean = false): String {
+        val (before, match, after) = PASSAGES[page % PASSAGES.size]
+        val pieces = listOf(before to false, match to true, after to false).filter { it.first.isNotEmpty() }
+        return """{"page":$page,"pageText":"Page $page","shown":$isShown,"line":[${pieces.joinToString { (text, isMatch) -> """{"text":"$text","match":$isMatch}""" }}]}"""
     }
 
     /** The core counts a tap once it knows that no second one follows. */
@@ -148,8 +199,9 @@ class SampleReading(private val core: FakeCore) {
 
     private fun turn(step: Int) {
         val all = spreads()
-        page = all.getOrNull(all.indexOfFirst { page in it } + step)?.first() ?: page
+        page = all.getOrNull(all.indexOfFirst { page in it } + step)?.first() ?: return
         settles = true
+        turned = true
     }
 
     private fun spreads(): List<List<Int>> = when {
@@ -166,7 +218,7 @@ class SampleReading(private val core: FakeCore) {
         val shown = all[at]
         val text = if (shown.size == 1) "Page ${shown[0]}" else "Pages ${shown[0]} and ${shown[1]}"
         val sheets = if (width == 0f) emptyList() else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side) } }
-        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT","before":${at > 0},"after":${at < all.lastIndex},
+        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
             "twoPages":${width >= 900},"shifted":$shifted,"fitsWidth":$fitsWidth,"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
             "controlsRest":3000,"sheets":[${sheets.joinToString()}]}"""
     }
@@ -206,7 +258,8 @@ class SampleReading(private val core: FakeCore) {
             """{"label":"Mark as unread","read":false}""".takeIf { isRead || page != null },
         )
         return """{"publicId":"${issue.id}","publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
-            "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}","fullName":"${listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()}",
+            "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}",
+            "designationLine":"${listOf(lineOf(issue), issue.caption).filter { it.isNotEmpty() }.joinToString(" · ")}","fullName":"${listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()}",
             "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page == null) "Open" else "Continue"}",
             "factsLine":"${listOf(issue.caption, "$COUNT pages", progress).filter { it.isNotEmpty() }.joinToString(" · ")}","readMarks":[${marks.joinToString()}],
             "reading":{"page":$page,"updatedAt":"$updatedAt"}}"""
@@ -215,6 +268,14 @@ class SampleReading(private val core: FakeCore) {
     companion object {
         const val COUNT = 64
         private const val A4 = 210f / 297
+        const val NOT_FOUND = "No page has these words."
+
+        /** The texts around a word that was found, one of them with what would be markup elsewhere. */
+        private val PASSAGES = listOf(
+            Triple("…after a winter of repairs. The old ", "harbour", " library opens its reading room again, and the first guests find new lamps and a view of the ferry quay…"),
+            Triple("…says the new ", "harbourmaster", ", who counts the masts <b>every</b> morning before the ferry leaves…"),
+            Triple("", "Harbour", " news: the lighthouse is painted, and the mail boat sails at noon on weekdays…"),
+        )
         private const val WORDS = "The harbour library opens its reading room again after a winter of repairs and volunteers carried every shelf back by hand while the town band played on the quay"
 
         private fun JsonObject.text(name: String) = getValue(name).jsonPrimitive.content

@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -18,6 +20,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -57,6 +60,18 @@ fun Text(
         maxLines = if (cut) 1 else Int.MAX_VALUE,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+/** A text in pieces, of which those that match are bold and stand out of the quiet [color]. */
+@Composable
+internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier) {
+    val role = TextRole.BodySm
+    val match = SpanStyle(BaanderTheme.colors.foreground, fontWeight = FontWeight.Bold)
+    val text = remember(pieces, match) {
+        buildAnnotatedString { for (piece in pieces) if (piece.isMatch) withStyle(match) { append(piece.text) } else append(piece.text) }
+    }
+    val rules = remember(text) { scriptRules(text.text) }
+    BasicText(text, modifier, role.style(rules).copy(color = color))
 }
 
 /** A code that a person types on another device. */
