@@ -86,8 +86,8 @@ describe('AlbumsPage', () => {
     mockUseGetAlbumIndex.mockReturnValue(
       mockQueryResult({
         data: [
-          { publicId: 'alb_1', title: 'Album One', artistName: 'Artist A' },
-          { publicId: 'alb_2', title: 'Album Two', artistName: 'Artist B' },
+          { publicId: 'alb_1', title: 'Album One', artists: [{ publicId: 'art_1', name: 'Artist A', role: 'primary' }] },
+          { publicId: 'alb_2', title: 'Album Two', artists: [{ publicId: 'art_2', name: 'Artist B', role: 'primary' }] },
         ],
         meta: { current_page: 1, last_page: 1, per_page: 24, total: 2 },
       }),

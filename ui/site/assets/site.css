@@ -151,7 +151,7 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
 /* Search opens over the page. Its buttons and its frame are here, so they are dressed before the search
    stylesheet, which loads with the first opening. A slash on a button is the key that opens it. */
 .header-search-word, .header-search .search-key { display: none; }
-.search-key { flex: none; min-width: 20px; padding: 0 4px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; }
+.search-key { flex: none; min-width: 20px; height: 20px; padding: 0 4px; border: 1px solid var(--color-input-boundary); border-radius: var(--radius-sm); font-size: 12px; font-weight: 500; line-height: 18px; text-align: center; }
 .sidebar-search { white-space: nowrap; }
 .sidebar-search .search-key { margin-left: auto; }
 /* 62em of the header's own text, so the word gives way to larger text as it does to a narrow window. */
