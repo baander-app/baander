@@ -36,6 +36,16 @@ final class NativeMediaCommandTest extends TestCase
         );
     }
 
+    public function testAPdfProgramRunsInsideTheLauncherWithOneDocumentAndOneFolder(): void
+    {
+        self::assertSame(
+            [self::LAUNCHER, 'confine', '--read', '/media/Sample Weekly 52.pdf', '--write', '/scratch/pages', '--',
+                '/usr/bin/pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/pages/page'],
+            NativeMediaCommand::admit([self::LAUNCHER, 'confine', '--read', '/media/Sample Weekly 52.pdf', '--write', '/scratch/pages', '--',
+                'pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/pages/page']),
+        );
+    }
+
     /** @param non-empty-list<string> $argv */
     #[DataProvider('refusedCommands')]
     public function testOtherCommandsAreRefusedWithCertainty(array $argv): void
@@ -66,6 +76,15 @@ final class NativeMediaCommandTest extends TestCase
         yield 'a relative write path' => [[self::LAUNCHER, 'confine', ...$read, '--write', 'cache', '--', 'ffprobe', '-version']];
         yield 'another option' => [[self::LAUNCHER, 'confine', ...$read, '--exec', '/usr/bin/sh', '--', 'ffprobe', '-version']];
         yield 'no separator' => [[self::LAUNCHER, 'confine', ...$read, 'ffprobe', '-version']];
+        $document = ['--read', '/media/Sample Weekly 52.pdf'];
+        $scratch = ['--write', '/scratch/pages'];
+        yield 'an unconfined page count' => [['pdfinfo', '/media/Sample Weekly 52.pdf']];
+        yield 'an unconfined text extraction' => [['/usr/bin/pdftotext', '/media/Sample Weekly 52.pdf', '/scratch/pages/text']];
+        yield 'unconfined page pictures' => [['pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/pages/page']];
+        yield 'a PDF program from another folder' => [[self::LAUNCHER, 'confine', ...$document, ...$scratch, '--', '/usr/local/bin/pdfinfo', '-v']];
+        yield 'a PDF program with a second document' => [[self::LAUNCHER, 'confine', ...$document, '--read', '/media/Sample Weekly 51.pdf', ...$scratch, '--', 'pdfinfo', '-v']];
+        yield 'a PDF program with a second folder' => [[self::LAUNCHER, 'confine', ...$document, ...$scratch, '--write', '/cache', '--', 'pdfinfo', '-v']];
+        yield 'a PDF program without a scratch folder' => [[self::LAUNCHER, 'confine', ...$document, '--', 'pdfinfo', '-v']];
         yield 'more read paths than the launcher takes' => [[self::LAUNCHER, 'confine', ...array_merge(...array_fill(0, 9, $read)), '--', 'ffprobe', '-version']];
     }
 }

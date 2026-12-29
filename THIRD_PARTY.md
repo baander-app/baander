@@ -65,6 +65,14 @@ notices belonging to bundled or installed dependencies.
   `libasound2t64` and `libgif7`, which keep their Debian copyright files under
   `/usr/share/doc`. [Runtime image](Dockerfile) ·
   [Runtime gate](scripts/java-runtime-gate.sh)
+- The images carry Debian's `poppler-utils` and its library `libpoppler147` (GPL-2.0 or
+  GPL-3.0), unchanged. Bånder runs `pdfinfo`, `pdftotext` and `pdftoppm` as separate
+  programs and links to none of Poppler's libraries. The copyright files stay at
+  `/usr/share/doc/poppler-utils/copyright` and `/usr/share/doc/libpoppler147/copyright`.
+  The source is Debian's source package
+  [poppler](https://packages.debian.org/source/trixie/poppler). Distribution review covers
+  the programs and their corresponding source.
+  [Runtime image](Dockerfile)
 - The application and worker images build Swoole 6.2.4 (Apache-2.0) from its PECL
   release with the patches in [docker/swoole/patches/](docker/swoole/patches/), each
   of which states what it changes. [Swoole stage](Dockerfile)

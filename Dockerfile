@@ -628,8 +628,11 @@ RUN set -xe && \
         libva2 \
         libdrm2 \
         mesa-va-drivers \
-        vainfo \
-        && rm -rf /var/lib/apt/lists/* && \
+        vainfo && \
+    # pdfinfo, pdftotext and pdftoppm, which run under baander-disc-menu alone.
+    DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
+        poppler-utils && \
+    rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 
 # The disc binaries land ahead of the gates: the disc library gate resolves

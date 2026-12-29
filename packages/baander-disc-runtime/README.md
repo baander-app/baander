@@ -472,12 +472,14 @@ folder, or the folder that holds a Blu-ray `BDMV`. libbluray also lists that
 folder and looks for its `AACS` entries, so the whole folder is readable. Each
 `--write` names a directory the command writes into. Paths are absolute, with at
 least one `--read` and at most eight of each option. The program is
-`/usr/bin/ffmpeg` or `/usr/bin/ffprobe`. Invalid arguments return status 2.
+`/usr/bin/ffmpeg`, `/usr/bin/ffprobe` or one of the
+[PDF programs](#confined-pdf-programs). Invalid arguments return status 2.
 
 The mode closes inherited descriptors above standard error. It opens each read path
 with `openat2` and `RESOLVE_NO_SYMLINKS`: the caller passes the canonical path the
 library resolved, so a path with a component that has since become a link is
-refused. One Landlock ruleset handles every filesystem right of ABI 3 and grants:
+refused. One Landlock ruleset handles every filesystem right of ABI 3 and grants
+FFmpeg and ffprobe:
 
 | Path | Access |
 | --- | --- |
@@ -510,6 +512,40 @@ confinement failure also returns 1.
 [Command confinement](src/command_confinement.h) ·
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html)
 
+## Confined PDF programs
+
+Poppler's `/usr/bin/pdfinfo`, `/usr/bin/pdftotext` and `/usr/bin/pdftoppm` parse a PDF
+that anyone may have written, so they run through the same mode under tighter rules:
+
+```sh
+baander-disc-menu confine --read "/library/Sample Weekly 52.pdf" --write /tmp/scratch -- \
+  /usr/bin/pdftoppm -jpeg -f 1 -l 8 "/library/Sample Weekly 52.pdf" /tmp/scratch/page
+```
+
+The read path must be a regular file; a folder is refused. The ruleset grants:
+
+| Path | Access |
+| --- | --- |
+| The document | Read |
+| The write directory | Read, list, write, truncate, create and remove regular files |
+| `/usr` | Read, list and execute |
+| `/etc/ld.so.cache`, `/etc/fonts`, `/var/cache/fontconfig` | Read and list |
+| `/dev/null` | Read and write |
+
+The system paths are those that Debian's programs opened in the CI image. Inside the
+domain the mode sets two limits that the program cannot raise: 512 MiB of private memory
+(`RLIMIT_DATA`) and 16 MiB for each file it writes (`RLIMIT_FSIZE`). It then installs the
+[syscall filter](src/confinement.h) of the disc runtimes, which refuses sockets of every
+family, connections and new processes. Landlock alone leaves pathname Unix sockets, UDP
+and new processes open, and before ABI 4 TCP as well. The mode sets no time limit; the
+caller ends a run that takes too long.
+
+The exit status alone does not show that a run reached the memory limit. When `pdftoppm`
+gets no memory for a page, it writes a picture of one pixel, prints `Out of memory` and
+exits with 0.
+
+## Checks
+
 The command checks run the mode in child processes, with a shell and `cat` in
 place of FFmpeg. They read inside a folder and an image. They refuse a linked
 member, a sibling of an image, a linked read path or ancestor, writes outside the
@@ -519,4 +555,14 @@ confinement. Others test the TCP, abstract socket, signal and `/proc` boundaries
 and a seccomp filter simulates a kernel without Landlock. Given the built binary
 and an installed FFmpeg, the checks also convert a raw frame under the real mode
 and refuse a linked input and an output outside the write directory.
+
+`head` stands in for the PDF programs. It reads its document and is refused a second
+file, `/etc/passwd` and its own `/proc` entries; a link and a folder are refused as the
+document. A confined process then tries a socket of every family in four types, a
+connection to a listening Unix socket in its own write directory and a new process. All
+are refused, under the kernel's Landlock version and under ABI 3, which has no network
+rules. Another process exceeds the memory limit and the file size limit. This package
+builds before Poppler is installed, so an application test runs Poppler itself under the
+mode.
+[Application test](../../tests/Integration/Transcode/PopplerDocumentTest.php) ·
 [Command checks](tests/command_confinement_test.c)

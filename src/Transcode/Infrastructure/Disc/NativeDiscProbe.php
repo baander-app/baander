@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Disc;
 
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Transcode\Application\Port\DiscProbePortInterface;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -28,7 +29,7 @@ final class NativeDiscProbe implements DiscProbePortInterface
                 $result = ProcessExecutor::exec(
                     [self::EXECUTABLE, $candidate, $libraryRoot, $relativePath],
                     self::TIMEOUT_SECONDS,
-                    localEnvironment: ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C'],
+                    localEnvironment: NativeMediaCommand::ENVIRONMENT,
                 );
             } catch (LocalProcessTimeoutException) {
                 continue;

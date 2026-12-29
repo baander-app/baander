@@ -13,10 +13,14 @@ use App\Shared\Infrastructure\Worker\NativeExecutionProtocol;
 use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Shared\Infrastructure\Worker\OutputTail;
+use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Support\NativeExecutionFixture;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
+use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\FFmpeg\VideoSourceInput;
+use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Process\Process;
@@ -175,6 +179,38 @@ final class NativeExecutionDaemonTest extends TestCase
             }
         }
         self::assertTrue($this->client->handshake()['ready']);
+    }
+
+    public function testAPdfProgramRunsOnlyThroughTheConfinementLauncher(): void
+    {
+        foreach ([
+            ['pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/page'],
+            [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/media/Sample Weekly 52.pdf', '--read', '/media/Sample Weekly 51.pdf',
+                '--write', '/scratch', '--', 'pdfinfo', '/media/Sample Weekly 51.pdf'],
+        ] as $argv) {
+            try {
+                $this->client->submit($argv, 5);
+                self::fail('The daemon admitted ' . implode(' ', $argv));
+            } catch (NativeExecutionException $error) {
+                self::assertFalse($error->uncertain);
+                self::assertStringContainsString('PDF program', $error->getMessage());
+            }
+        }
+        self::assertTrue($this->client->handshake()['ready']);
+    }
+
+    public function testAPdfIsReadThroughTheDaemon(): void
+    {
+        $path = $this->directory . '/sample.pdf';
+        file_put_contents($path, SamplePdf::document(['alpha', 'bravo']));
+        ProcessExecutor::configureNativeExecution($this->client);
+        try {
+            self::assertSame(['alpha', 'bravo'], new PopplerDocument()->text($path)->pages);
+            file_put_contents($path, SamplePdf::encrypted(['alpha'], 'winter'));
+            self::assertSame(PdfOutcome::Encrypted, new PopplerDocument()->pages($path)->outcome);
+        } finally {
+            ProcessExecutor::configureNativeExecution(null);
+        }
     }
 
     /** The daemon starts a queued command long after the library resolved its input. */

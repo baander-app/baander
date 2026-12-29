@@ -44,7 +44,8 @@ final class ProcessExecutor
     }
 
     /**
-     * Execute a command and return stdout, stderr, and exit code.
+     * Execute a command and return stdout, stderr, and exit code. A PDF program is admitted here as the
+     * native daemon admits it, and always runs in the environment that the daemon gives a command.
      *
      * @param string|list<string> $command
      * @param null|callable(): bool $continue
@@ -132,7 +133,11 @@ final class ProcessExecutor
      */
     private static function execWithProcOpen(string|array $command, int $timeoutSeconds, ?callable $continue, ?array $environment): array
     {
-        if (is_array($command) && $command !== [] && $command[0] !== NativeMediaCommand::CONFINEMENT_LAUNCHER
+        $runsPdfProgram = is_array($command) && $command !== [] && NativeMediaCommand::runsPdfProgram($command);
+        if ($runsPdfProgram) {
+            $command = NativeMediaCommand::admit($command);
+            $environment = NativeMediaCommand::ENVIRONMENT;
+        } elseif (is_array($command) && $command !== [] && $command[0] !== NativeMediaCommand::CONFINEMENT_LAUNCHER
             && NativeMediaCommand::opensDiscInput($command)
         ) {
             throw new RuntimeException('A disc input runs only under the disc runtime confinement.');
@@ -171,7 +176,8 @@ final class ProcessExecutor
                 if (!$status['running']) {
                     $stdout .= stream_get_contents($pipes[1]);
                     $stderr->append((string) stream_get_contents($pipes[2]));
-                    $exitCode = $status['exitcode'];
+                    // As the native daemon reports a signal: it tells a PDF program's file size limit from a crash.
+                    $exitCode = $runsPdfProgram && $status['signaled'] ? 128 + $status['termsig'] : $status['exitcode'];
                     break;
                 }
 

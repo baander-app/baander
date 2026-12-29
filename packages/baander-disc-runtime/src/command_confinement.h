@@ -1,12 +1,18 @@
 #ifndef BAANDER_DISC_COMMAND_CONFINEMENT_H
 #define BAANDER_DISC_COMMAND_CONFINEMENT_H
 
-/* Runs one FFmpeg or ffprobe command on a disc backup inside a Landlock domain.
+/* Runs one command on untrusted input inside a Landlock domain: FFmpeg or ffprobe on a
+ * disc backup, or a PDF program on one document.
  * FFmpeg's DVD demuxer and Blu-ray protocol open disc members by name and follow
  * symbolic links. Landlock checks each open against the hierarchy of the inode the
  * name resolves to, so a member replaced by a link that leaves the pinned backup is
- * refused whenever the replacement happens. The command keeps the launcher's process:
- * execv replaces it in place. */
+ * refused whenever the replacement happens.
+ * A PDF program needs neither a device nor a socket nor a second process, so it also
+ * gets the disc runtimes' syscall filter, which closes what Landlock leaves open on
+ * some kernels, and limits for memory and file size.
+ * The command keeps the launcher's process: execv replaces it in place. */
+
+#include "confinement.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -18,13 +24,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
-
-#ifndef LANDLOCK_ACCESS_FS_TRUNCATE
-#define LANDLOCK_ACCESS_FS_TRUNCATE (1ULL << 14)
-#endif
 
 #define COMMAND_PATHS_MAX 8
 #define COMMAND_READ (LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR)
@@ -34,6 +37,18 @@
 /* The rights Landlock accepts on a rule for a file rather than a directory. */
 #define COMMAND_FILE_RIGHTS (LANDLOCK_ACCESS_FS_EXECUTE | LANDLOCK_ACCESS_FS_WRITE_FILE \
     | LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_TRUNCATE)
+
+/* The private memory one PDF program may commit, and the size of a file it writes: a
+ * page picture 2,400 pixels wide takes about 1 MB, and the text of an issue less. */
+#define COMMAND_PDF_DATA_BYTES (512UL << 20)
+#define COMMAND_PDF_FILE_BYTES (16UL << 20)
+
+enum command_input { COMMAND_DISC, COMMAND_PDF };
+
+struct command_program {
+    const char *path;
+    enum command_input input;
+};
 
 /* What FFmpeg, its libraries and the VA-API drivers open besides the backup and the
  * output, traced in the worker image: programs, libraries, drivers and their data under
@@ -49,7 +64,7 @@ struct command_system_path {
     __u64 access;
 };
 
-static const struct command_system_path command_system_paths[] = {
+static const struct command_system_path command_disc_paths[] = {
     {"/usr", COMMAND_READ | LANDLOCK_ACCESS_FS_EXECUTE},
     {"/etc", COMMAND_READ},
     {"/proc", COMMAND_READ},
@@ -62,10 +77,16 @@ static const struct command_system_path command_system_paths[] = {
     {"/dev/dri", COMMAND_DEVICE},
 };
 
-static int command_landlock_abi(void)
-{
-    return (int)syscall(SYS_landlock_create_ruleset, NULL, 0, LANDLOCK_CREATE_RULESET_VERSION);
-}
+/* What pdfinfo, pdftotext and pdftoppm open besides the document and the scratch folder,
+ * traced in the CI image: the programs, libraries, encodings and fonts under /usr, the
+ * linker cache, and fontconfig's configuration and cache. */
+static const struct command_system_path command_pdf_paths[] = {
+    {"/usr", COMMAND_READ | LANDLOCK_ACCESS_FS_EXECUTE},
+    {"/etc/ld.so.cache", COMMAND_READ},
+    {"/etc/fonts", COMMAND_READ},
+    {"/var/cache/fontconfig", COMMAND_READ},
+    {"/dev/null", COMMAND_DEVICE},
+};
 
 static int command_add_rule(int ruleset, int path_fd, __u64 access)
 {
@@ -110,10 +131,10 @@ static int command_add_nvidia(int ruleset)
     return added;
 }
 
-/* A read path must be the canonical name of a regular file or directory: no component
- * may be a symbolic link, so a backup or ancestor swapped for a link after the caller
- * resolved it is refused. */
-static int command_pin_read(const char *path)
+/* A read path must be the canonical name of a regular file or, for a disc, a directory:
+ * no component may be a symbolic link, so a backup or ancestor swapped for a link after
+ * the caller resolved it is refused. */
+static int command_pin_read(const char *path, enum command_input input)
 {
     struct open_how how;
     memset(&how, 0, sizeof(how));
@@ -121,7 +142,8 @@ static int command_pin_read(const char *path)
     how.resolve = RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS;
     int path_fd = (int)syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
     struct stat status;
-    if (path_fd >= 0 && (fstat(path_fd, &status) != 0 || (!S_ISREG(status.st_mode) && !S_ISDIR(status.st_mode)))) {
+    if (path_fd >= 0 && (fstat(path_fd, &status) != 0
+                         || (!S_ISREG(status.st_mode) && (input != COMMAND_DISC || !S_ISDIR(status.st_mode))))) {
         close(path_fd);
         errno = EINVAL;
         return -1;
@@ -129,16 +151,27 @@ static int command_pin_read(const char *path)
     return path_fd;
 }
 
+/* RLIMIT_DATA does not count shared anonymous memory, which the filter refuses. A lower
+ * hard limit of the caller stays. */
+static int command_limit(int resource, rlim_t bytes)
+{
+    struct rlimit limit;
+    if (getrlimit(resource, &limit) != 0) return 0;
+    if (limit.rlim_max > bytes) limit.rlim_max = bytes;
+    limit.rlim_cur = limit.rlim_max;
+    return setrlimit(resource, &limit) == 0;
+}
+
 /* Restricts the calling thread, and every process it executes, to reading beneath the
  * read paths and the system paths, executing beneath /usr, writing beneath the write
  * directories and the listed devices, and no TCP or signals or abstract sockets outside
- * the domain where the kernel offers those restrictions. Device ioctls stay unhandled:
- * VA-API needs them on the render node. Returns NULL once the domain is in force, or
- * the step that failed with errno set. */
-static const char *command_confine(const char *const *reads, size_t read_count,
+ * the domain where the kernel offers those restrictions. `abi` is the kernel's Landlock
+ * version. For a disc, device ioctls stay unhandled: VA-API needs them on the render
+ * node. For a PDF, the limits and the syscall filter follow. Returns NULL once all of
+ * it is in force, or the step that failed with errno set. */
+static const char *command_confine(int abi, enum command_input input, const char *const *reads, size_t read_count,
                                    const char *const *writes, size_t write_count)
 {
-    int abi = command_landlock_abi();
     if (abi < 3) {
         errno = abi < 0 ? errno : EOPNOTSUPP;
         return "Landlock ABI 3 or newer is required";
@@ -163,9 +196,10 @@ static const char *command_confine(const char *const *reads, size_t read_count,
     if (ruleset < 0) return "the Landlock ruleset could not be created";
     const char *failure = NULL;
     for (size_t index = 0; !failure && index < read_count; ++index) {
-        int path_fd = command_pin_read(reads[index]);
+        int path_fd = command_pin_read(reads[index], input);
         if (path_fd < 0) {
-            failure = "a read path is not a canonical regular file or directory";
+            failure = input == COMMAND_DISC ? "a read path is not a canonical regular file or directory"
+                                            : "a read path is not a canonical regular file";
         } else {
             if (!command_add_rule(ruleset, path_fd, COMMAND_READ)) failure = "a read path could not be granted";
             close(path_fd);
@@ -180,13 +214,15 @@ static const char *command_confine(const char *const *reads, size_t read_count,
             close(path_fd);
         }
     }
-    const size_t system_count = sizeof(command_system_paths) / sizeof(command_system_paths[0]);
+    const struct command_system_path *system_paths = input == COMMAND_DISC ? command_disc_paths : command_pdf_paths;
+    const size_t system_count = input == COMMAND_DISC ? sizeof(command_disc_paths) / sizeof(command_disc_paths[0])
+                                                      : sizeof(command_pdf_paths) / sizeof(command_pdf_paths[0]);
     for (size_t index = 0; !failure && index < system_count; ++index) {
-        if (!command_add_optional(ruleset, AT_FDCWD, command_system_paths[index].path, 0, command_system_paths[index].access)) {
+        if (!command_add_optional(ruleset, AT_FDCWD, system_paths[index].path, 0, system_paths[index].access)) {
             failure = "a system path could not be granted";
         }
     }
-    if (!failure && !command_add_nvidia(ruleset)) failure = "the NVIDIA device nodes could not be granted";
+    if (!failure && input == COMMAND_DISC && !command_add_nvidia(ruleset)) failure = "the NVIDIA device nodes could not be granted";
     if (!failure && (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
                      || syscall(SYS_landlock_restrict_self, ruleset, 0) != 0)) {
         failure = "the Landlock domain could not be entered";
@@ -194,7 +230,11 @@ static const char *command_confine(const char *const *reads, size_t read_count,
     int error = errno;
     close(ruleset);
     errno = error;
-    return failure;
+    if (failure || input == COMMAND_DISC) return failure;
+    if (!command_limit(RLIMIT_DATA, COMMAND_PDF_DATA_BYTES) || !command_limit(RLIMIT_FSIZE, COMMAND_PDF_FILE_BYTES)) {
+        return "the memory and file size limits could not be set";
+    }
+    return filter_syscalls() ? NULL : "the syscall filter could not be installed";
 }
 
 static int command_usage(const char *name)
@@ -207,7 +247,7 @@ static int command_usage(const char *name)
  * itself and executes PROGRAM, which must be one of `programs`, with the arguments that
  * follow it. Invalid arguments return 2; a confinement or execution failure returns 1
  * before PROGRAM runs. */
-static int command_run(int argc, char **argv, const char *const *programs, size_t program_count)
+static int command_run(int argc, char **argv, const struct command_program *programs, size_t program_count)
 {
     const char *reads[COMMAND_PATHS_MAX];
     const char *writes[COMMAND_PATHS_MAX];
@@ -228,23 +268,22 @@ static int command_run(int argc, char **argv, const char *const *programs, size_
         index += 2;
     }
     if (read_count == 0 || index + 1 >= argc || strcmp(argv[index], "--") != 0) return command_usage(argv[0]);
-    const char *program = argv[index + 1];
-    int allowed = 0;
-    for (size_t candidate = 0; candidate < program_count; ++candidate) {
-        allowed = allowed || strcmp(program, programs[candidate]) == 0;
+    const struct command_program *program = NULL;
+    for (size_t candidate = 0; !program && candidate < program_count; ++candidate) {
+        if (strcmp(argv[index + 1], programs[candidate].path) == 0) program = &programs[candidate];
     }
-    if (!allowed) return command_usage(argv[0]);
+    if (!program) return command_usage(argv[0]);
     if (syscall(SYS_close_range, 3U, UINT_MAX, 0) != 0) {
         fprintf(stderr, "Confined media command failed: inherited descriptors could not be closed\n");
         return 1;
     }
-    const char *failure = command_confine(reads, read_count, writes, write_count);
+    const char *failure = command_confine(landlock_abi(), program->input, reads, read_count, writes, write_count);
     if (failure) {
         fprintf(stderr, "Confined media command failed: %s: %s\n", failure, strerror(errno));
         return 1;
     }
-    execv(program, argv + index + 1);
-    fprintf(stderr, "Confined media command failed: %s could not be executed: %s\n", program, strerror(errno));
+    execv(program->path, argv + index + 1);
+    fprintf(stderr, "Confined media command failed: %s could not be executed: %s\n", program->path, strerror(errno));
     return 1;
 }
 

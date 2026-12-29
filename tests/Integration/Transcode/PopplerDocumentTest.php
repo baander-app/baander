@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Transcode;
+
+use App\Tests\Fixtures\Pdf\SamplePdf;
+use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Pdf\PdfPageSize;
+use App\Transcode\Infrastructure\Pdf\PopplerDocument;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Symfony\Component\Filesystem\Filesystem;
+
+/** Runs the image's Poppler under the image's launcher, as a queue worker does. */
+final class PopplerDocumentTest extends TestCase
+{
+    private const array TEXTS = ['alpha', 'SØNDAG (bravo)', 'charlie'];
+
+    private string $folder;
+
+    protected function setUp(): void
+    {
+        $this->folder = sys_get_temp_dir() . '/baander-poppler-test-' . bin2hex(random_bytes(8));
+        mkdir($this->folder . '/pages', 0700, true);
+    }
+
+    protected function tearDown(): void
+    {
+        new Filesystem()->remove($this->folder);
+        self::assertSame([], glob(sys_get_temp_dir() . '/baander-pdf-*'), 'No scratch folder outlives its call.');
+    }
+
+    public function testADocumentAnswersItsPagesItsTextAndACover(): void
+    {
+        $path = $this->pdf(SamplePdf::document(self::TEXTS, 'autumn'));
+        $documents = new PopplerDocument();
+
+        $pages = $documents->pages($path);
+        $text = $documents->text($path);
+        $cover = $documents->cover($path, 1600);
+
+        self::assertSame([PdfOutcome::Done, PdfOutcome::Done, PdfOutcome::Done], [$pages->outcome, $text->outcome, $cover->outcome]);
+        self::assertEquals(array_fill(0, 3, new PdfPageSize(595.0, 842.0)), $pages->sizes);
+        self::assertSame(self::TEXTS, $text->pages);
+        self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesizefromstring($cover->jpeg), 0, 3));
+    }
+
+    public function testATurnedAndCroppedPageHasTheSizeThatAReaderSees(): void
+    {
+        $path = $this->pdf(SamplePdf::document(['alpha'], 'autumn', '/CropBox [35 0 595 421] /Rotate 90'));
+
+        self::assertEquals([new PdfPageSize(421.0, 560.0)], new PopplerDocument()->pages($path)->sizes);
+        $cover = getimagesizefromstring(new PopplerDocument()->cover($path, 1600)->jpeg);
+        self::assertSame([1600, 2129], array_slice((array) $cover, 0, 2));
+    }
+
+    public function testAPageKeepsItsPlaceWhenAFontMapsAGlyphToAFormFeedOrNul(): void
+    {
+        $map = "1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <61> <0041000C0042> <62> <004300000044> endbfchar";
+        $font = '/Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 9 0 R >> >> >>';
+        $document = str_replace("xref\n0 8", sprintf("9 0 obj\n<< /Length %d >>\nstream\n%s\nendstream\nendobj\nxref\n0 8", strlen($map), $map), SamplePdf::document(['a', 'b'], null, $font));
+
+        self::assertSame(["A\fB", 'CD'], new PopplerDocument()->text($this->pdf($document))->pages);
+    }
+
+    #[DataProvider('unreadable')]
+    public function testAnUnreadableDocumentAnswersItsReason(PdfOutcome $expected, string $document): void
+    {
+        $path = $this->pdf($document);
+        $documents = new PopplerDocument();
+
+        self::assertSame($expected, $documents->pages($path)->outcome);
+        self::assertSame($expected, $documents->text($path)->outcome);
+        self::assertSame($expected, $documents->cover($path, 1600)->outcome);
+        self::assertSame($expected, $documents->draw($path, 1, 1, 1600, $this->folder . '/pages', static fn(array $pages): bool => $pages === []));
+    }
+
+    /** @return iterable<string, array{PdfOutcome, string}> */
+    public static function unreadable(): iterable
+    {
+        yield 'the first half of a file' => [PdfOutcome::Damaged, SamplePdf::truncated(self::TEXTS)];
+        yield 'an empty file' => [PdfOutcome::Damaged, ''];
+        yield 'a password' => [PdfOutcome::Encrypted, SamplePdf::encrypted(self::TEXTS, 'winter')];
+        yield 'a rights manager' => [PdfOutcome::Encrypted, str_replace('/Filter /Standard', '/Filter /EBX_HANDLER', SamplePdf::encrypted(self::TEXTS, 'winter'))];
+    }
+
+    public function testADocumentThatOnlyForbidsChangesOpens(): void
+    {
+        self::assertSame(self::TEXTS, new PopplerDocument()->text($this->pdf(SamplePdf::encrypted(self::TEXTS, '')))->pages);
+    }
+
+    public function testAPageThatNeedsTooMuchMemoryReachesTheLimitAndTheNextDocumentIsRead(): void
+    {
+        $documents = new PopplerDocument();
+        $tall = $this->pdf(SamplePdf::document(['alpha', 'bravo'], null, '/MediaBox [0 0 100 14400]'));
+        $drawn = [];
+
+        self::assertSame(PdfOutcome::LimitReached, $documents->cover($tall, 1600)->outcome);
+        self::assertSame(PdfOutcome::LimitReached, $documents->draw($tall, 1, 2, 1600, $this->folder . '/pages', static function (array $pages) use (&$drawn): bool {
+            $drawn += $pages;
+
+            return true;
+        }));
+        self::assertSame([], $drawn);
+        self::assertSame(PdfOutcome::Done, $documents->cover($this->pdf(SamplePdf::document(self::TEXTS)), 1600)->outcome);
+    }
+
+    public function testARunPastItsTimeReachesTheLimitAndKeepsThePagesItFinished(): void
+    {
+        $path = $this->pages(200);
+        $drawn = [];
+
+        $outcome = new PopplerDocument(1)->draw($path, 1, 200, 2400, $this->folder . '/pages', static function (array $pages) use (&$drawn): bool {
+            $drawn += $pages;
+
+            return true;
+        });
+
+        self::assertSame(PdfOutcome::LimitReached, $outcome);
+        self::assertNotSame([], $drawn);
+        self::assertLessThan(200, count($drawn));
+    }
+
+    public function testPagesAreHandedOverWhileTheRunDrawsTheNextOnes(): void
+    {
+        $path = $this->pages(40);
+        $batches = [];
+
+        $outcome = new PopplerDocument()->draw($path, 9, 28, 2400, $this->folder . '/pages', static function (array $pages) use (&$batches): bool {
+            foreach ($pages as $file) {
+                self::assertSame(2400, ((array) getimagesize($file))[0]);
+                unlink($file);
+            }
+            $batches[] = array_keys($pages);
+
+            return true;
+        });
+
+        self::assertSame(PdfOutcome::Done, $outcome);
+        self::assertSame(range(9, 28), array_merge(...$batches));
+        self::assertGreaterThan(1, array_filter($batches) |> count(...));
+    }
+
+    public function testTheCallerStopsARun(): void
+    {
+        $path = $this->pages(200);
+        $started = hrtime(true);
+
+        self::assertNull(new PopplerDocument()->draw($path, 1, 200, 2400, $this->folder . '/pages', static fn(array $pages): bool => $pages === []));
+        self::assertLessThan(3_000_000_000, hrtime(true) - $started);
+    }
+
+    public function testALinkInPlaceOfTheDocumentIsNotFollowed(): void
+    {
+        $path = $this->pdf(SamplePdf::document(self::TEXTS));
+        symlink($path, $this->folder . '/link.pdf');
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('not a canonical regular file');
+        new PopplerDocument()->pages($this->folder . '/link.pdf');
+    }
+
+    public function testAProgramGetsNoVariableOfTheWorker(): void
+    {
+        $path = $this->pages(40);
+        putenv('BAANDER_TEST_CREDENTIAL=winter');
+        $environment = null;
+        try {
+            new PopplerDocument()->draw($path, 1, 40, 2400, $this->folder . '/pages', static function (array $pages) use (&$environment): bool {
+                $environment = self::environmentOfTheProgram();
+
+                return $pages === [];
+            });
+        } finally {
+            putenv('BAANDER_TEST_CREDENTIAL');
+        }
+
+        self::assertSame("PATH=/usr/bin:/bin\0LANG=C\0LC_ALL=C\0", $environment);
+    }
+
+    private static function environmentOfTheProgram(): ?string
+    {
+        foreach (glob('/proc/self/task/*/children') ?: [] as $children) {
+            foreach (explode(' ', trim((string) file_get_contents($children))) as $process) {
+                if (@file_get_contents('/proc/' . $process . '/comm') === "pdftoppm\n") {
+                    return (string) file_get_contents('/proc/' . $process . '/environ');
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function pages(int $count): string
+    {
+        $texts = array_fill(0, $count, 'alpha');
+
+        return $this->pdf(SamplePdf::document($texts));
+    }
+
+    private function pdf(string $document): string
+    {
+        $path = $this->folder . '/' . bin2hex(random_bytes(4)) . '.pdf';
+        file_put_contents($path, $document);
+
+        return $path;
+    }
+}

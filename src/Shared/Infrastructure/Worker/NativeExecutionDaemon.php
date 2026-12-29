@@ -359,7 +359,7 @@ final class NativeExecutionDaemon
             throw new NativeExecutionException('Native command or result capacity is exhausted.', false);
         }
         $process = @proc_open([...self::launcher($niceness), ...LibraryInputs::hold($argv)], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes, null, ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C'], ['bypass_shell' => true]);
+            $pipes, null, NativeMediaCommand::ENVIRONMENT, ['bypass_shell' => true]);
         if ($process === false) {
             $this->poisoned = true;
             throw new NativeExecutionException('Native command launch failed.');

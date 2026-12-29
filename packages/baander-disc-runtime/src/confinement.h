@@ -29,7 +29,7 @@
 #define F_SETOWN_EX 15
 #endif
 
-static int open_source(const char *root, const char *relative)
+static inline int open_source(const char *root, const char *relative)
 {
     if (!relative) return open(root, O_PATH | O_CLOEXEC);
     if (root[0] != '/' || relative[0] == '/' || relative[0] == '\0') {
@@ -247,7 +247,7 @@ static int filter_syscalls(void)
 
 /* Landlock pins the selected inode. The descriptor path also keeps later library
  * opens on that inode when its original pathname is replaced during the probe. */
-static int restrict_source(int source_fd, const struct stat *source)
+static inline int restrict_source(int source_fd, const struct stat *source)
 {
     int abi = landlock_abi();
     if (abi < 3) return 0;
@@ -277,7 +277,7 @@ static int restrict_source(int source_fd, const struct stat *source)
     return valid;
 }
 
-static int confine_source(int source_fd, const struct stat *source)
+static inline int confine_source(int source_fd, const struct stat *source)
 {
     return restrict_source(source_fd, source) && filter_syscalls();
 }

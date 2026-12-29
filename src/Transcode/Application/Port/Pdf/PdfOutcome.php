@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Transcode\Application\Port\Pdf;
+
+/** How a program that opened a PDF ended. Every value but `Done` lasts as long as the file and the server stay as they are. */
+enum PdfOutcome: string
+{
+    case Done = 'done';
+
+    case Damaged = 'damaged';
+
+    /** Only a password or a reader that enforces the publisher's rights opens the file. */
+    case Encrypted = 'encrypted';
+
+    /** The file needed more time, memory or output than a PDF program gets. */
+    case LimitReached = 'limit_reached';
+
+    /** The kernel cannot confine the programs, so none was started. */
+    case ConfinementUnavailable = 'confinement_unavailable';
+}

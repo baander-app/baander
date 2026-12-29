@@ -14,8 +14,13 @@
 #include <sys/wait.h>
 
 /* The checks run the confine mode with a shell and cat in place of FFmpeg, so writes,
- * renames and executions can be tried from inside the domain. */
-static const char *const test_programs[] = {"/usr/bin/sh", "/usr/bin/cat"};
+ * renames and executions can be tried from inside the domain, and with head in place of a
+ * PDF program. */
+static const struct command_program test_programs[] = {
+    {"/usr/bin/sh", COMMAND_DISC},
+    {"/usr/bin/cat", COMMAND_DISC},
+    {"/usr/bin/head", COMMAND_PDF},
+};
 
 static char root[] = "/tmp/baander-command-confinement-XXXXXX";
 /* Short enough that every name built from them fits PATH_MAX. */
@@ -84,7 +89,7 @@ static int run(const char *binary, const char *const *arguments, char *output, s
             execv(binary, argv);
             _exit(122);
         }
-        _exit(command_run(argc, argv, test_programs, 2));
+        _exit(command_run(argc, argv, test_programs, sizeof(test_programs) / sizeof(test_programs[0])));
     }
     assert(close(pipe_fds[1]) == 0);
     size_t length = 0;
@@ -186,10 +191,13 @@ static void check_inherited_descriptors(void)
 
 /* Without Landlock the command is refused, as the metadata reader and the menu runtime
  * refuse to open a disc: the filter makes landlock_create_ruleset report ENOSYS. */
-static void check_missing_landlock(void)
+static void check_missing_landlock(const char *program, const char *option, const char *argument)
 {
+    const char *log = format("%s/log", out);
     pid_t child = fork();
     if (child == 0) {
+        int log_fd = open(log, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (log_fd < 0 || dup2(log_fd, STDERR_FILENO) < 0) _exit(121);
         struct sock_filter instructions[] = {
             BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
             BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_landlock_create_ruleset, 0, 1),
@@ -198,10 +206,19 @@ static void check_missing_landlock(void)
         };
         struct sock_fprog filter = {(unsigned short)(sizeof(instructions) / sizeof(instructions[0])), instructions};
         if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) != 0) _exit(120);
-        const char *arguments[] = {"--read", backup, "--", "/usr/bin/sh", "-c", "exit 7", NULL};
-        _exit(run(NULL, arguments, NULL, 0, -1));
+        const char *arguments[] = {"--read", member, "--", program, option, argument, NULL};
+        char output[64];
+        int status = run(NULL, arguments, output, sizeof(output), -1);
+        _exit(output[0] == '\0' ? status : 122);
     }
     assert(exit_status(child) == 1);
+    /* The server tells a kernel without Landlock from a broken file by this text. */
+    static const char reason[] = "Confined media command failed: Landlock ABI 3 or newer is required";
+    char message[sizeof(reason)] = {0};
+    int log_fd = open(log, O_RDONLY);
+    assert(log_fd >= 0 && read(log_fd, message, sizeof(reason) - 1) == (ssize_t)(sizeof(reason) - 1));
+    assert(strcmp(message, reason) == 0);
+    assert(close(log_fd) == 0 && unlink(log) == 0);
 }
 
 /* The race itself: the backup is renamed and its name made a link to another folder
@@ -214,7 +231,7 @@ static void check_replaced_backup(void)
     pid_t child = fork();
     if (child == 0) {
         const char *reads[] = {backup};
-        if (command_confine(reads, 1, NULL, 0)) _exit(120);
+        if (command_confine(landlock_abi(), COMMAND_DISC, reads, 1, NULL, 0)) _exit(120);
         char byte = 0;
         if (write(ready[1], &byte, 1) != 1 || read(swapped[0], &byte, 1) != 1) _exit(121);
         errno = 0;
@@ -252,7 +269,7 @@ static void check_process_boundary(int abi)
     pid_t child = fork();
     if (child == 0) {
         const char *reads[] = {backup};
-        if (command_confine(reads, 1, NULL, 0)) _exit(120);
+        if (command_confine(abi, COMMAND_DISC, reads, 1, NULL, 0)) _exit(120);
         int client = socket(AF_INET, SOCK_STREAM, 0);
         errno = 0;
         if (abi >= 4 && (client < 0 || connect(client, (struct sockaddr *)&loopback, sizeof(loopback)) != -1 || errno != EACCES)) _exit(121);
@@ -274,12 +291,106 @@ static void check_process_boundary(int abi)
     assert(close(tcp) == 0 && close(abstract) == 0);
 }
 
+/* A PDF program reads its document and none of the files, settings and process entries
+ * around it. */
+static void check_pdf_reads(void)
+{
+    char output[64];
+    const char *document[] = {"--read", member, "--write", out, "--", "/usr/bin/head", member, NULL};
+    assert(run(NULL, document, output, sizeof(output), -1) == 0 && strcmp(output, "disc") == 0);
+    const char *const others[] = {sibling, outside, "/etc/passwd", "/proc/self/status", "/proc/self/environ"};
+    for (size_t index = 0; index < sizeof(others) / sizeof(others[0]); ++index) {
+        const char *other[] = {"--read", member, "--write", out, "--", "/usr/bin/head", others[index], NULL};
+        assert(run(NULL, other, output, sizeof(output), -1) != 0 && output[0] == '\0');
+    }
+    /* Each grant leads to a file that head could print: a link, a linked folder, a folder. */
+    const char *const grants[][2] = {{escape, outside}, {format("%s/member", backup_link), member}, {backup, member}};
+    for (size_t index = 0; index < sizeof(grants) / sizeof(grants[0]); ++index) {
+        const char *arguments[] = {"--read", grants[index][0], "--write", out, "--", "/usr/bin/head", grants[index][1], NULL};
+        assert(run(NULL, arguments, output, sizeof(output), -1) == 1 && output[0] == '\0');
+    }
+}
+
+static int listen_at(const char *path, struct sockaddr_un *name)
+{
+    memset(name, 0, sizeof(*name));
+    name->sun_family = AF_UNIX;
+    assert(strlen(path) < sizeof(name->sun_path));
+    memcpy(name->sun_path, path, strlen(path));
+    int server = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(server >= 0 && bind(server, (struct sockaddr *)name, sizeof(*name)) == 0 && listen(server, 2) == 0);
+    return server;
+}
+
+/* The socket of the native execution daemon is a pathname socket, which no Landlock rule
+ * covers. With ABI 3, which knows no network rules either, the syscall filter alone
+ * stands between a PDF program and every socket. */
+static void check_pdf_boundary(int abi)
+{
+    struct sockaddr_un name;
+    int server = listen_at(format("%s/daemon.sock", out), &name);
+    pid_t child = fork();
+    if (child == 0) {
+        int unconfined = socket(AF_UNIX, SOCK_STREAM, 0);
+        int opened = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (connect(unconfined, (struct sockaddr *)&name, sizeof(name)) != 0) _exit(120);
+        const char *reads[] = {member}, *writes[] = {out};
+        if (command_confine(abi, COMMAND_PDF, reads, 1, writes, 1)) _exit(121);
+        errno = 0;
+        if (connect(opened, (struct sockaddr *)&name, sizeof(name)) != -1 || errno != EPERM) _exit(122);
+        const int types[] = {SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET};
+        for (int family = 0; family < AF_MAX; ++family) {
+            for (size_t type = 0; type < sizeof(types) / sizeof(types[0]); ++type) {
+                errno = 0;
+                if (socket(family, types[type], 0) != -1 || errno != EPERM) _exit(123);
+            }
+        }
+        errno = 0;
+        if (fork() != -1 || errno != EPERM) _exit(124);
+        errno = 0;
+        if (kill(getppid(), 0) != -1 || errno != EPERM) _exit(125);
+        errno = 0;
+        if (open(sibling, O_RDONLY) != -1 || errno != EACCES) _exit(126);
+        errno = 0;
+        if (open(format("%s/new", backup), O_WRONLY | O_CREAT, 0600) != -1 || errno != EACCES) _exit(127);
+        _exit(0);
+    }
+    assert(exit_status(child) == 0);
+    assert(close(server) == 0 && unlink(name.sun_path) == 0);
+}
+
+static void check_pdf_limits(void)
+{
+    const char *file = format("%s/large", out);
+    pid_t child = fork();
+    if (child == 0) {
+        const char *reads[] = {member}, *writes[] = {out};
+        if (command_confine(landlock_abi(), COMMAND_PDF, reads, 1, writes, 1)) _exit(120);
+        const struct rlimit larger = {RLIM_INFINITY, RLIM_INFINITY};
+        if (setrlimit(RLIMIT_DATA, &larger) == 0 || setrlimit(RLIMIT_FSIZE, &larger) == 0) _exit(121);
+        void *fitting = mmap(NULL, COMMAND_PDF_DATA_BYTES / 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        void *beyond = mmap(NULL, COMMAND_PDF_DATA_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (fitting == MAP_FAILED || beyond != MAP_FAILED) _exit(122);
+        int file_fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0600);
+        if (file_fd < 0 || ftruncate(file_fd, COMMAND_PDF_FILE_BYTES) != 0) _exit(123);
+        ftruncate(file_fd, COMMAND_PDF_FILE_BYTES + 1) == 0 ? _exit(124) : _exit(125);
+    }
+    assert(exit_status(child) == 128 + SIGXFSZ);
+    assert(unlink(file) == 0);
+}
+
 /* The built binary runs FFmpeg itself: a raw frame inside the backup converts into the
  * write directory, while a member linked outside and an output outside are refused. */
 static void check_binary(const char *binary)
 {
     const char *only_media[] = {"--read", backup, "--", "/usr/bin/sh", "-c", "exit 7", NULL};
     assert(run(binary, only_media, NULL, 0, -1) == 2);
+    /* Refusing a folder, which FFmpeg may read, shows that the binary knows the PDF programs. */
+    const char *const pdf_programs[] = {"/usr/bin/pdfinfo", "/usr/bin/pdftotext", "/usr/bin/pdftoppm"};
+    for (size_t index = 0; index < sizeof(pdf_programs) / sizeof(pdf_programs[0]); ++index) {
+        const char *folder[] = {"--read", backup, "--write", out, "--", pdf_programs[index], "-v", NULL};
+        assert(run(binary, folder, NULL, 0, -1) == 1);
+    }
     if (access("/usr/bin/ffmpeg", X_OK) != 0) {
         puts("/usr/bin/ffmpeg is not installed: the FFmpeg run under confinement was not checked");
         return;
@@ -334,14 +445,19 @@ int main(int argc, char **argv)
     assert(symlink(backup, backup_link) == 0);
     assert(symlink(root, root_link) == 0);
 
-    const int abi = command_landlock_abi();
+    const int abi = landlock_abi();
     check_arguments();
     check_reads();
     check_writes_and_execution();
     check_inherited_descriptors();
-    check_missing_landlock();
+    check_missing_landlock("/usr/bin/sh", "-c", "echo started");
+    check_missing_landlock("/usr/bin/head", "-c4", member);
     check_replaced_backup();
     check_process_boundary(abi);
+    check_pdf_reads();
+    check_pdf_boundary(3);
+    check_pdf_boundary(abi);
+    check_pdf_limits();
     if (argc == 2) check_binary(argv[1]);
     if (abi < 4) puts("Landlock ABI below 4: TCP refusal not checked");
     if (abi < 6) puts("Landlock ABI below 6: signal and abstract socket scoping not checked");

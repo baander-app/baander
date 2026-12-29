@@ -7,9 +7,11 @@ namespace App\Tests\Unit\Transcode\Infrastructure\FFmpeg;
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
+use App\Shared\Infrastructure\Worker\NativeMediaCommand;
 use App\Shared\Infrastructure\Worker\OutputTail;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ProcessExecutorTest extends TestCase
@@ -123,6 +125,23 @@ final class ProcessExecutorTest extends TestCase
             self::assertStringContainsString('disc runtime confinement', $error->getMessage());
         }
         self::assertFileDoesNotExist($marker);
+    }
+
+    /** @param non-empty-list<string> $command */
+    #[DataProvider('refusedPdfCommands')]
+    public function testALocalPdfProgramIsRefusedBeforeLaunchUnlessConfinedToOneDocument(array $command): void
+    {
+        $this->expectException(NativeExecutionException::class);
+        $this->expectExceptionMessage('PDF program');
+        ProcessExecutor::exec($command);
+    }
+
+    /** @return iterable<string, array{non-empty-list<string>}> */
+    public static function refusedPdfCommands(): iterable
+    {
+        yield 'no launcher' => [['pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/page']];
+        yield 'a second document' => [[NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', '/media/Sample Weekly 52.pdf',
+            '--read', '/media/Sample Weekly 51.pdf', '--write', '/scratch', '--', 'pdftotext', '/media/Sample Weekly 52.pdf', '/scratch/text']];
     }
 
     public function testLocalEnvironmentReplacesInheritedVariables(): void
