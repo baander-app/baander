@@ -21,7 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
     columns: ['title'],
     flags: ['pgroonga'],
     options: [
-        'with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'",
+        'with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'",
     ])]
 class AlbumEntity
 {

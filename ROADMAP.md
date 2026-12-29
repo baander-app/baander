@@ -979,7 +979,7 @@ plays music, radio, films and series online. Open:
   agreement.
 - **Magazines and newspapers.** The web app and the desktop app read PDF issues. Open units
   of the [plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md): the Android app on
-  phones and tablets, and search for titles, issues and the words in them. The reader has not
+  phones and tablets, and search in the desktop app and the Android app. The reader has not
   run on a real phone or tablet, on a touch screen, or with a screen reader. Saving an
   original holds the whole file in the browser's memory. The desktop app forgets a page that
   it could not report before it quit. A file replaced while a scan of many files still runs

@@ -188,8 +188,9 @@ it until that is verified.
 
 ## Preserve the actual search contract
 
-Album, Artist, Song, Genre and Movie entity attributes and initial migration
-declare PGroonga title/name indexes with `TokenNgram`, `NormalizerAuto`, and
+Album, Artist, Song, Genre and Movie entity attributes and
+[Version20261229230000](../../../../migrations/Version20261229230000.php)
+declare PGroonga title/name indexes with `TokenNgram`, `NormalizerNFKC150`, and
 `TokenFilterStem` loaded through `plugins='token_filters/stem'`. The image also
 includes MeCab, but these index declarations do not select it. Match the actual
 column type, operator class, query operator and index options before prescribing
@@ -230,8 +231,10 @@ a disposable container of the test database image (PostgreSQL 18.7, PGroonga 4.1
 Groonga 16.2.0):
 
 - `NormalizerAuto` leaves the capitals `Æ` and `Ø` as they are and folds `Å`, `Ä`, `Ö`,
-  `Ü` and `É`: `ørsted` found no `Ørsted` through an index with the options of the five
-  catalog indexes, and did through one with `NormalizerNFKC150`.
+  `Ü` and `É`: `ørsted` found no `Ørsted` through an index that used it, and did through
+  one with `NormalizerNFKC150`, as did `æble`, `łódź`, `þórður` and `œuvres`. Of 29 searches
+  every name that `NormalizerAuto` found was found too, so the five catalog indexes changed
+  to it.
 - Without an exact hit, Groonga escalates to beginnings of words, so `ka` found
   `Kaffemaskinen` only while no row held the word `ka`. A threshold of -1 ends that, and
   an explicit `*` still finds beginnings. `covid19*` finds nothing, because the

@@ -22,7 +22,7 @@ use Doctrine\ORM\Mapping as ORM;
     options: [
         'with' => "plugins='token_filters/stem',
         tokenizer='TokenNgram',
-        normalizer='NormalizerAuto',
+        normalizers='NormalizerNFKC150',
         token_filters='TokenFilterStem'",
     ]
 )]

@@ -16,7 +16,7 @@ use Doctrine\DBAL\Schema\Index;
  *
  *   Pgroonga full-text search:
  *     #[ORM\Index(name: 'idx_songs_title_pgroonga', columns: ['title'], flags: ['pgroonga'],
- *         options: ['with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'"])]
+ *         options: ['with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'"])]
  *
  *   GIN trigram search:
  *     #[ORM\Index(name: 'idx_songs_public_id_trgm', columns: ['public_id'], flags: ['gin'],

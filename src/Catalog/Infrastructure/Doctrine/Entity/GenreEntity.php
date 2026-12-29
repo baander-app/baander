@@ -13,7 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_genres_public_id', columns: ['public_id'])]
 #[ORM\Index(name: 'idx_genres_parent_id', columns: ['parent_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_genres_slug', columns: ['slug'])]
-#[ORM\Index(name: 'idx_genres_name_pgroonga', columns: ['name'], flags: ['pgroonga'], options: ['with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'"])]
+#[ORM\Index(name: 'idx_genres_name_pgroonga', columns: ['name'], flags: ['pgroonga'], options: ['with' => "plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'"])]
 class GenreEntity
 {
     #[ORM\Id]

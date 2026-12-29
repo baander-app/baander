@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class PgroongaLeftoversTest extends TestCase
 {
-    private const string INDEX_OPTIONS = "plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'";
+    private const string INDEX_OPTIONS = "plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'";
 
     /** The SQLSTATE of a lock request refused with NOWAIT or after lock_timeout. */
     private const string LOCK_NOT_AVAILABLE = '55P03';

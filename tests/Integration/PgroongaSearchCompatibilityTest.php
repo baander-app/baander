@@ -126,6 +126,18 @@ final class PgroongaSearchCompatibilityTest extends TestCase
         self::assertCount(4, $this->probe->filter(SearchOptions::create('')));
     }
 
+    public function testASearchInLowerCaseFindsEveryCapital(): void
+    {
+        // Without the index the operator compares by its own rules and not by those of the index.
+        $this->connection->executeStatement('SET enable_seqscan = off');
+        foreach (['Ørsted', 'Æble', 'Århus', 'Łódź', 'Þórður', 'Œuvres', 'Größe'] as $index => $name) {
+            $this->entityManager->persist(new GenreEntity($name, 'capital-' . $index));
+            $this->entityManager->flush();
+
+            self::assertSame([$name], $this->names($this->probe->filter(SearchOptions::create(mb_strtolower($name)))));
+        }
+    }
+
     public function testProductionScoredSearchUsesIndexedTupleScoresAndPagination(): void
     {
         // A tiny fixture otherwise invites a sequential scan, whose PGroonga scores are zero.

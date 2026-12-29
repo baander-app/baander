@@ -44,10 +44,10 @@ The database image installs PGroonga package `4.1.0-1`. The operator classes and
 
 | Index | Name | Operator class | Options |
 |-------|------|----------------|---------|
-| Full-text search (the project standard) | `idx_<table>_<columns>_pgroonga` | Default for the column type (`pgroonga_text_full_text_search_ops_v2` for `text`) | `plugins='token_filters/stem', tokenizer='TokenNgram', normalizer='NormalizerAuto', token_filters='TokenFilterStem'` |
+| Full-text search (the project standard) | `idx_<table>_<columns>_pgroonga` | Default for the column type (`pgroonga_text_full_text_search_ops_v2` for `text`) | `plugins='token_filters/stem', tokenizer='TokenNgram', normalizers='NormalizerNFKC150', token_filters='TokenFilterStem'` |
 | Prefix or exact-term search | `idx_<table>_<columns>_pgroonga_prefix` | `pgroonga_text_term_search_ops_v2` | No project standard; set per index |
 | Regular-expression search | `idx_<table>_<columns>_pgroonga_regexp` | `pgroonga_text_regexp_ops_v2` | No project standard; set per index |
-| Full-text search with other options | `idx_<table>_<columns>_pgroonga_<tokenizer>` | Default for the column type | Named by the tokenizer, e.g. `idx_issue_page_texts_text_pgroonga_ngram`, which has `NormalizerNFKC150` and no stem filter |
+| Full-text search with other options | `idx_<table>_<columns>_pgroonga_<tokenizer>` | Default for the column type | Named by the tokenizer, e.g. `idx_issue_page_texts_text_pgroonga_ngram`, which has no stem filter |
 
 - The unsuffixed `_pgroonga` name means exactly the standard full-text index. The five existing catalog indexes (`idx_albums_title_pgroonga`, `idx_artists_name_pgroonga`, `idx_genres_name_pgroonga`, `idx_movies_title_pgroonga`, `idx_songs_title_pgroonga`) follow it.
 - Use the operator class for the actual column type. `varchar`, array and `jsonb` columns have their own operator classes; see the [PGroonga reference](https://pgroonga.github.io/reference/).

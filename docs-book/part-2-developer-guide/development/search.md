@@ -94,8 +94,10 @@ entity's index metadata must keep the same PGroonga flags and options.
 ```sql
 CREATE INDEX idx_albums_title_pgroonga ON albums USING pgroonga (title)
 WITH (plugins='token_filters/stem', tokenizer='TokenNgram',
-      normalizer='NormalizerAuto', token_filters='TokenFilterStem');
+      normalizers='NormalizerNFKC150', token_filters='TokenFilterStem');
 ```
+
+`NormalizerNFKC150` makes every capital lower case. On Groonga 16.2.0 `NormalizerAuto`, which the indexes had before, leaves `Æ`, `Ø`, `Ł`, `Þ` and `Œ` as they are, so `ørsted` did not find `Ørsted`. Accents still count: `beyonce` does not find `Beyoncé`. On a table of a few rows the planner reads the rows instead of the index, and the operator then compares by its own rules, which are those of `NormalizerAuto`.
 
 ## SearchOptions
 
@@ -125,7 +127,6 @@ CREATE INDEX idx_issue_page_texts_text_pgroonga_ngram ON issue_page_texts
 ```
 
 - **No stem filter.** `TokenFilterStem` stems English, and the pages are in several languages. A search for the beginnings of words finds the endings of Danish, German, Norwegian and Swedish words too.
-- **`NormalizerNFKC150`.** On Groonga 16.2.0 `NormalizerAuto` leaves the capitals `Æ` and `Ø` as they are, so a search for `ærø` does not find `Ærø` through an index that uses it. The five catalog indexes do.
 - **A query of its own.** The member's words are taken apart in PHP and put together again in Groonga's syntax, so no sign that a member types is an operator.
 
 ## See Also
