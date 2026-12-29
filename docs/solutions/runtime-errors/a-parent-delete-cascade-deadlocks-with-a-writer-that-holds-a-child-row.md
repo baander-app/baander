@@ -226,6 +226,9 @@ Two PostgreSQL behaviors make the cascade lock parents before their descendants:
   have one digit more than an earlier table's, it sorts first. A fix therefore cannot depend on the
   order: the deletion locks the children itself in a fixed order, and the race tests recreate the
   foreign keys in both orders.
+- The same happens inside a copied schema when the OID counter passes 100000 while the race tests
+  copy it. `PartyDeletionRace::createSchema()` compares its copy with the migrated order and copies
+  once more when they differ.
 
 A writer that holds a child row and then needs its parent, or any row the cascade reaches earlier,
 waits on the deletion, while the deletion's later cascade waits on the writer's child row. When the

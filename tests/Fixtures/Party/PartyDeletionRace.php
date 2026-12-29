@@ -96,8 +96,24 @@ final class PartyDeletionRace
     /** Every queued item lasts this long, so an item cued a minute ago has played to its end. */
     public const float ITEM_SECONDS = 1.0;
 
-    /** Copies the tables into the schema and adds back the foreign keys among them, oldest first. */
+    /**
+     * Copies the tables into the schema and adds back the foreign keys among them, oldest first.
+     *
+     * PostgreSQL fires the actions of foreign keys in the order of their trigger names, which end in an
+     * OID and are compared as text. A copy during which the OIDs pass a power of ten, as from 99999 to
+     * 100000, therefore fires them in another order. The copy after it lies behind that number.
+     */
     public static function createSchema(Connection $connection, string $schema): void
+    {
+        self::copyTables($connection, $schema);
+        $differs = static fn (string $table): bool => self::deleteActions($connection, 'public', $table) !== self::deleteActions($connection, $schema, $table);
+        if (array_any(['users', 'party_sessions'], $differs)) {
+            $connection->executeStatement('DROP SCHEMA ' . $schema . ' CASCADE');
+            self::copyTables($connection, $schema);
+        }
+    }
+
+    private static function copyTables(Connection $connection, string $schema): void
     {
         // Read under the public search path, so the definitions name the referenced tables unqualified
         // and resolve to the copies once the schema leads the path.

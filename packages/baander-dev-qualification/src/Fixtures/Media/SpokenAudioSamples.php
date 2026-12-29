@@ -172,12 +172,8 @@ final class SpokenAudioSamples
             mkdir(dirname($path), recursive: true);
         }
         $partial = $path . '.part';
-        $request = stream_context_create(['http' => ['user_agent' => 'baander-samples', 'timeout' => 60]]);
-        $problem = match (true) {
-            !@copy($sample['address'], $partial, $request) => error_get_last()['message'] ?? 'no answer',
-            hash_file('sha256', $partial) !== $sample['sha256'] => 'the checksum differs from the list',
-            default => null,
-        };
+        $problem = self::download($sample['address'], $partial)
+            ?? (hash_file('sha256', $partial) !== $sample['sha256'] ? 'the checksum differs from the list' : null);
         if ($problem === null) {
             rename($partial, $path);
         } elseif (is_file($partial)) {
@@ -185,5 +181,32 @@ final class SpokenAudioSamples
         }
 
         return $problem;
+    }
+
+    /**
+     * With curl, because the PHP of the project's images opens no addresses as files.
+     *
+     * @return string|null what went wrong
+     */
+    private static function download(string $address, string $path): ?string
+    {
+        $file = fopen($path, 'wb');
+        if ($file === false) {
+            return 'the file cannot be written';
+        }
+        $request = curl_init($address);
+        curl_setopt_array($request, [
+            CURLOPT_FILE => $file,
+            CURLOPT_USERAGENT => 'baander-samples',
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_FAILONERROR => true,
+            CURLOPT_CONNECTTIMEOUT => 60,
+            CURLOPT_LOW_SPEED_LIMIT => 1,
+            CURLOPT_LOW_SPEED_TIME => 60,
+        ]);
+        $arrived = curl_exec($request);
+        fclose($file);
+
+        return $arrived === true ? null : curl_error($request);
     }
 }

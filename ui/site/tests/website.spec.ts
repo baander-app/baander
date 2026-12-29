@@ -87,7 +87,7 @@ test('chapters fold out as collapsible categories in the manual navigation', asy
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).toHaveAttribute('open', '');
   await expect(testingFold.getByRole('link', { name: 'Overview', exact: true })).toHaveAttribute('aria-current', 'page');
-  await expect(testingFold.getByRole('link')).toHaveCount(28);
+  await expect(testingFold.getByRole('link')).toHaveCount(29);
   await page.goto('/docs/developer-guide/architecture/overview/');
   await expect(fold).not.toHaveAttribute('open', '');
   await expect(testingFold).not.toHaveAttribute('open', '');
