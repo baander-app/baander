@@ -972,8 +972,15 @@ plays music, radio, films and series online. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **Gaps the feature pages found.** Podcast and audiobook libraries have no scanner;
-  both clients label the types as not scanned yet.
+- **Audiobooks and podcasts.** Podcast and audiobook libraries have no scanner; both
+  clients label the types as not scanned yet. The
+  [plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md) covers files on
+  the disk; subscriptions to feeds need a plan of their own. It starts with the owner's
+  agreement.
+- **Magazines and newspapers.** No library type reads PDF files, and the Ebooks page of
+  both clients can only be empty. The
+  [plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md) starts with the
+  owner's agreement; EPUB books and comics come after it.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

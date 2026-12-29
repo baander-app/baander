@@ -828,6 +828,51 @@ What the web video player shows from a skip, a start, a quality, audio or subtit
 
 The screen covers the player on the tab that plays and takes no input, so the controls under it stay usable. One waiting value in the video presentation store holds it: the overlay's seek and the detail page's Play begin it at the input, and the player takes it over when the command reaches it. A burst of skips moves one wait and keeps its start time. The playback waiting feedback plan records the design (`git show 9b382b06b:docs/plans/2026-12-11-1940-feat-playback-waiting-feedback-plan.md`).
 
+## Reading and spoken audio
+
+The entries of this section are planned: the
+[reading library plan](docs/plans/2026-12-29-1710-feat-reading-library-plan.md) and the
+[audiobook and podcast plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md)
+introduce them.
+
+### Publication
+
+A titled magazine, newspaper or other PDF in a library of the type `publication`. It
+holds [issues](#issue); a PDF whose name says nothing about an issue is a publication
+with one issue.
+
+### Issue
+
+One number of a [publication](#publication), with what its file names say of it: date,
+week, number, month or year. Reading positions and read marks belong to the issue.
+
+### Issue copy
+
+One file of an [issue](#issue). Two files are copies of one issue when their
+publication, their page count and the picture of their first page agree. An
+administrator can join and separate copies.
+
+### Reading position
+
+The page a member last saw in an [issue](#issue), with the time of the report. Showing
+the last page, or the member's own choice, sets the read mark.
+
+### Audiobook
+
+One recording of a book, in one file or in many, played as one item with one length and
+one list of chapters. The same title by another narrator is another audiobook.
+
+### Podcast show
+
+A folder of podcast episodes in a podcast library. It is not a series, which holds
+videos.
+
+### Listening position
+
+The file and offset at which a member stopped in an [audiobook](#audiobook) or a podcast
+episode, with the time in the whole item. A [resume position](#resume-position) is the
+counterpart for videos.
+
 ## Recommendations
 
 ### Recommendation origin
