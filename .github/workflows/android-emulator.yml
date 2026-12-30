@@ -74,9 +74,26 @@ jobs:
                     timeout 600 sh -c 'until [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ]; do sleep 2; done' \
                       || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
 
+            -   name: Restore the libraries Gradle downloaded
+                # Maven Central turns the shared runners away with 429 when each run asks for all of them.
+                id: gradle
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ~/.gradle/caches/modules-2
+                    key: gradle-emulator-${{ hashFiles('ui/android/gradle/libs.versions.toml', 'ui/android/**/*.gradle.kts') }}
+                    restore-keys: gradle-emulator-
+
             -   name: Instrumented tests
                 working-directory: ui/android
                 run: ./gradlew --no-daemon connectedCheck
+
+            -   name: Save the libraries Gradle downloaded (master only)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.gradle.outputs.cache-hit != 'true' && matrix.device == 'phone'
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ~/.gradle/caches/modules-2
+                    key: gradle-emulator-${{ hashFiles('ui/android/gradle/libs.versions.toml', 'ui/android/**/*.gradle.kts') }}
 
             -   name: Keep the reports of failed tests
                 # Gradle's output does not name them.

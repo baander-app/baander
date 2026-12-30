@@ -1,7 +1,7 @@
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { connect } from 'node:net'
+import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import type { Browser, BrowserType, Page } from '@playwright/test'
@@ -30,6 +30,8 @@ export class BookServer {
   private readonly books: Book[]
   private readonly temporary = mkdtempSync(resolve(tmpdir(), 'baander-books-'))
   private readonly server: Server = createServer((request, response) => this.handle(request, response))
+  /** The browser's connections to the HTTPS address, which the server does not count among its own. */
+  private readonly tunnels = new Set<Socket>()
   private script = ''
   private tls: Awaited<ReturnType<typeof startHttpsProxy>> | undefined
 
@@ -61,14 +63,20 @@ export class BookServer {
         upstream.write(head)
         socket.pipe(upstream).pipe(socket)
       })
+      this.tunnels.add(upstream)
+      upstream.on('close', () => {
+        this.tunnels.delete(upstream)
+        socket.destroy()
+      })
       socket.on('error', () => upstream.destroy())
       upstream.on('error', () => socket.destroy())
     })
   }
 
   async stop(): Promise<void> {
-    await this.tls?.close()
+    for (const tunnel of this.tunnels) tunnel.destroy()
     this.server.closeAllConnections()
+    await this.tls?.close()
     await new Promise(done => { this.server.close(done) })
     rmSync(this.temporary, { recursive: true })
   }

@@ -3549,11 +3549,28 @@ jobs:
                 run: |
                     mkdir -p "$ANDROID_HOME/licenses"
                     echo 24333f8a63b6825ea9c5514f83c2829b004d1fee > "$ANDROID_HOME/licenses/android-sdk-license"
+            -   name: Restore the libraries Gradle downloaded
+                # Maven Central turns the shared runners away with 429 when each run asks for all of them.
+                id: gradle
+                if: github.server_url == 'https://github.com'
+                uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ~/.gradle/caches/modules-2
+                    key: gradle-checks-${{ hashFiles('ui/android/gradle/libs.versions.toml', 'ui/android/**/*.gradle.kts') }}
+                    restore-keys: gradle-checks-
+
             -   name: Build and check the Android client
                 working-directory: ui/android
                 # R8 refuses code that a library lacks, which the debug build does not notice. It needs no
                 # native library, so the client core is not compiled for the release as well.
                 run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check :app:minifyReleaseWithR8
+
+            -   name: Save the libraries Gradle downloaded (master only)
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.gradle.outputs.cache-hit != 'true'
+                uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+                with:
+                    path: ~/.gradle/caches/modules-2
+                    key: gradle-checks-${{ hashFiles('ui/android/gradle/libs.versions.toml', 'ui/android/**/*.gradle.kts') }}
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
