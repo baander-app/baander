@@ -96,6 +96,12 @@ void ReloadSchedule::ended(bool settled, seconds wait)
     update();
 }
 
+void ReloadSchedule::endedWithoutPart()
+{
+    reading_ = false;
+    update();
+}
+
 void ReloadSchedule::dropped()
 {
     reading_ = false;

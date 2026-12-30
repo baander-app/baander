@@ -4,7 +4,6 @@
 #include "core/active_member.h"
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
-#include "core/catalog_search_model.h"
 #include "core/device_flow.h"
 #include "core/live_socket.h"
 #include "core/member_api.h"
@@ -14,7 +13,10 @@
 #include "core/send_arbitrator.h"
 #include "core/watch_together.h"
 
+#include "baander/client/app/registry.h"
+#include "baander/client/app/server_names.h"
 #include "baander/client/media/viewing_client.h"
+#include "baander/client/members/member_account.h"
 
 #include <QElapsedTimer>
 #include <QDir>
@@ -22,7 +24,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
@@ -34,6 +35,7 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -915,97 +917,39 @@ void PreviewIntegrationTest::theSearchFindsWhatThePreviewHas()
     QVERIFY2(memberApi.isReady(), qPrintable(memberApi.error()));
     ApiClient *api = memberApi.client();
 
-    ApiResponse albumsResponse;
-    QVERIFY2(fixture_->getJson(*api, u"/api/albums/?limit=100&sort=title&order=asc"_s, albumsResponse,
-                               15000, &error), qPrintable(error));
-    QVERIFY2(albumsResponse.ok, qPrintable(PreviewServerFixture::responseSummary(albumsResponse)));
-    const QJsonArray albums = albumsResponse.json.object().value(u"data"_s).toArray();
-    ApiResponse songsResponse;
-    QVERIFY2(fixture_->getJson(*api, u"/api/songs/?limit=100&sort=title&order=asc"_s, songsResponse,
-                               15000, &error), qPrintable(error));
-    QVERIFY2(songsResponse.ok, qPrintable(PreviewServerFixture::responseSummary(songsResponse)));
-    const QJsonArray songs = songsResponse.json.object().value(u"data"_s).toArray();
+    MemberLiveSessions sessions(fixture_->store, fixture_->keyStorage, fixture_->baseUrl(), fixture_->deviceId(), fixture_->deviceName());
+    sessions.start();
+    const auto session = sessions.core().find(toCore(memberId));
+    QVERIFY(session != nullptr);
+    client::MemberAccount account(session->api(), session->member());
+    client::Registry names;
+    client::addServerNames(names, appLoop(), account, session->updates());
+    const auto rowsOf = [&names](const char *name, const client::Json &parameters) -> std::optional<client::Json> {
+        std::optional<client::NamedOutcome> answer;
+        const client::Connection call = names.call(name, {.parameters = parameters}, [&answer](client::NamedOutcome outcome) { answer = std::move(outcome); });
+        if (!PreviewServerFixture::waitUntil([&answer] { return answer.has_value(); }, 10000) || !answer->has_value()) return std::nullopt;
+        return answer->value().value["rows"];
+    };
+    const auto found = [&rowsOf](const client::Json &kind, const std::string &words) {
+        return rowsOf("search.found", client::Json::object({{"kind", kind}, {"q", words}}));
+    };
 
-    if (albums.isEmpty() && songs.isEmpty()) {
-        CatalogSearchModel search(api);
-        search.search(u"abba"_s);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return search.state() == u"noResults"_s || search.state() == u"rowError"_s
-                            || search.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Search stayed %1: %2")
-                                .arg(search.state(), search.errorMessage())));
-        QVERIFY2(search.state() == u"noResults"_s,
-                 qPrintable(QStringLiteral("Search state %1: %2")
-                                .arg(search.state(), search.errorMessage())));
-        QVERIFY2(search.errorMessage().isEmpty(), qPrintable(search.errorMessage()));
-        QVERIFY(search.groups().isEmpty());
-        QVERIFY(search.results().isEmpty());
-    } else {
-        QVERIFY2(!albums.isEmpty(), "The preview has songs but no albums; the catalog is incomplete.");
-        QVERIFY2(!songs.isEmpty(), "The preview has albums but no songs; cannot seed playback.");
+    const auto kinds = rowsOf("search.kinds", {});
+    QVERIFY2(kinds && !kinds->empty(), "The search has no kinds");
+    for (const client::Json &kind : kinds->items()) {
+        const auto rows = found(kind["id"], "a");
+        QVERIFY2(rows, qPrintable(u"The search could not ask for "_s + toQt(kind["title"].string())));
+        for (const client::Json &row : rows->items()) QVERIFY(!row["title"].string().empty() || !row["name"].string().empty());
+        const auto none = found(kind["id"], "zzzznomatch");
+        QVERIFY(none && none->empty());
+    }
 
-        const QString albumTitle = albums.first().toObject().value(u"title"_s).toString();
-        const QString songTitle = songs.first().toObject().value(u"title"_s).toString();
-        const QStringList searchWords = albumTitle.split(QRegularExpression(u"[^\\p{L}\\p{N}]+"_s),
-                                                         Qt::SkipEmptyParts);
-        QString searchTerm = searchWords.isEmpty() ? albumTitle : searchWords.first();
-        if (searchTerm.isEmpty()) searchTerm = songTitle;
-        CatalogSearchModel search(api);
-        search.search(searchTerm);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return search.state() == u"ready"_s || search.state() == u"noResults"_s
-                            || search.state() == u"rowError"_s || search.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Search for %1 stayed %2: %3")
-                                .arg(searchTerm, search.state(), search.errorMessage())));
-        QVERIFY2(search.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Search for %1 was %2: %3")
-                                .arg(searchTerm, search.state(), search.errorMessage())));
-        QVERIFY2(search.errorMessage().isEmpty(), qPrintable(search.errorMessage()));
-        QVERIFY2(!search.groups().isEmpty(), "Populated search returned no groups.");
-        QVERIFY2(!search.results().isEmpty(), "Populated search returned no results.");
-        const QSet<QString> musicGroupIds{u"albums"_s, u"artists"_s, u"songs"_s};
-        const QSet<QString> musicResultKinds{u"album"_s, u"artist"_s, u"song"_s};
-        int resultCount = 0;
-        for (const QVariant &groupValue : search.groups()) {
-            const QVariantMap group = groupValue.toMap();
-            const QString id = group.value(u"id"_s).toString();
-            QVERIFY2(musicGroupIds.contains(id),
-                     qPrintable(QStringLiteral("Unexpected search group %1").arg(id)));
-            QCOMPARE(group.value(u"kind"_s).toString(), id);
-            QVERIFY(!group.value(u"title"_s).toString().isEmpty());
-            const QVariantList items = group.value(u"items"_s).toList();
-            QVERIFY(!items.isEmpty());
-            resultCount += items.size();
-            for (const QVariant &itemValue : items) {
-                const QVariantMap item = itemValue.toMap();
-                QVERIFY(!item.value(u"publicId"_s).toString().isEmpty());
-                QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-                QVERIFY(musicResultKinds.contains(item.value(u"kind"_s).toString()));
-            }
-        }
-        QCOMPARE(search.results().size(), resultCount);
-        for (const QVariant &resultValue : search.results()) {
-            const QVariantMap result = resultValue.toMap();
-            QVERIFY(!result.value(u"publicId"_s).toString().isEmpty());
-            QVERIFY(!result.value(u"title"_s).toString().isEmpty());
-            QVERIFY(musicResultKinds.contains(result.value(u"kind"_s).toString()));
-        }
-
-        search.search(u"zzzznomatch"_s);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return search.state() == u"noResults"_s || search.state() == u"rowError"_s
-                            || search.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("No-match search stayed %1: %2")
-                                .arg(search.state(), search.errorMessage())));
-        QVERIFY2(search.state() == u"noResults"_s,
-                 qPrintable(QStringLiteral("No-match search %1: %2")
-                                .arg(search.state(), search.errorMessage())));
-        QVERIFY2(search.errorMessage().isEmpty(), qPrintable(search.errorMessage()));
-        QVERIFY(search.groups().isEmpty());
-        QVERIFY(search.results().isEmpty());
+    const auto albums = rowsOf("library.albums", client::Json::object({{"limit", 1}}));
+    QVERIFY(albums);
+    if (!albums->empty()) {
+        const client::Json &album = albums->at(0);
+        const auto same = found("albums", album["title"].string());
+        QVERIFY(same && std::ranges::contains(same->items(), album["publicId"], [](const client::Json &row) { return row["publicId"]; }));
     }
 
     client::ViewingClient viewing(appLoop(), api->coreClient());

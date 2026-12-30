@@ -104,7 +104,6 @@ add_library(baander-client STATIC
     src/downloads/transfers.cpp
     src/library/artwork_color.cpp
     src/library/audiobooks.cpp
-    src/library/catalog.cpp
     src/library/correction_form.cpp
     src/library/duplicates.cpp
     src/library/favorites.cpp
@@ -139,6 +138,7 @@ add_library(baander-client STATIC
     src/library/reload_schedule.cpp
     src/library/resource.cpp
     src/library/search.cpp
+    src/library/search_kinds.cpp
     src/library/series.cpp
     src/library/title_pages.cpp
     src/library/versioned_document.cpp

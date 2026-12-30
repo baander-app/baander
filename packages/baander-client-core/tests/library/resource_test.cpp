@@ -428,6 +428,31 @@ TEST_CASE_FIXTURE(Fixture, "a failed read again keeps what is shown and a refusa
     CHECK(http.count() == count);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a part that keeps failing is asked for less and less often")
+{
+    bool fails = true;
+    const auto serveFor = [&](milliseconds duration) {
+        for (; duration > 0ms; duration -= 100ms) {
+            auto &open = http.last();
+            const bool isRest = open.target().contains("cursor=");
+            if (open.isOpen() && isRest && fails) open.answer(500);
+            else if (open.isOpen()) answer(isRest ? part("cd", nullptr) : part("ab", "2"));
+            // A screen whose end is near asks again as soon as it may.
+            if (!state().moreFailure) resource->more();
+            tell("live.health", {});
+            pass(100ms);
+        }
+    };
+    resource->open(kParts);
+    serveFor(2min);
+    CHECK(shown() == "ab");
+    CHECK(http.count() - first < 30);
+    fails = false;
+    serveFor(35s);
+    CHECK(shown() == "abcd");
+    CHECK(state().complete);
+}
+
 TEST_CASE_FIXTURE(Fixture, "a screen's own write drops the read before it and shows what it saved")
 {
     resource->open(kPages);

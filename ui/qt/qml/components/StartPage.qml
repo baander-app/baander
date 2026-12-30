@@ -22,6 +22,8 @@ FocusScope {
     property string emptyWay: ""
     /** See MediaRow. */
     property string playingId: ""
+    /** Why a row is not whole, by its `id`, see MediaRow. */
+    property var rests: ({})
     /** What there is to say below the rows, such as what is still on its way. */
     property string note: ""
 
@@ -41,7 +43,7 @@ FocusScope {
     readonly property alias wayRepeater: wayButtons
     readonly property alias rowRepeater: rowRepeater
     readonly property alias stateView: stateView
-    readonly property alias retryButton: retryButton
+    readonly property alias retryButton: problem.button
     readonly property alias flickable: page
 
     signal wayOpened(string id)
@@ -49,9 +51,15 @@ FocusScope {
     signal refreshRequested()
     /** See MediaRow. */
     signal endNeared(string rowId)
+    signal restRequested(string rowId)
 
     function rowAt(index: int): MediaRow {
         return rowRepeater.itemAt(index) as MediaRow;
+    }
+
+    /** Has the row say again whether its end is near, for a list that was read anew. */
+    function askForMore(rowId: string) {
+        root.rowAt(root.rows.findIndex(row => row.id === rowId))?.askForMore();
     }
 
     /** The row with the focus, -1 while something above the rows has it. */
@@ -127,13 +135,13 @@ FocusScope {
         const row = root.focusedRow();
         const x = root.focusedX();
         if (down) {
-            if (row < 0 && !retryButton.activeFocus && root.showsProblem) root.focusAbove(retryButton);
+            if (row < 0 && !problem.activeFocus && root.showsProblem) root.focusAbove(problem.button);
             else if (row + 1 < rowRepeater.count) root.focusRow(row + 1, root.tileNear(root.rowAt(row + 1), x));
         } else if (row > 0) {
             root.focusRow(row - 1, root.tileNear(root.rowAt(row - 1), x));
         } else if (row === 0 && root.showsProblem) {
-            root.focusAbove(retryButton);
-        } else if ((row === 0 || retryButton.activeFocus) && root.showsWays) {
+            root.focusAbove(problem.button);
+        } else if ((row === 0 || problem.activeFocus) && root.showsWays) {
             root.focusWay(root.wayNear(x));
         }
     }
@@ -161,7 +169,7 @@ FocusScope {
         if (!root.visible || !root.activeFocus) return;
         if (root.showsState) return stateView.focusInitial();
         // An item that is hidden keeps the focus.
-        const isAbove = root.showsWays && root.focusedWay() >= 0 || root.showsProblem && retryButton.activeFocus;
+        const isAbove = root.showsWays && root.focusedWay() >= 0 || root.showsProblem && problem.activeFocus;
         if (!isAbove && root.focusedRow() < 0) root.focusRow(root.currentRow);
     }
 
@@ -248,30 +256,14 @@ FocusScope {
 
             Item { width: 1; height: Theme.space.lg }
 
-            Item {
+            RetryLine {
+                id: problem
+                objectName: "startPageProblem"
                 visible: root.showsProblem
                 width: content.width
-                height: retryButton.height + Theme.space.sm
-
-                TypeText {
-                    id: problemLabel
-                    x: Theme.space.md
-                    width: Math.min(implicitWidth, content.width - 2 * Theme.space.md - retryButton.width - Theme.space.md)
-                    height: retryButton.height
-                    text: root.errorMessage || "The server cannot be reached."
-                    typeRole: Theme.text.body
-                    color: Theme.color.mutedForeground
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                }
-
-                FocusButton {
-                    id: retryButton
-                    objectName: "startPageRetry"
-                    x: problemLabel.x + problemLabel.width + Theme.space.md
-                    text: "Try again"
-                    onActivated: root.refreshRequested()
-                }
+                height: implicitHeight + Theme.space.sm
+                text: root.errorMessage || "The server cannot be reached."
+                onRetryRequested: root.refreshRequested()
             }
 
             Repeater {
@@ -294,6 +286,8 @@ FocusScope {
                     onActiveFocusChanged: if (activeFocus) root.currentRow = line.index
                     onActivated: function(index, item) { root.activated(line.row.id, index, item); }
                     onEndNeared: root.endNeared(line.row.id ?? "")
+                    rest: root.rests[line.row.id] ?? ""
+                    onRestRequested: root.restRequested(line.row.id ?? "")
                     playingId: root.playingId
                 }
             }

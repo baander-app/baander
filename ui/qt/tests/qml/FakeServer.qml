@@ -10,6 +10,8 @@ QtObject {
     property var requests: []
     /** While true, answers wait until `release()`. */
     property bool hold: false
+    /** The routes whose answers wait until `release()`, while all others come at once. */
+    property var slow: []
     property var held: []
 
     /** The page's super-admin account. */
@@ -52,7 +54,7 @@ QtObject {
         const answer = route && route.ok !== undefined ? route
             : { ok: true, status: 200, data: { data: route === undefined ? null : route }, error: "" }
         const copy = JSON.parse(JSON.stringify(answer))
-        if (root.hold) root.held.push(() => callback(copy))
+        if (root.hold || root.slow.includes(path)) root.held.push(() => callback(copy))
         else callback(copy)
     }
 
@@ -60,6 +62,7 @@ QtObject {
         const answers = root.held
         root.held = []
         root.hold = false
+        root.slow = []
         for (const answer of answers) answer()
     }
 

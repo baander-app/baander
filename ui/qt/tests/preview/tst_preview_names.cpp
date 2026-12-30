@@ -127,6 +127,8 @@ private slots:
         row("favorites.movies", u"publicId title cardLine"_s);
         one("search.music", u"artists albums songs"_s, text(R"({"q": "a"})"));
         one("search.movies", u"movies people franchises collections"_s, text(R"({"q": "a"})"));
+        row("search.kinds", u"id title kind shape"_s);
+        row("search.found", u"kind publicId title subtitle artworkUrl"_s, text(R"({"kind": "albums", "q": "a"})"));
 
         one("movies.discovery", u"recentlyAdded genres franchises"_s);
         row("movies.list", u"publicId title cardLine playsVideoId"_s, text(R"({"watched": "all", "sort": "title_asc"})"));

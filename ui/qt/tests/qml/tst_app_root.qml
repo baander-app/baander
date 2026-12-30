@@ -91,16 +91,6 @@ TestCase {
             property string boxSettingsStatusMessage: ""
             property string serverSetupErrorMessage: ""
 
-            property QtObject searchModel: QtObject {
-                property string query: ""
-                property var groups: []
-                property var results: []
-                property string state: "idle"
-                property string errorMessage: ""
-                function search(text) {}
-                function clear() {}
-                function retry() {}
-            }
             property QtObject playbackQueue: QtObject {
                 property var queue: []
                 property int currentIndex: 0
@@ -713,9 +703,6 @@ TestCase {
 
     function test_back_from_a_film_that_the_search_found_leads_to_the_results() {
         const f = createRoot();
-        f.controller.searchModel.groups = [{ name: "Movies", items: [{ kind: "movie", publicId: "dune", title: "Dune" }, { kind: "movie", publicId: "heat", title: "Heat" }] }];
-        f.controller.searchModel.query = "he";
-        f.controller.searchModel.state = "ready";
         f.controller.activeMemberId = "member-a";
         f.controller.route = "shell";
         wait(0);

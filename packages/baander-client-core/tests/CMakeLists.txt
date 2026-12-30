@@ -72,7 +72,6 @@ add_executable(baander_client_tests
     downloads/requests_test.cpp
     downloads/transfers_test.cpp
     library/audiobooks_test.cpp
-    library/catalog_test.cpp
     library/duplicates_test.cpp
     library/favorites_test.cpp
     library/images_test.cpp

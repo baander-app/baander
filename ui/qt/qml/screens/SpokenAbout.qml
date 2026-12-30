@@ -15,7 +15,7 @@ Item {
     readonly property alias descriptionText: descriptionLabel
 
     /** The cover gives way to a long name, so that the buttons stay on the screen. */
-    readonly property int coverSize: Math.max(200, Math.min(420, root.height - titleLabel.height - lines.height))
+    readonly property int coverSize: Math.max(200, Math.min(420, root.width, root.height - titleLabel.height - lines.height))
 
     implicitWidth: 480
 

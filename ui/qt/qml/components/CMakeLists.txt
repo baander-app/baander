@@ -35,6 +35,8 @@ qt_add_qml_module(components
         PlayActions.qml
         Prompt.qml
         Rail.qml
+        RestTile.qml
+        RetryLine.qml
         SameItem.qml
         SeekBar.qml
         Slide.qml

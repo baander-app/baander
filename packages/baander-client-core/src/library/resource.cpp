@@ -342,6 +342,7 @@ void Resource::show(const Json &meta, Json next)
         run_->place = std::move(next);
         return readPart();
     }
+    const bool lacksPart = state_.moreFailure && run_->parts <= shownParts_;
     shownParts_ = run_->parts;
     nextPlace_ = std::move(next);
     set(state_.value, std::move(run_->value));
@@ -360,7 +361,8 @@ void Resource::show(const Json &meta, Json next)
     set(state_.refreshing, false);
     run_.reset();
     awaitExpiry();
-    schedule_.ended(true);
+    if (lacksPart) schedule_.endedWithoutPart();
+    else schedule_.ended(true);
     tell();
 }
 

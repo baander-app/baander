@@ -92,7 +92,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , togetherReporter_(&watchTogether_)
     , titleAccess_(core::appLoop(), memberStore_.core(), liveSessions_.core(), watchTogether_.coreGroup(), togetherReporter_.coreReporter())
     , playbackQueue_()
-    , searchModel_()
     , lyricsModel_()
     , musicEngine_()
     , videoEngine_()
@@ -556,7 +555,6 @@ void AppController::bindActiveMemberClient()
     core::MemberLiveSession *session = liveSessions_.session(activeMember_.memberId());
     activeApi_ = session == nullptr ? nullptr : session->apiClient();
     core::ApiClient *api = mediaApi();
-    searchModel_.setApiClient(api);
     lyricsModel_.setApiClient(api);
     titlePages_.setApiClient(mediaCoreApi());
     discMenu_.setApiClient(api);

@@ -13,14 +13,16 @@ FocusScope {
     id: root
     /** The client core's names for the member who listens. */
     property var memberClient: null
-    property var searchModel: null
     property var playbackQueue: null
+    /** The RadioPlayer of the music engine. */
+    property var radio: null
     property var nowPlaying: ({})
     property bool autoOpenMusic: true
 
     readonly property bool musicPlaying: playbackQueue ? playbackQueue.playing === true : false
     /** The song that the player has. */
     readonly property string playingId: root.nowPlaying.kind === "song" ? root.nowPlaying.id || "" : ""
+    readonly property bool stationFailed: root.radio !== null && root.radio.state === "failed"
 
     property alias navigationStack: stack
     property alias currentScreen: stack.currentScreen
@@ -56,11 +58,18 @@ FocusScope {
         else stack.push(gridComponent, { kind: id });
     }
 
-    /** Films and series have their pages in another part of the shell, and a song plays. */
+    /** A song, a station and an episode play. What this part has no page for is opened by the shell. */
     function openItem(kind, publicId, item) {
-        if (kind === "movie" || kind === "series") root.detailRequested(kind, publicId, item);
+        if (["album", "artist", "playlist"].includes(kind)) stack.push(detailComponent, { kind: kind, publicId: publicId });
         else if (kind === "song") player.play({ kind: "song", item: Object.assign({}, item, { publicId: publicId }) });
-        else stack.push(detailComponent, { kind: kind, publicId: publicId });
+        else if (kind === "episode") starts.start(publicId);
+        else if (kind === "station") root.playStation(item);
+        else root.detailRequested(kind, publicId, item);
+    }
+
+    function playStation(station) {
+        const refusal = root.radio ? root.radio.play(station) : "";
+        if (refusal.length > 0) root.tell(refusal);
     }
 
     function handleRailEntry(id) {
@@ -89,6 +98,15 @@ FocusScope {
         if (root.autoOpenMusic && stack.depth === 0) root.openMusic();
     }
 
+    onStationFailedChanged: if (root.stationFailed && root.visible) root.tell(root.radio.station.name + " cannot be played now.")
+
+    SpokenStart {
+        id: starts
+        client: root.memberClient
+        onStarted: if (root.visible) root.nowPlayingRequested()
+        onRefusalChanged: if (starts.refusal.length > 0) root.tell(starts.refusal)
+    }
+
     TvMusicPlayer {
         id: player
         client: root.memberClient
@@ -111,7 +129,8 @@ FocusScope {
         id: notice
         objectName: "libraryNotice"
         property string text: ""
-        readonly property string shownText: player.busy && late.passed ? "Loading the songs…" : notice.text
+        readonly property bool waits: player.busy || starts.awaited.length > 0
+        readonly property string shownText: !notice.waits || !late.passed ? notice.text : player.busy ? "Loading the songs…" : "Loading…"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         visible: notice.shownText.length > 0
@@ -145,7 +164,7 @@ FocusScope {
             id: late
             property bool passed: false
             interval: 1000
-            running: player.busy
+            running: notice.waits
             onRunningChanged: if (late.running) late.passed = false
             onTriggered: late.passed = true
         }
@@ -208,7 +227,8 @@ FocusScope {
     Component {
         id: searchComponent
         SearchScreen {
-            searchModel: root.searchModel
+            client: root.memberClient
+            playingId: root.radio !== null && root.radio.station ? String(root.radio.station.publicId || "") : ""
             recent: Tiles.playedOnce(recentRead.rows)
             onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
 

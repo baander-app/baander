@@ -33,6 +33,7 @@ void addReads(NamedRoutes &routes, const SpokenLibrary::Shared &podcasts)
         routes.read(name, [path = std::move(path), failure, arrange = std::move(arrange)](Json &parameters) {
             dropEmptySearch(parameters);
             ResourceRequest request = spokenList(path.c_str(), "activity", describingWith(parameters, describePodcastEpisode), failure);
+            request.moreFailure = "Could not load more episodes.";
             request.arrange = arrange;
             return request;
         }, SpokenLibrary::rules(podcasts));

@@ -12,6 +12,8 @@ The page has three tabs:
 
 Subscriptions and stars belong to the member's account, so they are the same in the web app and the [desktop app](../../part-2-developer-guide/development/native-client.md).
 
+The desktop app's TV mode shows the starred stations and those of each chosen country under **Radio**. Its **Search** finds a station by its name among all stations that the server has fetched, including those of a country that only another member has chosen.
+
 Starting a station pauses the music, and starting a song stops the station. The player bar shows the station's name, country and genres, with a button that stops it and the volume. When a station lists several streams, the player tries the most reliable one first, by the directory's own figure, and goes on to the next when a stream fails. If none of them plays, the bar reads **Unavailable**.
 
 ## Where the stations come from

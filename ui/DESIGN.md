@@ -983,6 +983,13 @@ console. A device that the system calls a TV has the TV's.
   while the pointer moves.
 - Buttons at the right of a start page's title lead to the whole library, such as Albums.
 - The page itself has the keyboard for a search or an address, at the side of what it finds.
+- A search shows a row for each kind of item as soon as there is an answer for that kind. What is shown stays
+  until there is an answer for the next words. A kind that could not be searched says so in the place of its row,
+  with a way to try again, and the page says it once when that is so for all of them.
+- OK does the main thing with a row of a list, such as playing it. A second action is a button at the end of the
+  row that has the focus, one press to the right, and the row says its name while the button has the focus.
+- A list of which a later part could not be read keeps what it has and says so at its end, with a way to read on:
+  below a grid or a list, and as the last tile of a row.
 - The choice of who is listening, a code and a PIN have the whole screen, without the rail.
 - A menu, sheet or question takes the focus to its first control. When it closes, the
   element that had the focus gets it back.

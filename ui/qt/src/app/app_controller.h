@@ -3,7 +3,6 @@
 #include "app/member_client.h"
 #include "core/active_member.h"
 #include "core/api_client.h"
-#include "core/catalog_search_model.h"
 #include "core/box_config.h"
 #include "core/bridge/qt_loop_host.h"
 #include "core/bridge/qt_storage.h"
@@ -131,7 +130,6 @@ class AppController : public QObject
     Q_PROPERTY(QString boxConfigPath READ boxConfigPath NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxSettingsStatusMessage READ boxSettingsStatusMessage NOTIFY boxSettingsChanged)
 
-    Q_PROPERTY(QObject *searchModel READ searchModelObject CONSTANT)
     Q_PROPERTY(QObject *playbackQueue READ playbackQueueObject CONSTANT)
     Q_PROPERTY(QObject *musicEngine READ musicEngineObject CONSTANT)
     Q_PROPERTY(QObject *lyricsModel READ lyricsModelObject CONSTANT)
@@ -241,7 +239,6 @@ public:
     QString boxConfigPath() const;
     QString boxSettingsStatusMessage() const { return boxSettingsStatusMessage_; }
 
-    QObject *searchModelObject() { return &searchModel_; }
     QObject *playbackQueueObject() { return &playbackQueue_; }
     QObject *musicEngineObject() { return &musicEngine_; }
     QObject *lyricsModelObject() { return &lyricsModel_; }
@@ -406,7 +403,6 @@ public:
     core::MemberLiveSessions &liveSessions() { return liveSessions_; }
     core::SendArbitrator &sendArbitrator() { return sendArbitrator_; }
     core::PlaybackQueue &playbackQueue() { return playbackQueue_; }
-    core::CatalogSearchModel &searchModel() { return searchModel_; }
     core::LyricsModel &lyricsModel() { return lyricsModel_; }
     playback::MusicEngine &musicEngine() { return musicEngine_; }
     playback::VideoPlaybackEngine &videoEngine() { return videoEngine_; }
@@ -502,7 +498,6 @@ private:
     core::WatchTogetherReporter togetherReporter_;
     client::WatchTogetherAccess titleAccess_;
     core::PlaybackQueue playbackQueue_;
-    core::CatalogSearchModel searchModel_;
     core::LyricsModel lyricsModel_;
     playback::MusicEngine musicEngine_;
     playback::VideoPlaybackEngine videoEngine_;

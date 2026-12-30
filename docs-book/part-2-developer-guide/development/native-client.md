@@ -30,7 +30,9 @@ web app, a picker asks who is listening, and a member can lock their entry with 
 members chosen together share their progress in a movie or series. Another device can send its
 playback to the TV, as [A send to a shared device](client-core.md#a-send-to-a-shared-device)
 describes. Besides music, movies and TV it has radio, and podcasts and audiobooks for a member who has
-a library of them. It has no administration, downloads, parties or magazines.
+a library of them. Its search shows a row for each of these kinds as soon as the server has answered
+for that kind: albums, artists, songs, movies, series, podcasts and their episodes, audiobooks with
+their authors and series, and radio stations. It has no administration, downloads, parties or magazines.
 
 The desktop window cannot ask for a passkey, so an account without a password signs in in the web
 app instead. The TV mode takes such an account, because its sign-in is approved in the web app.

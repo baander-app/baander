@@ -44,8 +44,6 @@ qt_add_library(core STATIC
     watch_together.cpp watch_together.h
     watch_together_reporter.cpp watch_together_reporter.h
     playback_queue.cpp playback_queue.h
-    catalog_model.cpp catalog_model.h
-    catalog_search_model.cpp catalog_search_model.h
     lyrics_model.cpp lyrics_model.h
 )
 target_include_directories(core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")

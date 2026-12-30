@@ -355,6 +355,118 @@ TestCase {
         tryVerify(() => f.page.list.hasFocus);
     }
 
+    readonly property var heard: ({ position: null, finishedAt: "2026-12-29T10:00:00Z", speed: null, updatedAt: null })
+
+    /** The page of a show with these episodes, and the focus on the first. */
+    function openShow(episodes, routes, properties) {
+        const f = open(showComponent, Object.assign({ "GET /api/podcasts/shows/talk": show(), "GET /api/podcasts/shows/talk/episodes": paged(episodes) }, routes || {}), properties);
+        tryVerify(() => f.page.list.hasFocus);
+        return f;
+    }
+
+    function test_an_episode_is_marked_as_finished_and_as_not_finished() {
+        const f = openShow([episode("b", { title: "Second", listening: at(1740000) }), episode("a", { title: "First" })], {
+            "PUT /api/podcasts/episodes/b/finished": {}, "PUT /api/podcasts/episodes/a/finished": {}
+        });
+        const row = focused(), mark = f.page.list.rowAt(0).markButton;
+        compare(row.title, "Second");
+        // Whoever stands on the row sees that there is something beside it, and the other rows are quiet.
+        verify(mark.visible && !f.page.list.rowAt(1).markButton.visible);
+        press(Qt.Key_Right);
+        verify(mark.activeFocus);
+        compare(screenReader.read(mark).name, "Mark as finished");
+        compare(screenReader.read(mark).description, "Second");
+        change(f, { "GET /api/podcasts/shows/talk/episodes": paged([episode("b", { title: "Second", listening: testCase.heard }), episode("a", { title: "First" })]) });
+        press(Qt.Key_Return);
+        compare(calls(f, "PUT").map(call => [call.path, call.body]), [["/api/podcasts/episodes/b/finished", { finished: true }]]);
+        tryCompare(row, "subtitle", "28 Dec 2026 · Episode 7 · Finished");
+        verify(mark.activeFocus);
+        compare(screenReader.read(mark).name, "Mark as not finished");
+        press(Qt.Key_Return);
+        compare(calls(f, "PUT")[1].body, { finished: false });
+
+        // Down leads to the mark of the next episode, and Left back to the episode and out of the list.
+        press(Qt.Key_Down);
+        compare(screenReader.read(focused()).description, "First");
+        press(Qt.Key_Down, Qt.Key_Right);
+        compare(screenReader.read(focused()).description, "First");
+        press(Qt.Key_Left);
+        compare(focused().title, "First");
+        press(Qt.Key_Up);
+        compare(focused().title, "Second");
+        press(Qt.Key_Left);
+        verify(f.page.orderButton.activeFocus);
+        compare(f.started, []);
+    }
+
+    function test_a_refused_mark_says_why_and_keeps_the_focus() {
+        const f = openShow([episode("a", { title: "First" })], { "PUT /api/podcasts/episodes/a/finished": { ok: false, status: 500, data: null, error: "" } });
+        press(Qt.Key_Right, Qt.Key_Return);
+        tryCompare(f.page.refusalText, "text", "Could not mark the episode as finished. Try again.");
+        verify(f.page.refusalText.visible && f.page.list.rowAt(0).markButton.activeFocus);
+        change(f, { "PUT /api/podcasts/episodes/a/finished": {} });
+        press(Qt.Key_Return);
+        tryCompare(f.page.refusalText, "visible", false);
+    }
+
+    function test_a_marked_episode_that_goes_leaves_the_focus_on_its_neighbour() {
+        const f = openShow([episode("b", { title: "Second" }), episode("a", { title: "First" })], { "PUT /api/podcasts/episodes/b/finished": {} });
+        change(f, { "GET /api/podcasts/shows/talk/episodes": paged([episode("a", { title: "First" })]) });
+        press(Qt.Key_Right, Qt.Key_Return);
+        tryVerify(() => f.page.entries.length === 1);
+        tryVerify(() => focused()?.title === "First");
+    }
+
+    function test_the_page_of_a_show_fits_the_screen_data() {
+        return [{ tag: "16:9", width: 1412 }, { tag: "16:10", width: 1220 }, { tag: "4:3", width: 932 }];
+    }
+
+    function test_the_page_of_a_show_fits_the_screen(data) {
+        const failing = query => query.page === 2 ? { ok: false, status: 500, data: null, error: "" } : paged([episode("a", { listening: testCase.heard })], { last_page: 2 });
+        const f = openShow([], { "GET /api/podcasts/shows/talk/episodes": failing }, { width: data.width });
+        const page = f.page, row = page.list.rowAt(0), title = focused().titleText;
+        tryVerify(() => page.rest.visible);
+        verify(!title.truncated);
+        press(Qt.Key_Right);
+        waitForRendering(page);
+        const right = item => item.mapToItem(page, item.width, 0).x;
+        verify(right(row.markButton.focusRing) <= page.width);
+        verify(!page.orderButton.text.truncated && right(page.orderButton) < page.list.x);
+        verify(!page.rest.label.truncated && right(page.rest.button) <= page.width);
+        verify(page.rest.mapToItem(page, 0, page.rest.height).y <= page.height + 0.5);
+    }
+
+    function test_episodes_that_break_off_can_be_asked_for_again() {
+        const part = (from, count) => Array.from({ length: count }, (_, index) => episode("e" + (from + index), { title: "Episode " + (from + index), season: 1 }));
+        const first = paged(part(0, 50), { last_page: 2, total: 60 });
+        const f = open(showComponent, {
+            "GET /api/podcasts/shows/talk": show(),
+            "GET /api/podcasts/shows/talk/episodes": query => query.page === 2 ? { ok: false, status: 500, error: "Try later.", data: null } : first
+        });
+        const page = f.page;
+        tryVerify(() => page.list.hasFocus);
+        verify(!page.rest.visible);
+        // The name of the season is a row too.
+        page.list.focusRow(50);
+        tryVerify(() => page.rest.visible);
+        compare(page.rest.label.text, "This is not all of it. Try later.");
+        compare(focused().title, "Episode 49");
+        tryVerify(() => focused().mapToItem(page, 0, focused().height).y <= page.rest.y);
+        press(Qt.Key_Down);
+        verify(page.rest.button.activeFocus);
+        press(Qt.Key_Left);
+        verify(page.orderButton.activeFocus);
+        press(Qt.Key_Right);
+        compare(focused().title, "Episode 49");
+        press(Qt.Key_Down);
+        change(f, { "GET /api/podcasts/shows/talk/episodes": query => query.page === 2 ? paged(part(50, 10), { current_page: 2, last_page: 2, total: 60 }) : first });
+        press(Qt.Key_Return);
+        tryCompare(page.entries, "length", 61);
+        tryVerify(() => !page.rest.visible && focused()?.title === "Episode 49");
+        press(Qt.Key_Down);
+        compare(focused().title, "Episode 50");
+    }
+
     // ---- Radio ----
 
     readonly property var countries: [{ code: "DK", name: "Denmark", station_count: 217 }, { code: "NO", name: "Norway", station_count: 186 }, { code: "DE", name: "Germany", station_count: 217 }]
@@ -409,6 +521,65 @@ TestCase {
         f.page.rowAt(0).focusItem(190);
         tryCompare(f.page.rowAt(0), "count", 400);
         compare(focused().title, "Station 190");
+    }
+
+    function test_stations_that_break_off_can_be_asked_for_again() {
+        const many = Array.from({ length: 230 }, (_, index) => station("s" + index, "Station " + index));
+        const routes = radio([testCase.danish], [], { DK: many }), whole = routes["GET /api/radio/stations"];
+        const f = open(radioComponent, Object.assign({}, routes, {
+            "GET /api/radio/stations": query => query.offset > 0 ? { ok: false, status: 500, error: "Try later.", data: null } : whole(query)
+        }));
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+        const row = f.page.rowAt(0);
+        compare(row.count, 200);
+        verify(!row.hasRest);
+        row.focusItem(199);
+        tryVerify(() => row.hasRest);
+        verify(!f.page.showsProblem, "the stations that are there stay without a word above them");
+        press(Qt.Key_Right);
+        verify(row.restTile.activeFocus);
+        compare(screenReader.read(focused()).name, "Try again");
+        compare(screenReader.read(focused()).description, "This is not all of it. Try later.");
+        // It stands after the last station, whole and on the screen.
+        const left = item => item.parent.mapToItem(f.page, item.x, 0).x;
+        tryVerify(() => left(row.restTile) + row.restTile.width <= f.page.width);
+        compare(left(row.restTile) - left(row.tileAt(199)), row.step);
+        verify(!row.restTile.label.truncated);
+        press(Qt.Key_Left);
+        compare(focused().title, "Station 199");
+        press(Qt.Key_Right, Qt.Key_Right);
+        verify(row.restTile.activeFocus);
+
+        // Another failure leaves it there, with the focus.
+        f.server.hold = true;
+        press(Qt.Key_Return);
+        tryCompare(row, "rest", "Loading the rest…");
+        verify(row.restTile.activeFocus);
+        f.server.release();
+        tryCompare(row, "rest", "This is not all of it. Try later.");
+        verify(row.restTile.activeFocus);
+
+        change(f, routes);
+        press(Qt.Key_Return);
+        tryCompare(row, "count", 230);
+        tryVerify(() => !row.hasRest);
+        compare(focused().title, "Station 200", "the first of those that were missing");
+    }
+
+    function test_stations_that_come_by_themselves_take_the_focus_from_nothing() {
+        const many = Array.from({ length: 230 }, (_, index) => station("s" + index, "Station " + index));
+        const routes = radio([testCase.danish], [], { DK: many }), whole = routes["GET /api/radio/stations"];
+        const f = open(radioComponent, Object.assign({}, routes, {
+            "GET /api/radio/stations": query => query.offset > 0 ? { ok: false, status: 503, error: "Try later.", data: null } : whole(query)
+        }));
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+        const row = f.page.rowAt(0);
+        row.focusItem(199);
+        tryVerify(() => row.hasRest);
+        change(f, routes);
+        tryCompare(row, "count", 230, 15000);
+        tryVerify(() => !row.hasRest);
+        compare(focused().title, "Station 199");
     }
 
     function test_a_radio_without_countries_leads_to_them() {

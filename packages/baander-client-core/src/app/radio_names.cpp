@@ -59,7 +59,7 @@ void addRadioNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &liv
     routes.read("radio.starred", {.path = "/api/radio/starred", .families = {"radio"}, .failure = "Your starred stations could not be loaded."},
                 {.follow = [radio](const Json &, Resource &resource, Scope &scope) { radio->stars.follow(resource, scope); }});
     routes.read("radio.stations", {.path = "/api/radio/stations", .parts = Parts::Offset, .size = 200, .families = {"radio"},
-                                   .describeRow = describeStation, .failure = "The stations could not be loaded."});
+                                   .describeRow = describeStation, .failure = "The stations could not be loaded.", .moreFailure = "Could not load more stations."});
 
     addChange(names, "radio.subscribe", {"countryCode"}, [radio](const Json &given, OwnChanges::Report report) {
         radio->subscribe(given["countryCode"].string(), std::move(report));

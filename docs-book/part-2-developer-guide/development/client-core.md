@@ -301,7 +301,8 @@ routes.upload("albums.setCover", "/api/albums/{albumId}/cover", "cover");
 - `read` adds a state. A `Resource` reads the value, or the rows of a list in numbered, offset or
   cursor parts. A change in one of its data families reads it again, but only while the screen is
   shown. The changes of 100 ms become one read, reads keep 500 ms between them, and a failed one
-  is repeated after 1 second and then after ever longer waits, up to 30 seconds. What is shown
+  is repeated after 1 second and then after ever longer waits, up to 30 seconds. The waits also
+  grow for a later part that keeps failing while the parts before it can be read. What is shown
   stays until the whole answer is there. Only the newest read counts. `describeRow` and
   `describeValue` add what every client shows of the data, such as a length as text, and `arrange`
   groups or leaves out rows of the parts read so far. Pass a function instead when the request

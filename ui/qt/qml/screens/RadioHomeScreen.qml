@@ -56,6 +56,7 @@ StartPage {
     errorMessage: root.failed ? root.radio.station.name + " cannot be played now." : root.refusal || root.readFailure
     emptyHeading: root.chosen.length > 0 ? "There are no stations yet" : "Choose a country"
     emptyMessage: root.note || "Your server then fetches its stations."
+    rests: root.chosen.reduce((rests, country) => Object.assign(rests, { [country.code]: root.stations[country.code]?.missing.text ?? "" }), {})
     note: root.chosen.map(root.missingText).filter(text => text.length > 0).join("\n")
     rows: !root.settled ? [] : [
         { id: "starred", title: "Starred", shape: "station", items: starred.rows.map(ListeningTiles.station) },
@@ -66,6 +67,7 @@ StartPage {
 
     onActivated: function(rowId, index, item) { root.play(item.source); }
     onEndNeared: function(rowId) { root.stations[rowId]?.more(); }
+    onRestRequested: function(rowId) { root.stations[rowId]?.missing.readOn(); }
     onRefreshRequested: root.refresh()
 
     ClientRead {
@@ -90,9 +92,12 @@ StartPage {
             id: stationsRead
             required property string json
             readonly property string code: JSON.parse(stationsRead.json).code
+            readonly property MissingPart missing: MissingPart { reads: [stationsRead] }
             client: root.client
             name: "radio.stations"
             parameters: ({ country: stationsRead.code })
+            // After an error the core reads again what is there, and the end may still be near.
+            onProgressChanged: if (!stationsRead.loadingMore && stationsRead.moreError.length === 0) root.askForMore(stationsRead.code)
             Component.onCompleted: root.stations = Object.assign({}, root.stations, { [stationsRead.code]: stationsRead })
         }
     }

@@ -3,7 +3,10 @@ import Baander.Theme
 import Baander.Components
 import Baander.Desktop.Components
 
-/** A show: what it is and the order of its episodes at the left, and the episodes under their seasons at the right. A press plays one. */
+/**
+ * A show: what it is and the order of its episodes at the left, and the episodes under their seasons at the right. A press
+ * plays one, and the button at the end of the focused row marks it as finished, or as not finished.
+ */
 FocusScope {
     id: root
     objectName: "podcastScreen"
@@ -23,7 +26,11 @@ FocusScope {
     ]))
     /** The row that has the focus, or had it last. */
     property int currentIndex: 0
-    property string orderRefusal: ""
+    /** Why the last change was not saved. */
+    property string changeRefusal: ""
+
+    /** On a screen of 4:3 or 16:10 a row has no room for the name of its button. */
+    readonly property bool isNarrow: list.width < 760
 
     readonly property alias list: list
     readonly property alias orderButton: orderButton
@@ -31,14 +38,21 @@ FocusScope {
     readonly property alias episodesState: episodesState
     readonly property alias about: about
     readonly property alias refusalText: refusalLabel
+    readonly property alias rest: rest
 
     signal playingRequested()
 
-    /** Gives the focus to an episode, over the name of a season to the next one in the direction. */
-    function focusEntry(index, step): bool {
+    /** Gives the focus to an episode or to its mark, over the name of a season to the next one in the direction. */
+    function focusEntry(index: int, step: int, onMark = false): bool {
         while (root.entries[index]?.label) index += step;
-        if (index < 0 || index >= root.entries.length) return false;
-        return list.focusRow(index);
+        if (index < 0 || index >= root.entries.length || !list.focusRow(index)) return false;
+        if (onMark) list.rowAt(index).markButton.forceActiveFocus();
+        return true;
+    }
+
+    /** Goes on from an episode, below the last one to what says that others are missing. */
+    function leaveEntry(index: int, step: int, onMark: bool) {
+        if (!root.focusEntry(index, step, onMark) && step > 0 && rest.visible) rest.focusInitial();
     }
 
     function focusEpisodes(): bool {
@@ -52,9 +66,20 @@ FocusScope {
 
     function keepFocus() {
         if (!root.visible || !root.activeFocus) return;
-        if (!list.hasFocus && !orderButton.activeFocus && !episodesState.activeFocus) root.focusInitial();
+        // A list whose focused row has gone still has the focus.
+        const isInPlace = list.focusedRow() >= 0 || orderButton.activeFocus || episodesState.activeFocus || rest.visible && rest.activeFocus;
+        if (!isInPlace) root.focusInitial();
     }
 
+    function askForMore() {
+        if (root.entries.length - root.currentIndex < 20 && !episodesRead.complete) episodesRead.more();
+    }
+
+    function change(name, parameters) {
+        changes.call(name, parameters, answer => { root.changeRefusal = answer.ok ? "" : answer.error; });
+    }
+
+    onCurrentIndexChanged: root.askForMore()
     onReadyChanged: if (root.visible) Qt.callLater(root.focusInitial)
     onEntriesChanged: {
         // The first episodes come after the show, and take the focus from the button that had to wait with it.
@@ -76,10 +101,12 @@ FocusScope {
         client: root.client
         name: root.publicId.length > 0 ? "podcasts.episodesBySeason" : ""
         parameters: ({ showId: root.publicId })
+        // After an error the core reads again what is there, and the end may still be near.
+        onProgressChanged: if (!episodesRead.loadingMore && episodesRead.moreError.length === 0) root.askForMore()
     }
 
     ClientActions {
-        id: orders
+        id: changes
         client: root.client
     }
 
@@ -103,7 +130,7 @@ FocusScope {
     SpokenAbout {
         id: about
         x: Theme.space.md
-        width: implicitWidth
+        width: Math.min(implicitWidth, Math.round((root.width - 2 * Theme.space.md) * 0.36))
         height: root.height
         visible: root.ready
         title: root.show?.title || ""
@@ -132,8 +159,7 @@ FocusScope {
             text: root.oldestFirst ? "Oldest first" : "Newest first"
             icon: "arrows"
             Accessible.name: "Order: " + text
-            onActivated: orders.call("podcasts.setOrder", { showId: root.publicId, oldestFirst: !root.oldestFirst },
-                                     answer => { root.orderRefusal = answer.ok ? "" : answer.error; })
+            onActivated: root.change("podcasts.setOrder", { showId: root.publicId, oldestFirst: !root.oldestFirst })
         }
 
         TypeText {
@@ -142,7 +168,7 @@ FocusScope {
             width: about.width
             visible: text.length > 0
             topPadding: Theme.space.sm
-            text: starts.refusal || root.orderRefusal
+            text: starts.refusal || root.changeRefusal
             typeRole: Theme.text.bodySm
             color: Theme.color.stateDestructive
             wrapMode: Text.Wrap
@@ -169,7 +195,7 @@ FocusScope {
         objectName: "podcastEpisodes"
         x: about.x + about.width + Theme.space.lg
         width: Math.max(0, root.width - x - Theme.space.md)
-        height: root.height
+        height: root.height - rest.height
         visible: root.ready && root.entries.length > 0
         rowHeight: 104
         model: DesktopRowModel {
@@ -183,14 +209,20 @@ FocusScope {
             required property string json
             readonly property var value: JSON.parse(entry.json)
             readonly property var episode: entry.value.episode || ({})
+            /** What its button changes. The second mark of an episode that was begun is left to the pages with more room. */
+            readonly property var mark: entry.episode.marks?.[0] ?? ({})
+            readonly property alias markButton: markButton
 
             width: ListView.view.width
             height: list.rowHeight
 
             onActiveFocusChanged: {
-                if (!entry.activeFocus) return;
+                if (!entry.activeFocus) {
+                    // Whoever comes back to the row comes to the episode.
+                    row.focus = true;
+                    return;
+                }
                 root.currentIndex = entry.index;
-                if (root.entries.length - entry.index < 20 && !episodesRead.complete) episodesRead.more();
             }
 
             TypeText {
@@ -205,20 +237,50 @@ FocusScope {
             }
 
             ListRow {
+                id: row
                 objectName: "episode-" + (entry.episode.publicId || "")
-                anchors.fill: parent
+                width: markHint.visible ? markHint.x : markButton.x - Theme.space.sm
+                height: parent.height
                 focus: true
                 visible: entry.value.episode !== undefined
                 title: entry.episode.title || ""
                 subtitle: starts.awaited === entry.episode.publicId ? "Loading…"
-                    : [entry.episode.lineText, entry.episode.progressText].filter(Boolean).join(" · ")
+                    : markButton.activeFocus && root.isNarrow ? markButton.text
+                    : (root.isNarrow ? [entry.episode.progressText, entry.episode.lineText] : [entry.episode.lineText, entry.episode.progressText]).filter(Boolean).join(" · ")
                 playing: root.nowPlaying.kind === "spoken" && root.nowPlaying.id === entry.episode.publicId
                 onActivated: starts.start(entry.episode.publicId)
             }
 
+            TypeText {
+                id: markHint
+                x: markButton.x - list.ringSpace - Theme.space.sm - width
+                height: parent.height
+                visible: markButton.activeFocus && !root.isNarrow
+                text: markButton.text
+                typeRole: Theme.text.caption
+                color: Theme.color.mutedForeground
+                Accessible.ignored: true
+            }
+
+            FocusButton {
+                id: markButton
+                objectName: "episodeMark"
+                x: parent.width - width
+                anchors.verticalCenter: parent.verticalCenter
+                width: Theme.row.listHeight
+                visible: entry.activeFocus && entry.episode.marks !== undefined
+                text: entry.mark.label || ""
+                icon: entry.mark.finished ? "check" : "undo"
+                iconOnly: true
+                Accessible.description: entry.episode.title || ""
+                onActivated: root.change("podcasts.setFinished", { episodeId: entry.episode.publicId, finished: entry.mark.finished })
+            }
+
             Keys.onPressed: event => {
                 const step = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1 : 0;
-                if (step !== 0) root.focusEntry(entry.index + step, step);
+                if (step !== 0) root.leaveEntry(entry.index + step, step, markButton.activeFocus);
+                else if (event.key === Qt.Key_Right) markButton.forceActiveFocus();
+                else if (event.key === Qt.Key_Left && markButton.activeFocus) row.forceActiveFocus();
                 else if (event.key === Qt.Key_Left) orderButton.forceActiveFocus();
                 else return;
                 event.accepted = true;
@@ -226,12 +288,23 @@ FocusScope {
         }
     }
 
+    ReadOn {
+        id: rest
+        x: list.x
+        width: root.width - x
+        anchors.bottom: parent.bottom
+        reads: root.ready && root.entries.length > 0 ? [episodesRead] : []
+        onGone: Qt.callLater(root.keepFocus)
+    }
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Right && orderButton.activeFocus) {
             // While they load, there is nothing to go to.
             if (!root.focusEpisodes() && episodesState.showsRetry) episodesState.focusInitial();
-        } else if (event.key === Qt.Key_Left && episodesState.activeFocus) {
+        } else if (event.key === Qt.Key_Left && (episodesState.activeFocus || rest.activeFocus)) {
             orderButton.forceActiveFocus();
+        } else if (event.key === Qt.Key_Up && rest.activeFocus) {
+            root.focusEpisodes();
         } else {
             return;
         }

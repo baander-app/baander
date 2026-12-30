@@ -801,10 +801,7 @@ stays open for its hardware checks. Open:
   one should open is undecided.
 - **TV mode.** It has run on a computer's screen only, not on a 4K screen, with a real remote or
   with a screen reader. Skipping an intro, the countdown to the next episode, disc menus,
-  removing a forgotten PIN and changing the server have run in tests only. Search finds no
-  stations, books or podcasts there, and an episode of a podcast cannot be marked as finished.
-  A show's episodes and a country's stations are read in parts, and nothing says when a later
-  part could not be read.
+  removing a forgotten PIN and changing the server have run in tests only.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,

@@ -79,13 +79,18 @@ FocusScope {
         return false;
     }
 
+    /** Over the page that is open: one of the audiobooks, or the results of the search. */
     function openBook(publicId) {
-        listeningStack.push(bookComponent, { publicId: publicId });
+        workspace.stack.push(bookComponent, { publicId: publicId });
+    }
+
+    function openShow(publicId) {
+        workspace.stack.push(showComponent, { publicId: publicId });
     }
 
     /** The books of an author or of a series. */
     function openBooksOf(name, isSeries) {
-        listeningStack.push(booksOfComponent, { title: name, series: isSeries });
+        workspace.stack.push(booksOfComponent, { title: name, series: isSeries });
     }
 
     /** Over the page that is open, so that Back leads there. */
@@ -146,13 +151,16 @@ FocusScope {
         visible: workspace.section === "library"
         enabled: visible
         memberClient: workspace.memberClient
-        searchModel: workspace.controller ? workspace.controller.searchModel : null
         playbackQueue: workspace.controller ? workspace.controller.playbackQueue : null
+        radio: workspace.controller?.musicEngine?.radio ?? null
         nowPlaying: workspace.controller && workspace.controller.nowPlaying ? workspace.controller.nowPlaying : ({})
         onNowPlayingRequested: workspace.showNowPlaying()
         onDetailRequested: function(kind, publicId, item) {
             if (kind === "movie") workspace.openMovieDetail(publicId, true);
             else if (kind === "series") workspace.openSeriesDetail(publicId, true);
+            else if (kind === "show") workspace.openShow(publicId);
+            else if (kind === "book") workspace.openBook(publicId);
+            else if (kind === "author" || kind === "bookSeries") workspace.openBooksOf(item.name, kind === "bookSeries");
         }
     }
 
@@ -220,7 +228,7 @@ FocusScope {
         PodcastsHomeScreen {
             client: workspace.memberClient
             onWayOpened: listeningStack.push(showsComponent)
-            onShowOpened: publicId => listeningStack.push(showComponent, { publicId: publicId })
+            onShowOpened: publicId => workspace.openShow(publicId)
             onPlayingRequested: workspace.showNowPlaying()
         }
     }
@@ -235,7 +243,7 @@ FocusScope {
             tileOf: ListeningTiles.show
             emptyHeading: "There are no podcasts yet"
             emptyMessage: "They appear here after a library scan."
-            onActivated: show => listeningStack.push(showComponent, { publicId: show.publicId })
+            onActivated: show => workspace.openShow(show.publicId)
         }
     }
 

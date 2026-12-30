@@ -4,6 +4,7 @@
 
 #include <QQmlEngineExtensionPlugin>
 #include <QRandomGenerator>
+#include <QUrlQuery>
 
 Q_IMPORT_QML_PLUGIN(Baander_ThemePlugin)
 Q_IMPORT_QML_PLUGIN(Baander_ComponentsPlugin)
@@ -41,6 +42,25 @@ QJsonObject bookJson(int i, bool detail)
     book[u"chapters"_s] = chapters;
     return book;
 }
+QJsonObject episodeJson(int i)
+{
+    return {{u"publicId"_s, u"talk-%1"_s.arg(i)}, {u"title"_s, u"Talk %1"_s.arg(i)}, {u"show"_s, QJsonObject{{u"publicId"_s, u"talk"_s}, {u"title"_s, u"Harbour Talk"_s}}},
+            {u"publishedOn"_s, u"2026-12-20"_s}, {u"season"_s, QJsonValue::Null}, {u"number"_s, i}, {u"durationMs"_s, 3480000}, {u"coverUrl"_s, QJsonValue::Null},
+            {u"libraryPublicId"_s, u"shelf"_s}, {u"listening"_s, spokenListening(i % 2 == 0)}};
+}
+QJsonObject stationJson(int i)
+{
+    return {{u"publicId"_s, u"station-%1"_s.arg(i)}, {u"name"_s, u"Station %1"_s.arg(i)}, {u"country"_s, u"Denmark"_s}, {u"genres"_s, QJsonArray{u"Jazz"_s}}, {u"streams"_s, QJsonArray{}}};
+}
+/** The first part of a list whose next parts cannot be read. */
+LocalHttpServer::Response brokenList(QJsonObject (*make)(int), const QUrlQuery &query)
+{
+    if (query.queryItemValue(u"page"_s).toInt() > 1 || query.queryItemValue(u"offset"_s).toInt() > 0) return jsonResponse(500, {});
+    QJsonArray rows;
+    for (int i = 0; i < 14; ++i) rows.append(make(i));
+    return jsonResponse(200, QJsonObject{{u"data"_s, rows}, {u"meta"_s, QJsonObject{{u"current_page"_s, 1}, {u"last_page"_s, 2}, {u"total"_s, 28}}}});
+}
+
 LocalHttpServer::Response householdHandler(const LocalHttpServer::Request &request)
 {
     const auto data = [](const QJsonValue &value) { return jsonResponse(200, QJsonObject{{u"data"_s, value}}); };
@@ -48,6 +68,10 @@ LocalHttpServer::Response householdHandler(const LocalHttpServer::Request &reque
         return jsonResponse(200, QJsonObject{{u"data"_s, rows}, {u"meta"_s, QJsonObject{{u"current_page"_s, 1}, {u"last_page"_s, 1}, {u"per_page"_s, 100}, {u"total"_s, rows.size()}}}});
     };
     const QString path = request.path;
+    const QUrlQuery query(QUrl(QString::fromUtf8(request.target)));
+    // What the search cannot ask for, and an episode whose mark is not saved.
+    if (path == u"/api/artists/"_s && query.hasQueryItem(u"q"_s)) return jsonResponse(500, {});
+    if (path == u"/api/podcasts/episodes/talk-1/finished"_s) return jsonResponse(500, {});
     if (path == u"/api/libraries"_s) {
         QJsonArray rows;
         for (const QString &type : {u"music"_s, u"movie"_s, u"tv_show"_s, u"audiobook"_s, u"podcast"_s}) rows.append(QJsonObject{{u"publicId"_s, type}, {u"name"_s, type}, {u"type"_s, type}});
@@ -116,7 +140,12 @@ LocalHttpServer::Response householdHandler(const LocalHttpServer::Request &reque
             {u"files"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"f1"_s}, {u"start"_s, 0}, {u"duration"_s, 7200}}}}, {u"chapters"_s, chapters}});
     }
     if (path == u"/api/podcasts/shows"_s) return list(QJsonArray{QJsonObject{{u"publicId"_s, u"talk"_s}, {u"title"_s, u"Harbour Talk"_s}, {u"author"_s, u"Coast"_s}, {u"episodeCount"_s, 0}, {u"coverUrl"_s, QJsonValue::Null}, {u"libraryPublicId"_s, u"shelf"_s}}});
-    if (path == u"/api/podcasts/episodes"_s || path == u"/api/user/continue-listening/episodes"_s) return list(QJsonArray{});
+    if (path == u"/api/user/continue-listening/episodes"_s) return list(QJsonArray{});
+    if (path == u"/api/podcasts/episodes"_s || path == u"/api/podcasts/shows/talk/episodes"_s) return brokenList(episodeJson, query);
+    if (path == u"/api/radio/countries"_s) return data(QJsonArray{QJsonObject{{u"code"_s, u"DK"_s}, {u"name"_s, u"Denmark"_s}, {u"station_count"_s, 28}}});
+    if (path == u"/api/radio/subscriptions"_s) return data(QJsonArray{QJsonObject{{u"countryCode"_s, u"DK"_s}, {u"sourceId"_s, u"s"_s}, {u"lastSyncedAt"_s, u"2026-12-29T10:00:00Z"_s}}});
+    if (path == u"/api/radio/starred"_s) return data(QJsonArray{});
+    if (path == u"/api/radio/stations"_s) return brokenList(stationJson, query);
     if (path.startsWith("/api/podcasts/shows/")) return data(QJsonObject{{u"publicId"_s, u"talk"_s}, {u"title"_s, u"Harbour Talk"_s}, {u"author"_s, u"Coast"_s}, {u"episodeCount"_s, 0}, {u"choice"_s, QJsonObject{{u"oldestFirst"_s, false}, {u"speed"_s, QJsonValue::Null}}}});
     return mediaFixtureHandler(request);
 }
@@ -260,6 +289,41 @@ private slots:
             const QString problem = home.lastingFocusProblem();
             QVERIFY2(problem.isEmpty(), qPrintable(u"step %1, %2: %3\n  after %4"_s.arg(step).arg(home.controller->route(), problem, steps.last(qMin(8, steps.size())).join(u"\n        "_s))));
         }
+    }
+
+    void everythingOnAPageIsReachedWithTheArrows_data()
+    {
+        QTest::addColumn<QString>("entry");
+        QTest::addColumn<QStringList>("wanted");
+        QTest::addRow("what a search finds and cannot find") << u"search"_s << QStringList{u"searchKeyboard"_s, u"searchKind-albums"_s, u"searchFailure"_s,
+            u"searchKind-shows"_s, u"searchKind-episodes"_s, u"searchKind-books"_s, u"searchKind-bookSeries"_s, u"searchKind-stations"_s};
+        QTest::addRow("the episodes of a show, their marks and those that are missing") << u"podcasts"_s << QStringList{u"podcastOrder"_s, u"episode-talk-3"_s, u"episodeMark"_s, u"readOn"_s};
+        QTest::addRow("the stations of a country and those that are missing") << u"radio"_s << QStringList{u"way-countries"_s, u"rowRest"_s};
+    }
+
+    void everythingOnAPageIsReachedWithTheArrows()
+    {
+        QFETCH(QString, entry);
+        QFETCH(QStringList, wanted);
+        QRandomGenerator random(1);
+        Household home;
+        QVERIFY(home.open());
+        home.openEntry(entry);
+        if (entry == u"search"_s) home.press(Qt::Key_A, 600);
+        if (entry == u"podcasts"_s) {
+            // The only row besides the newest episodes has the shows.
+            home.press(Qt::Key_Down);
+            home.press(Qt::Key_Return, 400);
+        }
+        constexpr std::array keys{Qt::Key_Left, Qt::Key_Right, Qt::Key_Right, Qt::Key_Up, Qt::Key_Down, Qt::Key_Down};
+        for (int step = 0; step < 3000 && !wanted.isEmpty(); ++step) {
+            const QStringList at = place(home.loaded).split(u" < "_s);
+            wanted.removeIf([&at](const QString &name) { return at.contains(name); });
+            home.press(keys.at(random.bounded(static_cast<int>(keys.size()))), 1);
+            const QString problem = home.lastingFocusProblem();
+            QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        }
+        QVERIFY2(wanted.isEmpty(), qPrintable(u"not reached: "_s + wanted.join(u", "_s)));
     }
 
     void afterAFilmItsPageHasTheFocus()

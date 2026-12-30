@@ -54,6 +54,8 @@ public:
     void started(bool again = true);
     /** With false the read is repeated, after `wait` at the earliest. */
     void ended(bool settled, seconds wait = seconds(0));
+    /** What is shown was read again, but not the part whose read had failed, so the delay before that one goes on growing. */
+    void endedWithoutPart();
     /** The answer of the read will not be shown. */
     void dropped();
 

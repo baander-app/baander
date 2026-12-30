@@ -20,9 +20,11 @@ qt_add_qml_module(screens
         FavoritesScreen.qml
         FilmChoices.qml
         FilmFailure.qml
+        FoundRow.qml
         GenresScreen.qml
         LibraryRoot.qml
         ListeningTiles.qml
+        MissingPart.qml
         MovieDetailScreen.qml
         MovieGenres.qml
         MovieGrid.qml
