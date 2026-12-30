@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Catalog\Interface\Controller;
 
 use App\Catalog\Infrastructure\Doctrine\Entity\AlbumEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\ArtistEntity;
+use App\Catalog\Infrastructure\Doctrine\Entity\ArtistSongEntity;
 use App\Catalog\Infrastructure\Doctrine\Entity\SongEntity;
 use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\PublicId;
@@ -54,5 +56,34 @@ final class AlbumControllerTest extends TestCase
 
         $songs = $this->assertJsonResponse($response, 200, 'data')['data']['songs'];
         self::assertSame(['1-1', '1-2', '1-10', '1-none', '2-1', '2-none'], array_column($songs, 'title'));
+    }
+
+    public function testTheSongsOfACompilationNameTheirOwnArtistsAndTheirAlbum(): void
+    {
+        $suffix = random_bytes(4) |> bin2hex(...);
+        $library = new LibraryEntity('Compilation Library', 'compilation-' . $suffix, '/media/compilation-' . $suffix, 'music', 'local');
+        $album = new AlbumEntity(new PublicId(), $library, 'Harbour Nights', 'compilation');
+        $album->setLanguage('dan');
+        $this->entityManager->persist($library);
+        $this->entityManager->persist($album);
+        foreach (['Mira Solberg', 'Lantern Quay', null] as $index => $artistName) {
+            $song = new SongEntity(new PublicId(), $album, 'Song ' . $index, $library->getPath() . '/' . $index . '.flac', 1_000, 'audio/flac');
+            $song->setTrack($index + 1);
+            $this->entityManager->persist($song);
+            if ($artistName !== null) {
+                $artist = new ArtistEntity(new PublicId(), $artistName);
+                $this->entityManager->persist($artist);
+                $this->entityManager->persist(new ArtistSongEntity($artist, $song, 'primary', $artistName));
+            }
+        }
+        $this->entityManager->flush();
+        $this->entityManager->clear();
+
+        $response = $this->authenticatedRequest('GET', '/api/albums/' . $album->getPublicId(), $this->createAdminUser());
+
+        $songs = $this->assertJsonResponse($response, 200, 'data')['data']['songs'];
+        self::assertSame(['Mira Solberg', 'Lantern Quay', null], array_column($songs, 'artistName'));
+        self::assertSame(['Harbour Nights'], array_column($songs, 'albumName') |> array_unique(...));
+        self::assertSame(['dan'], array_column($songs, 'albumLanguage') |> array_unique(...));
     }
 }

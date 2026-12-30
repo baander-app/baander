@@ -10,6 +10,7 @@ use App\Catalog\Application\Port\AlbumDuplicatePortInterface;
 use App\Catalog\Application\Port\AlbumMergePortInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\SongAvailabilityPortInterface;
+use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Interface\Request\MergeAlbumsRequest;
 use App\Catalog\Interface\Request\UpdateAlbumRequest;
@@ -65,6 +66,7 @@ final class AlbumController
         private readonly SongAvailabilityPortInterface $availability,
         private readonly AuthorizationCheckerInterface $authorization,
         private readonly PublicOrigins $publicOrigins,
+        private readonly SongPortInterface $songService,
     ) {
     }
 
@@ -307,7 +309,11 @@ final class AlbumController
 
         $songs = [];
         if ($result !== null) {
-            $songs = SongResource::collectionWithMeta($result[1], [], [], $this->availability->forSongs($result[1]));
+            // On a compilation each song has artists of its own.
+            [$songIds] = SongResource::lookupIds($result[1]);
+            $artistNames = $this->songService->getVisibleArtistNamesForSongs($songIds, $scope);
+            [$titles, $languages] = SongResource::albumMaps([$album->getId()->toString() => ['title' => $album->getTitle(), 'language' => $album->getLanguage()]]);
+            $songs = SongResource::collectionWithMeta($result[1], $artistNames, $titles, $this->availability->forSongs($result[1]), $languages);
             if (!$this->authorization->isGranted('ROLE_ADMIN')) {
                 // Only administrators read the file paths of songs.
                 $songs = array_map(SongResource::forMember(...), $songs);

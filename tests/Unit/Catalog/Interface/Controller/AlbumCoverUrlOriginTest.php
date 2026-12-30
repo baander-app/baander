@@ -8,6 +8,7 @@ use App\Catalog\Application\Port\AlbumDuplicatePortInterface;
 use App\Catalog\Application\Port\AlbumMergePortInterface;
 use App\Catalog\Application\Port\AlbumPortInterface;
 use App\Catalog\Application\Port\SongAvailabilityPortInterface;
+use App\Catalog\Application\Port\SongPortInterface;
 use App\Catalog\Domain\Model\Album;
 use App\Catalog\Interface\Controller\AlbumController;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
@@ -60,6 +61,7 @@ final class AlbumCoverUrlOriginTest extends TestCase
                 $this->createStub(SongAvailabilityPortInterface::class),
                 $this->createStub(AuthorizationCheckerInterface::class),
                 new PublicOrigins('https://baander.app'),
+                $this->createStub(SongPortInterface::class),
             );
 
             $response = $controller->cover($album->getPublicId()->toString(), Request::create('/api/albums/' . $album->getPublicId()->toString() . '/cover?preset=small'));
@@ -100,6 +102,7 @@ final class AlbumCoverUrlOriginTest extends TestCase
             $this->createStub(SongAvailabilityPortInterface::class),
             $this->createStub(AuthorizationCheckerInterface::class),
             new PublicOrigins('https://baander.app'),
+            $this->createStub(SongPortInterface::class),
         );
         $publicId = $album->getPublicId()->toString();
 
