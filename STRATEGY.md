@@ -1,6 +1,6 @@
 # Bånder Product Strategy
 
-> Self-hosted media server. Music and movies first, with TV and disc backups; magazines and newspapers; audiobooks; expanding to podcasts, ebooks, comics, concerts.
+> Self-hosted media server. Music and movies first, with TV and disc backups; magazines and newspapers; audiobooks and podcasts on the disk; expanding to ebooks, comics, concerts.
 > Own your library. Beautiful UX. Open source.
 
 ---
@@ -88,7 +88,7 @@ Music and movies are the main browser workflows; other media categories have inc
 | Audiobooks | Files on the disk as books with chapters, in the web app and the desktop app; the Android app does not show them yet |
 | eBooks/Comics | None; EPUB and comic files are not read |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
-| Podcasts | Placeholder page |
+| Podcasts | Episodes on the disk as shows, in the web app; no subscriptions to feeds |
 
 ## Work Tracks & Bounded Context Mapping
 

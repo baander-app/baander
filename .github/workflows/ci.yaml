@@ -3249,7 +3249,7 @@ jobs:
             -   name: The magazine reader in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:reading
-            -   name: The audiobook pages in Chromium, Firefox and WebKit
+            -   name: The audiobook and podcast pages in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:audiobooks
             -   name: Typography in Chromium, Firefox and WebKit

@@ -17,6 +17,7 @@ export function aShow(changes: Partial<Show> = {}): Show {
     author: 'Coast Radio',
     episodeCount: 312,
     latestOn: '2026-12-28',
+    latestYear: 2026,
     coverUrl: null,
     libraryPublicId: 'shelf',
     ...changes,
