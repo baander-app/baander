@@ -966,6 +966,14 @@
     },
     {
         "openers": [
+            "App\\Transcode\\Infrastructure\\Doctrine\\AudioRenditionRuntime::withOwnership",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["audio_rendition_runtime", "users"]],
+        "reason": "Only a test updates the row a second time in this transaction, to let the lease end; the one update of the application clears the reference to the member."
+    },
+    {
+        "openers": [
             "App\\Transcode\\Infrastructure\\Doctrine\\DiscMenuSessionStore::finish",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
