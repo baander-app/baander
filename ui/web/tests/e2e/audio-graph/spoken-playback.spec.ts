@@ -9,7 +9,20 @@ const TONE = 440
 /** `tone-4s.mp3` three times over: no Xing header, so no player can read its length from it. */
 const MP3_SECONDS = 3 * 4.049
 
+/** Three files of 4 seconds that the server calls `difference` seconds longer. */
+const partsOf = (id: string, difference: number): Book => {
+  const seconds = 4 + difference
+
+  return {
+    id,
+    files: ['one', 'two', 'three'].map(part => ({ id: `${id}-${part}`, seconds, type: 'audio/wav', body: wave(4, TONE) })),
+    chapters: ['One', 'Two', 'Three'].map((title, index) => ({ title, start: index * seconds, end: (index + 1) * seconds })),
+  }
+}
+
 const books: Book[] = [
+  partsOf('short', 0.01),
+  partsOf('long', -0.01),
   {
     id: 'parts',
     files: ['one', 'two', 'three'].map(id => ({ id, seconds: 4, type: 'audio/wav', body: wave(4, TONE) })),
@@ -73,7 +86,7 @@ for (const engine of [chromium, firefox, webkit]) {
     test('goes from file to file at its rate and pitch without a gap that a listener notices', async () => {
       await page.evaluate(async () => {
         await window.book.play('parts', 1)
-        window.book.setRate(1.5)
+        window.book.controls.setRate(1.5)
         window.book.record()
       })
       await expect.poll(async () => (await state(page)).position, { timeout: 12_000 }).toBeGreaterThan(9)
@@ -105,10 +118,10 @@ for (const engine of [chromium, firefox, webkit]) {
     test('stops at the end of the chapter, also when the rate changes meanwhile', async () => {
       await page.evaluate(async () => {
         await window.book.play('parts', 5)
-        window.book.sleepAtChapterEnd()
+        window.book.controls.setSleep('chapter')
       })
       await expect.poll(async () => (await state(page)).position).toBeGreaterThan(5.5)
-      await page.evaluate(() => window.book.setRate(2))
+      await page.evaluate(() => window.book.controls.setRate(2))
       await expect.poll(async () => (await state(page)).observedState).toBe('paused')
 
       const { position, elements } = await state(page)
@@ -116,10 +129,41 @@ for (const engine of [chromium, firefox, webkit]) {
       expect(elements.every(({ paused }) => paused)).toBe(true)
     })
 
+    for (const [id, length] of [['short', 4.01], ['long', 3.99]] as const) {
+      test(`ends with a skip to the end of files that are too ${id}, and does not begin them again`, async () => {
+        await page.evaluate(async (book) => {
+          await window.book.play(book, 9)
+        }, id)
+        await expect.poll(async () => (await state(page)).position).toBeGreaterThan(9.2)
+        await page.evaluate(() => window.book.controls.skip(30))
+
+        await expect.poll(async () => (await state(page)).observedState).toBe('stopped')
+        expect((await state(page)).position).toBeCloseTo(3 * length, 6)
+        const reports = await page.evaluate(() => window.book.reports)
+        expect(reports.at(-1)).toEqual({ file: `${id}-three`, offsetMs: Math.round(length * 1000) })
+        expect(reports.filter(({ offsetMs }) => offsetMs === 0)).toEqual([])
+      })
+
+      test(`goes on with the next chapter after the timer stopped at the end of a file that is too ${id}`, async () => {
+        await page.evaluate(async (book) => {
+          await window.book.play(book, 2.5)
+          window.book.controls.setSleep('chapter')
+        }, id)
+        await expect.poll(async () => (await state(page)).observedState).toBe('paused')
+        expect((await state(page)).position).toBeCloseTo(length, 6)
+        await page.evaluate(() => window.book.controls.setPlaying(true))
+        await expect.poll(async () => (await state(page)).position).toBeGreaterThan(length + 0.1)
+
+        const { position, elements } = await state(page)
+        expect(position).toBeLessThan(length + 3)
+        expect(elements.filter(({ paused }) => !paused).map(({ file }) => file)).toEqual([`${id}-two`])
+      })
+    }
+
     test('plays an MP3 file without a length header to its end at 1.5 times', async () => {
       await page.evaluate(async () => {
         await window.book.play('mp3')
-        window.book.setRate(1.5)
+        window.book.controls.setRate(1.5)
       })
       const from = Date.now()
       await expect.poll(async () => (await state(page)).observedState, { timeout: 15_000 }).toBe('stopped')

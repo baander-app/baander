@@ -109,6 +109,13 @@ const holds = ({ audio, src }: LoadedFile) => audio.src === src && audio.error =
 const canSeek = (file: LoadedFile) => file.kind !== 'encoded'
 
 /**
+ * Whether the element stands at the end of its file, where `play()` would begin the file again. Its
+ * length differs from the server's by some milliseconds. Firefox does not call an element ended that
+ * was brought there in a pause.
+ */
+const isAtEnd = ({ audio }: LoadedFile) => audio.ended || (audio.paused && audio.currentTime >= audio.duration)
+
+/**
  * Plays a book or an episode through the music player's two elements, as one item however many files
  * it has: while one file plays in one element, the next one loads in the other.
  */
@@ -268,9 +275,17 @@ export class SpokenPlayer {
   private position(): number {
     const { loaded, item } = this
     if (item === null || loaded === null || this.work !== null || !holds(loaded)) return this.time
-    const file = item.files[loaded.index]
+    const { start } = item.files[loaded.index]
+    const end = this.endOf(loaded)
 
-    return file.start + Math.min(loaded.audio.currentTime, file.duration)
+    return isAtEnd(loaded) ? end : Math.min(start + loaded.audio.currentTime, end)
+  }
+
+  /** The end of a file in the item, which is the beginning of the next one. */
+  private endOf({ index }: LoadedFile): number {
+    const { files, duration } = this.item!
+
+    return files[index + 1]?.start ?? duration
   }
 
   private place(): ListeningPlace | null {
@@ -411,6 +426,10 @@ export class SpokenPlayer {
     this.take()
     await this.ports.output.connect()
     if (!this.wanted || this.loaded !== file || this.work !== null) return
+    if (isAtEnd(file)) {
+      await this.leave(file)
+      return
+    }
     this.applyRate(file)
     try {
       await playElement(file.audio)
@@ -477,20 +496,19 @@ export class SpokenPlayer {
     this.next = null
   }
 
-  /** The file played to its end. */
-  private advance(file: LoadedFile): void {
-    const item = this.item!
-    const following = item.files[file.index + 1]
-    this.time = following?.start ?? item.duration
-    spokenTime.update(this.time)
-    if (following === undefined) {
+  /** The file played to its end, or was brought there. */
+  private async leave(file: LoadedFile): Promise<void> {
+    const end = this.endOf(file)
+    if (this.fallsAsleep(end)) return
+    this.time = end
+    spokenTime.update(end)
+    if (file.index + 1 >= this.item!.files.length) {
       this.finish('item')
       return
     }
     const next = this.next
     if (next === null || next.index !== file.index + 1 || !holds(next)) {
-      this.run(this.bring())
-      this.tellFailure(this.settled)
+      await this.bring()
       return
     }
     this.next = null
@@ -616,8 +634,8 @@ export class SpokenPlayer {
       ended: () => {
         const file = current()
         if (file === null || !audio.ended || !this.wanted) return
-        const { files, duration } = this.item!
-        if (!this.fallsAsleep(files[file.index + 1]?.start ?? duration)) this.advance(file)
+        this.run(this.leave(file))
+        this.tellFailure(this.settled)
       },
       error: () => {
         const file = current()

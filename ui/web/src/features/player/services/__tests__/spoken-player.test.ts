@@ -35,8 +35,9 @@ async function listen(seconds: number): Promise<void> {
   }
 }
 
-async function open(item: SpokenItemResource, time: number, rate = 1): Promise<void> {
-  for (const { publicId, duration } of item.files) lengths.set(address(publicId), duration)
+/** `longer` is how much longer than the server's length the browser finds each file. */
+async function open(item: SpokenItemResource, time: number, rate = 1, longer = 0): Promise<void> {
+  for (const { publicId, duration } of item.files) lengths.set(address(publicId), duration + longer)
   player.open(item, time, rate)
   await player.settle(PATIENCE_MS)
 }
@@ -175,6 +176,68 @@ describe('a book of many files', () => {
     expect(useSpokenStore.getState().status).toBe('ready')
     expect(player.observe()).toMatchObject({ observedState: 'playing', position: 10 })
     expect(heard.src).toBe('https://baander.app/original/part2')
+  })
+})
+
+describe.each([
+  ['shorter', -0.004],
+  ['longer', 0.004],
+  ['as long', 0],
+])('files that are %s in the browser than on the server', (_, longer) => {
+  it('end with a skip to the end, and do not begin again', async () => {
+    await open(spokenItem([60, 10.01]), 65, 1, longer)
+    await play()
+    await listen(1)
+    player.seek(70.01)
+    await player.settle(PATIENCE_MS)
+    await listen(1)
+
+    expect(ended).toHaveBeenCalledExactlyOnceWith('item')
+    expect(player.observe()).toMatchObject({ observedState: 'paused', position: 70.01 })
+    expect(reporter.stand).toHaveBeenLastCalledWith({ file: 'part2', offsetMs: 10_010 })
+    expect(reporter.stand).not.toHaveBeenCalledWith({ file: 'part2', offsetMs: 0 })
+  })
+
+  it('stand at the end after a skip in a pause, and begin again from there', async () => {
+    await open(spokenItem([60, 10.01]), 65, 1, longer)
+    player.seek(70.01)
+    await player.settle(PATIENCE_MS)
+    expect(ended).not.toHaveBeenCalled()
+    player.pause()
+    expect(player.observe().position).toBe(70.01)
+
+    await play()
+    expect(player.observe()).toMatchObject({ observedState: 'playing', position: 0 })
+    expect(heard.src).toBe('https://baander.app/original/part1')
+  })
+
+  it('go on with the next file after a skip to the very end of one', async () => {
+    await open(spokenItem([60.01, 60]), 50, 1, longer)
+    await play()
+    player.seek(60.009)
+    await player.settle(PATIENCE_MS)
+    await listen(1)
+
+    expect(heard.src).toBe('https://baander.app/original/part2')
+    expect(player.observe().observedState).toBe('playing')
+    expect(player.observe().position).toBeGreaterThan(60.01)
+  })
+
+  it('go on with the next chapter after the sleep timer stopped at the end of a file', async () => {
+    await open(spokenItemWithChapters([60.01, 60]), 58, 1, longer)
+    useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null })
+    await play()
+    await listen(3)
+    expect(ended).toHaveBeenCalledExactlyOnceWith('sleep')
+    useSpokenStore.getState().setSleep(null)
+    // The session answers the stop with its own pause.
+    player.pause()
+    expect(player.observe().position).toBe(60.01)
+
+    await play()
+    expect(heard.src).toBe('https://baander.app/original/part2')
+    expect(heard.currentTime).toBe(0)
+    expect(heard.paused).toBe(false)
   })
 })
 

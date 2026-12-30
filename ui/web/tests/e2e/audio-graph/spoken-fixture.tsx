@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAudioPlayback } from '@/features/player/hooks/use-audio-playback'
 import { audioService } from '@/features/player/services/audio-service'
-import type { ListeningPositions } from '@/features/player/services/listening-positions'
+import type { ListeningPlace, ListeningPositions } from '@/features/player/services/listening-positions'
 import { playSpokenItem, provideListeningPositions, spokenControls } from '@/features/player/services/spoken-controls'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useSpokenStore } from '@/features/player/stores/spoken-store'
@@ -32,10 +32,12 @@ window.Audio = function (...args: ConstructorParameters<typeof Audio>) {
   return element
 } as unknown as typeof Audio
 
+/** The places that the server was told. */
+const reports: ListeningPlace[] = []
 const positions: ListeningPositions = {
   state: async () => ({ position: null, finishedAt: null, speed: null, updatedAt: null }),
   defaultSpeed: async () => 1,
-  report: async () => undefined,
+  report: async (_, { file, offsetMs }) => { reports.push({ file, offsetMs }) },
   reportPath: () => '/position',
   saveSpeed: async () => undefined,
 }
@@ -63,8 +65,8 @@ const fixture = {
     useSpokenStore.getState().show((await response.json()).data)
     await playSpokenItem(itemId, time)
   },
-  setRate: (rate: number) => spokenControls.setRate(rate),
-  sleepAtChapterEnd: () => spokenControls.setSleep('chapter'),
+  controls: spokenControls,
+  reports,
   state: (): BookState => {
     const { observedState, position, rate } = getPlaybackAdapter('spoken')!.observe()
     return {
