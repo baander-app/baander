@@ -61,19 +61,31 @@ import kotlinx.coroutines.launch
 private fun markMenu(marks: Marks, mark: Item): List<MenuItem> {
     val issue = mark.text("issueId")
     val note = mark.text("note")
+    val id = mark.text("markId")
+    val noteLabel = stringResource(if (note.isEmpty()) R.string.note_add else R.string.note_edit)
+    if (mark.isHighlight) {
+        return listOf(
+            MenuItem(noteLabel) { marks.write(issue, mark.pageNumber, id, note) },
+            MenuItem(stringResource(R.string.highlight_remove), isDestructive = true) { marks.removeHighlight(issue, id) },
+        )
+    }
     return listOf(
-        MenuItem(stringResource(if (note.isEmpty()) R.string.note_add else R.string.note_edit)) { marks.write(issue, mark.pageNumber, note) },
+        MenuItem(noteLabel) { marks.write(issue, mark.pageNumber, note) },
         MenuItem(stringResource(R.string.bookmark_remove), isDestructive = true) { marks.remove(issue, mark.pageNumber, note) },
     )
 }
 
-/** The page that a bookmark opens. A shorter file can have left it behind the last one. */
+private val Item.isHighlight get() = text("kind") == "highlight"
+
+/** The page that a mark opens. A shorter file can have left it behind the last one. */
 private val Item.pageToOpen get() = number("openPage").toInt()
 
-/** What a bookmark is called for a screen reader. */
+private val Item.swatch get() = if (isHighlight) swatchOf(text("color")) else null
+
+/** What a mark is called for a screen reader. */
 private fun Modifier.named(mark: Item) = mark.text("label").let { label -> if (label.isEmpty()) this else semantics { contentDescription = label } }
 
-/** The [bookmarks] of the open issue, by page. Those of the shown pages are marked. */
+/** The [bookmarks] and highlights of the open issue, by page. Those of the shown pages are marked. */
 @Composable
 internal fun IssueBookmarks(bookmarks: Shown, marks: Marks, list: LazyListState, onChoose: (Int) -> Unit, first: FocusRequester, end: PaddingValues) {
     Following(bookmarks)
@@ -82,14 +94,16 @@ internal fun IssueBookmarks(bookmarks: Shown, marks: Marks, list: LazyListState,
         if (message.isNotEmpty()) return@Readable Nothing(message)
         LazyColumn(Modifier.fillMaxSize().focusRequester(first).focusGroup(), list, end, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(bookmarks.rows, { it.text("key") }) { mark ->
-                val note = mark.text("text")
+                val text = mark.text("text")
                 PassageRow(
                     mark.title,
-                    if (note.isEmpty()) emptyList() else listOf(PassagePiece(note, isMatch = false)),
+                    if (text.isEmpty()) emptyList() else listOf(PassagePiece(text, isMatch = false)),
                     { onChoose(mark.pageToOpen) },
                     Modifier.named(mark),
                     isSelected = mark.isTrue("shown"),
                     lines = 2,
+                    swatch = mark.swatch,
+                    note = if (mark.isHighlight) mark.text("note") else "",
                     menu = { markMenu(marks, mark) },
                 )
             }
@@ -97,7 +111,7 @@ internal fun IssueBookmarks(bookmarks: Shown, marks: Marks, list: LazyListState,
     }
 }
 
-/** The bookmarks in all issues, the newest first. The field looks for words in their notes. */
+/** The bookmarks and highlights in all issues, the newest first. The field looks for words in their passages and notes. */
 @Composable
 fun BookmarksSection(ways: Ways) {
     val bookmarks = ways.personal.reading.bookmarks
@@ -117,7 +131,9 @@ fun BookmarksSection(ways: Ways) {
             { ways.open(Page.Reader(mark.text("issueId"), mark.pageToOpen)) },
             Modifier.named(mark),
             subtitle = mark.title,
-            note = mark.text("text"),
+            swatch = mark.swatch,
+            passage = if (mark.isHighlight) mark.text("text") else "",
+            note = mark.text("note"),
             menu = { markMenu(ways.personal.reading.marks, mark) + listOfNotNull(ways.entry(R.string.menu_details, Page.Issue(mark.text("issueId")))) },
             shape = ArtworkShape.FrontPage,
             // The date of the issue stands at the end of its name.

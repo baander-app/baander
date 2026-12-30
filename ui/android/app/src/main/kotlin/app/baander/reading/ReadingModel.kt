@@ -36,7 +36,8 @@ class ReadingModel(private val core: ClientCore, private val news: News) {
     val marks = Marks(core, news)
     val bookmarks by lazy { Browsed(core, "reading.allMarks", dates = dates) }
 
-    fun reader(id: String, page: Int, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, id, page, dates, left, marks)
+    fun reader(id: String, page: Int, words: String, scope: CoroutineScope, left: LeftPage?) =
+        ReaderModel(core, scope, id, page, words, dates, left, marks)
 
     fun setRead(issue: String, read: Boolean) = news.work { core.perform("reading.setRead", "issueId" to issue, "read" to read) }
 

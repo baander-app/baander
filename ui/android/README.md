@@ -375,7 +375,8 @@ are in `app/src/main/kotlin/app/baander/reading`.
   `Watched.hide` tells the core then to report the position at once. The core turns, zooms and moves the pages and says
   where each of them stands, and `ReaderStage` draws that and hands on what the fingers do.
 - **Tap at an edge.** It turns the page, or moves one that is larger than the window. `followFingers` finds these taps
-  and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one.
+  and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one. A tap on a
+  highlight, or while something is selected, goes to the core wherever it is.
 - **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
   Only then is a pixel of the picture one of the screen.
 - **Window.** The controls and Android's bars go away together, and come back on the last page, where the way to the next
@@ -387,9 +388,21 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Small pictures.** `PageOverview` tells the core with `reading.overviewSight` which pages are in sight, and the core
   loads those while `reading.overview` is followed. The grid follows a turn only while it stands where `Following` has
   put it, so that it stays where a member has scrolled it.
-- **Bookmarks.** `Marks` sets and removes them, for the reader and for the section Bookmarks. A note is written in a
+- **Bookmarks and highlights.** `Marks` sets and removes them, for the reader and for the section Bookmarks. A note is written in a
   `NoteSheet` in the shell, because the notice that offers it can outlast the reader. What was typed stays there until
   the server has it.
+- **Words.** The core reads the words of the shown pages, decides whether a finger selects, moves or turns, and gives boxes
+  in shares of the page. `drawMarks` in `ReaderWords.kt` draws them over the picture: highlights, found words, the selection
+  and the word cursor of a keyboard. Their colors are `ReaderMarks` in the design tokens.
+- **Handles.** `followFingers` gives a finger that takes a handle to `reading.select`, and every other one to
+  `reading.touch`. The knobs stay inside what the bars of the reader leave free, and the buttons at the sides are away while
+  something is selected.
+- **Bar over a selection.** `placeBar` puts it above the words, below them, or over the middle of a passage as large as the
+  window. It takes the focus only when a key or a screen reader has asked for it.
+- **Highlights without a finger.** `OpenableHighlights` gives each one a name and a place that the Tab key and a screen
+  reader reach. It takes no touches, because a finger on a highlight can also turn the page.
+- **What is only heard.** `Spoken` says what the core counts in `spoken`. It is the last thing drawn, because Android leaves
+  out what lies under something else.
 - **Ribbon.** `ribbonOf` hangs it into the outer corner of what can be seen of a page. The web app has the same rule in
   `placeSign`.
 - **Paper.** `Paper` is a color filter on the picture alone, with the values of `ReaderPaper` in the design tokens. The
@@ -400,7 +413,8 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **After a restart.** The page keeps where the member stood and since when. The issue opens there, unless the server
   knows a later position from another device. A page that was only looked at after a jump is opened by a jump again.
 - **Keys.** While an issue is open the space bar reads on instead of pausing the music. Tab brings the controls back. B
-  sets the bookmark, O opens the panel and Backspace leads back after a jump, also while the panel has the focus.
+  sets the bookmark, O opens the panel and Backspace leads back after a jump, also while the panel has the focus. Enter puts
+  a cursor on the first word in sight, which the arrows move, and Shift with them selects. Enter then goes to the bar.
 - **Search by name.** `Found` asks for titles and issues while somebody types, as for the other kinds, and shows the
   core's `message` where issues are missing.
 - **Search for words.** `WordsField` asks only when it is submitted. The pages of all issues are a page of their own,

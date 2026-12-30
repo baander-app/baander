@@ -53,6 +53,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
     Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
     Marks(Form.Phone, { WithoutAndWithFocus { MarksSample() } }),
+    Bar(Form.Phone, { WithoutAndWithFocus { FloatingBarSample() } }),
     Listening(Form.Phone, { WithoutAndWithFocus { ListeningSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
@@ -307,6 +308,32 @@ private fun MarksSample() = Stack {
     PassageRow("Page 9", emptyList(), {}, menu = menu)
     PassageRow("Page 48", listOf(PassagePiece(note, isMatch = false)), {}, lines = 2, menu = menu)
     ListRow("Harbour Weekly, 24 December 2026", {}, subtitle = "Page 48", note = note, menu = menu, shape = ArtworkShape.FrontPage, wraps = true) { FrontPage() }
+    val passage = "The harbour library opens its reading room again after a winter of repairs and volunteers carried every shelf back"
+    val pink = ReaderMarks.Light.pink
+    PassageRow("Page 48", listOf(PassagePiece(passage, isMatch = false)), {}, lines = 2, swatch = pink, note = note, menu = menu)
+    ListRow("Garden Almanac", {}, subtitle = "Page 48", swatch = pink, passage = passage, note = note, menu = menu, shape = ArtworkShape.FrontPage) { FrontPage() }
+}
+
+/** The bar over words that somebody has selected, and over a highlight. */
+@Composable
+private fun FloatingBarSample() = Stack {
+    val colors = with(ReaderMarks.Light) { mapOf("Yellow" to yellow, "Green" to green, "Blue" to blue, "Pink" to pink) }
+    for (problem in listOf("", "A highlight has at most 4,000 characters. Select less.")) {
+        FloatingBar(problem = problem) {
+            IconButton(Lucide.Copy, "Copy", {})
+            for ((name, color) in colors) {
+                val isChosen = problem.isEmpty() && name == "Green"
+                val button = @Composable { ColorButton(color, "$name highlight", isChosen, {}, enabled = problem.isEmpty()) }
+                if (problem.isEmpty()) button() else NotFocused(button)
+            }
+            if (problem.isEmpty()) {
+                IconButton(Lucide.Pencil, "Edit the note", {})
+                IconButton(Lucide.Trash2, "Remove", {})
+            } else {
+                NotFocused { IconButton(Lucide.Pencil, "Note", {}, enabled = false) }
+            }
+        }
+    }
 }
 
 /** What the pages of audiobooks and podcasts add: covers of another form, episodes with a Play button, and notes with links. */

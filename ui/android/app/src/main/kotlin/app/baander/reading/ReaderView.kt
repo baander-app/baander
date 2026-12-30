@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
 import app.baander.design.RadioRow
+import app.baander.design.ReaderMarks
 import app.baander.design.ReaderPaper
 import app.baander.design.Sheet
 import app.baander.design.SwitchRow
@@ -28,6 +29,9 @@ internal enum class Paper(private val key: String, val filter: ColorFilter?, val
     Dimmed("dimmed", multiplied(ReaderPaper.Dimmed), ReaderPaper.Dimmed),
     Inverted("inverted", ColorFilter.colorMatrix(ColorMatrix(ReaderPaper.Inverted)), Color.Black),
     ;
+
+    /** What is marked on a page has colors of its own on black. */
+    val marks get() = if (this == Inverted) ReaderMarks.Inverted else ReaderMarks.Light
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key } ?: Printed

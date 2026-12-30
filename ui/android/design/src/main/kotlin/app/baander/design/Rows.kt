@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
@@ -67,8 +68,8 @@ enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize)
 
 /**
  * A song, an episode or another item in a list. [number] is its place on an album and [time] its length. The [subtitle]
- * makes room for the [subtitleEnd], which is never cut. A [note] that somebody has written has two lines below them. A title
- * whose end matters [wraps]. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
+ * makes room for the [subtitleEnd], which is never cut. Below them have a marked [passage], with the [swatch] of its color
+ * beside the subtitle, and the [note] that somebody has written two lines each. A title whose end matters [wraps]. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
  * and its [end].
  */
 @Composable
@@ -78,6 +79,8 @@ fun ListRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleEnd: String? = null,
+    swatch: HighlightColors? = null,
+    passage: String? = null,
     note: String? = null,
     number: String? = null,
     time: String? = null,
@@ -123,11 +126,14 @@ fun ListRow(
         }
         Column(Modifier.weight(1f)) {
             Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = !wraps)
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!subtitle.isNullOrEmpty()) Text(subtitle, TextRole.BodySm, Modifier.weight(1f, fill = false), quiet, cut = true)
                 if (!subtitleEnd.isNullOrEmpty()) Text(subtitleEnd, TextRole.BodySm, color = quiet, cut = true)
+                if (swatch != null) Swatch(swatch, 10.dp, Modifier.padding(start = 8.dp))
             }
-            if (!note.isNullOrEmpty()) PassageText(listOf(PassagePiece(note, isMatch = false)), quiet, lines = 2)
+            if (!passage.isNullOrEmpty()) PassageText(listOf(PassagePiece(passage, isMatch = false)), quiet, lines = 2)
+            val noteColor = if (passage.isNullOrEmpty()) quiet else colors.foreground
+            if (!note.isNullOrEmpty()) PassageText(listOf(PassagePiece(note, isMatch = false)), noteColor, lines = 2)
             itemMenu?.Show()
         }
         if (time != null) Text(time, TextRole.MonoSm, color = quiet)
@@ -254,6 +260,15 @@ private fun SwitchMark(checked: Boolean, modifier: Modifier = Modifier) {
     )
 }
 
+/** A color as a disc, with an [edge] that keeps it apart from a surface of the same color. */
+@Composable
+internal fun Swatch(color: Color, size: Dp, modifier: Modifier = Modifier, edge: Color = BaanderTheme.colors.inputBoundary) =
+    Box(modifier.size(size).background(color, CircleShape).border(1.dp, edge, CircleShape))
+
+/** The color of a highlight, as it is on white paper without its transparency. */
+@Composable
+internal fun Swatch(color: HighlightColors, size: Dp, modifier: Modifier = Modifier) = Swatch(color.fill.copy(alpha = 1f), size, modifier, color.line)
+
 /** One of several options, of which one is chosen. An option that is a color shows it as its [swatch]. */
 @Composable
 fun RadioRow(
@@ -306,7 +321,7 @@ private fun OptionFrame(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (swatch != null) Box(Modifier.size(20.dp).background(swatch, CircleShape).border(1.dp, colors.inputBoundary, CircleShape))
+        if (swatch != null) Swatch(swatch, 20.dp)
         Column(Modifier.weight(1f)) {
             Text(label, TextRole.Body)
             if (subtitle != null) Text(subtitle, TextRole.BodySm, color = quiet)

@@ -72,7 +72,7 @@ class Personal(
     fun pageSearch(page: Page.PageSearch) = detail(page) { reading.pagesWith(page.words) }
 
     /** Android has kept which page of the issue somebody has [left], unless it is still open. */
-    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, page.page, scope, left) }
+    fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, page.page, page.words, scope, left) }
 
     /** The pages of an issue lie over everything else. */
     var isReading = false

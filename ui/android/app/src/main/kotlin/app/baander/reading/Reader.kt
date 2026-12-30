@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.IntSize
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.Item
+import app.baander.core.call
 import app.baander.core.failing
 import app.baander.core.parametersOf
 import app.baander.core.perform
@@ -70,6 +71,15 @@ data class Reader(
     val sheets: List<Sheet> = emptyList(),
     val taps: Int = 0,
     val controlsRest: Long = 3_000,
+    val selection: Selection? = null,
+    /** The keys move a cursor among the words of the page. */
+    val wordCursor: Boolean = false,
+    /** Counts how often a key has asked for the bar over the [selection]. */
+    val barAsked: Int = 0,
+    /** What a screen reader says, and what a notice tells, each time that it counts on. */
+    val spoken: Told = Told(),
+    val notice: Told = Told(),
+    val highlightColors: List<ViewChoice> = emptyList(),
 ) {
     val isReading get() = status == "reading"
 
@@ -98,7 +108,55 @@ data class Reader(
         val mayRetry: Boolean = false,
         val text: String = "",
         val bookmarked: Boolean = false,
+        val highlights: List<Highlight> = emptyList(),
+        /** Where the words are that were searched. */
+        val finds: List<Find> = emptyList(),
+        val selected: List<Box> = emptyList(),
+        val cursor: Box? = null,
     )
+
+    /** A place on a page, in shares of its width and its height. */
+    @Serializable
+    data class Box(val left: Float, val top: Float, val width: Float, val height: Float)
+
+    /** A highlight of the member, with a box for each line. It is [chosen] while the bar over it is open. */
+    @Serializable
+    data class Highlight(val key: String, val color: String, val boxes: List<Box>, val chosen: Boolean = false, val label: String = "")
+
+    @Serializable
+    data class Find(val key: String, val boxes: List<Box>)
+
+    /** The words that somebody has selected on a [page], or a highlight whose bar is open, which the [kind] tells. */
+    @Serializable
+    data class Selection(
+        val kind: String,
+        val page: Int,
+        /** A finger is changing it, and nothing should lie over the words. */
+        val moving: Boolean = false,
+        val box: Box,
+        /** Fingers have made it, and move its ends by handles. */
+        val handles: Boolean = false,
+        val start: End? = null,
+        val end: End? = null,
+        /** Those of a highlight. */
+        val markId: String = "",
+        val issueId: String = "",
+        val color: String = "",
+        val note: String = "",
+        val noteLabel: String = "",
+        val removable: Boolean = false,
+        /** Why these words cannot be highlighted. */
+        val problemText: String = "",
+    ) {
+        val isHighlight get() = kind == "highlight"
+    }
+
+    /** An end of the selected words: the edge of a word, as a [Box] without a width. */
+    @Serializable
+    data class End(val x: Float, val top: Float, val height: Float)
+
+    @Serializable
+    data class Told(val count: Int = 0, val text: String = "")
 
     /** Whether the [page] whose number stands in the page field has a bookmark. "Remove the bookmark of page 40" */
     @Serializable
@@ -152,7 +210,8 @@ data class LeftPage(val page: Int, val at: Long, val isLook: Boolean = false) : 
 /**
  * An issue that is open until [close]. The client core turns, zooms and moves its pages, holds their pictures and reports
  * where the member stands. The issue opens at a [page] that a search or a bookmark has named, or with 0 where the member
- * stopped. After Android has ended the app it opens at the page that was [left].
+ * stopped. The [words] of such a search are marked on the pages. After Android has ended the app the issue opens at the page
+ * that was [left].
  */
 @Stable
 class ReaderModel(
@@ -160,13 +219,19 @@ class ReaderModel(
     private val scope: CoroutineScope,
     private val id: String,
     page: Int,
+    words: String,
     dates: JsonObject,
     private var left: LeftPage?,
     private val marks: Marks,
 ) : AutoCloseable {
     // Whoever has read on from the named page does not come back to it.
-    private val watched =
-        core.watch<Reader>("reading.reader", "issueId" to id, "page" to page.takeIf { it > 0 && left?.isLook != false }, "dates" to dates)
+    private val watched = core.watch<Reader>(
+        "reading.reader",
+        "issueId" to id,
+        "page" to page.takeIf { it > 0 && left?.isLook != false },
+        "q" to words.ifEmpty { null },
+        "dates" to dates,
+    )
     private var window: JsonObject? = null
 
     var reader by mutableStateOf(Reader())
@@ -231,8 +296,8 @@ class ReaderModel(
     fun turn(step: Int) = act("turn", "step" to step)
     fun goTo(page: Int) = act("goTo", "page" to page)
 
-    /** What a key means, as the core names it. */
-    fun press(key: String) = act("press", "key" to key)
+    /** What a key means, as the core names it. With Shift it [extends] the selected words. */
+    fun press(key: String, extends: Boolean = false) = act("press", "key" to key, "extends" to true.takeIf { extends })
     fun shiftPairs() = act("shiftPairs")
 
     /** Back to the page before the last jump. */
@@ -252,8 +317,38 @@ class ReaderModel(
 
     /** The pages from [first] to [last] are in sight. */
     fun seeOverview(first: Int, last: Int) = act("overviewSight", "first" to first, "last" to last)
-    fun touch(phase: String, finger: Long, x: Float, y: Float, time: Long) =
-        act("touch", "phase" to phase, "id" to finger, "x" to x, "y" to y, "time" to time, "mouse" to false)
+    fun touch(phase: String, finger: Long, x: Float, y: Float, time: Long, isMouse: Boolean) =
+        act("touch", "phase" to phase, "id" to finger, "x" to x, "y" to y, "time" to time, "mouse" to isMouse)
+
+    /** A finger on the [handle] at the start or the end of the selected words. */
+    fun select(handle: String, phase: String, x: Float, y: Float) = act("select", "handle" to handle, "phase" to phase, "x" to x, "y" to y)
+
+    /** Opens the bar over a highlight that is in sight. */
+    fun openHighlight(key: String) = act("openHighlight", "key" to key)
+
+    /** The words that are selected or highlighted, with the sentence about their copy. Null when they are gone. */
+    suspend fun selectedText(): Item? = try {
+        core.call<Item>("reading.selectedText")
+    } catch (_: ClientFailure) {
+        null
+    }
+
+    /** Highlights the selected words, or gives the highlight that is open another color. */
+    fun highlight(color: String) {
+        val selection = reader.selection ?: return
+        if (selection.isHighlight) marks.recolor(selection.issueId, selection.markId, color) else marks.highlight(color)
+    }
+
+    /** Has a note written for the selected words, which highlights them, or for the highlight that is open. */
+    fun writeNote() {
+        val selection = reader.selection ?: return
+        if (selection.isHighlight) marks.write(selection.issueId, selection.page, selection.markId, selection.note) else marks.writeForSelected(selection.page)
+    }
+
+    fun removeHighlight() {
+        val selection = reader.selection ?: return
+        marks.removeHighlight(selection.issueId, selection.markId)
+    }
 
     fun retryPage(page: Int) = act("retryPage", "page" to page)
 

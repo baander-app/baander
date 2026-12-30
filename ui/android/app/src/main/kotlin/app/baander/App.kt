@@ -81,8 +81,11 @@ sealed interface Page : NavKey {
     /** The pages of all issues that have these words. */
     @Serializable data class PageSearch(val words: String) : Page
 
-    /** The pages of an issue, which have the whole window. It opens at a [page] that was found, or with 0 where the member stopped. */
-    @Serializable data class Reader(val id: String, val page: Int = 0) : Page
+    /**
+     * The pages of an issue, which have the whole window. It opens at a [page] that was found by its [words], or that a
+     * bookmark names, or with 0 where the member stopped.
+     */
+    @Serializable data class Reader(val id: String, val page: Int = 0, val words: String = "") : Page
     @Serializable data object Countries : Page
     @Serializable data object Settings : Page
     @Serializable data object QualityLimit : Page

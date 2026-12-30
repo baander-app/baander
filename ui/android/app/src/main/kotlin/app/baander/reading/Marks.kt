@@ -11,11 +11,11 @@ import app.baander.core.News
 import app.baander.core.call
 import app.baander.core.perform
 
-/** What a member does with their bookmarks, in an open issue and in the list of all of them. */
+/** What a member does with their bookmarks and highlights, in an open issue and in the list of all of them. */
 @Stable
 class Marks(private val core: ClientCore, private val news: News) {
-    /** The note about a page that the member is writing. It begins with what is there. */
-    class Writing(val issue: String, val page: Int, val note: String)
+    /** The note about something on a [page] that the member is writing. It begins with what is there. */
+    class Writing(val page: Int, val note: String, internal val save: suspend (String) -> Item)
 
     var writing by mutableStateOf<Writing?>(null)
         private set
@@ -26,15 +26,33 @@ class Marks(private val core: ClientCore, private val news: News) {
     }
 
     /** Its [note] comes back with it. */
-    fun remove(issue: String, page: Int, note: String) = news.work {
-        val answer = core.call<Item>("reading.removeMark", "issueId" to issue, "page" to page, "note" to note)
+    fun remove(issue: String, page: Int, note: String) = removed("issueId" to issue, "page" to page, "note" to note)
+    fun removeHighlight(issue: String, id: String) = removed("issueId" to issue, "markId" to id)
+
+    private fun removed(vararg mark: Pair<String, Any?>) = news.work {
+        val answer = core.call<Item>("reading.removeMark", *mark)
         news.tell(answer.text("message")) {
-            answer.item("restore")?.let { restore -> news.work { core.perform("reading.setBookmark", restore.json) } }
+            answer.item("restore")?.let { restore -> news.work { core.perform("reading.restoreMark", restore.json) } }
         }
     }
 
+    /** Highlights the words that are selected in the open issue. */
+    fun highlight(color: String) = news.work { core.perform("reading.highlight", "color" to color) }
+    fun recolor(issue: String, id: String, color: String) =
+        news.work { core.perform("reading.changeMark", "issueId" to issue, "markId" to id, "color" to color) }
+
     fun write(issue: String, page: Int, note: String) {
-        writing = Writing(issue, page, note)
+        writing = Writing(page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
+    }
+
+    /** For the highlight [id]. */
+    fun write(issue: String, page: Int, id: String, note: String) {
+        writing = Writing(page, note) { core.call("reading.changeMark", "issueId" to issue, "markId" to id, "note" to it) }
+    }
+
+    /** For the words that are selected in the open issue. With the note they become a highlight in the first color. */
+    fun writeForSelected(page: Int) {
+        writing = Writing(page, "") { core.call("reading.highlight", "color" to "yellow", "note" to it) }
     }
 
     fun stopWriting() {
@@ -43,7 +61,7 @@ class Marks(private val core: ClientCore, private val news: News) {
 
     /** Throws a ClientFailure when the server does not take the note. */
     suspend fun save(written: Writing, note: String) {
-        val answer = core.call<Item>("reading.setBookmark", "issueId" to written.issue, "page" to written.page, "note" to note)
+        val answer = written.save(note)
         if (writing === written) writing = null
         news.tell(answer.text("message"))
     }

@@ -2,12 +2,16 @@ package app.baander.reading
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import app.baander.Page
 import app.baander.SampleLibrary
 import app.baander.TestApp
@@ -35,8 +39,16 @@ private fun ComposeTestRule.find(words: String) {
     press("Search the pages")
 }
 
+/** One in each color, over the headline and over lines that touch each other. */
+private fun SampleReading.highlightSome() {
+    highlight(12, "blue", 0..4)
+    highlight(12, "yellow", 0..2, lines = 2..5, note = "Show this to Ghita")
+    highlight(12, "green", 1..3, lines = 8..8)
+    highlight(12, "pink", 2..4, lines = 11..13)
+}
+
 /** Compares the pages of magazines and an open issue with their pictures in `src/test/screenshots`, on a phone and on tablets. */
-@OptIn(ExperimentalRoborazziApi::class)
+@OptIn(ExperimentalRoborazziApi::class, ExperimentalTestApi::class)
 @RunWith(ParameterizedRobolectricTestRunner::class)
 class ReadingScreenshotTest(private val page: Sample, private val screen: Screen, private val isDark: Boolean, private val textSize: Int) {
     enum class Screen(val size: String) { Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port") }
@@ -74,12 +86,37 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             press("Add a note")
             onNodeWithContentDescription("Note").performTextInput(NOTE)
         }),
+        ReaderSelection("of 64", { press("Harbour Weekly") }, { select(12, 1..3) }),
+        ReaderSelectionAtTheEdge("of 64", { press("Harbour Weekly") }, {
+            zoomTo(2.5)
+            select(12, 1..1)
+        }),
+        ReaderSelectionTooLong("Select less", { press("Harbour Weekly") }, {
+            problem = "A highlight has at most 4,000 characters. Select less."
+            select(12, 0..4)
+        }),
+        ReaderHighlights("of 64", { press("Harbour Weekly") }, { highlightSome() }),
+        ReaderHighlightsInverted("of 64", { press("Harbour Weekly") }, {
+            view["paper"] = "inverted"
+            highlightSome()
+        }),
+        ReaderHighlightOpen("of 64", {
+            press("Harbour Weekly")
+            onNodeWithContentDescription("Yellow highlight, page 12, library opens its").performSemanticsAction(SemanticsActions.OnClick)
+        }, { highlightSome() }),
+        ReaderWordCursor("of 64", {
+            press("Harbour Weekly")
+            onNodeWithContentDescription("Page 12 of 64").performKeyInput { pressKey(Key.Enter) }
+        }),
+        ReaderFinds("of 64", { find("harbour library"); press("Page 12") }),
+        ReaderHighlightRows("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { highlightSome() }),
         ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
         ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
         ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
         ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
         ReaderSearchWithoutText("This issue has no searchable text.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
+        Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
         Bookmarks("Page 48", { pressTab("Bookmarks") }),
         BookmarksNone("No bookmarks yet", { pressTab("Bookmarks") }, { bookmarks.clear() }),
         BookmarkMenu("Remove the bookmark", { pressTab("Bookmarks"); hold("Harbour Weekly, 24 December 2026, page 7") }),
@@ -128,11 +165,13 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
+                Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
             )
         private val inLargeText =
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
+                Sample.ReaderSelection, Sample.ReaderSelectionTooLong, Sample.ReaderHighlightRows, Sample.Highlights,
             )
 
         @JvmStatic

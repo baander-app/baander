@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.input.selectAll
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -61,13 +63,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -75,6 +81,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -85,6 +93,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -136,9 +145,9 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
     LaunchedEffect(model, window, pixels, beside) {
         if (window != IntSize.Zero) model.resize(window.width / pixels - beside.value, window.height / pixels, pixels)
     }
-    // Android may have ended the app, and the core with the words.
-    var words by rememberSaveable { mutableStateOf("") }
-    if (reader.isReading) LaunchedEffect(model) { if (words != model.search.words) model.find(words) }
+    // Android may have ended the app, and the core with the words. The core knows those that the page was found by.
+    var words by rememberSaveable { mutableStateOf(page.words) }
+    if (reader.isReading) LaunchedEffect(model) { if (words != page.words) model.find(words) }
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onSizeChanged { window = it }) {
         when {
             reader.isReading -> OpenIssue(model, personal, tab, { tab = it }, isOver, beside, onIssue, onBack) {
@@ -177,8 +186,10 @@ private fun OpenIssue(
     LaunchedEffect(model) { snapshotFlow { model.reader.taps }.drop(1).collect { controls.toggle() } }
     // The way to the next issue is among them.
     LaunchedEffect(reader.after) { if (!reader.after) controls.touch() }
+    var isUsingBar by remember { mutableStateOf(false) }
+    var isOnPages by remember { mutableStateOf(false) }
     // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
-    LaunchedEffect(controls.isShown) { if (tab == null && !isUsingControls) pages.requestFocus() }
+    LaunchedEffect(controls.isShown) { if (tab == null && !isUsingControls && !isUsingBar) pages.requestFocus() }
     LaunchedEffect(tab == null) { if (tab == null) pages.requestFocus() }
     // Somebody has opened the panel, and nothing in it has the focus yet.
     var takesFocus by remember { mutableStateOf(false) }
@@ -198,6 +209,33 @@ private fun OpenIssue(
     val scope = rememberCoroutineScope()
     BackHandler(reader.zoom > 1) { model.press("zoomReset") }
     BackHandler(tab != null, close)
+    val selection = reader.selection
+    BackHandler((selection != null || reader.wordCursor) && !isCovered) { model.press("escape") }
+    val haptics = LocalHapticFeedback.current
+    val isSelecting = selection != null && !selection.isHighlight
+    LaunchedEffect(isSelecting) { if (isSelecting && selection.handles && selection.moving) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    LaunchedEffect(model) {
+        var told = model.reader.notice.count
+        snapshotFlow { model.reader.notice }.collect {
+            if (it.count > told) personal.news.tell(it.text)
+            told = it.count
+        }
+    }
+    val bar = remember { FocusRequester() }
+    val input = LocalInputModeManager.current
+    // A key or a screen reader has asked for the bar, which comes once the selection is at rest. A finger has not, and what
+    // somebody hears goes on.
+    var isBarAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(model) { snapshotFlow { model.reader.barAsked }.drop(1).collect { isBarAsked = true } }
+    val showsBar = selection != null && !selection.moving
+    LaunchedEffect(isBarAsked, showsBar) {
+        if (!isBarAsked || !showsBar) return@LaunchedEffect
+        withFrameNanos {}
+        // The focus of a screen reader follows that of the keys, which there is none of while the screen is touched.
+        input.requestInputMode(InputMode.Keyboard)
+        bar.requestFocus()
+        isBarAsked = false
+    }
     Box(
         Modifier.fillMaxSize().onKeyEvent { event ->
             val act = when (event.plainKey) {
@@ -222,29 +260,66 @@ private fun OpenIssue(
                 }
                 .onKeyEvent { event ->
                     val name = nameOf(event.plainKey) ?: return@onKeyEvent false
-                    if (event.type == KeyEventType.KeyDown) model.press(name)
+                    // From a highlight they lead back to the pages, which can be others then.
+                    if (isOnPages) pages.requestFocus()
+                    if (event.type == KeyEventType.KeyDown) model.press(name, extends = event.isShiftPressed && (selection != null || reader.wordCursor))
                     true
                 },
         ) {
             var above by remember { mutableStateOf(0.dp) }
             var below by remember { mutableStateOf(0.dp) }
             val covered by animateDpAsState(if (controls.isShown) above else 0.dp, tween(120, easing = EaseOut))
-            ReaderStage(model, { covered }, Modifier.fillMaxSize().readAsPart(1).focusRequester(pages).focusable(), onTouch = pages::requestFocus)
+            // The bars count as if they were always there, so that nothing moves when they come and go.
+            val sides = edges.only(WindowInsetsSides.Horizontal)
+            val direction = LocalLayoutDirection.current
+            val free: Density.(IntSize) -> Rect = {
+                Rect(sides.getLeft(this, direction).toFloat(), above.toPx(), (it.width - sides.getRight(this, direction)).toFloat(), it.height - below.toPx())
+            }
+            ReaderStage(
+                model,
+                { covered },
+                free,
+                Modifier.fillMaxSize().readAsPart(4).onFocusChanged { isOnPages = it.hasFocus }.focusRequester(pages).focusable(),
+                onTouch = {
+                    isBarAsked = false
+                    pages.requestFocus()
+                },
+                onHover = controls::touch,
+                onOpen = {
+                    model.openHighlight(it)
+                    isBarAsked = true
+                },
+            )
             AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
                 Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
                     TopBar(
                         model, tab, openPanel, openSearch, { isChoosingView = true }, onBack,
                         Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
                     )
-                    TurnButton(model, controls, -1)
-                    TurnButton(model, controls, 1)
+                    // They would lie over the handles, which a finger needs now, and beside the bar.
+                    if (selection == null) for (step in listOf(-1, 1)) TurnButton(model, controls, step)
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
-                        WaysOn(model, controls, onIssue, Modifier.readAsPart(5))
-                        BottomBar(model, onDone = pages::requestFocus, Modifier.readAsPart(6).keepsThere(controls))
+                        WaysOn(model, controls, onIssue, Modifier.readAsPart(6))
+                        BottomBar(model, onDone = pages::requestFocus, Modifier.readAsPart(7).keepsThere(controls))
                     }
                 }
             }
-            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (controls.isShown) below else 0.dp).readAsPart(4))
+            if (selection != null && showsBar) {
+                // It loses the focus before it goes.
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (isUsingBar) pages.requestFocus()
+                        isUsingBar = false
+                    }
+                }
+                val using = Modifier.onFocusChanged { if (it.hasFocus || model.reader.selection?.moving == false) isUsingBar = it.hasFocus }
+                SelectionBar(model, personal.news, selection, bar, using.readAsPart(3)) { window ->
+                    val at = placeOf(selection.page, reader) ?: return@SelectionBar null
+                    val room = free(window)
+                    BarPlace(selection.box.on(at), handlesOf(selection, at, room), room)
+                }
+            }
+            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (controls.isShown) below else 0.dp).readAsPart(5))
         }
         if (tab != null) {
             ReaderPanel(
@@ -279,6 +354,7 @@ private fun OpenIssue(
                 }
             }
         }
+        Spoken(reader.spoken, Modifier.align(Alignment.BottomStart).readAsPart(8))
         if (isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(edges.asPaddingValues().calculateBottomPadding()))
     }
     if (isChoosingView) ViewSheet(model) { isChoosingView = false }
@@ -296,7 +372,10 @@ private val fading = tween<Float>(120, easing = EaseOut)
 
 private fun Modifier.noticePlace(above: Dp) = padding(8.dp).padding(bottom = above).widthIn(max = 480.dp)
 
-/** The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. */
+/**
+ * The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. What stands over
+ * the middle of them comes first, because the highlights of a page follow it.
+ */
 private fun Modifier.readAsPart(number: Int) = semantics {
     isTraversalGroup = true
     traversalIndex = number.toFloat()
@@ -318,6 +397,7 @@ private fun nameOf(key: Key?): String? = when (key) {
     Key.Plus, Key.Equals, Key.NumPadAdd -> "zoomIn"
     Key.Minus, Key.NumPadSubtract -> "zoomOut"
     Key.Zero, Key.NumPad0 -> "zoomReset"
+    Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> "enter"
     else -> null
 }
 
@@ -403,7 +483,7 @@ private fun BoxScope.TurnButton(model: ReaderModel, controls: Controls, step: In
             .align(if (isNext) Alignment.CenterEnd else Alignment.CenterStart)
             .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 8.dp)
-            .readAsPart(if (isNext) 3 else 2)
+            .readAsPart(if (isNext) 2 else 1)
             .keepsThere(controls),
     ) {
         IconButton(

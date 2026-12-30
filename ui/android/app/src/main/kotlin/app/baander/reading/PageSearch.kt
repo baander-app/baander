@@ -100,14 +100,14 @@ fun PageSearchPage(words: String, found: Shown, ways: Ways, onBack: () -> Unit) 
                     val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     Text(value.text("message"), TextRole.Body, spoken, BaanderTheme.colors.mutedForeground)
                 }
-                items(value.items("issues")) { FoundIssue(it, ways) }
+                items(value.items("issues")) { FoundIssue(it, words, ways) }
             }
         }
     }
 }
 
 @Composable
-private fun FoundIssue(found: Item, ways: Ways) {
+private fun FoundIssue(found: Item, words: String, ways: Ways) {
     val issue = found.item("issue") ?: return
     Column(Modifier.widthIn(max = 960.dp).background(BaanderTheme.colors.card, RoundedCornerShape(Radius.Lg)).padding(8.dp), Arrangement.spacedBy(2.dp)) {
         IssueRow(issue, ways)
@@ -115,7 +115,7 @@ private fun FoundIssue(found: Item, ways: Ways) {
             PassageRow(
                 page.text("pageText"),
                 page.pieces,
-                { ways.open(Page.Reader(issue.id, page.pageNumber)) },
+                { ways.open(Page.Reader(issue.id, page.pageNumber, words)) },
                 isWide = BaanderTheme.form == Form.Tablet,
             )
         }

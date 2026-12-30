@@ -296,9 +296,11 @@ class KeyboardTest {
         compose.waitUntil { core.last("queue.start") != null }
     }
 
-    /** An issue that is open at page 12, with the panel that a key has opened. */
-    private fun openPanel() {
-        SampleReading(core).into(app)
+    private val reading = SampleReading(core)
+
+    /** Opens the issue that was left at page 12. */
+    private fun openIssue() {
+        reading.into(app)
         open()
         giveFocusTo("Reading")
         enter()
@@ -306,6 +308,11 @@ class KeyboardTest {
         giveFocusTo("Harbour Weekly")
         enter()
         awaitPages("Page 12 of 64")
+    }
+
+    /** The same with the panel that a key has opened. */
+    private fun openPanel() {
+        openIssue()
         press(KeyEvent.KEYCODE_O)
         assertEquals("Page 12", focused)
     }
@@ -361,6 +368,49 @@ class KeyboardTest {
         assertEquals("Remove the bookmark", focused)
         enter()
         compose.waitUntil { core.last("reading.removeMark") != null }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theKeysSelectWordsAndGoToTheBarOverThem() {
+        openIssue()
+        press(KeyEvent.KEYCODE_ENTER)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("The arrows are for the words now.", "Page 12 of 64", focused)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, isShift = true)
+        assertEquals("""{"key":"right","extends":true}""", core.last("reading.press"))
+        press(KeyEvent.KEYCODE_ENTER)
+        assertEquals("Copy", focused)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("Yellow highlight", focused)
+        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals("The arrows stay in the bar.", "Note", focused)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        enter()
+        compose.waitUntil { core.last("reading.highlight") == """{"color":"pink"}""" }
+        assertEquals("Page 12 of 64", focused)
+
+        // First the word cursor goes, and then the issue.
+        keys.back()
+        assertEquals("Page 12 of 64", focused)
+        keys.back()
+        compose.await("Continue reading")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun tabReachesAHighlightAndEnterOpensItsBar() {
+        reading.highlight(12, "blue", 0..2)
+        openIssue()
+        tab()
+        assertEquals("Blue highlight, page 12, library opens its", focused)
+        enter()
+        assertEquals("Copy", focused)
+        repeat(6) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals("Remove", focused)
+        enter()
+        compose.await("The highlight on page 12 was removed")
+        assertEquals("Page 12 of 64", focused)
     }
 
     @Test

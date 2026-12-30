@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,23 +71,68 @@ import kotlin.math.roundToInt
 
 /**
  * The pages of the open issue where the client core places them, with those beside them for a finger to pull in. It hands
- * on what the fingers do, and says when one [begins][onTouch]. The bar over the upper edge has [covered] so much.
+ * on what the fingers do, and says when one [begins][onTouch] and when a mouse [hovers][onHover]. The bar over the upper edge
+ * has [covered] so much, and the handles of selected words stand in what is [free] of the window.
  */
 @Composable
-internal fun ReaderStage(model: ReaderModel, covered: () -> Dp, modifier: Modifier, onTouch: () -> Unit) {
+internal fun ReaderStage(
+    model: ReaderModel,
+    covered: () -> Dp,
+    free: Density.(IntSize) -> Rect,
+    modifier: Modifier,
+    onTouch: () -> Unit,
+    onHover: () -> Unit,
+    onOpen: (key: String) -> Unit,
+) {
     val reader = model.reader
     val touched by rememberUpdatedState(onTouch)
+    val hovered by rememberUpdatedState(onHover)
+    val currentFree by rememberUpdatedState(free)
+    val colors = BaanderTheme.colors
     Box(
         modifier
-            .pointerInput(model) { awaitPointerEventScope { followFingers(model) { touched() } } }
+            .pointerInput(model) {
+                awaitPointerEventScope { followFingers(model, handles = { handlesIn(model.reader, currentFree(size)) }, { touched() }, { hovered() }) }
+            }
+            .drawWithContent {
+                drawContent()
+                for (handle in handlesIn(reader, currentFree(IntSize(size.width.roundToInt(), size.height.roundToInt())))) {
+                    drawHandle(handle, colors.primary, colors.background)
+                }
+            }
             // A screen reader says the pages after each turn.
             .semantics {
                 liveRegion = LiveRegionMode.Polite
                 contentDescription = reader.shownText
             },
     ) {
-        for (sheet in reader.sheets) key(sheet.key) { SheetOfPages(model, sheet, reader.settles, covered) }
+        for (sheet in reader.sheets) key(sheet.key) { SheetOfPages(model, sheet, reader.settles, covered, onOpen) }
     }
+}
+
+/**
+ * Says a sentence that nobody sees. The same one twice in a row counts as another only with something that is not heard, and
+ * nothing is said of a place that lies under something else.
+ */
+@Composable
+internal fun Spoken(told: Reader.Told, modifier: Modifier) = Box(
+    modifier.size(1.dp).semantics {
+        liveRegion = LiveRegionMode.Polite
+        text = AnnotatedString(if (told.count % 2 == 0) told.text else told.text + "\u200B")
+    },
+)
+
+/** Where a shown page is now, or null for one that is out of sight. */
+internal fun Density.placeOf(page: Int, reader: Reader): Rect? {
+    val sheet = reader.sheets.firstOrNull { it.side == 0 } ?: return null
+    val shown = sheet.pages.firstOrNull { it.page == page } ?: return null
+    val place = sheet.placeOf(shown, Rect(Offset(sheet.left, sheet.top) * density, Size(sheet.width, sheet.height) * density))
+    return Rect(place.left.toFloat(), place.top.toFloat(), place.right.toFloat(), place.bottom.toFloat()).translate(sheet.offset * density, 0f)
+}
+
+internal fun Density.handlesIn(reader: Reader, free: Rect): List<Handle> {
+    val selection = reader.selection ?: return emptyList()
+    return handlesOf(selection, placeOf(selection.page, reader) ?: return emptyList(), free)
 }
 
 /** How near to the left or right edge a tap turns the page: where the buttons for that are, and further in on a wide window. */
@@ -94,21 +141,42 @@ private const val EDGE_SHARE = 0.125f
 
 /**
  * Tells the core of each finger. A tap at an edge is no business of its own there: it turns without the wait for a second
- * tap, or moves a page that is larger than the window as an arrow key does.
+ * tap, or moves a page that is larger than the window as an arrow key does. A finger that takes one of the [handles] moves
+ * that, and nothing else.
  */
-private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, onTouch: () -> Unit) {
+private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, handles: () -> List<Handle>, onTouch: () -> Unit, onHover: () -> Unit) {
     val fingers = mutableSetOf<PointerId>()
     var tap: PointerInputChange? = null
-    fun tell(phase: String, change: PointerInputChange) =
-        model.touch(phase, change.id.value, change.position.x.toDp().value, change.position.y.toDp().value, change.uptimeMillis)
+    var held: Pair<PointerId, HandleEnd>? = null
+    fun tell(phase: String, change: PointerInputChange) = model.touch(
+        phase, change.id.value, change.position.x.toDp().value, change.position.y.toDp().value, change.uptimeMillis, change.type == PointerType.Mouse,
+    )
+    fun move(handle: HandleEnd, phase: String, change: PointerInputChange) =
+        model.select(handle.key, phase, change.position.x.toDp().value, change.position.y.toDp().value)
 
     while (true) {
         val event = awaitPointerEvent()
         for (change in event.changes) {
-            if (change.changedToDownIgnoreConsumed()) {
+            if (change.type == PointerType.Mouse && !change.pressed && !change.previousPressed) onHover()
+            val holding = held?.takeIf { it.first == change.id }?.second
+            if (holding != null) {
+                if (change.changedToUpIgnoreConsumed()) {
+                    held = null
+                    move(holding, if (change.isConsumed) "cancel" else "up", change)
+                } else if (change.positionChanged()) {
+                    move(holding, "move", change)
+                }
+                change.consume()
+            } else if (change.changedToDownIgnoreConsumed()) {
                 // The button on a page that has failed takes its press.
                 if (change.isConsumed) continue
                 onTouch()
+                val handle = if (held == null && fingers.isEmpty()) handleUnder(change.position, handles())?.end else null
+                if (handle != null) {
+                    held = change.id to handle
+                    move(handle, "down", change)
+                    continue
+                }
                 fingers += change.id
                 tap = change.takeIf { event.changes.size == 1 }
                 tell("down", change)
@@ -127,13 +195,18 @@ private suspend fun AwaitPointerEventScope.followFingers(model: ReaderModel, onT
     }
 }
 
-/** What a tap from [down] to [up] at an edge means, if it is one and something is on that side. */
+/**
+ * What a tap from [down] to [up] at an edge means, if it is one and something is on that side. One that is on a highlight, or
+ * that ends a selection, is one like any other.
+ */
 private fun AwaitPointerEventScope.keyOfTap(reader: Reader, down: PointerInputChange, up: PointerInputChange): String? {
     val isTap = !up.isConsumed && up.id == down.id && (up.position - down.position).getDistance() < viewConfiguration.touchSlop &&
         up.uptimeMillis - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis
     val edge = maxOf(EdgeWidth.toPx(), size.width * EDGE_SHARE)
+    val shown = reader.sheets.firstOrNull { it.side == 0 }?.pages.orEmpty()
+    val isForWords = reader.selection != null || shown.any { page -> placeOf(page.page, reader)?.let { page.hasHighlight(up.position, it) } == true }
     return when {
-        !isTap -> null
+        !isTap || isForWords -> null
         up.position.x < edge -> "left".takeIf { reader.before || reader.movable }
         up.position.x > size.width - edge -> "right".takeIf { reader.after || reader.movable }
         else -> null
@@ -163,7 +236,7 @@ internal fun Density.ribbonOf(page: IntRect, width: Float, isLeft: Boolean, cove
 }
 
 @Composable
-private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boolean, covered: () -> Dp) {
+private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boolean, covered: () -> Dp, onOpen: (key: String) -> Unit) {
     val pixels = LocalDensity.current.density
     val target = Rect(Offset(sheet.left, sheet.top) * pixels, Size(sheet.width, sheet.height) * pixels)
     val targetOffset = sheet.offset * pixels
@@ -176,7 +249,7 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
     Layout(
         content = {
             for (page in sheet.pages) {
-                key(page.page) { PageOfSheet(model, page, isShown, sheet.placeOf(page, target).size) }
+                key(page.page) { PageOfSheet(model, page, isShown, sheet.placeOf(page, target).size, onOpen) }
             }
         },
         modifier = Modifier
@@ -211,16 +284,20 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
 
 /** One page: its picture, or why there is none. */
 @Composable
-private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize) {
+private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, onOpen: (key: String) -> Unit) {
     val colors = BaanderTheme.colors
     val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
     val picture = pictureOf(model, page.page, drawn, size)
     val paper = Paper.of(model.reader.paper)
     Box(
-        Modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind { drawPage(picture, paper) },
+        Modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind {
+            drawPage(picture, paper)
+            drawMarks(page, paper.marks)
+        },
         Alignment.Center,
     ) {
         if (page.text.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { text = AnnotatedString(page.text) })
+        if (isShown && page.highlights.isNotEmpty()) OpenableHighlights(page.highlights, onOpen)
         if (page.problemText.isNotEmpty() && picture == null) {
             Column(Modifier.widthIn(max = 320.dp).padding(16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 Text(page.problemText, TextRole.Body, color = colors.destructive, align = TextAlign.Center)

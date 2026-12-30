@@ -4,14 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import app.baander.FakeCore
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.client.ClientFailure
+import app.baander.core.json
 import java.io.ByteArrayOutputStream
+import kotlin.math.abs
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
@@ -45,6 +49,26 @@ class SampleReading(private val core: FakeCore) {
     val bookmarks = mutableMapOf(
         "harbour-53" to sortedMapOf(9 to "", 48 to NOTE), "harbour-52" to sortedMapOf(7 to ""), "garden" to sortedMapOf(2 to "Ask Ove about the pear tree"),
     )
+
+    /** A highlight over some words of a headline, or over [lines] of a column when there are any. */
+    class Highlight(
+        val issue: String, val id: String, val page: Int, var color: String, val words: IntRange, var note: String, val lines: IntRange? = null,
+    )
+
+    val highlights = mutableListOf<Highlight>()
+
+    /** The words of a headline that are selected. */
+    class Selected(val page: Int, val words: IntRange, val isMoving: Boolean, val byFinger: Boolean)
+
+    private var selected: Selected? = null
+    private var openHighlight: String? = null
+    private var cursor: Int? = null
+    private var barAsked = 0
+
+    /** Why the selected words cannot be highlighted. */
+    var problem = ""
+    private var spoken = 0 to ""
+    private var notice = 0 to ""
 
     /** Why the server changes no bookmark. */
     var refusal: String? = null
@@ -127,6 +151,7 @@ class SampleReading(private val core: FakeCore) {
             if (asked != open) {
                 open = asked
                 page = asked["page"]?.jsonPrimitive?.int ?: pages[issue.id] ?: 1
+                words = asked["q"]?.jsonPrimitive?.content.orEmpty()
                 turned = false
                 jumps.clear()
             }
@@ -143,6 +168,7 @@ class SampleReading(private val core: FakeCore) {
             settles = false
         }
         act("turn") { turn(it.text("step").toInt()) }
+        serveWords()
         act("goTo") {
             val wanted = it.text("page").toInt().coerceIn(1, COUNT)
             if (it["jump"]?.jsonPrimitive?.content == "false") {
@@ -151,6 +177,7 @@ class SampleReading(private val core: FakeCore) {
                 jumps += page
                 turned = false
             }
+            if (wanted !in inSight()) endSelecting()
             page = wanted
             settles = false
         }
@@ -161,16 +188,142 @@ class SampleReading(private val core: FakeCore) {
         act("setView") { for ((name, value) in it) view[name] = value.jsonPrimitive.content }
         act("overviewSight") {}
         act("press") {
-            when (it.text("key")) {
-                "right", "pageDown" -> turn(1)
-                "left", "pageUp" -> turn(-1)
-                "zoomReset" -> zoom = 1.0
+            if (!pressWords(it.text("key"), extends = "extends" in it)) {
+                when (it.text("key")) {
+                    "right", "pageDown" -> turn(1)
+                    "left", "pageUp" -> turn(-1)
+                    "zoomReset" -> zoom = 1.0
+                }
             }
         }
         act("shiftPairs") { shifted = !shifted }
         act("retryPage") { failed -= it.text("page").toInt() }
-        act("touch") {}
+        act("touch") {
+            if (it.text("phase") != "up") return@act
+            selected = null
+            openHighlight = null
+        }
         act("find") { words = it.text("q") }
+    }
+
+    /** What the core does with the words of a headline. */
+    private fun FakeCore.serveWords() {
+        fun act(name: String, change: (JsonObject) -> Unit) = answer("reading.$name") {
+            change(it)
+            changed()
+            "null"
+        }
+        act("select") {
+            val now = selected ?: return@act
+            // Only the way along the line counts here.
+            val sheet = json.parseToJsonElement(sheet(listOf(now.page), 0, emptySet())).jsonObject
+            val x = (it.text("x").toFloat() - sheet.text("left").toFloat()) / sheet.text("width").toFloat()
+            val at = placesOf(now.page).withIndex().minBy { (_, place) -> abs(place.centerX() - x) }.index
+            val words = if (it.text("handle") == "end") now.words.first..maxOf(at, now.words.first) else minOf(at, now.words.last)..now.words.last
+            selected = Selected(now.page, words, isMoving = it.text("phase") == "down" || it.text("phase") == "move", byFinger = true)
+        }
+        act("openHighlight") { openHighlight = it.text("key") }
+        answer("reading.selectedText") {
+            val text = selected?.let { textOf(it.page, it.words) } ?: highlights.first { it.id == openHighlight }.let { textOf(it.page, it.words) }
+            """{"text":"$text","message":"Copied"}"""
+        }
+        answer("reading.highlight") { asked ->
+            refusal?.let { throw ClientFailure(it, "server_error", 500) }
+            val now = selected ?: throw ClientFailure("No words are selected.", "not_possible")
+            val note = asked["note"]?.jsonPrimitive?.content.orEmpty()
+            selected = null
+            say("Highlighted in ${asked.text("color")}")
+            highlight(now.page, asked.text("color"), now.words, note)
+            """{"markId":"${highlights.last().id}","page":${now.page},"message":"${if (note.isEmpty()) "" else "The note was saved"}"}"""
+        }
+        answer("reading.changeMark") { asked ->
+            refusal?.let { throw ClientFailure(it, "server_error", 500) }
+            val mark = highlights.first { it.id == asked.text("markId") }
+            asked["color"]?.let { mark.color = it.jsonPrimitive.content }
+            asked["note"]?.let { mark.note = it.jsonPrimitive.content }
+            changed()
+            """{"page":${mark.page},"message":"${if ("note" in asked) "The note was saved" else ""}"}"""
+        }
+    }
+
+    /** A highlight over some [words] of the headline or some [lines] of the first column. */
+    fun highlight(page: Int, color: String, words: IntRange, note: String = "", lines: IntRange? = null, issue: String = "harbour-53") {
+        highlights += Highlight(issue, "highlight-$page-${highlights.size}", page, color, words, note, lines)
+        core.changed()
+    }
+
+    fun select(page: Int, words: IntRange, isMoving: Boolean = false, byFinger: Boolean = true) {
+        selected = Selected(page, words, isMoving, byFinger)
+        core.changed()
+    }
+
+    private fun say(text: String) {
+        spoken = spoken.first + 1 to text
+    }
+
+    /** Whether the word cursor or the selection has a use for the [key]. */
+    private fun pressWords(key: String, extends: Boolean): Boolean {
+        val words = headlineOf(page).split(' ')
+        val at = cursor
+        when {
+            key == "enter" && !hasText -> notice = notice.first + 1 to "This page has no text to select."
+            key == "enter" && at == null -> cursor = 0
+            key == "enter" && at != null -> {
+                if (selected == null) selected = Selected(page, at..at, isMoving = false, byFinger = false)
+                barAsked++
+            }
+            key == "escape" -> if (selected != null || openHighlight != null) {
+                selected = null
+                openHighlight = null
+            } else {
+                cursor = null
+            }
+            key == "right" && at != null -> {
+                val next = (at + 1).coerceAtMost(words.lastIndex)
+                cursor = next
+                if (extends) selected = Selected(page, (selected?.words?.first ?: at)..next, isMoving = false, byFinger = false)
+            }
+            else -> return false
+        }
+        cursor?.let { say(words[it]) }
+        return true
+    }
+
+    private fun boxOf(place: RectF) = """{"left":${place.left},"top":${place.top},"width":${place.width()},"height":${place.height()}}"""
+    private fun boxesOf(mark: Highlight) = mark.lines?.map { lineOf(mark.page, column = 0, it) } ?: listOf(placesOf(mark.page).slice(mark.words).around())
+
+    private fun marksOn(page: Int): String {
+        val own = highlights.filter { it.issue == open?.text("issueId") && it.page == page }.joinToString {
+            """{"key":"${it.id}","markId":"${it.id}","color":"${it.color}","boxes":[${boxesOf(it).joinToString(transform = ::boxOf)}],"chosen":${it.id == openHighlight},
+                "label":"${labelOf(it)}"}"""
+        }
+        val sought = words.lowercase().split(' ').filter { it.isNotEmpty() }
+        val places = placesOf(page)
+        val finds = headlineOf(page).split(' ').withIndex().filter { (_, word) -> sought.any { word.lowercase().startsWith(it) } }
+            .joinToString { (at, _) -> """{"key":"$page-$at","boxes":[${boxOf(places[at])}]}""" }
+        val now = selected?.takeIf { it.page == page }?.let { boxOf(places.slice(it.words).around()) }.orEmpty()
+        val cursor = cursor?.takeIf { page == this.page }?.let { boxOf(places[it]) }
+        return """"highlights":[$own],"finds":[$finds],"selected":[$now],"cursor":$cursor"""
+    }
+
+    private fun labelOf(mark: Highlight) = "${mark.color.replaceFirstChar(Char::uppercase)} highlight, page ${mark.page}, ${textOf(mark.page, mark.words)}"
+
+    private fun selection(): String {
+        val now = selected
+        val mark = highlights.firstOrNull { it.id == openHighlight }
+        return when {
+            now != null -> {
+                val places = placesOf(now.page).slice(now.words)
+                fun end(x: Float) = """{"x":$x,"top":${places.first().top},"height":${places.first().height()}}"""
+                """{"kind":"words","page":${now.page},"moving":${now.isMoving},"box":${boxOf(places.around())},"handles":${now.byFinger},
+                    "start":${end(places.first().left)},"end":${end(places.last().right)},"count":${places.size},"markId":"","issueId":"","color":"","note":"",
+                    "noteLabel":"Note","removable":false,"problemText":"$problem"}"""
+            }
+            mark != null -> """{"kind":"highlight","page":${mark.page},"moving":false,"box":${boxOf(boxesOf(mark).around())},"handles":false,"start":null,
+                "end":null,"count":0,"markId":"${mark.id}","issueId":"${mark.issue}","color":"${mark.color}","note":"${mark.note}",
+                "noteLabel":"${if (mark.note.isEmpty()) "Add a note" else "Edit the note"}","removable":true,"problemText":""}"""
+            else -> "null"
+        }
     }
 
     private fun serveMarks() = with(core) {
@@ -185,8 +338,9 @@ class SampleReading(private val core: FakeCore) {
         }
         serve("reading.marks") { asked ->
             val id = asked.text("issueId")
-            val rows = bookmarks[id].orEmpty().map { (page, note) -> mark(id, page, note, "Bookmark, page $page") }
-            marks(rows, "No bookmarks yet. Press Bookmark while you read a page.")
+            val rows = bookmarks[id].orEmpty().map { (page, note) -> page to mark(id, page, note, "Bookmark, page $page") } +
+                highlights.filter { it.issue == id }.map { it.page to highlight(it, labelOf(it)) }
+            marks(rows.sortedBy { it.first }.map { it.second }, "No bookmarks yet. Press Bookmark while you read a page.")
         }
         serve("reading.allMarks") { asked ->
             val words = asked.text("q")
@@ -195,11 +349,16 @@ class SampleReading(private val core: FakeCore) {
                 val (page, note) = bookmark
                 val name = nameOf(issue)
                 mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","coverUrl":"/fronts/${issue.id}"""")
+            } + highlights.filter { words in textOf(it.page, it.words) + it.note }.map {
+                val name = nameOf(issues.first { issue -> issue.id == it.issue })
+                highlight(it, "$name, ${labelOf(it)}", ""","issueName":"$name","coverUrl":"/fronts/${it.issue}"""")
             }
             marks(rows, if (words.isEmpty()) "No bookmarks yet. Press Bookmark while you read a page." else "No bookmark has these words.")
         }
         fun change(name: String, change: (id: String, page: Int, note: String?) -> String) = answer("reading.$name") { asked ->
             refusal?.let { throw ClientFailure(it, "server_error", 500) }
+            val id = asked["markId"]?.jsonPrimitive?.content
+            if (id != null) return@answer changeHighlight(name, id)
             change(asked.text("issueId"), asked.text("page").toInt(), asked["note"]?.jsonPrimitive?.content).also { changed() }
         }
         change("setBookmark") { id, page, note ->
@@ -212,11 +371,32 @@ class SampleReading(private val core: FakeCore) {
             own[page] = note ?: own[page].orEmpty()
             """{"page":$page,"message":"$message"}"""
         }
+        change("restoreMark") { id, page, note ->
+            bookmarks.getOrPut(id) { sortedMapOf() }[page] = note.orEmpty()
+            """{"page":$page,"message":"Page $page is bookmarked"}"""
+        }
         change("removeMark") { id, page, _ ->
             val note = bookmarks[id]?.remove(page).orEmpty()
             """{"page":$page,"message":"The bookmark of page $page was removed","restore":{"issueId":"$id","page":$page,"note":"$note","restores":true}}"""
         }
     }
+
+    private val removed = mutableListOf<Highlight>()
+
+    private fun changeHighlight(name: String, id: String): String {
+        val (from, to) = if (name == "removeMark") highlights to removed else removed to highlights
+        val mark = from.first { it.id == id }
+        from -= mark
+        to += mark
+        openHighlight = null
+        core.changed()
+        return """{"page":${mark.page},"message":"The highlight on page ${mark.page} was removed","restore":{"issueId":"${mark.issue}","page":${mark.page},"markId":"$id"}}"""
+    }
+
+    private fun highlight(mark: Highlight, label: String, more: String = "") =
+        """{"key":"${mark.id}","markId":"${mark.id}","issueId":"${mark.issue}","page":${mark.page},"openPage":${mark.page},"kind":"highlight","color":"${mark.color}",
+            "title":"Page ${mark.page}","note":"${mark.note}","text":"${textOf(mark.page, mark.words)}","label":"$label",
+            "shown":${mark.issue == open?.text("issueId") && mark.page in inSight()}$more}"""
 
     private fun mark(id: String, page: Int, note: String, label: String, more: String = "") =
         """{"key":"$id/bookmark-$page","markId":"$id-$page","issueId":"$id","page":$page,"openPage":${minOf(page, COUNT)},"kind":"bookmark","title":"Page $page",
@@ -277,8 +457,16 @@ class SampleReading(private val core: FakeCore) {
     private fun turn(step: Int) {
         val all = spreads()
         page = all.getOrNull(all.indexOfFirst { page in it } + step)?.first() ?: return
+        endSelecting()
         settles = true
         turned = true
+    }
+
+    /** What is selected goes with its page. */
+    private fun endSelecting() {
+        selected = null
+        openHighlight = null
+        cursor = null
     }
 
     private val hasPairs get() = view["layout"] == "two" || view["layout"] == "automatic" && width >= 900
@@ -316,6 +504,8 @@ class SampleReading(private val core: FakeCore) {
             "nextIssue":${neighbor(next, "Next issue")},"previousIssue":${neighbor(previous, "Previous issue")},
             ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":$VIEW_CHOICES,"viewHeadings":{"layout":"Pages","fit":"Size","paper":"Paper"},"noteLimit":2000,
             "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
+            "selection":${selection()},"wordCursor":${cursor != null},"barAsked":$barAsked,"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
+            "notice":{"count":${notice.first},"text":"${notice.second}"},"highlightColors":$COLORS,
             "controlsRest":3000,"sheets":[${sheets.joinToString()}]}"""
     }
 
@@ -327,7 +517,7 @@ class SampleReading(private val core: FakeCore) {
         val drawn = pages.withIndex().joinToString { (index, page) ->
             val problem = if (page in failed) ""","problemText":"This page could not be loaded.","mayRetry":true""" else ""","picture":1600"""
             val words = if (side == 0) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
-            """{"page":$page,"left":${index * each},"width":$each,"bookmarked":${page in marked}$problem$words}"""
+            """{"page":$page,"left":${index * each},"width":$each,"bookmarked":${page in marked},${marksOn(page)}$problem$words}"""
         }
         return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${side * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
             "width":$wide,"height":$high,"pages":[$drawn]}"""
@@ -368,6 +558,9 @@ class SampleReading(private val core: FakeCore) {
         const val NOT_FOUND = "No page has these words."
         const val NOTE = "Show Ghita the new reading room before we go to the harbour in the spring, and bring the old photographs of the ferry quay along"
 
+        private const val COLORS = """[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},
+            {"value":"pink","label":"Pink highlight"}]"""
+
         /** A page that is as wide as two. */
         private const val WIDE = 15
         private const val VIEW_CHOICES = """{"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
@@ -386,6 +579,31 @@ class SampleReading(private val core: FakeCore) {
 
         /** What a page is about, in a few invented words. */
         fun headlineOf(page: Int) = WORDS.split(' ').let { words -> (0..4).joinToString(" ") { words[(page * 5 + it) % words.size] } }
+
+        /** The words of a headline that stand at these places. */
+        fun textOf(page: Int, words: IntRange) = headlineOf(page).split(' ').slice(words).joinToString(" ")
+
+        private const val WIDTH = 1000
+        private const val HEIGHT = 1414
+        private fun topOf(page: Int) = if (page % 3 == 0) 560f else 380f
+        private fun shares(left: Float, top: Float, right: Float, bottom: Float) = RectF(left / WIDTH, top / HEIGHT, right / WIDTH, bottom / HEIGHT)
+        private fun List<RectF>.around() = reduce { one, other -> RectF(one).apply { union(other) } }
+
+        /** Where the words of a headline stand, in shares of the page. */
+        fun placesOf(page: Int): List<RectF> {
+            val paint = text(46f, isBold = true)
+            val words = headlineOf(page).split(' ')
+            return words.indices.map { at ->
+                val left = 70f + paint.measureText(words.take(at).joinToString("") { "$it " })
+                shares(left, topOf(page) + 40, left + paint.measureText(words[at]), topOf(page) + 94)
+            }
+        }
+
+        private fun endOf(page: Int, column: Int, line: Int) = 340f + column * 295 - (page * 7 + column * 11 + line * 5) % 6 * 8
+
+        /** The place of a line in the columns, which overlaps those above and below it. */
+        private fun lineOf(page: Int, column: Int, line: Int) =
+            shares(70f + column * 295, topOf(page) + 117 + line * 24, endOf(page, column, line), topOf(page) + 143 + line * 24)
 
         private fun paint(hue: Float, saturation: Float, value: Float) =
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.HSVToColor(floatArrayOf(hue % 360, saturation, value)) }
@@ -413,16 +631,15 @@ class SampleReading(private val core: FakeCore) {
         }
 
         /** A page of the open issue: a picture, a headline and three columns of lines. */
-        fun picture(page: Int) = jpeg(1000, 1414) { canvas ->
-            val top = if (page % 3 == 0) 560f else 380f
+        fun picture(page: Int) = jpeg(WIDTH, HEIGHT) { canvas ->
+            val top = topOf(page)
             canvas.drawRect(70f, 70f, 930f, top, paint(page * 47f, 0.25f, 0.85f))
             canvas.drawCircle(640f, 60f + top / 2, 120f, paint(page * 47f + 60, 0.55f, 0.8f))
             canvas.drawText(headlineOf(page), 70f, top + 80, text(46f, isBold = true))
             for (column in 0..2) {
                 for (line in 0..<((1414 - 230 - top) / 24).toInt()) {
                     val left = 70f + column * 295
-                    val end = left + 270 - (page * 7 + column * 11 + line * 5) % 6 * 8
-                    canvas.drawRect(left, top + 124 + line * 24, end, top + 136 + line * 24, text(16f, Color.rgb(150, 150, 150)))
+                    canvas.drawRect(left, top + 124 + line * 24, endOf(page, column, line), top + 136 + line * 24, text(16f, Color.rgb(150, 150, 150)))
                 }
             }
             canvas.drawText("$page", 900f, 1370f, text(22f, isBold = true))

@@ -216,7 +216,7 @@ class ReadingFlowTest {
     fun theBookmarksAreFoundByTheWordsOfTheirNotes() {
         open()
         compose.pressTab("Bookmarks")
-        val field = compose.onNodeWithContentDescription("Words in your notes")
+        val field = compose.onNodeWithContentDescription("Passages and notes")
         field.performTextInput("ove about")
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Page 48")).fetchSemanticsNodes().isEmpty() }
         compose.await("Page 2")

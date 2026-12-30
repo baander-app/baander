@@ -188,9 +188,13 @@
     <!-- The button on a page that could not be loaded, for a screen reader. -->
     <string name="reader_retry_page">Try page %1$d again</string>
 
-    <!-- The bookmarks of a member, and the notes that they write for them. -->
-    <string name="bookmarks_hint">Words in your notes</string>
+    <!-- The bookmarks and highlights of a member, and the notes that they write for them. -->
+    <string name="bookmarks_hint">Passages and notes</string>
     <string name="bookmark_remove">Remove the bookmark</string>
+    <string name="highlight_remove">Remove the highlight</string>
+    <!-- Buttons of the bar over the words that somebody has selected or highlighted, for a screen reader. -->
+    <string name="selection_copy">Copy</string>
+    <string name="selection_remove">Remove</string>
     <string name="note_add">Add a note</string>
     <string name="note_edit">Edit the note</string>
     <string name="note">Note</string>

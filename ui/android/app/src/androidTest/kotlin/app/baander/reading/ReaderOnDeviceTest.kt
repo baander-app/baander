@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -37,6 +39,7 @@ import mockwebserver3.RecordedRequest
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -62,6 +65,10 @@ class ReaderOnDeviceTest {
 
     /** The bookmarked pages of the issue. */
     private val bookmarks = CopyOnWriteArrayList<Int>()
+
+    /** What was sent of the highlight on page 5, while it is there. */
+    @Volatile
+    private var highlight: String? = null
 
     @Before
     fun signIn() {
@@ -194,6 +201,36 @@ class ReaderOnDeviceTest {
         compose.waitUntil("no bookmark", 10_000) { bookmarks.isEmpty() }
     }
 
+    private fun isThere(label: String) = compose.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty()
+
+    /** The middle of the word "harbour" on a page that fits the window. */
+    private fun TouchInjectionScope.onTheWord(): Offset {
+        val page = Size(minOf(width.toFloat(), height * 210f / 297), minOf(height.toFloat(), width * 297f / 210))
+        return center + Offset(page.width * (0.35f - 0.5f), page.height * (0.6f - 0.5f))
+    }
+
+    @Test
+    fun aLongPressSelectsAWordThatAColorHighlights() = open {
+        val here = "Page 5 of $PAGES"
+        compose.waitUntil("the words", 20_000) { server.requests.any { it.url.encodedPath.endsWith("/pages/5/words") } }
+        // The core knows them a moment later.
+        repeat(5) {
+            if (isThere("Copy")) return@repeat
+            pages(here).performTouchInput { longClick(onTheWord(), durationMillis = 1_000) }
+            Thread.sleep(500)
+        }
+        compose.onNodeWithContentDescription("Green highlight").performClick()
+        compose.waitUntil("the highlight", 10_000) { highlight != null }
+        assertTrue(highlight, "\"text\":\"harbour\"" in highlight!! && "\"color\":\"green\"" in highlight!!)
+        compose.waitUntil("its name", 10_000) { isThere("Green highlight, page 5, harbour") }
+
+        pages(here).performTouchInput { click(onTheWord()) }
+        compose.waitUntil("the bar", 10_000) { isThere("Remove") }
+        compose.onNodeWithContentDescription("Remove").performClick()
+        compose.waitUntil("no highlight", 10_000) { highlight == null }
+        compose.await("The highlight on page 5 was removed")
+    }
+
     private fun answer(request: RecordedRequest): MockResponse? {
         val path = request.url.encodedPath
         return when {
@@ -210,7 +247,14 @@ class ReaderOnDeviceTest {
                 positions += body
                 json("""{"data":{"page":6,"readAt":null,"updatedAt":"2026-12-29T18:00:00+00:00"}}""")
             }
-            path == "/api/reading/issues/issue-1/marks" -> json("""{"data":[${bookmarks.sorted().joinToString { mark(it) }}]}""")
+            path == "/api/reading/issues/issue-1/marks" -> json("""{"data":[${(bookmarks.sorted().map { mark(it) } + listOfNotNull(highlight?.let { green() })).joinToString()}]}""")
+            path == "/api/reading/issues/issue-1/highlights" -> {
+                highlight = request.body?.utf8()
+                json("""{"data":${green()}}""", 201)
+            }
+            path == "/api/reading/marks/highlight-1" -> MockResponse(code = 204).also { highlight = null }
+            path.endsWith("/words") ->
+                json("""{"data":{"page":5,"matches":0,"words":[{"text":"harbour","box":[3000,5900,4000,6100],"line":0,"block":0,"continues":false,"match":null}]}}""")
             path.startsWith("/api/reading/issues/issue-1/bookmarks/") -> {
                 val page = path.substringAfterLast('/').toInt()
                 bookmarks -= page
@@ -226,7 +270,10 @@ class ReaderOnDeviceTest {
     }
 
     private fun mark(page: Int) =
-        """{"publicId":"mark-$page","kind":"bookmark","page":$page,"note":null,"createdAt":"2026-12-30T20:00:00+00:00","updatedAt":"2026-12-30T20:00:00+00:00"}"""
+        """{"publicId":"mark-$page","kind":"bookmark","page":$page,"note":null,"text":null,"color":null,"lines":null,"createdAt":"2026-12-30T20:00:00+00:00","updatedAt":"2026-12-30T20:00:00+00:00"}"""
+
+    private fun green() = """{"publicId":"highlight-1","kind":"highlight","page":5,"note":null,"text":"harbour","color":"green","lines":[[3000,5900,4000,6100]],
+        "createdAt":"2026-12-31T10:00:00+00:00","updatedAt":"2026-12-31T10:00:00+00:00"}"""
 
     private fun drawn(width: Int): ByteArray {
         val picture = Bitmap.createBitmap(width, width * 297 / 210, Bitmap.Config.ARGB_8888)

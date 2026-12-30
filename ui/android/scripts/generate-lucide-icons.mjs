@@ -12,9 +12,9 @@ const icons = resolve(repository, 'ui/web/node_modules/lucide-react/dist/esm/ico
 const output = resolve(repository, 'ui/android/design/src/main/kotlin/app/baander/design/Lucide.kt');
 
 const ICONS = [
-  'arrow-up-down', 'book-headphones', 'bookmark', 'captions', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'eye', 'file-text', 'gauge', 'grip-vertical',
-  'list-music', 'lock', 'minus', 'monitor', 'moon', 'panel-right', 'pause', 'play', 'plus', 'podcast', 'refresh-cw', 'repeat', 'repeat-1', 'rotate-ccw', 'rotate-cw', 'search',
-  'server', 'settings', 'settings-2', 'shuffle', 'skip-back', 'skip-forward', 'smartphone', 'star', 'table-of-contents', 'triangle-alert', 'wifi-off', 'x',
+  'arrow-up-down', 'book-headphones', 'bookmark', 'captions', 'check', 'chevron-down', 'chevron-left', 'chevron-right', 'copy', 'eye', 'file-text', 'gauge', 'grip-vertical',
+  'list-music', 'lock', 'minus', 'monitor', 'moon', 'panel-right', 'pause', 'pencil', 'play', 'plus', 'podcast', 'refresh-cw', 'repeat', 'repeat-1', 'rotate-ccw', 'rotate-cw', 'search',
+  'server', 'settings', 'settings-2', 'shuffle', 'skip-back', 'skip-forward', 'smartphone', 'star', 'table-of-contents', 'trash-2', 'triangle-alert', 'wifi-off', 'x',
 ];
 
 /** The nodes of an icon; a renamed icon only points to its new name. */
