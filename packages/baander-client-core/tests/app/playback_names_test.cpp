@@ -988,7 +988,7 @@ TEST_CASE("an app hears of each title that a lost device keeps from playing, als
 
     app.call("queue.start", app.album({"song-1"}));
     const Json reason = devices->value["message"];
-    CHECK(reason.string().starts_with("Previous playback is unconfirmed."));
+    CHECK(reason.string().contains(" does not answer, and it may still be playing. "));
     CHECK(devices->value["failures"] == Json(1));
     app.call("queue.start", app.album({"song-2"}));
     CHECK(devices->value["message"] == reason);

@@ -110,7 +110,13 @@ TestCase {
         id: toastHostComponent
         QtObject {
             property var messages: []
-            function notify(text, kind) { messages = messages.concat([kind + ": " + text]) }
+            property string actionText: ""
+            property var action: null
+            function notify(text, kind, offered, call) {
+                messages = messages.concat([kind + ": " + text]);
+                actionText = offered || "";
+                action = call || null;
+            }
         }
     }
 
@@ -313,8 +319,27 @@ TestCase {
         session.takeAway();
         session.unconfirmed = true;
         openMenu();
-        verify(entry("playbackDestinationHold").text.startsWith("Kitchen is unavailable and has not confirmed that it stopped."));
+        compare(bar.destinationMenu.tooltip, "Kitchen does not answer.");
+        compare(entry("playbackDestinationHold").text, "Kitchen does not answer. It may still be playing.");
         verify(!entry("playbackDestinationReturn").visible);
+    }
+
+    function test_a_refusal_for_a_lost_device_offers_to_play_here() {
+        const host = createTemporaryObject(toastHostComponent, testCase);
+        DesktopToasts.host = host;
+        session.takeAway();
+        session.failed("Playback revision conflict.");
+        compare(host.messages, ["error: Playback revision conflict."]);
+        compare(host.actionText, "");
+
+        session.unconfirmed = true;
+        session.overridable = true;
+        session.failed("Kitchen does not answer.");
+        compare(host.messages[1], "error: Kitchen does not answer.");
+        compare(host.actionText, "Play here anyway");
+        host.action();
+        compare(session.calls, ["playHereAnyway"]);
+        DesktopToasts.host = null;
     }
 
     function test_recovery_and_resuming() {

@@ -41,16 +41,21 @@ import { PartyChip } from '@/features/party/components/PartyChip'
 import { PartyEntryPrompts } from '@/features/party/components/PartyEntryPrompts'
 import { PartyInviteButton } from '@/features/party/components/PartyInviteButton'
 import type { PartyPlayback } from '@/features/party/services/party-entry'
+import { UnansweredDevice } from '@/features/session/components/UnansweredDevice'
+import { useVideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 
 export function NowPlayingBar() {
   const activeRadioStation = useRadioStore((s) => s.activeStation)
   const spokenItem = useSpokenStore((s) => s.item)
   const { mode } = usePartyPlayback()
+  // The film player covers this bar and says itself that a device does not answer.
+  const isFilmOpen = useVideoPresentation((s) => s.presented !== null)
 
   return (
     <>
       <PartyStartPrompt />
       <PartyEntryPrompts />
+      {mode === 'idle' && !activeRadioStation && !isFilmOpen && <UnansweredDevice />}
       {mode !== 'idle'
         ? <PartyPlayerBar mode={mode} />
         : activeRadioStation

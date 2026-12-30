@@ -32,7 +32,7 @@ interface PlaybackStoreInterface
     public function endpoint(string $userId, string $incarnationId, ?string $capability = null): array;
     /** Record that the runner may have acted on a command it was shown and has not answered. Presence is not renewed. */
     public function markRunnerUnknown(string $incarnationId): void;
-    /** @return array<string,mixed>|null The open transfer, with whether its target's registration still holds as `target_available`. */
+    /** @return array<string,mixed>|null The open transfer, with whether the registrations of its target and its source still hold as `target_available` and `source_available`. */
     public function currentTransfer(string $sessionId): ?array;
     /** @param array<string,mixed> $transfer */
     public function saveTransfer(array $transfer): void;
@@ -71,6 +71,8 @@ interface PlaybackStoreInterface
      */
     public function snapshot(ListeningSession $session, ?string $incarnationId): array;
     public function observe(string $incarnationId, string $state, float $position, ?float $volume = null): void;
+    /** The endpoint was heard from. What it last reported stands. */
+    public function renewPresence(string $incarnationId): void;
     /** Record the cursor an endpoint reports and renew its presence. What it last reported about playback stands. */
     public function reportCursor(string $incarnationId, float $position): void;
     public function observeVolume(string $incarnationId, float $volume): void;

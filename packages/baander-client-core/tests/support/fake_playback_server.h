@@ -166,9 +166,16 @@ public:
         push();
     }
 
+    /** The registration of a device lapsed or came back. A transfer that waits for its source fails with the lapse. */
     void setAvailable(std::string_view name, bool available)
     {
         device(name).available = available;
+        if (!available && transfer["state"].string() == "quiescing" && transfer["sourceIncarnationId"].string() == device(name).incarnationId) {
+            setTransferResult("failed");
+            transfer = {};
+            commands.clear();
+            ++revision;
+        }
         push();
     }
 

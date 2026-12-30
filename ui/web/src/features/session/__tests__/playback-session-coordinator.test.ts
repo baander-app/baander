@@ -501,7 +501,8 @@ describe('browser playback coordination', () => {
         incarnationId: endpoint.incarnationId
       }
     })
-    h.replace({ activeDestinationId: 'remote-device', activeIncarnationId: 'remote' })
+    const elsewhere = { activeDestinationId: 'remote-device', activeIncarnationId: 'remote' }
+    h.replace({ ...elsewhere, destinations: snapshot(elsewhere).destinations })
     h.settle(0)
     h.publish()
     await pause
@@ -1163,7 +1164,7 @@ describe('browser playback coordination', () => {
     const h = harness()
     cleanup.push(h.stop)
     h.receive(snapshot({ endpoint, activeIncarnationId: 'foreign', destinations: [] }))
-    await expect(h.runtime.transfer(endpoint.incarnationId)).rejects.toThrow('Previous playback is unconfirmed.')
+    await expect(h.runtime.transfer(endpoint.incarnationId)).rejects.toThrow('The other device does not answer')
     expect(vi.mocked(AXIOS_INSTANCE.post).mock.calls.some(([path]) => path === '/api/session/observe' || path === '/api/session/transfer')).toBe(false)
   })
 
@@ -1177,14 +1178,14 @@ describe('browser playback coordination', () => {
     h.receive(retained)
 
     await expect(requestPlayback(action === 'load' ? { action, media: { kind: 'song', publicId: 'another-song' } } : { action }))
-      .rejects.toThrow('Previous playback is unconfirmed. Stop it in its original browser, or choose Play here anyway in the playback destination menu.')
+      .rejects.toThrow('The other device does not answer, and it may still be playing. Stop it there, or choose Play here anyway.')
 
     expect(vi.mocked(AXIOS_INSTANCE.post).mock.calls.some(([path]) => path === '/api/session/control')).toBe(false)
     expect(vi.mocked(AXIOS_INSTANCE.post).mock.calls.some(([path]) => path === '/api/session/observe')).toBe(false)
     expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toMatchObject({
       activeIncarnationId: 'legacy-tab', media: retained.media, queue: retained.queue, position: 77,
     })
-    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('unconfirmed'))
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('does not answer'))
   })
 
   it('clears the unconfirmed-playback refusal once the session has no unconfirmed playback, and nothing else', async () => {
@@ -1194,12 +1195,12 @@ describe('browser playback coordination', () => {
       epoch: 1, available: false, capabilities: ['song' as const], observedState: 'stopped' as const, position: 77, observedVolume: null }
     const held = snapshot({ desiredState: 'stopped', observedState: 'stopped', activeIncarnationId: 'legacy-tab', destinations: [legacy] })
     h.receive({ ...held, endpoint })
-    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('Previous playback is unconfirmed.')
-    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('unconfirmed'))
+    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('The other device does not answer')
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('does not answer'))
 
     // The runner is still held: the refusal still describes the session.
     h.receive({ ...held, revision: 2 })
-    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('unconfirmed'))
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('does not answer'))
 
     // The server released the runner.
     h.receive({ ...held, revision: 3, activeIncarnationId: null })
@@ -1207,14 +1208,14 @@ describe('browser playback coordination', () => {
 
     // Another error is not the session's to clear.
     h.receive({ ...held, revision: 4 })
-    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('Previous playback is unconfirmed.')
+    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('The other device does not answer')
     await expect(requestPlayback({ action: 'pause' })).resolves.toBeUndefined()
-    vi.mocked(AXIOS_INSTANCE.post).mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
-      response: { status: 409, data: { error: { message: 'A runner control is awaiting acknowledgement.' } } },
+    vi.mocked(AXIOS_INSTANCE.post).mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      response: { status: 403, data: { error: { message: 'Access denied.' } } },
     }))
-    await expect(requestPlayback({ action: 'pause' })).rejects.toThrow('A runner control is awaiting acknowledgement.')
+    await expect(requestPlayback({ action: 'pause' })).rejects.toThrow('Access denied.')
     h.receive({ ...held, revision: 5, activeIncarnationId: null })
-    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', 'A runner control is awaiting acknowledgement.')
+    expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', 'Access denied.')
   })
 
   it('keeps stop available when the active runner is absent from the destination list', async () => {
@@ -1230,7 +1231,7 @@ describe('browser playback coordination', () => {
       } } : {}),
     } } }))
 
-    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('Previous playback is unconfirmed.')
+    await expect(requestPlayback({ action: 'play' })).rejects.toThrow('The other device does not answer')
     await requestPlayback({ action: 'stop' })
 
     const controls = vi.mocked(AXIOS_INSTANCE.post).mock.calls.filter(([path]) => path === '/api/session/control')
@@ -1289,7 +1290,10 @@ describe('browser playback coordination', () => {
     })
     const stopped = snapshot({
       ...initial, endpoint: undefined, revision: 10, desiredState: 'stopped', observedState: 'stopped',
-      activeIncarnationId: scenario === 'different runner' ? 'new-remote-incarnation' : departing
+      activeIncarnationId: scenario === 'different runner' ? 'new-remote-incarnation' : departing,
+      destinations: scenario === 'different runner'
+        ? initial.destinations.map(destination => destination.incarnationId === departing ? { ...destination, incarnationId: 'new-remote-incarnation' } : destination)
+        : initial.destinations
     })
     const media = { kind: 'video' as const, publicId: 'episode-file', viewing: { titleKind: 'episode' as const, titleId: 'a'.repeat(21) } }
     const stale = Object.assign(new Error('Conflict'), { response: {
@@ -1990,7 +1994,7 @@ describe('browser playback coordination', () => {
       await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
       h.answer()
 
-      expect((await played)?.message).toBe('Previous playback is unconfirmed. Stop it in its original browser, or choose Play here anyway in the playback destination menu.')
+      expect((await played)?.message).toBe('The other device does not answer, and it may still be playing. Stop it there, or choose Play here anyway.')
       expect(controls()).toEqual([])
       await overridePlayback()
       expect(controls().map(control => control.action)).toEqual(['play'])
@@ -2918,6 +2922,145 @@ describe('browser playback coordination', () => {
     expect(stops(h)).toEqual([])
   })
 
+  describe('a device that gives no sign of life while a request waits for it', () => {
+    const refusal = 'The other device does not answer, and it may still be playing. Stop it there, or choose Play here anyway.'
+    const kitchen = { destinationId: 'kitchen', incarnationId: 'kitchen-tab', name: 'Kitchen', kind: 'browser' as const, epoch: 1, available: true,
+      capabilities: ['song' as const, 'video' as const], observedState: 'playing' as const, position: 20, observedVolume: null }
+
+    /** A tab beside a device that plays and does not answer: a control stays without an outcome, and every other one is refused meanwhile. */
+    async function unansweredTab() {
+      const h = harness()
+      cleanup.push(h.stop)
+      await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalledOnce())
+      let state = snapshot({ revision: 5, media: { kind: 'song', publicId: 'held-song' }, queue: ['held-song', 'next-song'], position: 20,
+        desiredState: 'playing', observedState: 'playing', activeIncarnationId: kitchen.incarnationId, activeDestinationId: kitchen.destinationId,
+        destinations: [...snapshot().destinations, kitchen] })
+      let pending: { requestId: unknown; outcome: string | null } | null = null
+      const answer = (requestId: unknown, outcome: string | null) => ({ data: { data: { ...state, requestResult: { requestId, commandId: 'command', outcome, rejectionReason: null } } } })
+      const hold = (changes: Partial<PlaybackSnapshotResource>) => { state = { ...state, ...changes }; h.receive(state) }
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, body) => {
+        const { requestId } = body as { requestId: string }
+        if (path === '/api/session/control') {
+          if (state.activeIncarnationId === null) return answer(requestId, 'retained')
+          if (pending && pending.requestId !== requestId) {
+            throw Object.assign(new Error('Request failed with status code 409'), { response: { status: 409, data: { error: { message: 'Try again in a moment.' } } } })
+          }
+          if (!pending) state = { ...state, revision: state.revision + 1 }
+          pending ??= { requestId, outcome: null }
+          return answer(requestId, pending.outcome)
+        }
+        if (path === '/api/session/override') {
+          state = { ...state, revision: state.revision + 1, activeIncarnationId: null, activeDestinationId: null, desiredState: 'paused', observedState: 'paused' }
+          return answer(requestId, 'overridden')
+        }
+        if (path === '/api/session/transfer') {
+          state = { ...state, revision: state.revision + 1, activeIncarnationId: endpoint.incarnationId, activeDestinationId: endpoint.destinationId }
+          return { data: { data: { ...state, transferResult: { requestId, attemptId: 'attempt', state: 'committed', rejectionReason: null } } } }
+        }
+        return { data: { data: state } }
+      })
+      h.receive({ ...state, endpoint })
+      await vi.waitFor(() => expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('connected', true))
+      return { ...h, hold, isPending: () => pending !== null,
+        lose: () => { hold({ destinations: [...snapshot().destinations, { ...kitchen, available: false }] }) },
+        answerLate: (outcome: string) => {
+          pending!.outcome = outcome
+          hold({ revision: state.revision + 1, observedState: 'paused', desiredState: 'paused', destinations: [...snapshot().destinations, kitchen] })
+        } }
+    }
+    const controls = () => posts('/api/session/control').map(([, body]) => (body as { action: string }).action)
+    const outcome = (request: Promise<void>) => request.then(() => 'done', error => (error as Error).message)
+
+    it('ends the request and what waits behind it with a reason, and the server hears nothing twice', async () => {
+      const h = await unansweredTab()
+      const requests = [
+        outcome(requestPlayback({ action: 'seek', position: 90 })),
+        outcome(requestPlayback({ action: 'play' })),
+        outcome(requestPlayback({ action: 'load', media: { kind: 'song', publicId: 'chosen-song' }, position: 0, desiredState: 'playing' })),
+        outcome(requestPlayback({ action: 'pause' })),
+      ]
+      await vi.waitFor(() => expect(h.isPending()).toBe(true))
+
+      h.lose()
+
+      expect(await Promise.all(requests)).toEqual([refusal, refusal, refusal, refusal])
+      expect(controls()).toEqual(['seek', 'pause'])
+      expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', refusal)
+    })
+
+    it.each([
+      ['a seek in what plays', { action: 'seek', position: 90 }, ['seek', 'play']],
+      ['a Play', { action: 'play' }, ['play', 'play']],
+      ['the next song', { action: 'next' }, ['load', 'load']],
+      ['a pause', { action: 'pause' }, ['pause']],
+      ['a volume', { action: 'volume', volume: 0.5 }, ['volume']],
+    ] as [string, PlaybackIntent, string[]][])('does with Play here anyway what the listener wanted with %s', async (_case, intent, sent) => {
+      const h = await unansweredTab()
+      cleanup.push(registerPlaybackCoordinator(h.runtime))
+      const requested = outcome(requestPlayback(intent))
+      await vi.waitFor(() => expect(h.isPending()).toBe(true))
+      h.lose()
+      expect(await requested).toBe(refusal)
+
+      await overridePlayback()
+
+      expect(controls()).toEqual(sent)
+      expect(posts('/api/session/transfer')).toHaveLength(sent.length - 1)
+    })
+
+    it('lets a device that was only slow go on, and takes the refusal back', async () => {
+      const h = await unansweredTab()
+      const paused = outcome(requestPlayback({ action: 'pause' }))
+      await vi.waitFor(() => expect(h.isPending()).toBe(true))
+      h.lose()
+      expect(await paused).toBe(refusal)
+
+      h.answerLate('paused')
+
+      expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', null)
+      expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toMatchObject({ activeIncarnationId: kitchen.incarnationId, observedState: 'paused' })
+      expect(posts('/api/session/override')).toEqual([])
+    })
+
+    it('plays here with Play here anyway what was to come here when its device did not let it go', async () => {
+      const h = await unansweredTab()
+      cleanup.push(registerPlaybackCoordinator(h.runtime))
+      const server = vi.mocked(AXIOS_INSTANCE.post).getMockImplementation()!
+      let state = 'quiescing'
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, body, config) => {
+        const answer = await server(path === '/api/session/transfer' && state !== 'over' ? '/api/session/snapshot' : path, body, config) as { data: { data: object } }
+        if (path !== '/api/session/transfer' || state === 'over') return answer
+        const { requestId } = body as { requestId: string }
+        return { data: { data: { ...answer.data.data, transferResult: { requestId, attemptId: 'attempt', state, rejectionReason: null } } } }
+      })
+      const moved = outcome(transferPlayback(endpoint.incarnationId))
+      await vi.waitFor(() => expect(posts('/api/session/transfer')).toHaveLength(1))
+      state = 'failed'
+      h.hold({ revision: 6, destinations: [...snapshot().destinations, { ...kitchen, available: false }] })
+      expect(await moved).toBe(refusal)
+      state = 'over'
+
+      await overridePlayback()
+
+      expect(controls()).toEqual(['play'])
+      expect(h.client.getQueryData(PLAYBACK_SESSION_KEY)).toHaveProperty('activeIncarnationId', endpoint.incarnationId)
+    })
+
+    it('says that it is there while a command to it takes longer than a second', async () => {
+      const h = await playingPage()
+      const before = posts('/api/session/observe').length
+      vi.useFakeTimers()
+      h.adapter.execute.mockImplementationOnce(() => new Promise<PlaybackObservation>(resolve => { setTimeout(resolve, 5_000, { observedState: 'playing', position: 40 }) }))
+      h.receive({ ...h.session, revision: 2, commands: [issue('seek', { id: 'slow', revision: 2 })] })
+      await vi.advanceTimersByTimeAsync(900)
+      expect(posts('/api/session/observe')).toHaveLength(before)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(posts('/api/session/observe')).toHaveLength(before + 1)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(posts('/api/session/ack').at(-1)?.[1]).toMatchObject({ commandId: 'slow' })
+    })
+  })
+
   describe('Play here anyway', () => {
     const gone = { destinationId: 'gone-device', incarnationId: 'gone-tab', name: 'Firefox on Linux', kind: 'browser' as const,
       epoch: 1, available: false, capabilities: ['song' as const, 'video' as const], observedState: 'unknown' as const, position: 77, observedVolume: null }
@@ -2989,7 +3132,7 @@ describe('browser playback coordination', () => {
       const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
       cleanup.push(() => clock.mockRestore())
       const h = await refusedTab()
-      await expect(requestPlayback(selection)).rejects.toThrow('Previous playback is unconfirmed.')
+      await expect(requestPlayback(selection)).rejects.toThrow('The other device does not answer')
       expect(controls()).toEqual([])
       h.server.override = () => { clock.mockReturnValue(now + 30_000) }
 
@@ -3008,7 +3151,7 @@ describe('browser playback coordination', () => {
       const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
       cleanup.push(() => clock.mockRestore())
       const h = await refusedTab()
-      await expect(requestPlayback({ action: 'play' })).rejects.toThrow('Previous playback is unconfirmed.')
+      await expect(requestPlayback({ action: 'play' })).rejects.toThrow('The other device does not answer')
       h.server.override = () => { clock.mockReturnValue(now + age) }
 
       await overridePlayback()
@@ -3029,11 +3172,11 @@ describe('browser playback coordination', () => {
       const h = await refusedTab()
       await requestPlayback({ action: 'play' }).catch(() => {})
       if (refused === 'a movie selection') {
-        await expect(requestPlayback({ action: 'load', media: { kind: 'video', publicId: 'movie' }, desiredState: 'playing' })).rejects.toThrow('Previous playback is unconfirmed.')
+        await expect(requestPlayback({ action: 'load', media: { kind: 'video', publicId: 'movie' }, desiredState: 'playing' })).rejects.toThrow('The other device does not answer')
       } else if (refused === 'a paused queue restore') {
-        await expect(requestPlayback({ ...selection, desiredState: 'paused' })).rejects.toThrow('Previous playback is unconfirmed.')
+        await expect(requestPlayback({ ...selection, desiredState: 'paused' })).rejects.toThrow('The other device does not answer')
       } else {
-        await expect(transferPlayback(endpoint.incarnationId)).rejects.toThrow('Previous playback is unconfirmed.')
+        await expect(transferPlayback(endpoint.incarnationId)).rejects.toThrow('The other device does not answer')
       }
       expect(h.client.getQueryData(PLAYBACK_CONNECTION_KEY)).toHaveProperty('error', expect.stringContaining('Play here anyway'))
 

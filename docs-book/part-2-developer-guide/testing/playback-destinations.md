@@ -5,11 +5,11 @@ Use these browser specs to check close reports, destination override and local r
 ## Playback Destination Specs
 
 The close report and "Play here anyway" have Playwright specs under
-`ui/web/tests/e2e/playback-destinations/`. `close-report.spec.ts` and
-`override.spec.ts` drive two browser contexts of one account against the
-worktree preview. Each context has its own storage, so it shares no tab identity,
-lock or local recovery record with another one, and only the session connects
-them. The close report and the
+`ui/web/tests/e2e/playback-destinations/`. `close-report.spec.ts`,
+`override.spec.ts` and `vanished-device.spec.ts` drive two browser contexts of one
+account against the worktree preview. Each context has its own storage, so it shares
+no tab identity, lock or local recovery record with another one, and only the
+session connects them. The close report and the
 override are proved here rather than in the two-command checkpoint, which has one
 page and no way to let a registration lapse.
 
@@ -18,6 +18,7 @@ make preview-up
 E2E_BASE_URL="$(make preview-url)" yarn --cwd ui/web e2e:headless \
   tests/e2e/playback-destinations/close-report.spec.ts \
   tests/e2e/playback-destinations/override.spec.ts \
+  tests/e2e/playback-destinations/vanished-device.spec.ts \
   tests/e2e/playback-destinations/local-recovery.spec.ts
 ```
 
@@ -71,6 +72,13 @@ synchronization has its own tests.
   is that its element is paused once it is back online, while the session still
   names the other tab. The receipt records whether the offline tab's socket
   closed, how long its element kept playing and which rule silenced it.
+
+`vanished-device.spec.ts` plays a song in a browser process of its own and kills that
+process. The other tab presses Pause and chooses the song. Within six seconds it
+must show that the device does not answer, start nothing by itself, and play the
+song after "Play here anyway". A second case reloads the other tab after the kill. In
+a third the killed browser had been sent a film, and the film player of the other tab
+must say the same and play the film there.
 
 `local-recovery.spec.ts` keeps checking local recovery after a reload, a tab
 close and renderer destruction, that a copied tab takes a tab identity of its

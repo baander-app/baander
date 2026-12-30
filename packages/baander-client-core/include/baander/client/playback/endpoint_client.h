@@ -189,6 +189,7 @@ private:
 
     milliseconds observeInterval_{10'000};
     Timer observeTimer_;
+    Timer signTimer_;
 
     /** The revision whose commands run. */
     std::int64_t commandRevision_ = -1;

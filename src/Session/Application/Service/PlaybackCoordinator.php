@@ -91,7 +91,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                         break;
                     }
                     if ($this->store->hasPendingControl($session->getId()->toString())) {
-                        throw new ConflictException('A runner control is awaiting acknowledgement.');
+                        throw new ConflictException('The device that has playback has not answered the last request yet. Try again in a moment.');
                     }
                     $this->expectRevision($session, $input);
                     if ($transfer !== null) {
@@ -133,6 +133,8 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     break;
                 case PlaybackOperation::Acknowledge:
                     $this->acknowledge($session, $input, $endpoint, $transfer);
+                    // The answer is a report as well, for a registration that the question had shortened.
+                    $this->store->renewPresence($endpoint['id']);
                     break;
                 case PlaybackOperation::Observe:
                     $state = $input['observedState'] ?? null;
@@ -181,7 +183,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                     $pending = $this->store->pendingControl($session->getId()->toString());
                     if ($pending !== null) {
                         if ($action !== 'stop') {
-                            throw new ConflictException('A runner control is awaiting acknowledgement.');
+                            throw new ConflictException('The device that has playback has not answered the last request yet. Try again in a moment.');
                         }
                         do {
                             $this->supersedeControl($session, $pending);
@@ -240,7 +242,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
                             throw new ConflictException('The destination does not support volume control.');
                         }
                         if (!$runner['available'] && $action !== 'stop') {
-                            throw new ConflictException('The runner is unavailable; silence has not been confirmed.');
+                            throw new ConflictException('The device that has playback does not answer, and it may still be playing.');
                         }
                         $this->enqueue(
                             $session,
@@ -783,16 +785,18 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
     }
 
     /**
-     * Whether the transfer's step ran out of time, or the transfer is still preparing and its target's
-     * registration has ended. A preparation may run far longer than any other step, and a target that
-     * has gone will never answer it.
+     * Whether the transfer's step ran out of time, or the destination that its step waits for is no longer
+     * registered: the target while it prepares, or the source while it is asked to quiesce. A preparation
+     * may run far longer than any other step. A source that gives no sign of life may still be playing,
+     * which the listener has to hear soon.
      *
      * @param array<string,mixed> $transfer
      */
     private function cannotFinish(array $transfer): bool
     {
         return new DateTimeImmutable($transfer['expires_at']) <= new DateTimeImmutable()
-            || ($transfer['state'] === 'preparing' && !$transfer['target_available']);
+            || ($transfer['state'] === 'preparing' && !$transfer['target_available'])
+            || ($transfer['state'] === 'quiescing' && !$transfer['source_available']);
     }
 
     /**

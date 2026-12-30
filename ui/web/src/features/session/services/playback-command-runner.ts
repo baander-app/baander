@@ -20,6 +20,9 @@ const outcomes: Record<PlaybackCommandResource['type'], string> = {
   queue: 'applied', play: 'playing', pause: 'paused', seek: 'applied', load: 'applied', advance: 'applied', subtitle: 'applied', volume: 'applied', rate: 'applied', observe: 'applied',
 }
 
+/** The server tells the other clients after three seconds that a destination does not answer. */
+const SIGN_OF_LIFE_MS = 1_000
+
 export class PlaybackCommandRunner {
   private endpoint: PlaybackEndpointResource | null = null
   private adapter: PlaybackExecutionAdapter | undefined
@@ -35,10 +38,13 @@ export class PlaybackCommandRunner {
 
   private readonly beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void>
   private readonly acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>
+  /** Reports that this page is there while a command takes longer, as one that loads a title over a slow connection. */
+  private readonly signOfLife: () => void
 
-  constructor(acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>, beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void> = async () => {}) {
+  constructor(acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>, beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void> = async () => {}, signOfLife: () => void = () => {}) {
     this.acknowledge = acknowledge
     this.beforeExecute = beforeExecute
+    this.signOfLife = signOfLife
   }
 
   bind(endpoint: PlaybackEndpointResource): void {
@@ -76,6 +82,7 @@ export class PlaybackCommandRunner {
     const effect = new AbortController()
     this.effects.add(effect)
     const timeout = setTimeout(() => effect.abort(), Math.max(0, Date.parse(command.expiresAt) - Date.now()))
+    const sign = setTimeout(this.signOfLife, SIGN_OF_LIFE_MS)
     const preparing = command.type === 'prepare' ? { command, effect, refused: false } : null
     if (preparing) this.preparing = preparing
     const current = () => generation === this.generation && !effect.signal.aborted && this.revision === command.revision
@@ -144,6 +151,7 @@ export class PlaybackCommandRunner {
       return current() ? ack : staleAnswer()
     } finally {
       clearTimeout(timeout)
+      clearTimeout(sign)
       this.effects.delete(effect)
       if (this.preparing === preparing) this.preparing = null
     }

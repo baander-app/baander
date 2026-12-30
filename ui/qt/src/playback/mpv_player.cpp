@@ -685,7 +685,7 @@ bool MpvPlayer::command(const QStringList &, QString *error)
     return false;
 }
 
-bool MpvPlayer::load(const QString &, double, bool) { return false; }
+bool MpvPlayer::load(const QString &, double, bool, const QString &) { return false; }
 void MpvPlayer::stop() {}
 void MpvPlayer::setPaused(bool) {}
 void MpvPlayer::togglePaused() {}

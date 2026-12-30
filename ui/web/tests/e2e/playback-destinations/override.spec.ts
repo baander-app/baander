@@ -15,17 +15,17 @@ async function held(tab: SessionTab, runner: string) {
       && !snapshot.destinations.some(destination => destination.incarnationId === runner && destination.available)
   }, { timeout: 60_000, intervals: [1_000], message: 'the runner\'s registration to lapse while the session still names it' }).toBe(true)
   // The tab refuses and offers from the snapshot it holds itself.
-  await expect(destinationControl(tab.page)).toHaveAttribute('title', 'Previous playback is unconfirmed.')
+  await expect(destinationControl(tab.page)).toHaveAttribute('title', / does not answer\.$/)
 }
 
 /** Opens the destination menu of `tab`, checks what it says about the hold, and presses "Play here anyway". */
 async function playHereAnyway(tab: SessionTab, runnerName: string) {
   await destinationControl(tab.page).click()
   const menu = tab.page.getByRole('menu')
-  // A destination that is no longer listed is spoken of as the previous one.
-  const status = menu.getByRole('status').filter({ hasText: 'has not confirmed that it stopped' })
-  await expect(status).toContainText(' is unavailable and has not confirmed that it stopped. ' + consequence)
-  expect(await status.textContent()).toMatch(new RegExp(`^(${runnerName}|The previous destination) is unavailable`))
+  // A destination that is no longer listed is spoken of as the other device.
+  const status = menu.getByRole('status').filter({ hasText: 'does not answer' })
+  await expect(status).toContainText(' does not answer. It may still be playing. ' + consequence)
+  expect(await status.textContent()).toMatch(new RegExp(`^(${runnerName}|The other device) does not answer`))
   const action = menu.getByRole('menuitem', { name: 'Play here anyway', exact: true })
   await expect(action).toBeEnabled()
   const answered = tab.page.waitForResponse(response => new URL(response.url()).pathname === '/api/session/override')
@@ -63,7 +63,7 @@ test.describe('Play here anyway', () => {
 
       const controlsBefore = taking.exchanges.filter(exchange => exchange.path === '/api/session/control').length
       await fixtureSongRow(taking.page).dblclick()
-      await expect(taking.page.getByText('Previous playback is unconfirmed. Stop it in its original browser, or choose Play here anyway in the playback destination menu.').first()).toBeVisible()
+      await expect(taking.page.getByText('The other device does not answer, and it may still be playing. Stop it there, or choose Play here anyway.').first()).toBeVisible()
       // The refusal is the tab's own: nothing was asked of the session.
       expect(taking.exchanges.filter(exchange => exchange.path === '/api/session/control')).toHaveLength(controlsBefore)
       expect((await nativeAudio(taking.page)).paused).toBe(true)
@@ -138,7 +138,7 @@ test.describe('Play here anyway', () => {
       // The tab shows the runner's playback, so its player offers Pause, not Play. The song is
       // selected again instead, and the tab refuses it itself.
       await fixtureSongRow(taking.page).dblclick()
-      await expect(taking.page.getByText(/Previous playback is unconfirmed/).first()).toBeVisible()
+      await expect(taking.page.getByText(/The other device does not answer/).first()).toBeVisible()
       const overridden = Date.now()
       await playHereAnyway(taking, 'Offline browser')
       await expect.poll(async () => (await nativeAudio(taking.page)).paused, { timeout: 25_000 }).toBe(false)

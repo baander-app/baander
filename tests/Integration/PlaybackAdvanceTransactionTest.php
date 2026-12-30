@@ -67,7 +67,7 @@ final class PlaybackAdvanceTransactionTest extends TestCase
             ]);
             self::fail('Transfer must wait for the advancing runner acknowledgement.');
         } catch (ConflictException $error) {
-            self::assertStringContainsString('awaiting acknowledgement', $error->getMessage());
+            self::assertStringContainsString('has not answered the last request', $error->getMessage());
         }
         $connection = $this->manager->getConnection();
         $connection->executeStatement(<<<'SQL'

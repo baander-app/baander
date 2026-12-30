@@ -213,6 +213,8 @@ private:
         std::function<void(bool ok)> done = {};
         /** Of a control the listener asked for. */
         std::string action = {};
+        /** What the listener would have play here, if the device that was asked turns out to be lost. */
+        std::optional<PlaybackIntent> wish = {};
     };
 
     struct Running
@@ -271,7 +273,14 @@ private:
     bool take(const PlaybackIntent &intent);
     void control(const PlaybackIntent &intent);
     Json controlBody(const PlaybackIntent &intent) const;
-    void sendControl(const Json &body);
+    void sendControl(const Json &body, std::optional<PlaybackIntent> wish = {});
+    /** What the intent would have play, which can start here once a lost device is let go. */
+    std::optional<PlaybackIntent> wishOf(const PlaybackIntent &intent) const;
+    void remember(const PlaybackIntent &wish);
+    /** Says which device does not answer, and what the listener can do. */
+    std::string unansweredMessage() const;
+    /** Ends the request that waits for a device which gives no sign of life, and those behind it. */
+    void giveUpUnanswered();
     void refuse(const PlaybackIntent &intent, const std::string &message);
     void fail(const std::string &message);
     /** Fails unless a request about the destinations can be made now. */

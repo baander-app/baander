@@ -121,7 +121,8 @@ export class PlaybackSessionCoordinator {
   private readonly endpointId = crypto.randomUUID()
   private clientRequestId: string | null = null
   private readonly identityWaiters = new Set<{ resolve: (id: string) => void; reject: (error: unknown) => void }>()
-  private readonly runner = new PlaybackCommandRunner(ack => this.acknowledge(ack), (command, signal) => this.checkpointCommand(command, signal))
+  private readonly runner = new PlaybackCommandRunner(ack => this.acknowledge(ack), (command, signal) => this.checkpointCommand(command, signal),
+    () => { this.observe().catch(error => this.fail(error)) })
   private endpoint: PlaybackEndpointResource | null = null
   private snapshot: PlaybackSnapshotResource | null = null
   private readonly transfers = new Set<PendingTransfer>()
@@ -290,6 +291,36 @@ export class PlaybackSessionCoordinator {
     this.refreshRequests()
     this.refreshTransfers()
     return snapshot
+  }
+
+  /**
+   * The runner that the controls of this tab went to gives no sign of life. Whoever waits for its answer
+   * hears that now, and the next request is not held up. An answer that comes later arrives with a snapshot.
+   */
+  private giveUpUnanswered(): void {
+    for (const [requestId, request] of this.pendingRequests) {
+      // One without a command may not have reached the server, which its next attempt settles.
+      if (request.reading || request.commandId === null) continue
+      this.pendingRequests.delete(requestId)
+      this.rejectControlRequest(request, new Error(UNCONFIRMED_PLAYBACK_REFUSAL))
+    }
+  }
+
+  /** What the listener wanted to hear is started here once the hold of the lost runner is overridden. */
+  private rememberWish(intent: PlaybackIntent): void {
+    // A seek in what plays asks for sound at another place, which the session may have by now.
+    const wish: PlaybackIntent = intent.action === 'seek' && this.snapshot?.desiredState === 'playing' ? { action: 'play' } : intent
+    if (wish.action !== 'play' && wish.action !== 'load' && wish.action !== 'pause') return
+    // Only a Play or a choice of audio that wanted to play is worth starting after an override:
+    // a queue restore wants paused, and a movie opens its view from its own Play button.
+    const wantsPlaying = wish.action === 'play'
+      || (wish.action === 'load' && wish.media.kind !== 'video' && wish.desiredState === 'playing')
+    this.refused = wantsPlaying ? new RefusedRequest(wish, Date.now()) : null
+  }
+
+  /** Whether another device has playback and gives no sign of life. */
+  private isRunnerLost(): boolean {
+    return hasUnconfirmedPlayback(this.snapshot) && !this.incarnations.has(this.snapshot!.activeIncarnationId!)
   }
 
   /**
@@ -923,11 +954,6 @@ export class PlaybackSessionCoordinator {
         await this.ensureLocalEndpoint()
       }
       if ((intent.action === 'load' || intent.action === 'play') && hasUnconfirmedPlayback(this.snapshot)) {
-        // Only a Play or a choice of audio that wanted to play is worth starting after an override:
-        // a queue restore wants paused, and a movie opens its view from its own Play button.
-        const wantsPlaying = intent.action === 'play'
-          || (intent.action === 'load' && intent.media.kind !== 'video' && intent.desiredState === 'playing')
-        this.refused = wantsPlaying ? new RefusedRequest(intent, Date.now()) : null
         throw new Error(UNCONFIRMED_PLAYBACK_REFUSAL)
       }
       if (intent.action === 'load' && intent.media.kind === 'spoken' && this.isActiveDeviceWithout('spoken')) {
@@ -959,6 +985,7 @@ export class PlaybackSessionCoordinator {
     } catch (error) {
       performance.mark('baander:intent-error', { detail: { action: intent.action, message: error instanceof Error ? error.message : String(error) } })
       if (!(error instanceof EpisodeAdvanceSuperseded || error instanceof PlaybackPreparationAbandoned || error instanceof PlaybackIntentRefused)) this.fail(error)
+      if (error instanceof Error && error.message === UNCONFIRMED_PLAYBACK_REFUSAL) this.rememberWish(intent)
       throw error
     }
   }
@@ -1076,7 +1103,10 @@ export class PlaybackSessionCoordinator {
   }
 
   private rejectControlRequest(request: PendingRequest, error: unknown): void {
-    const refusal = this.refusal(error, 'The playback result could not be confirmed.')
+    const isConflict = (error as { response?: { status?: number } } | null)?.response?.status === 409
+    const refusal = isConflict && this.isRunnerLost()
+      ? new Error(UNCONFIRMED_PLAYBACK_REFUSAL)
+      : this.refusal(error, 'The playback result could not be confirmed.')
     request.reject(refusal)
     this.fail(refusal)
   }
@@ -1109,6 +1139,7 @@ export class PlaybackSessionCoordinator {
 
   private refreshRequests(force = false): void {
     if (!this.current() || !this.ready || !this.snapshot) return
+    if (this.isRunnerLost()) this.giveUpUnanswered()
     for (const request of this.pendingRequests.values()) {
       if (request.reading || (!force && request.lastRevision >= this.snapshot.revision)) continue
       request.reading = true
@@ -1233,6 +1264,7 @@ export class PlaybackSessionCoordinator {
 
   private async performTransfer(incarnationId: string, abandon?: AbortSignal, media?: TransferredMedia): Promise<void> {
     if (!this.current() || !this.ready || !this.snapshot) throw new Error('Playback connection is unavailable.')
+    const wantsPlayingHere = this.snapshot.desiredState === 'playing' && incarnationId === this.endpoint?.incarnationId
     try {
       const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, targetIncarnationId: incarnationId, ...media }
       await new Promise<void>((resolve, reject) => {
@@ -1242,8 +1274,16 @@ export class PlaybackSessionCoordinator {
         this.refreshTransfers(true)
       })
     } catch (error) {
-      if (!(error instanceof PlaybackPreparationAbandoned)) this.fail(error)
-      throw error
+      if (error instanceof PlaybackPreparationAbandoned) throw error
+      if (!this.isRunnerLost()) {
+        this.fail(error)
+        throw error
+      }
+      // The runner before did not answer that it has stopped.
+      if (wantsPlayingHere) this.rememberWish({ action: 'play' })
+      const refusal = new Error(UNCONFIRMED_PLAYBACK_REFUSAL)
+      this.fail(refusal)
+      throw refusal
     }
   }
 

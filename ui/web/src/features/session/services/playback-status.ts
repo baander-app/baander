@@ -25,5 +25,5 @@ export function canOverrideHold(snapshot: PlaybackSnapshotResource | null | unde
   return hasUnconfirmedPlayback(snapshot) && overridable(snapshot.activeIncarnationId)
 }
 
-/** What a refused Play or local transfer says while the active runner is unavailable and has not confirmed silence. */
-export const UNCONFIRMED_PLAYBACK_REFUSAL = 'Previous playback is unconfirmed. Stop it in its original browser, or choose Play here anyway in the playback destination menu.'
+/** What a request says that the active runner did not answer, or that was refused because it gives no sign of life. */
+export const UNCONFIRMED_PLAYBACK_REFUSAL = 'The other device does not answer, and it may still be playing. Stop it there, or choose Play here anyway.'

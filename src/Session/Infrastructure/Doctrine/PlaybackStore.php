@@ -58,6 +58,12 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     private const int PREPARATION_LIFETIME = 120;
     /** Seconds a registration holds after the runner last reported. */
     private const int PRESENCE_LIFETIME = 30;
+    /**
+     * Seconds a registration still holds once its runner was asked something. Every report renews it, the
+     * answer included, so a runner that is there keeps its registration: a client that needs longer than a
+     * second for a command reports meanwhile.
+     */
+    private const int ASKED_LIFETIME = 3;
 
     public function __construct(private EntityManagerInterface $entityManager) {}
 
@@ -418,12 +424,15 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
     public function currentTransfer(string $sessionId): ?array
     {
         $row = $this->rows(
-            'SELECT t, ' . self::AVAILABLE . ' AS target_available FROM ' . PlaybackTransferEntity::class . ' t'
+            'SELECT t, ' . self::AVAILABLE . ' AS target_available, ' . str_replace('i.', 'source.', self::AVAILABLE) . ' AS source_available'
+            . ' FROM ' . PlaybackTransferEntity::class . ' t'
             . ' LEFT JOIN ' . PlaybackDestinationIncarnationEntity::class . ' i WITH i.id = t.targetIncarnationId'
+            . ' LEFT JOIN ' . PlaybackDestinationIncarnationEntity::class . ' source WITH source.id = t.sourceIncarnationId'
             . " WHERE t.sessionId = :id AND t.state NOT IN ('committed', 'failed')",
             ['id' => $sessionId],
         )[0] ?? null;
-        return $row === null ? null : self::columns($row[0]) + ['target_available' => (bool) $row['target_available']];
+        return $row === null ? null : self::columns($row[0])
+            + ['target_available' => (bool) $row['target_available'], 'source_available' => (bool) $row['source_available']];
     }
 
     public function transferredTitle(string $sessionId, string $requestId): ?array
@@ -513,6 +522,24 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             $now->modify('+' . ($command['type'] === 'prepare' ? self::PREPARATION_LIFETIME : self::COMMAND_LIFETIME) . ' seconds'),
             $now,
         ));
+        if ($addressed && !in_array($command['type'], ['prepare', 'start'], true)) {
+            $this->awaitReport($command['incarnation_id']);
+        }
+    }
+
+    /**
+     * Without a report of the runner its registration ends soon. Every client then shows that it does
+     * not answer, and the listener may end its hold. The next report, however late, renews it. An
+     * external receiver takes its own time to answer, and its companion reports nothing meanwhile.
+     */
+    private function awaitReport(string $incarnationId): void
+    {
+        $soon = self::expiresAfter(self::ASKED_LIFETIME);
+        $this->change(
+            'UPDATE ' . PlaybackDestinationIncarnationEntity::class . " i SET i.expiresAt = {$soon} WHERE i.id = :id AND i.expiresAt > {$soon}"
+            . ' AND i.destinationId IN (SELECT d.id FROM ' . PlaybackDestinationEntity::class . ' d WHERE d.kind IN (:kinds))',
+            ['id' => $incarnationId, 'kinds' => PlaybackDestinationKind::ANSWERS_FOR_ITS_PLAYER],
+        );
     }
 
     public function command(string $userId, string $commandId): array
@@ -605,6 +632,14 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             . ' i.observedVolume = COALESCE(:volume, i.observedVolume), i.expiresAt = ' . self::expiresAfter(self::PRESENCE_LIFETIME) . ' WHERE i.id = :id',
             ['state' => $state, 'position' => $position, 'volume' => $volume, 'id' => $incarnationId],
             ['volume' => Types::FLOAT],
+        );
+    }
+
+    public function renewPresence(string $incarnationId): void
+    {
+        $this->change(
+            'UPDATE ' . PlaybackDestinationIncarnationEntity::class . ' i SET i.expiresAt = ' . self::expiresAfter(self::PRESENCE_LIFETIME) . ' WHERE i.id = :id',
+            ['id' => $incarnationId],
         );
     }
 

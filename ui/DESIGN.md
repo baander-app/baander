@@ -198,6 +198,10 @@ on `--color-muted` with no inset edge or lip. Keep surrounding panels and contro
 flat so the well remains the focal surface. Focus indicators and the separation of
 transient menus and overlays retain their existing rules.
 
+When the device that has playback does not answer, one line stands above the console: a warning
+sign, "Kitchen does not answer. It may still be playing." and the outline button "Play here
+anyway". It goes when the device answers. The film player has the same line below its controls.
+
 #### Books and episodes
 
 A book or an episode has the console while it is open, and the queue of songs waits. The five

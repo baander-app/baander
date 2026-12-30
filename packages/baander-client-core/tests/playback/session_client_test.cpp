@@ -668,7 +668,7 @@ TEST_CASE("a title is not started beside a device that may still be playing")
     REQUIRE(program.until([&] { return program.session->isUnconfirmed(); }));
     program.session->startOn(program.incarnationOf("TV"), film());
     REQUIRE(program.failures.size() == 1);
-    CHECK(program.failures.front().starts_with("Previous playback is unconfirmed."));
+    CHECK(program.failures.front().starts_with("Kitchen does not answer"));
     CHECK(world.server.bodies("/api/session/transfer").empty());
 }
 
@@ -1365,6 +1365,98 @@ TEST_CASE("a load refused for a lost device")
         CHECK(program.until([&] { return world.server.active.empty() && !program.session->isBusy(); }));
         CHECK(program.played.empty());
     }
+}
+
+TEST_CASE("a device that gives no sign of life while a control waits for it")
+{
+    const std::string unanswered = "Kitchen does not answer, and it may still be playing. Stop it there, or choose Play here anyway.";
+    World world;
+    world.server.addDevice("Kitchen").silent = true;
+    world.server.playOn("Kitchen", {"a", "b"}, 0, 60);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    const auto lapse = [&] {
+        world.clock.advance(1s);
+        CHECK(program.session->isBusy());
+        CHECK(program.failures.empty());
+        world.server.setAvailable("Kitchen", false);
+        REQUIRE(program.until([&] { return !program.session->isBusy(); }));
+        CHECK(program.failures == Strings{unanswered});
+        CHECK(program.session->message() == unanswered);
+        CHECK(program.session->isOverridable());
+    };
+
+    SUBCASE("the control and those behind it end at once, and only the first was sent")
+    {
+        CHECK(program.offer(Action::Seek, 120));
+        CHECK(program.offer(Action::Volume, 0.5));
+        CHECK(program.offer(Action::Pause));
+        lapse();
+        world.clock.advance(40s);
+        CHECK(world.server.actions() == Strings{"seek"});
+        CHECK(program.failures.size() == 1);
+
+        program.session->playHereAnyway();
+        CHECK(program.until([&] { return world.server.active.empty() && !program.session->isBusy(); }));
+        world.clock.advance(5s);
+        CHECK(world.server.active.empty());
+        CHECK(program.player.calls.empty());
+    }
+    SUBCASE("a seek goes on here once the listener lets the device go")
+    {
+        CHECK(program.offer(Action::Seek, 120));
+        lapse();
+        program.session->playHereAnyway();
+        CHECK(program.until([&] { return world.server.clientIsActive(); }));
+        CHECK(world.server.actions() == Strings{"seek", "play"});
+    }
+    SUBCASE("a title that waited starts here then")
+    {
+        CHECK(program.offer(Action::Seek, 120));
+        CHECK(program.authority.offer({.action = Action::Load, .media = FakePlaybackServer::song("x"), .tracks = tracks({"x"}), .index = 0}));
+        lapse();
+        program.session->playHereAnyway();
+        CHECK(program.until([&] { return !program.played.empty(); }));
+        CHECK(program.played.front().media == FakePlaybackServer::song("x"));
+    }
+    SUBCASE("a device that answers after all goes on")
+    {
+        CHECK(program.offer(Action::Pause));
+        lapse();
+        world.server.answerFor("Kitchen");
+        world.server.setAvailable("Kitchen", true);
+        CHECK(program.until([&] { return !program.session->isUnconfirmed(); }));
+        world.server.device("Kitchen").silent = false;
+        CHECK(program.offer(Action::Play));
+        CHECK(program.until([&] { return program.session->isPlaying(); }));
+        CHECK(program.failures.size() == 1);
+        CHECK(program.session->message().empty());
+    }
+}
+
+TEST_CASE("playback that is to come here from a device that gives no sign of life")
+{
+    World world;
+    std::string state;
+    SUBCASE("which played") { state = "playing"; }
+    SUBCASE("which was paused") { state = "paused"; }
+    world.server.addDevice("Kitchen").silent = true;
+    world.server.playOn("Kitchen", {"a"}, 0, 60, state);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.until([&] { return program.session->isRemote(); }));
+    program.session->playHere();
+    REQUIRE(program.until([&] { return program.session->transferState() == "quiescing"; }));
+    world.server.setAvailable("Kitchen", false);
+    CHECK(program.until([&] { return !program.session->isBusy(); }));
+    CHECK(program.failures == Strings{"Kitchen does not answer, and it may still be playing. Stop it there, or choose Play here anyway."});
+
+    program.session->playHereAnyway();
+    CHECK(program.until([&] { return world.server.active.empty() || world.server.clientIsActive(); }));
+    CHECK(program.until([&] { return !program.session->isBusy(); }));
+    CHECK(world.server.clientIsActive() == (state == "playing"));
+    CHECK((program.player.state.state == "playing") == (state == "playing"));
 }
 
 TEST_CASE("an override without a refused request starts nothing")

@@ -1003,8 +1003,8 @@ A tab that is only hidden sends none. A crash, a killed browser or a dead networ
 
 ### Playback override
 
-The listener's explicit decision, made in a registered browser tab, to end the hold of a browser destination that is no longer registered and has not confirmed that it is silent: the session's runner, or the target of an uncertain transfer. The web client offers it as "Play here anyway" in the playback destination menu.
-The server retires that destination's incarnation without recording it as stopped, and the session continues paused at its cursor, without a runner unless a registered source of the failed transfer keeps it. No timer performs an override, and the server refuses it while the destination is still registered. A destination that is still playing when it is overridden keeps playing until a snapshot reaches it or its socket closes.
+The listener's explicit decision, made in a registered browser tab, to end the hold of a browser destination that is no longer registered and has not confirmed that it is silent: the session's runner, or the target of an uncertain transfer. The clients offer it as "Play here anyway", at the controls and in the playback destination menu.
+The server retires that destination's incarnation without recording it as stopped, and the session continues paused at its cursor, without a runner unless a registered source of the failed transfer keeps it. No timer performs an override, and the server refuses it while the destination is still registered. A destination that was asked something and is not heard from for three seconds is no longer registered. A destination that is still playing when it is overridden keeps playing until a snapshot reaches it or its socket closes.
 
 ### Browser execution lock
 

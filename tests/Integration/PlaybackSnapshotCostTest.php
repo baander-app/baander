@@ -31,8 +31,9 @@ final class PlaybackSnapshotCostTest extends TestCase
     private const int BOUND_FIRST_DISCLOSURE_SNAPSHOT = 10;
     // An addressed command is inserted through the unit of work: one read carries the
     // transaction clock and the replay-key check, a savepoint wraps the insert, and the
-    // control's own answer marks the new command as shown. The SQL store used 19.
-    private const int CONTROL_ISSUING_ONE_COMMAND = 21;
+    // control's own answer marks the new command as shown. The SQL store used 19. One more
+    // shortens the registration of the runner that was asked.
+    private const int CONTROL_ISSUING_ONE_COMMAND = 22;
 
     private Connection $connection;
     private EntityManager $manager;

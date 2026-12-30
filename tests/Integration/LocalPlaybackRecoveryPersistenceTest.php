@@ -268,7 +268,7 @@ final class LocalPlaybackRecoveryPersistenceTest extends TestCase
             $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $recovered['revision'], 'targetIncarnationId' => $next['incarnationId']]);
             self::fail('A replacement cannot start before the source acknowledges stop.');
         } catch (ConflictException $error) {
-            self::assertSame('A runner control is awaiting acknowledgement.', $error->getMessage());
+            self::assertSame('The device that has playback has not answered the last request yet. Try again in a moment.', $error->getMessage());
         }
         $this->manager->getConnection()->executeStatement("UPDATE playback_commands SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=:id", ['id' => $stop['id']]);
         $expired = $service->execute($owner, PlaybackOperation::Snapshot, []);

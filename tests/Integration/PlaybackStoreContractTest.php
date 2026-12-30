@@ -23,6 +23,7 @@ use App\Tests\Support\FixtureSchema;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Doctrine\ORM\EntityManager;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname(__DIR__) . '/Fixtures/Session/playback-snapshot-cost.php';
@@ -456,7 +457,7 @@ final class PlaybackStoreContractTest extends TestCase
 
         $current = $this->store->currentTransfer($account['session']);
         self::assertIsArray($current);
-        self::assertEqualsCanonicalizing([...self::TRANSFER_COLUMNS, 'target_available'], array_keys($current));
+        self::assertEqualsCanonicalizing([...self::TRANSFER_COLUMNS, 'target_available', 'source_available'], array_keys($current));
         // The completed recovery above retired the target's incarnation.
         self::assertFalse($current['target_available']);
         foreach (['id', 'session_id', 'user_id', 'request_id', 'request_digest', 'target_incarnation_id', 'state', 'desired_state'] as $kept) {
@@ -686,11 +687,15 @@ final class PlaybackStoreContractTest extends TestCase
         self::assertFalse($available());
     }
 
-    public function testTheOpenTransferCarriesWhetherItsTargetIsStillRegistered(): void
+    #[TestWith(['target'])]
+    #[TestWith(['source'])]
+    public function testTheOpenTransferCarriesWhetherItsTargetAndItsSourceAreStillRegistered(string $end): void
     {
         $account = $this->account();
-        $this->store->saveTransfer($this->transfer($account));
-        $available = fn(): bool => $this->store->currentTransfer($account['session'])['target_available'];
+        $other = $this->register($account['owner'], $this->device($account['owner']))['incarnationId'];
+        $this->store->saveTransfer($this->transfer($account, ["{$end}_incarnation_id" => $account['incarnation']]
+            + ['source_incarnation_id' => $other, 'target_incarnation_id' => $other]));
+        $available = fn(): bool => $this->store->currentTransfer($account['session'])["{$end}_available"];
         self::assertTrue($available());
 
         $this->connection->executeStatement("UPDATE playback_destination_incarnations SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE id=?", [$account['incarnation']]);

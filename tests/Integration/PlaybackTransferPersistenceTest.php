@@ -459,7 +459,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
             $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $snapshot['revision'], 'action' => 'play']);
             self::fail('Uncertain execution must stop before another play.');
         } catch (ConflictException $error) {
-            self::assertSame('A runner control is awaiting acknowledgement.', $error->getMessage());
+            self::assertSame('The device that has playback has not answered the last request yet. Try again in a moment.', $error->getMessage());
         }
         $snapshot = $this->ack($service, $owner, $source, $snapshot['commands'][0], 'stopped');
         $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $snapshot['revision'], 'action' => 'play']);
@@ -496,9 +496,11 @@ final class PlaybackTransferPersistenceTest extends TestCase
         $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $snapshot['revision'], 'targetIncarnationId' => $target['incarnationId']]);
         $snapshot = $this->ack($service, $owner, $target, $this->pending($service, $owner, $target)['commands'][0], 'prepared');
         self::assertSame('quiescing', $snapshot['transfer']['state']);
+        // Nobody waits for the answer of a source that is gone: the next read ends the transfer.
+        $snapshot = $this->pending($service, $owner, $target);
+        self::assertNull($snapshot['transfer']);
+        self::assertSame([], $snapshot['commands']);
         self::assertSame($source['incarnationId'], $snapshot['activeIncarnationId']);
-        self::assertSame([], $this->pending($service, $owner, $target)['commands']);
-        self::assertSame('quiesce', $this->pending($service, $owner, $source)['commands'][0]['type']);
         $sourceRows = array_values(array_filter($snapshot['destinations'], static fn(array $destination): bool => $destination['incarnationId'] === $source['incarnationId']));
         self::assertFalse($sourceRows[0]['available']);
     }
@@ -547,7 +549,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
                 $service->execute($owner, PlaybackOperation::Control, $conflict);
                 self::fail('Conflicting control must wait.');
             } catch (ConflictException $error) {
-                self::assertMatchesRegularExpression('/request identity|awaiting acknowledgement/', $error->getMessage());
+                self::assertMatchesRegularExpression('/request identity|has not answered the last request/', $error->getMessage());
             }
         }
         $snapshot = $this->ack($service, $owner, $source, $this->pending($service, $owner, $source)['commands'][0], 'paused');
@@ -1134,8 +1136,8 @@ final class PlaybackTransferPersistenceTest extends TestCase
         $registered = $service->execute($owner, PlaybackOperation::Endpoint, $registration);
         self::assertSame($runner['incarnationId'], $registered['activeIncarnationId']);
         self::assertSame('unknown', $registered['observedState']);
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $registered['revision'], 'action' => 'play'], $registered['endpoint']);
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $registered['revision'], 'targetIncarnationId' => $other['incarnationId']]);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $registered['revision'], 'action' => 'play'], $registered['endpoint']);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $registered['revision'], 'targetIncarnationId' => $other['incarnationId']]);
 
         $outstanding = $this->unanswered($owner);
         self::assertCount(1, $outstanding);
@@ -1612,7 +1614,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
 
         $held($this->pending($service, $owner, $other), 'snapshot');
         $held($this->registerAnotherTab($service, $owner), 'registration');
-        $this->assertRefused('The runner is unavailable; silence has not been confirmed.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $reported['revision'], 'action' => 'play'], $other);
+        $this->assertRefused('The device that has playback does not answer, and it may still be playing.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $reported['revision'], 'action' => 'play'], $other);
 
         // A stop is accepted and addressed to the gone runner. It expires as a command that changed
         // nothing, and the session then wants the paused state the runner last reported.
@@ -1632,7 +1634,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
         // last acknowledged a play. Every operation keeps it.
         $held($this->pending($service, $owner, $other), 'snapshot after the stop');
         $held($this->registerAnotherTab($service, $owner), 'registration after the stop');
-        $this->assertRefused('The runner is unavailable; silence has not been confirmed.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $settled['revision'], 'action' => 'play'], $other);
+        $this->assertRefused('The device that has playback does not answer, and it may still be playing.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $settled['revision'], 'action' => 'play'], $other);
         $transfer = $service->execute($owner, PlaybackOperation::Transfer, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $settled['revision'], 'targetIncarnationId' => $other['incarnationId']]);
         $held($transfer, 'transfer');
         self::assertSame($runner['incarnationId'], $transfer['transfer']['sourceIncarnationId']);
@@ -1661,8 +1663,8 @@ final class PlaybackTransferPersistenceTest extends TestCase
         $held($this->pending($service, $owner, $other), 'snapshot');
         $held($this->registerAnotherTab($service, $owner), 'registration of another tab');
         $held($service->execute($owner, PlaybackOperation::Endpoint, $registration), 'registration of the same tab');
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $unknown['revision'], 'action' => 'play'], $other);
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $unknown['revision'], 'targetIncarnationId' => $other['incarnationId']]);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $unknown['revision'], 'action' => 'play'], $other);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $unknown['revision'], 'targetIncarnationId' => $other['incarnationId']]);
         // A stop replaces the stop already owed; the runner was shown a play, so nothing settles.
         $stopping = $service->execute($owner, PlaybackOperation::Control, ['requestId' => new Uuid()->toString(), 'expectedRevision' => $unknown['revision'], 'action' => 'stop', 'incarnationId' => $other['incarnationId']], $other['capability']);
         $held($stopping, 'stop');
@@ -1761,7 +1763,7 @@ final class PlaybackTransferPersistenceTest extends TestCase
             self::assertSame($second['incarnationId'], $snapshot['activeIncarnationId'], $operation);
         }
         self::assertNull($this->observer->fetchOne('SELECT retired_at FROM playback_destination_incarnations WHERE id=?', [$second['incarnationId']]));
-        $this->assertRefused('The runner is unavailable; silence has not been confirmed.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $settled['revision'], 'action' => 'play'], $first);
+        $this->assertRefused('The device that has playback does not answer, and it may still be playing.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $settled['revision'], 'action' => 'play'], $first);
     }
 
     public function testATabThatTookOverAPausedSessionAndWasThenShownAPlayStaysHeld(): void
@@ -1785,8 +1787,8 @@ final class PlaybackTransferPersistenceTest extends TestCase
             self::assertSame($second['incarnationId'], $snapshot['activeIncarnationId'], $operation);
             self::assertSame('unknown', $snapshot['observedState'], $operation);
         }
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $unknown['revision'], 'action' => 'play'], $first);
-        $this->assertRefused('A runner control is awaiting acknowledgement.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $unknown['revision'], 'targetIncarnationId' => $first['incarnationId']]);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Control, ['expectedRevision' => $unknown['revision'], 'action' => 'play'], $first);
+        $this->assertRefused('The device that has playback has not answered the last request yet. Try again in a moment.', $service, $owner, PlaybackOperation::Transfer, ['expectedRevision' => $unknown['revision'], 'targetIncarnationId' => $first['incarnationId']]);
         self::assertNull($this->observer->fetchOne('SELECT retired_at FROM playback_destination_incarnations WHERE id=?', [$second['incarnationId']]));
     }
 

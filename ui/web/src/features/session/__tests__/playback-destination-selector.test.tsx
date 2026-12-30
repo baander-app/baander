@@ -5,6 +5,7 @@ import { MediaCompatibilityError } from '@/features/player/services/media-delive
 import { PlaybackDestinationSelector } from '../components/PlaybackDestinationSelector'
 import * as castSender from '../services/cast-sender'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
+import { UNCONFIRMED_PLAYBACK_REFUSAL } from '../services/playback-status'
 import { useNativeReceiverStore } from '../stores/native-receiver-store'
 
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
@@ -46,7 +47,7 @@ describe('playback destinations', () => {
     fireEvent.keyDown(button, { key: 'ArrowDown' })
     expect(await screen.findByRole('menuitem', { name: 'This browser' })).toHaveAttribute('data-disabled')
     expect(screen.queryByRole('menuitem', { name: /Chrome on Linux|Old browser/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('Chrome on Linux is unavailable and has not confirmed that it stopped.')
+    expect(screen.getByRole('status')).toHaveTextContent('Chrome on Linux does not answer. It may still be playing.')
     expect(screen.queryByText('Previous local playback stopped. Resume when ready.')).not.toBeInTheDocument()
   })
 
@@ -185,6 +186,17 @@ describe('a send to a TV', () => {
     expect(button).not.toHaveTextContent(message)
   })
 
+  it('does not keep the refusal for a device that did not answer once nothing holds playback', async () => {
+    const button = renderWithTv(vi.fn(async () => { throw new Error(UNCONFIRMED_PLAYBACK_REFUSAL) }))
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Living room TV' }))
+
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    expect(button).toHaveAttribute('title', 'Playing on Browser')
+    expect(button).not.toHaveTextContent(UNCONFIRMED_PLAYBACK_REFUSAL)
+  })
+
   it('announces the refusal in the compact control', async () => {
     const button = renderWithTv(vi.fn(async () => { throw new MediaCompatibilityError('destination_busy') }), true)
     fireEvent.keyDown(button, { key: 'ArrowDown' })
@@ -276,17 +288,17 @@ describe('Play here anyway', () => {
 
   it('names the unavailable runner, the action and what happens to playback that is still going on', async () => {
     await openMenu({ runner: 'unavailable' })
-    expect(screen.getByRole('status')).toHaveTextContent(`Firefox on Linux is unavailable and has not confirmed that it stopped. ${consequence}`)
+    expect(screen.getByRole('status')).toHaveTextContent(`Firefox on Linux does not answer. It may still be playing. ${consequence}`)
   })
 
-  it('speaks of the previous destination when the runner is no longer listed', async () => {
+  it('speaks of the other device when the runner is no longer listed', async () => {
     await openMenu({ runner: 'missing' })
-    expect(screen.getByRole('status')).toHaveTextContent(`The previous destination is unavailable and has not confirmed that it stopped. ${consequence}`)
+    expect(screen.getByRole('status')).toHaveTextContent(`The other device does not answer. It may still be playing. ${consequence}`)
   })
 
   it('says only that the runner has not confirmed its stop while a transfer keeps the action away', async () => {
     await openMenu({ runner: 'unavailable', transfer: { state: 'preparing', target: 'available' } })
-    expect(screen.getByRole('status')).toHaveTextContent('Firefox on Linux is unavailable and has not confirmed that it stopped.')
+    expect(screen.getByRole('status')).toHaveTextContent('Firefox on Linux does not answer. It may still be playing.')
     expect(screen.getByRole('status')).not.toHaveTextContent('Play here anyway')
   })
 

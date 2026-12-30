@@ -9,14 +9,14 @@ describe('video presentation errors', () => {
 
   it('dismisses the shown error only while it is still the named message', () => {
     const store = useVideoPresentation.getState()
-    store.reportError(new Error('Previous playback is unconfirmed.'))
+    store.reportError(new Error('The other device does not answer.'))
 
     store.dismissError('Another message')
     expect(useVideoPresentation.getState().error).toBe(
-      'Previous playback is unconfirmed.'
+      'The other device does not answer.'
     )
 
-    store.dismissError('Previous playback is unconfirmed.')
+    store.dismissError('The other device does not answer.')
     expect(useVideoPresentation.getState().error).toBeNull()
   })
 
@@ -28,7 +28,7 @@ describe('video presentation errors', () => {
 
     useVideoPresentation
       .getState()
-      .dismissError('Previous playback is unconfirmed.')
+      .dismissError('The other device does not answer.')
 
     unsubscribe()
     expect(notifications).toBe(0)

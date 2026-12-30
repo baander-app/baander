@@ -1,7 +1,7 @@
 ---
-title: A browser check closed without leaving its page stays the playback runner for 30 s
+title: A browser check closed without leaving its page stays the playback runner
 date: "2026-12-02"
-last_updated: "2026-12-13"
+last_updated: "2026-12-30"
 category: best-practices
 module: Playback session coordination and browser checks against a running instance
 problem_type: best_practice
@@ -12,14 +12,14 @@ applies_when:
   - "Several Playwright checks sign in as the same account and press Play on a running instance, one after another"
   - "A check ends with browser.close() or context.close() while its page holds a playback registration"
 symptoms:
-  - "The next check's Play never opens the player and the page shows: The destination did not answer the playback request. Nothing changed there; try again."
+  - "The next check's Play never opens the player and the page shows: The other device does not answer, and it may still be playing. (Until 2026-12-30: The destination did not answer the playback request. Nothing changed there; try again.)"
   - "The failure appears only when a check starts within about 30 s of the previous one ending, so it looks like a flaky network or a slow server"
   - "A check that frees video slots by sending pages away waits about a minute before a slot frees, and nginx logs the pages' close reports or stream releases with status 499"
 root_cause: async_timing
 tags: [playwright, playback-session, presence-lease, pagehide, close-report, stream-release, keepalive, runner, browser-check, flaky]
 ---
 
-# A browser check closed without leaving its page stays the playback runner for 30 s
+# A browser check closed without leaving its page stays the playback runner
 
 ## Context
 
@@ -70,8 +70,9 @@ await browser?.close().catch(() => undefined)
 ```
 
 The debug worker's probe saw navigation to `about:blank` send the close report and
-retire the incarnation 5 times out of 5. Waiting 30 s between checks also works but
-costs time and hides the cause.
+retire the incarnation 5 times out of 5. Waiting 30 s between checks does not help
+when the earlier page played: its registration ends, and the session still names it
+until somebody chooses "Play here anyway".
 
 The wait was added on 2026-12-13. The busy start check in `playback-waiting.spec.ts`
 frees every video slot by sending the slot holders' pages away, and it closed each
@@ -122,8 +123,9 @@ video slots; the server applies it to every session of the release's group
 
 This is about checks, not a server defect: a real browser tab that closes normally
 fires `pagehide`. A crashed browser, a killed process or a lost close report leaves
-the same 30 s window for a Play from another tab; on 2026-12-02 the lead kept the
-server's presence lease unchanged and recorded that window as open work in
-`ROADMAP.md`. Playwright test suites that create a fresh context per test against
+the session with a runner that is gone. Since 2026-12-30 a Play from another tab
+shortens that runner's registration to three seconds, so the tab says that the other
+device does not answer and offers "Play here anyway". A check still has to leave its
+page, because no tab takes over by itself. Playwright test suites that create a fresh context per test against
 mocked APIs are not affected; suites that share one account on a running instance
 are.

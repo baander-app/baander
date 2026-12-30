@@ -16,6 +16,8 @@ namespace {
 // registration of the same page as the same endpoint's successor.
 constexpr seconds kRegistrationAnswer{15};
 constexpr seconds kRegistrationRetry{1};
+/** The server tells the other devices after three seconds that this one does not answer. */
+constexpr seconds kSignOfLife{1};
 
 /** Only the text tells it: every refusal has the reason `playback_refused`. */
 constexpr std::string_view kUnknownKind = "Unsupported playback destination kind.";
@@ -77,6 +79,10 @@ PlaybackEndpointClient::PlaybackEndpointClient(Loop &loop)
     : loop_(loop)
     , registrationTimer_(loop, [this] { registerDevice(); })
     , observeTimer_(loop, [this] { sendObserve(); })
+    , signTimer_(loop, [this] {
+        // A command that takes longer, as one that loads a title over a slow connection.
+        if (std::ranges::any_of(effects_, [](const auto &effect) { return !effect.second.outcome; })) sendObserve();
+    })
 {
 }
 
@@ -176,6 +182,7 @@ void PlaybackEndpointClient::handleSocketClosed()
     registered_ = false;
     registrationPending_ = false;
     observeTimer_.stop();
+    signTimer_.stop();
 }
 
 void PlaybackEndpointClient::bind(const Json &endpoint)
@@ -282,6 +289,7 @@ void PlaybackEndpointClient::accept(const PlaybackCommand &command)
     const auto [effect, isNew] = effects_.try_emplace(command.id);
     effect->second.deliveries.push_back(command);
     if (!isNew) return acknowledge(command.id);
+    signTimer_.start(kSignOfLife);
     run(command, commands_.callback([this, id = command.id](const PlaybackOutcome &outcome) {
         effects_[id].outcome = outcome;
         acknowledge(id);

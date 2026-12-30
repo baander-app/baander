@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { render } from '../../../../../tests/test-utils'
 import { PlaybackIntentRefused } from '@/features/session/services/playback-execution'
+import { UNCONFIRMED_PLAYBACK_REFUSAL } from '@/features/session/services/playback-status'
 import { createShortcutDefinitions, type ShortcutDependencies } from '@/shared/lib/shortcut-definitions'
 import { abandonInputWait, requestWait, type PlaybackWaiting } from '../../hooks/playback-waiting'
 import { MoviePlayerOverlay } from '../MoviePlayerOverlay'
@@ -32,6 +33,7 @@ const { playback, session, request, loadVideo, intros, nextEpisode, information 
           destinationId: 'destination',
           incarnationId: 'local',
           capabilities: ['volume'],
+          available: true,
           observedVolume: 1
         }
       ],
@@ -150,6 +152,7 @@ beforeEach(() => {
   playback.videoId = 'video'
   playback.host = null
   playback.pendingSeekPosition = null
+  session.snapshot.destinations.length = 1
   session.snapshot.destinations[0].capabilities = ['volume']
 })
 
@@ -698,6 +701,7 @@ describe('waiting screen', () => {
   it('shows no waiting screen for a remote destination, which keeps its status line', () => {
     withPreview()
     session.snapshot.activeIncarnationId = 'remote'
+    session.snapshot.destinations.push({ ...session.snapshot.destinations[0], incarnationId: 'remote', available: true })
     render(<MoviePlayerOverlay title="Fixture movie" videoId="video" sourceDuration={180} onClose={vi.fn()} />)
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
@@ -706,6 +710,17 @@ describe('waiting screen', () => {
     expect(playback.waiting).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Playing on the selected destination')
     expect(screen.getByRole('dialog').querySelector('svg image')).toBeNull()
+  })
+
+  it('says once that the device which has the film does not answer, and offers to play here', () => {
+    playback.error = UNCONFIRMED_PLAYBACK_REFUSAL
+    session.snapshot.activeIncarnationId = 'remote'
+    session.snapshot.destinations.push({ ...session.snapshot.destinations[0], incarnationId: 'remote', available: false })
+    renderOverlay()
+
+    expect(screen.getByRole('status', { name: 'Playback on another device' })).toHaveTextContent('does not answer. It may still be playing.')
+    expect(screen.getByRole('button', { name: 'Play here anyway' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('shows the waiting screen while the session transfers playback to this tab', () => {

@@ -10,7 +10,7 @@ import {
 // recovery or from a registration of the same tab either, so it is the page's own close report.
 const RELEASE_WITHIN_MS = 8_000
 const footer = (page: Page) => page.getByRole('region', { name: 'Playback', exact: true })
-const refusal = (page: Page) => page.getByText(/Previous playback is unconfirmed/)
+const refusal = (page: Page) => page.getByText(/does not answer/)
 
 /** Presses Play in `tab` once its own view of the session shows nothing held, and expects it to start. */
 async function playAtOnce(tab: SessionTab, formerRunner: string) {
@@ -118,7 +118,7 @@ test.describe('a page that goes away reports its close', () => {
       } else {
         // Without a report this is the crash case: the next tab is held until the registration
         // has lapsed, and then the destination menu offers the way back.
-        await expect(destinationControl(staying.page)).toHaveAttribute('title', 'Previous playback is unconfirmed.', { timeout: 60_000 })
+        await expect(destinationControl(staying.page)).toHaveAttribute('title', 'Closing browser does not answer.', { timeout: 60_000 })
         await destinationControl(staying.page).click()
         await expect(staying.page.getByRole('menuitem', { name: 'Play here anyway', exact: true })).toBeEnabled()
         expect((await sessionSnapshot(staying.page)).activeIncarnationId).toBe(runner)

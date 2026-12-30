@@ -16,12 +16,14 @@ import {
 import { usePartyPlaybackStore } from '@/features/party/stores/party-playback-store'
 import { usePartyStore } from '@/features/party/stores/party-store'
 import { PARTY_ID, partyState } from '@/features/party/__tests__/party-fixtures'
+import { useVideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 
 vi.mock('@/shared/components/cover-art', () => ({ CoverArt: () => null }))
 vi.mock('@/features/radio/components/RadioPlayerBar', () => ({ RadioPlayerBar: () => <div data-testid="radio-bar" /> }))
 vi.mock('@/features/session/components/PlaybackDestinationSelector', () => ({
   PlaybackDestinationSelector: ({ compact }: { compact?: boolean }) => <span data-testid="destination" data-compact={compact} />,
 }))
+vi.mock('@/features/session/components/UnansweredDevice', () => ({ UnansweredDevice: () => <span data-testid="unanswered-device" /> }))
 // The chip and Invite people have their own tests; here they only mark where the bar mounts them.
 vi.mock('@/features/party/components/PartyChip', () => ({
   PartyChip: ({ kind }: { kind: string }) => <span data-testid="party-chip" data-kind={kind} />,
@@ -145,6 +147,11 @@ describe('party entry', () => {
 
     expect(screen.getByTestId('party-invite')).toHaveAttribute('data-kind', 'jam')
     expect(screen.queryByTestId('party-chip')).toBeNull()
+    expect(screen.getByTestId('unanswered-device')).toBeInTheDocument()
+
+    act(() => useVideoPresentation.getState().publish({ presented: { videoId: 'film', title: 'Fixture film', artwork: null } }))
+    expect(screen.queryByTestId('unanswered-device')).toBeNull()
+    act(() => useVideoPresentation.getState().publish({ presented: null }))
   })
 
   it('starts the jam from the current song at its position, with the songs queued after it', () => {
@@ -216,6 +223,7 @@ describe('the well', () => {
     const { container } = render(<NowPlayingBar />, { wrapper: MemoryRouter })
 
     expect(screen.getByTestId('radio-bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('unanswered-device')).toBeNull()
     expect(container.querySelector('[data-well]')).toBeNull()
   })
 })
@@ -268,6 +276,7 @@ describe('the party player bar', () => {
 
     expect(screen.getByTestId('party-chip')).toHaveAttribute('data-kind', 'jam')
     expect(screen.queryByTestId('party-invite')).toBeNull()
+    expect(screen.queryByTestId('unanswered-device')).toBeNull()
   })
 
   it('says the party plays on another device, and plays it here on a tap', async () => {

@@ -22,6 +22,8 @@ DesktopIconButton {
     /** A destination can be chosen: nothing is on its way and no other device's state is open. */
     readonly property bool choosable: root.connected && !root.session.busy && !root.uncertain && !root.unconfirmed
     readonly property var destinations: root.session !== null ? root.session.destinations : []
+    readonly property string lostName:
+        root.session !== null && root.session.activeName.length > 0 ? root.session.activeName : "The other device"
     readonly property string overrideConsequence:
         "Play here anyway ends its hold; if it is still playing, it continues until it reconnects."
 
@@ -36,7 +38,7 @@ DesktopIconButton {
     iconName: root.moving ? "" : (root.uncertain || root.unconfirmed || root.refusal.length > 0 ? "warning" : "monitor")
     accessibleName: "Playback destination"
     tooltip: {
-        if (root.unconfirmed) return "Previous playback is unconfirmed.";
+        if (root.unconfirmed) return root.lostName + " does not answer.";
         if (root.uncertain) return "Playback at the destination is uncertain.";
         if (root.moving) return "Transferring playback…";
         if (root.refusal.length > 0) return root.refusal;
@@ -198,9 +200,7 @@ DesktopIconButton {
                             return "The destination has not confirmed it stopped. Playback here remains paused until it is safe to resume."
                                 + (root.overridable ? " It is unavailable. " + root.overrideConsequence : "");
                         }
-                        const name = root.session !== null ? root.session.activeName : "";
-                        return (name.length > 0 ? name : "The previous destination")
-                            + " is unavailable and has not confirmed that it stopped."
+                        return root.lostName + " does not answer. It may still be playing."
                             + (root.overridable ? " " + root.overrideConsequence : "");
                     }
                 }

@@ -22,6 +22,29 @@ function setup() {
 }
 
 describe('playback command execution', () => {
+  it('gives one sign of life while a command runs for longer than a second, and none for a quick one', async () => {
+    vi.useFakeTimers()
+    try {
+      const { adapter } = setup()
+      const signOfLife = vi.fn()
+      const runner = new PlaybackCommandRunner(async () => {}, undefined, signOfLife)
+      runner.bind({ incarnationId: 'endpoint', epoch: 2, destinationId: 'device' })
+      await runner.accept(command(), 4)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(signOfLife).not.toHaveBeenCalled()
+
+      adapter.execute.mockImplementation(() => new Promise(resolve => { setTimeout(resolve, 4_000, observation) }))
+      const slow = runner.accept({ ...command('load'), id: 'slow' }, 4)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(signOfLife).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(3_100)
+      await slow
+      expect(signOfLife).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('retains a terminal media reason when destination preparation fails and is replayed', async () => {
     const { runner, adapter, ack } = setup()
     adapter.prepare.mockRejectedValue(new MediaCompatibilityError('audio_codec_unsupported'))

@@ -177,7 +177,7 @@ final class PlaybackOverrideTest extends TestCase
         $revision = $session->revision();
         $target = new Uuid();
         $transfer = $transferState === null ? null : ['id' => new Uuid()->toString(), 'state' => $transferState, 'source_incarnation_id' => $this->runner->toString(),
-            'target_incarnation_id' => $target->toString(), 'target_available' => $destination['available'],
+            'target_incarnation_id' => $target->toString(), 'target_available' => $destination['available'], 'source_available' => true,
             'expires_at' => new DateTimeImmutable('+20 seconds')->format(DATE_ATOM)];
         $store = $this->store($session, $transfer, [($transfer === null ? $this->runner : $target)->toString() => $destination]);
         $this->expectNoChange($store);

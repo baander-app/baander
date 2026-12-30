@@ -293,7 +293,7 @@ export async function pausePlayback(page) {
  */
 export async function playHere(page) {
   const destination = playerBar(page).getByRole('button', { name: 'Playback destination', exact: true });
-  if (await destination.count() > 0 && await destination.getAttribute('title') === 'Previous playback is unconfirmed.') {
+  if (await destination.count() > 0 && / does not answer\.$/.test(await destination.getAttribute('title') ?? '')) {
     await destination.click();
     await page.getByRole('menuitem', { name: 'Play here anyway', exact: true }).click();
     await page.getByRole('menu').waitFor({ state: 'hidden' });

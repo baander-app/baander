@@ -14,9 +14,6 @@ namespace {
 
 constexpr const char *kConnectionLost = "Connection lost. Remote playback may still be active.";
 constexpr const char *kUncertain = "Playback at the destination is uncertain. Confirm it stopped before resuming here.";
-constexpr const char *kUnconfirmed =
-    "Previous playback is unconfirmed. Stop it on its original device, or choose Play here anyway in the "
-    "playback destination menu.";
 constexpr const char *kOtherPlays = "Another device is playing too. Stop playback on one of them first.";
 constexpr const char *kMoving = "Playback is moving to another device. Try again in a moment.";
 constexpr const char *kUnanswered = "The destination did not answer the playback request. Nothing changed there; try again.";
@@ -518,6 +515,13 @@ bool PlaybackSessionClient::isUnconfirmed() const
     return activeIsOther() && !destination(activeIncarnation())["available"].boolean();
 }
 
+std::string PlaybackSessionClient::unansweredMessage() const
+{
+    const std::string name = destination(activeIncarnation())["name"].string();
+    return (name.empty() ? "The other device" : name)
+           + " does not answer, and it may still be playing. Stop it there, or choose Play here anyway.";
+}
+
 bool PlaybackSessionClient::isOverridable() const
 {
     if (transfer().empty()) return isUnconfirmed() && answersForItsPlayer(destination(activeIncarnation()));
@@ -549,6 +553,7 @@ void PlaybackSessionClient::handleSnapshot()
 {
     update();
     if (activeIsOurs() && endpoint_.revision() != savedRevision_) saveRecord();
+    giveUpUnanswered();
     pollRunning();
     publishTimer_.start(timings_.publish);
 }
@@ -741,16 +746,27 @@ void PlaybackSessionClient::fail(const std::string &message)
     notify([this, message] { failed(message); });
 }
 
+std::optional<PlaybackIntent> PlaybackSessionClient::wishOf(const PlaybackIntent &intent) const
+{
+    const bool plays = intent.action == Action::Play || (intent.action == Action::TogglePause && !isPlaying());
+    if (plays || (intent.action == Action::Load && !intent.keepState)) return intent;
+    const bool moves = intent.action == Action::Next || intent.action == Action::Previous || intent.action == Action::Seek;
+    if (moves && session()["desiredState"].string() == "playing") return PlaybackIntent();
+    return std::nullopt;
+}
+
+void PlaybackSessionClient::remember(const PlaybackIntent &wish)
+{
+    remembered_ = wish;
+    rememberedAt_ = loop_.wallNow();
+}
+
 void PlaybackSessionClient::refuse(const PlaybackIntent &intent, const std::string &message)
 {
-    const bool loads = intent.action == Action::Load;
-    const bool plays = intent.action == Action::Play || (intent.action == Action::TogglePause && !isPlaying());
-    if ((plays || (loads && !intent.keepState)) && (isUnconfirmed() || transferState() == "uncertain")) {
-        remembered_ = intent;
-        rememberedAt_ = loop_.wallNow();
-    }
+    const std::optional<PlaybackIntent> wish = wishOf(intent);
+    if (wish && (isUnconfirmed() || transferState() == "uncertain")) remember(*wish);
     // The listener's queue is already shown. The session's comes back before the listener hears why.
-    if (loads && !intent.tracks.empty()) {
+    if (intent.action == Action::Load && !intent.tracks.empty()) {
         showMirror(true);
         updateOwner();
     }
@@ -782,7 +798,7 @@ void PlaybackSessionClient::control(const PlaybackIntent &intent)
     if (!isConnected()) return refuse(intent, kConnectionLost);
     if (transferState() == "uncertain") return refuse(intent, kUncertain);
     if (!transfer().empty()) return refuse(intent, kMoving);
-    if (isUnconfirmed()) return refuse(intent, kUnconfirmed);
+    if (isUnconfirmed()) return refuse(intent, unansweredMessage());
 
     message_.clear();
     if (choosesHere_ && isChoice(intent)) return enqueueStart({}, intent);
@@ -792,14 +808,14 @@ void PlaybackSessionClient::control(const PlaybackIntent &intent)
     const Json body = controlBody(intent);
     if (body.empty()) return;
     if (intent.action == Action::Volume) pendingVolume_ = body["volume"].number();
-    sendControl(body);
+    sendControl(body, wishOf(intent));
     if (body["action"].string() != "seek") return;
     clockPosition_ = body["position"].number();
     clockStart_ = loop_.now();
     notify([this] { positionChanged(); });
 }
 
-void PlaybackSessionClient::sendControl(const Json &body)
+void PlaybackSessionClient::sendControl(const Json &body, std::optional<PlaybackIntent> wish)
 {
     const std::string action = body["action"].string();
     enqueue({
@@ -811,6 +827,7 @@ void PlaybackSessionClient::sendControl(const Json &body)
             updateClock();
         },
         .action = action,
+        .wish = std::move(wish),
     });
 }
 
@@ -899,7 +916,7 @@ void PlaybackSessionClient::startOn(const std::string &incarnationId, const Play
     act([&] {
         if (!mayMove()) return;
         // The device that may still be playing would be asked to stop and could not answer.
-        if (isUnconfirmed()) return fail(kUnconfirmed);
+        if (isUnconfirmed()) return fail(unansweredMessage());
         enqueueStart(incarnationId, title);
     });
 }
@@ -1253,12 +1270,14 @@ bool PlaybackSessionClient::isPublication(const PlaybackCommand &command) const
 
 void PlaybackSessionClient::enqueueTransfer(const std::string &incarnationId, bool silent)
 {
+    const bool wantsPlayingHere = incarnationId.empty() && !silent && session()["desiredState"].string() == "playing";
     enqueue({
         .kind = Operation::Kind::Transfer,
         .silent = silent,
         .body = [this, incarnationId] {
             return Json::object({{"targetIncarnationId", incarnationId.empty() ? ownIncarnation() : incarnationId}});
         },
+        .wish = wantsPlayingHere ? std::optional(PlaybackIntent()) : std::nullopt,
     });
 }
 
@@ -1280,6 +1299,7 @@ void PlaybackSessionClient::enqueueStart(const std::string &incarnationId, const
             sessionPlaysHere_ = true;
             update();
         },
+        .wish = incarnationId.empty() ? std::optional(title) : std::nullopt,
     });
 }
 
@@ -1397,13 +1417,31 @@ void PlaybackSessionClient::rebuildAfterConflict(const std::string &message)
     }));
 }
 
+void PlaybackSessionClient::giveUpUnanswered()
+{
+    // What this device publishes of its own playback does not wait for another one.
+    if (!running_ || running_->operation.publication || running_->operation.kind != Operation::Kind::Control || !isUnconfirmed()) return;
+    requests_.restart();
+    // What waits behind the request would go to the same device.
+    std::deque<Operation> behind = std::exchange(operations_, {});
+    for (const Operation &operation : behind) {
+        if (operation.wish) running_->operation.wish = operation.wish;
+        else if (operation.action == "pause" || operation.action == "stop") running_->operation.wish.reset();
+    }
+    std::erase_if(behind, [](const Operation &operation) { return !operation.silent; });
+    operations_ = std::move(behind);
+    finish(false);
+}
+
 void PlaybackSessionClient::finish(bool ok, const std::string &message)
 {
     const Operation operation = std::move(running_->operation);
     running_.reset();
     retryTimer_.stop();
+    const bool isLost = !ok && isUnconfirmed();
+    if (isLost && operation.wish) remember(*operation.wish);
     if (!ok && operation.silent) log_.warning("Playback here could not be published: " + message);
-    else if (!ok) fail(message);
+    else if (!ok) fail(isLost ? unansweredMessage() : message);
     if (operation.done) operation.done(ok);
     startNext();
     updateClock();

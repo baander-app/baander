@@ -9,7 +9,7 @@ import { castPlaybackMedia, sendCastCommand, stopCast, supportsCastSender } from
 import { useCastSenderStore } from '../stores/cast-sender-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useNativeReceiverStore } from '../stores/native-receiver-store'
-import { canOverrideHold, hasUnconfirmedPlayback } from '../services/playback-status'
+import { canOverrideHold, hasUnconfirmedPlayback, UNCONFIRMED_PLAYBACK_REFUSAL } from '../services/playback-status'
 import { textRole } from '@/shared/theme'
 
 const DestinationMenu = styled(DropdownMenuContent)`
@@ -70,7 +70,8 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
   const recoveryMessage = localRecovery?.status === 'recovered' && (snapshot?.activeIncarnationId || snapshot?.transfer)
     ? null : localRecovery?.message
   const recovering = localRecovery?.status === 'recovering'
-  const refusal = sendRefused && !snapshot?.transfer && !recovering && !unconfirmed ? failure : null
+  // The refusal for a device that does not answer ends with its hold.
+  const refusal = sendRefused && !snapshot?.transfer && !recovering && !unconfirmed && failure !== UNCONFIRMED_PLAYBACK_REFUSAL ? failure : null
   const nativeSupported = useNativeReceiverStore(state => state.supported)
   const nativeAvailable = useNativeReceiverStore(state => state.available)
   const nativeWireless = useNativeReceiverStore(state => state.wireless)
@@ -80,7 +81,7 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
   const castReceiverName = useCastSenderStore(state => state.receiverName)
   const castError = useCastSenderStore(state => state.error)
   const castSupported = supportsCastSender()
-  const progress = recovering ? 'Recovering local playback…' : unconfirmed ? 'Previous playback is unconfirmed.' : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : refusal
+  const progress = recovering ? 'Recovering local playback…' : unconfirmed ? `${active?.name ?? 'The other device'} does not answer.` : uncertain ? 'Playback at the destination is uncertain.' : snapshot?.transfer ? 'Transferring playback…' : refusal
   const perform = async (action: () => Promise<void>): Promise<boolean> => {
     setBusy(true)
     setFailure(null)
@@ -198,7 +199,7 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
           </>
         ) : unconfirmed ? (
           <Status role="status">
-            {active ? active.name : 'The previous destination'} is unavailable and has not confirmed that it stopped.
+            {active?.name ?? 'The other device'} does not answer. It may still be playing.
             {overridable ? ` ${overrideConsequence}` : null}
           </Status>
         ) : null}

@@ -30,6 +30,8 @@ import {
 import { useTvEpisodeShow } from '@/shared/api-client/gen/endpoints'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
+import { UnansweredDevice } from '@/features/session/components/UnansweredDevice'
+import { UNCONFIRMED_PLAYBACK_REFUSAL } from '@/features/session/services/playback-status'
 import { useVideoPresentation } from '../stores/video-presentation-store'
 import { requestVideoPlayback } from '../services/video-playback'
 import { skipVideo } from '../services/video-skip'
@@ -945,12 +947,13 @@ export function MoviePlayerOverlay({
               <Maximize size={20} />
             </CinemaButton>
           </Row>
-          {error ? (
+          {error && error !== UNCONFIRMED_PLAYBACK_REFUSAL ? (
             <ErrorRow>
               <Notice role="alert">{error}</Notice>
               {canRetry ? <Button variant="secondary" size="sm" onClick={retry}>Retry</Button> : null}
             </ErrorRow>
           ) : null}
+          <UnansweredDevice />
           {discNotice ? <Notice role="status">{discNotice}</Notice> : null}
           {!volumeSupported ? (
             <Notice>Volume is controlled on the selected destination.</Notice>

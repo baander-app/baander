@@ -521,6 +521,28 @@ TEST_CASE("the endpoint reports what plays at an interval")
     CHECK(f.said("session.observe").size() == 4);
 }
 
+TEST_CASE("the endpoint says that it is there while a command takes longer")
+{
+    Fixture f;
+    f.join();
+    std::function<void(std::string_view)> answer;
+    f.endpoint->setPrepareGate([&](const PlaybackCommand &, std::function<void(std::string_view)> decided) { answer = std::move(decided); });
+    f.receive(f.snapshot(2, Json::array({f.command("c", "prepare", 2)})));
+    SUBCASE("once, after a second")
+    {
+        f.clock.advance(900ms);
+        CHECK(f.said("session.observe").empty());
+        f.clock.advance(5s);
+        CHECK(f.said("session.observe").size() == 1);
+    }
+    SUBCASE("and not when it was done before")
+    {
+        answer("");
+        f.clock.advance(5s);
+        CHECK(f.said("session.observe").empty());
+    }
+}
+
 TEST_CASE("the close report")
 {
     Fixture f;

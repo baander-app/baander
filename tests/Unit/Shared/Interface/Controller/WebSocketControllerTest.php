@@ -1473,7 +1473,7 @@ final class WebSocketControllerTest extends TestCase
             'Playback revision conflict.',
             'playback_control_stale_revision',
         ];
-        yield 'a conflict without a reason' => [new ConflictException('A runner control is awaiting acknowledgement.'), 'A runner control is awaiting acknowledgement.', 'playback_refused'];
+        yield 'a conflict without a reason' => [new ConflictException('The device that has playback has not answered the last request yet. Try again in a moment.'), 'The device that has playback has not answered the last request yet. Try again in a moment.', 'playback_refused'];
         yield 'an invalid control' => [new InvalidInputException('Invalid playback action.'), 'Invalid playback action.', 'playback_refused'];
         yield 'a failure' => [new \RuntimeException('Database unavailable'), 'Playback coordination failed.', 'playback_failed'];
     }

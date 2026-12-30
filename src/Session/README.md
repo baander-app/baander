@@ -206,7 +206,9 @@ command ledger.
    lifetime. A prepare and a preparing transfer therefore wait 120 seconds, and
    every later step waits the command lifetime. A preparing transfer fails at once
    when its target's registration lapses or is retired, so a closed or crashed tab
-   does not hold the session for the whole 120 seconds. A tab whose listener leaves
+   does not hold the session for the whole 120 seconds. A quiescing transfer fails
+   the same way when its source's registration does: the target is never started
+   beside a source that may still be playing. A tab whose listener leaves
    the title page before playback starts refuses its own prepare, which fails the
    transfer. A destination refuses a prepare with one of two reasons of its own:
    `declined_at_destination` when nobody accepted the send at a TV, and
@@ -352,6 +354,34 @@ every tab until the transfer settles. Closing a remote view leaves its playback
 unchanged; the explicit Stop control still targets the selected destination.
 
 ## Unanswered commands and gone runners
+
+A registration holds for 30 seconds after the last report of its runner. A runner
+that is asked something has to be heard from sooner: a control, a `quiesce` or a
+`stop` shortens its registration to three seconds, and the next observation or
+answer, however late, renews it to 30. A runner that went away without a word is
+therefore unavailable about three seconds after somebody wants something from it,
+and every client sees that in its next snapshot. A runner that needs longer than a
+second for a command, as for a title that loads over a slow connection, sends one
+observation meanwhile. `prepare` and `start` shorten nothing, because a target may
+need long to load a title. An external receiver keeps its 30 seconds: its companion
+reports nothing while it carries out a command, and it cannot be overridden.
+
+Unavailable means that the runner does not answer, and it proves nothing about its
+playback. Nobody takes the session over, and the command stays open until it is
+answered or its 20 seconds are over. The client that sent it stops waiting: it ends
+the request and refuses what waits behind it with "The other device does not answer,
+and it may still be playing. Stop it there, or choose Play here anyway." The web
+client shows the name of the device and the button "Play here anyway" above the
+player bar and in the film player. The desktop and Android apps offer it in the
+message that carries the refusal, where they name the device. When the runner
+answers after all, the message goes and playback continues there.
+
+While a control is open, the server refuses every other one but a stop, and every
+transfer, with `The device that has playback has not answered the last request yet.
+Try again in a moment.` A control for an unavailable runner without an open one is
+refused with `The device that has playback does not answer, and it may still be
+playing.` The clients of Baander show their own sentence in both cases once the
+runner is unavailable.
 
 A control that expires unanswered leaves the session unknown, with a stop owed to
 the runner, whenever the runner may have acted on it. It settles without a stop
@@ -569,7 +599,8 @@ before it registers with its page identity; once either report was accepted, the
 registration finds nothing to succeed. A crash, a killed browser, a discarded
 mobile page and a network that failed first send no report. The next tab is then
 refused and continues through [Play here anyway](#play-here-anyway) once the
-registration has lapsed, 30 seconds after the last presence report.
+registration has lapsed: three seconds after a tab asked the runner for something,
+or 30 seconds after its last presence report when nobody did.
 
 ### Play here anyway
 
@@ -612,26 +643,26 @@ and its `requestResult`, and no proof counts it as an acknowledgement. The reque
 digest leaves out `incarnationId`, so the same request sent after the asking tab
 registered again is still a replay.
 
-The web client offers the override as "Play here anyway" in the playback
-destination menu while no transfer is open and the session's runner is unavailable
-or missing from the destination list, or while a transfer is uncertain and its
-target is unavailable or missing. The item is disabled while the tab is
-disconnected, busy or recovering. The status line above it names the destination
-and the consequence: "`<name>` is unavailable and has not confirmed that it
-stopped. Play here anyway ends its hold; if it is still playing, it continues until
-it reconnects." For an uncertain transfer, the existing transfer status gains "It
-is unavailable." and the same consequence. A tab refused for unconfirmed playback
-reads "Previous playback is unconfirmed. Stop it in its original browser, or
-choose Play here anyway in the playback destination menu." Pressing the item makes sure the tab's own registration holds, then posts
-the override with a new request identity through the intent queue. An accepted
-override closes the menu; a refusal keeps it open with the server's reason in its
-alert.
+The web client offers the override as "Play here anyway" at the controls and in the
+playback destination menu while no transfer is open and the session's runner is
+unavailable or missing from the destination list. While a transfer is uncertain and
+its target is unavailable or missing, only the menu offers it. The item is disabled
+while the tab is disconnected, busy or recovering. The status line above it names the
+destination and the consequence: "`<name>` does not answer. It may still be playing.
+Play here anyway ends its hold; if it is still playing, it continues until it
+reconnects." For an uncertain transfer, the existing transfer status gains "It is
+unavailable." and the same consequence. Pressing the item makes sure the tab's own
+registration holds, then posts the override with a new request identity through the
+intent queue. An accepted override closes the menu; a refusal keeps it open with the
+server's reason in its alert.
 
 After an accepted override that leaves no runner and no transfer, the tab issues
-again the request it was last refused for unconfirmed playback, when that request
-was a `play` or a song selection that wanted playing and the refusal is at most
-120,000 ms old by the wall clock. An older refusal, or one the clock places in the
-future, only takes over. A refused movie selection is not held: the movie starts
-from its own Play button. The held request is also dropped when the session stops
-being unconfirmed by other means, when a later request from the tab succeeds, and
-when the tab disconnects or registers a new incarnation.
+again the request that got no answer or was last refused for unconfirmed playback,
+when that request was a `play` or a selection of a song, book or episode that wanted
+playing and the refusal is at most 120,000 ms old by the wall clock. A seek or a
+transfer to this tab while the session wanted playing counts as a `play`. An older
+refusal, or one the clock places in the future, only takes over. A refused movie
+selection is not held: the movie starts from its own Play button. The held request is
+also dropped when the session stops being unconfirmed by other means, when a later
+request from the tab succeeds, and when the tab disconnects or registers a new
+incarnation.

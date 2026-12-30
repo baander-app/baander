@@ -89,7 +89,11 @@ Rectangle {
     Connections {
         target: playback.session
         // An open menu shows the reason itself.
-        function onFailed(message) { if (!destinationMenu.menu.opened) DesktopToasts.error(message) }
+        function onFailed(message) {
+            if (destinationMenu.menu.opened) return
+            if (!playback.session.overridable) return DesktopToasts.error(message)
+            DesktopToasts.refused({ error: message, code: "" }, "Play here anyway", () => playback.session.playHereAnyway())
+        }
     }
 
     Connections {
