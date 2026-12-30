@@ -88,7 +88,7 @@ Music and movies are the main browser workflows; other media categories have inc
 | Audiobooks | Files on the disk as books with chapters, in the web app and the desktop app; the Android app does not show them yet |
 | eBooks/Comics | None; EPUB and comic files are not read |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
-| Podcasts | Episodes on the disk as shows, in the web app; no subscriptions to feeds |
+| Podcasts | Episodes on the disk as shows, in the web app and the desktop app; no subscriptions to feeds |
 
 ## Work Tracks & Bounded Context Mapping
 

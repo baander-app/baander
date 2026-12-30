@@ -108,7 +108,7 @@ continues where you stopped, on whichever device you go on.
 The [audiobook guide](docs-book/part-1-operator-guide/media/audiobooks.md) lists the
 folders it understands.
 
-Podcast episodes that lie on the disk become shows in the web app, with the same player. A
+Podcast episodes that lie on the disk become shows, with the same player. A
 show runs from its newest or its oldest episode and keeps its own speed. Bånder does not
 subscribe to feeds: a download tool beside it fills the folder. The
 [podcast guide](docs-book/part-1-operator-guide/media/podcasts.md) lists the names and

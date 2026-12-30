@@ -972,13 +972,13 @@ plays music, radio, films and series online. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **Audiobooks and podcasts.** The Android app has neither yet, and podcasts play in the web
-  app only; the desktop app labels their libraries as not scanned yet. The
+- **Audiobooks and podcasts.** The Android app has neither yet. The
   [plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md) covers files on the
   disk; subscriptions to feeds need a plan of their own. Safari has not been tried; WebKit
   plays at normal speed while the server still converts a file. The analyser on the
-  Equalizer page stands still while a book plays. In the desktop app no correction was saved
-  on a real server, and the media controls of macOS and Windows were changed without a build.
+  Equalizer page stands still while a book plays. The media controls of macOS and Windows
+  were changed without a build. A film may lose up to half a minute of its place when its
+  viewer signs out of the desktop app, as books did (not tried).
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. A search
