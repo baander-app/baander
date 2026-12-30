@@ -11,16 +11,19 @@ FocusScope {
     property bool hasPin: false
     property string serverBaseUrl: ""
     property bool refreshRateMatching: true
+    /** `small`, `normal` or `large`. */
+    property string size: "normal"
     /** Why the last thing that somebody asked for has not happened. */
     property string problem: ""
 
-    readonly property var rows: [pinRow, signOutRow, serverRow, refreshRateRow, desktopRow, detailsRow]
+    readonly property var rows: [pinRow, signOutRow, serverRow, sizeRow, refreshRateRow, desktopRow, detailsRow]
 
     readonly property alias headingText: headingLabel
     readonly property alias problemText: problemLabel
     readonly property alias pinRow: pinRow
     readonly property alias signOutRow: signOutRow
     readonly property alias serverRow: serverRow
+    readonly property alias sizeRow: sizeRow
     readonly property alias refreshRateRow: refreshRateRow
     readonly property alias desktopRow: desktopRow
     readonly property alias detailsRow: detailsRow
@@ -28,6 +31,7 @@ FocusScope {
     signal pinRequested()
     signal signOutRequested()
     signal serverRequested()
+    signal sizeChangeRequested()
     signal refreshRateMatchingToggled(bool enabled)
     signal switchToDesktopRequested()
     signal detailsRequested()
@@ -95,6 +99,16 @@ FocusScope {
                 title: "Server"
                 value: root.serverBaseUrl
                 onActivated: root.serverRequested()
+            }
+
+            SettingRow {
+                id: sizeRow
+                objectName: "settingsSize"
+                width: parent.width
+                title: "Size of text and pictures"
+                subtitle: "A smaller size shows more on a page."
+                value: ({ small: "Small", large: "Large" })[root.size] ?? "Normal"
+                onActivated: root.sizeChangeRequested()
             }
 
             SettingRow {

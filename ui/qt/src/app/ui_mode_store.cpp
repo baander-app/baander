@@ -4,6 +4,12 @@
 
 namespace baander::app {
 
+namespace {
+
+const QStringList kTvSizes{QStringLiteral("small"), QStringLiteral("normal"), QStringLiteral("large")};
+
+} // namespace
+
 UiModeStore::UiModeStore(QObject *parent)
     : UiModeStore(QString(), QString(), QProcessEnvironment::systemEnvironment(), parent)
 {
@@ -25,6 +31,10 @@ UiModeStore::UiModeStore(const QString &settingsPath, const QString &cliOverride
     if (!cli.isEmpty()) mode_ = cli;
     else if (!persisted.isEmpty()) mode_ = persisted;
     else mode_ = defaultModeForEnvironment(environment);
+
+    const QString size = settings_->value(QLatin1String(kTvSizeKey)).toString();
+    // A TV box is watched from across the room.
+    tvSize_ = kTvSizes.contains(size) ? size : tvBox_ ? QStringLiteral("large") : QStringLiteral("normal");
 }
 
 QString UiModeStore::settingsPath() const
@@ -122,6 +132,14 @@ bool UiModeStore::tvModeExplained() const
 void UiModeStore::setTvModeExplained()
 {
     settings_->setValue(QLatin1String(kTvModeExplainedKey), true);
+}
+
+void UiModeStore::changeTvSize()
+{
+    tvSize_ = kTvSizes[(kTvSizes.indexOf(tvSize_) + 1) % kTvSizes.size()];
+    settings_->setValue(QLatin1String(kTvSizeKey), tvSize_);
+    settings_->sync();
+    emit tvSizeChanged();
 }
 
 } // namespace baander::app

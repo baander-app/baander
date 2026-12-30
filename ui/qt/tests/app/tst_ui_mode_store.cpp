@@ -167,6 +167,29 @@ private slots:
         QVERIFY(UiModeStore(path, QString(), desktop).tvModeExplained());
     }
 
+    void theSizeOfTheTvModeIsKeptOnTheDevice()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = QDir(directory.path()).filePath(u"desktop.ini"_s);
+        QProcessEnvironment desktop;
+        UiModeStore store(path, QString(), desktop);
+        QSignalSpy changed(&store, &UiModeStore::tvSizeChanged);
+        QCOMPARE(store.tvSize(), u"normal"_s);
+        for (const QString &size : {u"large"_s, u"small"_s, u"normal"_s, u"large"_s}) {
+            store.changeTvSize();
+            QCOMPARE(store.tvSize(), size);
+            QCOMPARE(UiModeStore(path, QString(), desktop).tvSize(), size);
+        }
+        QCOMPARE(changed.count(), 4);
+
+        QSettings(path, QSettings::IniFormat).setValue(u"tvSize"_s, u"gigantic"_s);
+        QCOMPARE(UiModeStore(path, QString(), desktop).tvSize(), u"normal"_s);
+        QProcessEnvironment box;
+        box.insert(u"BAANDER_TV_KIOSK"_s, u"1"_s);
+        QCOMPARE(UiModeStore(path, QString(), box).tvSize(), u"large"_s);
+    }
+
     void defaultConstructorUsesSharedBaanderDesktopSettings()
     {
         QTemporaryDir directory;

@@ -81,6 +81,10 @@ when a member approves the box from a phone or the web app. Set
 rate to a video's frame rate; it defaults to on. Restart the session after
 changing the file by hand.
 
+**Settings** > **Size of text and pictures** on the TV changes between Small,
+Normal and Large. A smaller size shows more on a page. A TV box starts with
+Large, which can be read from across the room.
+
 Members sign in on the TV by scanning the QR code or opening the address with
 the short code and approving the box from the web app or a phone. Each member
 gets their own entry on the box. A member's DPoP key stays in the box's TPM

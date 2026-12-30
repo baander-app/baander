@@ -179,7 +179,7 @@ FocusScope {
         id: artwork
         objectName: "nowPlayingArtwork"
         x: Theme.space.md
-        width: Math.min(600, Math.round((root.width - 2 * Theme.space.md) * 0.45))
+        width: Math.round(Math.min(root.height * 0.62, (root.width - 2 * Theme.space.md) * 0.45))
         height: artwork.width
         visible: !root.silent
         source: root.nowPlaying.artworkUrl || ""

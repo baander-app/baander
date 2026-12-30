@@ -55,8 +55,10 @@ TestCase {
         verify(Theme.focus.scale > 1);
     }
 
-    function test_the_safe_area_insets_the_canvas() {
-        compare(Theme.safeArea.horizontal, Theme.canvas.width * 0.05);
-        compare(Theme.safeArea.vertical, Theme.canvas.height * 0.05);
+    function test_the_margins_and_the_sizes_of_the_canvas() {
+        verify(Theme.safeArea.vertical >= 48, "the way back for a mouse stands in it");
+        verify(Theme.safeArea.horizontal > 0 && Theme.safeArea.horizontal <= Theme.canvas.width * 0.05);
+        verify(Theme.canvas.small > Theme.canvas.normal && Theme.canvas.normal > Theme.canvas.large);
+        compare(Theme.canvas.large, 1);
     }
 }

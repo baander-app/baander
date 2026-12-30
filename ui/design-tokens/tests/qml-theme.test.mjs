@@ -85,9 +85,9 @@ test('spacing and radii double the web scale', () => {
   assert.equal(group('radius').lg, 24);
 });
 
-test('the safe area insets the 1920 by 1080 canvas by the 5% title-safe margin on each edge', () => {
-  assert.deepEqual(group('canvas'), { width: 1920, height: 1080 });
-  assert.deepEqual(group('safeArea'), { horizontal: 96, vertical: 54 });
+test('the canvas has its three sizes, and narrower margins than a TV box', () => {
+  assert.deepEqual(group('canvas'), { width: 1920, height: 1080, small: 1.6, normal: 1.3333, large: 1 });
+  assert.deepEqual(group('safeArea'), { horizontal: 64, vertical: 54 });
 });
 
 test('the focus indicator pairs the ring colour with a scale step', () => {

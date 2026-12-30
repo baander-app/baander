@@ -144,7 +144,7 @@ FocusScope {
         objectName: "spokenArtwork"
         x: Theme.space.md
         // On a narrow screen the five buttons beside it need their line first.
-        width: Math.min(600, Math.round((root.width - 2 * Theme.space.md) * 0.45),
+        width: Math.min(Math.round(root.height * 0.62), Math.round((root.width - 2 * Theme.space.md) * 0.45),
                         root.width - 2 * Theme.space.md - Theme.space.xl - 5 * Theme.row.listHeight - 4 * Theme.space.sm)
         height: width
         whole: true

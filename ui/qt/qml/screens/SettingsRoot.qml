@@ -58,6 +58,7 @@ FocusScope {
             hasPin: root.controller?.settingsHasPin === true
             serverBaseUrl: String(root.controller?.boxServerUrl || "")
             refreshRateMatching: root.controller?.boxRefreshRateMatching !== false
+            size: root.uiMode?.tvSize ?? "normal"
             problem: root.problem || String(root.controller?.boxSettingsStatusMessage || "")
             onPinRequested: {
                 root.problem = "";
@@ -65,6 +66,7 @@ FocusScope {
             }
             onSignOutRequested: root.signOutRequested(root.controller.settingsMember)
             onServerRequested: root.serverRequested()
+            onSizeChangeRequested: root.uiMode.changeTvSize()
             onRefreshRateMatchingToggled: enabled => root.controller.setBoxRefreshRateMatching(enabled)
             onSwitchToDesktopRequested: root.switchToDesktop()
             onDetailsRequested: stack.push(detailsComponent)

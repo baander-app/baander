@@ -60,7 +60,7 @@ FocusScope {
         title: titleLabel.text
         posterUrl: root.movie?.posterUrl ?? ""
         backdropUrl: root.movie?.backdropUrl ?? ""
-        posterWidth: Math.min(480, Math.round((root.width - 2 * Theme.space.md) * 0.36))
+        posterWidth: Math.round(Math.min(root.height / 2, (root.width - 2 * Theme.space.md) * 0.36))
     }
 
     Column {

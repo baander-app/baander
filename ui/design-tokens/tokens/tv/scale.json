@@ -3,6 +3,10 @@
   "scale": 2,
   "minimumTextSize": 24,
   "safeAreaInset": 0.05,
+  "window": {
+    "margin": { "horizontal": 64, "vertical": 54 },
+    "sizes": { "small": 1.6, "normal": 1.3333, "large": 1 }
+  },
   "focusScale": 1.08,
   "focusRing": { "width": 4, "offset": 4 },
   "tileWidth": 240

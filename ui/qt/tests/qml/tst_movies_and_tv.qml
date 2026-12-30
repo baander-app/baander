@@ -9,6 +9,8 @@ TestCase {
     id: testCase
     name: "MoviesAndTv"
     when: windowShown
+    /** Beside the rail in the large size on a 4:3, a 16:9 and a 21:9 screen, and on a 16:9 one in the normal and the small size. */
+    readonly property var pageSizes: [[964, 972], [1476, 972], [2116, 972], [2116, 1332], [2628, 1620]]
     width: 1920
     height: 1080
 
@@ -324,8 +326,6 @@ TestCase {
     function test_every_part_of_a_movie_has_its_place_data() {
         const longTitle = "The Extraordinarily Long and Slightly Damp Expedition of Captain Abelone Mikkelsen-Quist to the Very Last Lighthouse";
         const longText = "A linguist learns an alien language. ".repeat(60);
-        // Beside the rail on the canvas of a 4:3, a 16:9 and a 21:9 screen.
-        const widths = [932, 1412, 2052];
         const films = [
             ["short", {}],
             ["long", { title: longTitle, overview: longText, genres: Array.from({ length: 9 }, (_, i) => ({ slug: "g" + i, name: "Science Fiction " + i })) }],
@@ -334,15 +334,15 @@ TestCase {
             ["other scripts", { title: "ليلة طويلة على النهر", genres: [{ slug: "a", name: "דרמה" }] }]
         ];
         const rows = [];
-        for (const width of widths) {
-            for (const [film, changes] of films) rows.push({ tag: width + ", " + film, width: width, changes: changes });
+        for (const [width, height] of testCase.pageSizes) {
+            for (const [film, changes] of films) rows.push({ tag: width + "x" + height + ", " + film, width: width, height: height, changes: changes });
         }
         return rows;
     }
 
     function test_every_part_of_a_movie_has_its_place(data) {
         const screen = create(movieDetailComponent, {
-            width: data.width, credits: sampleCredits().concat(sampleCredits(), sampleCredits(), sampleCredits()),
+            width: data.width, height: data.height, credits: sampleCredits().concat(sampleCredits(), sampleCredits(), sampleCredits()),
             movie: facts.movie(Object.assign(resumableMovie(), data.changes))
         });
         screen.focusInitial();
@@ -352,7 +352,7 @@ TestCase {
         verify(parts.includes(screen.picture) && parts.includes(screen.titleText) && parts.includes(screen.actions));
         for (const part of parts) {
             const box = boxOf(part, screen);
-            verify(box.left >= Theme.space.md && box.right <= data.width - Theme.space.md + 1, part + " is beside the page");
+            verify(box.left >= Theme.space.md && box.right <= screen.width - Theme.space.md + 1, part + " is beside the page");
             verify(box.top >= 0 && box.bottom <= screen.height, part + " ends at " + box.bottom);
         }
         for (let i = 0; i < parts.length; ++i) {
@@ -368,14 +368,14 @@ TestCase {
     function test_the_picture_is_the_poster_or_the_backdrop_or_the_initial() {
         const screen = create(movieDetailComponent, { movie: facts.movie(resumableMovie()) });
         tryCompare(screen.picture.image, "status", Image.Ready);
-        compare(screen.picture.width / screen.picture.height, 2 / 3);
+        fuzzyCompare(screen.picture.width / screen.picture.height, 2 / 3, 0.01);
         screen.movie = facts.movie(Object.assign(resumableMovie(), { posterUrl: null }));
         compare(screen.picture.source, "image://sized/backdrop");
-        compare(screen.picture.width / screen.picture.height, 16 / 9);
+        fuzzyCompare(screen.picture.width / screen.picture.height, 16 / 9, 0.01);
         screen.movie = facts.movie(Object.assign(resumableMovie(), { posterUrl: null, backdropUrl: null }));
         verify(screen.picture.standInText.visible);
         compare(screen.picture.standInText.text, "A");
-        compare(screen.picture.width / screen.picture.height, 2 / 3);
+        fuzzyCompare(screen.picture.width / screen.picture.height, 2 / 3, 0.01);
     }
 
     function test_a_page_waits_with_the_focus_for_its_movie() {
@@ -616,24 +616,25 @@ TestCase {
 
     function test_every_part_of_a_series_has_its_place_data() {
         const rows = [];
-        for (const width of [932, 1412, 2052]) {
-            rows.push({ tag: width + ", all", width: width, changes: {} });
-            rows.push({ tag: width + ", long", width: width, changes: { name: "The Extraordinarily Long Expedition of Captain Abelone Mikkelsen-Quist", overview: "Work-life balance, severed. ".repeat(60) } });
-            rows.push({ tag: width + ", bare", width: width, changes: { posterUrl: null, backdropUrl: null, overview: "" } });
+        for (const [width, height] of testCase.pageSizes) {
+            const page = { width: width, height: height }, tag = width + "x" + height;
+            rows.push({ tag: tag + ", all", page: page, changes: {} });
+            rows.push({ tag: tag + ", long", page: page, changes: { name: "The Extraordinarily Long Expedition of Captain Abelone Mikkelsen-Quist", overview: "Work-life balance, severed. ".repeat(60) } });
+            rows.push({ tag: tag + ", bare", page: page, changes: { posterUrl: null, backdropUrl: null, overview: "" } });
         }
         return rows;
     }
 
     function test_every_part_of_a_series_has_its_place(data) {
         const episodes = sampleEpisodes();
-        const screen = seriesScreen(null, { width: data.width, series: facts.series(Object.assign(sampleSeries(), data.changes), episodes, [begunEpisode()]) });
+        const screen = seriesScreen(null, Object.assign({ series: facts.series(Object.assign(sampleSeries(), data.changes), episodes, [begunEpisode()]) }, data.page));
         screen.focusInitial();
         waitForRendering(screen);
         const overview = findChild(screen, "seriesOverview");
         const parts = [screen.picture, screen.titleText, screen.actions, overview, screen.tabRow, screen.episodeList.rowAt(0)].filter(item => item.visible);
         for (const part of parts) {
             const box = boxOf(part, screen);
-            verify(box.left >= Theme.space.md && box.right <= data.width - Theme.space.md + 1, part + " is beside the page");
+            verify(box.left >= Theme.space.md && box.right <= screen.width - Theme.space.md + 1, part + " is beside the page");
             verify(box.top >= 0 && box.bottom <= screen.height, part + " ends at " + box.bottom);
         }
         for (let i = 0; i < parts.length; ++i) {

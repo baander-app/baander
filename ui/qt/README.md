@@ -273,7 +273,7 @@ passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
 from the context; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the TV screen seams, rail entries, player overlay,
 prompts, settings and rail-PIN prompt. `SettingsRoot` holds the settings beside the rail: the PIN of the member who
-listens, their sign-out, the server, refresh-rate matching, the way to the desktop mode, and the technical details (server,
+listens, their sign-out, the server, the size of text and pictures, refresh-rate matching, the way to the desktop mode, and the technical details (server,
 settings file, key storage, `lastInformationLine` of the last film and whether the music is bit-perfect), which no other
 page of the TV mode shows. A forgotten PIN goes only when its member approves the device again on a phone
 (`AppController::forgetPin()`). Closing either window shuts the live sessions down so every
@@ -646,7 +646,9 @@ TV values live in `ui/design-tokens/tokens/tv/scale.json`:
 |---|---|---|
 | `scale` | 2 | Doubles the web's type, spacing and radius tokens. Body text becomes 30 px, which on a 55-inch 1080p panel seen from 3 m spans about the visual angle of the web's 15 px body text on a 96 dpi monitor seen from 60 cm. |
 | `minimumTextSize` | 24 px | The web's 12 px text floor, doubled. No TV role is smaller, so the web's 11 px dense size has no TV counterpart. |
-| `safeAreaInset` | 5% | Keeps content clear of TV overscan: 96 px at the sides and 54 px at the top and bottom, the title-safe margin. |
+| `safeAreaInset` | 5% | The margin of the Android app on a TV, which keeps content clear of overscan. |
+| `window.margin` | 64 px and 54 px | The margins of this client at the sides and at the top and bottom. A computer's picture reaches the edge of its screen, so they only have to give the pages air, and the one at the top the way back for a mouse. |
+| `window.sizes` | 1.6, 1.3333 and 1 | How much larger than 1920 × 1080 the canvas is in the sizes Small, Normal and Large. The reckoning for `scale` holds for Large. |
 | `focusRing` | 4 px wide, 4 px offset | The web's 2 px focus outline at a 2 px offset, doubled. |
 | `focusScale` | 1.08 | The scale step that pairs with the ring colour, so focus never shows by colour alone. A focused wide tile, ring included, grows 29 px into the 32 px gap and does not reach its neighbour. |
 | `tileWidth` | 240 px | One grid column. Posters are 240 × 360 (2:3) and squares 240 × 240, with 128 px below them for the name. A wide tile spans two columns and the gap between them, 512 × 288 (16:9). Six columns fill 1600 px of the 1728 px safe width. |
@@ -764,10 +766,15 @@ The TV mode has the design of the Android app on a TV ([`ui/DESIGN.md`](../DESIG
 
 ### The canvas
 
-Pages are laid out for 1920 by 1080 pixels. `Main.qml` scales that canvas to the window: a screen of another shape makes
-it wider or higher, never smaller. Nothing in a page reads the size of the window. `TvCanvas.factor` says how much larger
-than laid out everything is drawn; `ArtworkImage` asks for pictures of that size, and the film's surface renders as many
-pixels as the screen has.
+Pages are laid out on a canvas that `Main.qml` scales to the window. It has 1920 by 1080 pixels in the size Large, 2560
+by 1440 in Normal and 3072 by 1728 in Small, whatever the resolution of the screen, and a screen of another shape makes
+it wider or higher. `UiModeStore::tvSize` keeps the size that somebody chose in the settings of the TV mode. Without a
+choice it is Normal, and Large in the session of a TV box, which is watched from across the room.
+
+Nothing in a page reads the size of the window, and a page fills what it is given: the tiles of a `MediaGrid` are about as
+wide as their kind is and reach from one margin to the other, and the picture of a detail page follows the height of the page.
+`TvCanvas.factor` says how much larger than laid out everything is drawn; `ArtworkImage` asks for pictures of that size,
+and the film's surface renders as many pixels as the screen has.
 
 The window fills the screen. Under Wayland it is a layer surface where the compositor has them, which a window can only
 become before it is shown for the first time, so `main.cpp` holds it back (`tvWindowHeld`) until `PlaybackOverlay::attach()`

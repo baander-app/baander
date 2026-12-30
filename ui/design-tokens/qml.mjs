@@ -74,11 +74,12 @@ export function generateQml(base, colors, tv) {
     ['space', 'Spacing', scaled(base.space)],
     ['radius', 'Radii', scaled(base.radius)],
     ['duration', 'Durations', Object.entries(base.duration).map(([key, token]) => ['int', key, parseInt(token.value, 10)])],
-    ['canvas', 'Canvas', [['int', 'width', tv.canvas.width], ['int', 'height', tv.canvas.height]]],
-    ['safeArea', 'SafeArea', [
-      ['int', 'horizontal', Math.round(tv.canvas.width * tv.safeAreaInset)],
-      ['int', 'vertical', Math.round(tv.canvas.height * tv.safeAreaInset)],
+    ['canvas', 'Canvas', [
+      ['int', 'width', tv.canvas.width],
+      ['int', 'height', tv.canvas.height],
+      ...Object.entries(tv.window.sizes).map(([size, larger]) => ['real', size, larger]),
     ]],
+    ['safeArea', 'SafeArea', Object.entries(tv.window.margin).map(([direction, value]) => ['int', direction, value])],
     ['focus', 'Focus', [
       ['color', 'ringColor', colors.ring],
       ['int', 'ringWidth', tv.focusRing.width],

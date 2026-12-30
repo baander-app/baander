@@ -24,10 +24,13 @@ class UiModeStore : public QObject
     Q_PROPERTY(QString settingsPath READ settingsPath CONSTANT)
     /** The session starts in the TV mode by itself and may have no keyboard to come back to it. */
     Q_PROPERTY(bool tvBox READ isTvBox CONSTANT)
+    /** How large the TV mode draws text and pictures: `small`, `normal` or `large`. A smaller size shows more on a page. */
+    Q_PROPERTY(QString tvSize READ tvSize NOTIFY tvSizeChanged)
 
 public:
     static constexpr const char *kModeKey = "uiMode";
     static constexpr const char *kTvModeExplainedKey = "tvModeExplained";
+    static constexpr const char *kTvSizeKey = "tvSize";
     static constexpr const char *kDesktop = "desktop";
     static constexpr const char *kTv = "tv";
 
@@ -40,6 +43,7 @@ public:
     bool isTv() const { return mode_ == QLatin1String(kTv); }
     QString settingsPath() const;
     bool isTvBox() const { return tvBox_; }
+    QString tvSize() const { return tvSize_; }
 
     /** Normalizes tv/desktop; returns an empty string for anything else. */
     static QString normalizeMode(const QString &value);
@@ -56,14 +60,18 @@ public:
     /** A dialog has said on this device how to come back from the TV mode. */
     Q_INVOKABLE bool tvModeExplained() const;
     Q_INVOKABLE void setTvModeExplained();
+    /** Goes on to the next larger size, and from the largest to the smallest. */
+    Q_INVOKABLE void changeTvSize();
 
 signals:
     void modeChanged();
+    void tvSizeChanged();
 
 private:
     std::unique_ptr<QSettings> settings_;
     QString mode_;
     bool tvBox_ = false;
+    QString tvSize_;
 };
 
 } // namespace baander::app

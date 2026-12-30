@@ -107,7 +107,7 @@ FocusScope {
     Item {
         id: about
         x: Theme.space.md
-        width: Math.min(420, Math.round((root.width - 2 * Theme.space.md) * 0.36))
+        width: Math.round(Math.min(root.height * 0.43, (root.width - 2 * Theme.space.md) * 0.36))
         height: root.height
         visible: root.ready
 

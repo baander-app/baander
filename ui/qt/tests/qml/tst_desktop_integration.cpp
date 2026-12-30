@@ -1082,6 +1082,21 @@ private slots:
         QVERIFY(tvWindow->findChild<QObject *>(u"appRoot"_s) != nullptr);
         QVERIFY(root->findChild<QObject *>(u"desktopRoot"_s) == nullptr);
 
+        // Each size of the TV mode fills the window, and a smaller one has more room for the pages.
+        auto *canvas = tvWindow->findChild<QQuickItem *>(u"tvCanvas"_s);
+        const auto drawn = [canvas] { return (canvas->size() * canvas->scale()).toSize(); };
+        QCOMPARE(uiMode.tvSize(), u"normal"_s);
+        QTRY_COMPARE(drawn(), tvWindow->size());
+        const qreal normal = canvas->width();
+        uiMode.changeTvSize();
+        QCOMPARE(uiMode.tvSize(), u"large"_s);
+        QTRY_COMPARE(drawn(), tvWindow->size());
+        QCOMPARE_LT(canvas->width(), normal);
+        uiMode.changeTvSize();
+        QCOMPARE(uiMode.tvSize(), u"small"_s);
+        QTRY_COMPARE(drawn(), tvWindow->size());
+        QCOMPARE_GT(canvas->width(), normal);
+
         QVERIFY(uiMode.switchToDesktop());
         QTRY_VERIFY(desktopWindow->isVisible());
         const QPointer<QObject> desktopRoot = root->findChild<QObject *>(u"desktopRoot"_s);

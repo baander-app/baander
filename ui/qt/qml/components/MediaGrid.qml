@@ -1,14 +1,19 @@
 import QtQuick
 import Baander.Theme
 
-/** Tiles in rows below each other, with the letters they begin with beside them. Only the rows near its window exist and load their pictures. */
+/**
+ * Tiles in rows below each other, with the letters they begin with beside them. As many as fit stand in a row, and fill its
+ * width. Only the rows near its window exist and load their pictures.
+ */
 FocusScope {
     id: root
     property string title: ""
     property var model: []
     property string tileKind: "poster"
     property int currentIndex: 0
-    property int verticalPadding: Theme.space.md
+    /** The focused tile and its ring have room above the first row, below the last one and between two. */
+    readonly property int rowGap: Math.max(Theme.tile.gap, tileSize.reachY)
+    property int verticalPadding: Math.max(Theme.space.md, tileSize.reachY)
     property int stripWidth: Theme.space.xl2
     /** False for tiles in another order than that of their names. */
     property bool lettered: true
@@ -19,8 +24,10 @@ FocusScope {
     readonly property int headerHeight: title.length > 0 ? titleText.height : 0
     /** Half of the gap between two tiles lies on each side of a tile. */
     readonly property int halfGap: Theme.tile.gap / 2
-    readonly property int effectiveColumns: Math.max(1, Math.floor((root.width - root.tilesX) / tiles.cellWidth))
-    readonly property int tilesX: root.letters.length > 0 ? root.stripWidth : 0
+    readonly property int effectiveColumns: tileSize.columnsIn(root.tilesRoom)
+    readonly property int tilesX: root.letters.length > 0 ? root.stripWidth : Theme.space.md - root.halfGap
+    /** From the first tile of a row to the margin at the right of the page. */
+    readonly property int tilesRoom: Math.max(0, root.width - root.tilesX - root.halfGap - Theme.space.md)
     /** The letter of each item. */
     readonly property var itemLetters: Array.from(root.model || []).map(item => NameLetters.indexLetterOf(item.title || ""))
     readonly property var letters: {
@@ -70,7 +77,7 @@ FocusScope {
 
     function scrollTo(y) {
         const rows = Math.ceil(root.count / root.effectiveColumns);
-        const end = rows * tiles.cellHeight - Theme.tile.gap + tiles.bottomMargin - tiles.height;
+        const end = rows * tiles.cellHeight - root.rowGap + tiles.bottomMargin - tiles.height;
         const from = tiles.contentY;
         tiles.contentY = Math.max(-tiles.topMargin, Math.min(end, y));
         glide.movedY(tiles.contentY - from);
@@ -147,7 +154,7 @@ FocusScope {
         if (focused) root.focusTile();
     }
 
-    TileSize { id: tileSize; kind: root.tileKind }
+    TileSize { id: tileSize; kind: root.tileKind; fittedWidth: tileSize.widthIn(root.tilesRoom) }
     Glide { id: glide; limit: 2 * tiles.cellHeight }
 
     TypeText {
@@ -195,7 +202,7 @@ FocusScope {
             width: root.effectiveColumns * tiles.cellWidth
             height: viewport.height
             cellWidth: tileSize.width + Theme.tile.gap
-            cellHeight: tileSize.height + Theme.tile.gap
+            cellHeight: tileSize.height + root.rowGap
             topMargin: root.verticalPadding
             bottomMargin: root.verticalPadding + root.below
             // The grid moves the focus and scrolls by itself.
@@ -210,6 +217,7 @@ FocusScope {
                 required property var modelData
 
                 kind: root.tileKind
+                fittedWidth: tileSize.fittedWidth
                 item: modelData
 
                 onActivated: {

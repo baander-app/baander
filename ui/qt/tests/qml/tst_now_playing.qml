@@ -150,7 +150,7 @@ TestCase {
         compare(screen.artistText.text, "Lily Broberg");
         compare(screen.albumText.text, "Glass Harbour");
         compare(screen.artwork.source, "image://sized/cover-0");
-        compare(screen.artwork.width, 600);
+        compare(screen.artwork.width, 603);
         compare(screen.placeBar.positionText + " " + screen.placeBar.durationText, "1:02 4:03");
         compare(screen.toggleButton.text, "Pause");
         verify(screen.toggleButton.activeFocus);

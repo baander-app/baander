@@ -1033,7 +1033,12 @@ console. A device that the system calls a TV has the TV's.
 
 - These rules hold for the Android app on a TV and for the TV mode of the Qt client, which look the same.
 - A TV is always dark. A rail with the places stands at the left and the open page beside
-  it, inside the safe area of the TV canvas. The canvas is as high as 1080 pixels and is scaled to the screen.
+  it, inside the margins of the TV canvas, which is scaled to the screen.
+- On Android the canvas is as high as 1080 pixels, with margins of 5 %. The TV mode of the Qt client has three sizes of
+  text and pictures. Normal, for a computer's screen, has a canvas of 1440 pixels, Small one of 1728, and Large, for a
+  screen across the room, the 1080 of Android. Its margins are 64 pixels at the sides and 54 at the top and bottom.
+- A page fills its width. The tiles of a grid become a little wider or narrower, so that a full row ends at the margin.
+  The picture of a detail page grows with the height of the page. Text stays in lines of about 70 characters.
 - The title of a page has the role `titleLg`, the title of a row `title`.
 - Every function is reachable with the arrow keys, OK, Back and play/pause.
 - Exactly one element has the focus, and it shows it. A focused tile also grows by the

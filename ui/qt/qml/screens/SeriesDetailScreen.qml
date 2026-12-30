@@ -151,7 +151,7 @@ FocusScope {
         readonly property real rest: titleLabel.height + (factsLabel.visible ? factsLabel.height : 0) + gap.height + actions.height
             + (warningLabel.visible ? warningLabel.height : 0) + (overviewLabel.text.length > 0 ? overviewLabel.topPadding + 3 * about.textLine : 0)
         x: Theme.space.md
-        width: Math.min(420, Math.round((root.width - 2 * Theme.space.md) * 0.42))
+        width: Math.round(Math.min(root.height * 0.43, (root.width - 2 * Theme.space.md) * 0.42))
         visible: !root.showsState
 
         TitlePicture {
@@ -160,7 +160,7 @@ FocusScope {
             title: titleLabel.text
             posterUrl: root.series?.posterUrl ?? ""
             backdropUrl: root.series?.backdropUrl ?? ""
-            posterWidth: Math.max(0, Math.min(300, about.width, Math.floor((root.height - about.rest) * 2 / 3)))
+            posterWidth: Math.max(0, Math.min(root.height * 0.31, about.width, Math.floor((root.height - about.rest) * 2 / 3)))
             backdropWidth: about.width
         }
 

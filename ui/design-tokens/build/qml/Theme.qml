@@ -102,10 +102,13 @@ QtObject {
     component Canvas: QtObject {
         readonly property int width: 1920
         readonly property int height: 1080
+        readonly property real small: 1.6
+        readonly property real normal: 1.3333
+        readonly property real large: 1
     }
 
     component SafeArea: QtObject {
-        readonly property int horizontal: 96
+        readonly property int horizontal: 64
         readonly property int vertical: 54
     }
 

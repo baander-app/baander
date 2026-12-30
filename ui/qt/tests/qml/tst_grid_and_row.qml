@@ -572,6 +572,30 @@ TestCase {
         verify(row.tileAt(0).activeFocus, "the first tile of the page, and not the one that was first before");
     }
 
+    function test_the_tiles_of_a_grid_fill_its_width_data() {
+        const rows = [];
+        for (const width of [932, 1412, 1456, 2116, 2628, 3400]) {
+            for (const kind of ["square", "poster", "wide"]) {
+                for (const lettered of [true, false]) rows.push({ tag: [width, kind, lettered ? "letters" : "none"].join(", "), width: width, kind: kind, lettered: lettered });
+            }
+        }
+        return rows;
+    }
+
+    function test_the_tiles_of_a_grid_fill_its_width(data) {
+        const grid = create(gridComponent, { width: data.width, tileKind: data.kind, lettered: data.lettered, sourceModel: manyItems(40) });
+        const columns = grid.effectiveColumns;
+        const first = grid.tileAt(0), last = grid.tileAt(columns - 1), below = grid.tileAt(columns);
+        const left = first.mapToItem(grid, 0, 0).x, right = last.mapToItem(grid, last.width, 0).x;
+        if (!data.lettered) compare(left, Theme.space.md, "below the title");
+        const end = data.width - Theme.space.md;
+        verify(right <= end && right > end - columns, right + " of " + end);
+        verify(columns === 1 || Math.abs(first.width / first.size.kindWidth - 1) < 0.25, first.width + " is about as wide as in a row");
+        compare(first.artwork.width, first.width);
+        fuzzyCompare(first.artwork.height / first.artwork.width, first.size.shape, 0.01);
+        verify(below.y >= first.y + first.height + Theme.tile.gap, "no tile covers the one below it");
+    }
+
     function test_the_way_down_leads_to_the_end_of_a_shorter_last_row() {
         const grid = create(gridComponent, { width: 1456, sourceModel: manyItems(12) });
         compare(grid.effectiveColumns, 5);

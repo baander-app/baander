@@ -45,7 +45,9 @@ TestCase {
         id: uiModeComponent
         QtObject {
             property int calls: 0
+            property string tvSize: "normal"
             function switchToDesktop() { calls += 1; }
+            function changeTvSize() { tvSize = ({ small: "normal", normal: "large", large: "small" })[tvSize]; }
         }
     }
 
@@ -94,6 +96,13 @@ TestCase {
         compare(page.serverRow.valueText.text, "https://music.baander.app");
         keyClick(Qt.Key_Return);
         compare(server.count, 1);
+        keyClick(Qt.Key_Down);
+        compare(page.sizeRow.valueText.text, "Normal");
+        for (const size of ["Large", "Small", "Normal"]) {
+            keyClick(Qt.Key_Return);
+            compare(page.sizeRow.valueText.text, size);
+            verify(page.sizeRow.activeFocus);
+        }
         keyClick(Qt.Key_Down);
         verify(page.refreshRateRow.activeFocus);
         keyClick(Qt.Key_Return);

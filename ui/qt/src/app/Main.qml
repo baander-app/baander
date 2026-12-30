@@ -306,11 +306,15 @@ QtObject {
         title: Qt.application.displayName
         color: Theme.color.background
 
-        /** The pages are laid out for a screen of 1920 by 1080 and drawn as large as this one is. A wider or higher screen makes the canvas wider or higher. */
+        /**
+         * The pages are laid out on a canvas and drawn as large as this screen is, so that a size of the TV mode shows the
+         * same on every screen of one shape. A smaller size makes the canvas larger, and a wider or higher screen makes it wider or higher.
+         */
         Item {
             id: tvCanvas
             objectName: "tvCanvas"
-            readonly property real factor: Math.max(0.1, Math.min(tvWindowObject.width / Theme.canvas.width, tvWindowObject.height / Theme.canvas.height))
+            readonly property real room: Theme.canvas[app.uiMode?.tvSize] ?? Theme.canvas.normal
+            readonly property real factor: Math.max(0.1, Math.min(tvWindowObject.width / Theme.canvas.width, tvWindowObject.height / Theme.canvas.height) / tvCanvas.room)
             width: tvWindowObject.width / tvCanvas.factor
             height: tvWindowObject.height / tvCanvas.factor
             scale: tvCanvas.factor

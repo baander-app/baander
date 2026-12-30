@@ -17,6 +17,7 @@ Focusable {
     property var artworkUrls: root.item.artworkUrls || []
     /** `square`, `poster` or `wide`, see TileSize. */
     property string kind: "poster"
+    property int fittedWidth: 0
 
     readonly property alias size: tileSize
     readonly property alias artwork: picture
@@ -28,7 +29,7 @@ Focusable {
     width: implicitWidth
     height: implicitHeight
 
-    TileSize { id: tileSize; kind: root.kind }
+    TileSize { id: tileSize; kind: root.kind; fittedWidth: root.fittedWidth }
 
     focusRing.offset: tileSize.ringOffset
 
