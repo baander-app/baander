@@ -68,6 +68,7 @@ void describeListening(Json &item)
     item.set("lengthText", length);
     item.set("leftText", left);
     item.set("progressText", isFinished ? "Finished" : left.empty() ? length : left);
+    item.set("progress", time && duration > 0 ? std::clamp(static_cast<double>(*time) / static_cast<double>(duration), 0.0, 1.0) : 0.0);
     item.set("isStarted", time.has_value());
     item.set("isFinished", isFinished);
     item.set("playText", time ? "Continue" : "Play");

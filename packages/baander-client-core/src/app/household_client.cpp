@@ -7,10 +7,10 @@
 #include "baander/client/app/playback_names.h"
 #include "baander/client/app/server_names.h"
 #include "baander/client/app/server_search_names.h"
-#include "baander/client/auth/signed_in_account.h"
 #include "baander/client/live/live_socket.h"
 #include "baander/client/live/live_updates.h"
 #include "baander/client/members/household_playback.h"
+#include "baander/client/members/member_account.h"
 #include "baander/client/members/send_arbitrator.h"
 #include "baander/client/members/watch_together.h"
 #include "baander/client/members/watch_together_access.h"
@@ -42,26 +42,6 @@ PinHasher &hasherOr(PinHasher *hasher)
     static NoPinHasher none;
     return hasher == nullptr ? none : *hasher;
 }
-
-class MemberAccount final : public SignedInAccount
-{
-public:
-    MemberAccount(ApiClient &api, const Member &member) : api_(api)
-    {
-        account_.id = member.subject;
-        account_.name = member.displayName;
-    }
-
-    ApiClient &api() override { return api_; }
-    bool isAuthenticated() const override { return true; }
-    const Account &account() const override { return account_; }
-    /** The server lets no shared device change an account, so there is nothing new to read. */
-    void refreshProfile() override {}
-
-private:
-    ApiClient &api_;
-    Account account_;
-};
 
 /** What plays here, told what the device is: a shared one is a `tv` to the other devices, whatever the app calls it. */
 DevicePlayer::Services playerServices(const ClientServices &services)

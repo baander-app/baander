@@ -1,0 +1,592 @@
+import QtQuick
+import QtQuick.Window
+import QtTest
+import Baander.Components
+import Baander.Screens
+import Baander.Test
+
+/** Radio, podcasts and audiobooks in the TV mode, with the keys of a remote, over the client core and a server of the test. */
+TestCase {
+    id: testCase
+    name: "TvListening"
+    when: windowShown
+    width: 1920
+    height: 1080
+
+    ScreenReader { id: screenReader }
+    Component { id: clientComponent; ScriptedClient {} }
+    Component { id: serverComponent; FakeServer {} }
+    Component { id: booksHomeComponent; AudiobooksHomeScreen {} }
+    Component { id: podcastsHomeComponent; PodcastsHomeScreen {} }
+    Component { id: radioComponent; RadioHomeScreen {} }
+    Component { id: countriesComponent; RadioCountriesScreen {} }
+    Component { id: gridComponent; SpokenGridScreen { name: "audiobooks.books"; tileOf: book => ListeningTiles.book(book) } }
+    Component { id: bookComponent; AudiobookScreen { publicId: "keeper" } }
+    Component { id: showComponent; PodcastScreen { publicId: "talk" } }
+    Component { id: playingComponent; NowPlayingPage {} }
+    Component { id: workspaceComponent; AppWorkspace {} }
+    Component { id: spyComponent; SignalSpy {} }
+
+    /** Plays each station at once, but for one without streams. */
+    Component {
+        id: radioPlayerComponent
+        QtObject {
+            property var station: null
+            property string state: ""
+            property var asked: []
+            function play(wanted) {
+                asked = asked.concat([wanted.publicId]);
+                if (wanted.streams.length === 0) return wanted.name + " has no streams.";
+                station = wanted;
+                state = "playing";
+                return "";
+            }
+        }
+    }
+
+    Component {
+        id: controllerComponent
+        QtObject {
+            property var memberClient: null
+            property var nowPlaying: ({ kind: "" })
+            property real playingPosition: 0
+            property var playbackQueue: null
+            property var lyricsModel: null
+            property QtObject musicEngine: QtObject { property var radio: null }
+            property var calls: []
+            function togglePlaying() { calls = calls.concat(["toggle"]); }
+            function playNext() { calls = calls.concat(["next"]); }
+            function playPrevious() { calls = calls.concat(["previous"]); }
+            function seekPlaying(seconds) { calls = calls.concat(["seek " + seconds]); }
+        }
+    }
+
+    // ---- What the server says ----
+
+    readonly property var fresh: ({ position: null, finishedAt: null, speed: null, updatedAt: null })
+
+    function at(milliseconds) {
+        return { position: { file: "f1", offsetMs: 0, timeMs: milliseconds }, finishedAt: null, speed: null, updatedAt: "2026-12-29T10:00:00Z" };
+    }
+
+    function book(id, over) {
+        return Object.assign({
+            publicId: id, title: "The Lighthouse Keeper", subtitle: null, authors: ["Ada Winter"], narrators: ["Ida Holm"], series: "Tides", seriesPlace: "2",
+            year: 2019, durationMs: 36000000, coverUrl: null, available: true, libraryPublicId: "shelf", listening: testCase.fresh
+        }, over || {});
+    }
+
+    /** A book of forty chapters of a quarter of an hour. */
+    function detail(id, over) {
+        return Object.assign(book(id), {
+            publisher: "Harbour Press", description: "A keeper hears a bell.", files: [{ publicId: "f1", startMs: 0, durationMs: 36000000 }],
+            chapters: Array.from({ length: 40 }, (_, index) => ({ title: index === 1 ? null : "Part " + (index + 1), startMs: index * 900000, endMs: (index + 1) * 900000 }))
+        }, over || {});
+    }
+
+    function episode(id, over) {
+        return Object.assign({
+            publicId: id, title: "The Old Pier", show: { publicId: "talk", title: "Harbour Talk" }, publishedOn: "2026-12-28", year: 2026, season: null, number: 7,
+            durationMs: 3480000, coverUrl: null, libraryPublicId: "shelf", listening: testCase.fresh
+        }, over || {});
+    }
+
+    function show(over) {
+        return Object.assign({ publicId: "talk", title: "Harbour Talk", author: "Coast Radio", episodeCount: 3, latestOn: "2026-12-28", coverUrl: null,
+            libraryPublicId: "shelf", description: "Every week from the harbour.", choice: { oldestFirst: false, speed: null } }, over || {});
+    }
+
+    function station(id, name, over) {
+        return Object.assign({ publicId: id, name: name, country: "Denmark", genres: ["Jazz"], streams: [{ url: "https://radio.baander.app/" + id, reliability: 1 }] }, over || {});
+    }
+
+    function paged(rows, over) {
+        return { ok: true, status: 200, error: "",
+            data: { data: rows, meta: Object.assign({ current_page: 1, last_page: 1, per_page: 50, total: rows.length }, over || {}) } };
+    }
+
+    // ---- Helpers ----
+
+    /** A server and a client over it. `started` lists what was asked to play. */
+    function connect(routes) {
+        const server = createTemporaryObject(serverComponent, testCase, { routes: routes });
+        const client = createTemporaryObject(clientComponent, testCase, { server: server });
+        const f = { server: server, client: client, started: [], answer: {} };
+        client.provide("spoken.start", given => { f.started.push(given); return f.answer; });
+        tryCompare(client, "current", true);
+        return f;
+    }
+
+    function open(component, routes, properties) {
+        const f = connect(routes);
+        f.page = createTemporaryObject(component, testCase.Window.window.contentItem, Object.assign({ client: f.client, width: 1412, height: 972 }, properties || {}));
+        f.page.focusInitial();
+        return f;
+    }
+
+    function change(f, routes) { f.server.routes = Object.assign({}, f.server.routes, routes); }
+    function spy(target, signal) { return createTemporaryObject(spyComponent, testCase, { target: target, signalName: signal }); }
+    function focused() { return testCase.Window.window.activeFocusItem; }
+    function press(...keys) { for (const key of keys) keyClick(key); }
+    function calls(f, method) { return f.server.requests.filter(request => request.method === method); }
+
+    // ---- Audiobooks ----
+
+    readonly property var books: ({
+        "GET /api/user/continue-listening": paged([book("keeper", { listening: at(17820000) })]),
+        "GET /api/audiobooks": paged([book("fog", { title: "Fog" }), book("bell", { title: "The Bell" })]),
+        "GET /api/audiobooks/series": paged([{ name: "Tides", bookCount: 3, coverUrl: null, authors: ["Ada Winter"] }]),
+        "GET /api/audiobooks/authors": paged([{ name: "Ada Winter", bookCount: 1, coverUrl: null, authors: [] }])
+    })
+
+    function test_the_start_page_of_the_books_goes_on_with_the_one_that_was_begun() {
+        const f = open(booksHomeComponent, testCase.books);
+        tryCompare(f.page.rowRepeater, "count", 4);
+        tryVerify(() => f.page.rowAt(0).tileAt(0)?.activeFocus);
+        compare(screenReader.read(focused()).name, "The Lighthouse Keeper, Ada Winter, 5 h 3 min left");
+        fuzzyCompare(focused().progress, 0.495, 0.0001);
+
+        const playing = spy(f.page, "playingRequested");
+        press(Qt.Key_Return);
+        compare(f.started, [{ item: "keeper" }]);
+        compare(playing.count, 1);
+
+        const books = spy(f.page, "bookOpened"), series = spy(f.page, "seriesOpened"), authors = spy(f.page, "authorOpened"), ways = spy(f.page, "wayOpened");
+        press(Qt.Key_Down, Qt.Key_Right, Qt.Key_Return);
+        compare(books.signalArguments[0][0], "bell");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(series.signalArguments[0][0], "Tides");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(authors.signalArguments[0][0], "Ada Winter");
+        press(Qt.Key_Up, Qt.Key_Up, Qt.Key_Up, Qt.Key_Up, Qt.Key_Return);
+        compare(ways.count, 1);
+        compare(f.started.length, 1);
+    }
+
+    function test_a_book_that_cannot_be_played_says_why() {
+        const f = open(booksHomeComponent, testCase.books);
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+        f.answer = { refusal: "The file of this book is missing." };
+        press(Qt.Key_Return);
+        compare(f.page.errorMessage, "The file of this book is missing.");
+        verify(f.page.rowAt(0).tileAt(0).activeFocus);
+        f.answer = {};
+        press(Qt.Key_Up);
+        verify(f.page.retryButton.activeFocus);
+        press(Qt.Key_Return);
+        compare(f.started.length, 2);
+        compare(f.page.errorMessage, "");
+    }
+
+    function test_a_library_without_books_says_how_they_come() {
+        const none = paged([]);
+        const f = open(booksHomeComponent, { "GET /api/user/continue-listening": none, "GET /api/audiobooks": none, "GET /api/audiobooks/series": none, "GET /api/audiobooks/authors": none });
+        tryCompare(f.page, "stateName", "emptyHome");
+        compare(f.page.stateView.headingText.text, "There are no audiobooks yet");
+        tryVerify(() => f.page.stateView.retryButton.activeFocus);
+        change(f, testCase.books);
+        press(Qt.Key_Return);
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+    }
+
+    function test_a_part_that_cannot_be_read_leaves_the_others() {
+        const f = open(booksHomeComponent, Object.assign({}, testCase.books, { "GET /api/audiobooks/series": { ok: false, status: 500, data: null, error: "" } }));
+        tryCompare(f.page.rowRepeater, "count", 3);
+        compare(f.page.errorMessage, "The series could not be loaded.");
+        change(f, testCase.books);
+        press(Qt.Key_Up, Qt.Key_Return);
+        tryCompare(f.page.rowRepeater, "count", 4);
+        compare(f.page.errorMessage, "");
+    }
+
+    function test_a_book_goes_on_and_plays_its_chapters() {
+        const f = open(bookComponent, { "GET /api/audiobooks/keeper": detail("keeper", { listening: at(17820000) }) });
+        const page = f.page;
+        tryVerify(() => page.playButton.activeFocus);
+        compare(screenReader.read(page.playButton).name, "Continue");
+        compare(page.about.titleText.text, "The Lighthouse Keeper");
+        const playing = spy(page, "playingRequested");
+        press(Qt.Key_Return);
+        compare(f.started, [{ item: "keeper" }]);
+        compare(playing.count, 1);
+
+        // Past the two marks, at the chapter that the member stopped in.
+        press(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right);
+        compare(screenReader.read(focused()).name, "20, Part 20, 4:45:00");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(f.started[1], { item: "keeper", position: 18000 });
+        press(Qt.Key_Left);
+        verify(page.playButton.activeFocus);
+
+        const authors = spy(page, "authorOpened"), series = spy(page, "seriesOpened");
+        press(Qt.Key_Up, Qt.Key_Return);
+        compare(series.signalArguments[0][0], "Tides");
+        press(Qt.Key_Up, Qt.Key_Return);
+        compare(authors.signalArguments[0][0], "Ada Winter");
+    }
+
+    function test_the_book_that_plays_pauses_and_marks_its_chapter() {
+        const f = open(bookComponent, { "GET /api/audiobooks/keeper": detail("keeper") }, { nowPlaying: { kind: "spoken", id: "keeper", playing: true, chapterIndex: 3 } });
+        tryVerify(() => f.page.playButton.activeFocus);
+        compare(f.page.playButton.text, "Pause");
+        const paused = spy(f.page, "pauseRequested");
+        press(Qt.Key_Return);
+        compare(paused.count, 1);
+        compare(f.started.length, 0);
+        tryVerify(() => f.page.chapterList.rowAt(3) !== null);
+        compare(screenReader.read(f.page.chapterList.rowAt(3)).description, "Playing");
+        compare(screenReader.read(f.page.chapterList.rowAt(2)).description, "");
+    }
+
+    function test_a_mark_keeps_the_focus_when_its_button_goes() {
+        const f = open(bookComponent, { "GET /api/audiobooks/keeper": detail("keeper", { listening: at(17820000) }), "PUT /api/audiobooks/keeper/finished": {} });
+        const page = f.page;
+        tryVerify(() => page.playButton.activeFocus);
+        press(Qt.Key_Right, Qt.Key_Right);
+        compare(screenReader.read(focused()).name, "Mark as not started");
+        change(f, { "GET /api/audiobooks/keeper": detail("keeper") });
+        press(Qt.Key_Return);
+        compare(calls(f, "PUT")[0].body, { finished: false });
+        tryCompare(page.markRepeater, "count", 1);
+        tryVerify(() => page.controls().some(control => control.activeFocus));
+        compare(page.playButton.text, "Play");
+    }
+
+    function test_a_book_that_is_gone_can_be_tried_again() {
+        const f = open(bookComponent, { "GET /api/audiobooks/keeper": { ok: false, status: 404, data: null, error: "" } });
+        tryVerify(() => f.page.stateView.retryButton.visible);
+        compare(f.page.stateView.messageText.text, "This audiobook is no longer in your libraries.");
+        tryVerify(() => f.page.stateView.retryButton.activeFocus);
+        change(f, { "GET /api/audiobooks/keeper": detail("keeper", { chapters: [] }) });
+        press(Qt.Key_Return);
+        tryVerify(() => f.page.playButton.activeFocus);
+        verify(!f.page.chapterList.visible);
+    }
+
+    function test_all_books_are_read_and_keep_the_focus() {
+        const part = (from, count) => Array.from({ length: count }, (_, index) => book("b" + (from + index), { title: "Book " + String(from + index).padStart(3, "0") }));
+        const f = open(gridComponent, {
+            "GET /api/audiobooks": query => query.page === 2 ? paged(part(100, 30), { current_page: 2, last_page: 2, total: 130 }) : paged(part(0, 100), { last_page: 2, total: 130 })
+        }, { title: "All audiobooks" });
+        tryVerify(() => f.page.grid.tileAt(0)?.activeFocus);
+        press(Qt.Key_Right);
+        tryCompare(f.page.grid, "count", 130);
+        compare(focused().title, "Book 001");
+        const activated = spy(f.page, "activated");
+        press(Qt.Key_Return);
+        compare(activated.signalArguments[0][0].publicId, "b1");
+    }
+
+    // ---- Podcasts ----
+
+    function test_the_start_page_of_the_podcasts_plays_what_follows() {
+        const f = open(podcastsHomeComponent, {
+            "GET /api/user/continue-listening/episodes": paged([episode("next", { isNext: true })]),
+            "GET /api/podcasts/episodes": paged([episode("pier")]),
+            "GET /api/podcasts/shows": paged([show()])
+        });
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+        compare(screenReader.read(focused()).name, "The Old Pier, Harbour Talk, Up next, 58 min");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(f.started, [{ item: "pier" }]);
+        const shows = spy(f.page, "showOpened");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(shows.signalArguments[0][0], "talk");
+    }
+
+    function test_a_show_plays_its_episodes_and_changes_their_order() {
+        const f = open(showComponent, {
+            "GET /api/podcasts/shows/talk": show(),
+            "GET /api/podcasts/shows/talk/episodes": paged([episode("c", { season: 2, title: "Third", listening: at(1740000) }), episode("b", { season: 1, title: "Second" }),
+                episode("a", { season: 1, title: "First", listening: { position: null, finishedAt: "2026-12-29T10:00:00Z", speed: null, updatedAt: null } })]),
+            "PUT /api/podcasts/shows/talk/order": {}
+        });
+        const page = f.page;
+        tryVerify(() => page.list.hasFocus);
+        compare(screenReader.read(focused()).name, "Third, 28 Dec 2026 · Episode 7 · 29 min left");
+        // The name of the season between the two takes no focus.
+        press(Qt.Key_Down);
+        compare(focused().title, "Second");
+        press(Qt.Key_Down);
+        compare(screenReader.read(focused()).name, "First, 28 Dec 2026 · Episode 7 · Finished");
+        press(Qt.Key_Return);
+        compare(f.started, [{ item: "a" }]);
+        press(Qt.Key_Left);
+        verify(page.orderButton.activeFocus);
+        compare(screenReader.read(page.orderButton).name, "Order: Newest first");
+        change(f, { "GET /api/podcasts/shows/talk": show({ choice: { oldestFirst: true, speed: null } }) });
+        press(Qt.Key_Return);
+        compare(calls(f, "PUT")[0].body, { oldestFirst: true });
+        tryCompare(page.orderButton, "text", "Oldest first");
+        verify(page.orderButton.activeFocus);
+        press(Qt.Key_Right);
+        compare(focused().title, "First");
+    }
+
+    function test_a_show_without_episodes_leaves_the_focus_on_its_order() {
+        const f = open(showComponent, { "GET /api/podcasts/shows/talk": show(), "GET /api/podcasts/shows/talk/episodes": paged([]) });
+        tryVerify(() => f.page.orderButton.activeFocus);
+        tryCompare(f.page.episodesState, "state", "noResults");
+        compare(f.page.episodesState.headingText.text, "This podcast has no episodes");
+    }
+
+    // ---- Radio ----
+
+    readonly property var countries: [{ code: "DK", name: "Denmark", station_count: 217 }, { code: "NO", name: "Norway", station_count: 186 }, { code: "DE", name: "Germany", station_count: 217 }]
+    readonly property var danish: ({ countryCode: "DK", sourceId: "s", lastSyncedAt: "2026-12-29T10:00:00Z" })
+    readonly property var norwegian: ({ countryCode: "NO", sourceId: "s", lastSyncedAt: null })
+
+    function radio(subscriptions, starred, stations) {
+        return {
+            "GET /api/radio/countries": testCase.countries,
+            "GET /api/radio/subscriptions": subscriptions,
+            "GET /api/radio/starred": starred.map(id => ({ stationId: id })),
+            "GET /api/radio/stations": query => {
+                const known = [].concat(...Object.values(stations));
+                const rows = query.publicIds ? known.filter(one => query.publicIds.split(",").includes(one.publicId)) : stations[query.country] || [];
+                return { ok: true, status: 200, error: "", data: { data: rows.slice(query.offset, query.offset + query.limit), meta: { total: rows.length } } };
+            }
+        };
+    }
+
+    function test_the_radio_has_the_starred_stations_and_those_of_each_country() {
+        const stations = { DK: [station("kysten", "Radio Kysten"), station("amager", "Station Amager", { streams: [] })] };
+        const player = createTemporaryObject(radioPlayerComponent, testCase);
+        const f = open(radioComponent, radio([testCase.danish, testCase.norwegian], ["kysten"], stations), { radio: player });
+        const page = f.page;
+        tryCompare(page.rowRepeater, "count", 2);
+        tryVerify(() => page.rowAt(0).tileAt(0)?.activeFocus);
+        compare(page.rows.map(row => row.title), ["Starred", "Denmark"]);
+        compare(screenReader.read(focused()).name, "Radio Kysten, Denmark · Jazz");
+        tryCompare(page, "note", "Your server is fetching the stations of Norway. They appear here when they are there.");
+
+        press(Qt.Key_Return);
+        compare(player.asked, ["kysten"]);
+        compare(screenReader.read(page.rowAt(0).tileAt(0)).description, "Playing");
+        verify(page.rowAt(0).tileAt(0).activeFocus);
+
+        press(Qt.Key_Down, Qt.Key_Right, Qt.Key_Return);
+        compare(page.errorMessage, "Station Amager has no streams.");
+        player.state = "failed";
+        compare(page.errorMessage, "Radio Kysten cannot be played now.");
+        press(Qt.Key_Up, Qt.Key_Up);
+        verify(page.retryButton.activeFocus);
+        press(Qt.Key_Return);
+        compare(player.asked, ["kysten", "amager", "kysten"]);
+        compare(page.errorMessage, "");
+    }
+
+    function test_a_country_with_many_stations_is_read_in_parts() {
+        const many = Array.from({ length: 450 }, (_, index) => station("s" + index, "Station " + index));
+        const f = open(radioComponent, radio([testCase.danish], [], { DK: many }));
+        tryVerify(() => f.page.rowAt(0)?.tileAt(0)?.activeFocus);
+        compare(f.page.rowAt(0).count, 200);
+        f.page.rowAt(0).focusItem(190);
+        tryCompare(f.page.rowAt(0), "count", 400);
+        compare(focused().title, "Station 190");
+    }
+
+    function test_a_radio_without_countries_leads_to_them() {
+        const f = open(radioComponent, radio([], [], {}));
+        tryVerify(() => f.page.stateView.actionButton.activeFocus);
+        compare(f.page.stateView.headingText.text, "Choose a country");
+        const ways = spy(f.page, "wayOpened");
+        press(Qt.Key_Return);
+        compare(ways.signalArguments[0][0], "countries");
+    }
+
+    function test_a_country_is_chosen_and_stays_where_it_was() {
+        const f = open(countriesComponent, Object.assign(radio([testCase.danish], [], {}), { "POST /api/radio/subscriptions": {}, "DELETE /api/radio/subscriptions/DK": {} }));
+        const page = f.page;
+        const names = () => page.shown.map(country => country.name);
+        tryVerify(() => page.keyboard.activeFocus);
+        compare(names(), ["Denmark", "Germany", "Norway"]);
+        press(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Right);
+        verify(page.list.hasFocus);
+        page.list.focusRow(2);
+        compare(screenReader.read(focused()).name, "Norway, 186 stations");
+        change(f, { "GET /api/radio/subscriptions": [testCase.danish, testCase.norwegian] });
+        press(Qt.Key_Return);
+        compare(calls(f, "POST")[0].body, { countryCode: "NO" });
+        tryVerify(() => page.list.rowAt(2).country.subscribed);
+        compare(names(), ["Denmark", "Germany", "Norway"]);
+        verify(page.list.rowAt(2).activeFocus);
+
+        page.list.focusRow(0);
+        press(Qt.Key_Return);
+        compare(calls(f, "DELETE")[0].body, { sourceId: "s" });
+
+        page.keyboard.text = "nor";
+        compare(names(), ["Norway"]);
+        page.keyboard.text = "xx";
+        compare(names(), []);
+    }
+
+    // ---- What plays ----
+
+    readonly property var spokenState: ({
+        open: true, rate: 1.25, slowest: 0.5, fastest: 3, skipBack: 15, skipForward: 30, sleep: null, sleepMinutes: [15, 30, 45, 60], canReturnToMusic: false,
+        chapters: Array.from({ length: 40 }, (_, index) => ({ name: "Part " + (index + 1), start: index * 900, length: 900 }))
+    })
+    readonly property var playingBook: ({
+        kind: "spoken", id: "keeper", title: "The Lighthouse Keeper", subtitle: "Ada Winter", episode: false, chapter: "Part 21", chapterIndex: 20, chapterStart: 18000,
+        chapterLength: 900, duration: 36000, playing: true, canSkip: true, canSeek: true, message: "", artworkUrl: ""
+    })
+
+    function openPlaying(nowPlaying, state, routes) {
+        const f = connect(routes || {});
+        f.calls = [];
+        for (const name of ["skipBack", "skipForward", "playChapter", "setRate", "sleepAfter", "sleepAtChapterEnd", "stayAwake", "returnToMusic"]) {
+            f.client.provide("spoken." + name, given => { f.calls.push([name, ...Object.values(given)]); return {}; });
+        }
+        f.client.provideState("spoken", state || testCase.spokenState);
+        f.controller = createTemporaryObject(controllerComponent, testCase, { memberClient: f.client, nowPlaying: nowPlaying, playingPosition: 18090 });
+        f.page = createTemporaryObject(playingComponent, testCase.Window.window.contentItem, { controller: f.controller, width: 1412, height: 972 });
+        f.page.nowPlaying = Qt.binding(() => f.controller.nowPlaying);
+        f.page.focusInitial();
+        f.screen = f.page.screen;
+        waitForRendering(f.page);
+        return f;
+    }
+
+    function test_a_book_shows_its_chapter_and_is_steered() {
+        const f = openPlaying(testCase.playingBook);
+        const screen = f.screen;
+        verify(screen.playButton.activeFocus);
+        compare([screen.titleText.text, screen.subtitleText.text, screen.chapterText.text], ["The Lighthouse Keeper", "Ada Winter", "Part 21"]);
+        compare([screen.seekBar.positionText, screen.seekBar.durationText], ["1:30", "15:00"]);
+        compare(screen.wholeText.text, "5:01:30 of 10:00:00");
+        tryCompare(screen, "rateText", "1.25×");
+        press(Qt.Key_Return, Qt.Key_Left);
+        compare(screenReader.read(focused()).name, "Back 15 seconds");
+        press(Qt.Key_Return, Qt.Key_Left, Qt.Key_Return);
+        press(Qt.Key_Right, Qt.Key_Right, Qt.Key_Right, Qt.Key_Return, Qt.Key_Right, Qt.Key_Return);
+        compare(f.controller.calls, ["toggle", "previous", "next"]);
+        compare(f.calls, [["skipBack"], ["skipForward"]]);
+
+        press(Qt.Key_Up);
+        verify(screen.seekBar.activeFocus);
+        press(Qt.Key_Right);
+        compare(f.controller.calls[3], "seek 18100");
+        press(Qt.Key_Return);
+        compare(f.controller.calls[4], "toggle");
+    }
+
+    function test_the_chapters_open_at_the_one_that_plays_and_back_closes_them() {
+        const f = openPlaying(testCase.playingBook);
+        const screen = f.screen;
+        tryVerify(() => screen.chapterList.chapters.length === 40);
+        press(Qt.Key_Down, Qt.Key_Left, Qt.Key_Left);
+        verify(screen.chaptersButton.activeFocus);
+        press(Qt.Key_Return);
+        compare(screenReader.read(focused()).name, "21, Part 21, 5:00:00");
+        press(Qt.Key_Down, Qt.Key_Return);
+        compare(f.calls, [["playChapter", 21]]);
+        press(Qt.Key_Escape);
+        verify(screen.chaptersButton.activeFocus);
+        verify(!screen.chapterList.visible);
+    }
+
+    function test_the_speed_and_the_sleep_timer_are_chosen() {
+        const f = openPlaying(testCase.playingBook);
+        const screen = f.screen;
+        tryCompare(screen, "rateText", "1.25×");
+        screen.speedButton.forceActiveFocus();
+        compare(screenReader.read(screen.speedButton).name, "Speed: 1.25×");
+        press(Qt.Key_Return);
+        compare(focused().text, "1.25×");
+        press(Qt.Key_Right, Qt.Key_Return);
+        compare(f.calls, [["setRate", 1.5]]);
+        screen.speeds.controls()[1].forceActiveFocus();
+        press(Qt.Key_Return);
+        fuzzyCompare(f.calls[1][1], 1.3, 0.001);
+        press(Qt.Key_Escape);
+        verify(screen.speedButton.activeFocus);
+
+        press(Qt.Key_Right, Qt.Key_Return);
+        compare(focused().text, "Off");
+        press(Qt.Key_Right, Qt.Key_Return);
+        compare(f.calls[2], ["sleepAfter", 15]);
+        verify(screen.sleepButton.activeFocus);
+        f.client.provideState("spoken", Object.assign({}, testCase.spokenState, { sleep: { minutes: 15, minutesLeft: 12 } }));
+        tryCompare(screen.sleepButton, "text", "12 min");
+        compare(screenReader.read(screen.sleepButton).name, "Sleep timer: 12 minutes left");
+        press(Qt.Key_Return);
+        compare(focused().text, "15 minutes");
+    }
+
+    function test_an_episode_without_chapters_has_the_place_in_the_whole_of_it() {
+        const f = openPlaying(Object.assign({}, testCase.playingBook, { episode: true, chapter: "", chapterStart: 0, chapterLength: 3480, duration: 3480, canSkip: false }),
+            Object.assign({}, testCase.spokenState, { chapters: [], canReturnToMusic: true }));
+        f.controller.playingPosition = 62;
+        const screen = f.screen;
+        compare([screen.seekBar.positionText, screen.seekBar.durationText], ["1:02", "58:00"]);
+        verify(!screen.wholeText.visible && !screen.chapterText.visible && !screen.chaptersButton.visible);
+        tryVerify(() => screen.musicButton.visible);
+        screen.musicButton.forceActiveFocus();
+        press(Qt.Key_Return);
+        compare(f.calls, [["returnToMusic"]]);
+    }
+
+    function test_a_station_is_starred_and_has_no_place() {
+        const stations = { DK: [station("kysten", "Radio Kysten")] };
+        const f = openPlaying({ kind: "station", id: "radio:kysten", title: "Radio Kysten", subtitle: "Denmark · Jazz", live: true, playing: true, message: "" }, {},
+            Object.assign(radio([testCase.danish], [], stations), { "POST /api/radio/starred": {} }));
+        const screen = f.screen;
+        verify(screen.playButton.activeFocus);
+        verify(!screen.seekBar.visible && !screen.speedButton.visible);
+        compare([screen.subtitleText.text, screen.chapterText.text], ["Denmark · Jazz", "Live"]);
+        press(Qt.Key_Down);
+        compare(screenReader.read(focused()).name, "Add to starred");
+        change(f, { "GET /api/radio/starred": [{ stationId: "kysten" }] });
+        press(Qt.Key_Return);
+        compare(calls(f, "POST")[0].body, { stationId: "kysten" });
+        tryCompare(screen.starButton, "text", "Remove from starred");
+    }
+
+    function test_another_kind_takes_the_place_of_the_page_with_the_focus() {
+        const f = openPlaying(testCase.playingBook);
+        f.controller.nowPlaying = { kind: "song", id: "song-1", title: "One", subtitle: "ABBA", playing: true };
+        compare(f.page.screen.objectName, "songPlayingScreen");
+        tryVerify(() => f.page.screen.activeFocus);
+        f.controller.nowPlaying = testCase.playingBook;
+        tryVerify(() => f.page.screen.playButton.activeFocus);
+    }
+
+    // ---- The way between the pages ----
+
+    function test_back_leads_from_what_plays_to_the_page_and_its_focus() {
+        const f = connect(Object.assign({}, testCase.books, { "GET /api/audiobooks/bell": detail("bell") }));
+        f.client.provideState("spoken", testCase.spokenState);
+        f.controller = createTemporaryObject(controllerComponent, testCase, { memberClient: f.client });
+        const workspace = createTemporaryObject(workspaceComponent, testCase.Window.window.contentItem, { controller: f.controller, width: 1412, height: 972 });
+        verify(workspace.handleRailEntry("audiobooks"));
+        workspace.focusInitial();
+        const stack = workspace.listeningStack;
+        tryVerify(() => stack.currentScreen.rowAt(0)?.tileAt(0)?.activeFocus);
+        verify(!workspace.canGoBack);
+        press(Qt.Key_Down, Qt.Key_Right, Qt.Key_Return);
+        compare(stack.currentScreen.objectName, "audiobookScreen");
+        tryVerify(() => stack.currentScreen.playButton.activeFocus);
+        verify(workspace.canGoBack);
+        f.controller.nowPlaying = testCase.playingBook;
+        press(Qt.Key_Return);
+        tryVerify(() => workspace.nowPlayingOpen);
+        verify(stack.currentScreen.screen.playButton.activeFocus);
+        workspace.showNowPlaying();
+        compare(stack.depth, 3);
+        press(Qt.Key_Escape);
+        verify(stack.currentScreen.playButton.activeFocus);
+        press(Qt.Key_Escape);
+        compare(focused().title, "The Bell");
+        const left = spy(workspace, "backToRailRequested");
+        press(Qt.Key_Escape);
+        compare(left.count, 1);
+
+        verify(workspace.handleRailEntry("radio"));
+        compare(stack.currentScreen.objectName, "radioHomeScreen");
+        verify(workspace.handleRailEntry("podcasts"));
+        compare(stack.currentScreen.objectName, "podcastsHomeScreen");
+        compare(stack.depth, 1);
+    }
+}

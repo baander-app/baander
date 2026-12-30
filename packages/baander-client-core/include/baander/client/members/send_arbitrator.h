@@ -40,9 +40,10 @@ struct PlayingMedia
     /** In the playback protocol's form. */
     Json media;
     double position = 0;
-    /** What starts it again: the request of a video, or the queue that the song is in. */
+    /** What starts it again: the request of a video, the queue that the song is in, or the speed of a book or an episode. */
     std::optional<VideoRequest> video{};
     QueueState queue{};
+    double rate = 1;
 
     friend bool operator==(const PlayingMedia &, const PlayingMedia &) = default;
 };

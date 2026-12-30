@@ -2,8 +2,8 @@ import QtQuick
 import Baander.Components
 
 /**
- * The in-shell content area: the persistent music/search root and the viewing flow for Movies
- * and TV. Rail entries switch the section; Back at a root leaves focus on the rail.
+ * The in-shell content area: the persistent music/search root, the viewing flow for Movies and TV, and the one for radio,
+ * podcasts and audiobooks. Rail entries switch the section; Back at a root leaves focus on the rail.
  */
 FocusScope {
     id: workspace
@@ -12,13 +12,17 @@ FocusScope {
     property string section: "library"
     property string viewingKind: "movies"
     property bool crossSectionDetail: false
-    readonly property bool nowPlayingOpen: workspace.section === "library" && libraryRoot.currentScreen !== null
-        && libraryRoot.currentScreen.objectName === "nowPlayingScreen"
+    readonly property Item openScreen: workspace.section === "library" ? libraryRoot.currentScreen
+        : workspace.section === "listening" ? listeningStack.currentScreen : null
+    readonly property bool nowPlayingOpen: workspace.openScreen !== null && workspace.openScreen.objectName === "nowPlayingScreen"
     readonly property bool canGoBack: workspace.section === "library" ? libraryRoot.navigationStack.depth > 1
-        : viewingStack.depth > 1 || workspace.crossSectionDetail
+        : workspace.section === "listening" ? listeningStack.depth > 1 : viewingStack.depth > 1 || workspace.crossSectionDetail
+    /** The names of the client core for the member who uses the TV. */
+    readonly property var memberClient: workspace.controller?.memberClient ?? null
 
     property alias libraryRoot: libraryRoot
     property alias viewingStack: viewingStack
+    property alias listeningStack: listeningStack
 
     signal backToRailRequested()
 
@@ -29,12 +33,25 @@ FocusScope {
             else libraryRoot.forceActiveFocus();
             return;
         }
-        const screen = viewingStack.currentScreen;
+        const stack = section === "listening" ? listeningStack : viewingStack;
+        const screen = stack.currentScreen;
         if (screen && typeof screen.focusInitial === "function") screen.focusInitial();
-        else viewingStack.forceActiveFocus();
+        else stack.forceActiveFocus();
     }
 
     function handleRailEntry(id) {
+        const start = ({ radio: radioComponent, podcasts: podcastsComponent, audiobooks: audiobooksComponent })[id];
+        if (start) {
+            section = "listening";
+            crossSectionDetail = false;
+            listeningStack.reset(start);
+            return true;
+        }
+        if (id === "nowPlaying" && section === "listening") {
+            showNowPlaying();
+            focusInitial();
+            return true;
+        }
         if (id === "music" || id === "search" || id === "nowPlaying") {
             section = "library";
             crossSectionDetail = false;
@@ -64,12 +81,26 @@ FocusScope {
         return false;
     }
 
+    function openBook(publicId) {
+        listeningStack.push(bookComponent, { publicId: publicId });
+    }
+
+    /** The books of an author or of a series. */
+    function openBooksOf(name, isSeries) {
+        listeningStack.push(booksOfComponent, { title: name, series: isSeries });
+    }
+
     function showLibrary() {
         section = "library";
         crossSectionDetail = false;
     }
 
+    /** Over the page of radio, podcasts or audiobooks that is open, so that Back leads there. */
     function showNowPlaying() {
+        if (section === "listening") {
+            if (!nowPlayingOpen) listeningStack.push(playingComponent);
+            return;
+        }
         section = "library";
         crossSectionDetail = false;
         libraryRoot.openNowPlaying();
@@ -101,6 +132,7 @@ FocusScope {
 
     function goBack() {
         if (workspace.section === "library") libraryRoot.navigationStack.pop();
+        else if (workspace.section === "listening") listeningStack.pop();
         else workspace.detailBack();
     }
 
@@ -131,6 +163,7 @@ FocusScope {
     LibraryRoot {
         id: libraryRoot
         anchors.fill: parent
+        controller: workspace.controller
         visible: workspace.section === "library"
         enabled: visible
         homeModel: workspace.controller ? workspace.controller.homeModel : null
@@ -159,6 +192,144 @@ FocusScope {
         visible: workspace.section === "viewing"
         enabled: visible
         onBackAtRoot: workspace.backToRailRequested()
+    }
+
+    NavigationStack {
+        id: listeningStack
+        objectName: "listeningNavigationStack"
+        anchors.fill: parent
+        visible: workspace.section === "listening"
+        enabled: visible
+        onBackAtRoot: workspace.backToRailRequested()
+    }
+
+    Component {
+        id: playingComponent
+        NowPlayingPage {
+            controller: workspace.controller
+            playbackQueue: workspace.controller?.playbackQueue ?? null
+            engine: workspace.controller?.musicEngine ?? null
+            nowPlaying: workspace.controller?.nowPlaying ?? ({})
+            lyricsModel: workspace.controller?.lyricsModel ?? null
+        }
+    }
+
+    Component {
+        id: radioComponent
+        RadioHomeScreen {
+            client: workspace.memberClient
+            radio: workspace.controller?.musicEngine?.radio ?? null
+            onWayOpened: listeningStack.push(countriesComponent)
+        }
+    }
+
+    Component {
+        id: countriesComponent
+        RadioCountriesScreen { client: workspace.memberClient }
+    }
+
+    Component {
+        id: podcastsComponent
+        PodcastsHomeScreen {
+            client: workspace.memberClient
+            onWayOpened: listeningStack.push(showsComponent)
+            onShowOpened: publicId => listeningStack.push(showComponent, { publicId: publicId })
+            onPlayingRequested: workspace.showNowPlaying()
+        }
+    }
+
+    Component {
+        id: showsComponent
+        SpokenGridScreen {
+            client: workspace.memberClient
+            title: "All shows"
+            name: "podcasts.shows"
+            parameters: ({ sort: "title_asc" })
+            tileOf: ListeningTiles.show
+            emptyHeading: "There are no podcasts yet"
+            emptyMessage: "They appear here after a library scan."
+            onActivated: show => listeningStack.push(showComponent, { publicId: show.publicId })
+        }
+    }
+
+    Component {
+        id: showComponent
+        PodcastScreen {
+            client: workspace.memberClient
+            nowPlaying: workspace.controller?.nowPlaying ?? ({})
+            onPlayingRequested: workspace.showNowPlaying()
+        }
+    }
+
+    Component {
+        id: audiobooksComponent
+        AudiobooksHomeScreen {
+            client: workspace.memberClient
+            onWayOpened: id => listeningStack.push(id === "books" ? booksComponent : groupsComponent, id === "books" ? {} : { series: id === "series" })
+            onBookOpened: publicId => workspace.openBook(publicId)
+            onAuthorOpened: name => workspace.openBooksOf(name, false)
+            onSeriesOpened: name => workspace.openBooksOf(name, true)
+            onPlayingRequested: workspace.showNowPlaying()
+        }
+    }
+
+    Component {
+        id: booksComponent
+        SpokenGridScreen {
+            client: workspace.memberClient
+            title: "All audiobooks"
+            name: "audiobooks.books"
+            parameters: ({ sort: "title_asc" })
+            tileOf: book => ListeningTiles.book(book)
+            emptyHeading: "There are no audiobooks yet"
+            emptyMessage: "They appear here after a library scan."
+            onActivated: book => workspace.openBook(book.publicId)
+        }
+    }
+
+    /** All authors, or all series. */
+    Component {
+        id: groupsComponent
+        SpokenGridScreen {
+            id: groups
+            property bool series: false
+            client: workspace.memberClient
+            title: groups.series ? "Series" : "Authors"
+            name: groups.series ? "audiobooks.series" : "audiobooks.authors"
+            tileOf: ListeningTiles.group
+            emptyHeading: groups.series ? "There are no series yet" : "There are no authors yet"
+            emptyMessage: groups.series ? "A book belongs to one when its files or folders name it." : "They appear here with their audiobooks."
+            onActivated: group => workspace.openBooksOf(group.name, groups.series)
+        }
+    }
+
+    /** The books of an author, or those of a series in its order. */
+    Component {
+        id: booksOfComponent
+        SpokenGridScreen {
+            id: booksOf
+            property bool series: false
+            client: workspace.memberClient
+            name: "audiobooks.books"
+            parameters: booksOf.series ? { series: booksOf.title } : { author: booksOf.title }
+            tileOf: book => ListeningTiles.book(book, booksOf.series ? book.placeText : book.seriesText)
+            lettered: false
+            emptyHeading: "There are no audiobooks here"
+            emptyMessage: "They appear here after a library scan."
+            onActivated: book => workspace.openBook(book.publicId)
+        }
+    }
+
+    Component {
+        id: bookComponent
+        AudiobookScreen {
+            client: workspace.memberClient
+            nowPlaying: workspace.controller?.nowPlaying ?? ({})
+            onAuthorOpened: name => workspace.openBooksOf(name, false)
+            onSeriesOpened: name => workspace.openBooksOf(name, true)
+            onPauseRequested: workspace.controller.togglePlaying()
+            onPlayingRequested: workspace.showNowPlaying()
+        }
     }
 
     Component {

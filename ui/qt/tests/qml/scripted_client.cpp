@@ -194,6 +194,16 @@ void ScriptedClient::provide(const QString &name, const QJSValue &function)
     });
 }
 
+void ScriptedClient::provideState(const QString &name, const QVariantMap &value)
+{
+    std::unique_ptr<State> &state = states_[name];
+    const bool isNew = !state;
+    if (isNew) state = std::make_unique<State>();
+    state->value = parametersToCore(value);
+    if (isNew) registry_.addState(core::toCore(name), core::appLoop(), [state = state.get()] { return state->value; }, state->changed);
+    else state->changed();
+}
+
 void ScriptedClient::followParty()
 {
     party_.attach(session_.api(), session_.account().id, socket_);

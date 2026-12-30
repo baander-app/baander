@@ -146,6 +146,9 @@ std::optional<PlayingMedia> HouseholdPlayback::playing() const
                             .video = title};
     }
     if (!isInUse(players.music.state()) || players.music.radio()) return std::nullopt;
+    if (const auto &open = players.spoken.item()) {
+        return PlayingMedia{.media = spokenMedia(open->publicId), .position = players.spoken.position(), .rate = players.spoken.rate()};
+    }
     const std::string song = players.music.currentTrack()["publicId"].string();
     if (song.empty()) return std::nullopt;
     return PlayingMedia{.media = Json::object({{"kind", "song"}, {"publicId", song}}),
@@ -156,6 +159,10 @@ std::optional<PlayingMedia> HouseholdPlayback::playing() const
 void HouseholdPlayback::goOn(const PlayingMedia &earlier)
 {
     if (!on_) return;
+    if (earlier.media["kind"].string() == "spoken") {
+        parts_.players.spoken.start(earlier.media["publicId"].string(), earlier.position, earlier.rate, false);
+        return;
+    }
     if (!earlier.video) {
         const QueueState &queue = earlier.queue;
         // The player keeps the name of a queue that is there already.

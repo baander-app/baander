@@ -29,6 +29,7 @@ using Names = std::vector<std::string>;
 using Reply = FakePlaybackServer::Reply;
 
 const Json kSong = FakePlaybackServer::song("song-9");
+const Json kBook = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
 const Json kMovie = Json::object({{"kind", "video"}, {"publicId", "video-1"}, {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}});
 
 /** The app of a television in another language, whose members a, b and c have signed in before. */
@@ -451,6 +452,14 @@ TEST_CASE("an accepted send that does not play offers what it interrupted")
         interrupted = Json::object({{"member", "a"}, {"name", "a"}, {"position", 12.0}, {"resumeText", "Resume a's music"}});
         next = "The song-2";
     }
+    SUBCASE("an audiobook")
+    {
+        app.send("a", kBook);
+        REQUIRE(app.plays("The Lighthouse Keeper"));
+        app.player.playTo(100);
+        interrupted = Json::object({{"member", "a"}, {"name", "a"}, {"position", 100.0}, {"resumeText", "Resume a's audiobook or podcast"}});
+        next = "The Lighthouse Keeper";
+    }
     SUBCASE("nothing") {}
     app.send("b", Json::object({{"kind", "podcast"}, {"publicId", "podcast-1"}}));
     REQUIRE(app.call("members.acceptSend") == "done");
@@ -475,6 +484,11 @@ TEST_CASE("an accepted send that does not play offers what it interrupted")
                 app.player.playTo(130);
                 REQUIRE(app.call("playback.pause") == "done");
                 CHECK(app.progress("a").back() == "pause 130");
+                return;
+            }
+            if (next == "The Lighthouse Keeper") {
+                CHECK(app.get("playback")["id"] == Json("book-1"));
+                CHECK(app.get("queue")["tracks"] == Json::array());
                 return;
             }
             const Json queue = app.get("queue");

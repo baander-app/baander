@@ -38,6 +38,7 @@ TEST_CASE("an item says what of it is left, and what a press of its button does"
     CHECK(fresh["lengthText"] == Json("10 h"));
     CHECK(fresh["leftText"] == Json(""));
     CHECK(fresh["progressText"] == Json("10 h"));
+    CHECK(fresh["progress"] == Json(0.0));
     CHECK(fresh["playText"] == Json("Play"));
     CHECK(fresh["chapterIndex"].isNull());
 
@@ -45,12 +46,14 @@ TEST_CASE("an item says what of it is left, and what a press of its button does"
     CHECK(started["isStarted"] == Json(true));
     CHECK(started["leftText"] == Json("5 h 3 min left"));
     CHECK(started["progressText"] == Json("5 h 3 min left"));
+    CHECK(started["progress"] == Json(0.495));
     CHECK(started["playText"] == Json("Continue"));
     CHECK(started["chapterIndex"] == Json(1));
 
     const Json finished = described(kFinished);
     CHECK(finished["isFinished"] == Json(true));
     CHECK(finished["progressText"] == Json("Finished"));
+    CHECK(finished["progress"] == Json(0.0));
     CHECK(finished["playText"] == Json("Play"));
 }
 
