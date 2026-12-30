@@ -93,6 +93,6 @@ final class PagePictureWaitTest extends TestCase
 
     private function pictureKey(): string
     {
-        return substr(hash('sha256', $this->library->getId()->toString() . ':' . self::HASH), 0, 16);
+        return substr(hash('sha256', $this->library->getId()->toString() . ':' . self::HASH . ':2'), 0, 16);
     }
 }
