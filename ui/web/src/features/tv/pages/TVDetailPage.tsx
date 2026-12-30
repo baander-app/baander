@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { Play } from 'lucide-react'
 import styled from 'styled-components'
@@ -13,6 +14,7 @@ import {
   type PartyMediaReference,
   type TvEpisodeResource,
   type TvSeriesResource,
+  type ViewingRowResource,
 } from '@/shared/api-client/gen/endpoints'
 import { retryPersonRead } from '@/features/catalog/api/people-api'
 import { WorkPeople } from '@/features/catalog/components/WorkPeople'
@@ -29,6 +31,7 @@ import { usePartyItemActions } from '@/features/party/hooks/use-party-item-actio
 import { useDownloadItemActions } from '@/features/downloads/hooks/use-download-item-actions'
 import { EpisodeRow } from '../components/EpisodeRow'
 import { SeasonTabs, UNSEASONED } from '../components/SeasonTabs'
+import { useEpisodeToGoOnWith } from '../hooks/use-episode-to-go-on-with'
 
 const Container = styled.section`
   height: 100%;
@@ -158,10 +161,15 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
   const unseasonedCount = series.unseasonedCount ?? 0
   const requested = params.get('season')
   const requestedSeason = seasons.find(season => season.publicId === requested)
-  const defaultSeason = seasons.find(season => season.number > 0)?.publicId
+  const firstSeason = seasons.find(season => season.number > 0)?.publicId
     ?? (unseasonedCount > 0 ? UNSEASONED : seasons[0]?.publicId ?? UNSEASONED)
-  const selected = requestedSeason?.publicId
-    ?? (requested === UNSEASONED && unseasonedCount > 0 ? UNSEASONED : defaultSeason)
+  const goesOnWith = useEpisodeToGoOnWith(series.name)
+  // The season that the page opened at stays, also when an episode of another one is next by now.
+  const [openedAt, setOpenedAt] = useState<string>()
+  if (openedAt === undefined && goesOnWith !== undefined) setOpenedAt(seasonOf(goesOnWith) ?? firstSeason)
+  const chosen = requestedSeason?.publicId ?? (requested === UNSEASONED && unseasonedCount > 0 ? UNSEASONED : undefined)
+  const selected = chosen ?? openedAt ?? firstSeason
+  const isOpening = chosen === undefined && openedAt === undefined
   const selectedSeason = seasons.find(season => season.publicId === selected)
   const owned = selectedSeason?.ownedCount ?? unseasonedCount
   const requestedPage = Number(params.get('page') ?? 1)
@@ -173,13 +181,20 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
     page,
     limit: 50,
     ...(selected === UNSEASONED ? { unseasoned: true } : { season: selected }),
-  }, { query: { enabled: owned > 0, retry: retryPersonRead } })
+  }, { query: { enabled: owned > 0 && !isOpening, retry: retryPersonRead } })
   const results = episodes.data
   const rows: TvEpisodeResource[] | undefined = results?.data
   const canMarkSeries = seasons.some(season => season.ownedCount > 0) || unseasonedCount > 0
 
+  function seasonOf(episode: ViewingRowResource | null) {
+    if (episode === null) return undefined
+    if (episode.seasonNumber === null) return unseasonedCount > 0 ? UNSEASONED : undefined
+    return seasons.find(season => season.number === episode.seasonNumber)?.publicId
+  }
+
   function changePage(value: number) {
     const next = new URLSearchParams(params)
+    next.set('season', selected)
     next.set('page', String(value))
     setParams(next)
   }
@@ -257,7 +272,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
         </Copy>
       </Header>
       {playback.error ? <PlaybackError role="alert">{playback.error}</PlaybackError> : null}
-      {seasons.length || unseasonedCount ? (
+      {isOpening ? <EpisodeLoading /> : seasons.length || unseasonedCount ? (
         <SeasonTabs
           seasons={seasons}
           unseasonedCount={unseasonedCount}

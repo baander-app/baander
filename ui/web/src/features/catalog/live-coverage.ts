@@ -37,7 +37,9 @@ export const catalogLiveCoverage = [
     consumers: [
       "src/features/catalog/components/ViewingRows.tsx#useInfiniteQuery:[path,{kind:upNext?undefined:kind,limit:20},member]",
       'src/features/catalog/components/ViewingRows.tsx#getContinueWatching:generated',
-      'src/features/catalog/components/ViewingRows.tsx#getUpNext:generated'
+      'src/features/catalog/components/ViewingRows.tsx#getUpNext:generated',
+      'src/features/tv/hooks/use-episode-to-go-on-with.ts#useGetContinueWatching:generated',
+      'src/features/tv/hooks/use-episode-to-go-on-with.ts#useGetUpNext:generated'
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {
