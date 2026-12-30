@@ -11,7 +11,6 @@ qt_add_qml_module(screens
         AppWorkspace.qml
         AudiobookScreen.qml
         AudiobooksHomeScreen.qml
-        BoxSettingsScreen.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
         ChapterList.qml
@@ -26,6 +25,8 @@ qt_add_qml_module(screens
         NameLink.qml
         NowPlayingPage.qml
         NowPlayingScreen.qml
+        NewPinScreen.qml
+        PersonTile.qml
         PickerScreen.qml
         PinEntryScreen.qml
         PlayerScreen.qml
@@ -36,17 +37,19 @@ qt_add_qml_module(screens
         RadioHomeScreen.qml
         SearchScreen.qml
         ServerSetupScreen.qml
-        MemberSettingsScreen.qml
+        SettingRow.qml
+        SettingsRoot.qml
+        SettingsScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml
         SignInScreen.qml
         SleepTimes.qml
-        SongList.qml
         SpeechSpeeds.qml
         SpokenAbout.qml
         SpokenGridScreen.qml
         SpokenNowPlayingScreen.qml
         SpokenStart.qml
+        TechnicalDetailsScreen.qml
         TvHome.qml
         TvPromptOverlay.qml
         TvSendFailureOverlay.qml

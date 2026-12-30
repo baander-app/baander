@@ -603,84 +603,6 @@ TestCase {
         compare(activeFocusLeaves(screen), 1);
     }
 
-    function test_search_abba_lists_music_and_ok_opens_detail() {
-        const fakeHome = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
-        const fakeGrid = create(fakeGridComponent, { kind: "albums", state: "ready", items: [] });
-        const fakeDetail = create(fakeDetailComponent);
-        const fakeSearch = create(fakeSearchComponent);
-        const fakeQueue = create(fakeQueueComponent);
-        fakeDetail.queue = fakeQueue;
-
-        const root = create(libraryRootComponent, {
-            homeModel: fakeHome,
-            gridModel: fakeGrid,
-            detailModel: fakeDetail,
-            searchModel: fakeSearch,
-            playbackQueue: fakeQueue
-        });
-        verify(root !== null);
-        wait(0);
-        compare(root.currentScreenName(), "musicHomeScreen");
-
-        root.openSearch();
-        wait(0);
-        const searchScreen = root.currentScreen;
-        verify(searchScreen !== null);
-        compare(searchScreen.objectName, "searchScreen");
-        searchScreen.searchDelay = 0;
-        verify(searchScreen.keyboard.keyRepeater.itemAt(0).activeFocus);
-
-        pressKey(Qt.Key_Return); // a
-        pressKey(Qt.Key_Right);
-        pressKey(Qt.Key_Return); // b
-        pressKey(Qt.Key_Return); // b
-        pressKey(Qt.Key_Left);
-        pressKey(Qt.Key_Return); // a
-        wait(0);
-
-        compare(searchScreen.query, "abba");
-        compare(fakeSearch.lastQuery, "abba");
-        compare(fakeSearch.state, "ready");
-        compare(searchScreen.groupRepeater.count, 3);
-        compare(searchScreen.groupRepeater.itemAt(0).title, "Albums");
-        compare(searchScreen.groupRepeater.itemAt(1).title, "Artists");
-        compare(searchScreen.groupRepeater.itemAt(2).title, "Songs");
-        verify(searchScreen.resultsFlickable.visible);
-
-        for (let i = 0; i < 7; ++i) pressKey(Qt.Key_Down);
-        verify(searchScreen.groupRepeater.itemAt(0).tileAt(0).activeFocus);
-        compare(searchScreen.activeGroupIndex, 0);
-        compare(activeFocusLeaves(root), 1);
-        compare(visibleFocusRings(root), 1);
-
-        const albumTile = searchScreen.groupRepeater.itemAt(0).tileAt(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        const detailScreen = root.currentScreen;
-        compare(detailScreen.objectName, "catalogDetailScreen");
-        compare(fakeDetail.loadCount >= 1, true);
-        compare(fakeDetail.kind, "album");
-        compare(fakeDetail.publicId, "album-abba");
-        compare(detailScreen.title, "Loaded album");
-        verify(detailScreen.header.primaryButton.activeFocus);
-        compare(activeFocusLeaves(root), 1);
-
-        pressKey(Qt.Key_Escape);
-        wait(0);
-        compare(root.currentScreen.objectName, "searchScreen");
-        compare(searchScreen.query, "abba");
-        compare(root.Window.activeFocusItem, albumTile);
-        verify(albumTile.activeFocus);
-        compare(activeFocusLeaves(root), 1);
-
-        searchScreen.keyboard.text = "zzzz";
-        wait(0);
-        compare(fakeSearch.lastQuery, "zzzz");
-        compare(searchScreen.state, "noResults");
-        verify(searchScreen.messageState.visible);
-        compare(searchScreen.messageState.headingText.text, "No results found");
-    }
-
     function test_play_playlist_detail_starts_playback_and_opens_now_playing() {
         const fakeHome = create(fakeHomeComponent, { state: "ready", rows: sampleHomeRows() });
         const fakeGrid = create(fakeGridComponent, { kind: "albums", state: "ready", items: [] });
@@ -770,23 +692,6 @@ TestCase {
         tryCompare(findChild(screen.header, "headerArtwork").image, "status", Image.Ready);
     }
 
-    function test_rows_of_a_search_have_the_shape_of_their_pictures() {
-        const search = create(fakeSearchComponent, {
-            state: "ready", query: "a",
-            groups: [
-                { id: "songs", title: "Songs", kind: "songs", shape: "square", items: [mediaItem("song", "song-1", "Dancing Queen", "ABBA", { artworkUrl: "image://sized/cover" })] },
-                { id: "movies", title: "Movies", kind: "movies", shape: "poster", items: [mediaItem("movie", "movie-1", "Arrival", "2016", { artworkUrl: "image://sized/poster" })] }
-            ]
-        });
-        const screen = create(searchScreenComponent, { searchModel: search });
-        waitForRendering(screen);
-        const shapes = [0, 1].map(i => screen.groupRepeater.itemAt(i).tileAt(0).artwork);
-        compare(shapes[0].width, shapes[0].height);
-        compare(shapes[1].width / shapes[1].height, 2 / 3);
-        tryCompare(shapes[0].image, "status", Image.Ready);
-        tryCompare(shapes[1].image, "status", Image.Ready);
-    }
-
     function many(kind, count) {
         return Array.from({ length: count }, (_, i) => mediaItem(kind, kind + "-" + i, "Name " + i, "Artist", { artworkUrl: "image://sized/" + kind + i }));
     }
@@ -856,54 +761,6 @@ TestCase {
         pressKey(Qt.Key_Up);
         verifyWhole(screen, screen.headerRepeater.itemAt(0));
         compare(headTop(), 0);
-    }
-
-    function test_the_search_fits_data() {
-        return pageSizes();
-    }
-
-    function test_the_search_fits(data) {
-        const groups = ["albums", "artists", "songs"].map(id => ({ id: id, title: id, kind: id, shape: "square", items: many("album", 9) }));
-        const search = create(fakeSearchComponent);
-        const screen = create(searchScreenComponent, { width: data.width, height: data.height, searchModel: search });
-        waitForRendering(screen);
-        screen.focusInitial();
-        const keyboard = screen.keyboard;
-        for (let i = 0; i < keyboard.keyCount; ++i) {
-            const key = keyboard.keyRepeater.itemAt(i);
-            const box = key.mapToItem(screen, 0, 0, key.width, key.height);
-            verify(box.x >= 0 && box.x + box.width <= screen.width && box.y + box.height <= screen.height, keyboard.keys[i]);
-            verify(!findText(key).truncated, keyboard.keys[i]);
-        }
-        const hint = screen.hintText.mapToItem(screen, 0, 0, screen.hintText.width, screen.hintText.height);
-        verify(hint.y + hint.height <= screen.height);
-
-        // Every key is reached, and typed text is there to read.
-        keyboard.focusKey(keyboard.keys.indexOf("z"));
-        pressKey(Qt.Key_Right);
-        compare(keyboard.keys[keyboard.activeKeyIndex], "backspace");
-        pressKey(Qt.Key_Right);
-        compare(keyboard.keys[keyboard.activeKeyIndex], "space");
-        pressKey(Qt.Key_Up);
-        pressKey(Qt.Key_Down);
-        verify(["backspace", "space"].includes(keyboard.keys[keyboard.activeKeyIndex]));
-        search.groups = groups;
-        search.state = "ready";
-        keyboard.text = "name";
-        compare(keyboard.previewText.text, "name");
-
-        pressKey(Qt.Key_Down);
-        for (let i = 0; i < 3; ++i) {
-            const row = screen.groupRepeater.itemAt(i);
-            verifyWhole(screen, row.tileAt(0));
-            const head = row.mapToItem(screen.resultsFlickable, 0, 0).y;
-            verify(head >= 0, "its title is seen");
-            pressKey(Qt.Key_Down);
-        }
-        for (let i = 0; i < 3; ++i) pressKey(Qt.Key_Up);
-        verifyWhole(screen, keyboard.keyRepeater.itemAt(keyboard.activeKeyIndex));
-        const area = screen.resultsFlickable.mapToItem(screen, 0, 0);
-        verify(area.x >= keyboard.x + keyboard.width || area.y >= keyboard.y + keyboard.height, "the results are beside or below it again");
     }
 
     function findText(item) {

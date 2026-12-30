@@ -1,8 +1,8 @@
 import QtQuick
 import QtTest
 import Baander.Theme
-import Baander.Components
 import Baander.Screens
+import Baander.Test
 
 TestCase {
     id: testCase
@@ -11,55 +11,10 @@ TestCase {
     width: 1920
     height: 1080
 
-    function create(component, properties) {
-        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
-    }
-
-    function activeFocusLeaves(item) {
-        let count = 0;
-        const children = item.children || [];
-        for (let i = 0; i < children.length; ++i) count += activeFocusLeaves(children[i]);
-        if (item.activeFocus === true && count === 0) count = 1;
-        return count;
-    }
-
-    function visibleFocusRings(item) {
-        let count = 0;
-        if (item.focusRing !== undefined && item.focusRing !== null && item.focusRing.visible === true) count += 1;
-        const children = item.children || [];
-        for (let i = 0; i < children.length; ++i) count += visibleFocusRings(children[i]);
-        return count;
-    }
-
-    function pressKey(key) {
-        keyClick(key);
-        wait(0);
-    }
-
-    function memberData(id, displayName, avatar, extra) {
-        const data = {
-            id: id,
-            displayName: displayName,
-            avatar: avatar || "",
-            needsApproval: false,
-            hasPin: false,
-            isActive: false,
-            lockedForSeconds: 0
-        };
-        if (extra) {
-            for (const key in extra) data[key] = extra[key];
-        }
-        return data;
-    }
-
-    function typePin(pinEntry, digits) {
-        pinEntry.clear();
-        for (let i = 0; i < digits.length; ++i) pinEntry.appendDigit(digits.charAt(i));
-    }
+    ScreenReader { id: reader }
 
     Component {
         id: pickerComponent
-
         PickerScreen {
             width: 1920
             height: 1080
@@ -67,397 +22,299 @@ TestCase {
     }
 
     Component {
-        id: settingsComponent
-
-        MemberSettingsScreen {
-            width: 1920
-            height: 1080
-        }
+        id: spyComponent
+        SignalSpy {}
     }
 
-    function test_picker_shows_avatars_add_member_and_approval_marks() {
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-a", "Alice", "gradient-violet", { isActive: true }),
-                memberData("member-d", "Dana", "https://baander.app/avatar.png", { needsApproval: true })
-            ],
-            activeMemberId: "member-a",
-            keyStorageSummary: "Files (no TPM found)"
-        });
-        verify(picker !== null);
-        wait(0);
+    function open(properties) {
+        const picker = createTemporaryObject(pickerComponent, testCase.Window.window.contentItem, properties);
+        picker.open();
+        waitForRendering(picker);
+        return picker;
+    }
 
-        compare(picker.memberRepeater.count, 2);
-        const first = picker.memberRepeater.itemAt(0);
-        const second = picker.memberRepeater.itemAt(1);
-        verify(first.avatar.visible);
-        compare(first.avatarSource, "gradient-violet");
-        verify(!first.hasImageAvatar);
-        compare(first.nameText.text, "Alice");
-        verify(!first.approvalMark.visible);
-        verify(first.activeMark.visible);
-        verify(second.avatar.visible);
-        compare(second.avatarSource, "https://baander.app/avatar.png");
-        verify(second.hasImageAvatar);
-        verify(second.approvalMark.visible);
-        compare(second.approvalMarkText.text, "Approve again");
-        verify(picker.addMemberButton.visible);
-        compare(picker.addMemberButton.text, "Add member");
-        verify(picker.keyStorageText.visible);
-        compare(picker.keyStorageText.text, "Key storage: Files (no TPM found)");
+    function spy(picker, name) {
+        return createTemporaryObject(spyComponent, testCase, { target: picker, signalName: name });
+    }
 
-        picker.focusInitial();
-        wait(0);
-        verify(first.activeFocus);
-        compare(activeFocusLeaves(picker), 1);
-        compare(visibleFocusRings(picker), 1);
+    function member(id, name, extra) {
+        return Object.assign({ id: id, displayName: name, avatar: "", needsApproval: false, hasPin: false, isActive: false, lockedForSeconds: 0 }, extra || {});
+    }
 
-        let addRequests = 0;
-        picker.addMemberRequested.connect(function() { addRequests += 1; });
-        picker.focusAddMember();
-        wait(0);
+    function family() {
+        return [member("a", "Mira"), member("b", "Signe", { hasPin: true }), member("c", "Jonas", { needsApproval: true })];
+    }
+
+    function tile(picker, index) {
+        return picker.memberRepeater.itemAt(index);
+    }
+
+    function rings(item) {
+        let count = item.focusRing && item.focusRing.visible ? 1 : 0;
+        for (const child of item.children || []) count += rings(child);
+        return count;
+    }
+
+    function typePin(digits) {
+        for (const digit of digits) keyClick(digit);
+        keyClick(Qt.Key_Return);
+    }
+
+    function test_the_members_fill_the_screen_and_the_one_who_listens_has_the_focus() {
+        const picker = open({ members: family(), activeMemberId: "b" });
+        compare(picker.headingText.text, "Who’s listening?");
+        verify(tile(picker, 1).activeFocus);
+        compare(rings(picker), 1);
+        compare([0, 1, 2].map(i => tile(picker, i).note), ["", "PIN", "Approve again"]);
+        compare(reader.read(tile(picker, 1)).name, "Signe, PIN");
+        compare(reader.read(tile(picker, 1)).role, "Button");
+        // They stand in the middle.
+        const left = tile(picker, 0).mapToItem(picker, 0, 0).x;
+        const right = tile(picker, 2).mapToItem(picker, tile(picker, 2).width, 0).x;
+        fuzzyCompare(left, picker.width - right, 1);
+    }
+
+    function test_the_arrows_go_where_they_point() {
+        const picker = open({ members: family(), activeMemberId: "a" });
+        keyClick(Qt.Key_Right);
+        verify(tile(picker, 1).activeFocus);
+        keyClick(Qt.Key_Right);
+        keyClick(Qt.Key_Right);
+        verify(tile(picker, 2).activeFocus, "the row ends there");
+        keyClick(Qt.Key_Down);
+        verify(picker.addMemberButton.activeFocus, "the button below it");
+        keyClick(Qt.Key_Left);
+        verify(picker.watchTogetherButton.activeFocus);
+        keyClick(Qt.Key_Up);
+        verify(tile(picker, 0).activeFocus || tile(picker, 1).activeFocus);
+        compare(rings(picker), 1);
+    }
+
+    function test_a_member_without_a_pin_takes_one_press() {
+        const picker = open({ members: family(), activeMemberId: "a" });
+        const chosen = spy(picker, "memberChosen");
+        keyClick(Qt.Key_Return);
+        compare(chosen.count, 1);
+        compare(chosen.signalArguments[0][0].id, "a");
+        verify(!picker.waitText.visible);
+        keyClick(Qt.Key_Return);
+        compare(chosen.count, 1, "the change is under way");
+        tryVerify(() => picker.waitText.visible, 2000);
+        picker.finished(false, "The server cannot be reached.");
+        verify(!picker.waitText.visible);
+        compare(picker.problemText.text, "The server cannot be reached.");
+        keyClick(Qt.Key_Return);
+        compare(chosen.count, 2);
+        verify(!picker.problemText.visible);
+    }
+
+    function test_a_pin_is_asked_for_and_comes_back_to_the_member() {
+        const picker = open({ members: family(), activeMemberId: "b" });
+        const chosen = spy(picker, "memberChosen"), submitted = spy(picker, "pinSubmitted");
+        keyClick(Qt.Key_Return);
+        verify(picker.pinEntry.visible);
+        compare(picker.pinEntry.titleText.text, "PIN of Signe");
+        verify(picker.pinEntry.keyboard.activeFocus);
+        keyClick(Qt.Key_Escape);
+        verify(!picker.pinEntry.visible);
+        verify(tile(picker, 1).activeFocus);
+
+        keyClick(Qt.Key_Return);
+        typePin("0000");
+        compare(submitted.signalArguments[0][0] + ":" + submitted.signalArguments[0][1], "b:0000");
+        picker.pinRejected("That PIN is incorrect. 4 attempts left.", 4, 0);
+        compare(picker.pinEntry.enteredPin, "", "what was typed goes with the refusal");
+        compare(picker.pinEntry.errorText.text, "That PIN is incorrect. 4 attempts left.");
+        verify(picker.pinEntry.keyboard.activeFocus);
+        typePin("2468");
+        compare(submitted.signalArguments[1][1], "2468");
+        compare(chosen.count, 0);
+        picker.pinAccepted();
+        verify(!picker.pinEntry.visible);
+        compare(chosen.signalArguments[0][0].id, "b");
+    }
+
+    function test_a_forgotten_pin_goes_with_an_approval_on_the_phone() {
+        const picker = open({ members: family(), activeMemberId: "b" });
+        const forgotten = spy(picker, "pinForgotten"), chosen = spy(picker, "memberChosen");
+        keyClick(Qt.Key_Return);
+        compare(picker.pinEntry.linkButton.text, "Forgot the PIN?");
+        picker.pinEntry.linkButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(forgotten.signalArguments[0][0], "b");
+        verify(picker.pinEntry.visible, "nothing is gone before the member has approved");
+        picker.pinForgottenResult(false, "A different account approved the sign-in.");
+        compare(picker.pinEntry.errorText.text, "A different account approved the sign-in.");
+        picker.pinForgottenResult(true, "");
+        verify(!picker.pinEntry.visible);
+        verify(tile(picker, 1).activeFocus);
+        compare(chosen.count, 0);
+    }
+
+    function test_a_member_who_has_to_approve_again_gets_a_code() {
+        const picker = open({ members: family(), activeMemberId: "a", signInState: "waiting", userCode: "HRBR-4821",
+            verificationUri: "https://music.baander.app/device", qrMatrix: [[true, false], [false, true]] });
+        const asked = spy(picker, "reapprovalRequested"), cancelled = spy(picker, "signInCancelled");
+        picker.focusMember(2);
+        keyClick(Qt.Key_Return);
+        compare(asked.signalArguments[0][0], "c");
+        verify(picker.signInScreen.visible);
+        verify(picker.signInScreen.instructionText.text.startsWith("Jonas has to approve this TV again."));
+        verify(picker.signInScreen.cancelButton.activeFocus);
+        keyClick(Qt.Key_Escape);
+        compare(cancelled.count, 1, "the code is worth nothing from then on");
+        verify(!picker.signInScreen.visible);
+        verify(tile(picker, 2).activeFocus);
+
+        keyClick(Qt.Key_Return);
+        picker.members = [member("a", "Mira"), member("b", "Signe", { hasPin: true }), member("c", "Jonas")];
+        picker.welcome("c");
+        verify(!picker.signInScreen.visible);
+        tryVerify(() => tile(picker, 2).activeFocus);
+    }
+
+    function test_a_new_member_has_the_focus_after_the_sign_in() {
+        const picker = open({ members: [member("a", "Mira")], activeMemberId: "a" });
+        picker.members = [member("a", "Mira"), member("d", "Ola")];
+        picker.welcome("d");
+        picker.open();
+        verify(tile(picker, 1).activeFocus);
+        picker.open();
+        verify(tile(picker, 0).activeFocus, "once");
+    }
+
+    function test_without_members_the_way_in_has_the_focus() {
+        const picker = open({ offersDesktopMode: true });
+        const added = spy(picker, "addMemberRequested"), server = spy(picker, "serverRequested"), desktop = spy(picker, "switchToDesktopRequested");
+        verify(picker.emptyText.visible);
         verify(picker.addMemberButton.activeFocus);
-        pressKey(Qt.Key_Return);
-        compare(addRequests, 1);
+        verify(!picker.watchTogetherButton.visible);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Right);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Right);
+        keyClick(Qt.Key_Return);
+        compare([added.count, server.count, desktop.count], [1, 1, 1]);
+        verify(!picker.canGoBack);
 
-        let settingsRequests = [];
-        picker.settingsRequested.connect(function(id) { settingsRequests.push(id); });
-        picker.focusSettings();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(settingsRequests.length, 1);
-        compare(settingsRequests[0], "member-a");
+        picker.members = [member("a", "Mira")];
+        tryVerify(() => picker.anotherServerButton.visible === false);
+        tryVerify(() => rings(picker) === 1);
+        picker.activeMemberId = "a";
+        tryVerify(() => !picker.switchToDesktopButton.visible, 1000, "the settings have it then");
+        tryVerify(() => rings(picker) === 1);
     }
 
-    function test_the_focused_member_keeps_the_focus_when_the_members_change() {
-        const members = [memberData("member-a", "Alice", "gradient-violet"), memberData("member-b", "Bea", "gradient-violet")];
-        const picker = create(pickerComponent, { members: members });
+    function test_back_leads_to_whoever_listens() {
+        const picker = open({ members: family() });
+        const back = spy(picker, "backRequested");
+        keyClick(Qt.Key_Escape);
+        compare(back.count, 0, "somebody has to be chosen first");
+        picker.activeMemberId = "a";
+        verify(picker.canGoBack);
+        keyClick(Qt.Key_Escape);
+        compare(back.count, 1);
+    }
+
+    function test_the_menu_key_asks_to_sign_a_member_out() {
+        const picker = open({ members: family(), activeMemberId: "a" });
+        const leaving = spy(picker, "signOutRequested");
+        picker.focusMember(2);
+        keyClick(Qt.Key_Menu);
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        mouseClick(tile(picker, 0), 50, 50, Qt.RightButton);
+        compare(leaving.signalArguments.map(call => call[0].id), ["c", "c", "a"]);
+    }
+
+    function test_the_focus_stays_with_a_member_who_changes_or_goes() {
+        const picker = open({ members: family(), activeMemberId: "a" });
         picker.focusMember(1);
-        verify(picker.memberRepeater.itemAt(1).activeFocus);
-
-        picker.members = [members[0], memberData("member-b", "Beatrice", "gradient-violet")];
-        tryVerify(() => picker.memberRepeater.itemAt(1).activeFocus);
-        picker.members = [members[0]];
-        tryVerify(() => picker.memberRepeater.itemAt(0).activeFocus);
-
-        picker.focusAddMember();
-        picker.members = members;
+        picker.members = [member("a", "Mira"), member("b", "Signe")];
+        tryVerify(() => tile(picker, 1).activeFocus);
+        picker.members = [member("a", "Mira")];
+        tryVerify(() => tile(picker, 0).activeFocus);
+        picker.addMemberButton.forceActiveFocus();
+        picker.members = family();
         wait(50);
         verify(picker.addMemberButton.activeFocus);
     }
 
-    function test_picking_pin_member_asks_pin_and_no_pin_member_takes_one_press() {
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-b", "Ben", "", { hasPin: true }),
-                memberData("member-c", "Casey", "")
-            ]
-        });
-        verify(picker !== null);
-        wait(0);
-
-        const chosen = [];
-        const pinRequests = [];
-        const pinSubmissions = [];
-        picker.memberChosen.connect(function(member) { chosen.push(member.id); });
-        picker.pinPromptRequested.connect(function(id) { pinRequests.push(id); });
-        picker.pinSubmitted.connect(function(id, pin) { pinSubmissions.push(id + ":" + pin); });
-
-        picker.focusInitial();
-        wait(0);
-        verify(picker.memberRepeater.itemAt(0).activeFocus);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(picker.pinPromptOpen);
-        verify(picker.pinEntry.visible);
-        compare(chosen.length, 0);
-        compare(pinRequests.length, 1);
-        compare(pinRequests[0], "member-b");
-        compare(picker.pinEntry.memberText.text, "Ben");
-        verify(picker.pinEntry.titleText.text.indexOf("Ben") >= 0);
-        compare(picker.pinEntry.enteredPin, "");
-        compare(activeFocusLeaves(picker), 1);
-        compare(visibleFocusRings(picker), 1);
-
-        picker.pinEntry.cancel();
-        wait(0);
-        verify(!picker.pinPromptOpen);
-        compare(chosen.length, 0);
-        verify(picker.memberRepeater.itemAt(0).activeFocus);
-
-        picker.focusMember(1);
-        wait(0);
-        verify(picker.memberRepeater.itemAt(1).activeFocus);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        compare(chosen.length, 1);
-        compare(chosen[0], "member-c");
-        verify(!picker.pinPromptOpen);
-
-        picker.focusMember(0);
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(picker.pinPromptOpen);
-        typePin(picker.pinEntry, "2468");
-        compare(picker.pinEntry.pinDisplay, "●●●●");
-        picker.pinEntry.submit();
-        wait(0);
-        compare(pinSubmissions.length, 1);
-        compare(pinSubmissions[0], "member-b:2468");
-        compare(chosen.length, 1);
-
-        picker.pinAccepted();
-        wait(0);
-        verify(!picker.pinPromptOpen);
-        compare(chosen.length, 2);
-        compare(chosen[1], "member-b");
-        verify(picker.memberRepeater.itemAt(0).activeFocus);
-        compare(activeFocusLeaves(picker), 1);
-        compare(visibleFocusRings(picker), 1);
+    function test_many_members_and_long_names_scroll_with_the_focus() {
+        const names = Array.from({ length: 12 }, (_, i) => member("m" + i, i % 2 ? "Maximiliana Konstantinopolitanska" : "美咲と健太の家族"));
+        const picker = open({ members: names, activeMemberId: "m0" });
+        for (let i = 0; i < 12; ++i) {
+            verify(tile(picker, i).activeFocus);
+            const ring = tile(picker, i).focusRing;
+            tryVerify(() => {
+                const box = ring.mapToItem(picker, 0, 0, ring.width, ring.height);
+                return box.x >= 0 && box.right <= picker.width;
+            }, 1000, "member " + i);
+            verify(tile(picker, i).nameText.width <= tile(picker, i).width);
+            keyClick(Qt.Key_Right);
+        }
     }
 
-    function test_pin_entry_shows_wrong_pin_and_lockout() {
-        const picker = create(pickerComponent, {
-            members: [memberData("member-b", "Ben", "", { hasPin: true })]
-        });
-        verify(picker !== null);
-        wait(0);
-        let submissions = 0;
-        picker.pinSubmitted.connect(function() { submissions += 1; });
-        picker.focusInitial();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(picker.pinPromptOpen);
-        typePin(picker.pinEntry, "0000");
-        picker.pinEntry.submit();
-        wait(0);
-        compare(submissions, 1);
+    // The PIN itself
 
-        picker.pinRejected("Incorrect PIN. 4 attempts left.", 4, 0);
-        wait(0);
-        verify(picker.pinEntry.visible);
-        compare(picker.pinEntry.enteredPin, "");
-        compare(picker.pinEntry.errorText.text, "Incorrect PIN. 4 attempts left.");
-        verify(picker.pinEntry.errorText.visible);
-        verify(!picker.pinEntry.locked);
-
-        picker.pinRejected("Locked for 60 seconds.", 0, 60);
-        wait(0);
-        verify(picker.pinEntry.locked);
-        verify(picker.pinEntry.lockedText.visible);
-        compare(picker.pinEntry.lockedText.text, "Locked for 60 seconds");
-
-        picker.pinEntry.appendDigit("2");
-        compare(picker.pinEntry.enteredPin, "");
-        picker.pinEntry.submit();
-        wait(0);
-        compare(submissions, 1);
-
-        picker.pinEntry.cancel();
-        wait(0);
-        verify(!picker.pinPromptOpen);
+    Component {
+        id: pinComponent
+        PinEntryScreen {
+            width: 1920
+            height: 1080
+            memberName: "Signe"
+        }
     }
 
-    function test_approval_again_member_opens_sign_in_screen() {
-        const picker = create(pickerComponent, {
-            members: [memberData("member-d", "Dana", "", { needsApproval: true })],
-            serverBaseUrl: "https://baander.app",
-            signInState: "waiting",
-            userCode: "BCDF-GHJK",
-            verificationUri: "https://baander.app/device",
-            qrMatrix: [[true, false], [false, true]]
-        });
-        verify(picker !== null);
-        wait(0);
-
-        const reapprovals = [];
-        const chosen = [];
-        picker.reapprovalRequested.connect(function(id) { reapprovals.push(id); });
-        picker.memberChosen.connect(function(member) { chosen.push(member.id); });
-
-        picker.focusInitial();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-
-        verify(picker.signInOpen);
-        verify(picker.signInScreen.visible);
-        compare(reapprovals.length, 1);
-        compare(reapprovals[0], "member-d");
-        compare(chosen.length, 0);
-        compare(picker.pendingSignInMemberId, "member-d");
-        verify(picker.signInScreen.noticeText.text.indexOf("Dana") >= 0);
-        verify(picker.signInScreen.noticeText.text.indexOf("Approve") >= 0);
-        compare(picker.signInScreen.codeText.text, "BCDF-GHJK");
-        verify(picker.signInScreen.qrView.visible);
-        compare(activeFocusLeaves(picker), 1);
-
-        picker.closeSignIn();
-        wait(0);
-        verify(!picker.signInOpen);
-        verify(!picker.signInScreen.visible);
-        verify(picker.memberRepeater.itemAt(0).activeFocus);
-        compare(activeFocusLeaves(picker), 1);
-        compare(visibleFocusRings(picker), 1);
+    function openPin(properties) {
+        const pin = createTemporaryObject(pinComponent, testCase.Window.window.contentItem, properties);
+        pin.focusInitial();
+        return pin;
     }
 
-    function test_member_settings_shows_key_storage_and_pin_actions() {
-        const settings = create(settingsComponent, {
-            member: { id: "member-a", displayName: "Alice" },
-            keyStorageSummary: "Files (no TPM found)",
-            keyStorageBackend: "file",
-            hasPin: false
-        });
-        verify(settings !== null);
-        wait(0);
-
-        compare(settings.memberText.text, "Alice");
-        compare(settings.keyStorageSummaryText.text, "Files (no TPM found)");
-        compare(settings.keyStorageBackendText.text, "Files");
-        compare(settings.pinStatusText.text, "PIN is off");
-        verify(settings.setPinButton.visible);
-        verify(!settings.changePinButton.visible);
-        verify(!settings.clearPinButton.visible);
-
-        settings.focusInitial();
-        wait(0);
-        verify(settings.setPinButton.activeFocus);
-        compare(activeFocusLeaves(settings), 1);
-        compare(visibleFocusRings(settings), 1);
-
-        settings.keyStorageBackend = "tpm";
-        settings.keyStorageSummary = "TPM (40 proofs in 120.0 ms)";
-        wait(0);
-        compare(settings.keyStorageBackendText.text, "TPM");
-        compare(settings.keyStorageSummaryText.text, "TPM (40 proofs in 120.0 ms)");
-
-        settings.hasPin = true;
-        wait(0);
-        compare(settings.pinStatusText.text, "PIN is on");
-        verify(!settings.setPinButton.visible);
-        verify(settings.changePinButton.visible);
-        verify(settings.clearPinButton.visible);
-        settings.focusInitial();
-        wait(0);
-        verify(settings.changePinButton.activeFocus);
-        compare(activeFocusLeaves(settings), 1);
-        compare(visibleFocusRings(settings), 1);
+    function test_a_pin_from_the_arrows_and_ok() {
+        const pin = openPin();
+        const submitted = spy(pin, "submitted");
+        compare(pin.pinText.text, "4 to 12 digits");
+        for (let i = 0; i < 3; ++i) keyClick(Qt.Key_Return);
+        compare(pin.pinDisplay, "●●●");
+        compare(reader.read(pin.pinText).name, "3 digits typed");
+        pin.enterButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(submitted.count, 0, "too short to be one, so it costs no attempt");
+        compare(pin.errorText.text, "A PIN is 4 to 12 digits.");
+        keyClick(Qt.Key_Up);
+        verify(pin.keyboard.activeFocus);
+        keyClick(Qt.Key_Down);
+        verify(pin.enterButton.activeFocus);
+        pin.keyboard.focusInitial();
+        pin.keyboard.focusKey(3);
+        keyClick(Qt.Key_Return);
+        verify(!pin.errorText.visible);
+        pin.enterButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        compare(submitted.signalArguments[0][0], "1114");
     }
 
-    function test_member_settings_sets_and_changes_pin() {
-        const settings = create(settingsComponent, {
-            member: { id: "member-a", displayName: "Alice" },
-            keyStorageSummary: "Files (no TPM found)",
-            keyStorageBackend: "file",
-            hasPin: false
-        });
-        verify(settings !== null);
-        wait(0);
-
-        const setPins = [];
-        const changePins = [];
-        settings.setPinRequested.connect(function(pin) { setPins.push(pin); });
-        settings.changePinRequested.connect(function(current, next) {
-            changePins.push(current + ">" + next);
-        });
-
-        settings.focusInitial();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(settings.pinFlowOpen);
-        verify(settings.pinEntry.visible);
-        compare(settings.pinEntry.titleText.text, "Set PIN");
-        typePin(settings.pinEntry, "2468");
-        settings.pinEntry.submit();
-        wait(0);
-        compare(setPins.length, 1);
-        compare(setPins[0], "2468");
-        settings.pinAccepted();
-        wait(0);
-        verify(!settings.pinFlowOpen);
-        verify(!settings.pinEntry.visible);
-
-        settings.hasPin = true;
-        wait(0);
-        settings.changePinButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(settings.pinFlowOpen);
-        compare(settings.pinEntry.titleText.text, "Enter current PIN");
-        typePin(settings.pinEntry, "2468");
-        settings.pinEntry.submit();
-        wait(0);
-        compare(changePins.length, 0);
-        compare(settings.pinEntry.titleText.text, "Enter new PIN");
-        typePin(settings.pinEntry, "1357");
-        settings.pinEntry.submit();
-        wait(0);
-        compare(changePins.length, 1);
-        compare(changePins[0], "2468>1357");
-
-        settings.pinRejected("The current PIN is incorrect.", 4, 0);
-        wait(0);
-        verify(settings.pinEntry.visible);
-        compare(settings.pinEntry.titleText.text, "Enter current PIN");
-        verify(settings.pinEntry.errorText.visible);
-        compare(settings.pinEntry.errorText.text, "The current PIN is incorrect.");
-        compare(settings.pinEntry.enteredPin, "");
-
-        settings.pinEntry.cancel();
-        wait(0);
-        verify(!settings.pinFlowOpen);
-        verify(!settings.pinEntry.visible);
+    function test_enter_sends_the_digits_of_a_real_keyboard() {
+        const pin = openPin();
+        const submitted = spy(pin, "submitted"), cancelled = spy(pin, "cancelled");
+        typePin("13579");
+        compare(submitted.signalArguments[0][0], "13579");
+        keyClick(Qt.Key_Escape);
+        compare(cancelled.count, 1);
     }
 
-    function test_member_settings_clears_pin_after_phone_reapproval() {
-        const settings = create(settingsComponent, {
-            member: { id: "member-a", displayName: "Alice" },
-            keyStorageSummary: "Files (no TPM found)",
-            keyStorageBackend: "file",
-            hasPin: true,
-            serverBaseUrl: "https://baander.app",
-            signInState: "waiting",
-            userCode: "REAP-PROV",
-            verificationUri: "https://baander.app/device",
-            qrMatrix: [[true, false], [false, true]]
-        });
-        verify(settings !== null);
-        wait(0);
-
-        let clearRequests = 0;
-        settings.clearPinRequested.connect(function() { clearRequests += 1; });
-        settings.focusInitial();
-        wait(0);
-        verify(settings.changePinButton.activeFocus);
-        settings.clearPinButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(clearRequests, 1);
-
-        settings.clearingPin = true;
-        settings.reapprovalActive = true;
-        wait(0);
-        verify(settings.signInScreen.visible);
-        compare(settings.signInScreen.codeText.text, "REAP-PROV");
-        verify(settings.signInScreen.noticeText.text.indexOf("Approve from your phone again") >= 0);
-        compare(activeFocusLeaves(settings), 1);
-
-        settings.clearingPin = false;
-        settings.hasPin = false;
-        settings.statusMessage = "PIN cleared.";
-        settings.reapprovalActive = false;
-        wait(0);
-        verify(!settings.signInScreen.visible);
-        compare(settings.pinStatusText.text, "PIN is off");
-        verify(settings.setPinButton.visible);
-        verify(!settings.changePinButton.visible);
-        verify(!settings.clearPinButton.visible);
-        compare(settings.statusTextLabel.text, "PIN cleared.");
-        compare(activeFocusLeaves(settings), 1);
-        compare(visibleFocusRings(settings), 1);
+    function test_a_lock_counts_down_and_takes_nothing() {
+        const pin = openPin({ errorMessage: "Locked for 2 seconds.", lockedForSeconds: 2 });
+        const submitted = spy(pin, "submitted");
+        compare(pin.errorText.text, "Locked for 2 seconds.");
+        typePin("2468");
+        compare(pin.enteredPin, "");
+        compare(submitted.count, 0);
+        tryCompare(pin.errorText, "text", "Locked for 1 second.", 2000);
+        tryVerify(() => !pin.locked, 2000);
+        verify(!pin.errorText.visible, "the word about the lock goes with it");
+        typePin("2468");
+        compare(submitted.count, 1);
     }
 }

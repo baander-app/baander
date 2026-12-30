@@ -534,7 +534,7 @@ TestCase {
         const question = f.shell.tvModeDialog;
         keyClick(Qt.Key_M, Qt.ControlModifier | Qt.ShiftModifier);
         tryCompare(question, "opened", true);
-        verify(question.message.includes("sign-in page") && question.message.includes("\"Box settings\"") && question.message.includes("\"Switch to desktop mode\""));
+        verify(question.message.includes("sign-in page") && question.message.includes("\"Settings\"") && question.message.includes("\"Switch to desktop mode\""));
         question.cancelButton.activate();
         tryCompare(question, "visible", false);
         compare(f.uiMode.switchTvCalls, 0);

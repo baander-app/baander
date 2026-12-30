@@ -2,99 +2,75 @@ import QtQuick
 import Baander.Theme
 import Baander.Components
 
+/**
+ * Takes a PIN from the arrows and OK, from the digits of a remote, or from a real keyboard. What is typed goes with each
+ * refusal. The page behind it says with `errorMessage` and `lockedForSeconds` what became of `submitted`.
+ */
 FocusScope {
     id: root
     objectName: "pinEntryScreen"
-    property string title: "Enter PIN"
     property string memberName: ""
-    property string enteredPin: ""
-    property int maxLength: 12
+    property string title: root.memberName.length > 0 ? "PIN of " + root.memberName : "PIN"
     property string errorMessage: ""
     property int lockedForSeconds: 0
-    property int columns: 4
-    property int activeKeyIndex: 0
-    property var keyList: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0",
-                           "backspace", "clear", "submit", "cancel"]
+    /** Another way than this PIN, such as "Forgot the PIN?". Empty for none. */
+    property string linkText: ""
 
-    readonly property bool locked: lockedForSeconds > 0
-    readonly property int keyCount: keyList.length
-    readonly property string pinDisplay: {
-        let out = "";
-        for (let i = 0; i < root.enteredPin.length; ++i) out += "●";
-        return out;
-    }
+    /** Seconds that the lock still lasts. */
+    property int lockLeft: 0
+    readonly property bool locked: root.lockLeft > 0
+    readonly property bool canGoBack: true
+    readonly property string problem: root.locked ? "Locked for " + root.lockLeft + (root.lockLeft === 1 ? " second." : " seconds.")
+        : root.tooShort ? "A PIN is 4 to 12 digits." : root.lockedForSeconds > 0 ? "" : root.errorMessage
+    property bool tooShort: false
+    readonly property string pinDisplay: "●".repeat(root.enteredPin.length)
 
-    property alias titleText: titleLabel
-    property alias memberText: memberLabel
-    property alias pinText: dotsLabel
-    property alias errorText: errorLabel
-    property alias lockedText: lockedLabel
-    property alias keyRepeater: keyRepeaterItem
-    property alias keyGrid: keyGrid
+    property alias enteredPin: keyboard.text
+    readonly property alias titleText: titleLabel
+    readonly property alias pinText: dotsLabel
+    readonly property alias errorText: errorLabel
+    readonly property alias keyboard: keyboard
+    readonly property alias enterButton: enterButton
+    readonly property alias linkButton: linkButton
 
     signal submitted(string pin)
     signal cancelled()
-
-    function keyLabel(value) {
-        if (value === "backspace") return "Backspace";
-        if (value === "clear") return "Clear";
-        if (value === "submit") return "Submit";
-        if (value === "cancel") return "Cancel";
-        return String(value);
-    }
+    signal linkActivated()
 
     function reset() {
-        root.enteredPin = "";
-        root.errorMessage = "";
-        root.lockedForSeconds = 0;
-        root.activeKeyIndex = 0;
+        keyboard.clear();
+        keyboard.activeKeyIndex = 0;
     }
 
     function appendDigit(digit) {
-        if (root.locked) return;
-        const text = String(digit);
-        if (text.length !== 1 || text < "0" || text > "9") return;
-        if (root.enteredPin.length >= root.maxLength) return;
-        root.enteredPin += text;
+        if (!root.locked) keyboard.add(String(digit));
     }
 
-    function backspace() {
-        if (root.locked) return;
-        root.enteredPin = root.enteredPin.slice(0, -1);
-    }
-
-    function clear() {
-        if (root.locked) return;
-        root.enteredPin = "";
-    }
-
+    /** What is too short to be a PIN goes nowhere, so that it costs no attempt. */
     function submit() {
-        if (root.locked) return;
-        root.submitted(root.enteredPin);
+        if (root.locked || root.enteredPin.length === 0) return;
+        root.tooShort = root.enteredPin.length < 4;
+        if (!root.tooShort) root.submitted(root.enteredPin);
     }
 
-    function cancel() {
+    function goBack() {
         root.cancelled();
     }
 
-    function activateKey(value) {
-        if (value === "backspace") root.backspace();
-        else if (value === "clear") root.clear();
-        else if (value === "submit") root.submit();
-        else if (value === "cancel") root.cancel();
-        else root.appendDigit(value);
-    }
-
-    function focusKey(index) {
-        if (root.keyCount === 0) return;
-        const clamped = Math.max(0, Math.min(root.keyCount - 1, index));
-        root.activeKeyIndex = clamped;
-        const item = keyRepeaterItem.itemAt(clamped);
-        if (item) item.forceActiveFocus();
-    }
-
     function focusInitial() {
-        root.focusKey(root.activeKeyIndex);
+        keyboard.focusInitial();
+    }
+
+    onLockedForSecondsChanged: root.lockLeft = root.lockedForSeconds
+    onErrorMessageChanged: keyboard.clear()
+    onVisibleChanged: keyboard.clear()
+    Component.onCompleted: root.lockLeft = root.lockedForSeconds
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.locked
+        onTriggered: root.lockLeft -= 1
     }
 
     Rectangle {
@@ -103,159 +79,96 @@ FocusScope {
     }
 
     Column {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Theme.safeArea.horizontal
-        anchors.rightMargin: Theme.safeArea.horizontal
+        anchors.centerIn: parent
         spacing: Theme.space.md
 
         TypeText {
             id: titleLabel
-            width: parent.width
+            objectName: "pinTitle"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(implicitWidth, root.width - 2 * Theme.safeArea.horizontal)
             text: root.title
-            typeRole: Theme.text.title
-            color: Theme.color.foreground
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+            typeRole: Theme.text.titleLg
+            Accessible.role: Accessible.Heading
+            Accessible.name: root.title
         }
 
         TypeText {
-            id: memberLabel
-            width: parent.width
-            visible: text.length > 0
-            text: root.memberName
-            typeRole: Theme.text.subtitle
-            color: Theme.color.mutedForeground
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
+            id: dotsLabel
+            objectName: "pinDots"
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: root.enteredPin.length > 0 ? root.pinDisplay : "4 to 12 digits"
+            typeRole: Theme.text.body
+            color: root.enteredPin.length > 0 ? Theme.color.foreground : Theme.color.mutedForeground
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.enteredPin.length > 0 ? root.enteredPin.length + " digits typed" : text
         }
 
-        Rectangle {
+        // The keys stay in their place when something is refused.
+        Item {
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width, 960)
-            height: Theme.row.listHeight + 2 * Theme.space.sm
-            radius: Theme.radius.xl
-            color: Theme.color.card
-            border.color: Theme.color.border
-            border.width: 2
+            width: errorLabel.width
+            height: Math.max(Theme.space.lg, errorLabel.height)
 
             TypeText {
-                id: dotsLabel
-                objectName: "pinDots"
-                anchors.fill: parent
-                anchors.margins: Theme.space.sm
-                text: root.pinDisplay.length > 0 ? root.pinDisplay : "Enter a 4 to 12 digit PIN"
-                typeRole: Theme.text.timecode
-                color: root.pinDisplay.length > 0 ? Theme.color.foreground : Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
+                id: errorLabel
+                objectName: "pinErrorText"
+                width: Math.min(implicitWidth, root.width - 2 * Theme.safeArea.horizontal)
+                visible: text.length > 0
+                text: root.problem
+                typeRole: Theme.text.body
+                color: Theme.color.destructive
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
 
-        TypeText {
-            id: lockedLabel
-            objectName: "pinLockedText"
-            width: parent.width
-            visible: root.locked
-            text: root.locked ? "Locked for " + root.lockedForSeconds + " seconds" : ""
-            typeRole: Theme.text.body
-            color: Theme.color.warning
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-        }
-
-        TypeText {
-            id: errorLabel
-            objectName: "pinErrorText"
-            width: parent.width
-            visible: text.length > 0
-            text: root.errorMessage
-            typeRole: Theme.text.body
-            color: Theme.color.destructive
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-        }
-
-        Grid {
-            id: keyGrid
+        OnScreenKeyboard {
+            id: keyboard
+            objectName: "pinKeyboard"
             anchors.horizontalCenter: parent.horizontalCenter
-            columns: root.columns
-            spacing: Theme.space.sm
-            opacity: root.locked ? 0.5 : 1.0
-
-            Repeater {
-                id: keyRepeaterItem
-                model: root.keyList
-
-                delegate: Focusable {
-                    id: keyItem
-                    readonly property string value: modelData
-                    objectName: "pinKey-" + value
-                    width: Math.max(Theme.space.xl3, 200)
-                    height: Theme.row.listHeight
-                    radius: Theme.radius.md
-
-                    onActivated: root.activateKey(value)
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.activeKeyIndex = index;
-                    }
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radius.md
-                        color: root.activeKeyIndex === index ? Theme.color.highlight : Theme.color.secondary
-                    }
-
-                    TypeText {
-                        anchors.fill: parent
-                        text: root.keyLabel(modelData)
-                        typeRole: Theme.text.body
-                        color: Theme.color.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
+            width: 400
+            layout: "digits"
+            columns: 3
+            maxLength: 12
+            // Enter then sends what somebody types, and presses no key of the pad.
+            onTyped: enterButton.forceActiveFocus()
+            onTextChanged: {
+                root.tooShort = false;
+                if (root.locked && text.length > 0) keyboard.clear();
             }
+        }
+
+        FocusButton {
+            id: enterButton
+            objectName: "pinEnterButton"
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Continue"
+            variant: "primary"
+            onActivated: root.submit()
+        }
+
+        FocusButton {
+            id: linkButton
+            objectName: "pinLinkButton"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: text.length > 0
+            text: root.linkText
+            variant: "link"
+            onActivated: root.linkActivated()
         }
     }
 
     Keys.onPressed: function(event) {
-        const cols = root.columns;
-        const index = root.activeKeyIndex;
-        const col = index % cols;
-        let next = index;
         if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
-            root.cancel();
+            root.goBack();
             event.accepted = true;
             return;
         }
-        if (event.key === Qt.Key_Left) {
-            if (col > 0) next = index - 1;
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Right) {
-            if (col < cols - 1 && index + 1 < root.keyCount) next = index + 1;
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Up) {
-            if (index - cols >= 0) next = index - cols;
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Down) {
-            if (index + cols < root.keyCount) next = index + cols;
-            event.accepted = true;
-        } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-            root.appendDigit(String(event.key - Qt.Key_0));
-            event.accepted = true;
-            return;
-        } else if (event.key === Qt.Key_Backspace) {
-            root.backspace();
-            event.accepted = true;
-            return;
-        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.submit();
-            event.accepted = true;
-            return;
-        }
-        if (next !== index) root.focusKey(next);
+        const items = keyboard.keyItems().concat([enterButton, linkButton]);
+        const next = Arrows.next(Arrows.focused(items), items, event.key);
+        if (next) next.forceActiveFocus();
+        event.accepted = next !== null || keyboard.type(event);
     }
 }

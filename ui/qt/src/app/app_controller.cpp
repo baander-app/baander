@@ -1,6 +1,7 @@
 #include "app/app_controller.h"
 
 #include "core/bridge/convert.h"
+#include "core/bridge/member_done.h"
 #include "core/platform_key_store.h"
 
 #include "baander/client/app/playback_names.h"
@@ -187,19 +188,11 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     connect(&memberStore_, &core::MemberStore::membersChanged, this, &AppController::membersChanged);
     connect(&memberStore_, &core::MemberStore::membersChanged, this, [this] {
         emit pickerEntriesChanged();
-        if (route_ == QStringLiteral("picker") && memberStore_.count() == 0) computeRoute();
     });
     connect(&pickerModel_, &core::MemberPickerModel::entriesChanged, this, &AppController::pickerEntriesChanged);
     connect(&activeMember_, &core::ActiveMember::activeMemberChanged, this, &AppController::onActiveMemberChanged);
     connect(&settingsModel_, &core::MemberSettingsModel::changed, this, &AppController::memberSettingsChanged);
-    connect(&settingsModel_, &core::MemberSettingsModel::keyStorageChanged, this, &AppController::memberSettingsChanged);
-    connect(&settingsModel_, &core::MemberSettingsModel::errorMessageChanged, this, &AppController::memberSettingsChanged);
-    connect(&settingsModel_, &core::MemberSettingsModel::clearingPinChanged, this, &AppController::memberSettingsChanged);
-    connect(&settingsModel_, &core::MemberSettingsModel::clearPinFinished, this,
-            [this](bool ok, const QString &error) {
-        settingsStatusMessage_ = ok ? QStringLiteral("PIN cleared.") : error;
-        emit memberSettingsChanged();
-    });
+    connect(&watchTogether_, &core::WatchTogether::watchingTogetherChanged, this, &AppController::watchingTogetherChanged);
 
     connect(&deviceFlow_, &core::DeviceFlow::stateChanged, this, &AppController::handleDeviceFlowChanged);
     connect(&deviceFlow_, &core::DeviceFlow::codeChanged, this, &AppController::handleDeviceFlowChanged);
@@ -209,20 +202,20 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     connect(&deviceFlow_, &core::DeviceFlow::memberSignedIn, this, [this](const QString &memberId) {
         emit memberSignedIn(memberId);
         emit signInChanged();
-        if (route_ == QStringLiteral("signIn")) computeRoute();
+        // Whoever has just come is chosen there, also when somebody else listens.
+        if (route_ == QStringLiteral("signIn")) setRoute(QStringLiteral("picker"));
     });
 
-    connect(&pinService_, &core::PinService::clearPinApprovalStarted, this, [this](const QString &) {
-        pinApprovalActive_ = true;
-        settingsStatusMessage_.clear();
+    connect(&pinService_, &core::PinService::clearPinApprovalStarted, this, [this](const QString &memberId) {
+        pinApprovalMemberId_ = memberId;
         emit pinApprovalChanged();
-        emit memberSettingsChanged();
     });
     connect(&pinService_, &core::PinService::clearPinApprovalFinished, this,
-            [this](const QString &, bool, const QString &) {
-        pinApprovalActive_ = false;
+            [this](const QString &, bool ok, const QString &error) {
+        if (pinApprovalMemberId_.isEmpty()) return;
+        pinApprovalMemberId_.clear();
         emit pinApprovalChanged();
-        emit memberSettingsChanged();
+        emit pinForgotten(ok, error);
     });
 
     connect(&liveSessions_, &core::MemberLiveSessions::sessionStarted, this, &AppController::attachLiveSession);
@@ -279,19 +272,6 @@ QString AppController::mismatchDisplayName() const { return deviceFlow_.mismatch
 
 QVariantList AppController::pickerEntries() const { return pickerModel_.entries(); }
 QString AppController::activeMemberId() const { return activeMember_.memberId(); }
-QString AppController::keyStorageSummary() const { return keyStorage_.status().summary; }
-
-QVariantList AppController::shellMembers() const
-{
-    QVariantList result;
-    for (const QVariant &entry : pickerModel_.entries()) {
-        QVariantMap map = entry.toMap();
-        map.insert(QStringLiteral("name"), map.value(QStringLiteral("displayName")).toString());
-        map.insert(QStringLiteral("label"), map.value(QStringLiteral("displayName")).toString());
-        result.append(map);
-    }
-    return result;
-}
 
 QVariantMap AppController::settingsMember() const
 {
@@ -304,37 +284,18 @@ QVariantMap AppController::settingsMember() const
 }
 
 bool AppController::settingsHasPin() const { return settingsModel_.hasPin(); }
-QString AppController::settingsKeyStorageSummary() const { return settingsModel_.keyStorageSummary(); }
-QString AppController::settingsKeyStorageBackend() const { return settingsModel_.keyStorageBackend(); }
-QString AppController::settingsErrorMessage() const { return settingsModel_.errorMessage(); }
-bool AppController::settingsClearingPin() const { return settingsModel_.clearingPin(); }
+
+QString AppController::pinApprovalName() const
+{
+    const auto member = memberStore_.find(pinApprovalMemberId_);
+    return member ? member->displayName : QString();
+}
 
 QString AppController::boxKeyStorageSummary() const { return keyStorage_.status().summary; }
-
-QString AppController::boxKeyStorageBackend() const
-{
-    return core::keyBackendName(keyStorage_.status().newKeyBackend);
-}
 
 QString AppController::boxConfigPath() const
 {
     return options_.boxConfigPath.isEmpty() ? core::BoxConfig::defaultPath() : options_.boxConfigPath;
-}
-
-void AppController::openBoxSettings()
-{
-    boxSettingsStatusMessage_.clear();
-    setRoute(QStringLiteral("boxSettings"));
-    emit boxSettingsChanged();
-}
-
-void AppController::closeBoxSettings()
-{
-    boxSettingsStatusMessage_.clear();
-    emit boxSettingsChanged();
-    if (activeMember_.hasActiveMember()) setRoute(QStringLiteral("shell"));
-    else if (memberStore_.count() > 0) setRoute(QStringLiteral("picker"));
-    else setRoute(QStringLiteral("signIn"));
 }
 
 void AppController::setBoxRefreshRateMatching(bool enabled)
@@ -342,15 +303,14 @@ void AppController::setBoxRefreshRateMatching(bool enabled)
     QString error;
     if (!core::BoxConfig::persistRefreshRateMatching(boxConfigPath(), enabled, &error)) {
         boxSettingsStatusMessage_ = error.isEmpty()
-            ? QStringLiteral("The box settings could not be saved.") : error;
+            ? QStringLiteral("The settings could not be saved.") : error;
         emit boxSettingsChanged();
         return;
     }
     boxRefreshRateMatching_ = enabled;
     options_.refreshRateMatching = enabled;
     applyRefreshRateMatching();
-    boxSettingsStatusMessage_ = enabled ? QStringLiteral("Refresh-rate matching is on.")
-                                        : QStringLiteral("Refresh-rate matching is off.");
+    boxSettingsStatusMessage_.clear();
     emit boxSettingsChanged();
 }
 
@@ -409,7 +369,6 @@ void AppController::computeRoute()
 {
     QString next;
     if (!serverConfigured()) next = QStringLiteral("serverSetup");
-    else if (memberStore_.count() == 0) next = QStringLiteral("signIn");
     else if (activeMember_.hasActiveMember()) next = QStringLiteral("shell");
     else next = QStringLiteral("picker");
     setRoute(next);
@@ -469,6 +428,18 @@ bool AppController::saveServerUrl(const QString &text)
     return true;
 }
 
+void AppController::openServerSetup()
+{
+    serverSetupErrorMessage_.clear();
+    emit serverSetupChanged();
+    setRoute(QStringLiteral("serverSetup"));
+}
+
+void AppController::closeServerSetup()
+{
+    if (route_ == QStringLiteral("serverSetup")) computeRoute();
+}
+
 void AppController::beginNewMemberSignIn()
 {
     deviceFlow_.setActive(true);
@@ -483,10 +454,15 @@ void AppController::retrySignIn()
     emit signInChanged();
 }
 
+void AppController::cancelSignIn()
+{
+    deviceFlow_.cancel();
+    if (route_ == QStringLiteral("signIn")) setRoute(QStringLiteral("picker"));
+}
+
 void AppController::addMemberRequested()
 {
     setRoute(QStringLiteral("signIn"));
-    explicitSignIn_ = true;
     beginNewMemberSignIn();
 }
 
@@ -700,11 +676,12 @@ void AppController::onActiveMemberChanged()
 {
     const QString memberId = activeMember_.memberId();
     bindActiveMemberClient();
+    settingsModel_.setMemberId(memberId);
     emit activeMemberIdChanged();
     if (!memberId.isEmpty()) {
         homeModel_.reload();
         titlePages_.changeMember(mediaCoreApi());
-        if (route_ != QStringLiteral("memberSettings")) setRoute(QStringLiteral("shell"));
+        setRoute(QStringLiteral("shell"));
     } else {
         homeModel_.reload();
         titlePages_.clear();
@@ -741,17 +718,6 @@ void AppController::openPicker()
     if (route_ == QStringLiteral("shell")) setRoute(QStringLiteral("picker"));
 }
 
-void AppController::chooseShellMember(const QString &memberId)
-{
-    const auto member = memberStore_.find(memberId);
-    if (!member) return;
-    if (member->needsApproval || pinStore_.hasPin(memberId)) {
-        setRoute(QStringLiteral("picker"));
-        return;
-    }
-    activateMember(memberId);
-}
-
 void AppController::startWatchTogether(const QVariantList &memberIds, const QString &starterId)
 {
     QStringList ids;
@@ -775,32 +741,29 @@ void AppController::startWatchTogether(const QVariantList &memberIds, const QStr
     });
 }
 
-void AppController::openMemberSettings(const QString &memberId)
+void AppController::endWatchTogether()
 {
-    settingsModel_.setMemberId(memberId);
-    settingsMemberId_ = memberId;
-    settingsStatusMessage_.clear();
-    setRoute(QStringLiteral("memberSettings"));
-    emit memberSettingsChanged();
+    watchTogether_.coreGroup().end();
 }
 
-void AppController::closeMemberSettings()
+void AppController::signOutMember(const QString &memberId)
 {
-    if (pinService_.isApprovingClear()) pinService_.cancelClearPin();
-    settingsStatusMessage_.clear();
-    settingsModel_.setMemberId(QString());
-    settingsMemberId_.clear();
-    emit memberSettingsChanged();
-    if (activeMember_.hasActiveMember()) setRoute(QStringLiteral("shell"));
-    else if (memberStore_.count() > 0) setRoute(QStringLiteral("picker"));
-    else setRoute(QStringLiteral("signIn"));
+    const QPointer<AppController> self(this);
+    const auto done = [self](bool ok, const QString &error) {
+        if (self) emit self->memberSwitchFinished(ok, error);
+    };
+    if (memberId != activeMember_.memberId()) return memberManager_.removeMember(memberId, done);
+    activeMember_.core().leave(core::memberDoneToCore([self, memberId, done](bool ok, const QString &error) {
+        if (!ok) done(false, error);
+        else if (self) self->memberManager_.removeMember(memberId, done);
+    }));
 }
 
 void AppController::setMemberPin(const QString &pin)
 {
+    // Somebody who came by a send without a PIN would owe this first one at once.
+    if (!settingsModel_.hasPin()) sendArbitrator_.core().memberPicked(core::toCore(activeMemberId()));
     const bool ok = settingsModel_.setPin(pin);
-    settingsStatusMessage_.clear();
-    emit memberSettingsChanged();
     if (ok) {
         emit memberSettingsPinResult(true, {}, core::PinStore::kMaxFailedAttempts, 0);
         return;
@@ -814,8 +777,6 @@ void AppController::setMemberPin(const QString &pin)
 void AppController::changeMemberPin(const QString &currentPin, const QString &newPin)
 {
     const bool ok = settingsModel_.changePin(currentPin, newPin);
-    settingsStatusMessage_.clear();
-    emit memberSettingsChanged();
     if (ok) {
         emit memberSettingsPinResult(true, {}, core::PinStore::kMaxFailedAttempts, 0);
         return;
@@ -826,19 +787,24 @@ void AppController::changeMemberPin(const QString &currentPin, const QString &ne
                                  settingsModel_.lockedForSeconds());
 }
 
-void AppController::clearMemberPin()
+void AppController::forgetPin(const QString &memberId)
 {
-    settingsStatusMessage_.clear();
-    settingsModel_.clearPin();
-    emit memberSettingsChanged();
+    const std::string id = core::toCore(memberId);
+    if (const auto refused = pinService_.core().refusal(id)) {
+        emit pinForgotten(false, core::toQt(refused->message));
+        return;
+    }
+    deviceFlow_.setActive(true);
+    pinService_.core().clear(id, {});
 }
 
 void AppController::cancelPinApproval()
 {
-    if (pinService_.isApprovingClear()) pinService_.cancelClearPin();
-    pinApprovalActive_ = false;
+    if (pinApprovalMemberId_.isEmpty()) return;
+    // Whoever gives up needs no word about it, so the end of the approval finds nobody who waits.
+    pinApprovalMemberId_.clear();
+    pinService_.cancelClearPin();
     emit pinApprovalChanged();
-    emit memberSettingsChanged();
 }
 
 void AppController::updateMusicPlaying()
