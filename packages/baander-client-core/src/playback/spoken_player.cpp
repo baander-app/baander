@@ -101,7 +101,8 @@ void SpokenPlayer::endStart(const std::expected<void, Failure> &outcome)
 
 void SpokenPlayer::open(SpokenItem item, double seconds, double rate, bool paused)
 {
-    if (item_ != item) {
+    const bool isAnother = item_ != item;
+    if (isAnother) {
         leave();
         progress_.watch({.item = item});
         ended_ = false;
@@ -109,17 +110,17 @@ void SpokenPlayer::open(SpokenItem item, double seconds, double rate, bool pause
     }
     seeks_ = false;
     rate_ = speechSpeed(rate);
-    moveTo(seconds, paused);
+    moveTo(seconds, paused, isAnother);
     changed();
 }
 
-void SpokenPlayer::moveTo(double seconds, bool paused)
+void SpokenPlayer::moveTo(double seconds, bool paused, bool isAnother)
 {
     const PlaybackAuthority::Driver driver(authority_);
     position_ = std::clamp(seconds, 0.0, item_->duration);
     const SpokenItem::Place place = item_->placeAt(position_);
     const MusicState state = music_.state();
-    const bool holdsFile = music_.playsFiles() && std::cmp_equal(place.file, music_.fileIndex()) && !ended_
+    const bool holdsFile = !isAnother && music_.playsFiles() && std::cmp_equal(place.file, music_.fileIndex()) && !ended_
                            && state != MusicState::Idle && state != MusicState::Error;
     ended_ = false;
     if (holdsFile) {

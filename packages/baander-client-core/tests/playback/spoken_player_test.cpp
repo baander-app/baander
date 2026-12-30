@@ -223,6 +223,19 @@ TEST_CASE("a book that is open goes on elsewhere in it at once")
     CHECK(f.player.speed == 1.25);
 }
 
+TEST_CASE("another book takes the place of the one that is open, also at the same part")
+{
+    Fixture f;
+    f.open(10);
+    f.playFor(5);
+    f.spoken->open(book(1, "book-2"), 300, 1, false);
+    f.run();
+    CHECK(f.playing() == "book-2-part-1");
+    CHECK(f.player.seeks.empty());
+    CHECK(f.player.opens.back().start == 300);
+    CHECK(f.spoken->position() == 300);
+}
+
 // Where the member is
 
 TEST_CASE("the place is reported after half a minute of play, at a pause, after a seek and at the end")

@@ -1614,6 +1614,44 @@ TEST_CASE("a restart brings an interrupted song back paused")
     CHECK(program.failures.empty());
 }
 
+TEST_CASE("a restart brings an interrupted book back paused, and no film")
+{
+    bool comesBack = false;
+    std::string kind;
+    SUBCASE("a book")
+    {
+        kind = "spoken";
+        comesBack = true;
+    }
+    SUBCASE("a film") { kind = "video"; }
+    const Json media = Json::object({{"kind", kind}, {"publicId", "item-1"}});
+
+    World world;
+    {
+        Program program(world);
+        REQUIRE(program.join());
+        program.player.held = {.media = media, .loaded = true, .busy = true};
+        program.player.state = {.state = "playing", .position = 5, .volume = 1.0};
+        program.player.changed();
+        REQUIRE(program.untilPublished());
+        program.player.state.position = 18'760;
+        program.session->localPositionChanged();
+    }
+    world.server.lapseClients();
+
+    Program program(world);
+    REQUIRE(program.join());
+    program.until([&] { return world.server.clientIsActive(); });
+    CHECK(world.server.clientIsActive() == comesBack);
+    CHECK(program.failures.empty());
+    if (comesBack) {
+        CHECK(program.player.held.media == media);
+        CHECK(program.player.state == PlaybackObservation{.state = "paused", .position = 18'760, .volume = 1.0});
+    } else {
+        CHECK(program.player.calls.empty());
+    }
+}
+
 TEST_CASE("an entry of an earlier client is recovered")
 {
     World world;

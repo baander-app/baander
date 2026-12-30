@@ -367,8 +367,8 @@ void PlaybackSessionClient::handleRegistered()
     saveRecord();
     if (!endpoint_.isNamed() && playsOnBySession()) player_.silenceLostPlayback();
     const Json &media = session()["media"];
-    // A song comes back as it was, paused. A video would open the player unasked.
-    if (recovery_ == Recovery::Recovered && isResumable() && isSong(media)
+    // A song, a book or an episode comes back as it was, paused. A video would open the player unasked.
+    if (recovery_ == Recovery::Recovered && isResumable() && (isSong(media) || isSpoken(media))
         && sameMedia(media, recoveryRecord_["checkpoint"]["media"])) {
         enqueueTransfer({}, true);
     }

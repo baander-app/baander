@@ -85,7 +85,8 @@ private:
     void endStart(const std::expected<void, Failure> &outcome);
     void follow(const MusicChange &change);
     void followPosition();
-    void moveTo(double seconds, bool paused);
+    /** The files in the player are those of the item before when it `isAnother`. */
+    void moveTo(double seconds, bool paused, bool isAnother = false);
     /** Reports what was heard since the last report, before the item goes. */
     void leave();
 
