@@ -46,6 +46,7 @@ export function invalidateReading(client: QueryClient): Promise<void> {
       const path = pathOf(queryKey)
       return path.startsWith('/api/reading/')
         || path === '/api/user/continue-reading'
+        || path === '/api/user/reading-marks'
         || path === '/api/admin/reading/review'
     },
   })

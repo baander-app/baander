@@ -60,6 +60,7 @@ describe('the current entry', () => {
     ['ebooks', '/reading', 'Home'],
     ['ebooks', '/reading/publications', 'All Titles'],
     ['ebooks', '/reading/publications/harbour', 'All Titles'],
+    ['ebooks', '/reading/bookmarks', 'Bookmarks'],
     ['ebooks', '/reading/issues/spring', 'Home'],
     ['music', '/party/rooms', 'Party rooms'],
   ] as const)('is one alone: in %s at %s it is "%s"', (media, route, label) => {

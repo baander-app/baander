@@ -43,7 +43,7 @@ function textRoles(text) {
   });
 }
 
-export function generateKotlin(base, themes, accent, tv, well) {
+export function generateKotlin(base, themes, accent, tv, well, paper) {
   if (tv.canvas.width / tv.scale !== TV_WIDTH) {
     throw new Error(`The TV canvas of ${tv.canvas.width} pixels at scale ${tv.scale} is not the ${TV_WIDTH} dp of an Android TV.`);
   }
@@ -122,6 +122,19 @@ export function generateKotlin(base, themes, accent, tv, well) {
       ['TileWidth', canvas(tv.tileWidth)],
       ['FocusScale', `${tv.focusScale}f`],
     ]),
+    '/** The papers of the reader, for the picture of a page alone. */',
+    'object ReaderPaper {',
+    '    /** Multiplies the page. */',
+    `    val Warm = ${color(paper.warm.multiply)}`,
+    '    /** Multiplies the page. */',
+    `    val Dimmed = ${color(paper.dimmed.multiply)}`,
+    '    /** Turns lightness round and keeps the hue: the values of a `ColorMatrix`, whose last column counts to 255. */',
+    '    val Inverted = floatArrayOf(',
+    ...paper.inverted.matrix.map(([red, green, blue, added]) => `        ${red}f, ${green}f, ${blue}f, 0f, ${added * 255}f,`),
+    '        0f, 0f, 0f, 1f, 0f,',
+    '    )',
+    '}',
+    '',
     '/** The measures of the well, the same as in `ui/web/src/shared/theme/well.ts`. */',
     'object WellMeasures {',
     '    /** How far down the face the shade fades, as a share of its height. */',

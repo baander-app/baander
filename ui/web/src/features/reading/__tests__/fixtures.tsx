@@ -31,7 +31,7 @@ export function anIssueOf(date: string, changes: Partial<IssueSummary> = {}): Is
 }
 
 export function details(issue: IssueSummary, changes: Partial<IssueDetail> = {}): IssueDetail {
-  return { ...issue, pageSizes: [], hasText: false, canDownload: false, ...changes }
+  return { ...issue, pageSizes: [], hasText: false, canDownload: false, previous: null, next: null, ...changes }
 }
 
 export function aPublication(changes: Partial<Publication> = {}): Publication {

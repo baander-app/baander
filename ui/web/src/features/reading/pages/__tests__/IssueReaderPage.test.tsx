@@ -1,116 +1,28 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClientProvider } from '@tanstack/react-query'
-import MockAdapter from 'axios-mock-adapter'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
-import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
-import { OwnedQueryClient } from '@/shared/live/query-client'
 import { render } from '../../../../../tests/test-utils'
+import {
+  announced,
+  isCovered,
+  ISSUE,
+  ISSUE_PATH,
+  PAGE_PATH,
+  press,
+  TEXT_PATH,
+  readerHarness,
+} from '../../__tests__/reader-harness'
 import type { IssueDetail } from '../../api/types'
 import { IssueReaderPage } from '../IssueReaderPage'
 
-const ISSUE_PATH = '/api/reading/issues/issue-1'
-const PAGE_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)$/
 const SEARCH_PATH = `${ISSUE_PATH}/search`
-const TEXT_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)\/text$/
 
-const ISSUE: IssueDetail = {
-  publicId: 'issue-1',
-  publication: { publicId: 'publication-1', title: 'Sample Weekly' },
-  designation: { date: '2026-12-17', week: 51, number: null, year: 2026 },
-  pageCount: 12,
-  coverUrl: null,
-  state: 'readable',
-  reading: { page: null, readAt: null, updatedAt: null },
-  libraryPublicId: 'library-1',
-  pageSizes: Array.from({ length: 12 }, (): [number, number] => [600, 800]),
-  hasText: true,
-  canDownload: true,
-}
-
-let api: MockAdapter
-let client: OwnedQueryClient
-let stage = { width: 1400, height: 800 }
-/** How often the picture of a page still fails. */
-let failures: Map<number, number>
-/** What the global Space shortcut calls. */
-const setIsPlaying = vi.fn()
-
-function KeyboardShortcuts() {
-  useKeyboardShortcuts()
-
-  return null
-}
-
-function answerIssue(changes: Partial<IssueDetail> = {}) {
-  api.onGet(ISSUE_PATH).reply(200, { data: { ...ISSUE, ...changes } })
-}
-
-function Address() {
-  const { search } = useLocation()
-
-  return <output aria-label="Address">{search}</output>
-}
-
-async function openIssue(changes: Partial<IssueDetail> = {}, search = '') {
-  answerIssue(changes)
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/reading', `/reading/issues/issue-1${search}`]}>
-        <KeyboardShortcuts />
-        <Address />
-        <Routes>
-          <Route path="/reading" element={<p>Reading home</p>} />
-          <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
-        </Routes>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  await screen.findByRole('region', { name: /Sample Weekly/ })
-}
-
-const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key })
-const announced = () => screen.getByText(/^Pages? \d+(?: and \d+)? of \d+$/)
-const reports = () => api.history.put.map(({ data }) => (JSON.parse(data as string) as { page: number }).page)
-const askedPages = () => api.history.get.flatMap(({ url }) => PAGE_PATH.exec(url ?? '')?.[1] ?? []).map(Number)
-
-beforeEach(() => {
-  stage = { width: 1400, height: 800 }
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => stage.width)
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => stage.height)
-  let made = 0
-  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:page-${++made}`)
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
-  client = new OwnedQueryClient()
-  client.setDefaultOptions({ queries: { retry: false } })
-  api = new MockAdapter(AXIOS_INSTANCE)
-  api.onGet(TEXT_PATH).reply(({ url }) => [200, { data: { page: 1, text: `Words of page ${TEXT_PATH.exec(url!)![1]}` } }])
-  failures = new Map()
-  api.onGet(PAGE_PATH).reply(({ url }) => {
-    const page = Number(PAGE_PATH.exec(url!)![1])
-    const left = failures.get(page) ?? 0
-    failures.set(page, left - 1)
-
-    return left > 0 ? [500] : [200, new Blob(['jpeg'], { type: 'image/jpeg' })]
-  })
-  api.onPut(`${ISSUE_PATH}/position`).reply(({ data }) => (
-    [200, { data: { page: (JSON.parse(data as string) as { page: number }).page, readAt: null, updatedAt: null } }]
-  ))
-  setIsPlaying.mockReset()
-  usePlayerStore.setState({ isPlaying: true, setIsPlaying })
-})
-
-afterEach(() => {
-  cleanup()
-  api.restore()
-  client.dispose()
-  usePlayerStore.setState(usePlayerStore.getInitialState())
-  vi.restoreAllMocks()
-})
+const reader = readerHarness()
+const { openIssue, reports, askedPages, setIsPlaying } = reader
 
 describe('reading an issue', () => {
   it('shows the cover alone and then two pages side by side in a wide window', async () => {
@@ -123,23 +35,26 @@ describe('reading an issue', () => {
     expect(await screen.findByRole('img', { name: 'Page 3' })).toBeVisible()
   })
 
-  it('pairs pages 1 and 2 with the shift control, which a narrow window does not have', async () => {
+  it('pairs pages 1 and 2 with Shift pairs', async () => {
     await openIssue()
-    await userEvent.click(screen.getByRole('button', { name: 'Shift pairs' }))
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' }))
     expect(announced()).toHaveTextContent('Pages 1 and 2 of 12')
-    expect(screen.getByRole('button', { name: 'Shift pairs' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toBeChecked()
   })
 
   it('shows one page below 900 px', async () => {
-    stage = { width: 899, height: 800 }
+    reader.stage = { width: 899, height: 800 }
     await openIssue()
     press('ArrowRight')
     expect(announced()).toHaveTextContent('Page 2 of 12')
-    expect(screen.queryByRole('button', { name: 'Shift pairs' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Shift pairs' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('opens at the page another device reported, even when an older answer is cached', async () => {
-    client.setQueryData([ISSUE_PATH], { data: ISSUE })
+    reader.client.setQueryData([ISSUE_PATH], { data: ISSUE })
     await openIssue({ reading: { page: 7, readAt: null, updatedAt: '2026-12-29T10:00:00Z' } })
     expect(announced()).toHaveTextContent('Pages 6 and 7 of 12')
   })
@@ -156,12 +71,12 @@ describe('reading an issue', () => {
   it('asks for no words of an issue that has none', async () => {
     await openIssue({ hasText: false })
     await screen.findByRole('img', { name: 'Page 1' })
-    expect(api.history.get.filter(({ url }) => TEXT_PATH.test(url ?? ''))).toEqual([])
+    expect(reader.api.history.get.filter(({ url }) => TEXT_PATH.test(url ?? ''))).toEqual([])
   })
 
   it('offers a page that failed again in its place, while the reader goes on turning', async () => {
-    failures.set(2, 2)
-    stage = { width: 800, height: 800 }
+    reader.failures.set(2, 2)
+    reader.stage = { width: 800, height: 800 }
     await openIssue()
     await waitFor(() => expect(askedPages()).toContain(5))
     press('ArrowRight')
@@ -171,7 +86,7 @@ describe('reading an issue', () => {
   })
 
   it('loads a failed page with Retry', async () => {
-    failures.set(1, 1)
+    reader.failures.set(1, 1)
     await openIssue()
     await userEvent.click(await screen.findByRole('button', { name: 'Retry page 1' }))
     expect(await screen.findByRole('img', { name: 'Page 1' })).toBeVisible()
@@ -180,8 +95,7 @@ describe('reading an issue', () => {
   it('asks for the large picture when the page is wider than the usual one', async () => {
     vi.stubGlobal('devicePixelRatio', 3)
     await openIssue()
-    await waitFor(() => expect(api.history.get.some(({ params }) => params?.width === 2400)).toBe(true))
-    vi.unstubAllGlobals()
+    await waitFor(() => expect(reader.api.history.get.some(({ params }) => params?.width === 2400)).toBe(true))
   })
 })
 
@@ -205,7 +119,7 @@ describe('what plays beside the reading', () => {
 })
 
 describe('the search in the open issue', () => {
-  const panel = () => within(screen.getByRole('complementary', { name: 'Search this issue' }))
+  const panel = () => within(screen.getByRole('complementary', { name: 'Pages, bookmarks and search' }))
 
   async function search(words: string) {
     await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
@@ -214,7 +128,7 @@ describe('the search in the open issue', () => {
   }
 
   beforeEach(() => {
-    api.onGet(SEARCH_PATH).reply(200, {
+    reader.api.onGet(SEARCH_PATH).reply(200, {
       data: {
         total: 2,
         pages: [4, 9].map(page => ({ page, line: [{ text: 'the ', match: false }, { text: 'harbour', match: true }] })),
@@ -227,7 +141,7 @@ describe('the search in the open issue', () => {
     await search('harbour')
 
     expect(await panel().findByText('2 pages')).toBeInTheDocument()
-    expect(api.history.get.find(({ url }) => url === SEARCH_PATH)?.params).toEqual({ q: 'harbour' })
+    expect(reader.api.history.get.find(({ url }) => url === SEARCH_PATH)?.params).toEqual({ q: 'harbour' })
     await userEvent.click(panel().getByRole('button', { name: /^Page 9/ }))
     expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
     expect(panel().getByRole('button', { name: /^Page 9/ })).toHaveAttribute('aria-current', 'page')
@@ -254,14 +168,13 @@ describe('the search in the open issue', () => {
   })
 
   it('gives way to the chosen page where it covers the pages', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 767px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    vi.stubGlobal('matchMedia', isCovered)
     await openIssue()
     await search('harbour')
     await userEvent.click(await panel().findByRole('button', { name: /^Page 4/ }))
 
     expect(screen.queryByRole('complementary')).toBeNull()
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
-    vi.unstubAllGlobals()
   })
 
   it('says when the issue has no text', async () => {
@@ -270,12 +183,12 @@ describe('the search in the open issue', () => {
 
     expect(panel().getByText('This issue has no searchable text.')).toBeInTheDocument()
     expect(panel().queryByRole('textbox')).toBeNull()
-    expect(screen.getByRole('complementary')).toHaveFocus()
+    expect(panel().getByRole('tab', { name: 'Search' })).toHaveFocus()
   })
 
   it('says when no page has the words, and offers to search again after a failure', async () => {
     let answers = 0
-    api.onGet(SEARCH_PATH).reply(() => ++answers === 1 ? [500] : [200, { data: { total: 0, pages: [] } }])
+    reader.api.onGet(SEARCH_PATH).reply(() => ++answers === 1 ? [500] : [200, { data: { total: 0, pages: [] } }])
     await openIssue()
     await search('ferry')
 
@@ -328,7 +241,7 @@ describe('the place in an issue', () => {
 
   it('reports the last page as soon as it is one of two that are shown', async () => {
     await openIssue({ pageCount: 5, pageSizes: ISSUE.pageSizes.slice(0, 5) })
-    press('End')
+    for (let turn = 0; turn < 2; turn++) press('ArrowRight')
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 5')
     await act(() => vi.advanceTimersByTimeAsync(1000))
     expect(reports()).toEqual([5])
@@ -369,9 +282,8 @@ describe('keys and controls', () => {
   it('turns with the buttons at the edges, which end with the issue, and leaves Space to the pages', async () => {
     await openIssue({ pageCount: 3, pageSizes: ISSUE.pageSizes.slice(0, 3) })
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Fit width' }))
-    expect(screen.getByRole('button', { name: 'Fit width' })).not.toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('button', { name: 'Next page' })).not.toHaveFocus()
     expect(announced()).toHaveTextContent('Pages 2 and 3 of 3')
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
   })
@@ -456,9 +368,9 @@ describe('keys and controls', () => {
 
 describe('an issue that cannot be opened', () => {
   async function openUnreadable(changes: Partial<IssueDetail>) {
-    answerIssue(changes)
+    reader.api.onGet(ISSUE_PATH).reply(200, { data: { ...ISSUE, ...changes } })
     render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={reader.client}>
         <MemoryRouter initialEntries={['/reading/issues/issue-1']}>
           <Routes>
             <Route path="/reading/publications/:publicationId" element={<p>Issues of the title</p>} />
@@ -486,7 +398,7 @@ describe('an issue that cannot be opened', () => {
     expect(notice).toHaveTextContent('File not available')
     expect(screen.queryByRole('button', { name: 'Download the PDF' })).not.toBeInTheDocument()
 
-    api.onGet(ISSUE_PATH).reply(200, { data: ISSUE })
+    reader.api.onGet(ISSUE_PATH).reply(200, { data: ISSUE })
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('region', { name: /Sample Weekly/ })).toBeInTheDocument()
   })
@@ -498,7 +410,7 @@ describe('an issue that cannot be opened', () => {
   })
 
   it('shows the reason in the page when the file goes away while it is read', async () => {
-    api.onGet(PAGE_PATH).reply(409, new Blob(
+    reader.api.onGet(PAGE_PATH).reply(409, new Blob(
       [JSON.stringify({ error: { message: 'Gone', code: 409, details: { reason: 'unavailable' } } })],
       { type: 'application/json' },
     ))
@@ -509,8 +421,8 @@ describe('an issue that cannot be opened', () => {
 })
 
 it('shows the stored cover until the first page is drawn', async () => {
-  api.onGet(PAGE_PATH).reply(() => new Promise(() => undefined))
-  api.onGet('/api/images/cover/file').reply(200, new Blob(['cover']))
+  reader.api.onGet(PAGE_PATH).reply(() => new Promise(() => undefined))
+  reader.api.onGet('/api/images/cover/file').reply(200, new Blob(['cover']))
 
   await openIssue({ coverUrl: '/api/images/cover/file' })
 

@@ -1722,6 +1722,21 @@ object Tv {
     const val FocusScale = 1.08f
 }
 
+/** The papers of the reader, for the picture of a page alone. */
+object ReaderPaper {
+    /** Multiplies the page. */
+    val Warm = Color(0xFFF6E6C8)
+    /** Multiplies the page. */
+    val Dimmed = Color(0xFFADADAD)
+    /** Turns lightness round and keeps the hue: the values of a `ColorMatrix`, whose last column counts to 255. */
+    val Inverted = floatArrayOf(
+        0.574f, -1.43f, -0.144f, 0f, 255f,
+        -0.426f, -0.43f, -0.144f, 0f, 255f,
+        -0.426f, -1.43f, 0.856f, 0f, 255f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+}
+
 /** The measures of the well, the same as in `ui/web/src/shared/theme/well.ts`. */
 object WellMeasures {
     /** How far down the face the shade fades, as a share of its height. */

@@ -1,11 +1,14 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import styled from 'styled-components'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import type { PagePictures } from '../../services/page-pictures'
-import { pageAspect } from './page-spreads'
+import { BookmarkSign } from './BookmarkSign'
+import { pageShares } from './page-spreads'
+import type { Point } from './page-geometry'
 import { PagePicture } from './PagePicture'
 import {
   canMove,
+  placeSign,
   placeSpread,
   resizeStage,
   spreadsAround,
@@ -43,6 +46,17 @@ const Sheet = styled.div`
   [data-settles] > * > & { transition: transform 120ms ease-out, width 120ms ease-out, height 120ms ease-out; }
 `
 
+/** Stays below the upper bar while that is shown. */
+const Sign = styled.div`
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  transform: translate(var(--sign-x), max(var(--sign-y), var(--upper-bar)));
+  [data-rested] & { transform: translate(var(--sign-x), var(--sign-y)); }
+  [data-settles] > * > & { transition: transform 120ms ease-out; }
+`
+
 interface PageStageProps {
   issueId: string
   coverUrl: string | null
@@ -50,11 +64,25 @@ interface PageStageProps {
   change: (change: ReaderChange) => void
   pictures: PagePictures
   hasText: boolean
+  isBookmarked: (page: number) => boolean
   onTap: () => void
 }
 
+function signPlace({ x, y }: Point) {
+  return { '--sign-x': `${x}px`, '--sign-y': `${y}px` } as CSSProperties
+}
+
 /** The shown pages and their neighbors, which stand ready on both sides for a finger to pull in. */
-export function PageStage({ issueId, coverUrl, state, change, pictures, hasText, onTap }: PageStageProps) {
+export function PageStage({
+  issueId,
+  coverUrl,
+  state,
+  change,
+  pictures,
+  hasText,
+  isBookmarked,
+  onTap,
+}: PageStageProps) {
   const stage = useRef<HTMLDivElement>(null)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const gestures = usePageGestures({ stage, state, change, onTap })
@@ -83,8 +111,7 @@ export function PageStage({ issueId, coverUrl, state, change, pictures, hasText,
     >
       {state.stage.width > 0 && slots.map(([spread = [], side]) => {
         const place = placeSpread(state, spread, side)
-        const aspects = spread.map(page => pageAspect(state.pageSizes, page))
-        const wholeAspect = aspects.reduce((sum, aspect) => sum + aspect, 0)
+        const shares = pageShares(state.pageSizes, spread)
 
         return (
           <Slot
@@ -105,12 +132,21 @@ export function PageStage({ issueId, coverUrl, state, change, pictures, hasText,
                   issueId={issueId}
                   coverUrl={page === 1 ? coverUrl : null}
                   page={page}
-                  width={`${100 * aspects[index] / wholeAspect}%`}
+                  width={`${100 * shares[index]}%`}
                   pictures={pictures}
                   readsText={hasText && side === 0}
                 />
               ))}
             </Sheet>
+            {spread.filter(isBookmarked).map(page => {
+              const sign = placeSign(state, spread, side, page)
+
+              return sign && (
+                <Sign key={page} data-sign={page} style={signPlace(sign)}>
+                  <BookmarkSign />
+                </Sign>
+              )
+            })}
           </Slot>
         )
       })}

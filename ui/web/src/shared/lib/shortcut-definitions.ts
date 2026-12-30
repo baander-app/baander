@@ -255,6 +255,9 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
       enabled: () => deps.canUndoClearQueue(),
     },
 
+    // ── Open issue — display-only ──
+    ...createReaderEntries(deps.offeredMedia),
+
     // ── General ──
     {
       id: 'general.escape',
@@ -331,6 +334,27 @@ function createMediaTypeEntries(offered?: readonly MediaType[]): ShortcutEntry[]
     description: label,
     hidden: offered?.includes(type) === false,
     // Display-only: useMediaShortcuts owns the keydown listener
+    matches: () => false,
+  }))
+}
+
+// ── Entries of the open issue (display-only) ──
+
+const READER_SHORTCUTS = [
+  { id: 'reader.bookmark', keys: 'B', description: 'Bookmark the page, or remove its bookmark' },
+  { id: 'reader.lists', keys: 'O', description: 'Pages and bookmarks' },
+  { id: 'reader.go-back', keys: 'Backspace', description: 'Back to the page before a jump' },
+  { id: 'reader.full-screen', keys: 'F', description: 'Full screen' },
+]
+
+function createReaderEntries(offered?: readonly MediaType[]): ShortcutEntry[] {
+  return READER_SHORTCUTS.map(({ id, keys, description }) => ({
+    id,
+    category: ShortcutCategory.Reading,
+    keys: { mac: keys, default: keys },
+    description,
+    hidden: offered?.includes('ebooks') === false,
+    // Display-only: the open reader owns the keydown listener
     matches: () => false,
   }))
 }

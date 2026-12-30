@@ -1,14 +1,16 @@
-import { ArrowLeft, Download, Maximize2, Minimize, Search } from 'lucide-react'
+import type { MouseEvent } from 'react'
+import { ArrowLeft, Bookmark, Download, Maximize2, Minimize, PanelRight, Search } from 'lucide-react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { useDownloadIssue } from '../../api/hooks'
 import type { IssueDetail } from '../../api/types'
 import { issueLabel } from '../../lib/issue-label'
-import { ControlButton } from './control-button'
+import type { ReaderView } from '../../stores/reader-view-store'
 import { IconControl } from './IconControl'
 import { PlaybackControl } from './PlaybackControl'
-import type { PageFit } from './page-geometry'
+import type { PanelTab } from './ReaderPanel'
+import { ViewMenu } from './ViewMenu'
 
 const Names = styled.div`
   flex: 1;
@@ -34,34 +36,55 @@ const Issue = styled.p`
 
 interface ReaderToolbarProps {
   issue: IssueDetail
-  fit: PageFit
+  /** The page that the bookmark concerns. */
+  page: number
+  bookmarked: boolean
+  view: ReaderView
   twoPages: boolean
   shifted: boolean
   full: boolean
-  searching: boolean
+  panel: PanelTab | null
+  /** Whether the download and full screen have to stand in the menu. */
+  short: boolean
   onBack: () => void
-  onSwitchFit: () => void
+  onBookmark: () => void
+  onSwitchSearch: () => void
+  onSwitchLists: (byKey: boolean) => void
+  onChooseView: (choice: Partial<ReaderView>) => void
   onShiftPairs: () => void
   onSwitchFull: () => void
-  onSwitchSearch: () => void
+  onFocusPages: () => void
 }
 
 export function ReaderToolbar({
   issue,
-  fit,
+  page,
+  bookmarked,
+  view,
   twoPages,
   shifted,
   full,
-  searching,
+  panel,
+  short,
   onBack,
-  onSwitchFit,
+  onBookmark,
+  onSwitchSearch,
+  onSwitchLists,
+  onChooseView,
   onShiftPairs,
   onSwitchFull,
-  onSwitchSearch,
+  onFocusPages,
 }: ReaderToolbarProps) {
   const download = useDownloadIssue()
   const { title } = issue.publication
   const { name } = issueLabel(issue)
+  const downloading = {
+    label: download.isPending ? 'Downloading the PDF…' : 'Download the PDF',
+    disabled: download.isPending,
+    run: () => download.mutate(issue),
+  }
+  const fullScreen = { label: full ? 'Leave full screen' : 'Full screen', run: onSwitchFull }
+  const showsLists = panel === 'pages' || panel === 'bookmarks'
 
   return (
     <>
@@ -73,29 +96,48 @@ export function ReaderToolbar({
         {name !== title && <Issue>{name}</Issue>}
       </Names>
       <PlaybackControl />
-      {twoPages && (
-        <ControlButton variant="ghost" size="sm" aria-pressed={shifted} onClick={onShiftPairs}>
-          Shift pairs
-        </ControlButton>
-      )}
-      <ControlButton variant="ghost" size="sm" aria-pressed={fit === 'width'} onClick={onSwitchFit}>
-        Fit width
-      </ControlButton>
-      <IconControl label="Search this issue" aria-expanded={searching} onClick={onSwitchSearch}>
+      <IconControl
+        label={bookmarked ? `Remove the bookmark of page ${page}` : `Bookmark page ${page}`}
+        on={bookmarked}
+        onClick={onBookmark}
+      >
+        <Bookmark fill={bookmarked ? 'currentColor' : 'none'} />
+      </IconControl>
+      <IconControl
+        label="Search this issue"
+        on={panel === 'search'}
+        aria-expanded={panel === 'search'}
+        onClick={onSwitchSearch}
+      >
         <Search />
       </IconControl>
-      {issue.canDownload && (
-        <IconControl
-          label={download.isPending ? 'Downloading the PDF…' : 'Download the PDF'}
-          disabled={download.isPending}
-          onClick={() => download.mutate(issue)}
-        >
+      <IconControl
+        label="Pages and bookmarks"
+        on={showsLists}
+        aria-expanded={showsLists}
+        onClick={({ detail }: MouseEvent) => onSwitchLists(detail === 0)}
+      >
+        <PanelRight />
+      </IconControl>
+      <ViewMenu
+        view={view}
+        twoPages={twoPages}
+        shifted={shifted}
+        entries={short ? [...(issue.canDownload ? [downloading] : []), fullScreen] : []}
+        onChoose={onChooseView}
+        onShiftPairs={onShiftPairs}
+        onDone={onFocusPages}
+      />
+      {!short && issue.canDownload && (
+        <IconControl label={downloading.label} disabled={downloading.disabled} onClick={downloading.run}>
           <Download />
         </IconControl>
       )}
-      <IconControl label={full ? 'Leave full screen' : 'Full screen'} onClick={onSwitchFull}>
-        {full ? <Minimize /> : <Maximize2 />}
-      </IconControl>
+      {!short && (
+        <IconControl label={fullScreen.label} onClick={fullScreen.run}>
+          {full ? <Minimize /> : <Maximize2 />}
+        </IconControl>
+      )}
     </>
   )
 }

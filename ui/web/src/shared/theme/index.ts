@@ -10,7 +10,7 @@ export { GlobalStyles } from './GlobalStyles';
 
 export {
   focusVisibleRing, noTextSelection, interactiveTransition,
-  disabledStyle, ariaInvalidRing, textRole,
+  disabledStyle, iconControlOn, ariaInvalidRing, textRole,
 } from './mixins';
 export type { TextRole } from './mixins';
 export { WELL_HANDOFF, wellColors, wellHandoffTransition, wellShading, wellYielded } from './well';

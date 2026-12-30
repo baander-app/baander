@@ -114,6 +114,9 @@
   --duration-fast: 150ms;
   --duration-normal: 200ms;
   --duration-slow: 350ms;
+  --reader-paper-warm: #f6e6c8;
+  --reader-paper-dimmed: #adadad;
+  --reader-paper-inverted: invert(1) hue-rotate(180deg);
 }
 
 @media (max-width: 767px) {

@@ -64,6 +64,20 @@ describe('keyboard shortcuts help', () => {
     expect(within(shortcutRow('Audiobooks')).getByText('7')).toBeInTheDocument()
   })
 
+  it('names the keys of an open issue where Reading is offered', () => {
+    registerShortcuts({ offeredMedia: ['music'] })
+    renderHelp('Linux x86_64')
+    expect(screen.queryByText('Open issue')).toBeNull()
+    cleanup()
+
+    registerShortcuts({ offeredMedia: ['music', 'ebooks'] })
+    renderHelp('Linux x86_64')
+    expect(screen.getByRole('heading', { name: 'Open issue' })).toBeInTheDocument()
+    expect(within(shortcutRow('Bookmark the page, or remove its bookmark')).getByText('B')).toBeInTheDocument()
+    expect(within(shortcutRow('Pages and bookmarks')).getByText('O')).toBeInTheDocument()
+    expect(within(shortcutRow('Back to the page before a jump')).getByText('Backspace')).toBeInTheDocument()
+  })
+
   it('names modifiers in words on other platforms and keeps arrow keys as icons', () => {
     const dialog = renderHelp('Linux x86_64')
 

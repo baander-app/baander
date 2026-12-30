@@ -134,8 +134,11 @@ export function generateQml(base, colors, tv) {
  *
  * It follows two choices of the desktop: `reducedMotion` ends every transition at once, and `highContrast` draws muted
  * text and borders nearer to the foreground. `textScale`, which the client sets, scales the text roles and what `scaled` returns.
+ *
+ * `reader.paper` colors the pages of an issue: `warm` and `dimmed` multiply them, and `inverted` is a matrix in rows of
+ * red, green, blue and the share that is added, for channels from 0 to 1.
  */
-export function generateDesktopQml(base, themes, accent) {
+export function generateDesktopQml(base, themes, accent, paper) {
   const defaultColors = themes.dark.violet.colors;
   const colorProperties = Object.keys(defaultColors);
   const colorGroup = colors => colorProperties.map(key => `${key}: ${JSON.stringify(colors[key])}`);
@@ -255,6 +258,13 @@ export function generateDesktopQml(base, themes, accent) {
     '    }',
     '    readonly property QtObject layout: QtObject {',
     ...layout.map(([key, value]) => `        readonly property int ${key}: ${value}`),
+    '    }',
+    '    readonly property QtObject reader: QtObject {',
+    '        readonly property QtObject paper: QtObject {',
+    `            readonly property color warm: ${JSON.stringify(paper.warm.multiply)}`,
+    `            readonly property color dimmed: ${JSON.stringify(paper.dimmed.multiply)}`,
+    `            readonly property var inverted: ${JSON.stringify(paper.inverted.matrix.flat())}`,
+    '        }',
     '    }',
     '    readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }',
     '',

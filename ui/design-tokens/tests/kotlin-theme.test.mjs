@@ -71,6 +71,18 @@ test('type roles carry the desktop and the phone size with their line heights', 
   }
 });
 
+test('the papers of the reader are the tokens, with a matrix that counts to 255', () => {
+  const { paper } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  const body = kotlin.split('\nobject ReaderPaper {\n')[1].split('\n}\n')[0];
+  const [warm, dimmed] = body.match(/Color\(0xFF\w{6}\)/g).map(css);
+  assert.deepEqual([warm, dimmed], [paper.warm.multiply, paper.dimmed.multiply]);
+  const values = body.split('floatArrayOf(')[1].match(/-?[\d.]+(?=f)/g).map(Number);
+  assert.deepEqual(values, [
+    ...paper.inverted.matrix.flatMap(([red, green, blue, added]) => [red, green, blue, 0, added * 255]),
+    0, 0, 0, 1, 0,
+  ]);
+});
+
 test('spacing, radii and durations are the web scale', () => {
   assert.deepEqual(constants('Space'), { Xs: 4, Sm: 8, Md: 16, Lg: 24, Xl: 32, Xl2: 48, Xl3: 64 });
   assert.deepEqual(constants('Radius'), { Sm: 6, Md: 8, Lg: 12, Xl: 16, Xl2: 18, Xl3: 22, Xl4: 26 });

@@ -2,6 +2,7 @@ import type { Publication } from '../api/types'
 
 export const READING_HOME = '/reading'
 export const PUBLICATIONS_ROUTE = '/reading/publications'
+export const BOOKMARKS_ROUTE = '/reading/bookmarks'
 
 export function issueRoute(issueId: string): string {
   return `/reading/issues/${encodeURIComponent(issueId)}`

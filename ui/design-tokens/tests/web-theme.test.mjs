@@ -86,6 +86,23 @@ test('CSS defaults to dark/violet and supports either missing root attribute', (
   assert.ok(!css.includes('--color-accent:'));
 });
 
+test('the papers of the reader are colors that multiply a page, and a function that turns its lightness round', () => {
+  assert.match(css, /--reader-paper-warm: #f6e6c8;/);
+  assert.match(css, /--reader-paper-dimmed: #adadad;/);
+  assert.match(css, /--reader-paper-inverted: invert\(1\) hue-rotate\(180deg\);/);
+});
+
+test('the matrix of the inverted paper is what the CSS functions do: it swaps black and white and keeps the hue', () => {
+  const { paper: { inverted: { matrix } } } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  // The rotation of the hue by half a turn, as the Filter Effects specification defines it.
+  const luminance = [0.213, 0.715, 0.072];
+  const rotated = [0, 1, 2].map(row => luminance.map((share, column) => 2 * share - (row === column ? 1 : 0)));
+  matrix.forEach(([red, green, blue, added], row) => {
+    [red, green, blue].forEach((value, column) => assert.ok(Math.abs(value + rotated[row][column]) < 1e-9, `${row}/${column}`));
+    assert.equal(added, 1);
+  });
+});
+
 test('generation is reproducible and stale checking never writes output', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {

@@ -22,6 +22,11 @@ const Target = styled.div`
   min-width: 0;
 `
 
+/** As wide as its entries: the button that opens it is narrower than any of them. */
+const Entries = styled(DropdownMenuContent)`
+  width: max-content;
+`
+
 interface VideoAction {
   label: string
   run: () => void
@@ -56,13 +61,13 @@ export function VideoMoreActions({ label, actions, onOpenChange }: ActionOptions
           <Ellipsis size={18} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <Entries align="end">
         {actions.map(action => (
           <DropdownMenuItem key={action.label} disabled={action.disabled} onSelect={action.run}>
             {action.label}
           </DropdownMenuItem>
         ))}
-      </DropdownMenuContent>
+      </Entries>
     </DropdownMenu>
   )
 }

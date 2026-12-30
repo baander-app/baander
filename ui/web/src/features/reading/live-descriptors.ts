@@ -1,13 +1,16 @@
 import { firstKeyMatches, keyStartsWith, type LiveQueryDescriptor } from '@/shared/live/descriptor-types'
 
-const titlesAndIssues = /^\/api\/reading\/(?:search|(?:publications|issues)(?:\/[^/]+(?:\/issues)?)?)$/
+const titlesIssuesAndMarks = /^\/api\/reading\/(?:search|(?:publications|issues)(?:\/[^/]+(?:\/(?:issues|marks))?)?)$/
 
 export const readingLiveDescriptors: readonly LiveQueryDescriptor[] = [
   {
-    // Titles and issues carry the member's positions and read marks. A change of the catalog, such
-    // as an import or a correction, reaches this family too, because activity depends on catalog.
+    // Titles and issues carry the member's positions and read marks, and bookmarks are the member's own.
+    // A change of the catalog, such as an import or a correction, reaches this family too, because
+    // activity depends on catalog.
     family: 'activity',
-    matches: key => firstKeyMatches(key, titlesAndIssues) || keyStartsWith(key, '/api/user/continue-reading'),
+    matches: key => firstKeyMatches(key, titlesIssuesAndMarks)
+      || keyStartsWith(key, '/api/user/continue-reading')
+      || keyStartsWith(key, '/api/user/reading-marks'),
   },
   {
     family: 'catalog',

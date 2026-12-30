@@ -28,6 +28,26 @@ export const disabledStyle = css`
   &:disabled { pointer-events: none; opacity: 0.5; }
 `;
 
+/** An icon-only control that is on. The dot shows it with the white accent too, which has no hue. */
+export const iconControlOn = css`
+  &,
+  &:hover {
+    background-color: var(--color-selected);
+    color: var(--color-state-accent-text);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 0.1875rem;
+    left: calc(50% - 1.5px);
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background-color: currentColor;
+  }
+`;
+
 export const ariaInvalidRing = css`
   &[aria-invalid="true"] {
     border-color: var(--color-destructive);

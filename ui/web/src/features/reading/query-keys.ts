@@ -12,6 +12,12 @@ export interface IssueSearchParams {
   limit: number
 }
 
+export interface MarkListParams {
+  q?: string
+  page?: number
+  limit?: number
+}
+
 export interface PageParams {
   page: number
   limit: number
@@ -26,6 +32,8 @@ export const readingKeys = {
   issuesNamed: (params: IssueSearchParams) => ['/api/reading/issues', params] as const,
   pageSearch: (query: string) => ['/api/reading/search', { q: query }] as const,
   issue: (issueId: string) => [apiPath`/api/reading/issues/${issueId}`] as const,
+  marks: (issueId: string) => [apiPath`/api/reading/issues/${issueId}/marks`] as const,
+  allMarks: (params: MarkListParams) => ['/api/user/reading-marks', params] as const,
   continueReading: (params: PageParams) => ['/api/user/continue-reading', params] as const,
   review: (params: PageParams) => ['/api/admin/reading/review', params] as const,
 }

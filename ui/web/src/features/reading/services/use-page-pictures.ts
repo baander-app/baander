@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { captureOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { PagePictures, type PagePicture, type ShownPages } from './page-pictures'
+import type { PictureLine } from './picture-line'
+import { SmallPictures } from './small-pictures'
 
-/** The pictures of an issue for the pages that are shown. They go when the member's access changes. */
-export function usePagePictures(issueId: string, { pages, pageCount, forward, large }: ShownPages): PagePictures {
+/** The pictures of an issue, which go with the component and when the member's access changes. */
+function useOwnPictures<T extends PictureLine>(Pictures: new (issueId: string) => T, issueId: string): T {
   const { generation } = useSyncExternalStore(subscribeOwnership, captureOwnership)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new generation needs pictures of its own.
-  const pictures = useMemo(() => new PagePictures(issueId), [issueId, generation])
+  const pictures = useMemo(() => new Pictures(issueId), [Pictures, issueId, generation])
+  useEffect(() => () => pictures.clear(), [pictures])
+
+  return pictures
+}
+
+/** The pictures for the pages that are shown. */
+export function usePagePictures(issueId: string, { pages, pageCount, forward, large }: ShownPages): PagePictures {
+  const pictures = useOwnPictures(PagePictures, issueId)
   const shown = pages.join()
 
-  useEffect(() => () => pictures.clear(), [pictures])
   useEffect(() => {
     pictures.show({ pages: shown.split(',').map(Number), pageCount, forward, large })
   }, [pictures, shown, pageCount, forward, large])
@@ -21,4 +30,29 @@ export function usePagePicture(pictures: PagePictures, page: number): PagePictur
   const picture = useCallback(() => pictures.picture(page), [pictures, page])
 
   return useSyncExternalStore(pictures.subscribe, picture)
+}
+
+/**
+ * The small pictures of `pages`, which stand in the order of need. What leaves again within a frame,
+ * as while the overview goes to its place or is thrown past many rows, is not asked for.
+ */
+export function useSmallPictures(issueId: string, pages: readonly number[]): SmallPictures {
+  const pictures = useOwnPictures(SmallPictures, issueId)
+  const wanted = pages.join()
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      pictures.show(wanted === '' ? [] : wanted.split(',').map(Number))
+    })
+
+    return () => cancelAnimationFrame(frame)
+  }, [pictures, wanted])
+
+  return pictures
+}
+
+export function useSmallPicture(pictures: SmallPictures, page: number): string | null {
+  const src = useCallback(() => pictures.src(page), [pictures, page])
+
+  return useSyncExternalStore(pictures.subscribe, src)
 }

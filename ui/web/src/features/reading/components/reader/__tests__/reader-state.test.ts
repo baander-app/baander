@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import {
+  chooseFit,
+  chooseLayout,
+  goBack,
   goToPage,
   movePage,
   openReader,
+  placeSign,
   placeSpread,
   pressKey,
   readPage,
   releaseSwipe,
   resizeStage,
+  returnPage,
   shiftPairs,
+  showsTwoPages,
   spreadsAround,
   swipePage,
-  switchFit,
   turnPage,
   zoomBy,
   zoomInOrOut,
@@ -19,6 +24,8 @@ import {
   type ReaderKey,
   type ReaderState,
 } from '../reader-state'
+import type { PageLayout } from '../page-spreads'
+import { SIGN_INSET, SIGN_WIDTH } from '../reader-thresholds'
 
 const PHONE = { width: 390, height: 700 }
 const DESKTOP = { width: 1400, height: 800 }
@@ -89,11 +96,121 @@ describe('turning', () => {
   })
 })
 
+describe('the way back after a jump', () => {
+  it('leads to the page before the jump, and is gone after its use', () => {
+    const jumped = goToPage(60)(reader(PHONE, 12, 100))
+    expect(returnPage(jumped)).toBe(12)
+
+    const back = goBack()(jumped)
+    expect(back.page).toBe(12)
+    expect(returnPage(back)).toBeNull()
+    expect(goBack()(back)).toBe(back)
+  })
+
+  it('leads through several jumps, the last one first', () => {
+    const jumped = after(reader(PHONE, 12, 100), goToPage(60), pressKey('End'), pressKey('Home'))
+    expect([1, 2, 3].map(count => after(jumped, ...Array.from({ length: count }, () => goBack())).page)).toEqual([100, 60, 12])
+  })
+
+  it('is not there for a turn, and stays when the member turns after a jump', () => {
+    expect(returnPage(turnPage(1)(reader(PHONE, 12, 100)))).toBeNull()
+    expect(returnPage(after(reader(PHONE, 12, 100), goToPage(60), turnPage(1), turnPage(1)))).toBe(12)
+  })
+
+  it('is not needed for a page that is in sight already', () => {
+    const pair = reader(DESKTOP, 40, 100)
+    expect(shown(pair)).toEqual([40, 41])
+
+    const beside = goToPage(41)(pair)
+    expect(beside.page).toBe(41)
+    expect(shown(beside)).toEqual([40, 41])
+    expect(returnPage(beside)).toBeNull()
+  })
+
+  it('leads from the last page back when a mark lies past the end', () => {
+    const jumped = goToPage(120)(reader(PHONE, 12, 100))
+    expect(jumped.page).toBe(100)
+    expect(returnPage(jumped)).toBe(12)
+  })
+})
+
+describe('the place that is remembered', () => {
+  it('is a page that the member turned to, not one that a link or a jump opened', () => {
+    const opened = reader(PHONE, 12, 100)
+    expect(opened.turned).toBe(false)
+    expect(turnPage(1)(opened).turned).toBe(true)
+    expect(after(opened, turnPage(1), goToPage(60)).turned).toBe(false)
+    expect(after(opened, goToPage(60), turnPage(1)).turned).toBe(true)
+  })
+
+  it('stays at page 12 after a look at the last page', () => {
+    const looked = after(reader(PHONE, 11, 100), turnPage(1), pressKey('End'))
+    expect(looked).toMatchObject({ page: 100, turned: false })
+    expect(goBack()(looked)).toMatchObject({ page: 12, turned: true })
+  })
+
+  it('returns with the member who read on elsewhere and goes back', () => {
+    const elsewhere = after(reader(PHONE, 12, 100), goToPage(60), turnPage(1))
+    expect(goBack()(elsewhere)).toMatchObject({ page: 12, turned: true })
+  })
+
+  it('does not come about by going back alone', () => {
+    expect(after(reader(PHONE, 12, 100), goToPage(60), goBack()).turned).toBe(false)
+  })
+
+  it('is kept when the other page of the pair is chosen', () => {
+    expect(after(reader(DESKTOP, 38, 100), turnPage(1), goToPage(41)).turned).toBe(true)
+  })
+})
+
+describe('the pages side by side', () => {
+  const at = (width: number, layout: PageLayout) => (
+    showsTwoPages(chooseLayout(layout)(reader({ width, height: 800 }, 4)))
+  )
+
+  it('are two from 900 px on where they have to fit', () => {
+    expect(at(899, 'fitting')).toBe(false)
+    expect(at(900, 'fitting')).toBe(true)
+  })
+
+  it('are as many as the member chose, whatever the width', () => {
+    expect([at(899, 'two'), at(900, 'two')]).toEqual([true, true])
+    expect([at(899, 'one'), at(900, 'one')]).toEqual([false, false])
+  })
+
+  it('keep the page when the choice changes', () => {
+    const pair = goToPage(5)(reader(DESKTOP, 4))
+    expect(shown(pair)).toEqual([4, 5])
+    expect(shown(chooseLayout('one')(pair))).toEqual([5])
+  })
+})
+
+describe('the sign of a bookmark', () => {
+  it('stands in the upper outer corner of each page of a pair, and at the right of a page alone', () => {
+    // Both pages are 600 px wide and as high as the stage, so 100 px are free on both sides.
+    const pair = reader(DESKTOP, 4)
+    expect(placeSign(pair, [4, 5], 0, 4)).toEqual({ x: 100 + SIGN_INSET, y: 0 })
+    expect(placeSign(pair, [4, 5], 0, 5)).toEqual({ x: 1300 - SIGN_INSET - SIGN_WIDTH, y: 0 })
+
+    // A phone leaves 90 px free above and below the page.
+    expect(placeSign(reader(PHONE, 4), [4], 0, 4)).toEqual({ x: 390 - SIGN_INSET - SIGN_WIDTH, y: 90 })
+  })
+
+  it('stays inside the part of a larger page that can be seen, and goes with a page out of sight', () => {
+    const zoomed = after(reader(PHONE, 4), zoomBy(3, { x: 0, y: 350 }))
+    expect(placeSign(zoomed, [4], 0, 4)).toEqual({ x: 390 - SIGN_INSET - SIGN_WIDTH, y: 0 })
+
+    const atLeftPage = after(reader(DESKTOP, 4), zoomBy(4, { x: 100, y: 0 }))
+    expect(placeSign(atLeftPage, [4, 5], 0, 4)).not.toBeNull()
+    expect(placeSign(atLeftPage, [4, 5], 0, 5)).toBeNull()
+  })
+})
+
 describe('fitting and zooming', () => {
   it('fits the page in the middle, or its width from the top', () => {
     const page = reader(DESKTOP)
     expect(place(page)).toEqual({ width: 600, height: 800, left: 400, top: 0 })
-    expect(place(switchFit()(page))).toEqual({ width: 1400, height: 1400 / 0.75, left: 0, top: -0 })
+    expect(place(chooseFit('width')(page))).toEqual({ width: 1400, height: 1400 / 0.75, left: 0, top: -0 })
   })
 
   it('keeps what is under the pointer in its place', () => {
@@ -168,7 +285,7 @@ describe('keys', () => {
   })
 
   it('moves down a page that is as wide as the stage, and turns it at once to the right', () => {
-    const wide = after(reader(DESKTOP, 4), switchFit())
+    const wide = after(reader(DESKTOP, 4), chooseFit('width'))
     expect(pressKey('ArrowDown')(wide)).toMatchObject({ page: 4 })
     expect(pressKey('ArrowDown')(wide).view.down).toBeGreaterThan(0)
     expect(pressKey('ArrowRight')(wide).page).toBe(6)

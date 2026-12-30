@@ -56,6 +56,7 @@ import { AuthorPage, SeriesPage } from '../audiobooks/pages/BooksOfGroupPage'
 import { ReadingHomePage } from '../reading/pages/ReadingHomePage'
 import { PublicationsPage } from '../reading/pages/PublicationsPage'
 import { PublicationPage } from '../reading/pages/PublicationPage'
+import { ReadingMarksPage } from '../reading/pages/ReadingMarksPage'
 import { PlaylistsPage } from '../playlist/pages/PlaylistsPage'
 import { PlaylistDetailPage } from '../playlist/pages/PlaylistDetailPage'
 import { EqualizerPage } from '../equalizer/pages/EqualizerPage'
@@ -178,6 +179,7 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/reading', element: <ReadingHomePage /> },
           { path: '/reading/publications', element: <PublicationsPage /> },
           { path: '/reading/publications/:publicationId', element: <PublicationPage /> },
+          { path: '/reading/bookmarks', element: <ReadingMarksPage /> },
           {
             // The router shows an error element only on a route that has no code of its own to load.
             errorElement: <PageLoadError inShell />,

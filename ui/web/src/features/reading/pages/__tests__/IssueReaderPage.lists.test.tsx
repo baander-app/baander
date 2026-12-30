@@ -1,0 +1,430 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '@/features/auth/stores/auth-store'
+import { aMark, announced, isCovered, ISSUE, press, readerHarness } from '../../__tests__/reader-harness'
+import { useReaderViewStore } from '../../stores/reader-view-store'
+
+const reader = readerHarness()
+const { openIssue } = reader
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const panel = () => within(screen.getByRole('complementary', { name: 'Pages, bookmarks and search' }))
+const sign = (page: number) => document.querySelector(`[data-sign="${page}"]`)
+const HUNDRED_PAGES = {
+  pageCount: 100,
+  pageSizes: Array.from({ length: 100 }, (): [number, number] => [600, 800]),
+}
+
+describe('a bookmark', () => {
+  it('is set and removed with B or the button, and shows on the page and in its announced name', async () => {
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    press('b')
+    expect(await screen.findByText('Page 4 is bookmarked')).toBeVisible()
+    expect(sign(4)).not.toBeNull()
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12, page 4 bookmarked')
+    expect(reader.marks).toMatchObject([{ page: 4, note: null }])
+
+    await userEvent.click(button('Remove the bookmark of page 4'))
+    await waitFor(() => expect(reader.marks).toEqual([]))
+    expect(sign(4)).toBeNull()
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+    expect(button('Bookmark page 4')).toBeEnabled()
+  })
+
+  it('concerns the page of the page field, and leaves the other page of the pair alone', async () => {
+    reader.marks = [aMark(5)]
+    await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
+    await waitFor(() => expect(sign(5)).not.toBeNull())
+    expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4')
+
+    press('b')
+    await waitFor(() => expect(reader.marks.map(({ page }) => page)).toEqual([4, 5]))
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12, bookmarked')
+  })
+
+  it('shows at once, and goes back with the reason when the server refuses it', async () => {
+    const reason = 'This issue has as many bookmarks as it can hold. Remove one to add another.'
+    let answer = () => {}
+    reader.gate = new Promise(resolve => { answer = resolve })
+    reader.refusal = { status: 409, message: reason }
+    await openIssue()
+    press('b')
+    await waitFor(() => expect(sign(1)).not.toBeNull())
+
+    answer()
+    expect(await screen.findByText(reason)).toBeVisible()
+    expect(sign(1)).toBeNull()
+  })
+
+  it('says to try again when the server cannot tell why', async () => {
+    reader.refusal = { status: 500, message: 'Internal error' }
+    await openIssue()
+    press('b')
+    expect(await screen.findByText('Page 1 could not be bookmarked. Try again.')).toBeVisible()
+  })
+
+  it('ends as the last of several quick presses left it', async () => {
+    await openIssue()
+    press('b')
+    await waitFor(() => expect(sign(1)).not.toBeNull())
+    press('b')
+    await waitFor(() => expect(sign(1)).toBeNull())
+    press('b')
+    await waitFor(() => expect(sign(1)).not.toBeNull())
+    await waitFor(() => expect(reader.api.history.put.length + reader.api.history.delete.length).toBe(3))
+    expect(reader.marks).toHaveLength(1)
+  })
+
+  it('takes a note from its notice, and comes back with it after a removal', async () => {
+    await openIssue()
+    press('b')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a note' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Page 1' }))
+    expect(dialog.getByRole('textbox', { name: 'Note' })).toHaveFocus()
+    // The keys belong to the note: `b` and `o` are letters here.
+    await userEvent.keyboard('book for the boat')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('The note was saved')).toBeVisible()
+    expect(reader.marks).toMatchObject([{ page: 1, note: 'book for the boat' }])
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    press('b')
+    expect(await screen.findByText('The bookmark of page 1 was removed')).toBeVisible()
+    await userEvent.click(button('Undo'))
+    await waitFor(() => expect(reader.marks).toMatchObject([{ page: 1, note: 'book for the boat' }]))
+    expect(sign(1)).not.toBeNull()
+  })
+
+  it('is gone from its notice once the reader is closed, which could not take a note', async () => {
+    await openIssue()
+    press('b')
+    await screen.findByRole('button', { name: 'Add a note' })
+    press('Escape')
+    expect(screen.getByText('Reading home')).toBeVisible()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull())
+  })
+})
+
+describe('the note of a bookmark', () => {
+  async function writeNote(name: 'Add a note' | 'Edit the note') {
+    press('o')
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+    await userEvent.click(await panel().findByRole('button', { name: 'Actions for the bookmark of page 4' }))
+    await userEvent.click(screen.getByRole('menuitem', { name }))
+
+    return within(await screen.findByRole('dialog', { name: 'Page 4' }))
+  }
+
+  beforeEach(() => { reader.marks = [aMark(4, 'The harbour library')] })
+
+  it('is changed from the list, and removed when it is emptied', async () => {
+    await openIssue()
+    const dialog = await writeNote('Edit the note')
+    expect(dialog.getByRole('textbox')).toHaveValue('The harbour library')
+    await userEvent.clear(dialog.getByRole('textbox'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText('The note was removed')).toBeVisible()
+    expect(reader.marks).toMatchObject([{ page: 4, note: null }])
+  })
+
+  it('stays as it was after Cancel and after Escape, and Escape closes nothing else', async () => {
+    await openIssue()
+    const dialog = await writeNote('Edit the note')
+    await userEvent.type(dialog.getByRole('textbox'), ' of Ghita Nørby')
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await userEvent.click(panel().getByRole('button', { name: 'Actions for the bookmark of page 4' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit the note' }))
+    const again = within(await screen.findByRole('dialog', { name: 'Page 4' }))
+    expect(again.getByRole('textbox')).toHaveValue('The harbour library')
+    await userEvent.type(again.getByRole('textbox'), ' again{Escape}')
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(panel().getByText('The harbour library')).toBeVisible()
+    expect(reader.api.history.put).toEqual([])
+  })
+
+  it('stays in the field when the server refuses it', async () => {
+    await openIssue()
+    const dialog = await writeNote('Edit the note')
+    reader.refusal = { status: 500, message: 'Internal error' }
+    await userEvent.type(dialog.getByRole('textbox'), '!')
+    await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('The note could not be saved. Try again.')
+    expect(dialog.getByRole('textbox')).toHaveValue('The harbour library!')
+  })
+
+  it('is shown whole when two joined notes are too long, and is saved once it is shorter', async () => {
+    const joined = 'æ'.repeat(2100)
+    reader.marks = [aMark(4, joined)]
+    await openIssue()
+    const dialog = await writeNote('Edit the note')
+    expect(dialog.getByRole('textbox')).toHaveValue(joined)
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(dialog.getByRole('alert')).toHaveTextContent('A note holds 2,000 characters.')
+
+    await userEvent.clear(dialog.getByRole('textbox'))
+    await userEvent.type(dialog.getByRole('textbox'), 'Short')
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+})
+
+describe('the list of bookmarks', () => {
+  async function openList() {
+    press('o')
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+  }
+
+  it('stands in the order of the pages, and a press opens the page', async () => {
+    reader.marks = [aMark(4), aMark(9, 'The crossword')]
+    await openIssue()
+    await openList()
+    const entries = within(await panel().findByRole('list', { name: 'Bookmarks' })).getAllByRole('button', { name: /^Page/ })
+    expect(entries.map(({ textContent }) => textContent)).toEqual(['Page 4', 'Page 9The crossword'])
+
+    await userEvent.click(entries[1])
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12, page 9 bookmarked')
+    expect(entries[1]).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('region', { name: /Sample Weekly/ })).toHaveFocus()
+  })
+
+  it('opens the last page for a mark that a shorter file left past the end, and removes it by its own number', async () => {
+    reader.marks = [aMark(40)]
+    await openIssue()
+    await openList()
+    await userEvent.click(await panel().findByRole('button', { name: 'Page 40' }))
+    expect(announced()).toHaveTextContent('Page 12 of 12')
+
+    await userEvent.click(panel().getByRole('button', { name: 'Actions for the bookmark of page 40' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the bookmark' }))
+    await waitFor(() => expect(reader.marks).toEqual([]))
+    expect(reader.api.history.delete[0].url).toBe('/api/reading/issues/issue-1/bookmarks/40')
+    expect(panel().getByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+  })
+
+  it('offers to load again after a failure', async () => {
+    // The client asks once more by itself.
+    reader.unreadable = 2
+    reader.marks = [aMark(4)]
+    await openIssue()
+    await openList()
+    expect(await panel().findByText('The bookmarks could not be loaded.', {}, { timeout: 4000 })).toBeVisible()
+    await userEvent.click(panel().getByRole('button', { name: 'Retry' }))
+    expect(await panel().findByRole('button', { name: 'Page 4' })).toBeVisible()
+  })
+})
+
+describe('the overview of all pages', () => {
+  it('marks the shown and the bookmarked pages, and a press opens a page', async () => {
+    reader.marks = [aMark(4)]
+    await openIssue()
+    await userEvent.click(button('Pages and bookmarks'))
+    expect(panel().getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')
+    expect(await panel().findByRole('button', { name: 'Page 4, bookmarked' })).not.toHaveAttribute('aria-current')
+
+    await userEvent.click(panel().getByRole('button', { name: 'Page 9' }))
+    expect(announced()).toHaveTextContent('Pages 8 and 9 of 12')
+    expect(panel().getByRole('button', { name: 'Page 8' })).toHaveAttribute('aria-current', 'page')
+    expect(panel().getByRole('button', { name: 'Page 9' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('is walked with the arrows, and Backspace leads back from there until no jump is left', async () => {
+    await openIssue()
+    press('o')
+    expect(panel().getByRole('button', { name: 'Page 1' })).toHaveFocus()
+    press('End')
+    expect(panel().getByRole('button', { name: 'Page 12' })).toHaveFocus()
+    // The arrows of the overview turn no page.
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+
+    await userEvent.keyboard('{Enter}')
+    expect(announced()).toHaveTextContent('Page 12 of 12')
+    expect(button('Back to page 1')).toBeInTheDocument()
+    expect(panel().getByRole('button', { name: 'Page 12' })).toHaveFocus()
+
+    press('Backspace')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+    expect(screen.queryByRole('button', { name: /^Back to page/ })).toBeNull()
+    press('Backspace')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+    expect(screen.queryByText('Reading home')).toBeNull()
+  })
+
+  it('has the shown page in the tab order while the focus is elsewhere', async () => {
+    await openIssue()
+    await userEvent.click(button('Pages and bookmarks'))
+    for (let turn = 0; turn < 3; turn++) press('ArrowRight')
+    expect(announced()).toHaveTextContent('Pages 6 and 7 of 12')
+    expect(panel().getByRole('button', { name: 'Page 6' })).toHaveAttribute('tabindex', '0')
+    expect(panel().getByRole('button', { name: 'Page 1' })).toHaveAttribute('tabindex', '-1')
+  })
+
+  it('keeps the place of a picture that failed, which can be pressed', async () => {
+    reader.api.onGet(/\/pages\/\d+$/).reply(({ params }) => (
+      (params as { width: number }).width === 240 ? [500] : [200, new Blob(['jpeg'])]
+    ))
+    await openIssue()
+    press('o')
+    await waitFor(() => expect(reader.api.history.get.some(({ params }) => params?.width === 240)).toBe(true))
+    await userEvent.click(panel().getByRole('button', { name: 'Page 4' }))
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+  })
+})
+
+describe('the panel', () => {
+  it('opens at the list that was shown last, and its buttons close it or change the tab', async () => {
+    await openIssue()
+    await userEvent.click(button('Pages and bookmarks'))
+    expect(panel().getByRole('tab', { name: 'Pages' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(panel().getByRole('tab', { name: 'Bookmarks' }))
+
+    await userEvent.click(button('Search this issue'))
+    expect(panel().getByRole('tab', { name: 'Search' })).toHaveAttribute('aria-selected', 'true')
+    expect(panel().getByRole('textbox', { name: 'Words on the pages' })).toHaveFocus()
+    expect(button('Search this issue')).toHaveAttribute('aria-expanded', 'true')
+    expect(button('Pages and bookmarks')).toHaveAttribute('aria-expanded', 'false')
+
+    await userEvent.click(button('Pages and bookmarks'))
+    expect(panel().getByRole('tab', { name: 'Bookmarks' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(button('Pages and bookmarks'))
+    expect(screen.queryByRole('complementary')).toBeNull()
+  })
+
+  it('covers the pages below 768 px and closes after a choice', async () => {
+    vi.stubGlobal('matchMedia', isCovered)
+    await openIssue()
+    await userEvent.click(button('Pages and bookmarks'))
+    await userEvent.click(panel().getByRole('button', { name: 'Page 4' }))
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
+  })
+
+  it('closes with Escape and with O before the issue does', async () => {
+    await openIssue()
+    press('o')
+    press('Escape')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    press('o')
+    press('o')
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(screen.queryByText('Reading home')).toBeNull()
+  })
+})
+
+describe('the way back after a jump', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('leaves a look at the last page unread and the member at page 12', async () => {
+    await openIssue({ ...HUNDRED_PAGES, reading: { page: 10, readAt: null, updatedAt: null } })
+    press('ArrowRight')
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(reader.reports()).toEqual([12])
+
+    press('End')
+    expect(announced()).toHaveTextContent('Page 100 of 100')
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(reader.reports()).toEqual([12])
+
+    press('Backspace')
+    expect(announced()).toHaveTextContent('Pages 12 and 13 of 100')
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(new Set(reader.reports())).toEqual(new Set([12]))
+  })
+})
+
+describe('the issues beside this one', () => {
+  const NEIGHBOURS = {
+    previous: { publicId: 'issue-0', designation: { date: null, week: 50, number: null, year: 2026 } },
+    next: { publicId: 'issue-2', designation: { date: null, week: 52, number: null, year: 2026 } },
+  }
+
+  it('are offered on the first and the last page, and keys still end there', async () => {
+    await openIssue(NEIGHBOURS)
+    expect(button('Previous issue Week 50, 2026')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Next issue/ })).toBeNull()
+    press('ArrowLeft')
+    expect(announced()).toHaveTextContent('Page 1 of 12')
+
+    press('End')
+    expect(button('Next issue Week 52, 2026')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Previous issue/ })).toBeNull()
+    press('ArrowRight')
+    expect(announced()).toHaveTextContent('Page 12 of 12')
+  })
+
+  it('leave the focus to the pages when they go with their page', async () => {
+    await openIssue({ ...NEIGHBOURS, reading: { page: 12, readAt: null, updatedAt: null } })
+    act(() => button(/^Next issue/).focus())
+    press('ArrowLeft')
+    expect(screen.queryByRole('button', { name: /^Next issue/ })).toBeNull()
+    expect(screen.getByRole('region', { name: /Sample Weekly/ })).toHaveFocus()
+  })
+
+  it('take the place of this one in the history, where the member stopped in them, and keep full screen', async () => {
+    reader.api.onGet('/api/reading/issues/issue-2').reply(200, {
+      data: { ...ISSUE, publicId: 'issue-2', designation: NEIGHBOURS.next.designation, reading: { page: 7, readAt: null, updatedAt: null } },
+    })
+    await openIssue(NEIGHBOURS)
+    press('f')
+    press('End')
+    await userEvent.click(button(/^Next issue/))
+
+    expect(await screen.findByRole('region', { name: 'Sample Weekly, Week 52, 2026' })).toHaveFocus()
+    expect(announced()).toHaveTextContent('Pages 6 and 7 of 12')
+    expect(button('Leave full screen')).toBeInTheDocument()
+    press('Escape')
+    press('Escape')
+    expect(screen.getByText('Reading home')).toBeVisible()
+  })
+})
+
+describe('the menu View', () => {
+  const choose = async (role: 'menuitemradio' | 'menuitem', name: string) => {
+    await userEvent.click(button('View'))
+    await userEvent.click(screen.getByRole(role, { name }))
+    await userEvent.keyboard('{Escape}')
+  }
+
+  it('keeps the layout, the size and the paper for every issue of the account on this device', async () => {
+    useAuthStore.setState({ user: { publicId: 'ghita', email: 'ghita@baander.app', name: 'Ghita Nørby', roles: [] } })
+    await openIssue()
+    await choose('menuitemradio', 'One page')
+    await choose('menuitemradio', 'Fit width')
+    await choose('menuitemradio', 'Warm')
+    press('ArrowRight')
+    press('PageDown')
+    press('PageDown')
+    expect(announced()).toHaveTextContent(/^Page \d+ of 12$/)
+    expect(screen.getByRole('region', { name: /Sample Weekly/ })).toHaveAttribute('data-paper', 'warm')
+    expect(useReaderViewStore.getState().views).toEqual({
+      ghita: { layout: 'one', fit: 'width', paper: 'warm', list: 'pages' },
+    })
+    useAuthStore.setState(useAuthStore.getInitialState())
+  })
+
+  it('has the download and full screen where the upper bar has no room for them', async () => {
+    reader.stage = { width: 390, height: 800 }
+    await openIssue()
+    expect(screen.queryByRole('button', { name: 'Full screen' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download the PDF' })).toBeNull()
+    await userEvent.click(button('View'))
+    expect(screen.getByRole('menuitem', { name: 'Download the PDF' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Full screen' }))
+    await userEvent.click(button('View'))
+    expect(screen.getByRole('menuitem', { name: 'Leave full screen' })).toBeInTheDocument()
+  })
+
+  it('leaves the keys to its entries while it is open', async () => {
+    await openIssue()
+    await userEvent.click(button('View'))
+    press('b')
+    press('Backspace')
+    expect(reader.api.history.put).toEqual([])
+    expect(screen.queryByText('Reading home')).toBeNull()
+  })
+})

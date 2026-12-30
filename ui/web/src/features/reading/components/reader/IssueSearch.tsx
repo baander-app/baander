@@ -1,52 +1,20 @@
-import { useEffect, useRef, type FormEvent } from 'react'
-import { Search, X } from 'lucide-react'
+import type { FormEvent } from 'react'
+import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage } from '@/shared/components/page-layout'
-import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { textRole } from '@/shared/theme'
 import { foundPagesText, MAX_QUERY_LENGTH } from '../../lib/search-text'
 import { useIssueSearch } from '../../services/use-reader-queries'
-import { Line } from '../search/line-style'
 import { MatchLine } from '../search/MatchLine'
 import { IconControl } from './IconControl'
+import { PageButton, PageNumber } from './page-entry'
 
-/** Below this width of the window the panel covers the pages, as the style below says. */
-const COVERS_PAGES = '(max-width: 767px)'
-
-const Panel = styled.aside`
+const Panel = styled.div`
   display: flex;
-  flex: none;
+  height: 100%;
   flex-direction: column;
-  width: 20rem;
-  border-inline-start: 1px solid var(--color-border);
-  outline: none;
-  background-color: var(--color-card);
-  color: var(--color-card-foreground);
-
-  @media (max-width: 767px) {
-    position: absolute;
-    inset: 0;
-    width: auto;
-    border: 0;
-  }
-`
-
-const Head = styled.div`
-  display: flex;
-  min-height: 3rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-xs) var(--space-md);
-  border-bottom: 1px solid var(--color-border);
-`
-
-const Title = styled.h2`
-  ${textRole('body')}
-  margin: 0;
-  font-weight: 600;
 `
 
 const Form = styled.form`
@@ -73,25 +41,6 @@ const Pages = styled.ol`
   list-style: none;
 `
 
-const PageButton = styled(Button)`
-  display: grid;
-  width: 100%;
-  height: auto;
-  justify-content: stretch;
-  gap: 0;
-  padding: var(--space-sm);
-  text-align: start;
-  white-space: normal;
-
-  &:hover { background-color: var(--color-hover); }
-  &[aria-current] { background-color: var(--color-selected); }
-  &:is(:hover, [aria-current]) ${Line} { color: var(--color-state-muted-foreground); }
-`
-
-const PageNumber = styled.span`
-  ${textRole('mono-sm')}
-`
-
 const LoadingPage = styled(Skeleton)`
   width: 100%;
   height: 4rem;
@@ -102,7 +51,7 @@ interface FoundPagesProps {
   query: string
   /** The pages that the reader shows. */
   shown: readonly number[]
-  onChoose: (page: number) => void
+  onChoose: (page: number, byPointer: boolean) => void
 }
 
 function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
@@ -123,7 +72,7 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
             <PageButton
               variant="ghost"
               aria-current={shown.includes(page) ? 'page' : undefined}
-              onClick={() => onChoose(page)}
+              onClick={({ detail }) => onChoose(page, detail > 0)}
             >
               <PageNumber>Page {page}</PageNumber>
               <MatchLine line={line} />
@@ -135,39 +84,20 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
   )
 }
 
-interface IssueSearchPanelProps extends Omit<FoundPagesProps, 'onChoose'> {
+interface IssueSearchProps extends FoundPagesProps {
   hasText: boolean
   onSearch: (query: string) => void
-  /** @param covered whether the panel hides the page that was chosen */
-  onChoose: (page: number, covered: boolean) => void
-  onClose: () => void
 }
 
-/** Finds words on the pages of the open issue. The keys of the reader rest while the focus is here. */
-export function IssueSearchPanel({ hasText, onSearch, onChoose, onClose, ...found }: IssueSearchPanelProps) {
-  const panel = useRef<HTMLElement>(null)
-  useEffect(() => { (panel.current?.querySelector('input') ?? panel.current)?.focus() }, [])
-
+/** Finds words on the pages of the open issue. */
+export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     onSearch(String(new FormData(event.currentTarget).get('q') ?? '').trim())
   }
 
   return (
-    <Panel
-      ref={panel}
-      tabIndex={-1}
-      aria-label="Search this issue"
-      onKeyDown={event => {
-        if (event.key !== 'Escape') return
-        event.stopPropagation()
-        onClose()
-      }}
-    >
-      <Head>
-        <Title>Search this issue</Title>
-        <IconControl label="Close the search" onClick={onClose}><X /></IconControl>
-      </Head>
+    <Panel>
       {hasText && (
         <Form role="search" aria-label="Search this issue" onSubmit={submit}>
           <Input
@@ -177,15 +107,14 @@ export function IssueSearchPanel({ hasText, onSearch, onChoose, onClose, ...foun
             autoComplete="off"
             aria-label="Words on the pages"
             placeholder="Words on the pages"
+            data-opens-here
           />
           <IconControl label="Search" type="submit"><Search /></IconControl>
         </Form>
       )}
       <Results>
         {!hasText && <PageMessage>This issue has no searchable text.</PageMessage>}
-        {found.query !== '' && (
-          <FoundPages {...found} onChoose={page => onChoose(page, window.matchMedia(COVERS_PAGES).matches)} />
-        )}
+        {found.query !== '' && <FoundPages {...found} />}
       </Results>
     </Panel>
   )

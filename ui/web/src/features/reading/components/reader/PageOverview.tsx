@@ -1,0 +1,255 @@
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import styled from 'styled-components'
+import { Button } from '@/shared/components/ui/button'
+import { textRole } from '@/shared/theme'
+import type { SmallPictures } from '../../services/small-pictures'
+import { useSmallPicture, useSmallPictures } from '../../services/use-page-pictures'
+import { BookmarkSign } from './BookmarkSign'
+import {
+  COLUMN_GAP,
+  ENTRY_EDGE,
+  overviewGrid,
+  pagesInNeed,
+  pagesOfRow,
+  pictureSize,
+  rowHeight,
+  rowOf,
+  rowStart,
+} from './overview-grid'
+import { invertedPaper, PaperTint } from './page-paper'
+import type { Size } from './page-geometry'
+import type { PageSizes } from './page-spreads'
+
+/** Rows drawn above and below those in sight, whose pictures are loaded too. */
+const ROWS_NEAR = 3
+
+const EDGE = 16
+
+const Scroller = styled.div`
+  height: 100%;
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  padding: 0 var(--space-md);
+`
+
+const Rows = styled.ol`
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+`
+
+const Cell = styled.li`
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  align-content: start;
+`
+
+const Entry = styled(Button)`
+  display: grid;
+  width: 100%;
+  height: auto;
+  justify-items: center;
+  gap: var(--space-xs);
+  padding: ${ENTRY_EDGE - 1}px;
+  white-space: normal;
+
+  &:hover { background-color: var(--color-hover); }
+  &[aria-current] { background-color: var(--color-selected); }
+`
+
+/** The place keeps the page's proportions whether the picture is there or not. */
+const Place = styled.span`
+  position: relative;
+  isolation: isolate;
+  display: block;
+  outline: 1px solid var(--color-border);
+  background-color: var(--color-muted);
+`
+
+const Picture = styled.img`
+  display: block;
+  width: 100%;
+  height: 100%;
+  ${invertedPaper}
+`
+
+const Number = styled.span`
+  ${textRole('mono-sm')}
+
+  [aria-current] > & { font-weight: 600; }
+`
+
+const Sign = styled.span`
+  position: absolute;
+  top: 0;
+  right: 6px;
+`
+
+interface SmallPageProps {
+  pictures: SmallPictures
+  page: number
+  size: Size
+  bookmarked: boolean
+}
+
+function SmallPage({ pictures, page, size, bookmarked }: SmallPageProps) {
+  const src = useSmallPicture(pictures, page)
+
+  return (
+    <Place style={size}>
+      {src && <Picture src={src} alt="" draggable={false} />}
+      {src && <PaperTint />}
+      {bookmarked && <Sign><BookmarkSign scale={0.6} /></Sign>}
+    </Place>
+  )
+}
+
+interface PageOverviewProps {
+  issueId: string
+  pageCount: number
+  pageSizes: PageSizes
+  /** The pages that the reader shows. */
+  shown: readonly number[]
+  isBookmarked: (page: number) => boolean
+  /** @param byPointer whether a pointer chose the page, which leaves the focus to the pages */
+  onChoose: (page: number, byPointer: boolean) => void
+}
+
+/** Small pictures of all pages. One page at a time is in the tab order, and the arrow keys lead to the others. */
+export function PageOverview({ issueId, pageCount, pageSizes, shown, isBookmarked, onChoose }: PageOverviewProps) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  /** The page that has the focus. Without one, the Tab key leads to the shown page. */
+  const [focused, setFocused] = useState<number | null>(null)
+  const tabbable = focused ?? shown[0]
+  const grid = overviewGrid(width)
+  const tabbableRow = rowOf(tabbable, grid)
+  const rangeExtractor = useCallback((range: Range) => (
+    [...new Set([...defaultRangeExtractor(range), tabbableRow])].sort((one, other) => one - other)
+  ), [tabbableRow])
+  // Rows of another width are other rows, so that no height of the former width is kept.
+  const getItemKey = useCallback((row: number) => `${width}:${row}`, [width])
+  const rows = useVirtualizer({
+    count: width > 0 ? Math.ceil(pageCount / grid.columns) : 0,
+    getScrollElement: () => scroller.current,
+    estimateSize: row => rowHeight(row, grid, pageSizes, pageCount),
+    getItemKey,
+    paddingStart: EDGE,
+    paddingEnd: EDGE,
+    overscan: ROWS_NEAR,
+    rangeExtractor,
+  })
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    const measure = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(element)
+      setWidth(element.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0))
+    }
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(element)
+
+    return () => observer.disconnect()
+  }, [])
+
+  /** Where the overview scrolled to by itself. Any other place is one that the member scrolled to. */
+  const ownPlace = useRef<number | null>(null)
+  const follows = useRef(true)
+  const firstShown = shown[0]
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element || width === 0 || !follows.current) return
+    const row = rowOf(firstShown, grid)
+    const start = EDGE + rowStart(row, grid, pageSizes, pageCount)
+    const height = rowHeight(row, grid, pageSizes, pageCount)
+    const inView = start >= element.scrollTop && start + height <= element.scrollTop + element.clientHeight
+    if (ownPlace.current === null || !inView) element.scrollTop = start - (element.clientHeight - height) / 2
+    ownPlace.current = element.scrollTop
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another page or another width moves the overview.
+  }, [firstShown, width])
+
+  const onScroll = () => {
+    const element = scroller.current
+    if (element && ownPlace.current !== null && Math.abs(element.scrollTop - ownPlace.current) >= 1) follows.current = false
+  }
+
+  const drawn = rows.getVirtualItems()
+  const sight = rows.range && { first: rows.range.startIndex, last: rows.range.endIndex }
+  const pictures = useSmallPictures(issueId, sight ? pagesInNeed(sight, ROWS_NEAR, grid, pageCount) : [])
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    const steps: Partial<Record<string, number>> = {
+      ArrowRight: tabbable + 1,
+      ArrowLeft: tabbable - 1,
+      ArrowDown: tabbable + grid.columns,
+      ArrowUp: tabbable - grid.columns,
+      Home: 1,
+      End: pageCount,
+    }
+    const next = steps[event.key]
+    if (next === undefined) return
+    event.preventDefault()
+    if (next < 1 || next > pageCount) return
+    flushSync(() => setFocused(next))
+    scroller.current?.querySelector<HTMLElement>(`[data-overview-page='${next}']`)?.focus()
+  }
+
+  return (
+    <Scroller
+      ref={scroller}
+      tabIndex={-1}
+      onScroll={onScroll}
+      onKeyDown={onKeyDown}
+      onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
+    >
+      <Rows aria-label="Pages" style={{ height: rows.getTotalSize() }}>
+        {drawn.flatMap(({ index: row, start, size: height }) => pagesOfRow(row, grid, pageCount).map((page, column) => {
+          const bookmarked = isBookmarked(page)
+
+          return (
+            <Cell
+              key={page}
+              aria-setsize={pageCount}
+              aria-posinset={page}
+              style={{
+                width: grid.cellWidth,
+                height,
+                transform: `translate(${column * (grid.cellWidth + COLUMN_GAP)}px, ${start}px)`,
+              }}
+            >
+              <Entry
+                variant="ghost"
+                aria-label={bookmarked ? `Page ${page}, bookmarked` : `Page ${page}`}
+                aria-current={shown.includes(page) ? 'page' : undefined}
+                data-overview-page={page}
+                data-opens-here={page === tabbable || undefined}
+                tabIndex={page === tabbable ? 0 : -1}
+                onFocus={() => setFocused(page)}
+                onClick={({ detail }) => {
+                  follows.current = true
+                  onChoose(page, detail > 0)
+                }}
+              >
+                <SmallPage
+                  pictures={pictures}
+                  page={page}
+                  size={pictureSize(page, grid, pageSizes)}
+                  bookmarked={bookmarked}
+                />
+                <Number>{page}</Number>
+              </Entry>
+            </Cell>
+          )
+        }))}
+      </Rows>
+    </Scroller>
+  )
+}

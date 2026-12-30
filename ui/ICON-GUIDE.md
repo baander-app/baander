@@ -149,6 +149,10 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | TV series | `Tv` | Media type. TV mode has no icon of its own |
 | Audiobooks | `BookHeadphones` | Media type, and an audiobook without a cover |
 | Reading (magazines and newspapers) | `BookOpen` | Media type, and an issue without a cover |
+| Bookmark | `Bookmark` | Reader and sidebar schema. Filled once the page has one |
+| Panel with pages, bookmarks and search | `PanelRight` | Reader |
+| View (pages, size and paper) | `Settings2` | Reader. Not for the settings of the application |
+| Back to the page before a jump | `Undo2` | Reader |
 | Exit fullscreen | `Minimize` | Lyrics overlay |
 | Missing image | `ImageOff` | Fallback |
 | Globe | `Globe` | Country picker |

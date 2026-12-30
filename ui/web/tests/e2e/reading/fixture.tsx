@@ -12,10 +12,15 @@ import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { IssueReaderPage } from '@/features/reading/pages/IssueReaderPage'
 import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
+import { ReadingMarksPage } from '@/features/reading/pages/ReadingMarksPage'
+import { Toaster } from '@/shared/components/ui/sonner'
 import { generateDpopKeyPair } from '@/shared/crypto/dpop-key-pair'
 import { setDpopKeyPair } from '@/shared/crypto/dpop-store'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
+import { LIVE_QUERY_DESCRIPTORS } from '@/shared/live/descriptors'
+import type { LiveFamily } from '@/shared/live/protocol'
 import { OwnedQueryClient } from '@/shared/live/query-client'
+import { LiveQueryCoordinator } from '@/shared/live/query-coordinator'
 import { ThemeProvider } from '@/shared/theme'
 
 /** Stands for the application around the reader: the main area, the global shortcuts and the player bar. */
@@ -29,6 +34,7 @@ export function Frame() {
         <Routes>
           <Route path="/" element={<Link to="/reading/issues/sampleIssue0000000001">Open the issue</Link>} />
           <Route path="/reading" element={<ReadingHomePage />} />
+          <Route path="/reading/bookmarks" element={<ReadingMarksPage />} />
           <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
         </Routes>
       </main>
@@ -36,6 +42,31 @@ export function Frame() {
       <NowPlayingBar />
     </div>
   )
+}
+
+const LIVE_FAMILIES: LiveFamily[] = ['catalog', 'activity']
+
+/** Refreshes as the live updates do. The spec calls `announceChange` in the place of the server's message. */
+function startLiveUpdates(): OwnedQueryClient {
+  const client = new OwnedQueryClient()
+  const coordinator = new LiveQueryCoordinator(client, {
+    getSnapshot: () => ({
+      status: 'current',
+      authorityReady: true,
+      families: LIVE_FAMILIES,
+      authorizationFingerprint: 'a'.repeat(16),
+      health: { state: 'current', oldestPendingAgeMs: null },
+    }),
+    subscribe: () => () => undefined,
+    subscribeEvents: () => () => undefined,
+    completeRecovery: () => undefined,
+    resourceReadFailed: () => undefined,
+  }, LIVE_QUERY_DESCRIPTORS)
+  client.setCoordinator(coordinator)
+  coordinator.start()
+  Object.assign(window, { announceChange: () => coordinator.hint(['activity']) })
+
+  return client
 }
 
 setDpopKeyPair(await generateDpopKeyPair())
@@ -48,10 +79,11 @@ usePlayerStore.setState({
 })
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider>
-    <QueryClientProvider client={new OwnedQueryClient()}>
+    <QueryClientProvider client={startLiveUpdates()}>
       <BrowserRouter>
         <Frame />
       </BrowserRouter>
+      <Toaster />
     </QueryClientProvider>
   </ThemeProvider>,
 )

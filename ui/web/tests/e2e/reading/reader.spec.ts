@@ -1,50 +1,8 @@
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { ISSUE_PATH, serveSampleIssue, type PositionReport, type SampleIssue } from './sample-issue'
+import { expect, test } from '@playwright/test'
+import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
+import { ISSUE_PATH, serveSampleIssue, type PositionReport } from './sample-issue'
 
-const PHONE = { width: 390, height: 844 }
-
-// WebKit cannot map a host name to the loopback, so its fixture requests are answered from the loopback server.
-test.beforeEach(async ({ context, baseURL }, testInfo) => {
-  if (testInfo.project.name === 'webkit') await reachLoopback(context, baseURL!)
-})
-
-async function reachLoopback(context: BrowserContext, baseURL: string) {
-  const fixture = new URL(baseURL)
-  await context.route(url => url.host === fixture.host, async route => {
-    const target = new URL(route.request().url())
-    target.hostname = '127.0.0.1'
-    await route.fulfill({ response: await route.fetch({ url: target.href }) })
-  })
-}
-
-const reader = (page: Page) => page.getByRole('region', { name: /Sample Weekly/ })
-const announced = (page: Page) => reader(page).getByRole('status').first()
-const picture = (page: Page, number: number) => page.getByRole('img', { name: `Page ${number}`, exact: true })
-
-async function openIssue(page: Page, issue: SampleIssue = {}) {
-  const server = await serveSampleIssue(page, issue)
-  await page.goto(ISSUE_PATH)
-  await expect(reader(page)).toBeVisible()
-
-  return server
-}
-
-async function box(locator: Locator) {
-  const found = await locator.boundingBox()
-  if (!found) throw new Error('The element has no box.')
-
-  return found
-}
-
-/** Reads the box once nothing moves there any more, since a page that turns or zooms takes its time. */
-async function restingBox(locator: Locator) {
-  await expect(locator).toBeVisible()
-  await locator.evaluate(() => Promise.allSettled(
-    document.getAnimations().filter(animation => animation instanceof CSSTransition).map(({ finished }) => finished),
-  ))
-
-  return box(locator)
-}
+test.beforeEach(reachFixture)
 
 test('turns, zooms, reads on with the keyboard alone and resumes', async ({ page }) => {
   const server = await openIssue(page, { readPage: 6 })
@@ -161,7 +119,7 @@ test('searches beside the pages in a wide window and over them in a narrow one',
   await openIssue(page)
   await page.keyboard.press('ArrowRight')
   await page.getByRole('button', { name: 'Search this issue' }).click()
-  const panel = page.getByRole('complementary', { name: 'Search this issue' })
+  const panel = page.getByRole('complementary', { name: 'Pages, bookmarks and search' })
   // The words belong to the field, which has the focus: `f` alone would open full screen.
   await page.keyboard.type('for the harbour')
   await page.keyboard.press('Enter')

@@ -13,16 +13,24 @@ import {
   type SheetRoom,
   type Size,
 } from './page-geometry'
-import { pageAspect, pageSpreads, type PageSizes } from './page-spreads'
+import { pageAspect, pageShares, pageSpreads, type PageLayout, type PageSizes } from './page-spreads'
 import {
   ARROW_STEP,
   FLICK_SPEED,
   KEY_ZOOM,
   PAGE_STEP,
+  SIGN_INSET,
+  SIGN_WIDTH,
   TAP_ZOOM,
   TURN_SHARE,
   TWO_PAGES_FROM,
 } from './reader-thresholds'
+
+/** A page that a jump left. */
+interface LeftPage {
+  readonly page: number
+  readonly turned: boolean
+}
 
 export interface ReaderState {
   readonly pageCount: number
@@ -30,6 +38,7 @@ export interface ReaderState {
   readonly stage: Size
   /** The page the reader stands at. The spread that holds it is shown, so the page outlasts a new size of the stage. */
   readonly page: number
+  readonly layout: PageLayout
   readonly fit: PageFit
   readonly shifted: boolean
   readonly view: PageView
@@ -38,8 +47,10 @@ export interface ReaderState {
   /** Whether the last change moves there, instead of following a hand or jumping. */
   readonly settles: boolean
   readonly forward: boolean
-  /** Whether another page was chosen since the issue opened. */
+  /** Whether the member turned to the shown page. One that a link or a jump opened is only looked at, and is no place to remember. */
   readonly turned: boolean
+  /** The way back through the jumps, with the last one at the end. */
+  readonly jumps: readonly LeftPage[]
 }
 
 export type ReaderChange = (state: ReaderState) => ReaderState
@@ -48,26 +59,30 @@ export interface OpenedIssue {
   pageCount: number
   pageSizes: PageSizes
   page: number | null
+  layout?: PageLayout
+  fit?: PageFit
 }
 
-export function openReader({ pageCount, pageSizes, page }: OpenedIssue): ReaderState {
+export function openReader({ pageCount, pageSizes, page, layout = 'fitting', fit = 'page' }: OpenedIssue): ReaderState {
   return {
     pageCount,
     pageSizes,
     stage: { width: 0, height: 0 },
     page: Math.min(pageCount, Math.max(1, page ?? 1)),
-    fit: 'page',
+    layout,
+    fit,
     shifted: false,
     view: FITTED,
     swipe: 0,
     settles: false,
     forward: true,
     turned: false,
+    jumps: [],
   }
 }
 
-export function showsTwoPages({ stage }: ReaderState): boolean {
-  return stage.width >= TWO_PAGES_FROM
+export function showsTwoPages({ layout, stage }: ReaderState): boolean {
+  return layout === 'two' || (layout === 'fitting' && stage.width >= TWO_PAGES_FROM)
 }
 
 function spreadsOf(state: ReaderState): number[][] {
@@ -97,6 +112,23 @@ export function placeSpread(state: ReaderState, spread: readonly number[], side:
   const view = side === 0 ? state.view : { ...state.view, across: side < 0 ? 1 : 0, down: 0 }
 
   return placeSheet(state.stage, fittedSpread(state, spread), view)
+}
+
+/**
+ * Where the sign of a bookmark stands on the stage: in the upper outer corner of what can be seen of
+ * the page, or nowhere when that is too narrow for it.
+ */
+export function placeSign(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1, page: number): Point | null {
+  const sheet = placeSpread(state, spread, side)
+  const shares = pageShares(state.pageSizes, spread)
+  const index = spread.indexOf(page)
+  const start = sheet.left + sheet.width * shares.slice(0, index).reduce((sum, share) => sum + share, 0)
+  const left = Math.max(0, start)
+  const right = Math.min(state.stage.width, start + sheet.width * shares[index])
+  if (right - left < SIGN_WIDTH + 2 * SIGN_INSET) return null
+  const isLeftPage = index === 0 && spread.length > 1
+
+  return { x: isLeftPage ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, sheet.top) }
 }
 
 export function roomToMove(state: ReaderState): SheetRoom {
@@ -145,30 +177,54 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
   }
 }
 
+/** Shows `page` without movement. Of two pages that are larger than the stage, the wanted one comes into view. */
+function openAt(state: ReaderState, page: number): ReaderState {
+  const moved = { ...state, page, swipe: 0, settles: false, forward: page > state.page }
+  const isRightPage = spreadsAround(moved).shown.indexOf(page) > 0
+
+  return { ...moved, view: { ...state.view, ...(isRightPage ? AT_RIGHT_EDGE : AT_START) } }
+}
+
+/** Jumps to a page, and remembers the one before when it goes out of sight. */
 export function goToPage(wanted: number): ReaderChange {
   return state => {
     const page = Math.min(state.pageCount, Math.max(1, wanted))
     if (page === state.page) return state
+    if (spreadsAround(state).shown.includes(page)) return openAt(state, page)
 
     return {
-      ...state,
-      page,
-      view: { ...state.view, ...AT_START },
-      swipe: 0,
-      settles: false,
-      forward: page > state.page,
-      turned: true,
+      ...openAt(state, page),
+      turned: false,
+      jumps: [...state.jumps, { page: state.page, turned: state.turned }],
     }
   }
 }
 
-export function switchFit(): ReaderChange {
-  return state => ({
-    ...state,
-    fit: state.fit === 'page' ? 'width' : 'page',
-    view: FITTED,
-    settles: true,
-  })
+/** The page that the way back leads to, or null when no jump is left. */
+export function returnPage({ jumps }: ReaderState): number | null {
+  return jumps.at(-1)?.page ?? null
+}
+
+/** Goes back to the page before the last jump. A place that was reported since then gives way to that page. */
+export function goBack(): ReaderChange {
+  return state => {
+    const left = state.jumps.at(-1)
+    if (!left) return state
+
+    return {
+      ...openAt(state, left.page),
+      turned: state.turned || left.turned,
+      jumps: state.jumps.slice(0, -1),
+    }
+  }
+}
+
+export function chooseFit(fit: PageFit): ReaderChange {
+  return state => ({ ...state, fit, view: FITTED, settles: true })
+}
+
+export function chooseLayout(layout: PageLayout): ReaderChange {
+  return state => ({ ...state, layout, settles: false })
 }
 
 export function shiftPairs(): ReaderChange {

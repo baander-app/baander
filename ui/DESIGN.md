@@ -511,8 +511,8 @@ towards the text color. The state text roles reach 4.5:1 on all three fills.
   focus ring after a key, because no state fill reaches 3:1 against the surface below it.
 
 The Qt desktop client uses the state fills. The web app uses `selected` and the dot for
-the footer player's shuffle, repeat, speed and sleep timer buttons and for the chosen entry of their
-panels, and still uses `highlight` elsewhere.
+the footer player's shuffle, repeat, speed and sleep timer buttons, for the chosen entry of their
+panels and for the buttons of the reader, and still uses `highlight` elsewhere.
 
 ### Text over moving pictures
 Text on a film, a disc menu or the visualizer keeps 4.5:1 against the least favorable
@@ -588,7 +588,7 @@ item and puts no text cursor into its text. Text that someone may want to copy s
 such as details, lyrics, log lines, error messages and IDs.
 
 ### Context menus
-Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows, and the playlists of the Qt client, also show a More button with the same actions for keyboard and touch.
+Right-click opens the context menu. In the Qt client the Menu key or Shift+F10 opens it for the focused item. Movie cards and rows, the bookmarks of an issue, and the playlists of the Qt client, also show a More button with the same actions for keyboard and touch.
 
 Each item type's menu is defined in its source. The song, album and artist menus live in
 `ui/web/src/features/catalog/components/menus/`. Movie and episode menus render through
@@ -792,14 +792,14 @@ screen takes the navigation away too. What plays meanwhile is paused with a butt
 bar, on Android with the system's media controls. Every client uses the values below.
 
 - One page stands alone below 900px of the reader's own width, and two stand side by side from there on,
-  with the cover alone. "Shift pairs" moves the pairs by one page. A page that is wider than high always
-  stands alone.
+  with the cover alone. A member can also choose one page or two pages for every width. "Shift pairs" moves
+  the pairs by one page. A page that is wider than high always stands alone.
 - The page fits the window, or its width does. Zoom reaches 400 % of that size and keeps what lies under
   the pointer or the fingers in its place. A double tap leads to 250 % and back. The zoom stays when the
   page turns.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
-  global shortcuts while the reader is open.
+  global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Backspace and `F`.
 - A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
@@ -809,12 +809,78 @@ bar, on Android with the system's media controls. Every client uses the values b
   that fails says so in its place, with Retry, and the other pages still turn.
 - The text of the shown page stands beside its picture for screen readers, and every turn announces the
   page.
-- The search opens a list of 320px beside the pages, which make room for it. Where they would keep too little,
-  in a browser window below 768px and in a desktop reader below that width, it covers them, and the chosen
-  page takes its place. Each entry has its page number and one line of the text with the found words in
-  bold. The entries of the shown pages have the `selected` fill. Escape closes the list before it leaves
-  the issue, and the keys of the reader rest while the focus is in the list.
-- A page that a search result opens is no reading position until the member turns to another one.
+- A page that a link, a search result or a jump opens is no reading position until the member turns to another
+  one. A look at the last page therefore marks no issue as read.
+
+#### The panel
+
+One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and Search.
+
+- It is 320px wide beside the pages, which make room for it. Where they would keep too little, in a browser
+  window below 768px and in a desktop reader below that width, it covers them, and the chosen page takes its
+  place.
+- The panel button and `O` open it at Pages or Bookmarks, whichever was shown last on the device. Search opens
+  it at Search with the focus in the field. A button is on while one of its tabs is shown. A press on the
+  button that is on closes the panel, and a press on the other changes the tab.
+- The entries of the shown pages have the `selected` fill. A pointer that chooses a page leaves the focus to
+  the pages, and a key leaves it in the panel.
+- Escape closes the panel before it leaves the issue. The keys that turn pages rest while the focus is in the
+  panel; `B`, `O` and Backspace work there as everywhere outside of a text field.
+- **Pages** shows every page as a small picture with its number, in two columns, and in more where the panel
+  covers a wider window. It opens with the shown page in the middle and follows a turn that leaves its view,
+  until the member scrolls it. A press on a page lets it follow again. A picture that is on its way or has
+  failed keeps its place with the proportions of its page, and can be pressed. Only pictures in sight or near
+  it are loaded.
+- **Bookmarks** lists the bookmarks of the issue in the order of its pages, each with the first two lines of its
+  note and a More button. The page Bookmarks in the navigation lists those of all issues with the same menu,
+  the last changed first. After a removed bookmark the focus is on the next one.
+- **Search** has the page number and one line of the text for each result, with the found words in bold.
+
+#### Bookmarks
+
+- The bookmark concerns the page whose number stands in the page field, also when two pages are shown. The
+  name of the button says it: "Bookmark page 40", "Remove the bookmark of page 40". The key is `B`.
+- The sign on a page is a ribbon of 20 by 32px at the upper outer corner, 12px from the edge. It stays inside
+  the part of the page that can be seen, and below the upper bar while that is shown. It has the color
+  `primary` with an edge of `background`, is drawn after the paper, stays when the controls rest, and takes no
+  press. The same ribbon at 60 % stands on the small pictures. The announced name of the page ends with
+  "bookmarked".
+- A press shows at once. When the server refuses it, the bookmark goes back to what it was and a notice says
+  why.
+- The notice of a new bookmark offers a note, and the one of a removed bookmark offers Undo. While an issue is
+  open, notices stand above the lower bar and the buttons over it.
+- A note is written in a dialog, on a phone in a sheet from below, with the page's number as its title. A
+  refused note stays in the field with the reason.
+
+#### The way back and the next issue
+
+- After a jump a button on `card` says "Back to page 12", above the lower bar at its start edge; the key is
+  Backspace. The slider, the page field, Home, End and the entries of the panel are jumps when they show other
+  pages. A turn is none, and the button stays. Several jumps lead back one after the other. They are forgotten
+  when the issue closes.
+- At the end edge the last page offers "Next issue" and the first page "Previous issue", each with the name of
+  the issue. The controls come into view on the last page. Keys and swipes still end there. The new issue
+  takes the place of the old one in the history and keeps full screen.
+
+#### View and paper
+
+- The menu View holds the pages, Shift pairs, the size and the paper. It stays open after a choice, so that the
+  pages show it. Where the upper bar has no room, it also has the download and full screen; on Android it has
+  neither, because the reader has the whole window there and the app saves no originals. The upper bar keeps
+  one row at 390px.
+- The choices count for all issues, for the account on that device. Shift pairs belongs to the open issue.
+- The paper is one color operation on the picture of a page, in the small pictures too. The tokens are
+  `reader.paper` in `ui/design-tokens/tokens/reader.json`:
+
+| Paper | Operation |
+|---|---|
+| As printed | none |
+| Warm | multiplies the page with a warm white |
+| Dimmed | multiplies the page with a grey |
+| Inverted | turns lightness round and keeps the hue, photos included |
+
+- A paper changes no layout and loads no picture again. Skeletons, the reason of a failed page and the sign of
+  a bookmark are not part of the picture and keep their colors.
 
 ---
 
@@ -1017,7 +1083,7 @@ console. A device that the system calls a TV has the TV's.
 | Gradients on surfaces | Flat colors except the surface that holds the well |
 | Drop shadows on cards | No shadows except overlays and the well's shallow inset edge and faint lower lip |
 | Bounce/spring animations | ease-out only, 120ms or less |
-| Visible item menu buttons beyond Movies and the Qt client's playlists | Right-click opens item menus. Those also offer More for keyboard and touch. |
+| Visible item menu buttons beyond Movies, the Qt client's playlists and the bookmarks of an issue | Right-click opens item menus. Those also offer More for keyboard and touch. |
 | Full-page reloads for navigation | React Router `<Link>` / `useNavigate()` |
 | Client-side filtering on paginated data | Server-side filtering via API params |
 | Inline component definitions in pages | Extract to `components/` |

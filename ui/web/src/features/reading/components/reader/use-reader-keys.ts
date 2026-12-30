@@ -5,40 +5,66 @@ interface ReaderKeyActions {
   change: (change: ReaderChange) => void
   onFullScreen: () => void
   onEscape: () => void
+  onBookmark: () => void
+  onSwitchLists: () => void
+  onGoBack: () => void
 }
 
+const TEXT_FIELD = 'input, textarea, select, [contenteditable="true"]'
+/** What fades out after it closed keeps the focus for a moment, but takes no key any more. */
+const OPENS_OVER = ['dialog', 'alertdialog', 'menu']
+  .map(role => `[role="${role}"]:not([data-state="closed"])`)
+  .join(', ')
 /** The sidebar and the context panel are asides; Escape closes them, not the issue. */
-const TAKES_EVERY_KEY = 'aside, input, textarea, select, [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="menu"]'
+const TAKES_EVERY_KEY = `aside, ${TEXT_FIELD}, ${OPENS_OVER}`
 const TAKES_ARROWS = '[role="slider"], [role="tab"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"]'
 
 function isReaderKey(key: string): key is ReaderKey {
   return (READER_KEYS as readonly string[]).includes(key)
 }
 
+function isIn(target: EventTarget | null, places: string): boolean {
+  return target instanceof Element && target.closest(places) !== null
+}
+
 /** Whether the focused control needs the key itself. */
 function isTaken(key: string, target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest(TAKES_EVERY_KEY)) return true
-  if (key === ' ') return target.closest('button, a[href], summary, [role="switch"], [role="checkbox"]') !== null
+  if (isIn(target, TAKES_EVERY_KEY)) return true
+  if (key === ' ') return isIn(target, 'button, a[href], summary, [role="switch"], [role="checkbox"]')
 
-  return /^(?:Arrow|Page|Home|End)/.test(key) && target.closest(TAKES_ARROWS) !== null
+  return /^(?:Arrow|Page|Home|End)/.test(key) && isIn(target, TAKES_ARROWS)
 }
 
 /**
  * The keys of the open reader. It listens on the document, since a press on the sidebar takes the
  * focus out of the reader, and while the event goes down, ahead of the global shortcuts, which leave a
- * prevented event alone. Keys with a modifier stay theirs.
+ * prevented event alone. Keys with a modifier stay theirs. The keys of the bookmark, the lists and the
+ * way back work wherever no text is typed, also in a panel.
  */
-export function useReaderKeys({ change, onFullScreen, onEscape }: ReaderKeyActions): void {
+export function useReaderKeys({ change, ...actions }: ReaderKeyActions): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    const { key } = event
+    const { key, target } = event
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
     // Shift belongs to other shortcuts, except where a layout needs it to type a plus.
-    if ((event.shiftKey && key !== '+') || isTaken(key, event.target)) return
+    if (event.shiftKey && key !== '+') return
 
+    const everywhere = new Map([
+      ['b', actions.onBookmark],
+      ['o', actions.onSwitchLists],
+      ['backspace', actions.onGoBack],
+    ]).get(key.toLowerCase())
+    if (everywhere) {
+      if (isIn(target, TEXT_FIELD)) return
+      // The global Backspace would leave the issue, also from below a dialog.
+      event.preventDefault()
+      if (!event.repeat && !isIn(target, OPENS_OVER)) everywhere()
+      return
+    }
+
+    if (isTaken(key, target)) return
     if (isReaderKey(key)) change(pressKey(key))
-    else if (key.toLowerCase() === 'f') { if (!event.repeat) onFullScreen() }
-    else if (key === 'Escape') onEscape()
+    else if (key.toLowerCase() === 'f') { if (!event.repeat) actions.onFullScreen() }
+    else if (key === 'Escape') actions.onEscape()
     else return
     event.preventDefault()
   })

@@ -91,6 +91,13 @@ test('spacing, radii, durations, and fonts are the web scale', () => {
   });
 });
 
+test('the papers of the reader are the tokens', () => {
+  const { paper } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  assert.ok(qml.includes(`readonly property color warm: "${paper.warm.multiply}"`));
+  assert.ok(qml.includes(`readonly property color dimmed: "${paper.dimmed.multiply}"`));
+  assert.ok(qml.includes(`readonly property var inverted: ${JSON.stringify(paper.inverted.matrix.flat())}`));
+});
+
 test('focus and layout metrics fit a resizable desktop window', () => {
   const focus = group('focus');
   const ring = focus.ringColor === 'desktopTheme.color.ring' ? THEMES.dark.violet.colors.ring : focus.ringColor;

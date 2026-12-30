@@ -6,6 +6,8 @@ import { textRole } from '@/shared/theme'
 const ThemedToaster = styled(Sonner)`
   &&& {
     font-family: var(--font-ui);
+    /* A page with controls at its lower edge lifts the notices above them. */
+    margin-bottom: var(--notice-lift, 0px);
   }
 
   &&& [data-title] {

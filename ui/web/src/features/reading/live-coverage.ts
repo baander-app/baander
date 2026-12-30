@@ -52,6 +52,29 @@ export const readingLiveCoverage = [
     behaviorVerification: { unitProofs: ['tests/live-updates/reading-consumers.test.tsx'] },
   },
   {
+    id: 'reading.marks',
+    family: 'activity',
+    policy: {
+      kind: 'stored',
+      reason: 'A member\'s bookmark on one device shows on the others, in the open issue and in the list of all issues. A join of issues and a change of access move marks too.',
+    },
+    audiences: ['library', 'user'],
+    sourceTables: ['page_marks', 'publications', 'publication_issues', 'issue_copies'],
+    deploymentTables: [],
+    sources: ['/api/reading/issues/{issueId}/marks', '/api/user/reading-marks'],
+    keyVariants: ['readingKeys.marks(issueId)', 'readingKeys.allMarks(params)'],
+    dependentFamilies: [],
+    mirrors: [],
+    responseCaches: ['authoritative-read'],
+    consumers: [
+      'src/features/reading/api/marks.ts#useQuery:readingKeys.marks(issueId)',
+      'src/features/reading/api/marks.ts#useQuery:readingKeys.allMarks(params)',
+      'src/features/reading/api/marks.ts#getReadingMarks:generated',
+    ],
+    coverageVerification: ['tests/live-updates/coverage.test.ts'],
+    behaviorVerification: { unitProofs: ['tests/live-updates/reading-consumers.test.tsx'] },
+  },
+  {
     id: 'reading.review',
     family: 'catalog',
     policy: {

@@ -7,27 +7,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/shared/components/ui/tooltip'
+import { iconControlOn } from '@/shared/theme'
 
 const StateButton = styled(Button)`
   position: relative;
 
-  &[data-on='true'],
-  &[data-on='true']:hover {
-    background-color: var(--color-selected);
-    color: var(--color-state-accent-text);
-  }
-
-  /* The white accent has no hue, so the fill and the icon alone would not show the state. */
-  &[data-on='true']::after {
-    content: '';
-    position: absolute;
-    bottom: 0.1875rem;
-    left: calc(50% - 1.5px);
-    width: 3px;
-    height: 3px;
-    border-radius: 9999px;
-    background-color: currentColor;
-  }
+  &[data-on='true'] { ${iconControlOn} }
 `
 
 interface PlayerBarButtonProps extends ComponentProps<'button'> {

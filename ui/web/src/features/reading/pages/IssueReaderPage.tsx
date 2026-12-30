@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams, type Location } from 'react-router-dom'
 import styled from 'styled-components'
 import { NARROW_LAYOUT_QUERY, useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { isGone } from '@/shared/api-client/answers'
@@ -8,8 +8,22 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import type { IssueDetail } from '../api/types'
 import { IssueReader } from '../components/reader/IssueReader'
 import { ReaderNotice, UnreadableIssue } from '../components/reader/UnreadableIssue'
-import { publicationRoute, READING_HOME } from '../lib/reading-routes'
+import { useFullWindow } from '../components/reader/use-full-window'
+import { issueRoute, publicationRoute, READING_HOME } from '../lib/reading-routes'
 import { useOpenedIssue } from '../services/use-reader-queries'
+
+/** The room of the reader. It covers the application in full screen, also while the next issue opens. */
+const Room = styled.div`
+  height: 100%;
+
+  &[data-full] {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    height: auto;
+    background-color: var(--color-background);
+  }
+`
 
 const Opening = styled.div`
   display: flex;
@@ -32,35 +46,52 @@ function pagesOf({ state, pageCount, pageSizes }: IssueDetail): number {
   return state === 'readable' ? pageCount ?? pageSizes.length : 0
 }
 
+/** What the entry of the history keeps when another address takes its place. */
+interface OpenedEntry {
+  /** Whether nothing of the application lies behind it. */
+  startsVisit: boolean
+}
+
+function openedEntry({ key, state }: Location): OpenedEntry {
+  return { startsVisit: key === 'default' || (state as OpenedEntry | null)?.startsVisit === true }
+}
+
 /**
- * The page in the address, which a search result asks for. It goes from the address as soon as the
- * member turns to another page, so that a reload opens the issue where they stopped.
+ * The page in the address, which a search result or a bookmark asks for. It goes from the address as
+ * soon as the member turns to another page, so that a reload opens the issue where they stopped.
  */
-function useAskedPage() {
+function useAskedPage(entry: OpenedEntry) {
   const [params, setParams] = useSearchParams()
   const [askedPage] = useState(() => {
     const page = Number(params.get('page'))
     return Number.isSafeInteger(page) && page > 0 ? page : null
   })
   const forgetPage = () => {
-    if (params.has('page')) setParams({}, { replace: true })
+    if (params.has('page')) setParams({}, { replace: true, state: entry })
   }
 
   return { askedPage, forgetPage }
 }
 
-function OpenedIssue({ issueId }: { issueId: string }) {
+interface OpenedIssueProps {
+  issueId: string
+  full: boolean
+  onSwitchFull: (full: boolean) => void
+}
+
+function OpenedIssue({ issueId, full, onSwitchFull }: OpenedIssueProps) {
   const { data: issue, error, isFetching, refetch } = useOpenedIssue(issueId)
   const navigate = useNavigate()
+  const location = useLocation()
   // Taken once, because a change of the address gives the same entry another key.
-  const [{ key }] = useState(useLocation())
-  const { askedPage, forgetPage } = useAskedPage()
+  const [entry] = useState(() => openedEntry(location))
+  const { askedPage, forgetPage } = useAskedPage(entry)
 
   const leave = () => {
-    // The first entry of a visit has nothing of the application behind it.
-    if (key !== 'default') navigate(-1)
+    if (!entry.startsVisit) navigate(-1)
     else navigate(issue ? publicationRoute(issue.publication.publicId) : READING_HOME)
   }
+  const openInPlace = (nextId: string) => navigate(issueRoute(nextId), { replace: true, state: entry })
   const retry = () => { refetch().catch(() => undefined) }
 
   if (issue) {
@@ -71,8 +102,11 @@ function OpenedIssue({ issueId }: { issueId: string }) {
           issue={issue}
           pageCount={pageCount}
           askedPage={askedPage}
+          full={full}
+          onSwitchFull={onSwitchFull}
           onTurn={forgetPage}
           onLeave={leave}
+          onOpenIssue={openInPlace}
         />
       )
     }
@@ -117,7 +151,12 @@ function useRoomOfShell() {
 /** Opens each issue afresh, so that one never shows the page or the zoom of another. */
 export function IssueReaderPage() {
   const { issueId = '' } = useParams<{ issueId: string }>()
+  const { full, setFullWindow } = useFullWindow()
   useRoomOfShell()
 
-  return <OpenedIssue key={issueId} issueId={issueId} />
+  return (
+    <Room data-full={full || undefined}>
+      <OpenedIssue key={issueId} issueId={issueId} full={full} onSwitchFull={setFullWindow} />
+    </Room>
+  )
 }

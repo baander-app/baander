@@ -9,7 +9,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   timeout: 30_000,
-  globalTimeout: 300_000,
+  globalTimeout: 600_000,
   retries: 0,
   forbidOnly: !!process.env.CI,
   reporter: [['list']],

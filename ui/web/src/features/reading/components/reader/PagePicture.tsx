@@ -1,5 +1,5 @@
 import { VisuallyHidden } from 'radix-ui'
-import styled from 'styled-components'
+import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
@@ -8,11 +8,18 @@ import { issueProblem } from '../../lib/issue-state'
 import type { PagePictures } from '../../services/page-pictures'
 import { usePagePicture } from '../../services/use-page-pictures'
 import { usePageText } from '../../services/use-reader-queries'
+import { invertedPaper, PaperTint } from './page-paper'
 
 const Page = styled.div`
   position: relative;
+  isolation: isolate;
   flex: none;
   height: 100%;
+`
+
+/** A shared edge between two pixels would let the background through, so the left page goes on under the right one. */
+const underRightPage = css`
+  :not(:last-child) > & { width: calc(100% + 1px); }
 `
 
 const Picture = styled.img`
@@ -23,8 +30,12 @@ const Picture = styled.img`
   height: 100%;
   pointer-events: none;
 
-  /* A shared edge between two pixels would let the background through, so the left page goes on under the right one. */
-  :not(:last-child) > & { width: calc(100% + 1px); }
+  ${underRightPage}
+  ${invertedPaper}
+`
+
+const Tint = styled(PaperTint)`
+  ${underRightPage}
 `
 
 const Blank = styled(Skeleton)`
@@ -62,7 +73,14 @@ function PageText({ issueId, page }: { issueId: string; page: number }) {
 function Cover({ url }: { url: string }) {
   const { src } = useImageBlob(url)
 
-  return src ? <Picture src={src} alt="" draggable={false} /> : null
+  if (!src) return null
+
+  return (
+    <>
+      <Picture src={src} alt="" draggable={false} />
+      <Tint />
+    </>
+  )
 }
 
 interface PagePictureProps {
@@ -83,6 +101,7 @@ export function PagePicture({ issueId, coverUrl, page, width, pictures, readsTex
     <Page style={{ width }} data-page={page}>
       {src && <Picture src={src} alt={`Page ${page}`} draggable={false} />}
       {largeSrc && <Picture src={largeSrc} alt="" decoding="async" draggable={false} />}
+      {src && <Tint />}
       {failure && (
         <Failure role="alert">
           <Reason>{failure === 'failed' ? 'This page could not be loaded.' : issueProblem(failure)}</Reason>

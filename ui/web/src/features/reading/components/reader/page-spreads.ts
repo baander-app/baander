@@ -10,6 +10,17 @@ export function pageAspect(pageSizes: PageSizes, page: number): number {
   return size && size[0] > 0 && size[1] > 0 ? size[0] / size[1] : USUAL_ASPECT
 }
 
+/** The share of the sheet's width that each page of a spread has. */
+export function pageShares(pageSizes: PageSizes, spread: readonly number[]): number[] {
+  const aspects = spread.map(page => pageAspect(pageSizes, page))
+  const whole = aspects.reduce((sum, aspect) => sum + aspect, 0)
+
+  return aspects.map(aspect => aspect / whole)
+}
+
+/** One page, two pages, or two where they fit. */
+export type PageLayout = 'one' | 'two' | 'fitting'
+
 export interface SpreadLayout {
   pageCount: number
   pageSizes: PageSizes
@@ -37,8 +48,16 @@ export function pageSpreads({ pageCount, pageSizes, twoPages, shifted }: SpreadL
   return spreads
 }
 
-export function spreadName(spread: readonly number[], pageCount: number): string {
-  return spread.length > 1
+export function spreadName(
+  spread: readonly number[],
+  pageCount: number,
+  isBookmarked: (page: number) => boolean = () => false,
+): string {
+  const name = spread.length > 1
     ? `Pages ${spread.join(' and ')} of ${pageCount}`
     : `Page ${spread[0]} of ${pageCount}`
+  const marked = spread.filter(isBookmarked)
+  if (marked.length === 0) return name
+
+  return marked.length === spread.length ? `${name}, bookmarked` : `${name}, page ${marked[0]} bookmarked`
 }

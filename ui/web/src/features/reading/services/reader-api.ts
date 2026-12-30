@@ -3,7 +3,7 @@ import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import type { IssueDetail, IssueSearch, IssueState, ReadingState } from '../api/types'
 
-export const PAGE_WIDTHS = { usual: 1600, large: 2400 } as const
+export const PAGE_WIDTHS = { small: 240, usual: 1600, large: 2400 } as const
 
 export type PageWidth = (typeof PAGE_WIDTHS)[keyof typeof PAGE_WIDTHS]
 

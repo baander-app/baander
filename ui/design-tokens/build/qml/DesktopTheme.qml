@@ -341,6 +341,13 @@ QtObject {
         readonly property int narrowWidth: 1100
         readonly property int windowMinHeight: 480
     }
+    readonly property QtObject reader: QtObject {
+        readonly property QtObject paper: QtObject {
+            readonly property color warm: "#f6e6c8"
+            readonly property color dimmed: "#adadad"
+            readonly property var inverted: [0.574,-1.43,-0.144,1,-0.426,-0.43,-0.144,1,-0.426,-1.43,0.856,1]
+        }
+    }
     readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }
 
     component ColorPalette: QtObject {
