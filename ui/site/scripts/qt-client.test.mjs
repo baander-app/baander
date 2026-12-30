@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { KEYS, describes, keysym, lineStart, nodesWhere, unfinished, wireEvents, wireMessage } from './capture/qt-client.mjs';
+import { KEYS, describes, keysym, nodesWhere, unfinished, wireEvents, wireMessage } from './capture/qt-client.mjs';
 
 const node = (role, name = '', children = []) => ({ role, name, children });
 
@@ -37,13 +37,9 @@ test('a window with a notice, a dialog or an address in it is not photographed',
   const clean = node('frame', 'Bånder', [node('push button', 'Notifications'), node('alert message', '')]);
   assert.deepEqual(unfinished(clean), []);
   const busy = node('frame', 'Bånder', [
-    node('push button', '3 unread notifications'), node('dialog', 'Party recap'), node('notification', 'Offline'), node('label', 'maja@baander.app'),
+    node('push button', '3 unread notifications'), node('dialog', 'Party recap'), node('notification', 'Offline'), node('label', 'birthe@baander.app'),
   ]);
   assert.deepEqual(unfinished(busy), [
     'a dialog lies over the page', 'a notice lies over the page', 'the account has unread notifications', 'an email address is in view',
   ]);
-});
-
-test('a line of synced lyrics has the second it begins at', () => {
-  assert.equal(lineStart('[00:19.44]Morning\n[01:02.50]Evening\n', 'Evening'), 62.5);
 });

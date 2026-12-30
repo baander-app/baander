@@ -118,7 +118,7 @@ export default {
     {
       picture: 'destinations-window',
       kind: 'window',
-      phone: windowPart(720, 240, 416, 470),
+      phone: windowPart(736, 240, 400, 470),
       tablet: windowPart(368, 0, 768, 710),
       overlay: 'menu',
     },

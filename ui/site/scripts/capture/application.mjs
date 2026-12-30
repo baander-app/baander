@@ -253,10 +253,13 @@ export const playerBar = page => page.getByLabel('Playback', { exact: true });
 export async function playSong(page, { album, title }) {
   await openFromSidebar(page, 'Songs', '/music/songs');
   await playHere(page);
-  await page.getByRole('listbox', { name: 'Album', exact: true }).getByRole('option', { name: album }).click();
+  const chosen = page.getByRole('listbox', { name: 'Album', exact: true }).getByRole('option', { name: album });
+  await chosen.click();
   await page.locator('main').getByText(title, { exact: true }).dblclick();
   await playerBar(page).getByRole('button', { name: 'Pause', exact: true }).waitFor();
   await playerBar(page).getByRole('group', { name: 'Now playing', exact: true }).getByText(title, { exact: true }).waitFor();
+  // A player bar that has just appeared takes its height from the list of albums.
+  await chosen.scrollIntoViewIfNeeded();
 }
 
 /** Whether the player bar shows a song without its cover, for which the application draws a placeholder. */
@@ -272,11 +275,17 @@ export async function isPlaying(page, title) {
     && await bar.getByRole('group', { name: 'Now playing', exact: true }).getByText(title, { exact: true }).isVisible();
 }
 
-/** Empties the queue with its keyboard shortcut, which takes the player bar away, unless nothing is in it. */
+/**
+ * Empties the queue with its keyboard shortcut, which takes the player bar away, unless nothing is in
+ * it, and waits until the notice about it is gone, which lies over the lower right of the page.
+ */
 export async function clearQueue(page) {
   if (!await playerBar(page).isVisible()) return;
   await page.keyboard.press('Control+Backspace');
   await playerBar(page).waitFor({ state: 'hidden' });
+  const notice = page.locator('[data-sonner-toast]').filter({ hasText: 'Queue cleared' });
+  await notice.waitFor();
+  await notice.waitFor({ state: 'hidden' });
 }
 
 /** Pauses playback with the player bar's button. */
@@ -477,7 +486,7 @@ export async function setSlider(thumb, value, rest) {
 export async function chooseTheme(appearance, page, theme) {
   const { label, mood } = THEMES[theme];
   if (await page.locator('html').getAttribute('data-theme') !== mood) {
-    await keepStoredSettings(appearance, 1);
+    await keepStoredSettings(appearance, 500);
     await appearance.getByRole('button', { name: `Select ${label} theme`, exact: true }).click();
     await page.waitForFunction(wanted => document.documentElement.getAttribute('data-theme') === wanted, mood);
   }

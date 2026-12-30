@@ -23,6 +23,6 @@ developer guide, which is written from the client's sources and packaging script
 | Limit: the TV's own remote needs a USB HDMI-CEC adapter; no parties, downloads, magazines or administration in the TV mode | `docs-book/part-1-operator-guide/tv-box/README.md`, "Before you start"; `NC`, "What the two modes offer" |
 | Limit: the TV mode has not been checked on a real TV box, with a remote or with a gamepad | `docs-book/part-1-operator-guide/tv-box/README.md`, "Verification status" |
 | Limit: no passkeys in the desktop window; the TV mode takes such an account through the approved code | `NC`, "What the two modes offer"; `QT`, "Settings, account and notifications" |
-| Pictures, alternative texts and captions | [Capture records](captures.json). The film in the window is Big Buck Bunny, (c) 2008 Blender Foundation, CC BY 3.0; `THIRD_PARTY.md` lists it |
+| Pictures, alternative texts and captions | [Capture records](captures.json). The film in the window, which is also the first in the rows of the TV mode, is Big Buck Bunny, (c) 2008 Blender Foundation, CC BY 3.0; `THIRD_PARTY.md` lists it. The other films in the TV mode are invented |
 
 The page computes no figure and compares no performance.

@@ -503,19 +503,12 @@ async function takePicture(session, { name, scene, film = false, readable = true
 const WINDOW = { width: 1136, height: 710 };
 const TELEVISION = { width: 1920, height: 1080 };
 
-// The album that plays: each of its songs has synced lyrics. The television shows this line of the first.
-const ALBUM = { title: 'Glass Harbour', artist: 'Mira Solberg' };
-const LINE = 'And wish on every one before they fall';
+// The album that plays in the desktop window.
+const ALBUM = { title: 'Glass Harbour', artist: 'Agnes Lykkegaard' };
 // Where the desktop's song stands, in seconds.
 const SONG_SECOND = 100;
 // The second of Big Buck Bunny where the rabbit looks up from an apple; it stands there for five seconds.
 const FILM_SECOND = 95;
-
-/** The second at which a line of a song's synced lyrics begins. */
-export function lineStart(lyrics, line) {
-  const [, minutes, seconds] = lyrics.split('\n').find(each => each.endsWith(`]${line}`)).match(/^\[(\d+):([\d.]+)\]/);
-  return Number(minutes) * 60 + Number(seconds);
-}
 
 const song = () => buildManifest().albums.find(({ title }) => title === ALBUM.title).tracks[0];
 
@@ -608,7 +601,6 @@ async function photographTelevision(options, account, take) {
   // in TV mode, it is a window with a title bar.
   const session = await openSession({ ...options, size: TELEVISION, scale: 1, settings: ['followsSystemTheme=true'] });
   const { screen, input } = session;
-  const player = mediaPlayer(session);
   const press = async (...keys) => {
     for (const key of keys) {
       await input.press(key);
@@ -617,11 +609,13 @@ async function photographTelevision(options, account, take) {
   };
   try {
     await signInToClient(session, account);
-    await playHere(session);
-    // What was played last is the first cover of the television's home page. A song counts once it has begun.
-    await playAlbum(session);
-    await player.plays(song().title, 4);
-    await player.pause();
+    // The scene `movies` of capture.mjs begins the films that the page goes on with, Big Buck Bunny last. TV mode has no
+    // accessible tree to look for them in, so the desktop window says whether they are there.
+    await screen.press({ role: 'push button', name: 'Movies' });
+    const { name: begun } = await screen.find({ role: 'list item', name: /, Resume at / });
+    if (!begun.startsWith(`${BIG_BUCK_BUNNY.title}, `)) {
+      throw new Error(`The account goes on with "${begun}" first. Take the scene "movies" with it before this one.`);
+    }
     await screen.press({ role: 'push button', name: 'Menu' });
     await screen.press({ role: 'menu item', name: 'Switch to TV Mode' });
     await screen.press({ role: 'push button', name: 'Switch' });
@@ -631,23 +625,25 @@ async function photographTelevision(options, account, take) {
     // The QR code is the one white area of TV mode, and its margin begins here.
     await until(async () => {
       const { width, pixels } = await session.shot();
-      return pixels[(376 * width + 770) * 4 + 1] < 128;
+      return pixels[(540 * width + 1180) * 4 + 1] < 128;
     }, 'The list of members', 40000);
     await wait(1500);
-    // The member, the first cover of the home page, and "Play" on the album's page.
+    // The member, and "Movies" in the menu, which gives the first film of the page the focus.
     await press('Return');
     await wait(3000);
-    await press('Right', 'Return');
-    await wait(2500);
-    await press('Return');
-    const { title, lyrics } = song();
-    await player.plays(title, lineStart(lyrics.text, LINE) + 1.2);
+    await press('Down', 'Return');
+    // Posters fade in as they arrive. The page is finished when nothing on it changes any more.
+    await wait(3000);
+    await until(async () => {
+      const { pixels } = await session.shot();
+      await wait(1000);
+      return pixels.equals((await session.shot()).pixels);
+    }, 'The page with all its posters');
     await take(() => takePicture(session, {
-      name: 'tv-mode', scene: 'tv', readable: false, themes: ['dark'], text: { full: 24, tablet: 24, phone: 26 },
-      // Beside the menu; on a phone the cover with the lyrics.
-      views: { tablet: { x: 364, y: 64, width: 1456, height: 940 }, phone: { x: 372, y: 180, width: 968, height: 820 } },
+      name: 'tv-mode', scene: 'tv', film: true, readable: false, themes: ['dark'], text: { full: 24, tablet: 24, phone: 24 },
+      // Beside the menu; on a phone the first film to go on with and the newest ones. Both end above the titles that the screen cuts.
+      views: { tablet: { x: 404, y: 34, width: 1396, height: 1022 }, phone: { x: 404, y: 190, width: 840, height: 866 } },
     }));
-    await player.pause();
   } finally {
     await session.close();
   }

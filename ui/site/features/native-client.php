@@ -48,8 +48,8 @@ return [
             ],
             'figure' => [
                 'picture' => 'tv-mode',
-                'alt' => 'Now Playing in the TV mode: the cover of the album Glass Harbour, the lyrics with the current line marked, the queue, and the Pause button marked for the remote.',
-                'caption' => 'Now Playing in the TV mode',
+                'alt' => 'The movies in the TV mode: a row of films to go on with, each with a bar that shows how far it was watched, the first of them, Big Buck Bunny, framed for the remote, and a row of the newest films below it.',
+                'caption' => 'The movies in the TV mode · Big Buck Bunny: Blender Foundation | www.blender.org, CC BY 3.0',
             ],
             'layout' => 'wide',
         ],

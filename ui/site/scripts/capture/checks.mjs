@@ -14,24 +14,24 @@ export const SAMPLE_LIBRARIES = ['music', 'movies', 'series'];
 
 // The addresses of the sample accounts that have a part of their own in the scenes: the listener,
 // the second listener, whom a playlist is shared with, and the administrator.
-export const LISTENER = 'maja@baander.app';
-export const SECOND_LISTENER = 'jonas@baander.app';
-export const ADMINISTRATOR = 'signe@baander.app';
+export const LISTENER = 'birthe@baander.app';
+export const SECOND_LISTENER = 'kaj@baander.app';
+export const ADMINISTRATOR = 'grethe@baander.app';
 // The one whose pictures show how music plays, on an account that no other scene plays on, so that
 // the scenes can be taken at the same time.
-export const PLAYER_LISTENER = 'ida@baander.app';
+export const PLAYER_LISTENER = 'inger@baander.app';
 // The two who only join a watch party.
-export const GUESTS = ['nora@baander.app', 'aksel@baander.app'];
+export const GUESTS = ['lis@baander.app', 'verner@baander.app'];
 
 // The only accounts the preview may have. A listener is granted the sample libraries; an
 // administrator sees every library without a grant.
 export const SAMPLE_ACCOUNTS = [
-  { email: LISTENER, name: 'Maja Lind', roles: ['user'], libraries: SAMPLE_LIBRARIES },
-  { email: SECOND_LISTENER, name: 'Jonas Lind', roles: ['user'], libraries: SAMPLE_LIBRARIES },
-  { email: GUESTS[0], name: 'Nora Vik', roles: ['user'], libraries: SAMPLE_LIBRARIES },
-  { email: GUESTS[1], name: 'Aksel Berg', roles: ['user'], libraries: SAMPLE_LIBRARIES },
-  { email: PLAYER_LISTENER, name: 'Ida Berg', roles: ['user'], libraries: SAMPLE_LIBRARIES },
-  { email: ADMINISTRATOR, name: 'Signe Holm', roles: ['admin', 'super-admin'] },
+  { email: LISTENER, name: 'Birthe Kjærgaard', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: SECOND_LISTENER, name: 'Kaj Mortensen', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: GUESTS[0], name: 'Lis Damgaard', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: GUESTS[1], name: 'Verner Toft', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: PLAYER_LISTENER, name: 'Inger Thorsen', roles: ['user'], libraries: SAMPLE_LIBRARIES },
+  { email: ADMINISTRATOR, name: 'Grethe Sønderby', roles: ['admin', 'super-admin'] },
 ];
 
 // The metadata providers that look a title up at an outside service; the local provider reads files only.

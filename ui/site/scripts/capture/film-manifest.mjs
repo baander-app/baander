@@ -259,8 +259,8 @@ const series = [
 // made up as well, and no provider is asked about them.
 const casts = {
   'The Orchard Machine': [
-    ['Liv Amdal', 'Ragna'], ['Tobias Renn', 'The mechanic'], ['Marit Ekeli', 'Aunt Solveig'], ['Jonah Hartvig', 'Per'],
-    ['Edda Lauritz', 'The surveyor'], ['Ulrik Sande', 'Old Nils'], ['Freja Holt', 'Young Ragna'], ['Osman Dahl', 'The neighbor'],
+    ['Hanne Villadsen', 'Gudrun'], ['Torben Askholm', 'The mechanic'], ['Ulla Krogsgaard', 'Aunt Gerda'], ['Mogens Bisgaard', 'Per'],
+    ['Asta Lindegaard', 'The surveyor'], ['Svend Aage Riis', 'Old Niels'], ['Lone Dalsgaard', 'Young Gudrun'], ['Flemming Storgaard', 'The neighbor'],
   ],
 };
 

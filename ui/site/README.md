@@ -394,6 +394,9 @@ node ui/site/scripts/capture/qt-client.mjs --base-url "$(make preview-url)" \
 starts, and the script approves the newest one, which it reads from the preview's
 database. `--account <address>` signs in another sample listener. The film picture
 needs one who has not begun Big Buck Bunny, because the player says where it resumed.
+The TV picture needs the listener of the `movies` scene, the default, after that scene:
+it shows the films that the scene began, and the script stops when Big Buck Bunny is not
+the first of them.
 
 The disc menus scene photographs a disc backup instead of the sample library, so it
 runs only when named, against a preview of its own:
@@ -427,7 +430,7 @@ runs only when named, against a preview of its own:
    `node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" --scene disc-menus`.
 
 Before the first picture it requires the movie library as the only library; the
-listener `maja@baander.app` and the administrator `signe@baander.app` as the only
+listener `birthe@baander.app` and the administrator `grethe@baander.app` as the only
 accounts, which it creates, granting the listener that library; the two settings and
 every online provider off; the photographed movie in the catalog with a disc version;
 and no unfinished scan or job. Each disc image in the folder becomes a movie of its

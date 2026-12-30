@@ -3,7 +3,8 @@
 // artist's page where "Shuffle" is. The album, the song it is paused on and the position are
 // stated here, and nothing is added to the queue, so a later run photographs the same state.
 import {
-  albumCard, closeMenu, closeSidePanel, openAlbums, openFromSidebar, pausePlayback, playHere, playerBar, seekTo, songInPlayer, windowPart,
+  albumCard, clearQueue, closeMenu, closeSidePanel, openAlbums, openFromSidebar, pausePlayback, playHere, playerBar, scrollToTop, seekTo,
+  songInPlayer, windowPart,
 } from '../application.mjs';
 import { PLAYER_LISTENER } from '../checks.mjs';
 import { buildManifest } from '../library-manifest.mjs';
@@ -20,7 +21,7 @@ const GRID = buildManifest().albums.map(album => album.title).toSorted();
 const MENU_ALBUM = GRID[0];
 const MENU_PICTURE_ENDS_WITH = GRID[7];
 const MENU_ENTRIES = ['Play All', 'Shuffle All', 'Play Next', 'Play Last'];
-const ARTIST = { name: 'Northbound Static', albums: ['Golden Static', 'Low Tide Radio'] };
+const ARTIST = { name: 'Nordgående Tog', albums: ['Golden Static', 'Low Tide Radio'] };
 
 const panel = page => page.getByRole('complementary').filter({ has: page.getByRole('tab', { name: 'Queue', exact: true }) });
 // A song's row in the queue: the nearest element around its title that holds the song's length too.
@@ -87,14 +88,17 @@ export default {
       ],
     },
     {
-      title: "Open an album's menu",
+      // The player bar would cover the second row of the grid.
+      title: "Empty the queue and open an album's menu",
       run: async ({ page }) => {
+        await clearQueue(page);
         await closeSidePanel(page);
+        await scrollToTop(page);
         // The menu opens at the pointer: low on the right of the cover it leaves the album's
         // title readable and lies over the next cover.
         const cover = albumCard(page, MENU_ALBUM).locator('img');
         const { width, height } = await cover.boundingBox();
-        await cover.click({ button: 'right', position: { x: width * 0.9, y: height * 0.75 } });
+        await cover.click({ button: 'right', position: { x: width * 0.9, y: height * 0.85 } });
         for (const entry of MENU_ENTRIES) await page.getByRole('menuitem', { name: entry, exact: true }).waitFor();
       },
     },

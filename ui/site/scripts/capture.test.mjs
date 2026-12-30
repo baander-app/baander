@@ -25,37 +25,37 @@ test('a catalog that is the sample library has nothing to report', () => {
 
 test('an album and an artist the generator did not make are named', () => {
   const catalog = sampleCatalog();
-  catalog.artists.names.push('Harbour Lights Ensemble');
+  catalog.artists.names.push('Havneorkestret');
   catalog.artists.total += 1;
-  catalog.albums.entries.push({ title: 'Tide Tables', artists: ['Harbour Lights Ensemble'] });
+  catalog.albums.entries.push({ title: 'Tide Tables', artists: ['Havneorkestret'] });
   catalog.albums.total += 1;
 
   assert.deepEqual(catalogProblems(manifest, catalog), [
-    'The catalog holds an artist the sample library does not: Harbour Lights Ensemble.',
-    'The catalog holds an album the sample library does not: "Tide Tables" by Harbour Lights Ensemble.',
+    'The catalog holds an artist the sample library does not: Havneorkestret.',
+    'The catalog holds an album the sample library does not: "Tide Tables" by Havneorkestret.',
   ]);
 });
 
 test('a sample artist and a sample album the catalog lacks are named', () => {
   const catalog = sampleCatalog();
-  catalog.artists.names = catalog.artists.names.filter(name => name !== 'Ivy Marsh');
+  catalog.artists.names = catalog.artists.names.filter(name => name !== 'Ruth Tranholm');
   catalog.artists.total -= 1;
   catalog.albums.entries = catalog.albums.entries.filter(album => album.title !== 'Slow Weather');
   catalog.albums.total -= 1;
 
   assert.deepEqual(catalogProblems(manifest, catalog), [
-    'The catalog lacks the sample artist Ivy Marsh.',
-    'The catalog lacks the sample album "Slow Weather" by Ivy Marsh.',
+    'The catalog lacks the sample artist Ruth Tranholm.',
+    'The catalog lacks the sample album "Slow Weather" by Ruth Tranholm.',
   ]);
 });
 
 test('a sample album under another artist is both unexpected and missing', () => {
   const catalog = sampleCatalog();
-  catalog.albums.entries.find(album => album.title === 'Overgrown').artists = ['Ivy Marsh'];
+  catalog.albums.entries.find(album => album.title === 'Overgrown').artists = ['Ruth Tranholm'];
 
   assert.deepEqual(catalogProblems(manifest, catalog), [
-    'The catalog holds an album the sample library does not: "Overgrown" by Ivy Marsh.',
-    'The catalog lacks the sample album "Overgrown" by Fern & Fable.',
+    'The catalog holds an album the sample library does not: "Overgrown" by Ruth Tranholm.',
+    'The catalog lacks the sample album "Overgrown" by Bregnedal.',
   ]);
 });
 
@@ -73,13 +73,13 @@ test('the sample accounts alone pass, and an unexpected, a missing and a renamed
 
   const users = [
     { email: 'admin@baander.test', name: 'Admin User' },
-    { email: 'maja@baander.app', name: 'Maja L.' },
-    ...sampleUsers().filter(({ email }) => !['maja@baander.app', 'signe@baander.app'].includes(email)),
+    { email: 'birthe@baander.app', name: 'Birthe K.' },
+    ...sampleUsers().filter(({ email }) => !['birthe@baander.app', 'grethe@baander.app'].includes(email)),
   ];
   assert.deepEqual(accountProblems(users), [
     'An account that is not a sample account exists: admin@baander.test (Admin User).',
-    'The account maja@baander.app is named "Maja L.", not "Maja Lind".',
-    'The sample account signe@baander.app is missing.',
+    'The account birthe@baander.app is named "Birthe K.", not "Birthe Kjærgaard".',
+    'The sample account grethe@baander.app is missing.',
   ]);
 });
 

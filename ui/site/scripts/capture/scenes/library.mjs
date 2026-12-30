@@ -2,7 +2,8 @@
 // home page with what was played recently, the Albums page, one album's details, the Songs page
 // with a genre chosen and the search box. Every choice the pictures show is made here, and the
 // listening history the home page needs is added only when it is not there yet, so a later run
-// photographs the same state.
+// photographs the same state. Once the home page is taken the queue is emptied, because the player
+// bar would cover the second row of the Albums page and the end of an album's details.
 import {
   albumCard, awaitedLater, clearQueue, closeSidePanel, detailsPanel, openAlbums, openFromSidebar, pausePlayback, playSong, restPointer, seekTo,
   windowPart,
@@ -27,10 +28,10 @@ const FIRST_TWO_ROWS = buildManifest().albums.map(album => album.title).toSorted
 // An album whose four tracks and "Open" button fit in the panel without scrolling.
 const OPENED_ALBUM = 'Winter Letters';
 const GENRE = 'Folk';
-// The last of that genre's songs, by title, that the list shows whole above the player bar.
+// The last of that genre's songs, by title, that the picture of the list shows.
 const LAST_WHOLE_SONG = 'Kestrel Over the Low Field';
 // A few letters that match an artist, an album and two songs, which the box lists without scrolling.
-const SEARCH = 'stat';
+const SEARCH = 'tran';
 
 const row = (page, title) => page.locator('main section').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 const column = (page, title) => page.getByRole('listbox', { name: title, exact: true });
@@ -118,8 +119,9 @@ export default {
       tablet: windowPart(224, 0, 768, 710),
     },
     {
-      title: 'Open Albums',
+      title: 'Open Albums without the player bar',
       run: async ({ page }) => {
+        await clearQueue(page);
         await openAlbums(page);
         await closeSidePanel(page);
         for (const album of FIRST_TWO_ROWS) await albumCard(page, album).waitFor();
@@ -163,13 +165,15 @@ export default {
         await column(page, 'Genre').getByRole('option', { name: GENRE, exact: true }).click();
         await page.locator('main').getByText(LAST_WHOLE_SONG, { exact: true }).waitFor();
         // The Album column keeps every album; its covers are drawn one by one.
-        await column(page, 'Album').locator('img').nth(7).waitFor();
+        await column(page, 'Album').locator('img').nth(8).waitFor();
       },
     },
     {
-      // The three columns and the songs the list shows whole.
+      // The three columns and the first songs of the list.
       picture: 'library-songs',
       kind: 'crop',
+      // So wide that the names in the Artist column stand whole.
+      phone: windowPart(224, 0, 440, 548),
       region: ({ page }) => [
         column(page, 'Genre').locator('xpath=..'),
         column(page, 'Album').locator('xpath=..'),

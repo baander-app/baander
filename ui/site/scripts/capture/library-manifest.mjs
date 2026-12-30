@@ -225,7 +225,7 @@ const lyrics = {
 // Each track is [title, length as minutes:seconds, lyric stanzas or the steady-signal mark].
 const STEADY = 'steady';
 const albums = [
-  ['Fern & Fable', 'Overgrown', 2019, 'Folk', covers.leafTiles, [
+  ['Bregnedal', 'Overgrown', 2019, 'Folk', covers.leafTiles, [
     ['Moss on the Lintel', '3:12'],
     ['Overgrown', '4:21', lyrics.overgrown],
     ['The Gate Left Open', '2:58', lyrics.theGateLeftOpen],
@@ -233,7 +233,7 @@ const albums = [
     ['What the Ivy Keeps', '4:02', lyrics.whatTheIvyKeeps],
     ['Fallow Year', '4:38'],
   ]],
-  ['Ivy Marsh', 'Slow Weather', 2021, 'Soul', covers.weather, [
+  ['Ruth Tranholm', 'Slow Weather', 2021, 'Soul', covers.weather, [
     ['Slow Weather', '3:48'],
     ['Porch Light Promise', '3:15'],
     ['Easy on the Hinges', '4:10'],
@@ -241,7 +241,7 @@ const albums = [
     ['Second Sunday', '3:33'],
     ['Leave the Kettle On', '4:07'],
   ]],
-  ['Juno Vale', 'Late Bloom', 2022, 'Soul', covers.flower, [
+  ['Jytte Sandager', 'Late Bloom', 2022, 'Soul', covers.flower, [
     ['Late Bloom', '3:25', lyrics.lateBloom],
     ['Honey & Ash', '3:42', lyrics.honeyAndAsh],
     ['Borrowed Sunday', '3:02', lyrics.borrowedSunday],
@@ -251,7 +251,7 @@ const albums = [
     ['After the Frost', '3:28'],
     ['Perennial', '3:51', lyrics.perennial],
   ]],
-  ['Kestrel & Pine', 'Field Notes for Winter', 2014, 'Folk', covers.pines, [
+  ['Holm & Birk', 'Field Notes for Winter', 2014, 'Folk', covers.pines, [
     ['First Frost Survey', '2:49'],
     ['Kestrel Over the Low Field', '3:27'],
     ['Pine Tar and Twine', '3:05'],
@@ -259,7 +259,7 @@ const albums = [
     ['Lamp in the Sheepfold', '3:54'],
     ['Thaw Ledger', '4:20'],
   ]],
-  ['Lantern Quay', 'Ferry Hours', 2016, 'Indie', covers.quay, [
+  ['Kajplads 9', 'Ferry Hours', 2016, 'Indie', covers.quay, [
     ['Ferry Hours', '3:31'],
     ['Ticket for the Late Crossing', '3:58'],
     ['Rope and Rust', '2:55'],
@@ -267,7 +267,7 @@ const albums = [
     ['Tide Tables', '3:19'],
     ['Last Boat Lullaby', '4:24'],
   ]],
-  ['Lumen District', 'Midnight Transit', 2020, 'Electronic', covers.transit, [
+  ['Lyskrydset', 'Midnight Transit', 2020, 'Electronic', covers.transit, [
     ['Platform Glow', '3:44'],
     ['Midnight Transit', '5:12'],
     ['Turnstile Echo', '3:21'],
@@ -276,7 +276,7 @@ const albums = [
     ['Underpass Bloom', '3:50'],
     ['Depot at Dawn', '5:04'],
   ]],
-  ['Mira Solberg', 'Glass Harbour', 2018, 'Folk', covers.swell, [
+  ['Agnes Lykkegaard', 'Glass Harbour', 2018, 'Folk', covers.swell, [
     ['Glass Harbour', '4:03', lyrics.glassHarbour],
     ['Northern Lights, Briefly', '3:18', lyrics.northernLights],
     ['Salt on the Windowpane', '3:40', lyrics.saltOnTheWindowpane],
@@ -284,13 +284,13 @@ const albums = [
     ['Boats We Didn\'t Take', '3:09', lyrics.boatsWeDidntTake],
     ['Mooring Lines', '4:27', lyrics.mooringLines],
   ]],
-  ['Mira Solberg', 'Winter Letters', 2023, 'Indie', covers.envelope, [
+  ['Agnes Lykkegaard', 'Winter Letters', 2023, 'Indie', covers.envelope, [
     ['Postmarked December', '3:22'],
     ['Ink Freezes First', '2:57'],
     ['Letter I Didn\'t Send', '4:11'],
     ['Return to Sender, Kindly', '3:45'],
   ]],
-  ['Northbound Static', 'Golden Static', 2011, 'Rock', covers.signal, [
+  ['Nordgående Tog', 'Golden Static', 2011, 'Rock', covers.signal, [
     ['Signal Fires', '3:34'],
     ['Golden Static', '4:18'],
     ['Dial Tone Summer', '3:07'],
@@ -298,7 +298,7 @@ const albums = [
     ['Shortwave Hearts', '2:46'],
     ['Frequency of Leaving', '4:42'],
   ]],
-  ['Northbound Static', 'Low Tide Radio', 2015, 'Rock', covers.lowTide, [
+  ['Nordgående Tog', 'Low Tide Radio', 2015, 'Rock', covers.lowTide, [
     ['Undertow', '3:07'],
     ['Low Tide Radio', '3:59'],
     ['Salt Wire', '2:51'],
@@ -308,22 +308,22 @@ const albums = [
     ['Northbound Again', '3:46'],
     ['Static Bloom', '4:11'],
   ]],
-  ['Ola Brandt Trio', 'Brushes on Slate', 2009, 'Jazz', covers.skyline, [
+  ['Poul Krogh Trio', 'Brushes on Slate', 2009, 'Jazz', covers.skyline, [
     ['Hat on the Radiator', '4:58'],
     ['Tram No. 6', '4:07'],
     ['Brushes on Slate', '3:49'],
-    ['Ola\'s Waltz', '4:33'],
+    ['Poul\'s Waltz', '4:33'],
     ['Quarter Past Rain', '5:05'],
     ['Coat Check Blues', '3:28'],
   ]],
-  ['Ola Brandt Trio', 'Stairwell Ballads', 2017, 'Jazz', covers.stairs, [
+  ['Poul Krogh Trio', 'Stairwell Ballads', 2017, 'Jazz', covers.stairs, [
     ['Third Floor Landing', '4:52'],
     ['Ballad for a Borrowed Piano', '5:27'],
     ['Mail Slot', '3:16'],
     ['Bannister Slide', '2:54'],
     ['Lights Out on Five', '4:41'],
   ]],
-  ['Sable Avenue', 'Neon Cartography', 2024, 'Electronic', covers.contours, [
+  ['Sønder Allé', 'Neon Cartography', 2024, 'Electronic', covers.contours, [
     ['Legend', '2:36'],
     ['Neon Cartography', '4:28'],
     ['Contour Lines', '3:43'],
@@ -331,7 +331,7 @@ const albums = [
     ['Night Bus Isobars', '4:14'],
     ['Folded Map of You', '4:49'],
   ]],
-  ['The Marigold Exchange', 'Sunday Engine', 2005, 'Soul', covers.sunburst, [
+  ['Morgenfruerne', 'Sunday Engine', 2005, 'Soul', covers.sunburst, [
     ['Sunday Engine', '3:41'],
     ['Brass Tacks & Velvet', '3:13'],
     ['Double Shift Love', '4:02'],
@@ -339,7 +339,7 @@ const albums = [
     ['Keep the Meter Running', '2:48'],
     ['Marigold Hour', '4:35'],
   ]],
-  ['The Quiet Almanac', 'Paper Satellites', 2017, 'Indie', covers.orbits, [
+  ['Kolonihaven', 'Paper Satellites', 2017, 'Indie', covers.orbits, [
     ['Paper Satellites', '3:51', lyrics.paperSatellites],
     ['Orbiting Home', '2:56', lyrics.orbitingHome],
     ['Almanac for Small Hours', '3:24'],

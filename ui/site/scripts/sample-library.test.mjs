@@ -42,31 +42,31 @@ test('building the manifest twice gives the same library', () => {
 
 test('the names kept from the playback destinations picture are present', () => {
   assert.deepEqual(manifest.genres, genres);
-  for (const artist of ['Fern & Fable', 'Ivy Marsh', 'Juno Vale', 'Kestrel & Pine', 'Lumen District', 'Mira Solberg', 'Northbound Static', 'Ola Brandt Trio', 'Sable Avenue']) {
+  for (const artist of ['Bregnedal', 'Ruth Tranholm', 'Jytte Sandager', 'Holm & Birk', 'Lyskrydset', 'Agnes Lykkegaard', 'Nordgående Tog', 'Poul Krogh Trio', 'Sønder Allé']) {
     assert.ok(manifest.artists.includes(artist), artist);
   }
   const albums = [
-    ['Mira Solberg', 'Glass Harbour'],
-    ['Northbound Static', 'Golden Static'],
-    ['Northbound Static', 'Low Tide Radio'],
-    ['Juno Vale', 'Late Bloom'],
-    ['Lumen District', 'Midnight Transit'],
-    ['Sable Avenue', 'Neon Cartography'],
-    ['Fern & Fable', 'Overgrown'],
-    ['The Quiet Almanac', 'Paper Satellites'],
+    ['Agnes Lykkegaard', 'Glass Harbour'],
+    ['Nordgående Tog', 'Golden Static'],
+    ['Nordgående Tog', 'Low Tide Radio'],
+    ['Jytte Sandager', 'Late Bloom'],
+    ['Lyskrydset', 'Midnight Transit'],
+    ['Sønder Allé', 'Neon Cartography'],
+    ['Bregnedal', 'Overgrown'],
+    ['Kolonihaven', 'Paper Satellites'],
   ];
   for (const [artist, title] of albums) {
     assert.ok(manifest.albums.some(album => album.artist === artist && album.title === title), `${artist}: ${title}`);
   }
   const songs = [
-    ['Northbound Static', 'Signal Fires'],
-    ['Northbound Static', 'Undertow'],
-    ['Mira Solberg', 'Glass Harbour'],
-    ['Mira Solberg', 'Northern Lights, Briefly'],
-    ['The Quiet Almanac', 'Paper Satellites'],
-    ['The Quiet Almanac', 'Orbiting Home'],
-    ['Juno Vale', 'Late Bloom'],
-    ['Juno Vale', 'Honey & Ash'],
+    ['Nordgående Tog', 'Signal Fires'],
+    ['Nordgående Tog', 'Undertow'],
+    ['Agnes Lykkegaard', 'Glass Harbour'],
+    ['Agnes Lykkegaard', 'Northern Lights, Briefly'],
+    ['Kolonihaven', 'Paper Satellites'],
+    ['Kolonihaven', 'Orbiting Home'],
+    ['Jytte Sandager', 'Late Bloom'],
+    ['Jytte Sandager', 'Honey & Ash'],
   ];
   for (const [artist, title] of songs) {
     assert.ok(tracks.some(({ album, track }) => album.artist === artist && track.title === title), `${artist}: ${title}`);

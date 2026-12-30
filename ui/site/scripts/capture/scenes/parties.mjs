@@ -12,7 +12,7 @@ import { BIG_BUCK_BUNNY } from '../film-manifest.mjs';
 
 const [HOST, FRIEND] = GUESTS;
 const OTHER_FRIEND = SECOND_LISTENER;
-const INVITED = ['Aksel Berg', 'Jonas Lind'];
+const INVITED = ['Verner Toft', 'Kaj Mortensen'];
 const EVERYBODY = INVITED.length + 1;
 const ROOM = 'Friday night in';
 
@@ -24,8 +24,8 @@ const MOMENT = { from: 480, to: 480.7, seek: 464 };
 // One song each: more would not fit in the panel beside the people.
 const FIRST_SONG = { album: 'Low Tide Radio', title: 'Driftwood Transmitter' };
 const QUEUED_SONGS = { [FRIEND]: { album: 'Paper Satellites', title: 'Tin Can Telephone' }, [OTHER_FRIEND]: { album: 'Sunday Engine', title: 'Marigold Hour' } };
-// The covers beside the jam: the first of the two columns the picture shows, and the last column.
-const COVERS = ['Glass Harbour', 'Golden Static'];
+// The covers beside the jam: the first of the two columns the picture shows, the last column, and the end of the second row.
+const COVERS = ['Glass Harbour', 'Golden Static', 'Overgrown'];
 // The film of the party that runs when the room's page is photographed.
 const NEXT_FILM = 'The Orchard Machine';
 
@@ -302,7 +302,8 @@ export default {
         await scrollToTop(page);
         for (const album of COVERS) await albumCard(page, album).waitFor();
         await everybodyInStep(page);
-        await scrollPanelTo(page, 'People', 8);
+        // At this height the queue ends with the second row of covers, and the host's controls begin below the picture.
+        await scrollPanelTo(page, 'People', 42);
       },
     },
     {
@@ -311,8 +312,8 @@ export default {
       kind: 'crop',
       margin: 8,
       before: ({ page }) => everybodyInStep(page),
-      region: ({ page }) => [albumCard(page, COVERS[0]), region(page, 'People'), region(page, 'Queue')],
-      phone: ({ page }) => cropAround([albumCard(page, COVERS[1]), region(page, 'People'), region(page, 'Queue')], { margin: 8 }),
+      region: ({ page }) => [albumCard(page, COVERS[0]), albumCard(page, COVERS[2]), region(page, 'People'), region(page, 'Queue')],
+      phone: ({ page }) => cropAround([albumCard(page, COVERS[1]), albumCard(page, COVERS[2]), region(page, 'People'), region(page, 'Queue')], { margin: 8 }),
     },
     {
       title: 'End the jam and start the next watch party in the room',
