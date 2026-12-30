@@ -53,6 +53,11 @@ public:
     void setSubtitleAppearance(const QString &size, bool background);
     /** Gives subtitles back the look they had before setSubtitleAppearance(). */
     void resetSubtitleAppearance();
+    /**
+     * Lifts subtitles by a share of the picture's height, above what covers its lower edge. Signs that a script puts in a
+     * place of their own stay there, and so do pictures in the upper half.
+     */
+    void raiseSubtitles(double share);
 
     /** The tracks as normalizeTrackList() describes them. */
     QVariantList tracks() const { return tracks_; }

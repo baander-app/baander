@@ -165,8 +165,9 @@ MpvOutputPlan buildMpvOutputPlan(const OutputCapabilities &capabilities, const Q
     options.insert(QStringLiteral("force-window"), QStringLiteral("no"));
     options.insert(QStringLiteral("fullscreen"), QStringLiteral("yes"));
     options.insert(QStringLiteral("osd-level"), QStringLiteral("0"));
-    // Preserve authored ASS/SSA styling; the server delivers the source script and its fonts.
-    options.insert(QStringLiteral("sub-ass-override"), QStringLiteral("no"));
+    // Authored ASS/SSA styling stays, because the server delivers the source script and its fonts. `no` would keep it too,
+    // and with it sub-pos from scripts and from subtitles that are pictures.
+    options.insert(QStringLiteral("sub-ass-override"), QStringLiteral("yes"));
     options.insert(QStringLiteral("input-default-bindings"), QStringLiteral("no"));
     options.insert(QStringLiteral("input-vo-keyboard"), QStringLiteral("yes"));
     if (!inputConfPath.isEmpty()) options.insert(QStringLiteral("input-conf"), inputConfPath);

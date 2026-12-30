@@ -371,6 +371,11 @@ void MpvVideoPlayer::resetSubtitleAppearance()
     applySubtitleAppearance();
 }
 
+void MpvVideoPlayer::raiseSubtitles(double share)
+{
+    write(QStringLiteral("sub-pos"), QString::number(100 * (1 - std::clamp(share, 0.0, 1.0)), 'f', 2));
+}
+
 void MpvVideoPlayer::applySubtitleAppearance()
 {
     if (!prepared_) return;

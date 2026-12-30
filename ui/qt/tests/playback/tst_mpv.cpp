@@ -91,6 +91,34 @@ QString makeFilm(const QTemporaryDir &directory)
     return ffmpeg.waitForFinished() && ffmpeg.exitCode() == 0 ? directory.filePath(u"film.mp4"_s) : QString();
 }
 
+/** One segment of a Blu-ray subtitle: what it is, when it holds, and its fields as numbers of a given count of bytes. */
+QByteArray pgsSegment(int type, double seconds, const QList<QPair<quint32, int>> &fields)
+{
+    const auto bytes = [](quint32 value, int count) {
+        QByteArray data;
+        for (int shift = 8 * (count - 1); shift >= 0; shift -= 8) data.append(static_cast<char>(value >> shift & 0xff));
+        return data;
+    };
+    QByteArray content;
+    for (const auto &[value, count] : fields) content += bytes(value, count);
+    return "PG" + bytes(static_cast<quint32>(seconds * 90'000), 4) + bytes(0, 4) + bytes(type, 1) + bytes(content.size(), 2) + content;
+}
+
+/** A Blu-ray subtitle for a picture of 640x360: from the first to the third second two white bars, 200x30 each, at the lines 20 and 300. */
+QByteArray pgsBars()
+{
+    constexpr int palette = 0x14, object = 0x15, composition = 0x16, windows = 0x17, end = 0x80;
+    QList<QPair<quint32, int>> bar{{0, 2}, {0, 1}, {0xc0, 1}, {4 + 30 * 6, 3}, {200, 2}, {30, 2}};
+    for (int line = 0; line < 30; ++line) bar += {{0, 1}, {0xc000 | 200, 2}, {1, 1}, {0, 2}};
+    return pgsSegment(composition, 1, {{640, 2}, {360, 2}, {0x10, 1}, {0, 2}, {0x80, 1}, {0, 1}, {0, 1}, {2, 1},
+                                       {0, 2}, {0, 1}, {0, 1}, {220, 2}, {20, 2}, {0, 2}, {1, 1}, {0, 1}, {220, 2}, {300, 2}})
+        + pgsSegment(windows, 1, {{2, 1}, {0, 1}, {220, 2}, {20, 2}, {200, 2}, {30, 2}, {1, 1}, {220, 2}, {300, 2}, {200, 2}, {30, 2}})
+        + pgsSegment(palette, 1, {{0, 1}, {0, 1}, {1, 1}, {235, 1}, {128, 1}, {128, 1}, {255, 1}})
+        + pgsSegment(object, 1, bar) + pgsSegment(end, 1, {})
+        + pgsSegment(composition, 3, {{640, 2}, {360, 2}, {0x10, 1}, {1, 2}, {0, 1}, {0, 1}, {0, 1}, {0, 1}})
+        + pgsSegment(windows, 3, {{0, 1}}) + pgsSegment(end, 3, {});
+}
+
 } // namespace
 
 class MpvPlayerTest : public QObject
@@ -311,7 +339,7 @@ private slots:
         QString error;
         const QMap<QString, QString> options = mpvTestOptions();
         QVERIFY2(player.initialize(options, &error), qPrintable(error));
-        QCOMPARE(player.propertyString(u"sub-ass-override"_s), u"no"_s);
+        QCOMPARE(player.propertyString(u"sub-ass-override"_s), u"yes"_s);
         QVERIFY(player.load(server.url(), 0.0, true));
         QTRY_VERIFY_WITH_TIMEOUT(loaded > 0, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!player.tracks().isEmpty(), 5000);
@@ -454,6 +482,90 @@ private slots:
         QVERIFY(drawnAt(2.1).second > 0);
         engine.setAudioOffsetMs(-300);
         QCOMPARE(player->propertyDouble(u"audio-delay"_s, 0.0), -0.3);
+        engine.stop();
+    }
+
+    void raisedSubtitlesLeaveSignsWhereTheyAre_data()
+    {
+        QTest::addColumn<QString>("file");
+        QTest::addColumn<QByteArray>("content");
+        // The columns of the picture where the subtitle and the sign are.
+        QTest::addColumn<int>("signEnd");
+        QTest::newRow("text") << u"line.srt"_s << QByteArray("1\n00:00:01,000 --> 00:00:03,000\nHeptapods\n") << 0;
+        QTest::newRow("script") << u"script.ass"_s
+            << QByteArray("[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\n"
+                          "Format: Name, Fontname, Fontsize, PrimaryColour, Alignment, MarginL, MarginR, MarginV\n"
+                          "Style: Default,Geist,24,&H00FFFFFF,2,10,10,10\n\n[Events]\n"
+                          "Format: Layer, Start, End, Style, Text\n"
+                          "Dialogue: 0,0:00:01.00,0:00:03.00,Default,Heptapods\n"
+                          "Dialogue: 0,0:00:01.00,0:00:03.00,Default,{\\an1\\pos(10,340)}Sign\n")
+            << 160;
+        QTest::newRow("picture") << u"disc.sup"_s << pgsBars() << 0;
+    }
+
+    void raisedSubtitlesLeaveSignsWhereTheyAre()
+    {
+        if (!MpvPlayer::available()) QSKIP("libmpv is not built into this client.", SkipSingle);
+        QFETCH(QString, file);
+        QFETCH(QByteArray, content);
+        QFETCH(int, signEnd);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        QFile subtitle(directory.filePath(file));
+        QVERIFY(subtitle.open(QIODevice::WriteOnly) && subtitle.write(content) == content.size());
+        subtitle.close();
+        QVERIFY(QFile::copy(QFINDTESTDATA("../../fonts/Geist.woff2"), directory.filePath(u"Geist.woff2"_s)));
+        MediaHttpServer server(makeY4m(640, 360, 24, 24 * 4, '\x80'));
+
+        VideoPlaybackEngine engine;
+        auto backend = std::make_unique<MpvPlayer>();
+        MpvPlayer *player = backend.get();
+        engine.setBackend(std::move(backend));
+        engine.setMpvOptionOverrides({{u"vo"_s, u"null"_s}, {u"ao"_s, u"null"_s}, {u"config"_s, u"no"_s}, {u"fullscreen"_s, u"no"_s},
+                                      {u"sub-fonts-dir"_s, directory.path()}, {u"sub-font"_s, u"Geist"_s}});
+        engine.playPresentation(QUrl(server.url()), false, 1);
+        QSignalSpy restarted(player, &MediaBackend::playbackRestarted);
+        QTRY_VERIFY_WITH_TIMEOUT(restarted.count() > 0, 5000);
+        QVERIFY(player->addSubtitleFile(subtitle.fileName(), u"English"_s, u"en"_s));
+        // Not a jump: after one, a disc's subtitle that has begun before is missing.
+        QTRY_VERIFY_WITH_TIMEOUT(player->position() > 1.3, 5000);
+        player->setPaused(true);
+        QVERIFY(player->position() < 2.8);
+
+        const auto drawn = [&](const QString &name) {
+            const QString path = directory.filePath(name + u".png");
+            return player->command({u"screenshot-to-file"_s, path, u"subtitles"_s}) ? QImage(path) : QImage();
+        };
+        // The first and the last line with white in some columns of a half of the picture.
+        const auto lines = [](const QImage &image, int left, int right, int top, int bottom) {
+            QPair<int, int> found{-1, -1};
+            for (int y = top; y < bottom; ++y) {
+                for (int x = left; x < right; ++x) {
+                    if (qGray(image.pixel(x, y)) > 220) found = {found.first < 0 ? y : found.first, y};
+                }
+            }
+            return found;
+        };
+
+        const QImage usual = drawn(u"usual"_s);
+        engine.raiseSubtitles(0.25);
+        const QImage raised = drawn(u"raised"_s);
+        engine.raiseSubtitles(0);
+        const QImage back = drawn(u"back"_s);
+        QCOMPARE(usual.size(), QSize(640, 360));
+        QCOMPARE(raised.size(), usual.size());
+
+        const auto low = lines(usual, signEnd, 640, 180, 360);
+        const auto high = lines(raised, signEnd, 640, 180, 360);
+        QVERIFY(low.first > 270);
+        // Above the quarter of the picture that something covers, and not much higher.
+        QVERIFY2(high.second < 270 && high.second >= low.second - 93, qPrintable(QStringLiteral("%1 and %2").arg(low.second).arg(high.second)));
+        QCOMPARE(lines(back, signEnd, 640, 180, 360), low);
+        // What a script or the disc puts elsewhere stays.
+        QCOMPARE(lines(raised, 0, signEnd, 0, 360), lines(usual, 0, signEnd, 0, 360));
+        QCOMPARE(lines(raised, signEnd, 640, 0, 180), lines(usual, signEnd, 640, 0, 180));
+        QCOMPARE(lines(usual, 0, signEnd, 0, 360).first >= 0, file.endsWith(u".ass"));
+        QCOMPARE(lines(usual, signEnd, 640, 0, 180).first >= 0, file.endsWith(u".sup"));
         engine.stop();
     }
 

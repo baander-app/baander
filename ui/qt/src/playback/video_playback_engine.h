@@ -187,6 +187,8 @@ public:
     Q_INVOKABLE void setSubtitleAppearance(const QString &size, bool background) { player_.setSubtitleAppearance(size, background); }
     /** Gives subtitles back the look the player had before setSubtitleAppearance(). */
     Q_INVOKABLE void resetSubtitleAppearance() { player_.resetSubtitleAppearance(); }
+    /** Lifts subtitles by a share of the picture's height, above what covers its lower edge. */
+    Q_INVOKABLE void raiseSubtitles(double share) { player_.raiseSubtitles(share); }
     QVariantMap waiting() const;
     bool isReconnecting() const { return video_.isReconnecting(); }
     /** The position being shown, read from mpv, or the one that a load or seek under way will reach. */

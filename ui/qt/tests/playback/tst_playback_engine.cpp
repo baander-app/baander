@@ -1040,7 +1040,7 @@ private slots:
         QVERIFY(!capturedDelivery.contains(u"selectedSubtitleRevision"_s));
         QCOMPARE(capturedDelivery.value(u"subtitleOffsetMs"_s).toInt(), 750);
 
-        QCOMPARE(fixture.backend->initializedOptions.value(u"sub-ass-override"_s), u"no"_s);
+        QCOMPARE(fixture.backend->initializedOptions.value(u"sub-ass-override"_s), u"yes"_s);
         QCOMPARE(fixture.backend->properties.value(u"sub-delay"_s), u"0.750"_s);
         const QString fontsDir = fixture.backend->properties.value(u"sub-fonts-dir"_s);
         QVERIFY(!fontsDir.isEmpty());

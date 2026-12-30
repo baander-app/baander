@@ -155,6 +155,7 @@ TestCase {
                 signal clientMessage(string name, var args)
                 function togglePause() {}
                 function seekRelative(delta) {}
+                function raiseSubtitles(share) {}
             }
             property QtObject videoSession: QtObject {
             }

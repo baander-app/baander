@@ -26,12 +26,14 @@ TestCase {
             property bool reconnecting: false
             property int toggles: 0
             property var seeks: []
+            property real raised: 0
             signal clientMessage(string name, var args)
             signal finished()
 
             function sendKey(name) { clientMessage("key", [name]); }
             function togglePause() { toggles += 1; paused = !paused; }
             function setVolume(value) { volume = value; }
+            function raiseSubtitles(share) { raised = share; }
             function seek(seconds) { seeks = seeks.concat([seconds]); position = seconds; }
             function seekRelative(seconds) { seek(position + seconds); }
         }
@@ -174,6 +176,21 @@ TestCase {
         verify(screen.pauseButton.activeFocus);
         compare(engine.toggles, 0);
         compare(engine.seeks, []);
+    }
+
+    function test_subtitles_stand_above_the_controls_while_these_show() {
+        const screen = open({ hideAfterMs: 60 });
+        compare(engine.raised, 0);
+        pressKey(Qt.Key_Down);
+        verify(engine.raised > 0.1 && engine.raised < 0.5);
+        tryVerify(() => Math.abs(screen.consoleBar.mapToItem(screen, 0, 0).y - screen.height * (1 - engine.raised)) < 1);
+        tryVerify(() => !screen.controlsShown);
+        compare(engine.raised, 0);
+
+        pressKey(Qt.Key_Return);
+        verify(engine.raised > 0);
+        screen.visible = false;
+        compare(engine.raised, 0);
     }
 
     function test_the_controls_go_by_themselves_only_while_the_film_plays() {

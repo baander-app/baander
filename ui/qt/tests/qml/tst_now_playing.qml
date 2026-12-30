@@ -271,6 +271,40 @@ TestCase {
         tryCompare(screen.timedLyrics, "contentY", 0);
     }
 
+    function test_no_edge_cuts_a_line_of_the_lyrics() {
+        testCase.lyrics.answer("ready", "", timed);
+        const screen = open();
+        tryCompare(screen, "showsLyrics", true);
+        const view = screen.timedLyrics;
+        let cut = 0;
+        for (const position of [0, 62, 114, 205, 243]) {
+            testCase.engine.position = position;
+            tryVerify(() => Math.abs(view.contentY - view.place) < 0.5);
+            for (let i = 0; i < screen.lyricRepeater.count; ++i) {
+                const line = screen.lyricRepeater.itemAt(i);
+                const top = line.y + line.topPadding - view.contentY;
+                const bottom = line.y + line.height - line.bottomPadding - view.contentY;
+                if (bottom <= 0 || top >= view.height) continue;
+                const isWhole = top >= -0.5 && bottom <= view.height + 0.5;
+                tryCompare(line, "opacity", isWhole ? 1 : 0, 1000, line.text + " at " + position);
+                if (!isWhole) cut += 1;
+            }
+            compare(screen.lyricRepeater.itemAt(screen.currentLine).opacity, 1);
+        }
+        verify(cut > 0, "an edge meets a line somewhere");
+
+        testCase.lyrics.answer("ready", Array.from({ length: 60 }, (_, i) => "Line " + i).join("\n"));
+        tryVerify(() => screen.plainView.scrolls);
+        press(Qt.Key_Down);
+        const lines = length => length / screen.plainView.lineStep;
+        const isWhole = length => Math.abs(lines(length) - Math.round(lines(length))) < 0.01;
+        verify(isWhole(screen.plainView.flickable.height));
+        for (let i = 0; i < 20; ++i) {
+            verify(isWhole(screen.plainView.place), "after " + i + " steps");
+            press(Qt.Key_Down);
+        }
+    }
+
     function test_the_page_stays_as_it_is_while_the_next_lyrics_load() {
         testCase.lyrics.answer("empty");
         const screen = open();
@@ -305,7 +339,8 @@ TestCase {
         press(Qt.Key_Down);
         verify(screen.plainView.activeFocus);
         press(Qt.Key_Down, 40);
-        tryVerify(() => Math.abs(screen.plainView.flickable.contentY - (screen.plainView.text.height - screen.plainView.height)) < 1);
+        const seen = screen.plainView.flickable;
+        tryVerify(() => Math.abs(seen.contentY - (screen.plainView.text.height - seen.height)) < 1);
         press(Qt.Key_Up);
         verify(screen.plainView.activeFocus);
         for (let i = 0; i < 40 && screen.plainView.activeFocus; ++i) press(Qt.Key_Up);

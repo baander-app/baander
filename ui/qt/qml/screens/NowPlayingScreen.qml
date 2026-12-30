@@ -345,10 +345,12 @@ FocusScope {
                 clip: true
                 interactive: false
                 contentHeight: lines.height
-                contentY: {
+                /** Where it scrolls to, which the picture reaches a moment later. */
+                readonly property real place: {
                     const line = lyricRepeater.count > root.currentLine && root.currentLine >= 0 ? lyricRepeater.itemAt(root.currentLine) : null;
                     return line ? Math.max(0, Math.min(lines.height - height, line.y - height / 3)) : 0;
                 }
+                contentY: timedLyrics.place
                 Behavior on contentY { NumberAnimation { duration: Motion.move; easing.type: Easing.OutCubic } }
 
                 Column {
@@ -363,6 +365,11 @@ FocusScope {
                             required property int index
                             required property var modelData
                             readonly property bool current: index === root.currentLine
+                            /** An edge would cut the others. */
+                            readonly property bool isWhole: y + topPadding >= timedLyrics.place
+                                && y + height - bottomPadding <= timedLyrics.place + timedLyrics.height
+                            opacity: isWhole ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Motion.move } }
                             width: lines.width
                             topPadding: 12
                             bottomPadding: 12
@@ -380,7 +387,8 @@ FocusScope {
             FocusScope {
                 id: plainView
                 objectName: "nowPlayingPlainLyrics"
-                readonly property bool scrolls: visible && plainText.height > height
+                readonly property bool scrolls: visible && plainText.height > plainScroll.height
+                readonly property real lineStep: plainText.contentHeight / Math.max(1, plainText.lineCount)
                 readonly property alias text: plainText
                 readonly property alias flickable: plainScroll
                 anchors.fill: parent
@@ -396,7 +404,10 @@ FocusScope {
 
                 Flickable {
                     id: plainScroll
-                    anchors.fill: parent
+                    y: Theme.space.sm
+                    width: parent.width
+                    // Whole lines, because an edge would cut the last one.
+                    height: Math.max(1, Math.floor((parent.height - 2 * y) / plainView.lineStep)) * plainView.lineStep
                     clip: true
                     interactive: false
                     contentHeight: plainText.height
@@ -406,8 +417,6 @@ FocusScope {
                         id: plainText
                         x: plainView.scrolls ? Theme.space.sm : 0
                         width: plainScroll.width - 2 * x
-                        topPadding: Theme.space.sm
-                        bottomPadding: Theme.space.sm
                         text: root.plainLyrics
                         typeRole: Theme.text.body
                         wrapMode: Text.Wrap
@@ -418,8 +427,8 @@ FocusScope {
                 /** Where it scrolls to, which the picture reaches a moment later. */
                 property real place: 0
                 onPlaceChanged: plainScroll.contentY = place
-                function scroll(by: real): bool {
-                    const next = Math.max(0, Math.min(plainText.height - plainView.height, plainView.place + by));
+                function scroll(lines: int): bool {
+                    const next = Math.max(0, Math.min(plainText.height - plainScroll.height, plainView.place + lines * plainView.lineStep));
                     if (next === plainView.place) return false;
                     plainView.place = next;
                     return true;
@@ -444,8 +453,8 @@ FocusScope {
             else if (key === Qt.Key_Return || key === Qt.Key_Enter) { if (!event.isAutoRepeat) root.toggle(); }
             else event.accepted = false;
         } else if (plainView.activeFocus) {
-            if (key === Qt.Key_Down) plainView.scroll(240);
-            else if (key === Qt.Key_Up) { if (!plainView.scroll(-240)) root.focusControl(); }
+            if (key === Qt.Key_Down) plainView.scroll(5);
+            else if (key === Qt.Key_Up) { if (!plainView.scroll(-5)) root.focusControl(); }
             else event.accepted = false;
         } else if (queueList.hasFocus) {
             if (key === Qt.Key_Up) root.focusControl();

@@ -70,6 +70,8 @@ FocusScope {
     readonly property string beside: root.session?.countdownVisible === true ? "cancel" : root.session?.skipIntroVisible === true ? "skip" : ""
     readonly property bool overFilm: !root.failed && !root.discMenuVisible
     readonly property bool consoleOpen: root.controlsShown && root.choices.length === 0 && root.overFilm
+    /** How much of the film the controls cover from below. */
+    readonly property real coveredShare: root.visible && root.consoleOpen && root.height > 0 ? consoleBar.height / root.height : 0
     readonly property bool titleOpen: root.consoleOpen || (!root.failed && root.choices.length === 0
         && (root.discMenuVisible ? discMenuOverlayItem.loading : root.opening))
     /** The controls do not go by themselves now. */
@@ -125,6 +127,14 @@ FocusScope {
         }
         return options;
     }
+
+    /** Subtitles stand above the controls. */
+    function raiseSubtitles() {
+        root.engine?.raiseSubtitles(root.coveredShare);
+    }
+
+    onCoveredShareChanged: root.raiseSubtitles()
+    onEngineChanged: root.raiseSubtitles()
 
     // What has the focus.
 

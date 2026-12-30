@@ -100,6 +100,7 @@ TestCase {
                 function playVideo(request) {
                     played = played.concat([request]);
                 }
+                function raiseSubtitles(share) {}
             }
 
             PlayerScreen {

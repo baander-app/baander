@@ -51,8 +51,9 @@ fullscreen video window on the display that holds the app window and matches the
 reads a sidecar subtitle, the VTT or ASS script and any attached ASS fonts, and hands it over as bytes.
 `MpvVideoPlayer` writes it to a temporary directory and loads it with `sub-add`; another subtitle or a stop removes
 the old external track with `sub-remove` and deletes its files. The subtitle offset is applied with `sub-delay` and
-authored ASS styles are kept with `sub-ass-override=no`. A sidecar that cannot be shown leaves the video playing with
-a notice.
+authored ASS styles are kept: `sub-ass-override=yes` applies only options that the client leaves at their defaults, and
+`sub-pos`, which lifts subtitles above the controls of the TV mode. A sidecar that cannot be shown leaves the video
+playing with a notice.
 
 The box capability profile declares Matroska, MP4, WebM, H.264, HEVC, AV1, VVC, ten-bit HDR and passthrough codecs
 (`ac3`, `eac3`, `dts`, `truehd`); disc titles request the `source` quality tier. mpv runs with `demuxer-max-bytes`
