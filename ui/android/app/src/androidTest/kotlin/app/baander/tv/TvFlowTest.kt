@@ -118,7 +118,7 @@ class TvFlowTest {
 
     @Test
     fun aMemberSignsInWithTheSecondCodeAndIsAskedForTheirPinAfterwards() {
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { page ->
             compose.await("Your servers")
             awaitFocus("a")
             // The keys of a real keyboard work as well.
@@ -137,7 +137,7 @@ class TvFlowTest {
             awaitFocus("Glass Harbour")
 
             // The only member has nothing to choose after standby, until they have a PIN.
-            switchOffAndOn()
+            switchOffAndOn(page)
             awaitFocus("Glass Harbour")
 
             press(KeyEvent.KEYCODE_DPAD_LEFT)
@@ -151,7 +151,7 @@ class TvFlowTest {
             enterPin(digits = 4)
             awaitFocus("On")
 
-            switchOffAndOn()
+            switchOffAndOn(page)
             awaitFocus("Anna Sørensen")
             ok()
             awaitFocus("1")
@@ -166,11 +166,17 @@ class TvFlowTest {
         }
     }
 
-    private fun switchOffAndOn() {
+    /** Until its window has the focus again the page looks as before standby, and keys do not reach it. */
+    private fun switchOffAndOn(page: ActivityScenario<MainActivity>) {
         keys.uiAutomation.executeShellCommand("input keyevent KEYCODE_SLEEP").close()
         await("the server hears that playback has ended") { closes > closesBefore }
         closesBefore = closes
         keys.uiAutomation.executeShellCommand("input keyevent KEYCODE_WAKEUP").close()
+        await("the page has the keys again") {
+            var hasFocus = false
+            page.onActivity { hasFocus = it.hasWindowFocus() }
+            hasFocus
+        }
     }
 
     private fun await(what: String, holds: () -> Boolean) {

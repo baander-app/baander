@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -197,14 +198,18 @@ class ReaderModel(
         }
     }
 
-    /** How many pictures somebody waits for. */
+    /** How many pictures somebody waits for, those among them that are asked for after a rest. */
     var awaited = 0
         private set
 
-    /** The picture of a page in one of the widths that the server draws, made for a place of this [size]. Null when it is gone. */
-    suspend fun picture(page: Int, drawn: Int, size: IntSize): ImageBitmap? {
+    /**
+     * The picture of a page in one of the widths that the server draws, made for a place of this [size] after a [rest] in
+     * milliseconds. Null when it is gone.
+     */
+    suspend fun picture(page: Int, drawn: Int, size: IntSize, rest: Long): ImageBitmap? {
         awaited++
         try {
+            delay(rest)
             val bytes = core.take("reading.picture", parametersOf("issueId" to id, "page" to page, "width" to drawn))
             return withContext(Dispatchers.Default) { decode(bytes, size) }
         } catch (_: ClientFailure) {

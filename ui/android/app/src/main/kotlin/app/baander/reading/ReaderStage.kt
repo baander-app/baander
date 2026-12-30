@@ -60,7 +60,6 @@ import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.below
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 /**
  * The pages of the open issue where the client core places them, with those beside them for a finger to pull in. It hands
@@ -217,8 +216,7 @@ private fun pictureOf(model: ReaderModel, page: Reader.Page, size: IntSize): Ima
     val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
     LaunchedEffect(model, drawn, size) {
         if (drawn == 0 || size.width <= 0 || size.height <= 0) return@LaunchedEffect
-        if (picture != null) delay(REST)
-        picture = model.picture(page.page, drawn, size) ?: picture
+        picture = model.picture(page.page, drawn, size, rest = if (picture == null) 0 else REST) ?: picture
     }
     return picture
 }

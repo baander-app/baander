@@ -785,7 +785,7 @@ SH;
                 }
             }
         }
-        self::assertSame(22, $pairs);
+        self::assertSame(23, $pairs);
         self::assertContains('.github/actions/**', $this->workflow('website.yaml')['on']['pull_request']['paths']);
     }
 

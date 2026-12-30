@@ -3523,11 +3523,12 @@ jobs:
         steps:
             -   name: Install the JDK and a compiler
                 # The compiler and the JDK's headers are for the client core, which the tests load on
-                # this machine. Gradle installs the NDK and its CMake for the app.
+                # this machine. Gradle installs the NDK and its CMake for the app. A picture test that
+                # fails labels its comparison, for which Java needs a font.
                 run: |
                     # The install leaves out a repository whose mirror timed out.
                     for pause in 20 60 120; do zypper --non-interactive refresh && break; sleep "$pause"; done
-                    zypper --non-interactive install --no-recommends git-core java-21-openjdk-devel gcc-c++ cmake ninja nodejs-default
+                    zypper --non-interactive install --no-recommends git-core java-21-openjdk-devel gcc-c++ cmake ninja nodejs-default fontconfig dejavu-fonts
             -   name: Checkout
                 env:
                     GIT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -3564,6 +3565,29 @@ jobs:
                 # R8 refuses code that a library lacks, which the debug build does not notice. It needs no
                 # native library, so the client core is not compiled for the release as well.
                 run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check :app:minifyReleaseWithR8
+
+            -   name: Preserve android-client-quality evidence on GitHub
+                # Gradle's output gives neither the reason of a failure nor the picture that differs.
+                if: always() && github.server_url == 'https://github.com'
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+                with:
+                    name: android-client-quality-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        ui/android/*/build/reports/tests
+                        ui/android/*/build/outputs/roborazzi
+                    if-no-files-found: ignore
+                    retention-days: 14
+
+            -   name: Preserve android-client-quality evidence on Forgejo
+                if: always() && github.server_url != 'https://github.com'
+                uses: ./.github/actions/forgejo-upload-artifact
+                with:
+                    name: android-client-quality-${{ github.run_id }}-${{ github.run_attempt }}
+                    path: |
+                        ui/android/*/build/reports/tests
+                        ui/android/*/build/outputs/roborazzi
+                    if-no-files-found: ignore
+                    retention-days: 14
 
             -   name: Save the libraries Gradle downloaded (master only)
                 if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.gradle.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
