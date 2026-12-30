@@ -102,8 +102,9 @@ names it understands.
 ### Listen to audiobooks
 
 Give a library a folder of audiobooks, one file each or many. Bånder finds out which files
-are one book, with its author, narrator, series and chapters. In the web app you choose the
-speed, jump between chapters and set a sleep timer, and a book continues where you stopped.
+are one book, with its author, narrator, series and chapters. In the web app and the
+desktop app you choose the speed, jump between chapters and set a sleep timer, and a book
+continues where you stopped, on whichever device you go on.
 The [audiobook guide](docs-book/part-1-operator-guide/media/audiobooks.md) lists the
 folders it understands.
 

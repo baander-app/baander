@@ -87,8 +87,8 @@ found; catalog work may still be running.
   complete. Podcasts, EPUB books, comics and concerts do not work yet.
 - **Magazines and newspapers** in PDF files are read in the web app, the desktop app and the
   Android app on phones and tablets.
-- **Audiobooks** play in the web app, with chapters, speed and a sleep timer. The desktop app
-  and the Android app do not show them yet.
+- **Audiobooks** play in the web app and the desktop app, with chapters, speed and a sleep
+  timer. The Android app does not show them yet.
 - **Smart playlists** store their rules but do not evaluate them, so they select no music.
 - **Casting.** Safari offers AirPlay through the system's own picker; it has not been
   tried on a physical receiver. Chromecast and DLNA are in development, and the published

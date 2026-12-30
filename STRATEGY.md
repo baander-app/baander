@@ -85,7 +85,7 @@ Music and movies are the main browser workflows; other media categories have inc
 | Media Type | Status |
 |------------|--------|
 | Magazines and newspapers | PDF files as titles and issues, with a reader in the web app, the desktop app and the Android app on phones and tablets |
-| Audiobooks | Files on the disk as books with chapters, in the web app; the desktop app and the Android app do not show them yet |
+| Audiobooks | Files on the disk as books with chapters, in the web app and the desktop app; the Android app does not show them yet |
 | eBooks/Comics | None; EPUB and comic files are not read |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
 | Podcasts | Placeholder page |
