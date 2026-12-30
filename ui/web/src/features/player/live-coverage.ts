@@ -118,7 +118,7 @@ export const playerLiveCoverage = [
       reason: "The player reads where the member stopped when play starts; a later change must never move a book that plays.",
     },
     audiences: ["library", "user"],
-    sourceTables: ["audiobooks"],
+    sourceTables: ["audiobooks", "listening_positions"],
     deploymentTables: [],
     sources: ["apiPath`/api/audiobooks/${itemId}`", "[ `/api/user/settings` ]"],
     keyVariants: [],
