@@ -88,6 +88,7 @@ add_executable(baander_client_tests
     library/own_changes_test.cpp
     library/page_pictures_test.cpp
     library/page_search_test.cpp
+    library/page_words_test.cpp
     library/people_test.cpp
     library/playlists_test.cpp
     library/podcasts_test.cpp
@@ -102,6 +103,7 @@ add_executable(baander_client_tests
     library/title_pages_test.cpp
     library/versioned_document_test.cpp
     library/video_match_test.cpp
+    library/word_selection_test.cpp
     live/families_test.cpp
     live/live_message_test.cpp
     live/live_socket_test.cpp

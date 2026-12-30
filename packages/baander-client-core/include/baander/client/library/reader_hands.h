@@ -13,16 +13,40 @@
 
 namespace baander::client {
 
+/** What the hands do with the words and the highlights under them. Points are those of the stage. */
+class HandsOnWords
+{
+public:
+    enum class Hold {
+        /** The finger selects from now on. */
+        Selects,
+        /** It was told why it cannot, and does nothing more. */
+        Refused,
+        /** There is nothing to select here. */
+        Nothing,
+    };
+
+    virtual ~HandsOnWords() = default;
+    /** Begins a selection where a mouse was pressed and has begun to move, if it was on a word. */
+    virtual bool dragFrom(const StagePoint &at) = 0;
+    /** A finger has rested here. */
+    virtual Hold holdAt(const StagePoint &at) = 0;
+    virtual void selectTo(const StagePoint &at) = 0;
+    virtual void endSelecting() = 0;
+    /** Whether the tap was for the words, so that it does nothing else. */
+    virtual bool tapAt(const StagePoint &at) = 0;
+};
+
 /**
  * What a hand does on the pages of the reader: a finger turns or moves the page, two fingers zoom, a mouse moves it, a
- * double tap zooms in and out, and the wheel moves or zooms. Points are those of the stage, and `time` is the time of
- * the event on any clock.
+ * double tap zooms in and out, and the wheel moves or zooms. A mouse that is pressed on a word selects, and so does a
+ * finger that rests on one. Points are those of the stage, and `time` is the time of the event on any clock.
  */
 class ReaderHands
 {
 public:
-    /** `pages` answers with the pages that are open, and outlives this. */
-    ReaderHands(Loop &loop, std::function<ReaderPages &()> pages);
+    /** `pages` answers with the pages that are open and `words` with what is on them, or with null. Both outlive this. */
+    ReaderHands(Loop &loop, std::function<ReaderPages &()> pages, std::function<HandsOnWords *()> words = {});
 
     /** A finger or the left button of a mouse goes down. Each finger has its own id. */
     void down(std::int64_t id, const StagePoint &at, bool isMouse);
@@ -36,9 +60,11 @@ public:
 
     /** A finger has tapped once, and no second tap has followed: the controls of the reader come or go. */
     Signal<> tapped;
+    /** A finger has rested on the page for so long that it means its words. */
+    Signal<> held;
 
 private:
-    enum class Kind { None, Press, Move, Swipe, Pinch };
+    enum class Kind { None, Press, Move, Swipe, Pinch, Select };
 
     struct Finger
     {
@@ -69,13 +95,18 @@ private:
     Gesture dragged(const Gesture &press, const StagePoint &at);
     void follow(const StagePoint &at, milliseconds time);
     void tap(const StagePoint &at, milliseconds time, bool isMouse);
+    void hold();
+    HandsOnWords *words() const { return words_ ? words_() : nullptr; }
 
     std::function<ReaderPages &()> pages_;
+    std::function<HandsOnWords *()> words_;
     std::vector<Finger> fingers_;
     Gesture gesture_;
     std::optional<Moment> lastTap_;
     /** A tap counts as a single one when the time for a second has passed. */
     Timer tapWait_;
+    /** Until a finger that does not move has rested. */
+    Timer holdWait_;
 };
 
 } // namespace baander::client

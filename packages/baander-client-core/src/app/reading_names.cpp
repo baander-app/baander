@@ -16,8 +16,10 @@
 #include "baander/client/library/search.h"
 
 #include <algorithm>
+#include <expected>
 #include <functional>
 #include <initializer_list>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -56,29 +58,80 @@ struct Reading
         return made;
     }
 
-    /** The removal takes the bookmark out of the list of all marks at once, by its id: another one of the page has a new id. */
+    /** The row of the list of all marks that this is about, or null. */
+    Json listed(const Json &given) const
+    {
+        const auto row = std::ranges::find_if(listedMarks, [&](const Json &mark) {
+            if (mark["issueId"] != given["issueId"]) return false;
+            if (const auto id = given["markId"].maybeString()) return mark["markId"].string() == *id;
+            return mark["kind"].string() == "bookmark" && mark["page"] == given["page"];
+        });
+        return row == listedMarks.end() ? Json() : *row;
+    }
+    /** Keeps the marks until the server has answered, also those of an issue that is not open. */
+    PageMarks::Report whileKept(const std::shared_ptr<PageMarks> &marksOfIssue, OwnChanges::Report report)
+    {
+        const auto kept = busy.insert(busy.end(), marksOfIssue);
+        return [this, kept, report = std::move(report)](std::expected<Json, Failure> outcome) {
+            // The marks are still at work on this answer.
+            scope.post(loop, [this, kept] { busy.erase(kept); });
+            report(std::move(outcome));
+        };
+    }
+
+    /** The removal takes the mark out of the list of all marks at once, by its id: another one of the page has a new id. */
     void removeMark(const Json &given, const OwnChanges::Report &report)
     {
-        const std::string issueId = given["issueId"].string();
-        const auto ofIssue = marksOf(issueId);
-        const auto listed = [&] {
-            const auto row = std::ranges::find_if(listedMarks, [&](const Json &mark) {
-                return mark["issueId"].string() == issueId
-                    && (given["page"].isNull() ? mark["markId"] == given["markId"] : mark["page"] == given["page"]);
-            });
-            return row == listedMarks.end() ? Json() : *row;
-        }();
-        int page = intOf(given["page"].isNull() ? listed["page"] : given["page"]);
-        if (page == 0) page = ofIssue->pageOf(given["markId"].string());
-        if (page == 0) return report(refused("mark_gone", "This bookmark is no longer there."));
-        const std::string id = listed["markId"].string();
+        const auto ofIssue = marksOf(given["issueId"].string());
+        const Json row = listed(given);
+        const std::string which = given["markId"].maybeString().value_or(given["key"].string());
+        const Json &known = which.empty() ? ofIssue->bookmark(intOf(given["page"])) : ofIssue->find(which);
+        const Json &mark = known.isNull() ? row : known;
+        const std::string id = row["markId"].string();
         if (!id.empty()) removedMarks.insert(id);
-        // The marks stay until the server has answered, also those of an issue that is not open.
-        ofIssue->remove(page, listed["note"].string(given["note"].string()), [this, ofIssue, id, report](std::expected<Json, Failure> outcome) {
+        auto removed = whileKept(ofIssue, [this, id, report](std::expected<Json, Failure> outcome) {
             if (!outcome && removedMarks.erase(id) > 0) listChanged();
             report(std::move(outcome));
         });
+        const int page = intOf(mark["page"].isNull() ? given["page"] : mark["page"]);
+        if (mark["kind"].string() == "highlight") ofIssue->removeHighlight(which.empty() ? id : which, row, std::move(removed));
+        else if (page > 0) ofIssue->remove(page, row["note"].string(given["note"].string()), std::move(removed));
+        else return removed(refused("mark_gone", "This bookmark is no longer there."));
         listChanged();
+    }
+
+    void changeMark(const Json &given, const OwnChanges::Report &report)
+    {
+        const auto ofIssue = marksOf(given["issueId"].string());
+        const std::string which = given["markId"].maybeString().value_or(given["key"].string());
+        const auto color = given["color"].maybeString();
+        const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
+        const Json &known = ofIssue->find(which);
+        const Json mark = known.isNull() ? listed(given) : known;
+        auto changed = whileKept(ofIssue, [this, color, note, report](std::expected<Json, Failure> outcome) {
+            if (const auto open = reader.lock(); open && outcome && color && !note) {
+                open->select([&color](ReaderSelection &selection) { selection.say("Highlighted in " + *color); });
+            }
+            report(std::move(outcome));
+        });
+        if (which.empty()) return changed(refused("mark_gone", "This highlight is no longer there."));
+        if (mark["kind"].string() == "bookmark") ofIssue->set(intOf(mark["page"]), note, false, std::move(changed));
+        else ofIssue->changeHighlight(which, color, note, std::move(changed));
+    }
+
+    /** Brings back what a removal has answered as `restore`. */
+    void restoreMark(const Json &given, const OwnChanges::Report &report)
+    {
+        const auto ofIssue = marksOf(given["issueId"].string());
+        auto restored = whileKept(ofIssue, report);
+        const int page = intOf(given["page"]);
+        if (given["kind"].string() != "highlight") {
+            const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
+            return ofIssue->set(page, note, given["restores"].boolean(), std::move(restored));
+        }
+        Passage passage{.page = page, .text = given["text"].string(), .lines = {}};
+        for (const Json &line : given["lines"].items()) passage.lines.push_back(pageBoxOf(line));
+        ofIssue->addHighlight(passage, given["color"].string(), given["note"].string(), true, std::move(restored));
     }
 
     /** The reader of this issue, if it is the one that was opened last. */
@@ -103,6 +156,8 @@ struct Reading
     ReadingPositions positions;
     ReaderViews views;
     std::map<std::string, Marks> marks;
+    /** Those that wait for an answer of the server. */
+    std::list<std::shared_ptr<PageMarks>> busy;
     /** The rows that the list of all marks showed last. */
     Json::Array listedMarks;
     /** The ids of those that were removed here and may stand in an earlier answer. */
@@ -117,6 +172,7 @@ struct Reading
     Signal<> overviewChanged;
     /** A mark leaves the list of all marks or comes back to it. */
     Signal<> listChanged;
+    Scope scope;
 };
 
 using Shared = std::shared_ptr<Reading>;
@@ -321,11 +377,13 @@ void addMarks(Registry &names, const Shared &reading, Loop &loop)
         };
     }, reading->overviewChanged);
     addChange(names, "reading.setBookmark", {"issueId", "page"}, [reading](const Json &given, const OwnChanges::Report &report) {
-        const auto marks = reading->marksOf(given["issueId"].string());
-        const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
-        // The marks stay until the server has answered, also those of an issue that is not open.
-        marks->set(intOf(given["page"]), note, given["restores"].boolean(),
-                   [marks, report](std::expected<Json, Failure> outcome) { report(std::move(outcome)); });
+        reading->restoreMark(given, report);
+    });
+    addChange(names, "reading.restoreMark", {"issueId", "page"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        reading->restoreMark(given, report);
+    });
+    addChange(names, "reading.changeMark", {"issueId"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        reading->changeMark(given, report);
     });
     addChange(names, "reading.removeMark", {"issueId"}, [reading](const Json &given, const OwnChanges::Report &report) {
         reading->removeMark(given, report);
@@ -379,7 +437,8 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         watch->reading = reading;
         const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
         watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, reading->views, reading->marksOf(call.parameters["issueId"].string()),
-                                                      asked, dateWordsOf(call.parameters["dates"]));
+                                                      IssueReader::Opening{.page = asked, .searched = call.parameters["q"].string(),
+                                                                           .words = dateWordsOf(call.parameters["dates"])});
         reading->reader = watch->reader;
         watch->scope.connect(watch->reader->searchChanged, [reading = reading.get()] { reading->searchChanged(); });
         watch->scope.connect(watch->reader->overviewChanged, [reading = reading.get()] { reading->overviewChanged(); });
@@ -434,9 +493,10 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
     act("reading.goBack", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.goBack(); }); });
     act("reading.overviewSight", [](IssueReader &reader, const Json &given) { reader.overlook(intOf(given["first"]), intOf(given["last"])); });
-    act("reading.press", [](IssueReader &reader, const Json &given) {
-        const auto key = readerKeyOf(given["key"].string());
-        if (key) reader.change([key](ReaderPages &pages) { pages.press(*key); });
+    names.addAction("reading.press", [reading](const NamedCall &call) -> NamedOutcome {
+        const auto reader = reading->reader.lock();
+        if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
+        return NamedReply{.value = Json::object({{"taken", reader->press(call.parameters["key"].string(), call.parameters["extends"].boolean())}})};
     });
     names.addAction("reading.setView", [reading](const NamedCall &call) -> NamedOutcome {
         if (!reading->views.choose(call.parameters)) return refused("invalid_view", "The reader has no such view.");
@@ -470,6 +530,46 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
 }
 
+void addSelection(Registry &names, const Shared &reading)
+{
+    using Select = void (*)(ReaderSelection &selection, const Json &given);
+    const auto select = [&](const char *name, Select change) {
+        names.addAction(name, [reading, change](const NamedCall &call) -> NamedOutcome {
+            const auto reader = reading->reader.lock();
+            if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
+            reader->select([&](ReaderSelection &selection) { change(selection, call.parameters); });
+            return NamedReply{};
+        });
+    };
+    select("reading.select", [](ReaderSelection &selection, const Json &given) {
+        const std::string phase = given["phase"].string();
+        if (phase == "down") selection.takeHandle(given["handle"].string() == "start", pointOf(given));
+        else if (phase == "move") selection.selectTo(pointOf(given));
+        else selection.endSelecting();
+    });
+    select("reading.clearSelection", [](ReaderSelection &selection, const Json &) { selection.clear(); });
+    select("reading.openHighlight", [](ReaderSelection &selection, const Json &given) {
+        selection.open(given["markId"].maybeString().value_or(given["key"].string()));
+    });
+    const auto ask = [&](const char *name, Json (*answer)(const ReaderSelection &selection, const Json &given)) {
+        names.addAction(name, [reading, answer](const NamedCall &call) -> NamedOutcome {
+            const auto reader = reading->reader.lock();
+            if (!reader || reader->selection() == nullptr) return refused("not_possible", "No issue is open.");
+            return NamedReply{.value = answer(*reader->selection(), call.parameters)};
+        });
+    };
+    ask("reading.pointAt", [](const ReaderSelection &selection, const Json &given) { return selection.pointAt(pointOf(given)); });
+    ask("reading.selectedText", [](const ReaderSelection &selection, const Json &) {
+        return Json::object({{"text", selection.text()}, {"message", "Copied"}});
+    });
+    addChange(names, "reading.highlight", {"color"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        const auto reader = reading->reader.lock();
+        if (!reader || !reader->isOpen()) return report(refused("not_possible", "No issue is open."));
+        auto made = reading->whileKept(reading->marksOf(reader->issueId()), report);
+        reader->select([&](ReaderSelection &selection) { selection.highlight(given["color"].string(), given["note"].string(), std::move(made)); });
+    });
+}
+
 } // namespace
 
 void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log)
@@ -488,6 +588,7 @@ void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, Live
     addReader(names, reading, loop, api);
     addMarks(names, reading, loop);
     addOverview(names, reading, loop);
+    addSelection(names, reading);
 }
 
 void addReadingFileName(Registry &names, Loop &loop, ApiClient &api, Files &files)

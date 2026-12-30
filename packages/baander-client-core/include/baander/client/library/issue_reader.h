@@ -10,8 +10,10 @@
 #include "baander/client/library/page_marks.h"
 #include "baander/client/library/page_pictures.h"
 #include "baander/client/library/page_search.h"
+#include "baander/client/library/page_words.h"
 #include "baander/client/library/reader_hands.h"
 #include "baander/client/library/reader_pages.h"
+#include "baander/client/library/reader_selection.h"
 #include "baander/client/library/reader_view.h"
 #include "baander/client/library/reading_positions.h"
 
@@ -36,9 +38,18 @@ namespace baander::client {
 class IssueReader
 {
 public:
+    /** How an issue is opened. */
+    struct Opening
+    {
+        /** The page that a link names, as the result of a search does. */
+        std::optional<int> page{};
+        /** What was searched to find it. */
+        std::string searched{};
+        DateWords words{};
+    };
+
     /** The first four have to outlive it. The marks are those of the issue that it opens. */
-    IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
-                std::optional<int> askedPage, DateWords words);
+    IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks, Opening opening);
     /** Reports the page that it was left at. */
     ~IssueReader();
     IssueReader(const IssueReader &) = delete;
@@ -52,6 +63,12 @@ public:
     void change(const std::function<void(ReaderPages &pages)> &change);
     /** Passes on what a hand does. */
     void touch(const std::function<void(ReaderHands &hands)> &touch);
+    /** Changes what is selected, and shows what comes of it. Nothing happens before the pages are there. */
+    void select(const std::function<void(ReaderSelection &selection)> &change);
+    /** The selection on the pages, or null before they are there. */
+    const ReaderSelection *selection() const { return selection_ ? &*selection_ : nullptr; }
+    /** A key by its name, for the words where they take it and for the pages otherwise. Tells whether it meant anything. */
+    bool press(std::string_view key, bool selects);
     void retryPage(int page);
     /** Looks for words on the pages of the issue. */
     void find(std::string_view words);
@@ -83,6 +100,8 @@ private:
     void opened(const ApiAnswer &answer);
     void show();
     void readTexts(const Spread &shown);
+    /** The words of a page follow its picture. */
+    void readWords();
     bool needsLargePictures(const Spread &shown) const;
     /** Takes over the choices of the member. */
     void followView();
@@ -101,8 +120,7 @@ private:
     /** While the reader is in sight. */
     Connection marksShown_;
     std::string issueId_;
-    std::optional<int> askedPage_;
-    DateWords words_;
+    Opening opening_;
 
     bool reading_ = false;
     Json issue_;
@@ -114,6 +132,8 @@ private:
     PagePictures::Shown shown_;
     /** The page that the overview was told of. */
     int current_ = 0;
+    PageWords words_;
+    std::optional<ReaderSelection> selection_;
     ReaderHands hands_;
     int taps_ = 0;
     /** The page that was reported last, 0 for none. */

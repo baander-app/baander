@@ -37,6 +37,8 @@ public:
 
     /** Without words nothing is looked for. The same words are asked for again only after a failure. */
     void find(std::string_view entered);
+    /** What was looked for last, as the server takes it. */
+    const std::string &words() const { return words_; }
     /** What there is to draw, with the entries of the `shown` pages marked; the package's README describes it. */
     Json state(bool hasText, const Spread &shown) const;
     Signal<> changed;

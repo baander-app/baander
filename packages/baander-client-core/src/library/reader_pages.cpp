@@ -17,6 +17,8 @@ constexpr double kKeyZoom = 1.25;
 /** How far a key moves a page that is larger than the stage, as a share of the stage. */
 constexpr double kArrowStep = 0.25;
 constexpr double kPageStep = 0.85;
+/** The room around what is brought into sight, which the bars of the reader do not cover. */
+constexpr double kSightMargin = 64;
 /** A slow swipe turns after this share of the width. */
 constexpr double kTurnShare = 0.2;
 /** A faster swipe turns at once, in points per millisecond. */
@@ -84,6 +86,65 @@ double ReaderPages::shareOf(const Spread &spread, int page) const
 SheetRoom ReaderPages::room() const
 {
     return sheetRoom(stage_, shownSize(), view_);
+}
+
+SheetPlace ReaderPages::placeOf(int page) const
+{
+    const Spread shown = around().shown;
+    SheetPlace sheet = place(shown, 0);
+    const double whole = sheet.width;
+    for (const int one : shown) {
+        sheet.width = whole * shareOf(shown, one);
+        if (one == page) break;
+        sheet.left += sheet.width;
+    }
+    return sheet;
+}
+
+SheetPlace ReaderPages::placeOf(int page, const PageBox &box) const
+{
+    const SheetPlace whole = placeOf(page);
+    const auto along = [](double from, double length, int share) { return from + length * share / kWholePage; };
+    const double left = along(whole.left, whole.width, box.left);
+    const double top = along(whole.top, whole.height, box.top);
+    return {.left = left, .top = top, .width = along(whole.left, whole.width, box.right) - left, .height = along(whole.top, whole.height, box.bottom) - top};
+}
+
+int ReaderPages::pageAt(const StagePoint &at) const
+{
+    const Spread shown = around().shown;
+    const auto page = std::ranges::find_if(shown, [&](int one) {
+        const SheetPlace place = placeOf(one);
+        return at.x >= place.left && at.x <= place.left + place.width && at.y >= place.top && at.y <= place.top + place.height;
+    });
+    return page == shown.end() ? 0 : *page;
+}
+
+StagePoint ReaderPages::onPage(int page, const StagePoint &at) const
+{
+    const SheetPlace place = placeOf(page);
+    if (place.width <= 0 || place.height <= 0) return {};
+    return {.x = (at.x - place.left) / place.width * kWholePage, .y = (at.y - place.top) / place.height * kWholePage};
+}
+
+PageBox ReaderPages::sightOf(int page) const
+{
+    const StagePoint from = onPage(page, {});
+    const StagePoint to = onPage(page, {.x = stage_.width, .y = stage_.height});
+    const auto within = [](double share) { return static_cast<int>(std::clamp(share, 0.0, kWholePage)); };
+    return {.left = within(from.x), .top = within(from.y), .right = within(to.x), .bottom = within(to.y)};
+}
+
+void ReaderPages::reveal(int page, const PageBox &box)
+{
+    const SheetPlace place = placeOf(page, box);
+    // The start of a box that is larger than the stage counts.
+    const auto toMove = [](double from, double length, double stage) {
+        const double room = std::min(kSightMargin, std::max(0.0, (stage - length) / 2));
+        if (from < room) return room - from;
+        return std::min(0.0, std::max(stage - room - from - length, room - from));
+    };
+    move({.x = toMove(place.left, place.width, stage_.width), .y = toMove(place.top, place.height, stage_.height)});
 }
 
 int ReaderPages::readPage() const

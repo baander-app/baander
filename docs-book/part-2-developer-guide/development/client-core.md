@@ -336,6 +336,16 @@ dropped and made again after the change. When the server refuses, the change goe
 again, because the change may have been made and only its answer lost. An `OwnChanges` sends the requests, so
 they arrive after the screen has gone and two changes of one page keep their order.
 
+A request that adds something each time must not be repeated when its answer is lost. A highlight is one.
+`PageMarks` reads the marks first and compares them with what it sent. A new mark with the same page, color
+and lines was made by that request; without one the change has failed, and only then may the member's next try
+go out.
+
+The words of a page never reach an app. `PageWords` reads them, `word_selection.h` has the rules of a selection
+as plain functions, and `ReaderSelection` decides what a hand or a key means. An app draws the boxes that the
+state of the reader has, in shares of the page, and forwards what is touched and pressed. The web app has the
+same rules in `word-selection.ts` with the same test names, so change both together.
+
 A choice that belongs to an account on one device stays in the app's `Storage` instead of on the server.
 `ReaderViews` keeps the page layout, the fit and the paper of the reader there, in one entry for each
 account. `addServerNames` therefore takes the `Storage` and the `Log`.

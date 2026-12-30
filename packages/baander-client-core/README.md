@@ -194,11 +194,11 @@ layout and the theme, so those names fail there with its answer.
 | `reading.issue` | The issue `issueId`, for administrators with its `copies` |
 | `reading.review` | A list of the files that an administrator should look at, each with its `issue`, its `copy` and `reasonText` |
 | `reading.search` | The pages of all issues that have the words `q`. Without words it finds nothing, and only their first 200 characters count. See below |
-| `reading.reader` | The open issue `issueId`, for as long as it is watched. With `page`, which a search result gives, it opens at that page, and without one where the member stopped. See below |
+| `reading.reader` | The open issue `issueId`, for as long as it is watched. With `page`, which a search result gives, it opens at that page, and without one where the member stopped. `q` has the words of that search, whose finds the pages mark. See below |
 | `reading.readerSearch` | The search in the open issue, which `reading.find` begins. See below |
 | `reading.overview` | Every page of the open issue `issueId`, for small pictures of them. See below |
-| `reading.marks` | The member's bookmarks in the issue `issueId`, by page. It has the members of every read, but no parts. See below |
-| `reading.allMarks` | A list of the member's bookmarks in all issues, the newest change first, with `q`: a note has to hold each of its words. See below |
+| `reading.marks` | The member's bookmarks and highlights in the issue `issueId`, by page. It has the members of every read, but no parts. See below |
+| `reading.allMarks` | A list of the member's bookmarks and highlights in all issues, the newest change first, with `q`: the note or the passage has to hold each of its words. See below |
 | `downloads.list` | The downloads that the server prepares or keeps, those that ended without reaching a device and the files of this computer, the newest first and one row for each, see below. `more` reads the next page of those that did not arrive. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
@@ -331,10 +331,13 @@ operations. The command `retry` reads an issue again that could not be opened.
 | `layout`, `fit`, `paper`, `panel` | the view that the member chose with `reading.setView`. They are there in every status |
 | `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each |
 | `noteLimit` | how many characters a note may have |
+| `selection`, `wordCursor`, `barAsked` | what is selected on the pages, whether the word cursor of the keyboard is there, and how many presses of Enter have asked for the bar over the selection, see below |
+| `highlightColors` | the colors of a highlight in the order of the bar, each with `value` and `label` |
+| `spoken`, `notice` | the last sentence for a screen reader, and the last one to show to everybody. `count` grows with each |
 | `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether two pages stand side by side where they can, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
 | `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1), `offset`, where its area begins, `left`, `top`, `width` and `height` in that area, and `pages` |
-| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, and for a shown page its `text` for a screen reader |
+| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `controlsRest` | after how many milliseconds without input the controls go away |
 
@@ -368,17 +371,49 @@ more on each side, four at a time, while no page of the reader waits. It gives u
 nobody watches the overview any more it loads none. What is there stays until the issue closes, and a picture that failed is
 asked for again when its page comes back into sight.
 
+The core reads the words of the shown pages once their pictures are there, and decides what a hand or a key does with them.
+An app draws boxes over the pages, the bar and two handles, and gets no words but the ones to copy. A box has `left`, `top`,
+`width` and `height` as shares of its page, so it stays right in every zoom. A page has:
+
+| Member | Value |
+|---|---|
+| `highlights` | those of the member, also on the pages beside the shown ones: `key`, `markId`, `color`, `boxes` with one for each line, `label`, and `chosen` while its bar is open |
+| `finds` | those of the search on a shown page, each with `key` and `boxes` |
+| `selected` | the boxes of the selected words |
+| `cursor` | the box of the word cursor, or null |
+
+A mouse that drags from a word selects, and so does a finger that has rested on one for half a second. Every other drag moves
+or turns the page as before. A press on a highlight opens the bar over it, ahead of the controls, and of several highlights the
+smallest. A press elsewhere ends the selection and does nothing else. `enter` puts the word cursor on the first word in sight,
+the arrows, `home` and `end` move it, and with `extends` they select. A second `enter` asks for the bar, and `escape` ends the
+selection and then the cursor. A selection lies on one page and ends when that page leaves the sight. `selection` is null or has:
+
+| Member | Value |
+|---|---|
+| `kind`, `page` | `words`, or `highlight` for one whose bar is open |
+| `moving` | whether a hand is changing it. The bar comes when it rests |
+| `box` | around all of it, for the place of the bar |
+| `handles`, `start`, `end` | whether a finger made it, which then takes its ends along, and where the handles stand: `x`, `top` and `height` |
+| `count` | how many words |
+| `key`, `markId`, `issueId`, `color`, `note` | of the highlight, empty for words |
+| `noteLabel`, `removable` | the word on the button for the note, and whether there is something to remove |
+| `problemText` | why these words cannot be highlighted, or an empty text. They can still be copied |
+
 The rows of `reading.marks` and `reading.allMarks` have:
 
 | Member | Value |
 |---|---|
-| `key` | stays the same from the press on |
+| `key` | stays the same from the press on, also when a highlight gets its id |
 | `markId` | the server's id, empty until the server has answered |
-| `issueId`, `page`, `kind`, `note` | the kind is `bookmark` |
-| `title`, `text`, `label` | `Page 40`, the note, and both for a screen reader |
+| `issueId`, `page`, `kind`, `note` | the kind is `bookmark` or `highlight` |
+| `color` | of a highlight, otherwise empty |
+| `title`, `text`, `label` | `Page 40`; the passage of a highlight, or the note of a bookmark; and all of it for a screen reader |
 | `openPage` | the page for `reading.goTo`. A shorter file can leave a mark past the end, which opens the last page |
 | `shown` | in `reading.marks`, whether the reader shows that page |
 | `issueName`, `coverUrl`, `issue` | in `reading.allMarks`, whose `label` begins with the name of the issue |
+
+The server adds a highlight for each request. When the answer to one is lost, the core reads the marks and looks whether it is
+there, and sends nothing else before it knows. A highlight that was refused selects its words again.
 
 `value.message` is the sentence in the place of rows when there are none. A change of this device shows at once in the
 reader, the overview and the marks of the issue, and a removed row leaves `reading.allMarks`. When the server refuses the
@@ -656,11 +691,11 @@ again after a failure.
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows without another answer |
 | `reading.turn` | `step`, 1 or -1 | |
 | `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it | |
 | `reading.goBack` | | |
-| `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`. It moves within a page that is larger than the area, and turns at its edge | |
+| `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`, which move within a page that is larger than the area and turn at its edge; `enter` and `escape` for the words of the pages, and `extends`, as with Shift, to select | whether the key was `taken` |
 | `reading.shiftPairs` | | |
 | `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
@@ -668,7 +703,15 @@ again after a failure.
 | `reading.retryPage` | `page` | |
 | `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |
 | `reading.setBookmark` | `issueId`, `page`, and `note` when it is to change. An empty note goes, and without the parameter it stays | `page` and `message`, a sentence for a notice |
-| `reading.removeMark` | `issueId`, and `page` or `markId`. `note` is the one that the row has, for an issue that is not open | `page`, `message`, and `restore`, the parameters with which `reading.setBookmark` brings the bookmark and its note back |
+| `reading.removeMark` | `issueId`, and `page` for a bookmark or `markId` or `key` for either. `note` is the one that the row has, for an issue that is not open | `page`, `message`, and `restore`, the parameters with which `reading.restoreMark` brings the mark back |
+| `reading.changeMark` | `issueId`, `markId` or `key`, and `color`, `note` or both. What is missing stays | `page` and `message`, which is empty for a color |
+| `reading.restoreMark` | the `restore` of `reading.removeMark` | `page` and `message` |
+| `reading.highlight` | `color`, and `note` for one with a note. It takes the selected words, or those that were refused last while their page is out of sight | `page`, `markId`, and `message`, which is empty without a note |
+| `reading.select` | a handle: `handle` (`start` or `end`), `phase` (`down`, `move`, `up` or `cancel`), and the point `x`, `y` of the finger | nothing: `reading.reader` shows what follows, as for the next two rows |
+| `reading.clearSelection` | | |
+| `reading.openHighlight` | `markId` or `key` of a highlight on a shown page | |
+| `reading.pointAt` | `x`, `y` | within the call what is `over` there (`word`, `highlight`, `page` or `none`) and the `cursor` of a mouse (`text`, `pointer`, `hand` or `arrow`) |
+| `reading.selectedText` | | within the call the `text` to copy, whose divided words are whole and whose lines are closed, and a `message` |
 | `reading.overviewSight` | `first` and `last`, the pages in sight, both inclusive, or 0 for none | nothing: `reading.overview` shows what follows |
 | `reading.find` | `q`, what the person looks for in the open issue. An empty text ends the search | nothing: `reading.readerSearch` shows what follows |
 | `reading.picture` | `issueId`, `page`, and `width` as the state has it | the bytes of the picture with their media type, within the call. It fails with `not_possible` once the page is out of reach |

@@ -10,6 +10,27 @@ using namespace std::chrono_literals;
 
 namespace {
 
+constexpr const char *kNarrow = R"({"width": 600, "height": 800})";
+constexpr const char *kWide = R"({"width": 1200, "height": 800})";
+/** A bookmark on page 40 and one with a note on page 12, as the server answers. */
+constexpr const char *kMark40 = R"({"publicId": "m40", "kind": "bookmark", "page": 40, "note": null})";
+constexpr const char *kMark12 = R"({"publicId": "m12", "kind": "bookmark", "page": 12, "note": "Ghita Nørby at the harbour"})";
+
+/** The harbour library / opens again, and in another paragraph: Ghita was there. */
+constexpr const char *kWords = R"({"page": 12, "matches": 1, "words": [
+    {"text": "The", "box": [1000, 1000, 1900, 1200], "line": 0, "block": 0, "continues": false, "match": null},
+    {"text": "harbour", "box": [2000, 1000, 2900, 1200], "line": 0, "block": 0, "continues": false, "match": 1},
+    {"text": "library", "box": [3000, 1000, 3900, 1200], "line": 0, "block": 0, "continues": false, "match": 1},
+    {"text": "opens", "box": [1000, 1300, 1900, 1500], "line": 1, "block": 0, "continues": false, "match": null},
+    {"text": "again", "box": [2000, 1300, 2900, 1500], "line": 1, "block": 0, "continues": false, "match": null},
+    {"text": "Ghita", "box": [1000, 2200, 1900, 2400], "line": 2, "block": 1, "continues": false, "match": null},
+    {"text": "was", "box": [2000, 2200, 2900, 2400], "line": 2, "block": 1, "continues": false, "match": null},
+    {"text": "there", "box": [3000, 2200, 3900, 2400], "line": 2, "block": 1, "continues": false, "match": null}]})";
+constexpr const char *kNoWords = R"({"page": 12, "matches": 0, "words": []})";
+/** "harbour library" in yellow, as the server answers. */
+constexpr const char *kHighlight = R"({"publicId": "h1", "kind": "highlight", "page": 12, "note": null, "text": "harbour library", "color": "yellow",
+    "lines": [[2000, 1000, 3900, 1200]]})";
+
 struct Member final : SignedInAccount
 {
     explicit Member(ApiClient &client) : client_(client) { account_.id = "user_anna"; }
@@ -132,6 +153,51 @@ struct Fixture : test::LiveDataFixture
         return pages;
     }
 
+    /** An issue whose first shown page has these words, which came after its picture. */
+    std::unique_ptr<Watch> openWithWords(const char *parameters = R"({"issueId": "winter"})", const char *stage = kNarrow)
+    {
+        hasText = "true";
+        auto reader = open(64, "12", stage, parameters);
+        givePicture(12);
+        const std::string words = "GET /api/reading/issues/winter/pages/12/words";
+        const std::string searched = Json::parse(parameters)->operator[]("q").string();
+        answer(searched.empty() ? words : words + "?q=" + searched, kWords);
+        return reader;
+    }
+    void givePicture(int page) { asked("GET /api/reading/issues/winter/pages/" + std::to_string(page) + "?width=1600").answer(200, Json::object()); }
+    /** What this member of the shown page has. */
+    static Json drawn(const Watch &reader, const char *member)
+    {
+        for (const Json &sheet : reader.value()["sheets"].items()) {
+            if (sheet["side"] == Json(0)) return sheet["pages"].at(0)[member];
+        }
+        return {};
+    }
+    /** `"x": …, "y": …` of a point of the shown page in ten-thousandths, when it stands alone in the middle of 600 by 800. */
+    static std::string point(double across, double down)
+    {
+        const double width = 800 * 210.0 / 297.0;
+        return "\"x\": " + std::to_string((600 - width) / 2 + across / 10'000 * width) + ", \"y\": " + std::to_string(down / 10'000 * 800);
+    }
+    void hand(const char *phase, const std::string &at, bool isMouse, int time = 0)
+    {
+        call("reading.touch", ("{\"phase\": \"" + std::string(phase) + "\", \"id\": 1, " + at + ", \"mouse\": " + (isMouse ? "true" : "false")
+                               + ", \"time\": " + std::to_string(time) + "}").c_str());
+    }
+    /** Selects "harbour library opens" with a mouse. */
+    void selectByMouse()
+    {
+        hand("down", point(2400, 1100), true);
+        hand("move", point(3400, 1100), true);
+        hand("move", point(1400, 1400), true);
+        hand("up", point(1400, 1400), true);
+    }
+    void press(const char *key, bool extends = false)
+    {
+        REQUIRE(call("reading.press", (R"({"key": ")" + std::string(key) + R"(", "extends": )" + (extends ? "true}" : "false}")).c_str()));
+    }
+    std::string selectedText() { return call("reading.selectedText")->value["text"].string(); }
+
     static constexpr const char *kMarks = "GET /api/reading/issues/winter/marks";
 
     /** Of the issue that open() opens. */
@@ -147,12 +213,6 @@ struct Fixture : test::LiveDataFixture
     std::vector<NamedOutcome> answers;
     const NamedOutcome waiting = std::unexpected(failure("waiting", ""));
 };
-
-constexpr const char *kNarrow = R"({"width": 600, "height": 800})";
-constexpr const char *kWide = R"({"width": 1200, "height": 800})";
-/** A bookmark on page 40 and one with a note on page 12, as the server answers. */
-constexpr const char *kMark40 = R"({"publicId": "m40", "kind": "bookmark", "page": 40, "note": null})";
-constexpr const char *kMark12 = R"({"publicId": "m12", "kind": "bookmark", "page": 12, "note": "Ghita Nørby at the harbour"})";
 
 constexpr const char *kIssue = R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
     "designation": {"date": "2026-12-31", "year": 2026}, "state": "readable", "pageCount": 64, "reading": {"page": 12, "readAt": null}})";
@@ -898,7 +958,7 @@ TEST_CASE_FIXTURE(Fixture, "marks that could not be loaded say so and can be ask
     (*list->commands)(WatchCommand::Retry);
     answer(kMarks, "[]");
     CHECK(list->value()["failure"].isNull());
-    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page."));
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them."));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a mark that a shorter file left past the end opens the last page, and is removed by its own number")
@@ -954,12 +1014,12 @@ TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, a
     // It is not back while the list is read again.
     CHECK(list->value()["rows"].empty());
     answer(all, "[]");
-    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page."));
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them."));
 
     // The server looks for notes that have every one of the words.
     const auto found = watch("reading.allMarks", R"({"q": "  ferry quay "})");
     answer("GET /api/user/reading-marks?limit=50&page=1&q=ferry%20quay", "[]");
-    CHECK(found->value()["value"]["message"] == Json("No bookmark has these words."));
+    CHECK(found->value()["value"]["message"] == Json("No bookmark or highlight has these words."));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a bookmark of an issue that is not open is removed and brought back with the note that the app knows")
@@ -1179,4 +1239,596 @@ TEST_CASE_FIXTURE(Fixture, "a view that cannot be read or kept is told to the lo
     REQUIRE(call("reading.setView", R"({"paper": "inverted"})"));
     CHECK(reader->value()["paper"] == Json("inverted"));
     CHECK(log.lines.back() == "The view of the reader could not be saved: full");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a mouse selects words, which have their boxes, their text and a bar")
+{
+    const auto reader = openWithWords();
+    CHECK(reader->value()["selection"].isNull());
+    hand("down", point(2400, 1100), true);
+    hand("move", point(3400, 1100), true);
+    CHECK(reader->value()["selection"]["moving"] == Json(true));
+    hand("move", point(1400, 1400), true);
+    hand("up", point(1400, 1400), true);
+    const Json selection = reader->value()["selection"];
+    CHECK(selection["kind"] == Json("words"));
+    CHECK(selection["page"] == Json(12));
+    CHECK(selection["moving"] == Json(false));
+    CHECK(selection["handles"] == Json(false));
+    CHECK(selection["count"] == Json(3));
+    CHECK(selection["noteLabel"] == Json("Note"));
+    CHECK(selection["problemText"] == Json(""));
+    CHECK(selection["box"]["left"].number() == doctest::Approx(0.1));
+    CHECK(selection["box"]["width"].number() == doctest::Approx(0.29));
+    CHECK(selection["box"]["height"].number() == doctest::Approx(0.05));
+    CHECK(selection["start"]["x"].number() == doctest::Approx(0.2));
+    CHECK(selection["end"]["x"].number() == doctest::Approx(0.19));
+    CHECK(selection["end"]["top"].number() == doctest::Approx(0.13));
+    CHECK(drawn(*reader, "selected").size() == 2);
+    CHECK(selectedText() == "harbour library opens");
+
+    // A press beside the words ends it, and does not bring the controls or zoom.
+    hand("down", point(5000, 5000), true);
+    hand("up", point(5000, 5000), true);
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["zoom"] == Json(1));
+    CHECK(selectedText().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a finger that rests on a word selects it, and its handles take the ends along")
+{
+    const auto reader = openWithWords();
+    hand("down", point(2400, 1100), false);
+    clock.advance(500ms);
+    CHECK(selectedText() == "harbour");
+    CHECK(reader->value()["selection"]["moving"] == Json(true));
+    hand("up", point(2400, 1100), false, 600);
+    CHECK(reader->value()["selection"]["handles"] == Json(true));
+    CHECK(reader->value()["selection"]["moving"] == Json(false));
+
+    const auto handle = [this](const char *phase, const char *which, const std::string &at) {
+        call("reading.select", ("{\"phase\": \"" + std::string(phase) + "\", \"handle\": \"" + which + "\", " + at + "}").c_str());
+    };
+    // The finger took it 200 below the text, and stays so far from it.
+    handle("down", "end", point(2900, 1300));
+    CHECK(reader->value()["selection"]["moving"] == Json(true));
+    handle("move", "end", point(1500, 1600));
+    CHECK(selectedText() == "harbour library opens");
+    // Past the other end it becomes that one.
+    handle("move", "end", point(1500, 1300));
+    CHECK(selectedText() == "The harbour");
+    handle("up", "end", point(1500, 1300));
+    CHECK(reader->value()["selection"]["moving"] == Json(false));
+
+    handle("down", "start", point(1000, 1100));
+    handle("move", "start", point(2500, 1100));
+    handle("up", "start", point(2500, 1100));
+    CHECK(selectedText() == "harbour");
+    // The finger did not turn the page, and its taps are none for the controls.
+    CHECK(reader->value()["page"] == Json(12));
+    CHECK(reader->value()["taps"] == Json(0));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a finger finds a word that is a little beside it, and none far from the text")
+{
+    const auto reader = openWithWords();
+    // 100 of the page are 8 points.
+    hand("down", point(2400, 1590), false);
+    clock.advance(500ms);
+    CHECK(selectedText() == "again");
+    hand("up", point(2400, 1590), false);
+    call("reading.clearSelection");
+    hand("down", point(2400, 4000), false);
+    clock.advance(500ms);
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["notice"]["count"] == Json(0));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page without words says so once for each try to select, and not before")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    const auto notice = [&reader] { return reader->value()["notice"]; };
+    CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.ends_with("/words"); }));
+    // While they are on their way a rest means nothing.
+    hand("down", point(2400, 1100), false);
+    clock.advance(500ms);
+    hand("up", point(2400, 1100), false);
+    CHECK(notice()["count"] == Json(0));
+    givePicture(12);
+    answer("GET /api/reading/issues/winter/pages/12/words", kNoWords);
+    CHECK(notice()["count"] == Json(0));
+
+    hand("down", point(2400, 1100), false);
+    clock.advance(500ms);
+    CHECK(notice() == *Json::parse(R"({"count": 1, "text": "This page has no text to select."})"));
+    hand("up", point(2400, 1100), false);
+    press("enter");
+    CHECK(notice()["count"] == Json(2));
+    // A mouse moves the page, also where it has no words.
+    hand("down", point(2400, 1100), true);
+    hand("move", point(5400, 1100), true);
+    hand("up", point(5400, 1100), true);
+    CHECK(notice()["count"] == Json(2));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an issue without text asks for no words, and one whose words could not be read asks again when somebody selects")
+{
+    SUBCASE("without text")
+    {
+        const auto reader = open(64, "12");
+        givePicture(12);
+        CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.ends_with("/words"); }));
+        press("enter");
+        CHECK(reader->value()["notice"]["text"] == Json("This page has no text to select."));
+    }
+    SUBCASE("not read")
+    {
+        hasText = "true";
+        const auto reader = open(64, "12");
+        givePicture(12);
+        asked("GET /api/reading/issues/winter/pages/12/words").answer(502, Json::object());
+        press("enter");
+        CHECK(reader->value()["notice"]["text"] == Json("The words of this page could not be read. Try again."));
+        CHECK(asked("GET /api/reading/issues/winter/pages/12/words").isOpen());
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "from the word cursor to a stored highlight with keys alone")
+{
+    const auto reader = openWithWords();
+    const auto spoken = [&reader] { return reader->value()["spoken"]["text"].string(); };
+    CHECK_FALSE(call("reading.press", R"({"key": "escape"})")->value["taken"].boolean());
+    press("enter");
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(drawn(*reader, "cursor")["left"].number() == doctest::Approx(0.1));
+    CHECK(spoken() == "The");
+    press("right");
+    CHECK(spoken() == "harbour");
+    CHECK(reader->value()["page"] == Json(12));
+    press("right", true);
+    CHECK(selectedText() == "harbour library");
+    CHECK(spoken() == "harbour library selected");
+    press("right", true);
+    CHECK(spoken() == "opens selected");
+    press("left", true);
+    CHECK(spoken() == "opens not selected");
+
+    CHECK(reader->value()["barAsked"] == Json(0));
+    press("enter");
+    CHECK(reader->value()["barAsked"] == Json(1));
+    call("reading.highlight", R"({"color": "yellow"})");
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    CHECK(drawn(*reader, "highlights").at(0)["label"] == Json("Yellow highlight, page 12, harbour library"));
+    CHECK(asked("POST /api/reading/issues/winter/highlights").json()
+          == *Json::parse(R"({"page": 12, "text": "harbour library", "color": "yellow", "lines": [[2000, 1000, 3900, 1200]], "note": ""})"));
+    answer("POST /api/reading/issues/winter/highlights", kHighlight, 201);
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["markId"] == Json("h1"));
+    CHECK(answers.back()->value["message"] == Json(""));
+    CHECK(spoken() == "Highlighted in yellow");
+
+    // On a highlight Enter opens its bar, and Escape leads back to the cursor and then out.
+    press("left");
+    CHECK(spoken() == "harbour, yellow highlight");
+    press("enter");
+    CHECK(reader->value()["selection"]["kind"] == Json("highlight"));
+    CHECK(reader->value()["barAsked"] == Json(2));
+    press("escape");
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    press("escape");
+    CHECK(reader->value()["wordCursor"] == Json(false));
+    CHECK_FALSE(call("reading.press", R"({"key": "escape"})")->value["taken"].boolean());
+}
+
+TEST_CASE_FIXTURE(Fixture, "keys mean the pages again without a cursor, and one that selects never turns a page")
+{
+    const auto reader = openWithWords();
+    CHECK_FALSE(call("reading.press", R"({"key": "right", "extends": true})")->value["taken"].boolean());
+    CHECK(reader->value()["page"] == Json(12));
+    // Shift goes on with what a hand selected, and an arrow alone moves on from its head.
+    selectByMouse();
+    press("right", true);
+    CHECK(selectedText() == "harbour library opens again");
+    press("left");
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    CHECK(reader->value()["spoken"]["text"] == Json("opens"));
+    press("escape");
+    CHECK(call("reading.press", R"({"key": "right"})")->value["taken"].boolean());
+    CHECK(reader->value()["page"] == Json(13));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the cursor waits for the words, and comes into sight on an enlarged page")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    press("enter");
+    CHECK(reader->value()["wordCursor"] == Json(false));
+    givePicture(12);
+    // Enlarged, the lower end of the page is in sight and has no words.
+    call("reading.zoom", R"({"factor": 4, "x": 300, "y": 800})");
+    answer("GET /api/reading/issues/winter/pages/12/words", kWords);
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    CHECK(reader->value()["spoken"]["text"] == Json("The"));
+    const Json sheet = reader->value()["sheets"].at(1);
+    const double top = sheet["top"].number() + drawn(*reader, "cursor")["top"].number() * sheet["height"].number();
+    const double left = sheet["left"].number() + drawn(*reader, "cursor")["left"].number() * sheet["width"].number();
+    CHECK(top == doctest::Approx(64));
+    CHECK(left == doctest::Approx(64));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the cursor that was asked for on one page does not come on another")
+{
+    hasText = "true";
+    const auto reader = open(64, "11");
+    press("enter");
+    call("reading.turn");
+    givePicture(12);
+    answer("GET /api/reading/issues/winter/pages/12/words", kWords);
+    CHECK(reader->value()["wordCursor"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a selection ends when its page leaves the sight, and stays in another zoom")
+{
+    const auto reader = openWithWords();
+    selectByMouse();
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    CHECK(selectedText() == "harbour library opens");
+    call("reading.turn");
+    CHECK(reader->value()["selection"].isNull());
+    call("reading.turn", R"({"step": -1})");
+    CHECK(reader->value()["selection"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a press on a highlight opens its bar ahead of the controls, with its colour, its note and Remove")
+{
+    marks = R"([{"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ghita Nørby", "text": "harbour library", "color": "green", "lines": [[2000, 1000, 3900, 1200]]}])";
+    const auto reader = openWithWords();
+    CHECK(drawn(*reader, "highlights").at(0)["chosen"] == Json(false));
+    hand("down", point(2400, 1100), false);
+    hand("up", point(2400, 1100), false, 10);
+    const Json selection = reader->value()["selection"];
+    CHECK(selection["kind"] == Json("highlight"));
+    CHECK(selection["markId"] == Json("h1"));
+    CHECK(selection["color"] == Json("green"));
+    CHECK(selection["note"] == Json("Ghita Nørby"));
+    CHECK(selection["noteLabel"] == Json("Edit the note"));
+    CHECK(selection["removable"] == Json(true));
+    CHECK(drawn(*reader, "highlights").at(0)["chosen"] == Json(true));
+    CHECK(selectedText() == "harbour library");
+    clock.advance(1s);
+    CHECK(reader->value()["taps"] == Json(0));
+
+    // A tap elsewhere closes it and does nothing else; the next one is for the controls.
+    hand("down", point(5000, 5000), false);
+    hand("up", point(5000, 5000), false, 2000);
+    clock.advance(1s);
+    CHECK(reader->value()["selection"].isNull());
+    CHECK(reader->value()["taps"] == Json(0));
+    hand("down", point(5000, 5000), false);
+    hand("up", point(5000, 5000), false, 4000);
+    clock.advance(1s);
+    CHECK(reader->value()["taps"] == Json(1));
+
+    call("reading.openHighlight", R"({"markId": "h1"})");
+    CHECK(reader->value()["selection"]["kind"] == Json("highlight"));
+    selectByMouse();
+    CHECK(reader->value()["selection"]["kind"] == Json("words"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the pointer of a mouse is a text cursor over words and a hand where the page can move")
+{
+    marks = R"([{"publicId": "h1", "kind": "highlight", "page": 12, "note": null, "text": "Ghita", "color": "pink", "lines": [[1000, 2200, 1900, 2400]]}])";
+    const auto reader = openWithWords();
+    const auto pointer = [this](double across, double down) { return call("reading.pointAt", ("{" + point(across, down) + "}").c_str())->value; };
+    CHECK(pointer(2400, 1100) == *Json::parse(R"({"over": "word", "cursor": "text"})"));
+    CHECK(pointer(1400, 2300) == *Json::parse(R"({"over": "highlight", "cursor": "pointer"})"));
+    CHECK(pointer(5000, 5000) == *Json::parse(R"({"over": "page", "cursor": "arrow"})"));
+    CHECK(pointer(-100, 5000) == *Json::parse(R"({"over": "none", "cursor": "arrow"})"));
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 800})");
+    CHECK(call("reading.pointAt", R"({"x": 300, "y": 780})")->value["cursor"] == Json("hand"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight that is refused goes, and its words are selected again")
+{
+    const auto reader = openWithWords();
+    const std::string post = "POST /api/reading/issues/winter/highlights";
+    const auto refuse = [&] {
+        answer(post, R"({"message": "This issue has as many bookmarks as it can hold. Remove one to add another.", "details": {"reason": "too_many_marks"}})", 409);
+        CHECK(answers.back().error().message == "This issue has as many bookmarks as it can hold. Remove one to add another.");
+    };
+    selectByMouse();
+    call("reading.highlight", R"({"color": "yellow", "note": "Ove Sprogøe"})");
+    CHECK(reader->value()["selection"].isNull());
+    SUBCASE("for a second try with the same note")
+    {
+        refuse();
+        CHECK(drawn(*reader, "highlights").empty());
+        CHECK(selectedText() == "harbour library opens");
+        call("reading.highlight", R"({"color": "yellow", "note": "Ove Sprogøe"})");
+        answer(post, R"({"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ove Sprogøe", "text": "harbour library opens", "color": "yellow", "lines": []})", 201);
+        CHECK(answers.back()->value["message"] == Json("The note was saved"));
+        CHECK(reader->value()["selection"].isNull());
+    }
+    SUBCASE("unless something else was selected meanwhile")
+    {
+        hand("down", point(1400, 2300), true);
+        hand("move", point(2400, 2300), true);
+        hand("up", point(2400, 2300), true);
+        refuse();
+        CHECK(selectedText() == "Ghita was");
+        call("reading.clearSelection");
+        CHECK(call("reading.highlight", R"({"color": "yellow"})").error().code == "nothing_selected");
+    }
+    SUBCASE("and are taken once more while their page is out of sight")
+    {
+        call("reading.turn");
+        refuse();
+        CHECK(reader->value()["selection"].isNull());
+        call("reading.highlight", R"({"color": "yellow", "note": "Ove Sprogøe"})");
+        const Json sent = asked(post).json();
+        CHECK(sent["page"] == Json(12));
+        CHECK(sent["text"] == Json("harbour library opens"));
+        CHECK(sent["note"] == Json("Ove Sprogøe"));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight whose answer was lost is looked for before anything else is sent")
+{
+    const auto reader = openWithWords();
+    const std::string post = "POST /api/reading/issues/winter/highlights";
+    const auto posts = [this] {
+        int count = 0;
+        for (std::size_t i = 0; i < http.count(); ++i) count += http.at(i).request.method == "POST" && http.at(i).target().ends_with("/highlights");
+        return count;
+    };
+    const auto select = [this] {
+        hand("down", point(2400, 1100), true);
+        hand("move", point(3400, 1100), true);
+        hand("up", point(3400, 1100), true);
+    };
+    select();
+    call("reading.highlight", R"({"color": "yellow"})");
+    asked(post).fail(HttpError::Interrupted);
+    clock.settle();
+    // It stays in sight until it is known.
+    CHECK(answers.empty());
+    CHECK(drawn(*reader, "highlights").size() == 1);
+
+    SUBCASE("and it is there")
+    {
+        answer(kMarks, (std::string("[") + kHighlight + "]").c_str());
+        REQUIRE(answers.back());
+        CHECK(answers.back()->value["markId"] == Json("h1"));
+        CHECK(drawn(*reader, "highlights").size() == 1);
+        CHECK(reader->value()["selection"].isNull());
+        CHECK(posts() == 1);
+        // The same words once more are another highlight.
+        select();
+        call("reading.highlight", R"({"color": "yellow"})");
+        CHECK(asked(post).isOpen());
+        CHECK(drawn(*reader, "highlights").size() == 2);
+    }
+    SUBCASE("and it is not")
+    {
+        SUBCASE("among none") { answer(kMarks, "[]"); }
+        SUBCASE("among those of others") { answer(kMarks, (std::string("[") + kMark12 + "]").c_str()); }
+        CHECK(answers.back().error().message == "The connection to the server was lost.");
+        CHECK(drawn(*reader, "highlights").empty());
+        CHECK(selectedText() == "harbour library");
+        CHECK(posts() == 1);
+        call("reading.highlight", R"({"color": "yellow"})");
+        CHECK(posts() == 2);
+    }
+    SUBCASE("and the marks cannot be read either, so the next try reads them first")
+    {
+        asked(kMarks).fail(HttpError::Unreachable);
+        clock.settle();
+        CHECK_FALSE(answers.back());
+        CHECK(drawn(*reader, "highlights").empty());
+        call("reading.highlight", R"({"color": "yellow"})");
+        CHECK(posts() == 1);
+        CHECK(drawn(*reader, "highlights").size() == 1);
+        SUBCASE("it had been made") { answer(kMarks, (std::string("[") + kHighlight + "]").c_str()); }
+        SUBCASE("it had not")
+        {
+            answer(kMarks, "[]");
+            CHECK(posts() == 2);
+            answer(post, kHighlight, 201);
+        }
+        REQUIRE(answers.back());
+        CHECK(answers.back()->value["markId"] == Json("h1"));
+        CHECK(drawn(*reader, "highlights").size() == 1);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight that was there before is not taken for the one whose answer was lost")
+{
+    const std::string before = std::string("[") + kHighlight + "]";
+    marks = before.c_str();
+    const auto reader = openWithWords();
+    hand("down", point(3400, 1100), true);
+    hand("move", point(2400, 1100), true);
+    hand("up", point(2400, 1100), true);
+    call("reading.highlight", R"({"color": "yellow"})");
+    asked("POST /api/reading/issues/winter/highlights").fail(HttpError::Interrupted);
+    answer(kMarks, marks);
+    REQUIRE_FALSE(answers.empty());
+    CHECK_FALSE(answers.back());
+    CHECK(drawn(*reader, "highlights").size() == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a lost answer is looked for also when nobody shows the marks of the issue")
+{
+    call("reading.restoreMark", R"({"issueId": "winter", "kind": "highlight", "page": 12, "text": "harbour library", "color": "yellow",
+        "lines": [[2000, 1000, 3900, 1200]], "note": "", "restores": true})");
+    asked("POST /api/reading/issues/winter/highlights").fail(HttpError::Interrupted);
+    answer(kMarks, (std::string("[") + kHighlight + "]").c_str());
+    REQUIRE_FALSE(answers.empty());
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["markId"] == Json("h1"));
+    CHECK(answers.back()->value["message"] == Json("Page 12 is highlighted"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight changes its colour and its note, and what was not given stays")
+{
+    marks = R"([{"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ghita Nørby", "text": "harbour library", "color": "green", "lines": [[2000, 1000, 3900, 1200]]}])";
+    const auto reader = openWithWords();
+    const std::string put = "PUT /api/reading/marks/h1";
+    const auto highlight = [&reader] { return drawn(*reader, "highlights").at(0); };
+    call("reading.openHighlight", R"({"markId": "h1"})");
+    call("reading.changeMark", R"({"issueId": "winter", "markId": "h1", "color": "pink"})");
+    CHECK(highlight()["color"] == Json("pink"));
+    CHECK(reader->value()["selection"]["color"] == Json("pink"));
+    CHECK(asked(put).json() == *Json::parse(R"({"color": "pink"})"));
+    answer(put, R"({"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ghita Nørby", "text": "harbour library", "color": "pink", "lines": [[2000, 1000, 3900, 1200]]})");
+    CHECK(answers.back()->value["message"] == Json(""));
+    CHECK(reader->value()["spoken"]["text"] == Json("Highlighted in pink"));
+
+    call("reading.changeMark", R"({"issueId": "winter", "markId": "h1", "note": " "})");
+    CHECK(reader->value()["selection"]["noteLabel"] == Json("Add a note"));
+    CHECK(asked(put).json() == *Json::parse(R"({"note": ""})"));
+    asked(put).answer(500, Json::object());
+    clock.settle();
+    CHECK(answers.back().error().message == "The note could not be saved. Try again.");
+    CHECK(reader->value()["selection"]["note"] == Json("Ghita Nørby"));
+    CHECK(highlight()["color"] == Json("pink"));
+
+    call("reading.changeMark", R"({"issueId": "winter", "markId": "h1", "color": "red"})");
+    CHECK_FALSE(answers.back());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a removed highlight goes at once and is brought back as it was")
+{
+    marks = R"([{"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ghita Nørby", "text": "harbour library", "color": "green", "lines": [[2000, 1000, 3900, 1200]]}])";
+    const auto reader = openWithWords();
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    CHECK(list->row(0)["kind"] == Json("highlight"));
+    CHECK(list->row(0)["text"] == Json("harbour library"));
+    CHECK(list->row(0)["note"] == Json("Ghita Nørby"));
+    CHECK(list->row(0)["color"] == Json("green"));
+    CHECK(list->row(0)["label"] == Json("Green highlight, page 12, harbour library, Ghita Nørby"));
+    CHECK(reader->value()["bookmark"]["set"] == Json(false));
+    call("reading.openHighlight", R"({"markId": "h1"})");
+
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "h1"})");
+    CHECK(list->value()["rows"].empty());
+    CHECK(reader->value()["selection"].isNull());
+    asked("DELETE /api/reading/marks/h1").answer(204, Json());
+    clock.settle();
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["message"] == Json("The highlight on page 12 was removed"));
+    call("reading.restoreMark", answers.back()->value["restore"].dump().c_str());
+    const Json key = list->row(0)["key"];
+    CHECK(list->row(0)["markId"] == Json(""));
+    CHECK(asked("POST /api/reading/issues/winter/highlights").json()
+          == *Json::parse(R"({"page": 12, "text": "harbour library", "color": "green", "lines": [[2000, 1000, 3900, 1200]], "note": "Ghita Nørby"})"));
+
+    // Removed again before the server has given it an id.
+    call("reading.removeMark", ("{\"issueId\": \"winter\", \"key\": " + key.dump() + "}").c_str());
+    CHECK(list->value()["rows"].empty());
+    CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.starts_with("DELETE"); }));
+    answer("POST /api/reading/issues/winter/highlights", R"({"publicId": "h2", "kind": "highlight", "page": 12, "note": "Ghita Nørby", "text": "harbour library", "color": "green", "lines": [[2000, 1000, 3900, 1200]]})", 201);
+    CHECK(list->value()["rows"].empty());
+    asked("DELETE /api/reading/marks/h2").answer(204, Json());
+    clock.settle();
+    CHECK(answers.back()->value["message"] == Json("The highlight on page 12 was removed"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a new highlight keeps its key when it gets its id, and a read does not take it back")
+{
+    const auto reader = openWithWords();
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    hand("down", point(2400, 1100), true);
+    hand("move", point(3400, 1100), true);
+    hand("up", point(3400, 1100), true);
+    call("reading.highlight", R"({"color": "yellow"})");
+    const Json key = list->row(0)["key"];
+    answer("POST /api/reading/issues/winter/highlights", kHighlight, 201);
+    CHECK(list->row(0)["key"] == key);
+    CHECK(list->row(0)["markId"] == Json("h1"));
+    change("activity");
+    pass(1s);
+    answer(kMarks, (std::string("[") + kHighlight + "]").c_str());
+    CHECK(list->value()["rows"].size() == 1);
+    CHECK(list->row(0)["key"] == key);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a highlight in the list of all issues is removed and brought back, also when its issue is not open")
+{
+    const auto list = watch("reading.allMarks");
+    const std::string all = "GET /api/user/reading-marks?limit=50&page=1";
+    answer(all, (std::string("[") + R"({"publicId": "h1", "kind": "highlight", "page": 12, "note": "Ove Sprogøe", "text": "harbour library", "color": "blue",
+        "lines": [[2000, 1000, 3900, 1200]], "issue": )" + kIssue + "}]").c_str());
+    CHECK(list->row(0)["label"] == Json("Harbour Weekly, 31 December 2026, blue highlight, page 12, harbour library, Ove Sprogøe"));
+    CHECK(list->row(0)["text"] == Json("harbour library"));
+
+    call("reading.changeMark", R"({"issueId": "winter", "markId": "h1", "note": "Ghita Nørby"})");
+    CHECK(asked("PUT /api/reading/marks/h1").json() == *Json::parse(R"({"note": "Ghita Nørby"})"));
+    asked("PUT /api/reading/marks/h1").answer(500, Json::object());
+    clock.settle();
+
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "h1"})");
+    CHECK(list->value()["rows"].empty());
+    asked("DELETE /api/reading/marks/h1").answer(204, Json());
+    clock.settle();
+    REQUIRE(answers.back());
+    call("reading.restoreMark", answers.back()->value["restore"].dump().c_str());
+    const Json sent = asked("POST /api/reading/issues/winter/highlights").json();
+    CHECK(sent["text"] == Json("harbour library"));
+    CHECK(sent["color"] == Json("blue"));
+    CHECK(sent["note"] == Json("Ove Sprogøe"));
+    CHECK(sent["lines"] == *Json::parse("[[2000, 1000, 3900, 1200]]"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the words that a search found are marked on the page, and announced as a number")
+{
+    const auto search = watch("reading.readerSearch");
+    const auto reader = openWithWords(R"({"issueId": "winter", "page": 12, "q": "harbour"})");
+    CHECK(search->value()["words"] == Json("harbour"));
+    CHECK(asked("GET /api/reading/issues/winter/search?q=harbour").isOpen());
+    const Json finds = drawn(*reader, "finds");
+    REQUIRE(finds.size() == 1);
+    CHECK(finds.at(0)["boxes"].size() == 1);
+    CHECK(finds.at(0)["boxes"].at(0)["width"].number() == doctest::Approx(0.19));
+    CHECK(reader->value()["spoken"] == *Json::parse(R"({"count": 1, "text": "1 find on page 12"})"));
+    // It is said once for a page that stays.
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12})");
+    answer("PUT /api/reading/issues/winter/bookmarks/12", kMark12);
+    CHECK(reader->value()["spoken"]["count"] == Json(1));
+
+    call("reading.find", R"({"q": "ferry"})");
+    answer("GET /api/reading/issues/winter/pages/12/words?q=ferry", kNoWords);
+    CHECK(drawn(*reader, "finds").empty());
+    CHECK(reader->value()["spoken"]["count"] == Json(1));
+    call("reading.find", R"({"q": "\"harbour library\""})");
+    answer("GET /api/reading/issues/winter/pages/12/words?q=%22harbour%20library%22", kWords);
+    CHECK(drawn(*reader, "finds").size() == 1);
+    CHECK(reader->value()["spoken"]["count"] == Json(2));
+    // An emptied field ends the finds.
+    call("reading.find", R"({"q": ""})");
+    CHECK(drawn(*reader, "finds").empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a passage that is too long for a highlight can be copied, and says why it cannot be highlighted")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    givePicture(12);
+    Json words = Json::array();
+    for (int line = 0; line < 201; ++line) {
+        words.append(Json::object({{"text", "ø"}, {"box", Json::array({1000, line * 40, 1900, line * 40 + 30})}, {"line", line}, {"block", 0},
+                                   {"continues", false}, {"match", nullptr}}));
+    }
+    answer("GET /api/reading/issues/winter/pages/12/words", Json::object({{"matches", 0}, {"words", std::move(words)}}).dump().c_str());
+    hand("down", point(1400, 10), true);
+    hand("move", point(1400, 8020), true);
+    hand("up", point(1400, 8020), true);
+    CHECK(reader->value()["selection"]["problemText"] == Json("A highlight has at most 200 lines. Select less."));
+    CHECK(call("reading.highlight", R"({"color": "yellow"})").error().message == "A highlight has at most 200 lines. Select less.");
+    CHECK(reader->value()["selection"]["count"] == Json(201));
 }

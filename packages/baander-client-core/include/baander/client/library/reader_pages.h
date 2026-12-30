@@ -2,6 +2,7 @@
 
 #include "baander/client/library/page_geometry.h"
 #include "baander/client/library/page_spreads.h"
+#include "baander/client/library/page_words.h"
 #include "baander/client/library/reader_view.h"
 
 #include <optional>
@@ -70,6 +71,16 @@ public:
     /** The share of its sheet's width that a page of the spread has. */
     double shareOf(const Spread &spread, int page) const;
     SheetRoom room() const;
+    /** The shown page at a point of the stage, or 0. */
+    int pageAt(const StagePoint &at) const;
+    /** A point of the stage in ten-thousandths of a shown page, which can lie beside the page. */
+    StagePoint onPage(int page, const StagePoint &at) const;
+    /** The place of a box of these on the stage. */
+    SheetPlace placeOf(int page, const PageBox &box) const;
+    /** The part of a shown page that is in sight. */
+    PageBox sightOf(int page) const;
+    /** Moves an enlarged page so far that the box is in sight, with some room around it. */
+    void reveal(int page, const PageBox &box);
     /** The page to remember: the first one shown, or the last of the issue as soon as it is in view. */
     int readPage() const;
 
@@ -106,6 +117,8 @@ private:
     StageSize shownSize() const { return fitted(around().shown); }
     void turnTo(const Spread &spread, bool forward, double across, double down);
     void openAt(int page);
+    /** Where a shown page lies on the stage. */
+    SheetPlace placeOf(int page) const;
     void turnBackTo(double down);
     void stepBy(double x, double y);
     void nextColumn(double x, double down);

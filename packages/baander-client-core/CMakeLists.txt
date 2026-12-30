@@ -128,12 +128,14 @@ add_library(baander-client STATIC
     src/library/page_pictures.cpp
     src/library/page_search.cpp
     src/library/page_spreads.cpp
+    src/library/page_words.cpp
     src/library/people.cpp
     src/library/playlists.cpp
     src/library/podcasts.cpp
     src/library/radio.cpp
     src/library/reader_hands.cpp
     src/library/reader_pages.cpp
+    src/library/reader_selection.cpp
     src/library/reader_view.cpp
     src/library/reading.cpp
     src/library/reading_positions.cpp
@@ -146,6 +148,7 @@ add_library(baander-client STATIC
     src/library/versioned_document.cpp
     src/library/video_match.cpp
     src/library/viewing.cpp
+    src/library/word_selection.cpp
     src/live/account_live.cpp
     src/live/families.cpp
     src/live/live_message.cpp
