@@ -6,12 +6,16 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
+#include <iterator>
 #include <utility>
 
 namespace baander::client {
 
 namespace {
 
+constexpr std::string_view kMayStillPlay =
+    " does not answer, and it may still be playing. Stop it there, or choose Play here anyway.";
 constexpr const char *kConnectionLost = "Connection lost. Remote playback may still be active.";
 constexpr const char *kUncertain = "Playback at the destination is uncertain. Confirm it stopped before resuming here.";
 constexpr const char *kOtherPlays = "Another device is playing too. Stop playback on one of them first.";
@@ -517,9 +521,9 @@ bool PlaybackSessionClient::isUnconfirmed() const
 
 std::string PlaybackSessionClient::unansweredMessage() const
 {
-    const std::string name = destination(activeIncarnation())["name"].string();
-    return (name.empty() ? "The other device" : name)
-           + " does not answer, and it may still be playing. Stop it there, or choose Play here anyway.";
+    std::string message = destination(activeIncarnation())["name"].string();
+    if (message.empty()) message = "The other device";
+    return message.append(kMayStillPlay);
 }
 
 bool PlaybackSessionClient::isOverridable() const
@@ -554,6 +558,8 @@ void PlaybackSessionClient::handleSnapshot()
     update();
     if (activeIsOurs() && endpoint_.revision() != savedRevision_) saveRecord();
     giveUpUnanswered();
+    // The override itself ends the hold, and then starts what was wished for.
+    if (!running_ || running_->operation.kind != Operation::Kind::Override) forgetAnswered();
     pollRunning();
     publishTimer_.start(timings_.publish);
 }
@@ -755,16 +761,32 @@ std::optional<PlaybackIntent> PlaybackSessionClient::wishOf(const PlaybackIntent
     return std::nullopt;
 }
 
+bool PlaybackSessionClient::isSilencing(const PlaybackIntent &intent) const
+{
+    return intent.action == Action::Pause || (intent.action == Action::TogglePause && isPlaying())
+           || (intent.action == Action::Queue && intent.tracks.empty() && !isBesideQueue(session()["media"]));
+}
+
 void PlaybackSessionClient::remember(const PlaybackIntent &wish)
 {
     remembered_ = wish;
     rememberedAt_ = loop_.wallNow();
 }
 
+void PlaybackSessionClient::forgetAnswered()
+{
+    if (isUnconfirmed() || transferState() == "uncertain") return;
+    remembered_.reset();
+    if (!message_.ends_with(kMayStillPlay)) return;
+    message_.clear();
+    changed_ = true;
+}
+
 void PlaybackSessionClient::refuse(const PlaybackIntent &intent, const std::string &message)
 {
     const std::optional<PlaybackIntent> wish = wishOf(intent);
     if (wish && (isUnconfirmed() || transferState() == "uncertain")) remember(*wish);
+    else if (isSilencing(intent)) remembered_.reset();
     // The listener's queue is already shown. The session's comes back before the listener hears why.
     if (intent.action == Action::Load && !intent.tracks.empty()) {
         showMirror(true);
@@ -965,8 +987,10 @@ void PlaybackSessionClient::playHereAnyway()
                 return Json::object({{"incarnationId", ownIncarnation()}});
             },
             .done = [this](bool ok) {
+                // The wish waits for the next press.
+                if (!ok) return;
                 const std::optional<PlaybackIntent> wanted = std::exchange(remembered_, std::nullopt);
-                if (!ok || !wanted || !activeIncarnation().empty() || !transfer().empty()
+                if (!wanted || !activeIncarnation().empty() || !transfer().empty()
                     || loop_.wallNow() - rememberedAt_ > kRemember) {
                     return;
                 }
@@ -1423,14 +1447,21 @@ void PlaybackSessionClient::giveUpUnanswered()
     if (!running_ || running_->operation.publication || running_->operation.kind != Operation::Kind::Control || !isUnconfirmed()) return;
     requests_.restart();
     // What waits behind the request would go to the same device.
-    std::deque<Operation> behind = std::exchange(operations_, {});
-    for (const Operation &operation : behind) {
-        if (operation.wish) running_->operation.wish = operation.wish;
-        else if (operation.action == "pause" || operation.action == "stop") running_->operation.wish.reset();
-    }
-    std::erase_if(behind, [](const Operation &operation) { return !operation.silent; });
-    operations_ = std::move(behind);
+    std::vector<Operation> dropped;
+    std::ranges::copy_if(operations_, std::back_inserter(dropped), std::not_fn(&Operation::silent));
+    std::erase_if(operations_, std::not_fn(&Operation::silent));
     finish(false);
+    for (const Operation &operation : dropped) {
+        settleWish(operation, true);
+        if (operation.done) operation.done(false);
+    }
+}
+
+void PlaybackSessionClient::settleWish(const Operation &operation, bool isLost)
+{
+    if (isLost && operation.wish) return remember(*operation.wish);
+    const bool isAsked = operation.kind == Operation::Kind::Control && !operation.publication && !operation.silent;
+    if (isAsked && (!isLost || operation.action == "pause" || operation.action == "stop")) remembered_.reset();
 }
 
 void PlaybackSessionClient::finish(bool ok, const std::string &message)
@@ -1438,11 +1469,14 @@ void PlaybackSessionClient::finish(bool ok, const std::string &message)
     const Operation operation = std::move(running_->operation);
     running_.reset();
     retryTimer_.stop();
-    const bool isLost = !ok && isUnconfirmed();
-    if (isLost && operation.wish) remember(*operation.wish);
+    // Why an override was refused is not that the device does not answer.
+    const bool isAsked = operation.kind == Operation::Kind::Control || operation.kind == Operation::Kind::Transfer;
+    const bool isLost = !ok && isAsked && isUnconfirmed();
+    if (ok || isLost) settleWish(operation, isLost);
     if (!ok && operation.silent) log_.warning("Playback here could not be published: " + message);
     else if (!ok) fail(isLost ? unansweredMessage() : message);
     if (operation.done) operation.done(ok);
+    forgetAnswered();
     startNext();
     updateClock();
     publishTimer_.start(timings_.publish);

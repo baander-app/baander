@@ -92,8 +92,9 @@ function issue(type: PlaybackCommandResource['type'], overrides: Partial<Playbac
 }
 
 /** A registered page that is the session's runner and plays a song, or a movie. */
-async function playingPage(recovery?: PlaybackLocalRecovery, kind: 'song' | 'video' = 'song') {
+async function playingPage(recovery?: PlaybackLocalRecovery, kind: 'song' | 'video' = 'song', eligible = false) {
   const local = player(kind)
+  local.adapter.localRecovery.eligible = eligible
   cleanup.push(registerPlaybackAdapter(local.adapter))
   const h = harness(recovery)
   cleanup.push(h.stop)
@@ -2993,6 +2994,7 @@ describe('browser playback coordination', () => {
       ['a Play', { action: 'play' }, ['play', 'play']],
       ['the next song', { action: 'next' }, ['load', 'load']],
       ['a pause', { action: 'pause' }, ['pause']],
+      ['a stop', { action: 'stop' }, ['stop']],
       ['a volume', { action: 'volume', volume: 0.5 }, ['volume']],
     ] as [string, PlaybackIntent, string[]][])('does with Play here anyway what the listener wanted with %s', async (_case, intent, sent) => {
       const h = await unansweredTab()
@@ -3006,6 +3008,19 @@ describe('browser playback coordination', () => {
 
       expect(controls()).toEqual(sent)
       expect(posts('/api/session/transfer')).toHaveLength(sent.length - 1)
+    })
+
+    it.each(['pause', 'stop'] as const)('drops a refused Play with a %s that follows it', async action => {
+      const h = await unansweredTab()
+      cleanup.push(registerPlaybackCoordinator(h.runtime))
+      h.lose()
+      expect(await outcome(requestPlayback({ action: 'play' }))).toBe(refusal)
+      expect(await outcome(requestPlayback({ action }))).toBe(refusal)
+
+      await overridePlayback()
+
+      expect(controls()).toEqual([action])
+      expect(posts('/api/session/transfer')).toEqual([])
     })
 
     it('lets a device that was only slow go on, and takes the refusal back', async () => {
@@ -3058,6 +3073,56 @@ describe('browser playback coordination', () => {
       expect(posts('/api/session/observe')).toHaveLength(before + 1)
       await vi.advanceTimersByTimeAsync(4_000)
       expect(posts('/api/session/ack').at(-1)?.[1]).toMatchObject({ commandId: 'slow' })
+    })
+
+    it.each([990, 1_003, 1_008, 1_030])('says so too when the relay repeats the command every %i ms while the place is written for a recovery', async period => {
+      let writing = 0
+      const recovery = new PlaybackLocalRecovery('https://baander.app', 'listener')
+      const spies = [
+        vi.spyOn(recovery, 'initialize').mockResolvedValue(),
+        vi.spyOn(recovery, 'isEligible').mockReturnValue(true),
+        vi.spyOn(recovery, 'registered').mockResolvedValue(),
+        vi.spyOn(recovery, 'checkpoint').mockImplementation(() => new Promise(resolve => { setTimeout(resolve, writing) })),
+      ]
+      cleanup.push(() => { spies.forEach(spy => spy.mockRestore()) })
+      const h = await playingPage(recovery, 'song', true)
+      vi.useFakeTimers()
+      writing = 12
+      const before = posts('/api/session/observe').length
+      h.adapter.execute.mockImplementationOnce(() => new Promise<PlaybackObservation>(resolve => { setTimeout(resolve, 6_000, { observedState: 'playing', position: 0 }) }))
+      const asked = () => ({ ...h.session, revision: 2, commands: [issue('load', { id: 'slow', revision: 2 })] })
+      h.receive(asked())
+      for (let tick = 1; tick <= 5; tick++) setTimeout(() => h.receive(asked()), tick * period)
+
+      await vi.advanceTimersByTimeAsync(1_100)
+      expect(posts('/api/session/observe')).toHaveLength(before + 1)
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(posts('/api/session/observe')).toHaveLength(before + 1)
+    })
+
+    it('reports its presence also when the same snapshot arrives while the place is written for a recovery', async () => {
+      let written = () => {}
+      const recovery = new PlaybackLocalRecovery('https://baander.app', 'listener')
+      const checkpoint = vi.spyOn(recovery, 'checkpoint').mockResolvedValue()
+      const spies = [checkpoint, vi.spyOn(recovery, 'initialize').mockResolvedValue(), vi.spyOn(recovery, 'isEligible').mockReturnValue(true),
+        vi.spyOn(recovery, 'registered').mockResolvedValue()]
+      cleanup.push(() => { spies.forEach(spy => spy.mockRestore()) })
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      const h = await playingPage(recovery, 'song', true)
+      const before = posts('/api/session/observe').length
+      checkpoint.mockImplementation(() => new Promise<void>(resolve => { written = resolve }))
+      vi.advanceTimersByTime(10_000)
+      h.receive({ ...h.session })
+      written()
+      await settled()
+      expect(posts('/api/session/observe')).toHaveLength(before + 1)
+
+      // One of another revision says something else.
+      vi.advanceTimersByTime(10_000)
+      h.receive({ ...h.session, revision: 2 })
+      written()
+      await settled()
+      expect(posts('/api/session/observe')).toHaveLength(before + 1)
     })
   })
 

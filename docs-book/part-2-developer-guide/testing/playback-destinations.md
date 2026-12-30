@@ -78,7 +78,10 @@ process. The other tab presses Pause and chooses the song. Within six seconds it
 must show that the device does not answer, start nothing by itself, and play the
 song after "Play here anyway". A second case reloads the other tab after the kill. In
 a third the killed browser had been sent a film, and the film player of the other tab
-must say the same and play the film there.
+must say the same and play the film there. Two more cases hold the other way round: a
+browser behind a link that needs 700 ms each way, and one whose title takes six
+seconds to load, keep playback. The first may be named as not answering for a moment,
+which its receipt records, and the second must never be.
 
 `local-recovery.spec.ts` keeps checking local recovery after a reload, a tab
 close and renderer destruction, that a copied tab takes a tab identity of its

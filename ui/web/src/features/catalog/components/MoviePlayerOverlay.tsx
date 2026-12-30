@@ -332,6 +332,7 @@ export function MoviePlayerOverlay({
   const containerRef = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef<HTMLElement | null>(null)
   const lastVolume = useRef(1)
+  const playButton = useRef<HTMLButtonElement>(null)
   const cancelledVolume = useRef(false)
   const [volumeDraft, setVolumeDraft] = useState<{
     scope: string
@@ -826,6 +827,7 @@ export function MoviePlayerOverlay({
               <RotateCcw size={20} />
             </CinemaButton>
             <CinemaButton
+              ref={playButton}
               label={playing ? 'Pause' : 'Play'}
               disabled={disabled}
               onClick={() => {
@@ -953,7 +955,7 @@ export function MoviePlayerOverlay({
               {canRetry ? <Button variant="secondary" size="sm" onClick={retry}>Retry</Button> : null}
             </ErrorRow>
           ) : null}
-          <UnansweredDevice />
+          <UnansweredDevice playButton={playButton} />
           {discNotice ? <Notice role="status">{discNotice}</Notice> : null}
           {!volumeSupported ? (
             <Notice>Volume is controlled on the selected destination.</Notice>

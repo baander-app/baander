@@ -1,4 +1,5 @@
 import { BookHeadphones, ListMusic, Pause, Play, Podcast, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react'
+import type { RefObject } from 'react'
 import styled from 'styled-components'
 import { formatVideoTime } from '@/features/catalog/utils/video-time'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
@@ -132,7 +133,7 @@ function SkipButton({ seconds }: { seconds: number }) {
   )
 }
 
-function Transport({ item }: { item: SpokenItemResource }) {
+function Transport({ item, playButton }: { item: SpokenItemResource; playButton?: RefObject<HTMLButtonElement | null> }) {
   const { t } = useTranslation()
   const isPlaying = useSpokenStore(state => state.isPlaying)
   const toPlay = useSpokenStore(isToPlay)
@@ -146,6 +147,7 @@ function Transport({ item }: { item: SpokenItemResource }) {
       </PlayerBarButton>
       <SkipButton seconds={-SECONDS_BACK} />
       <PlayButton
+        ref={playButton}
         variant="secondary"
         size="icon"
         onClick={() => { spokenControls.setPlaying(!toPlay) }}
@@ -181,7 +183,7 @@ function Subtitle({ item }: { item: SpokenItemResource }) {
 }
 
 /** The player bar for a book or an episode. The queue of songs waits meanwhile, and one button leads back to it. */
-export function SpokenPlayerBar({ item }: { item: SpokenItemResource }) {
+export function SpokenPlayerBar({ item, playButton }: { item: SpokenItemResource; playButton?: RefObject<HTMLButtonElement | null> }) {
   const { t } = useTranslation()
   const isPhone = useMediaQuery(PHONE_QUERY)
   const hasMusic = usePlayerStore(state => state.currentTrack !== null)
@@ -192,7 +194,7 @@ export function SpokenPlayerBar({ item }: { item: SpokenItemResource }) {
     <PlayerContainer aria-label="Playback">
       <SpokenStatusAnnouncer />
       <BookContent>
-        <Transport item={item} />
+        <Transport item={item} playButton={playButton} />
         <BookDisplay
           role="group"
           aria-label={t('player.nowPlaying')}

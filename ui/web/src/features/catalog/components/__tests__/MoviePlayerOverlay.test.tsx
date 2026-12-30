@@ -718,7 +718,7 @@ describe('waiting screen', () => {
     session.snapshot.destinations.push({ ...session.snapshot.destinations[0], incarnationId: 'remote', available: false })
     renderOverlay()
 
-    expect(screen.getByRole('status', { name: 'Playback on another device' })).toHaveTextContent('does not answer. It may still be playing.')
+    expect(screen.getByRole('group', { name: 'Playback on another device' })).toHaveTextContent('does not answer. It may still be playing.')
     expect(screen.getByRole('button', { name: 'Play here anyway' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
   })

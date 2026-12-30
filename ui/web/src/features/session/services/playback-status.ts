@@ -5,6 +5,14 @@ export function hasUnconfirmedPlayback(snapshot: PlaybackSnapshotResource | null
     && !snapshot.destinations.some(destination => destination.incarnationId === snapshot.activeIncarnationId && destination.available)
 }
 
+/**
+ * Whether a device other than this page has playback and gives no sign of life. A registration of the
+ * page's own that lapsed is renewed by its next report.
+ */
+export function isAnotherDeviceLost(snapshot: PlaybackSnapshotResource | null | undefined, ownIncarnationId: string | undefined): boolean {
+  return hasUnconfirmedPlayback(snapshot) && snapshot?.activeIncarnationId !== ownIncarnationId
+}
+
 /** The destination kinds that run Bånder's own player, whose hold the server ends on the listener's word. */
 const OVERRIDABLE_KINDS: ReadonlySet<string> = new Set(['browser', 'tv', 'mobile'])
 

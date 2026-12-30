@@ -1,4 +1,5 @@
 import { Button } from '@/shared/components/ui/button'
+import { useRef, type RefObject } from 'react'
 import styled from 'styled-components'
 import { Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
@@ -50,24 +51,25 @@ export function NowPlayingBar() {
   const { mode } = usePartyPlayback()
   // The film player covers this bar and says itself that a device does not answer.
   const isFilmOpen = useVideoPresentation((s) => s.presented !== null)
+  const playButton = useRef<HTMLButtonElement>(null)
 
   return (
     <>
       <PartyStartPrompt />
       <PartyEntryPrompts />
-      {mode === 'idle' && !activeRadioStation && !isFilmOpen && <UnansweredDevice />}
+      {mode === 'idle' && !activeRadioStation && !isFilmOpen && <UnansweredDevice playButton={playButton} />}
       {mode !== 'idle'
         ? <PartyPlayerBar mode={mode} />
         : activeRadioStation
           ? <RadioPlayerBar />
           : spokenItem
-            ? <SpokenPlayerBar item={spokenItem} />
-            : <MusicPlayerBar />}
+            ? <SpokenPlayerBar item={spokenItem} playButton={playButton} />
+            : <MusicPlayerBar playButton={playButton} />}
     </>
   )
 }
 
-function MusicPlayerBar() {
+function MusicPlayerBar({ playButton }: { playButton: RefObject<HTMLButtonElement | null> }) {
   const currentTrack = usePlayerStore((s) => s.currentTrack)
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying)
@@ -88,6 +90,7 @@ function MusicPlayerBar() {
             <SkipBack size={16} />
           </Button>
           <PlayButton
+            ref={playButton}
             variant="secondary"
             size="icon"
             onClick={() => setIsPlaying(!isPlaying)}

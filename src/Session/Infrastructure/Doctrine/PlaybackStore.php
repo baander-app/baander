@@ -64,6 +64,8 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
      * second for a command reports meanwhile.
      */
     private const int ASKED_LIFETIME = 3;
+    /** The same for a source that is asked to quiesce, whose lapse ends the transfer for the first other reader. */
+    private const int QUIESCE_LIFETIME = 6;
 
     public function __construct(private EntityManagerInterface $entityManager) {}
 
@@ -523,7 +525,7 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
             $now,
         ));
         if ($addressed && !in_array($command['type'], ['prepare', 'start'], true)) {
-            $this->awaitReport($command['incarnation_id']);
+            $this->awaitReport($command['incarnation_id'], $command['type'] === 'quiesce' ? self::QUIESCE_LIFETIME : self::ASKED_LIFETIME);
         }
     }
 
@@ -532,9 +534,9 @@ final readonly class PlaybackStore implements PlaybackStoreInterface
      * not answer, and the listener may end its hold. The next report, however late, renews it. An
      * external receiver takes its own time to answer, and its companion reports nothing meanwhile.
      */
-    private function awaitReport(string $incarnationId): void
+    private function awaitReport(string $incarnationId, int $seconds): void
     {
-        $soon = self::expiresAfter(self::ASKED_LIFETIME);
+        $soon = self::expiresAfter($seconds);
         $this->change(
             'UPDATE ' . PlaybackDestinationIncarnationEntity::class . " i SET i.expiresAt = {$soon} WHERE i.id = :id AND i.expiresAt > {$soon}"
             . ' AND i.destinationId IN (SELECT d.id FROM ' . PlaybackDestinationEntity::class . ' d WHERE d.kind IN (:kinds))',

@@ -76,7 +76,7 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
             }
             $before = serialize($session->getState());
             $transfer = $this->openTransfer($session);
-            if ($transfer !== null && $this->cannotFinish($transfer)) {
+            if ($transfer !== null && $this->cannotFinish($transfer, $endpoint)) {
                 $this->expireTransfer($session, $transfer);
                 $transfer = $this->openTransfer($session);
             }
@@ -788,15 +788,20 @@ final readonly class PlaybackCoordinator implements PlaybackCoordinationInterfac
      * Whether the transfer's step ran out of time, or the destination that its step waits for is no longer
      * registered: the target while it prepares, or the source while it is asked to quiesce. A preparation
      * may run far longer than any other step. A source that gives no sign of life may still be playing,
-     * which the listener has to hear soon.
+     * which the listener has to hear soon. An endpoint whose own request this is has not gone: its late
+     * answer counts for as long as the step has time and nobody else has ended the transfer.
      *
      * @param array<string,mixed> $transfer
+     * @param array<string,mixed>|null $asking The endpoint that the request comes from.
      */
-    private function cannotFinish(array $transfer): bool
+    private function cannotFinish(array $transfer, ?array $asking): bool
     {
+        $present = ($asking['retired_at'] ?? null) === null ? $asking['id'] ?? null : null;
+        $isGone = static fn(string $end): bool => !$transfer["{$end}_available"] && $transfer["{$end}_incarnation_id"] !== $present;
+
         return new DateTimeImmutable($transfer['expires_at']) <= new DateTimeImmutable()
-            || ($transfer['state'] === 'preparing' && !$transfer['target_available'])
-            || ($transfer['state'] === 'quiescing' && !$transfer['source_available']);
+            || ($transfer['state'] === 'preparing' && $isGone('target'))
+            || ($transfer['state'] === 'quiescing' && $isGone('source'));
     }
 
     /**

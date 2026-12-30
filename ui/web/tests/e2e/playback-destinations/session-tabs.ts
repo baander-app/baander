@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContext, type Page, type TestInfo } from '@playwright/test'
+import { expect, type Browser, type BrowserContext, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test'
 import type { PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
 import { authenticatedGet, login, type FixtureUser } from '../live-updates/capacity-fixtures'
 
@@ -34,8 +34,9 @@ const sessionPath = (url: string) => {
  */
 export async function openSessionTab(
   browser: Browser, baseURL: string | undefined, user: FixtureUser, name: string, prepare: (context: BrowserContext) => void = () => {},
+  options: BrowserContextOptions = {},
 ): Promise<SessionTab> {
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } })
+  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, ...options })
   // Every tab that shows the session's track selects it in its context panel, and that writes the
   // account's layout preference. Two contexts of one account writing it conflict, and the conflict
   // dialog is modal: it hides the rest of the page, the destination control included. Preference
@@ -149,8 +150,8 @@ export async function playFixtureSong(tab: SessionTab): Promise<string> {
  * The fixture song in the song list. A tab that shows the session's track also names it in its
  * player, its context panel and its recently played items, outside the main region.
  */
-export function fixtureSongRow(page: Page) {
-  return page.getByRole('main').getByText('Live song 00000', { exact: true })
+export function fixtureSongRow(page: Page, title = 'Live song 00000') {
+  return page.getByRole('main').getByText(title, { exact: true })
 }
 
 /** The playback destination control. Its title says what the tab itself knows about the session. */

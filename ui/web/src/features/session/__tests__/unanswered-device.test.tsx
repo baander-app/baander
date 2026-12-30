@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UnansweredDevice } from '../components/UnansweredDevice'
+import { Toaster } from '@/shared/components/ui/sonner'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
 
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
@@ -28,31 +30,60 @@ function show({ kitchen = {}, active = 'kitchen-tab', transfer = null, connectio
     ],
   })
   client.setQueryData(PLAYBACK_SESSION_KEY, session(kitchen?.available ?? false))
-  render(<QueryClientProvider client={client}><UnansweredDevice /></QueryClientProvider>)
-  return { override, answer: () => { act(() => { client.setQueryData(PLAYBACK_SESSION_KEY, session(true)) }) } }
+  const playButton = createRef<HTMLButtonElement>()
+  render(<QueryClientProvider client={client}><UnansweredDevice playButton={playButton} /><button ref={playButton}>Pause</button><Toaster /></QueryClientProvider>)
+  // The cache tells its readers in a later task.
+  const change = (next: object) => act(async () => {
+    client.setQueryData(PLAYBACK_SESSION_KEY, next)
+    await new Promise(resolve => { setTimeout(resolve, 0) })
+  })
+  return { override, answer: () => change(session(true)), lose: () => change(session(false)),
+    release: () => change({ ...session(false), activeIncarnationId: null }) }
 }
+const notice = () => screen.queryByRole('group', { name: 'Playback on another device' })
+const region = () => document.querySelector('span[aria-live="polite"]')
 
 describe('a device that does not answer', () => {
   it('is named at the controls, with the way to end its hold, until it answers', async () => {
     const { answer } = show()
-    expect(screen.getByRole('status')).toHaveTextContent('Kitchen does not answer. It may still be playing.')
+    expect(notice()).toHaveTextContent('Kitchen does not answer. It may still be playing.')
     expect(screen.getByRole('button', { name: 'Play here anyway' })).toBeEnabled()
 
-    answer()
+    await answer()
 
-    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect(notice()).toBeNull()
+  })
+
+  it('is read out from a region that was there before it', async () => {
+    const { lose } = show({ kitchen: { available: true } })
+    const before = region()
+    expect(before).toBeEmptyDOMElement()
+
+    await lose()
+
+    expect(before).toHaveTextContent('Kitchen does not answer. It may still be playing.')
+    expect(before).not.toHaveTextContent('Play here anyway')
+    expect(region()).toBe(before)
   })
 
   it('is spoken of as the other device when it is no longer listed', () => {
     show({ kitchen: null })
-    expect(screen.getByRole('status')).toHaveTextContent('The other device does not answer.')
+    expect(notice()).toHaveTextContent('The other device does not answer.')
     expect(screen.getByRole('button', { name: 'Play here anyway' })).toBeInTheDocument()
   })
 
-  it('has no button when it does not run the player of Bånder', () => {
-    show({ kitchen: { kind: 'cast' } })
-    expect(screen.getByRole('status')).toHaveTextContent('Kitchen does not answer.')
-    expect(screen.queryByRole('button')).toBeNull()
+  it('can be closed when its hold cannot be ended, and comes again when it goes again', async () => {
+    const { answer, lose } = show({ kitchen: { kind: 'cast' } })
+    expect(notice()).toHaveTextContent('Kitchen does not answer.')
+    expect(screen.queryByRole('button', { name: 'Play here anyway' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(notice()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus()
+
+    await answer()
+    await lose()
+    expect(notice()).toHaveTextContent('Kitchen does not answer.')
   })
 
   it.each([
@@ -64,7 +95,21 @@ describe('a device that does not answer', () => {
     ['this page looks for its own playback of before', { connection: { localRecovery: { status: 'recovering', message: 'Checking previous local playback…' } } }],
   ] as [string, Case][])('is not mentioned while %s', (_case, held) => {
     show(held)
-    expect(screen.queryByRole('status')).toBeNull()
+    expect(notice()).toBeNull()
+  })
+
+  it('leaves the focus on the play button once its hold has ended', async () => {
+    let accept!: () => void
+    const { release } = show({}, vi.fn(() => new Promise<void>(resolve => { accept = resolve })))
+    const button = screen.getByRole('button', { name: 'Play here anyway' })
+    act(() => { button.focus() })
+    fireEvent.click(button)
+    await release()
+    expect(notice()).toBeNull()
+
+    accept()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Pause' })).toHaveFocus())
   })
 
   it('is asked for once, and says why it stays', async () => {
@@ -78,7 +123,7 @@ describe('a device that does not answer', () => {
 
     refuse(new Error('Playback revision conflict.'))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Playback revision conflict.')
+    expect(await screen.findByText('Playback revision conflict.')).toBeInTheDocument()
     expect(button).toBeEnabled()
   })
 })

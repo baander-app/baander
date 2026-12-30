@@ -6,9 +6,11 @@ namespace App\Tests\Integration;
 
 use App\Session\Application\Port\PlaybackOperation;
 use App\Session\Application\Service\PlaybackCoordinator;
+use App\Shared\Application\Exception\ConflictException;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Session\PlaybackPersistenceScenarios;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /** A runner that was asked something and gives no sign of life is soon shown as unavailable, and is never replaced by itself. */
@@ -130,7 +132,8 @@ final class PlaybackSilentRunnerTest extends TestCase
         $owner = $this->createUser();
         $service = $this->coordinator();
         ['source' => $source, 'target' => $target, 'request' => $request] = $this->transferBetweenPages($service, $owner, true, 'quiescing');
-        self::assertEqualsWithDelta(3, $this->secondsLeft($source), 1);
+        // A lapse ends the transfer here, so the source has longer than for a control.
+        self::assertEqualsWithDelta(6, $this->secondsLeft($source), 1);
         self::assertGreaterThan(25, $this->secondsLeft($target));
         self::assertSame('quiesce', $this->pending($service, $owner, $source)['commands'][0]['type']);
         $this->expireRegistration($source['incarnationId']);
@@ -149,6 +152,67 @@ final class PlaybackSilentRunnerTest extends TestCase
         $back = $service->execute($owner, PlaybackOperation::Snapshot, []);
         self::assertSame([$source['incarnationId'], 'playing'], [$back['activeIncarnationId'], $back['observedState']]);
         self::assertTrue($this->isAvailable($back, $source));
+    }
+
+    /** @param list<string> $before What the source does between the lapse of its registration and its answer. */
+    #[TestWith([[]])]
+    #[TestWith([['snapshot']])]
+    #[TestWith([['observation']])]
+    public function testASourceThatQuiescesLateHandsPlaybackOver(array $before): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        ['source' => $source, 'target' => $target] = $this->transferBetweenPages($service, $owner, true, 'quiescing');
+        $quiesce = $this->pending($service, $owner, $source)['commands'][0];
+        $this->expireRegistration($source['incarnationId']);
+        foreach ($before as $report) {
+            $snapshot = $report === 'snapshot' ? $this->pending($service, $owner, $source)
+                : $service->execute($owner, PlaybackOperation::Observe, ['incarnationId' => $source['incarnationId'], 'expectedRevision' => $quiesce['revision'],
+                    'observedState' => 'playing', 'position' => 49.0], $source['capability']);
+            self::assertSame('quiescing', $snapshot['transfer']['state']);
+        }
+
+        $quiesced = $this->ack($service, $owner, $source, $quiesce, 'quiesced', 50.0);
+
+        self::assertSame('starting', $quiesced['transfer']['state']);
+        self::assertTrue($this->isAvailable($quiesced, $source));
+        $started = $this->answer($service, $owner, $target, 'started');
+        self::assertSame([$target['incarnationId'], 'playing', 50.0], [$started['activeIncarnationId'], $started['desiredState'], $started['position']]);
+    }
+
+    public function testAQuiescedAnswerAfterTheTransferEndedStartsNothing(): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        ['source' => $source, 'target' => $target] = $this->transferBetweenPages($service, $owner, true, 'quiescing');
+        $quiesce = $this->pending($service, $owner, $source)['commands'][0];
+        $this->expireRegistration($source['incarnationId']);
+        self::assertNull($this->pending($service, $owner, $target)['transfer']);
+
+        try {
+            $this->ack($service, $owner, $source, $quiesce, 'quiesced', 50.0);
+            self::fail('An answer to a transfer that has ended was accepted.');
+        } catch (ConflictException $error) {
+            self::assertSame('Command outcome has already been recorded.', $error->getMessage());
+        }
+
+        $snapshot = $this->pending($service, $owner, $target);
+        self::assertSame([], $snapshot['commands']);
+        self::assertSame($source['incarnationId'], $snapshot['activeIncarnationId']);
+    }
+
+    public function testATargetThatPreparedLateIsStarted(): void
+    {
+        $owner = $this->createUser();
+        $service = $this->coordinator();
+        ['target' => $target] = $this->transferBetweenPages($service, $owner, false, 'preparing');
+        $prepare = $this->pending($service, $owner, $target)['commands'][0];
+        $this->expireRegistration($target['incarnationId']);
+
+        $prepared = $this->ack($service, $owner, $target, $prepare, 'prepared');
+
+        self::assertSame('starting', $prepared['transfer']['state']);
+        self::assertTrue($this->isAvailable($prepared, $target));
     }
 
     public function testASourceThatAnsweredKeepsItsRegistrationAndATargetItsTime(): void

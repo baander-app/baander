@@ -9,7 +9,7 @@ import { castPlaybackMedia, sendCastCommand, stopCast, supportsCastSender } from
 import { useCastSenderStore } from '../stores/cast-sender-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useNativeReceiverStore } from '../stores/native-receiver-store'
-import { canOverrideHold, hasUnconfirmedPlayback, UNCONFIRMED_PLAYBACK_REFUSAL } from '../services/playback-status'
+import { canOverrideHold, isAnotherDeviceLost, UNCONFIRMED_PLAYBACK_REFUSAL } from '../services/playback-status'
 import { textRole } from '@/shared/theme'
 
 const DestinationMenu = styled(DropdownMenuContent)`
@@ -65,8 +65,8 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
   const active = snapshot?.destinations.find(destination => destination.incarnationId === snapshot.activeIncarnationId)
   const available = snapshot?.destinations.filter(destination => destination.available) ?? []
   const uncertain = snapshot?.transfer?.state === 'uncertain'
-  const unconfirmed = hasUnconfirmedPlayback(snapshot)
-  const overridable = canOverrideHold(snapshot)
+  const unconfirmed = isAnotherDeviceLost(snapshot, endpoint?.incarnationId)
+  const overridable = canOverrideHold(snapshot) && (unconfirmed || !!snapshot?.transfer)
   const recoveryMessage = localRecovery?.status === 'recovered' && (snapshot?.activeIncarnationId || snapshot?.transfer)
     ? null : localRecovery?.message
   const recovering = localRecovery?.status === 'recovering'

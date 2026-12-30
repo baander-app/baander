@@ -277,10 +277,16 @@ private:
     /** What the intent would have play, which can start here once a lost device is let go. */
     std::optional<PlaybackIntent> wishOf(const PlaybackIntent &intent) const;
     void remember(const PlaybackIntent &wish);
+    /** Whether the intent ends what plays, and with it any wish of before. */
+    bool isSilencing(const PlaybackIntent &intent) const;
     /** Says which device does not answer, and what the listener can do. */
     std::string unansweredMessage() const;
     /** Ends the request that waits for a device which gives no sign of life, and those behind it. */
     void giveUpUnanswered();
+    /** Keeps what a request that a lost device did not answer would have play, until a later one says something else. */
+    void settleWish(const Operation &operation, bool isLost);
+    /** Drops the message and the wish once no lost device has playback any more. */
+    void forgetAnswered();
     void refuse(const PlaybackIntent &intent, const std::string &message);
     void fail(const std::string &message);
     /** Fails unless a request about the destinations can be made now. */

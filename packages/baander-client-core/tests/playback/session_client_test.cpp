@@ -1427,12 +1427,111 @@ TEST_CASE("a device that gives no sign of life while a control waits for it")
         world.server.answerFor("Kitchen");
         world.server.setAvailable("Kitchen", true);
         CHECK(program.until([&] { return !program.session->isUnconfirmed(); }));
+        CHECK(program.session->message().empty());
         world.server.device("Kitchen").silent = false;
         CHECK(program.offer(Action::Play));
         CHECK(program.until([&] { return program.session->isPlaying(); }));
         CHECK(program.failures.size() == 1);
         CHECK(program.session->message().empty());
     }
+    SUBCASE("what a device played after all is not started here when it goes later")
+    {
+        CHECK(program.authority.offer(album({"x"})));
+        lapse();
+        world.server.answerFor("Kitchen");
+        world.server.setAvailable("Kitchen", true);
+        CHECK(program.until([&] { return !program.session->isUnconfirmed(); }));
+        world.clock.advance(60s);
+        world.server.setAvailable("Kitchen", false);
+        REQUIRE(program.until([&] { return program.session->isOverridable(); }));
+
+        program.session->playHereAnyway();
+        CHECK(program.until([&] { return world.server.active.empty() && !program.session->isBusy(); }));
+        world.clock.advance(5s);
+        CHECK(program.played.empty());
+        CHECK(world.server.active.empty());
+    }
+    SUBCASE("a volume that waited is not shown any more")
+    {
+        world.server.device("Kitchen").volume = 0.8;
+        CHECK(program.offer(Action::Seek, 120));
+        CHECK(program.offer(Action::Volume, 0.2));
+        CHECK(program.session->volume() == 0.2);
+        lapse();
+        world.server.answerFor("Kitchen");
+        world.server.setAvailable("Kitchen", true);
+        CHECK(program.until([&] { return !program.session->isUnconfirmed(); }));
+        CHECK(program.session->volume() == 0.8);
+        CHECK(world.server.actions() == Strings{"seek"});
+    }
+}
+
+TEST_CASE("the queue of a device comes back when a title for it is given up")
+{
+    World world;
+    world.server.addDevice("Kitchen").silent = true;
+    // Its playing state does not change with the lapse, so nothing else shows the queue again.
+    world.server.playOn("Kitchen", {"a", "b"}, 0, 60, "paused");
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.until([&] { return program.mirrors.size() == 1; }));
+    // The session has taken over the queue of a title that it was asked for.
+    Strings queue{"Title x"};
+    SUBCASE("which was asked for") {}
+    SUBCASE("which waited behind another request")
+    {
+        CHECK(program.offer(Action::Volume, 0.5));
+        queue = {"Title a", "Title b"};
+    }
+    CHECK(program.authority.offer(album({"x"})));
+    world.clock.advance(1s);
+    world.server.setAvailable("Kitchen", false);
+    REQUIRE(program.until([&] { return !program.session->isBusy(); }));
+    REQUIRE(program.mirrors.size() > 1);
+    CHECK(program.mirrors.back().titles == queue);
+    CHECK(world.server.actions().size() == 1);
+}
+
+TEST_CASE("a refused override tells why, and the next one still starts what the listener wanted")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    world.server.playOn("Kitchen", {"a"}, 0, 60);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    world.server.setAvailable("Kitchen", false);
+    REQUIRE(program.until([&] { return program.session->isOverridable(); }));
+    CHECK(program.authority.offer(album({"x"})));
+    world.server.intercept = refusing("/api/session/override", 409, "Connect this browser before playing here.");
+    program.session->playHereAnyway();
+    CHECK(program.until([&] { return program.failures.size() == 2; }));
+    CHECK(program.failures.back() == "Connect this browser before playing here.");
+
+    world.server.intercept = nullptr;
+    program.session->playHereAnyway();
+    REQUIRE(program.until([&] { return !program.played.empty(); }));
+    CHECK(program.played.front().media == FakePlaybackServer::song("x"));
+}
+
+TEST_CASE("a pause drops what a lost device kept from playing")
+{
+    World world;
+    world.server.addDevice("Kitchen");
+    world.server.playOn("Kitchen", {"a"}, 0, 60);
+    Program program(world);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+    world.server.setAvailable("Kitchen", false);
+    REQUIRE(program.until([&] { return program.session->isOverridable(); }));
+    CHECK(program.offer(Action::Play));
+    CHECK(program.offer(Action::Pause));
+
+    program.session->playHereAnyway();
+    CHECK(program.until([&] { return world.server.active.empty() && !program.session->isBusy(); }));
+    world.clock.advance(5s);
+    CHECK(world.server.active.empty());
+    CHECK(program.player.calls.empty());
 }
 
 TEST_CASE("playback that is to come here from a device that gives no sign of life")

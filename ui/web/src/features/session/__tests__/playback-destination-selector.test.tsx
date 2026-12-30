@@ -286,6 +286,22 @@ describe('Play here anyway', () => {
     expect(item()).toHaveAttribute('data-disabled')
   })
 
+  it('never names this page as the device that does not answer', async () => {
+    const client = new QueryClient()
+    client.setQueryData(PLAYBACK_CONNECTION_KEY, { connected: true, error: null, endpoint: { destinationId: 'local', incarnationId: 'local-tab', epoch: 1 } })
+    client.setQueryData(PLAYBACK_SESSION_KEY, {
+      media: { kind: 'song', publicId: 'song' }, queue: ['song'], position: 7, observedState: 'playing', activeDestinationId: 'local', activeIncarnationId: 'local-tab', transfer: null,
+      destinations: [{ destinationId: 'local', incarnationId: 'local-tab', name: 'Local browser', kind: 'browser', available: false, capabilities: ['song'] }],
+    })
+    render(<QueryClientProvider client={client}><PlaybackDestinationSelector /></QueryClientProvider>)
+    const button = screen.getByRole('button', { name: 'Playback destination' })
+    expect(button.title).not.toContain('does not answer')
+    fireEvent.keyDown(button, { key: 'ArrowDown' })
+
+    expect(await screen.findByRole('menu')).not.toHaveTextContent('does not answer')
+    expect(screen.queryByRole('menuitem', { name: 'Play here anyway' })).not.toBeInTheDocument()
+  })
+
   it('names the unavailable runner, the action and what happens to playback that is still going on', async () => {
     await openMenu({ runner: 'unavailable' })
     expect(screen.getByRole('status')).toHaveTextContent(`Firefox on Linux does not answer. It may still be playing. ${consequence}`)

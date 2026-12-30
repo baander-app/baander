@@ -22,11 +22,11 @@ function setup() {
 }
 
 describe('playback command execution', () => {
-  it('gives one sign of life while a command runs for longer than a second, and none for a quick one', async () => {
+  it('gives a sign of life each second while a command runs, until one was heard, and none for a quick one', async () => {
     vi.useFakeTimers()
     try {
       const { adapter } = setup()
-      const signOfLife = vi.fn()
+      const signOfLife = vi.fn(async () => true)
       const runner = new PlaybackCommandRunner(async () => {}, undefined, signOfLife)
       runner.bind({ incarnationId: 'endpoint', epoch: 2, destinationId: 'device' })
       await runner.accept(command(), 4)
@@ -40,6 +40,21 @@ describe('playback command execution', () => {
       await vi.advanceTimersByTimeAsync(3_100)
       await slow
       expect(signOfLife).toHaveBeenCalledOnce()
+
+      signOfLife.mockClear().mockRejectedValueOnce(new Error('Connection interrupted')).mockResolvedValueOnce(false)
+      const unheard = runner.accept({ ...command('load'), id: 'unheard' }, 4)
+      await vi.advanceTimersByTimeAsync(3_900)
+      expect(signOfLife).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(200)
+      await unheard
+
+      signOfLife.mockClear().mockResolvedValue(false)
+      const ended = runner.accept({ ...command('load'), id: 'ended' }, 4)
+      await vi.advanceTimersByTimeAsync(4_000)
+      await ended
+      expect(signOfLife).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(signOfLife).toHaveBeenCalledTimes(3)
     } finally {
       vi.useRealTimers()
     }

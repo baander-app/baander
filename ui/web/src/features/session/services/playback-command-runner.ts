@@ -38,10 +38,13 @@ export class PlaybackCommandRunner {
 
   private readonly beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void>
   private readonly acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>
-  /** Reports that this page is there while a command takes longer, as one that loads a title over a slow connection. */
-  private readonly signOfLife: () => void
+  /**
+   * Reports that this page is there while a command takes longer, as one that loads a title over a slow
+   * connection, and says whether the server heard it.
+   */
+  private readonly signOfLife: () => Promise<boolean>
 
-  constructor(acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>, beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void> = async () => {}, signOfLife: () => void = () => {}) {
+  constructor(acknowledge: (ack: PlaybackAcknowledgement) => Promise<void>, beforeExecute: (command: PlaybackCommandResource, signal: AbortSignal) => Promise<void> = async () => {}, signOfLife: () => Promise<boolean> = async () => true) {
     this.acknowledge = acknowledge
     this.beforeExecute = beforeExecute
     this.signOfLife = signOfLife
@@ -82,7 +85,9 @@ export class PlaybackCommandRunner {
     const effect = new AbortController()
     this.effects.add(effect)
     const timeout = setTimeout(() => effect.abort(), Math.max(0, Date.parse(command.expiresAt) - Date.now()))
-    const sign = setTimeout(this.signOfLife, SIGN_OF_LIFE_MS)
+    const sign = setInterval(() => {
+      this.signOfLife().then(isHeard => { if (isHeard) clearInterval(sign) }, () => { /* The next one tries again. */ })
+    }, SIGN_OF_LIFE_MS)
     const preparing = command.type === 'prepare' ? { command, effect, refused: false } : null
     if (preparing) this.preparing = preparing
     const current = () => generation === this.generation && !effect.signal.aborted && this.revision === command.revision
@@ -151,7 +156,7 @@ export class PlaybackCommandRunner {
       return current() ? ack : staleAnswer()
     } finally {
       clearTimeout(timeout)
-      clearTimeout(sign)
+      clearInterval(sign)
       this.effects.delete(effect)
       if (this.preparing === preparing) this.preparing = null
     }

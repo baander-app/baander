@@ -122,7 +122,7 @@ export class PlaybackSessionCoordinator {
   private clientRequestId: string | null = null
   private readonly identityWaiters = new Set<{ resolve: (id: string) => void; reject: (error: unknown) => void }>()
   private readonly runner = new PlaybackCommandRunner(ack => this.acknowledge(ack), (command, signal) => this.checkpointCommand(command, signal),
-    () => { this.observe().catch(error => this.fail(error)) })
+    () => this.giveSignOfLife())
   private endpoint: PlaybackEndpointResource | null = null
   private snapshot: PlaybackSnapshotResource | null = null
   private readonly transfers = new Set<PendingTransfer>()
@@ -310,7 +310,7 @@ export class PlaybackSessionCoordinator {
   private rememberWish(intent: PlaybackIntent): void {
     // A seek in what plays asks for sound at another place, which the session may have by now.
     const wish: PlaybackIntent = intent.action === 'seek' && this.snapshot?.desiredState === 'playing' ? { action: 'play' } : intent
-    if (wish.action !== 'play' && wish.action !== 'load' && wish.action !== 'pause') return
+    if (wish.action !== 'play' && wish.action !== 'load' && wish.action !== 'pause' && wish.action !== 'stop') return
     // Only a Play or a choice of audio that wanted to play is worth starting after an override:
     // a queue restore wants paused, and a movie opens its view from its own Play button.
     const wantsPlaying = wish.action === 'play'
@@ -796,11 +796,7 @@ export class PlaybackSessionCoordinator {
     const endpoint = this.endpoint
     const snapshot = this.snapshot
     if (!this.current() || !this.ready || !endpoint || !snapshot) return
-    // A runner that holds no player and hears none plays nothing: it disconnected, stopped, and
-    // was kept as the runner when it registered again. Saying so releases the session from it.
-    const held = this.runner.observe()
-    const silentRunner = held === null && snapshot.activeIncarnationId === endpoint.incarnationId && !this.playing()
-    const observation = held ? this.observationOf(held, snapshot) : { observedState: silentRunner ? 'stopped' as const : 'unknown' as const, position: snapshot.position }
+    const observation = this.observed(endpoint, snapshot)
     if (this.localQualified && this.localRecovery) {
       try { await this.localRecovery.checkpoint(this.checkpointAt(snapshot, observation.position)) }
       catch (error) {
@@ -808,8 +804,34 @@ export class PlaybackSessionCoordinator {
         this.executionBlocked = true; this.localRecovery.noteFence(this.runner.fenceLocalExecution()); throw error
       }
     }
-    // Transfer activation can replace the snapshot without increasing its command revision.
-    if (generation !== this.connection || endpoint !== this.endpoint || snapshot !== this.snapshot || !this.ready || !this.current()) return
+    // The relay repeats a snapshot of the same revision each second while a command is open, and transfer
+    // activation can name another runner under the same one.
+    const isSuperseded = snapshot.revision !== this.snapshot?.revision || snapshot.activeIncarnationId !== this.snapshot.activeIncarnationId
+    if (generation !== this.connection || endpoint !== this.endpoint || isSuperseded || !this.ready || !this.current()) return
+    await this.report(endpoint, snapshot, observation)
+  }
+
+  /**
+   * One report while a command runs. The command has written its place for a recovery itself, so nothing
+   * delays this one. Returns whether the server heard it.
+   */
+  private async giveSignOfLife(): Promise<boolean> {
+    const { endpoint, snapshot } = this
+    if (!this.current() || !this.ready || !endpoint || !snapshot) return false
+    await this.report(endpoint, snapshot, this.observed(endpoint, snapshot))
+    return true
+  }
+
+  private observed(endpoint: PlaybackEndpointResource, snapshot: PlaybackSnapshotResource): PlaybackObservation {
+    // A runner that holds no player and hears none plays nothing: it disconnected, stopped, and
+    // was kept as the runner when it registered again. Saying so releases the session from it.
+    const held = this.runner.observe()
+    const silentRunner = held === null && snapshot.activeIncarnationId === endpoint.incarnationId && !this.playing()
+    return held ? this.observationOf(held, snapshot) : { observedState: silentRunner ? 'stopped' : 'unknown', position: snapshot.position }
+  }
+
+  private async report(endpoint: PlaybackEndpointResource, snapshot: PlaybackSnapshotResource, observation: PlaybackObservation): Promise<void> {
+    const generation = this.connection
     const startedAt = Date.now()
     try {
       await this.post('/api/session/observe', { incarnationId: endpoint.incarnationId, expectedRevision: snapshot.revision, ...observation }, endpoint)

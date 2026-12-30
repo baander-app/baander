@@ -356,13 +356,17 @@ unchanged; the explicit Stop control still targets the selected destination.
 ## Unanswered commands and gone runners
 
 A registration holds for 30 seconds after the last report of its runner. A runner
-that is asked something has to be heard from sooner: a control, a `quiesce` or a
-`stop` shortens its registration to three seconds, and the next observation or
-answer, however late, renews it to 30. A runner that went away without a word is
-therefore unavailable about three seconds after somebody wants something from it,
-and every client sees that in its next snapshot. A runner that needs longer than a
-second for a command, as for a title that loads over a slow connection, sends one
-observation meanwhile. `prepare` and `start` shorten nothing, because a target may
+that is asked something has to be heard from sooner: a control or a `stop` shortens
+its registration to three seconds, and the next observation or answer, however late,
+renews it to 30. A runner that went away without a word is therefore unavailable
+about three seconds after somebody wants something from it, and every client sees that
+in its next snapshot. A `quiesce` leaves the runner six seconds, because a lapse there
+ends the transfer for the first reader. An endpoint is never judged as gone in its own
+request: a source that quiesces late still hands playback over while the step has time
+and nobody else has ended the transfer. A runner that needs longer than a second for a
+command, as for a title that loads over a slow connection, reports meanwhile. The web
+client does so each second until the server has accepted one report, and the client
+core once, over its socket. `prepare` and `start` shorten nothing, because a target may
 need long to load a title. An external receiver keeps its 30 seconds: its companion
 reports nothing while it carries out a command, and it cannot be overridden.
 
@@ -372,9 +376,11 @@ answered or its 20 seconds are over. The client that sent it stops waiting: it e
 the request and refuses what waits behind it with "The other device does not answer,
 and it may still be playing. Stop it there, or choose Play here anyway." The web
 client shows the name of the device and the button "Play here anyway" above the
-player bar and in the film player. The desktop and Android apps offer it in the
-message that carries the refusal, where they name the device. When the runner
-answers after all, the message goes and playback continues there.
+player bar and in the film player. For a receiver that cannot be overridden the notice
+has no such button, and can be closed; the destination menu still says it. The desktop
+and Android apps offer "Play here anyway" in the message that carries the refusal,
+where they name the device. When the runner answers after all, the message goes and
+playback continues there.
 
 While a control is open, the server refuses every other one but a stop, and every
 transfer, with `The device that has playback has not answered the last request yet.
@@ -663,6 +669,8 @@ playing and the refusal is at most 120,000 ms old by the wall clock. A seek or a
 transfer to this tab while the session wanted playing counts as a `play`. An older
 refusal, or one the clock places in the future, only takes over. A refused movie
 selection is not held: the movie starts from its own Play button. The held request is
-also dropped when the session stops being unconfirmed by other means, when a later
-request from the tab succeeds, and when the tab disconnects or registers a new
-incarnation.
+also dropped by a pause or a stop, when the session stops being unconfirmed by other
+means, as when the device answers after all, when a later request from the tab
+succeeds, and when the tab disconnects or registers a new incarnation. The client core
+of the desktop and Android apps follows the same rules, except that it also holds a
+movie. A refused override keeps the request for the next press.
