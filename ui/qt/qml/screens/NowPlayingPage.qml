@@ -28,6 +28,20 @@ FocusScope {
         onLoaded: if (root.activeFocus) loader.item.focusInitial()
     }
 
+    /** The stack that the page lies on. */
+    function navigationStack() {
+        let item = root.parent;
+        while (item && !(item instanceof NavigationStack)) item = item.parent;
+        return item;
+    }
+
+    /** Backspace is Back here, but not on every page of the stack: it deletes a letter in the search. */
+    Keys.onPressed: function(event) {
+        event.accepted = event.key === Qt.Key_Backspace;
+        // A key that is held leaves this page alone.
+        if (event.accepted && !event.isAutoRepeat) root.navigationStack()?.pop();
+    }
+
     Component {
         id: songComponent
 

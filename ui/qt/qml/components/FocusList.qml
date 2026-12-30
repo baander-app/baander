@@ -54,17 +54,29 @@ Item {
         return true;
     }
 
+    /** The row that has the focus, or -1. */
+    function focusedRow(): int {
+        return Array.from(rows.contentItem.children).find(row => row.activeFocus)?.index ?? -1;
+    }
+
     onModelChanged: root.takeModel()
     Component.onCompleted: root.takeModel()
 
-    /** Keeps the place and the focus. A view starts at its first row with every new list, and gives that the focus. */
+    /** The items that the rows show, where the model is a list of them. */
+    property var shown: []
+
+    /**
+     * Keeps the item, or when that has gone the place, with the focus. A view starts at its first row with every new list,
+     * and gives that the focus.
+     */
     function takeModel() {
         const y = rows.count > 0 ? rows.contentY : -rows.topMargin;
-        const focused = Array.from(rows.contentItem.children).find(row => row.activeFocus);
-        const index = focused ? focused.index : -1;
+        const before = root.focusedRow();
+        const index = SameItem.placeOf(root.shown, before, root.model);
+        root.shown = root.model;
         rows.model = root.model;
         rows.currentIndex = -1;
-        root.scrollTo(y);
+        root.scrollTo(y <= -rows.topMargin ? y : y + (index - before) * root.step);
         glide.settle();
         if (index >= 0) root.focusRow(index);
     }
@@ -83,5 +95,10 @@ Item {
         interactive: false
         currentIndex: -1
         cacheBuffer: 4 * root.step
+        // It has become shorter, because something stands below it.
+        onHeightChanged: {
+            const index = root.focusedRow();
+            if (index >= 0) root.ensureVisible(index);
+        }
     }
 }

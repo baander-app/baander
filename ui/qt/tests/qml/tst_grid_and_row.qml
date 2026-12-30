@@ -532,6 +532,46 @@ TestCase {
         verify(other.activeFocus);
     }
 
+    function test_a_change_before_the_focused_item_keeps_the_item_data() {
+        return [
+            { tag: "a row", component: rowComponent, offset: "contentX", index: 9, width: 1456 },
+            { tag: "a grid", component: gridComponent, offset: "contentY", index: 45, width: 1456 },
+            { tag: "a list", component: listComponent, offset: "contentY", index: 50, width: 800 }
+        ];
+    }
+
+    function test_a_change_before_the_focused_item_keeps_the_item(data) {
+        const items = manyItems(200, "old").map((item, i) => Object.assign({ publicId: "id-" + i }, item));
+        const view = create(data.component, { width: data.width, sourceModel: items });
+        const itemAt = index => view.rowAt ? view.rowAt(index) : view.tileAt(index);
+        const titleOf = item => view.rowAt ? item.modelData.title : item.title;
+        const focus = index => view.rowAt ? view.focusRow(index) : view.focusItem ? view.focusItem(index) : view.focusIndex(index);
+        focus(data.index);
+
+        const more = [{ publicId: "new", title: "new" }].concat(items);
+        view.sourceModel = more;
+        waitForRendering(view);
+        verify(itemAt(data.index + 1).activeFocus);
+        compare(titleOf(itemAt(data.index + 1)), "old " + data.index);
+        compare(activeFocusLeaves(view), 1);
+
+        // When it has gone, the next one is in its place.
+        view.sourceModel = more.filter(item => item.title !== "old " + data.index);
+        waitForRendering(view);
+        verify(itemAt(data.index + 1).activeFocus);
+        compare(titleOf(itemAt(data.index + 1)), "old " + (data.index + 1));
+    }
+
+    function test_another_list_in_a_row_begins_where_the_focus_is() {
+        const items = manyItems(9, "old").map((item, i) => Object.assign({ publicId: "id-" + i }, item));
+        const row = create(rowComponent, { width: 1456, sourceModel: items });
+        row.focusItem(0);
+        row.listId = "played";
+        row.sourceModel = [{ publicId: "new", title: "new" }].concat(items);
+        waitForRendering(row);
+        verify(row.tileAt(0).activeFocus, "the first tile of the page, and not the one that was first before");
+    }
+
     function test_the_way_down_leads_to_the_end_of_a_shorter_last_row() {
         const grid = create(gridComponent, { width: 1456, sourceModel: manyItems(12) });
         compare(grid.effectiveColumns, 5);

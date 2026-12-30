@@ -1,4 +1,5 @@
 import QtQuick
+import Baander.Theme
 import Baander.Components
 import "musicTiles.js" as Tiles
 
@@ -18,6 +19,7 @@ FocusScope {
     readonly property bool ready: !stateView.isNeeded
     readonly property alias grid: grid
     readonly property alias stateView: stateView
+    readonly property alias rest: rest
 
     signal itemActivated(string kind, string publicId, var item)
 
@@ -26,9 +28,10 @@ FocusScope {
         else stateView.focusInitial();
     }
 
-    /** The page is there, or has gone. */
+    /** The page is there, or a part of it that had the focus has gone. An item that is hidden still has it. */
     function keepFocus() {
-        if (root.visible && root.activeFocus) root.focusInitial();
+        const isInPlace = root.ready && (grid.activeFocus || rest.visible && rest.activeFocus);
+        if (root.visible && root.activeFocus && !isInPlace) root.focusInitial();
     }
 
     onReadyChanged: Qt.callLater(root.keepFocus)
@@ -44,12 +47,22 @@ FocusScope {
     MediaGrid {
         id: grid
         objectName: "catalogGrid"
-        anchors.fill: parent
+        width: root.width
+        height: root.height - rest.height
+        below: rest.visible ? 0 : Theme.safeArea.vertical
         visible: root.ready
         title: root.title
         tileKind: "square"
         model: read.rows.map(root.kind === "artists" ? Tiles.artist : root.kind === "playlists" ? Tiles.playlist : Tiles.album)
         onActivated: (index, item) => root.itemActivated(item.kind, item.publicId, item)
+    }
+
+    ReadOn {
+        id: rest
+        anchors.bottom: parent.bottom
+        width: root.width
+        reads: root.ready ? [read] : []
+        onGone: Qt.callLater(root.keepFocus)
     }
 
     ReadState {
@@ -63,5 +76,12 @@ FocusScope {
             : root.kind === "playlists" ? "You have no playlists yet" : "There are no " + root.kind + " yet"
         emptyMessage: root.kind === "playlists" ? "Playlists that you make on another device, or that somebody shares with you, stand here."
             : "Music that is added to the library stands here."
+    }
+
+    Keys.onPressed: function(event) {
+        event.accepted = event.key === Qt.Key_Down && rest.visible && grid.activeFocus || event.key === Qt.Key_Up && rest.activeFocus;
+        if (!event.accepted) return;
+        if (rest.activeFocus) grid.focusInitial();
+        else rest.focusInitial();
     }
 }

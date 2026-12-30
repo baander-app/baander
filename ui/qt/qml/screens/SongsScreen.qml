@@ -32,6 +32,8 @@ FocusScope {
         client: root.client
         name: "library.songs"
         parameters: ({ sort: "title", order: "asc" })
+        // After an error the core reads again what is there, and the end may still be near.
+        onProgressChanged: if (!read.loadingMore && read.moreError.length === 0) page.list.askForMore()
     }
 
     MusicPage {
@@ -39,6 +41,7 @@ FocusScope {
         anchors.fill: parent
         visible: root.ready
         title: "Songs"
+        reads: [read]
         list.items: read.rows
         list.playingId: root.playingId
         list.onEndNear: read.more()

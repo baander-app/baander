@@ -25,6 +25,7 @@ FocusScope {
 
     readonly property alias grid: grid
     readonly property alias stateView: stateView
+    readonly property alias rest: rest
 
     signal activated(var source)
 
@@ -35,6 +36,11 @@ FocusScope {
 
     function saveState() { return root.ready ? grid.saveState() : null; }
     function restoreState(state) { if (state && root.ready) grid.restoreState(state); }
+
+    /** What was below the tiles has gone, with the focus. */
+    function keepFocus() {
+        if (root.visible && root.activeFocus && root.ready && !grid.activeFocus) grid.focusInitial();
+    }
 
     onReadyChanged: if (root.visible) Qt.callLater(root.focusInitial)
 
@@ -57,13 +63,23 @@ FocusScope {
     MediaGrid {
         id: grid
         objectName: "spokenGrid"
-        anchors.fill: parent
+        width: root.width
+        height: root.height - rest.height
+        below: rest.visible ? 0 : Theme.safeArea.vertical
         visible: root.ready
         title: root.title
         lettered: root.lettered
         model: root.tiles
         tileKind: "square"
         onActivated: (index, item) => root.activated(item.source)
+    }
+
+    ReadOn {
+        id: rest
+        anchors.bottom: parent.bottom
+        width: root.width
+        reads: root.ready ? [read] : []
+        onGone: Qt.callLater(root.keepFocus)
     }
 
     ListState {
@@ -77,5 +93,12 @@ FocusScope {
         tileKind: "square"
         onStateChanged: if (activeFocus) Qt.callLater(root.focusInitial)
         onRetryRequested: read.retry()
+    }
+
+    Keys.onPressed: function(event) {
+        event.accepted = event.key === Qt.Key_Down && rest.visible && grid.activeFocus || event.key === Qt.Key_Up && rest.activeFocus;
+        if (!event.accepted) return;
+        if (rest.activeFocus) grid.focusInitial();
+        else rest.focusInitial();
     }
 }

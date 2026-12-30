@@ -493,6 +493,32 @@ TestCase {
         verify(row.activeFocus);
     }
 
+    function test_a_series_without_episodes_can_be_asked_again() {
+        const screen = create(seriesDetailComponent, { series: facts.series({ publicId: "s", name: "Home videos", seasons: [] }, []), episodes: [] });
+        let asked = 0;
+        screen.refreshRequested.connect(() => ++asked);
+        screen.focusInitial();
+        waitForRendering(screen);
+        verify(screen.emptyState.visible && screen.emptyState.retryButton.activeFocus);
+        compare(visibleFocusRings(screen), 1);
+        pressKey(Qt.Key_Return);
+        compare(asked, 1);
+        const episodes = [facts.episode({ publicId: "e", name: "One", seasonNumber: 1, episodeNumber: 1, seasonPublicId: "one", defaultVideoPublicId: "v", videos: [{ publicId: "v", duration: 95 }] })];
+        screen.episodes = episodes;
+        screen.series = facts.series({ publicId: "s", name: "Home videos", seasons: [{ publicId: "one", number: 1, ownedCount: 1 }] }, episodes);
+        tryVerify(() => screen.actions.primaryButton.activeFocus);
+        verify(!screen.emptyState.visible);
+        compare(visibleFocusRings(screen), 1);
+
+        // They can go again while one of them has the focus.
+        pressKey(Qt.Key_Right);
+        verify(screen.episodeList.rowAt(0).activeFocus);
+        screen.series = facts.series({ publicId: "s", name: "Home videos", seasons: [] }, []);
+        screen.episodes = [];
+        tryVerify(() => screen.emptyState.retryButton.activeFocus);
+        compare(visibleFocusRings(screen), 1);
+    }
+
     function test_a_series_without_a_next_episode_opens_on_the_first_numbered_season() {
         const episodes = [
             { publicId: "ep3", name: "Three", seasonNumber: 3, episodeNumber: 1, seasonPublicId: "season-3", videos: [] },

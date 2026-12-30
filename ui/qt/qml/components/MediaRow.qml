@@ -6,6 +6,8 @@ FocusScope {
     id: root
     property string title: ""
     property var model: []
+    /** Which list this is, for a row that can get another one in its place. It is to be set before the model. */
+    property string listId: ""
     property int currentIndex: 0
     property string tileKind: "poster"
     /** The `id` of the item that plays, which a station shows. */
@@ -75,12 +77,12 @@ FocusScope {
     }
 
     function saveState() {
-        return { currentIndex: root.currentIndex, contentX: tiles.contentX };
+        return { currentIndex: root.currentIndex, contentX: tiles.contentX, shown: root.shown };
     }
 
     /** Without the focus, for a row beside the one that gets it. */
     function restorePosition(state) {
-        root.currentIndex = Math.max(0, Math.min(Math.max(0, root.count - 1), state.currentIndex || 0));
+        root.currentIndex = Math.max(0, Math.min(Math.max(0, root.count - 1), SameItem.placeOf(state.shown, state.currentIndex || 0, root.model)));
         root.scrollTo(state.contentX || 0);
         glide.settle();
     }
@@ -96,14 +98,25 @@ FocusScope {
     onModelChanged: root.takeModel()
     Component.onCompleted: root.takeModel()
 
-    /** Keeps the place and the focus. A view starts at its first item with every new list, and gives that the focus. */
+    /** The items that the tiles show, and the list they are from. */
+    property var shown: []
+    property string shownId: ""
+
+    /**
+     * Keeps the item, or when that has gone the place, with the focus. A view starts at its first item with every new list,
+     * and gives that the focus.
+     */
     function takeModel() {
-        const index = root.currentIndex, x = tiles.contentX, focused = tiles.activeFocus;
+        const before = root.currentIndex;
+        const index = root.listId === root.shownId ? SameItem.placeOf(root.shown, before, root.model) : before;
+        const x = tiles.contentX, focused = tiles.activeFocus, isAtStart = x <= -root.focusPadding;
+        root.shown = root.model;
+        root.shownId = root.listId;
         tiles.model = root.model;
         tiles.currentIndex = -1;
         if (root.count === 0) return;
         root.currentIndex = Math.min(root.count - 1, index);
-        root.scrollTo(x);
+        root.scrollTo(isAtStart ? x : x + (index - before) * root.step);
         root.ensureVisible(root.currentIndex);
         glide.settle();
         if (focused) root.focusTile();

@@ -803,9 +803,10 @@ the order of the server's lists, so Århus is under A.
 
 `MediaRow`, `MediaGrid` and `FocusList` move the focus and scroll by themselves, so that the focused item is in view with
 its ring. A row runs on beyond the safe area to the edge of the screen. With other contents, such as a queue that changed
-on another device, the three keep the place and the focus, or go to the last item of a list that has become shorter. Only
-the items near the window exist: two more tiles on each side of a row, one more row above and below a grid, and four more
-rows in a list. An item that scrolls away cancels its picture.
+on another device, the three keep the focused item, which `SameItem` finds by its id. When that has gone, they keep the
+place, or go to the last item of a list that has become shorter. A `MediaRow` that can get another list gets its `listId`
+before that. Only the items near the window exist: two more tiles on each side of a row, one more row above and below a
+grid, and four more rows in a list. An item that scrolls away cancels its picture.
 
 `Focusable` grows with the focus and draws `FocusRing` around itself. A row that is as wide as its list sets
 `grows: false`, because the list would cut its sides.
@@ -842,7 +843,8 @@ The music pages read the client core's names for the member who listens, as the 
 `LibraryRoot` gives each of them `AppController.memberClient` as the `client` of its `ClientRead`s. So a page is read
 again when the server tells of a change, and it is there as it was when Back leads to it. `WholeRead` reads a list part
 by part to its end, for the grids with their letters and the rows of tiles. The lists of songs read more when the focus
-comes near the end of what is there. `TvMusicPlayer` plays what a page names through `music.tracks`, which draws the
+comes near the end of what is there. When a part cannot be read, `ReadOn` says so below the list and has a button that
+asks for it again. `TvMusicPlayer` plays what a page names through `music.tracks`, which draws the
 order of a shuffled queue, reads the songs of an artist beyond those that the page shows and leaves out what is gone.
 
 `MusicPage` is rows of tiles with a list of songs below them, which scroll with the focus as one page: the favorites, the
@@ -876,7 +878,8 @@ opens over the page; a refusal stands on the page as text. A press on a station 
 the next one is a press away.
 
 The place bar of `SpokenNowPlayingScreen` spans the chapter, and the time in the whole book stands below it. Chapters,
-speeds and the sleep timer open below its buttons, and Back closes them before it leaves the page.
+speeds and the sleep timer open below its buttons. Where they do not fit there, the text and the buttons move up while the
+focus is among them. Back closes them before it leaves the page. On `NowPlayingPage` Backspace does the same as Back.
 
 A member's session declares that it plays `spoken` items (`playbackCapabilities()`), so a phone can send a book to the TV
 mode. The client core declares the Android TV app without it.

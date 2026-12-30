@@ -283,11 +283,14 @@ FocusScope {
                     id: line
                     required property int index
                     readonly property var row: root.rows[line.index] ?? ({})
+                    onRowChanged: {
+                        line.listId = line.row.id ?? "";
+                        line.model = line.row.items ?? [];
+                    }
                     objectName: "startPageRow-" + (line.row.id ?? line.index)
                     width: content.width
                     title: line.row.title ?? ""
                     tileKind: line.row.shape ?? "square"
-                    model: line.row.items ?? []
                     onActiveFocusChanged: if (activeFocus) root.currentRow = line.index
                     onActivated: function(index, item) { root.activated(line.row.id, index, item); }
                     onEndNeared: root.endNeared(line.row.id ?? "")

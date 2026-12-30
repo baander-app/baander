@@ -31,7 +31,13 @@ FocusScope {
 
     WholeRead { id: albums; client: root.client; name: "favorites.albums" }
     WholeRead { id: artists; client: root.client; name: "favorites.artists" }
-    ClientRead { id: songs; client: root.client; name: "favorites.songs" }
+    ClientRead {
+        id: songs
+        client: root.client
+        name: "favorites.songs"
+        // After an error the core reads again what is there, and the end may still be near.
+        onProgressChanged: if (!songs.loadingMore && songs.moreError.length === 0) page.list.askForMore()
+    }
 
     MusicPage {
         id: page
@@ -43,6 +49,7 @@ FocusScope {
             { id: "artists", title: "Artists", items: artists.rows.map(Tiles.artist) }
         ].filter(row => row.items.length > 0)
         listTitle: page.rows.length > 0 ? "Songs" : ""
+        reads: [albums, artists, songs]
         list.items: songs.rows
         list.playingId: root.playingId
         list.onEndNear: songs.more()

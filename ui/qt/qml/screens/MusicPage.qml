@@ -15,6 +15,9 @@ FocusScope {
     property var rows: []
     /** Above the songs. */
     property string listTitle: ""
+    /** The ClientReads whose next parts the page shows. */
+    property var reads: []
+    readonly property alias rest: rest
     readonly property alias list: songs
     readonly property alias titleText: titleLabel
     readonly property alias rowRepeater: rowRepeater
@@ -64,9 +67,9 @@ FocusScope {
         return root.focusInitial();
     }
 
-    /** What had the focus may have gone with the news. */
+    /** What had the focus may have gone with the news. An item that is hidden still has it. */
     function keepFocus() {
-        if (root.activeFocus && root.focusedRow() < 0 && !songs.hasFocus) root.focusInitial();
+        if (root.activeFocus && root.focusedRow() < 0 && !songs.hasFocus && !(rest.visible && rest.activeFocus)) root.focusInitial();
     }
 
     onRowsChanged: Qt.callLater(root.keepFocus)
@@ -75,7 +78,7 @@ FocusScope {
         // The rows run on to the edge of the screen, and rings reach out of the page.
         x: -Theme.space.md
         width: root.width + Theme.space.md + Theme.safeArea.horizontal
-        height: root.height
+        height: root.height - rest.height
         clip: true
 
         Item {
@@ -111,11 +114,14 @@ FocusScope {
                         id: line
                         required property int index
                         readonly property var row: root.rows[line.index] ?? ({})
+                        onRowChanged: {
+                            line.listId = line.row.id ?? "";
+                            line.model = line.row.items ?? [];
+                        }
                         objectName: "musicRow-" + (line.row.id ?? line.index)
                         width: root.width
                         title: line.row.title ?? ""
                         tileKind: "square"
-                        model: line.row.items ?? []
                         onActiveFocusChanged: {
                             if (!line.activeFocus) return;
                             root.lastRow = line.index;
@@ -145,7 +151,7 @@ FocusScope {
                 x: Theme.space.md - Theme.space.sm - songs.ringSpace
                 y: above.height
                 width: root.width - x + songs.ringSpace
-                height: root.height - (songs.y - root.listTop)
+                height: root.height - rest.height - (songs.y - root.listTop)
                 visible: songs.count > 0
                 onHasFocusChanged: if (songs.hasFocus) root.isInList = true
                 onEmptied: root.keepFocus()
@@ -153,10 +159,23 @@ FocusScope {
         }
     }
 
+    ReadOn {
+        id: rest
+        anchors.bottom: parent.bottom
+        width: root.width
+        reads: root.isEmpty ? [] : root.reads
+        onGone: Qt.callLater(root.keepFocus)
+    }
+
     Keys.onPressed: function(event) {
         const row = root.focusedRow();
-        if (event.key === Qt.Key_Down) {
+        if (event.key === Qt.Key_Up && rest.activeFocus) {
+            event.accepted = root.focusInitial();
+        } else if (event.key === Qt.Key_Down) {
             event.accepted = row >= 0 && (root.focusRow(row + 1) || songs.focusCurrent());
+            if (event.accepted || rest.activeFocus || !rest.visible) return;
+            rest.focusInitial();
+            event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
             event.accepted = row > 0 ? root.focusRow(row - 1) : row < 0 && songs.hasFocus && root.focusRow(root.rows.length - 1);
         } else {
