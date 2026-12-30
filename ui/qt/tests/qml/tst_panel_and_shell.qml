@@ -207,6 +207,8 @@ TestCase {
         compare(labels(), "Music|Movies|TV|Radio|Podcasts|Audiobooks|Search|Who's listening|Settings");
         const last = shell.rail.itemForEntry("settings");
         verify(last.mapToItem(shell.rail, 0, 0).y + last.height <= shell.rail.height, "all of them fit");
+        shell.kinds = ["radio"];
+        compare(labels(), "Music|Movies|TV|Radio|Search|Who's listening|Settings", "the pages say why there is nothing");
         shell.kinds = ["music", "radio"];
         shell.musicPlaying = true;
         compare(labels(), "Music|Radio|Search|Now playing|Who's listening|Settings");

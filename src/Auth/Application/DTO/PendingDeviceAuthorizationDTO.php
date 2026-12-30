@@ -18,6 +18,8 @@ final readonly class PendingDeviceAuthorizationDTO
         public string $clientName,
         public array $scopes,
         public ?DateTimeImmutable $expiresAt,
+        /** An approval by this user reads every library on the server. */
+        public bool $readsAllLibraries,
     ) {
     }
 }

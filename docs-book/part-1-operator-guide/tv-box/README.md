@@ -90,6 +90,10 @@ it in a `0600` file under the app's data directory. **Settings** >
 has forgotten their PIN removes it by approving the box again. In the web app,
 a member can see and revoke the box's sign-ins from device management.
 
+An administrator sees every library on the TV, as in the web app, but administers nothing
+there. Whoever uses the TV can then open all of them, unless the administrator protects
+their entry with a PIN. Another member sees the libraries that they were granted.
+
 ## Run the arrival check on the day the box arrives
 
 Test HDR10 output before the shop's return window closes. On Tumbleweed with

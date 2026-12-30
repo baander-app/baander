@@ -842,11 +842,11 @@ TEST_CASE("a device is looked up by its code and approved")
     CHECK_FALSE(f.account->isLoading());
     CHECK(f.http.last().target() == "https://music.baander.app/api/oauth/device/verify?user_code=BCDFGHJK");
     f.asked("/api/oauth/device/verify").answer(200, data(Json::object({
-        {"userCode", "BCDF-GHJK"}, {"clientId", "tv"}, {"clientName", "TV"}, {"scopes", Json::array({"profile"})}, {"expiresAt", "soon"},
+        {"userCode", "BCDF-GHJK"}, {"clientId", "tv"}, {"clientName", "TV"}, {"scopes", Json::array({"profile"})}, {"expiresAt", "soon"}, {"readsAllLibraries", true},
     })));
     CHECK(f.account->deviceAuthorization().state == Confirm);
     CHECK(f.account->deviceAuthorization().request
-          == DeviceAuthorization::Request{.userCode = "BCDF-GHJK", .clientId = "tv", .clientName = "TV", .scopes = {"profile"}, .expiresAt = "soon"});
+          == DeviceAuthorization::Request{.userCode = "BCDF-GHJK", .clientId = "tv", .clientName = "TV", .scopes = {"profile"}, .expiresAt = "soon", .readsAllLibraries = true});
 
     SUBCASE("approved")
     {

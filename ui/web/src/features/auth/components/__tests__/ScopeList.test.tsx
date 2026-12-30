@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { resolveTheme } from '@/shared/theme/resolve-theme'
 import { ScopeList } from '../ScopeList'
 
-function mount(scopes: string[]) {
+function mount(scopes: string[], readsAllLibraries = false) {
   return render(
     <ThemeProvider theme={resolveTheme('dark', 'violet')}>
-      <ScopeList scopes={scopes} />
+      <ScopeList scopes={scopes} readsAllLibraries={readsAllLibraries} />
     </ThemeProvider>,
   )
 }
@@ -27,6 +27,15 @@ describe('ScopeList', () => {
       'See, create and change your playlists',
       'See and change your playback, audio, equalizer and subtitle settings',
       'Get live updates about your library and account as they happen',
+    ])
+  })
+
+  it('says when a device reads every library', () => {
+    mount(['profile', 'library'], true)
+
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'See your name and profile',
+      'Browse and play every library on this server, and control playback on your devices',
     ])
   })
 

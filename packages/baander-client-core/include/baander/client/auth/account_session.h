@@ -68,6 +68,8 @@ struct DeviceAuthorization
         std::string clientName;
         std::vector<std::string> scopes;
         std::string expiresAt;
+        /** An approval lets the device read every library on the server, and not those alone that the user was granted. */
+        bool readsAllLibraries = false;
 
         friend bool operator==(const Request &, const Request &) = default;
     };

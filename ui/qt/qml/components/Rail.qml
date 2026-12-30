@@ -22,8 +22,10 @@ FocusScope {
         { id: "who", label: "Who's listening" },
         { id: "settings", label: "Settings" }
     ]
+    /** Without any library the pages of music, films and series stay, because they say why they are empty. */
+    readonly property bool hasLibraries: root.kinds !== null && root.kinds !== undefined && root.kinds.some(kind => kind !== "radio")
     readonly property var visibleEntries: root.entries.filter(entry => entry.id === "nowPlaying" ? root.showNowPlaying
-        : !entry.kind || (root.kinds ? root.kinds.includes(entry.id) : !entry.waits))
+        : !entry.kind || (root.kinds ?? []).includes(entry.id) || !root.hasLibraries && !entry.waits)
     readonly property int visibleCount: root.visibleEntries.length
 
     readonly property alias entryRepeater: entryRepeater

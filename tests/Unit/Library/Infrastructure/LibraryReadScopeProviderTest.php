@@ -13,6 +13,7 @@ use App\Shared\Domain\Model\Uuid;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Bundle\SecurityBundle\Security;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 final class LibraryReadScopeProviderTest extends TestCase
 {
@@ -56,19 +57,21 @@ final class LibraryReadScopeProviderTest extends TestCase
         yield ['ROLE_SUPER_ADMIN'];
     }
 
-    /** @return iterable<string, array{bool, bool}> whether the request's token carries the admin role, unrestricted */
+    /** @return iterable<string, array{?string, bool}> the role that the request's token carries, unrestricted */
     public static function administratorRequests(): iterable
     {
-        yield 'a first-party token of the administrator' => [true, true];
-        yield 'a delegated token of the administrator' => [false, false];
+        yield 'a first-party token of the administrator' => ['ROLE_ADMIN', true];
+        yield 'the token of a television' => [LibraryReadScope::UNRESTRICTED_ROLE, true];
+        yield 'a delegated token of the administrator' => [null, false];
     }
 
     /**
      * An administrator acting through their own request reads with the authority its token
-     * carries, so a token they delegated to another client reaches only their granted libraries.
+     * carries, so a token they delegated to another client than a television reaches only their
+     * granted libraries.
      */
     #[DataProvider('administratorRequests')]
-    public function testAnAdministratorsOwnRequestReadsWithItsTokensAuthority(bool $tokenIsAdmin, bool $unrestricted): void
+    public function testAnAdministratorsOwnRequestReadsWithItsTokensAuthority(?string $tokenRole, bool $unrestricted): void
     {
         $owner = new Uuid();
         $library = new Uuid();
@@ -78,12 +81,13 @@ final class LibraryReadScopeProviderTest extends TestCase
         $access->method('getUserLibraryIds')->willReturn([$library->toString()]);
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn(new SecurityUser($owner->toString(), 'admin@baander.app', 'hashed-pw'));
-        $security->method('isGranted')->willReturn($tokenIsAdmin);
+        $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => $role === $tokenRole);
+        $provider = new LibraryReadScopeProvider($security, $access, $reader);
 
-        $scope = new LibraryReadScopeProvider($security, $access, $reader)->forUser($owner);
-
-        self::assertSame($unrestricted, $scope->isUnrestricted());
-        self::assertTrue($scope->allows($library));
+        foreach ([$provider->forUser($owner), $provider->current()] as $scope) {
+            self::assertSame($unrestricted, $scope->isUnrestricted());
+            self::assertTrue($scope->allows($library));
+        }
     }
 
     public function testExplicitAccountMembershipIsReadAgainAfterRevocation(): void

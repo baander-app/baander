@@ -36,6 +36,7 @@ use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 #[OA\Tag(name: 'Activity', description: 'User activity tracking endpoints')]
 #[Route('/api/activity', name: 'activity_')]
@@ -292,7 +293,8 @@ final class ActivityController
         }
 
         $playedAt = $payload->playedTime();
-        $scope = $this->identities->readScope(Uuid::fromString($user->getId()), $this->security->isGranted('ROLE_ADMIN'));
+        $readsAllLibraries = $this->security->isGranted('ROLE_ADMIN') || $this->security->isGranted(LibraryReadScope::UNRESTRICTED_ROLE);
+        $scope = $this->identities->readScope(Uuid::fromString($user->getId()), $readsAllLibraries);
 
         // Resolve song (optional for movie plays)
         $song = null;

@@ -5125,6 +5125,8 @@ export interface PendingDeviceAuthorizationResource {
   scopes: string[];
   /** @nullable */
   expiresAt: string | null;
+  /** True when an approval lets the device read every library on the server, as for an administrator who approves the built-in TV client. Otherwise it reads the libraries that the user was granted. */
+  readsAllLibraries: boolean;
 }
 
 export interface AppKeyResource {

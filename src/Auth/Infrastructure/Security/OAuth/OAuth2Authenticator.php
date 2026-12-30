@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Auth\Infrastructure\Security\OAuth;
 
 use App\Auth\Application\Http\AccessTokenAttributes;
+use App\Auth\Application\TvDeviceClient;
 use App\Auth\Domain\Model\OAuth\TokenStanding;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Infrastructure\Security\AuthenticationFailureMessage;
@@ -25,6 +26,7 @@ use Symfony\Component\Security\Http\Authenticator\AbstractAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 /**
  * Authenticates API requests using OAuth 2.0 access tokens.
@@ -159,7 +161,7 @@ final class OAuth2Authenticator extends AbstractAuthenticator
 
         $badge = new UserBadge(
             $userIdentifier,
-            function (string $publicId) use ($firstParty, $request): SecurityUser {
+            function (string $publicId) use ($firstParty, $clientId, $standing, $request): SecurityUser {
                 $user = $this->userRepository->findByPublicId(PublicId::fromString($publicId));
 
                 if ($user === null) {
@@ -182,11 +184,22 @@ final class OAuth2Authenticator extends AbstractAuthenticator
                 }
                 $request->attributes->set(AccessTokenAttributes::EMAIL_VERIFIED, $user->isEmailVerified());
 
+                $readsAllLibraries = TvDeviceClient::readsAllLibraries(
+                    $clientId,
+                    $standing->grant,
+                    AccessTokenAttributes::scopes($request->attributes->get(AccessTokenAttributes::SCOPES)),
+                    $user->hasRole('ROLE_ADMIN'),
+                );
+
                 return new SecurityUser(
                     $user->getId()->toString(),
                     $user->getEmail(),
                     $user->getPassword(),
-                    $firstParty ? $user->getRoles() : ['ROLE_USER'],
+                    match (true) {
+                        $firstParty => $user->getRoles(),
+                        $readsAllLibraries => ['ROLE_USER', LibraryReadScope::UNRESTRICTED_ROLE],
+                        default => ['ROLE_USER'],
+                    },
                 );
             },
         );

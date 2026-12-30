@@ -50415,6 +50415,10 @@
                         "type": "string",
                         "format": "date-time",
                         "nullable": true
+                    },
+                    "readsAllLibraries": {
+                        "type": "boolean",
+                        "description": "True when an approval lets the device read every library on the server, as for an administrator who approves the built-in TV client. Otherwise it reads the libraries that the user was granted."
                     }
                 },
                 "required": [
@@ -50422,7 +50426,8 @@
                     "clientId",
                     "clientName",
                     "scopes",
-                    "expiresAt"
+                    "expiresAt",
+                    "readsAllLibraries"
                 ]
             },
             "AppKeyResource": {

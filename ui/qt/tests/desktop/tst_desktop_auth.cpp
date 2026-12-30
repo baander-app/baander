@@ -299,7 +299,7 @@ private slots:
         LocalHttpServer server;
         fixture.setServerUrl(server.baseUrl().toString());
         const QJsonObject device{{u"userCode"_s, u"BCDF-GHJK"_s}, {u"clientId"_s, u"tv-client"_s}, {u"clientName"_s, u"Living room TV"_s},
-                                 {u"scopes"_s, QJsonArray{u"profile"_s, u"library"_s}}, {u"expiresAt"_s, u"2026-12-19T12:00:00+00:00"_s}};
+                                 {u"scopes"_s, QJsonArray{u"profile"_s, u"library"_s}}, {u"expiresAt"_s, u"2026-12-19T12:00:00+00:00"_s}, {u"readsAllLibraries"_s, true}};
         QStringList decisions;
         server.setHandler([&](const LocalHttpServer::Request &request) {
             if (request.path == "/api/auth/login") return jsonResponse(200, authResponse(u"access"_s, u"refresh"_s, profileJson()));

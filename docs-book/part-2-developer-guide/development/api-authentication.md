@@ -153,7 +153,7 @@ Password login, passkey login, and the token endpoint accept an optional `X-Baan
 
 A token is first-party when it was issued to the first-party client, the client registered with type `first_party` whose public ID is `AUTH_SPA_CLIENT_ID`, and its refresh token chain began with a password or passkey sign-in. Each access token records that [sign-in grant](../../../CONCEPTS.md#sign-in-grant), and refresh keeps it. Password login, passkey login and `POST /api/auth/refresh` issue only first-party tokens, which act with the user's full authority and carry no scopes; the OAuth endpoints refuse the first-party client. Every other token is delegated, whichever grant issued it and whether its client is public, confidential, a device or one of the user's own personal access clients. A delegated token differs in two ways:
 
-- Its user authenticates with `ROLE_USER` alone, so no administrator authority travels with it, even for an administrator's account.
+- Its user authenticates with `ROLE_USER` alone, so no administrator authority travels with it, even for an administrator's account. The built-in TV client is the one exception, for reading: a device code token with the `library` scope that an administrator approved for it also carries `ROLE_READS_ALL_LIBRARIES`, and reads every library as the administrator does elsewhere. It reaches no administration route and reads no file paths. `GET /api/oauth/device/verify` answers `readsAllLibraries` for such a request, and the page of the approval says so.
 - It reaches only public routes and the routes its scopes cover. Every other route answers `403` before the controller runs:
 
 ```

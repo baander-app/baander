@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Auth\Interface\Console;
 
+use App\Auth\Application\TvDeviceClient;
 use App\Auth\Domain\Model\OAuth\Client;
 use App\Auth\Domain\Repository\OAuth\ClientRepositoryInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -31,15 +32,9 @@ final class SetupClientsCommand extends Command
      */
     public const string SPA_PUBLIC_ID = 'baander_dev_spa_00001';
 
-    /**
-     * Fixed public ID of the built-in TV device client that a 10-foot box signs in through with the
-     * device authorization grant. The box's build carries it as its client_id; the client is public,
-     * so the ID alone identifies it, and every installation has the same one.
-     */
-    public const string TV_DEVICE_PUBLIC_ID = 'baander_tv_device_001';
+    public const string TV_DEVICE_PUBLIC_ID = TvDeviceClient::PUBLIC_ID;
 
-    /** The scopes the TV device client requests, as the box's build sends them in `scope`. */
-    public const string TV_DEVICE_SCOPES = 'profile library playlist preferences live';
+    public const string TV_DEVICE_SCOPES = TvDeviceClient::SCOPES;
 
     public function __construct(
         private readonly ClientRepositoryInterface $clientRepository,

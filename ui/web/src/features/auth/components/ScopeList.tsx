@@ -28,13 +28,15 @@ const List = styled.ul`
 
 interface ScopeListProps {
   scopes: string[]
+  /** The client reads every library on the server, and not those alone that the user was granted. */
+  readsAllLibraries?: boolean
 }
 
 /**
  * What a client will be allowed to do, in words. The server grants only the scopes it lists and
  * refuses a request with none, so an unknown scope grants nothing and is not shown.
  */
-export function ScopeList({ scopes }: ScopeListProps) {
+export function ScopeList({ scopes, readsAllLibraries = false }: ScopeListProps) {
   const { t } = useTranslation()
 
   return (
@@ -42,7 +44,9 @@ export function ScopeList({ scopes }: ScopeListProps) {
       <Intro>{t('auth.scopes.intro')}</Intro>
       <List>
         {scopes.filter(isKnownScope).map((scope) => (
-          <li key={scope}>{t(`auth.scopes.${scope}`)}</li>
+          <li key={scope}>
+            {t(scope === 'library' && readsAllLibraries ? 'auth.scopes.allLibraries' : `auth.scopes.${scope}`)}
+          </li>
         ))}
       </List>
     </div>

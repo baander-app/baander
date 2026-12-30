@@ -46,6 +46,7 @@ use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 final class AuthorizedPlaybackTest extends TestCase
 {
@@ -98,7 +99,11 @@ final class AuthorizedPlaybackTest extends TestCase
         $connection->insert('user_library_access', ['user_id' => $userId->toString(), 'library_id' => $actor === 'member' ? 'library' : 'another-library']);
         $security = $this->createStub(Security::class);
         $security->method('getUser')->willReturn($actor === 'anonymous' ? null : new SecurityUser($userId->toString(), 'test@baander.app', ''));
-        $security->method('isGranted')->willReturn($actor === 'admin');
+        $security->method('isGranted')->willReturnCallback(static fn(string $role): bool => match ($actor) {
+            'admin' => $role === 'ROLE_ADMIN',
+            'administrator on a television' => $role === LibraryReadScope::UNRESTRICTED_ROLE,
+            default => false,
+        });
         $bus = $this->createMock(MessageBusInterface::class);
         $heights = [];
         $bus->expects($allowed && !$refused ? $this->exactly(count($expectedHeights)) : $this->never())->method('dispatch')
@@ -179,6 +184,7 @@ final class AuthorizedPlaybackTest extends TestCase
         yield ['member', true, true];
         yield ['unrelated', true, false];
         yield ['admin', true, true];
+        yield ['administrator on a television', true, true];
         yield ['anonymous', true, false];
         yield ['admin', false, false];
         yield ['member', false, false];

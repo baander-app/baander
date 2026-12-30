@@ -91,6 +91,9 @@ final class ApproveDeviceCodeHandlerTest extends TestCase
         self::assertSame(self::USER_CODE, $pending->userCode);
         self::assertSame('Living room TV', $pending->clientName);
         self::assertSame(['library'], $pending->scopes);
+        self::assertFalse($pending->readsAllLibraries);
+        // An administrator who approves the client of another maker shares the libraries they were granted.
+        self::assertFalse(($this->lookupHandler())(new GetDeviceAuthorizationQuery('BCDFGHJK', administrator: true))->readsAllLibraries);
     }
 
     /** Each invalid input is checked against approval, denial and lookup. */

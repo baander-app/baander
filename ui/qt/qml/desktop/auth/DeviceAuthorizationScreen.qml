@@ -203,7 +203,9 @@ AuthPage {
         switch (scope) {
         case "profile": return "See your name and profile";
         case "email": return "See your email address";
-        case "library": return "Browse and play your library, and control playback on your devices";
+        case "library": return root.request?.readsAllLibraries === true
+            ? "Browse and play every library on this server, and control playback on your devices"
+            : "Browse and play your library, and control playback on your devices";
         case "playlist": return "See, create and change your playlists";
         case "preferences": return "See and change your playback, audio, equalizer and subtitle settings";
         case "live": return "Get live updates about your library and account as they happen";

@@ -609,6 +609,7 @@ void AccountSession::verifyDeviceCode(std::string_view userCode)
                 .clientName = data["clientName"].string(),
                 .scopes = stringsOf(data["scopes"]),
                 .expiresAt = data["expiresAt"].string(),
+                .readsAllLibraries = data["readsAllLibraries"].boolean(),
             };
         } else {
             const Failure failure = failureOf(answer, loop_.wallNow());

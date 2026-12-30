@@ -697,7 +697,7 @@ final class OAuthController
         }
 
         try {
-            $pending = $this->dispatch(new GetDeviceAuthorizationQuery($userCode));
+            $pending = $this->dispatch(new GetDeviceAuthorizationQuery($userCode, $this->security->isGranted('ROLE_ADMIN')));
         } catch (DeviceUserCodeException $exception) {
             return $this->userCodeError($exception);
         }

@@ -11,6 +11,8 @@ final readonly class GetDeviceAuthorizationQuery
 {
     public function __construct(
         public string $userCode,
+        /** Whether the user who looks at the request is an administrator. */
+        public bool $administrator = false,
     ) {
     }
 }

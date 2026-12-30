@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Auth\Application\TvDeviceClient;
 use App\Auth\Domain\Model\OAuth\SignInGrant;
 use App\Auth\Domain\Model\User;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
@@ -11,6 +12,7 @@ use App\Auth\Infrastructure\Doctrine\Entity\OAuth\AccessTokenEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\OAuth\ClientEntity;
 use App\Auth\Infrastructure\Doctrine\Entity\UserEntity;
 use App\Auth\Infrastructure\Security\OAuth\AccessTokenSigning;
+use App\Library\Infrastructure\Doctrine\Entity\LibraryEntity;
 use App\Shared\Domain\Model\Email;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -435,6 +437,66 @@ class OAuthFirewallAcceptanceTest extends TestCase
                 $this->manager->remove($client);
             }
             $this->manager->remove($adminEntity);
+            $this->manager->flush();
+        }
+    }
+
+    /** @return iterable<string, array{?string, SignInGrant, list<string>, bool, bool}> */
+    public static function televisionTokens(): iterable
+    {
+        $tv = TvDeviceClient::PUBLIC_ID;
+        yield 'an administrator on a television' => [$tv, SignInGrant::DeviceCode, ['library'], true, true];
+        yield 'a member on a television' => [$tv, SignInGrant::DeviceCode, ['library'], false, false];
+        yield 'an administrator on the TV app of another maker' => [null, SignInGrant::DeviceCode, ['library'], true, false];
+        yield 'an administrator through another grant of the client' => [$tv, SignInGrant::AuthorizationCode, ['library'], true, false];
+    }
+
+    /**
+     * An administrator sees every library without a grant, on a television as elsewhere. The token
+     * administers nothing, and shows them no path of a file.
+     *
+     * @param list<string> $scopes
+     */
+    #[DataProvider('televisionTokens')]
+    public function testAnAdministratorReadsEveryLibraryOnATelevisionAndAdministersNothing(?string $clientId, SignInGrant $grant, array $scopes, bool $administrator, bool $seesTheLibrary): void
+    {
+        $users = $this->kernel->getContainer()->get('oauth.acceptance.users');
+        self::assertInstanceOf(UserRepositoryInterface::class, $users);
+        $user = User::createByOperator(new Email('tv-' . (random_bytes(8) |> bin2hex(...)) . '@baander.app'), 'test-only-password', 'Somebody on the sofa', $administrator ? ['ROLE_USER', 'ROLE_ADMIN'] : ['ROLE_USER']);
+        $users->save($user);
+        $owner = $this->manager->find(UserEntity::class, $user->getId());
+        self::assertInstanceOf(UserEntity::class, $owner);
+        $suffix = random_bytes(4) |> bin2hex(...);
+        $library = new LibraryEntity('Films', 'tv-films-' . $suffix, '/media/tv-films-' . $suffix, 'movie', 'local');
+        $seeded = $clientId === null ? null : $this->manager->getRepository(ClientEntity::class)->findOneBy(['publicId' => PublicId::fromString($clientId)]);
+        $client = $seeded ?? new ClientEntity($clientId === null ? new PublicId() : PublicId::fromString($clientId), 'A television', '[]', deviceClient: true);
+        $token = new AccessTokenEntity(new Uuid()->toString(), $client, $grant, $owner, scopes: $scopes, expiresAt: new \DateTimeImmutable('+1 hour'));
+        $token->setDpopJkt($this->proof->thumbprint());
+        foreach ([$library, $client, $token] as $entity) {
+            $this->manager->persist($entity);
+        }
+        $this->manager->flush();
+        try {
+            $jwt = $this->key->token($token);
+            $read = function (string $path) use ($jwt): Response {
+                $uri = 'https://baander.app' . $path;
+
+                return $this->request($jwt, $this->proof->create('GET', $uri, $jwt), $uri);
+            };
+
+            $libraries = $read('/api/libraries');
+            self::assertSame(200, $libraries->getStatusCode(), (string) $libraries->getContent());
+            $seen = array_column(json_decode((string) $libraries->getContent(), true, flags: JSON_THROW_ON_ERROR)['data'], null, 'slug');
+            self::assertSame($seesTheLibrary, isset($seen[$library->getSlug()]));
+            self::assertStringNotContainsString($library->getPath(), (string) $libraries->getContent());
+            self::assertSame(403, $read('/api/admin/users')->getStatusCode());
+        } finally {
+            $this->manager->remove($token);
+            if ($seeded === null) {
+                $this->manager->remove($client);
+            }
+            $this->manager->remove($library);
+            $this->manager->remove($owner);
             $this->manager->flush();
         }
     }

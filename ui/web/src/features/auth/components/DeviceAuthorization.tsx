@@ -215,7 +215,7 @@ export function DeviceAuthorization({ initialCode }: DeviceAuthorizationProps) {
             {' '}
             <Code>{formatUserCode(normalizeUserCode(step.request.userCode))}</Code>
           </Notice>
-          <ScopeList scopes={step.request.scopes} />
+          <ScopeList scopes={step.request.scopes} readsAllLibraries={step.request.readsAllLibraries} />
           {showAlert && alert}
           <Actions>
             <Button

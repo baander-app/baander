@@ -217,6 +217,7 @@ QVariantMap DesktopAuthController::deviceRequest() const
         {QStringLiteral("clientName"), core::toQt(request->clientName)},
         {QStringLiteral("scopes"), core::listToQt(request->scopes)},
         {QStringLiteral("expiresAt"), core::toQt(request->expiresAt)},
+        {QStringLiteral("readsAllLibraries"), request->readsAllLibraries},
     };
 }
 

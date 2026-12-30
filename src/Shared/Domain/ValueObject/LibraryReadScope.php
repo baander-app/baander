@@ -8,6 +8,9 @@ use App\Shared\Domain\Model\Uuid;
 
 final readonly class LibraryReadScope
 {
+    /** The role of a request that reads every library, as an administrator's does, and administers nothing. */
+    public const string UNRESTRICTED_ROLE = 'ROLE_READS_ALL_LIBRARIES';
+
     /** @param list<string> $libraryIds */
     private function __construct(private bool $unrestricted, private array $libraryIds)
     {

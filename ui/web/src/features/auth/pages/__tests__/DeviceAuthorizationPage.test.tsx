@@ -15,6 +15,7 @@ const PENDING = {
   clientId: 'tv-app',
   clientName: 'Bånder TV',
   scopes: ['library', 'playlist'],
+  readsAllLibraries: false,
   expiresAt: '2026-10-07T12:15:00+00:00',
 }
 

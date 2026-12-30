@@ -1055,7 +1055,7 @@ The starter is the member whose send started the current item, or the member pic
 
 ### TV device client
 
-The built-in OAuth device client a 10-foot box signs in through. Each member approves the box on a phone or the web app, and the box holds a **delegated token** for that member, limited to the profile, library, playlist, preferences and live-socket scopes. It never holds first-party authority.
+The built-in OAuth device client a 10-foot box signs in through. Each member approves the box on a phone or the web app, and the box holds a **delegated token** for that member, limited to the profile, library, playlist, preferences and live-socket scopes. It never holds first-party authority; for an administrator it reads every library, and administers nothing.
 
 ## Notifications
 

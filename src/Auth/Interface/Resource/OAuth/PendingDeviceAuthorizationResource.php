@@ -28,8 +28,12 @@ use OpenApi\Spec as OA;
             format: 'date-time',
             nullable: true,
         ),
+        'readsAllLibraries' => new OA\Schema(
+            description: 'True when an approval lets the device read every library on the server, as for an administrator who approves the built-in TV client. Otherwise it reads the libraries that the user was granted.',
+            type: 'boolean',
+        ),
     ],
-    required: ['userCode', 'clientId', 'clientName', 'scopes', 'expiresAt'],
+    required: ['userCode', 'clientId', 'clientName', 'scopes', 'expiresAt', 'readsAllLibraries'],
     component: 'PendingDeviceAuthorizationResource',
 )]
 final class PendingDeviceAuthorizationResource extends AbstractResource
@@ -44,6 +48,7 @@ final class PendingDeviceAuthorizationResource extends AbstractResource
             'clientName' => $source->clientName,
             'scopes' => $source->scopes,
             'expiresAt' => $source->expiresAt?->format(\DateTimeInterface::ATOM),
+            'readsAllLibraries' => $source->readsAllLibraries,
         ];
     }
 }

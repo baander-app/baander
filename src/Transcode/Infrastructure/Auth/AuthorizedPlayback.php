@@ -37,6 +37,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 final readonly class AuthorizedPlayback implements PlaybackPortInterface
 {
@@ -98,7 +99,7 @@ final readonly class AuthorizedPlayback implements PlaybackPortInterface
         }
         $params = ['videoId' => $videoId->toString()];
         $sql = 'SELECT 1 FROM videos v WHERE v.id = :videoId';
-        if (!$this->security->isGranted('ROLE_ADMIN')) {
+        if (!$this->security->isGranted('ROLE_ADMIN') && !$this->security->isGranted(LibraryReadScope::UNRESTRICTED_ROLE)) {
             $sql .= <<<'SQL'
                  AND (
                     EXISTS (
