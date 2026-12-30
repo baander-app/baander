@@ -102,6 +102,7 @@ Json trackFromSong(const Json &song, const Json &from)
         {"albumLanguage", either("albumLanguage")},
         {"length", length},
         {"duration", length},
+        {"lengthText", knownLength(length)},
         {"available", song["available"].boolean(true)},
         {"year", song["year"].isNull() ? from["year"] : song["year"]},
     });

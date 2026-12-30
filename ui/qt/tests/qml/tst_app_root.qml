@@ -91,35 +91,6 @@ TestCase {
             property string boxSettingsStatusMessage: ""
             property string serverSetupErrorMessage: ""
 
-            property QtObject homeModel: QtObject {
-                property var rows: []
-                property string state: "ready"
-                property string errorMessage: ""
-                function reload() {}
-            }
-            property QtObject gridModel: QtObject {
-                property string kind: "albums"
-                property var items: []
-                property string state: "ready"
-                property string errorMessage: ""
-                function load(kind) {}
-                function reload() {}
-            }
-            property QtObject detailModel: QtObject {
-                property string kind: ""
-                property string publicId: ""
-                property string title: ""
-                property string subtitle: ""
-                property string description: ""
-                property var tracks: []
-                property var albums: []
-                property string state: "ready"
-                property string errorMessage: ""
-                function load(kind, publicId) {}
-                function reload() {}
-                function play() { return false; }
-                function playFrom(index) { return false; }
-            }
             property QtObject searchModel: QtObject {
                 property string query: ""
                 property var groups: []

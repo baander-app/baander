@@ -92,9 +92,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , togetherReporter_(&watchTogether_)
     , titleAccess_(core::appLoop(), memberStore_.core(), liveSessions_.core(), watchTogether_.coreGroup(), togetherReporter_.coreReporter())
     , playbackQueue_()
-    , homeModel_()
-    , gridModel_()
-    , detailModel_()
     , searchModel_()
     , lyricsModel_()
     , musicEngine_()
@@ -138,7 +135,6 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     });
 
     musicEngine_.setQueue(&playbackQueue_);
-    detailModel_.setPlaybackQueue(&playbackQueue_);
     musicEngine_.setLoudnessCachePath(options_.loudnessCachePath.isEmpty()
                                           ? QDir(dataDirectory).filePath(QStringLiteral("loudness-cache.json"))
                                           : options_.loudnessCachePath);
@@ -532,10 +528,7 @@ void AppController::setDesktopMode(bool desktop)
     if (desktop) playForDesktop();
     // The play history names the mode.
     musicEngine_.setLocalPlayback(desktop);
-    if (!desktop && activeMember_.hasActiveMember()) {
-        homeModel_.reload();
-        titlePages_.loadPages();
-    }
+    if (!desktop && activeMember_.hasActiveMember()) titlePages_.loadPages();
 }
 
 void AppController::sendViewingProgress(const QString &videoId, const QJsonObject &body,
@@ -562,9 +555,6 @@ void AppController::bindActiveMemberClient()
     core::MemberLiveSession *session = liveSessions_.session(activeMember_.memberId());
     activeApi_ = session == nullptr ? nullptr : session->apiClient();
     core::ApiClient *api = mediaApi();
-    homeModel_.setApiClient(api);
-    gridModel_.setApiClient(api);
-    detailModel_.setApiClient(api);
     searchModel_.setApiClient(api);
     lyricsModel_.setApiClient(api);
     titlePages_.setApiClient(mediaCoreApi());
@@ -704,11 +694,9 @@ void AppController::onActiveMemberChanged()
     settingsModel_.setMemberId(memberId);
     emit activeMemberIdChanged();
     if (!memberId.isEmpty()) {
-        homeModel_.reload();
         titlePages_.changeMember(mediaCoreApi());
         setRoute(QStringLiteral("shell"));
     } else {
-        homeModel_.reload();
         titlePages_.clear();
         if (route_ == QStringLiteral("shell") || route_ == QStringLiteral("picker")) computeRoute();
     }

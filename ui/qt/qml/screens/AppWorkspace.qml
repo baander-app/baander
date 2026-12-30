@@ -182,9 +182,7 @@ FocusScope {
         controller: workspace.controller
         visible: workspace.section === "library"
         enabled: visible
-        homeModel: workspace.controller ? workspace.controller.homeModel : null
-        gridModel: workspace.controller ? workspace.controller.gridModel : null
-        detailModel: workspace.controller ? workspace.controller.detailModel : null
+        memberClient: workspace.memberClient
         searchModel: workspace.controller ? workspace.controller.searchModel : null
         playbackQueue: workspace.controller ? workspace.controller.playbackQueue : null
         engine: workspace.controller ? workspace.controller.musicEngine : null

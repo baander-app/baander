@@ -23,15 +23,20 @@ Item {
         return rows.itemAtIndex(index);
     }
 
+    /** A view that rows were put into or taken from above its window counts from another place than 0. */
+    function placeOf(index: int): real {
+        return rows.originY + index * root.step;
+    }
+
     function scrollTo(y) {
-        const end = rows.count * root.step - rows.spacing + rows.bottomMargin - rows.height;
+        const end = root.placeOf(rows.count) - rows.spacing + rows.bottomMargin - rows.height;
         const from = rows.contentY;
-        rows.contentY = Math.max(-rows.topMargin, Math.min(end, y));
+        rows.contentY = Math.max(rows.originY - rows.topMargin, Math.min(end, y));
         glide.movedY(rows.contentY - from);
     }
 
     function ensureVisible(index) {
-        const top = index * root.step - root.ringSpace;
+        const top = root.placeOf(index) - root.ringSpace;
         const bottom = top + Math.min(rows.height, root.rowHeight + 2 * root.ringSpace);
         if (top < rows.contentY) root.scrollTo(top);
         else if (bottom > rows.contentY + rows.height) root.scrollTo(bottom - rows.height);

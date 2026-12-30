@@ -3,836 +3,459 @@ import Baander.Theme
 import Baander.Components
 
 /**
- * The now-playing screen: artwork, track details, progress, lyrics and a focusable queue.
- * The MusicEngine supplies the position, the volume and the bit-perfect/processed output mode;
- * LyricsModel supplies synced LRC lines or plain lyrics. Play/pause keys toggle wherever focus
- * is, OK on a queue entry plays it, and Back leaves the music running.
+ * The song that plays: its cover at the left, and beside it the names, the place in the song, the controls, and below them
+ * the lyrics or the queue. A song without lyrics leaves their room to the queue. The music goes on when the page is left.
  */
 FocusScope {
     id: root
-    objectName: "nowPlayingScreen"
+    objectName: "songPlayingScreen"
 
+    /** The AppController, whose commands reach whatever plays. */
+    property var controller: null
+    /** The members of the client core's PlayingItem, which every part of the app shows. */
+    property var nowPlaying: ({})
     property var playbackQueue: null
     property var engine: null
     property var lyricsModel: null
-    /** The members of the client core's PlayingItem, which every part of the app shows. */
-    property var nowPlaying: ({})
 
-    property int queueFocusIndex: 0
-    property string requestedLyricsSongId: ""
-
-    readonly property string currentSongId: root.nowPlaying.kind === "song" ? root.nowPlaying.id : ""
-    readonly property string title: root.nowPlaying.title || "Nothing playing"
-    readonly property string artist: root.nowPlaying.subtitle || ""
-    readonly property string album: root.nowPlaying.album || ""
-    readonly property string sourceTitle: root.playbackQueue && root.playbackQueue.sourceTitle
-        ? root.playbackQueue.sourceTitle : ""
-    readonly property var queueTracks: root.playbackQueue && root.playbackQueue.queue
-        ? root.playbackQueue.queue : []
-    readonly property int queueCount: root.queueTracks.length
-    readonly property int currentQueueIndex: {
-        if (root.engine && typeof root.engine.currentIndex === "number" && root.engine.currentIndex >= 0) {
-            return root.engine.currentIndex;
-        }
-        return root.playbackQueue && typeof root.playbackQueue.currentIndex === "number"
-            ? root.playbackQueue.currentIndex : 0;
-    }
-    readonly property string resolvedArtworkSource: root.nowPlaying.artworkUrl || ""
-
-    readonly property real screenPosition: root.engine && typeof root.engine.position === "number"
-        ? root.engine.position : 0
-    property real fallbackVolume: 1.0
-    property real volumeStep: 0.05
-    readonly property real engineVolume: {
-        if (root.engine && typeof root.engine.volume === "number" && isFinite(root.engine.volume)) {
-            return Math.max(0, Math.min(1, root.engine.volume));
-        }
-        return root.fallbackVolume;
-    }
-    readonly property string volumeText: "Volume " + Math.round(root.engineVolume * 100) + "%"
-    readonly property real screenDuration: root.nowPlaying.duration || 0
+    readonly property bool silent: !root.nowPlaying.title
     readonly property bool playing: root.nowPlaying.playing === true
-    readonly property bool paused: !root.playing
-    readonly property real progressFraction: {
-        if (!isFinite(root.screenPosition) || !isFinite(root.screenDuration) || root.screenDuration <= 0) return 0;
-        return Math.max(0, Math.min(1, root.screenPosition / root.screenDuration));
-    }
-    readonly property string positionText: root.formatTime(root.screenPosition)
-    readonly property string durationText: root.formatTime(root.screenDuration)
+    readonly property string songId: root.nowPlaying.kind === "song" ? root.nowPlaying.id || "" : ""
+    readonly property real position: root.controller ? Number(root.controller.playingPosition) || 0 : 0
+    readonly property var queueTracks: root.playbackQueue ? root.playbackQueue.queue ?? [] : []
+    readonly property int queueIndex: root.engine && root.engine.currentIndex >= 0 ? root.engine.currentIndex
+        : root.playbackQueue ? root.playbackQueue.currentIndex ?? 0 : 0
 
-    readonly property string outputMode: {
-        if (!root.engine) return "";
-        if (root.engine.outputMode) return String(root.engine.outputMode);
-        if (typeof root.engine.bitPerfect === "boolean") {
-            return root.engine.bitPerfect ? "bit-perfect" : "processed";
-        }
-        return "";
-    }
-    readonly property bool bitPerfect: root.outputMode === "bit-perfect"
-    readonly property string outputModeText: root.outputMode === "bit-perfect" ? "Bit-perfect"
-        : (root.outputMode === "processed" ? "Processed" : "")
+    /** A song waits for a moment when it begins, which is not worth a word. */
+    readonly property bool isLate: late.passed && root.nowPlaying.waiting === true
+    /** What keeps it from playing. */
+    readonly property string statusText: root.nowPlaying.message || (root.nowPlaying.reconnecting === true ? "Waiting for the network…"
+        : root.nowPlaying.preparing === true ? "Preparing…" : root.isLate ? "Loading…" : "")
 
-    readonly property string lyricsState: root.lyricsModel && root.lyricsModel.state
-        ? root.lyricsModel.state : (root.lyricsModel ? "ready" : "idle")
-    readonly property string lyricsErrorMessage: root.lyricsModel && root.lyricsModel.errorMessage
-        ? root.lyricsModel.errorMessage : ""
-    readonly property var lyricLines: root.lyricsModel && root.lyricsModel.lines ? root.lyricsModel.lines : []
-    readonly property string plainLyricsText: root.lyricsModel && typeof root.lyricsModel.plainLyrics === "string"
-        ? root.lyricsModel.plainLyrics : ""
-    readonly property bool instrumental: root.lyricsModel && root.lyricsModel.instrumental === true
-    readonly property bool hasSyncedLyrics: root.lyricLines.length > 0
-    readonly property bool hasPlainLyrics: !root.hasSyncedLyrics && root.plainLyricsText.trim().length > 0
-    readonly property string lyricsStatusText: {
-        if (root.lyricsState === "loading") return "Loading lyrics…";
-        if (root.lyricsState === "error") return "Lyrics unavailable";
-        if (root.instrumental) return "Instrumental";
-        return "No lyrics";
-    }
-    readonly property int activeLyricIndex: root.lyricLines.length > 0 ? root.lyricsModel.lineIndexForPosition(root.screenPosition) : -1
+    readonly property var lyricLines: root.lyricsModel ? root.lyricsModel.lines ?? [] : []
+    readonly property string plainLyrics: root.lyricsModel ? root.lyricsModel.plainLyrics ?? "" : ""
+    readonly property string lyricsState: root.lyricsModel ? root.lyricsModel.state ?? "" : "empty"
+    readonly property int currentLine: root.lyricLines.length > 0 ? root.lyricsModel.lineIndexForPosition(root.position) : -1
+    /** Whether the song has lyrics, `yes` or `no`. While those of the next song load, the page stays as it is. */
+    property string lyricsKnown: ""
+    /** Somebody has asked for the queue. */
+    property bool wantsQueue: false
+    readonly property bool showsQueue: !root.silent && (root.wantsQueue || root.lyricsKnown === "no") && root.queueTracks.length > 0
+    readonly property bool showsLyrics: !root.silent && !root.wantsQueue && root.lyricsKnown === "yes"
 
-    property alias backButton: backControl
-    property alias titleText: titleLabel
-    property alias subtitleText: subtitleLabel
-    property alias albumText: albumLabel
-    property alias sourceText: sourceLabel
-    property alias queueText: queueLabel
-    property alias artworkImage: artworkImage
-    property alias progressBar: progressBar
-    property alias progressFill: progressFill
-    property alias positionLabel: positionLabel
-    property alias durationLabel: durationLabel
-    property alias playPauseButton: playPauseControl
-    property alias volumeDownButton: volumeDownControl
-    property alias volumeUpButton: volumeUpControl
-    property alias volumeTextLabel: volumeLabel
-    property alias outputModeIndicator: outputModeIndicatorLabel
+    readonly property alias artwork: artwork
+    readonly property alias titleText: titleLabel
+    readonly property alias artistText: artistLabel
+    readonly property alias albumText: albumLabel
+    readonly property alias volumeLabel: volumeLabel
+    readonly property alias placeBar: placeBar
+    readonly property alias previousButton: previousButton
+    readonly property alias toggleButton: toggleButton
+    readonly property alias nextButton: nextButton
+    readonly property alias queueButton: queueButton
+    readonly property alias volumeButton: volumeButton
     readonly property alias queueList: queueList
-    property alias lyricsRepeater: lyricRepeater
-    property alias lyricsFlickable: lyricsScroll
-    property alias plainLyricsView: plainLyricsLabel
-    property alias lyricsStatusView: lyricsStatusLabel
+    readonly property alias lyricRepeater: lyricRepeater
+    readonly property alias timedLyrics: timedLyrics
+    readonly property alias plainView: plainView
 
-    signal backRequested()
-    signal playbackToggled()
-    signal queueEntryRequested(int index)
-
-    function formatTime(seconds) {
-        if (typeof seconds !== "number" || !isFinite(seconds) || seconds < 0) return "—";
-        function pad(value) { return value < 10 ? "0" + value : String(value); }
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        if (hours > 0) return pad(hours) + ":" + pad(minutes) + ":" + pad(secs);
-        return pad(minutes) + ":" + pad(secs);
+    function toggle() {
+        if (root.controller) root.controller.togglePlaying();
     }
 
-    function isDescendant(item, ancestor) {
-        if (!item || !ancestor) return false;
-        let node = item;
-        while (node) {
-            if (node === ancestor) return true;
-            node = node.parent;
-        }
-        return false;
+    /** Of the controls the one that had the focus last. */
+    property Item lastControl: toggleButton
+    property bool wasInQueue: false
+    function keepControl(button) {
+        root.lastControl = button;
+        root.wasInQueue = false;
     }
 
-    function syncLyrics() {
-        const songId = root.currentSongId;
-        if (songId.length === 0 || !root.lyricsModel || typeof root.lyricsModel.load !== "function") return;
-        if (root.requestedLyricsSongId === songId) return;
-        root.requestedLyricsSongId = songId;
-        const loadedId = root.lyricsModel.songId !== undefined ? String(root.lyricsModel.songId) : "";
-        const modelState = root.lyricsModel.state !== undefined ? String(root.lyricsModel.state) : "";
-        if (loadedId === songId && modelState !== "" && modelState !== "idle") return;
-        root.lyricsModel.load(songId);
-    }
-
-    function syncPosition() {
-        if (root.lyricsModel && typeof root.lyricsModel.setPosition === "function") {
-            root.lyricsModel.setPosition(root.screenPosition);
-        }
-    }
-
-    function togglePlayback() {
-        if (root.engine && typeof root.engine.togglePause === "function") {
-            root.engine.togglePause();
-            root.playbackToggled();
-            return;
-        }
-        if (root.playbackQueue && typeof root.playbackQueue.togglePlaying === "function") {
-            root.playbackQueue.togglePlaying();
-            root.playbackToggled();
-            return;
-        }
-        root.playbackToggled();
-    }
-
-    function setPlayback(playing) {
-        if (root.playing === playing) return;
-        root.togglePlayback();
-    }
-
-    function nextTrack() {
-        if (root.engine && typeof root.engine.next === "function") root.engine.next();
-        else if (root.playbackQueue && typeof root.playbackQueue.next === "function") root.playbackQueue.next();
-    }
-
-    function previousTrack() {
-        if (root.engine && typeof root.engine.previous === "function") root.engine.previous();
-        else if (root.playbackQueue && typeof root.playbackQueue.previous === "function") root.playbackQueue.previous();
-    }
-
-    function playQueueEntry(index) {
-        if (index < 0 || index >= root.queueCount) return;
-        root.queueEntryRequested(index);
-        if (root.engine && typeof root.engine.playAt === "function") {
-            root.engine.playAt(index);
-            return;
-        }
-        if (root.playbackQueue && typeof root.playbackQueue.playAt === "function") {
-            root.playbackQueue.playAt(index);
-        }
-    }
-
-    function setVolume(value) {
-        if (typeof value !== "number" || !isFinite(value)) return;
-        const clamped = Math.max(0, Math.min(1, value));
-        if (root.engine) {
-            if (typeof root.engine.setVolume === "function") {
-                root.engine.setVolume(clamped);
-                return;
-            }
-            if (typeof root.engine.volume === "number") {
-                root.engine.volume = clamped;
-                return;
-            }
-        }
-        root.fallbackVolume = clamped;
-    }
-
-    function adjustVolume(delta) {
-        root.setVolume(root.engineVolume + delta);
-    }
-
-    function focusVolumeDown() {
-        if (volumeDownControl.visible) volumeDownControl.forceActiveFocus();
-        else root.focusPlayPause();
-    }
-
-    function focusVolumeUp() {
-        if (volumeUpControl.visible) volumeUpControl.forceActiveFocus();
-        else root.focusPlayPause();
-    }
-
-    function focusQueue(index) {
-        if (root.queueCount === 0) {
-            root.focusPlayPause();
-            return;
-        }
-        root.queueFocusIndex = Math.max(0, Math.min(root.queueCount - 1, index));
-        queueList.focusRow(root.queueFocusIndex);
-    }
-
-    function scrollLyricsToActiveLine() {
-        if (!root.hasSyncedLyrics || root.activeLyricIndex < 0) return;
-        const item = lyricRepeater.itemAt(root.activeLyricIndex);
-        if (!item) return;
-        const target = item.y - lyricsScroll.height / 2 + item.height / 2;
-        const maxY = Math.max(0, lyricsScroll.contentHeight - lyricsScroll.height);
-        lyricsScroll.contentY = Math.max(0, Math.min(maxY, target));
-    }
-
-    function focusPlayPause() {
-        if (playPauseControl.visible) playPauseControl.forceActiveFocus();
-        else root.forceActiveFocus();
-    }
-
-    function focusBack() {
-        if (backControl.visible) backControl.forceActiveFocus();
-        else root.forceActiveFocus();
+    function focusControl() {
+        if (root.silent) silence.forceActiveFocus();
+        else (root.lastControl.visible ? root.lastControl : toggleButton).forceActiveFocus();
     }
 
     function focusInitial() {
-        root.queueFocusIndex = Math.max(0, Math.min(Math.max(0, root.queueCount - 1), root.currentQueueIndex));
-        root.focusPlayPause();
+        if (root.showsQueue && root.wasInQueue && queueList.focusCurrent()) return;
+        root.focusControl();
     }
 
-    function handleRemoteKeyName(name) {
-        const active = root.Window.activeFocusItem;
-        const onQueue = root.isDescendant(active, queueColumn);
-        if (name === "space" || name === "playPause") {
-            root.togglePlayback();
-            return true;
-        }
-        if (name === "volumeUp") {
-            root.adjustVolume(root.volumeStep);
-            return true;
-        }
-        if (name === "volumeDown") {
-            root.adjustVolume(-root.volumeStep);
-            return true;
-        }
-        if (name === "mediaPlay") {
-            root.setPlayback(true);
-            return true;
-        }
-        if (name === "mediaPause") {
-            root.setPlayback(false);
-            return true;
-        }
-        if (name === "mediaNext") {
-            root.nextTrack();
-            return true;
-        }
-        if (name === "mediaPrevious") {
-            root.previousTrack();
-            return true;
-        }
-        if (name === "back") {
-            root.backRequested();
-            return true;
-        }
-        if (name === "ok") {
-            if (onQueue) root.playQueueEntry(root.queueFocusIndex);
-            else if (root.isDescendant(active, backControl)) root.backRequested();
-            else if (root.isDescendant(active, playPauseControl)) root.togglePlayback();
-            else if (root.isDescendant(active, volumeDownControl)) root.adjustVolume(-root.volumeStep);
-            else if (root.isDescendant(active, volumeUpControl)) root.adjustVolume(root.volumeStep);
-            else root.togglePlayback();
-            return true;
-        }
-        if (name === "left") {
-            if (onQueue) root.focusPlayPause();
-            else if (root.isDescendant(active, playPauseControl)) root.focusBack();
-            else if (root.isDescendant(active, volumeUpControl)) root.focusVolumeDown();
-            else if (root.isDescendant(active, volumeDownControl)) root.focusBack();
-            return true;
-        }
-        if (name === "right") {
-            if (root.isDescendant(active, backControl)) root.focusPlayPause();
-            else if (root.isDescendant(active, playPauseControl)) root.focusQueue(root.queueFocusIndex);
-            else if (root.isDescendant(active, volumeDownControl)) root.focusVolumeUp();
-            else if (root.isDescendant(active, volumeUpControl)) root.focusPlayPause();
-            return true;
-        }
-        if (name === "up") {
-            if (onQueue && root.queueFocusIndex > 0) root.focusQueue(root.queueFocusIndex - 1);
-            else if (root.isDescendant(active, playPauseControl)) root.focusBack();
-            else if (root.isDescendant(active, backControl)) root.focusVolumeDown();
-            else if (root.isDescendant(active, volumeDownControl)
-                     || root.isDescendant(active, volumeUpControl)) root.focusBack();
-            return true;
-        }
-        if (name === "down") {
-            if (onQueue && root.queueFocusIndex + 1 < root.queueCount) root.focusQueue(root.queueFocusIndex + 1);
-            else if (root.isDescendant(active, playPauseControl) || root.isDescendant(active, backControl)) {
-                root.focusQueue(root.queueFocusIndex);
-            } else if (root.isDescendant(active, volumeDownControl)
-                       || root.isDescendant(active, volumeUpControl)) {
-                root.focusPlayPause();
-            }
+    function stepControl(by: int): bool {
+        const shown = [previousButton, toggleButton, nextButton, queueButton, volumeButton].filter(button => button.visible);
+        const next = shown[shown.indexOf(root.lastControl) + by];
+        if (next) next.forceActiveFocus();
+        return next !== undefined;
+    }
+
+    function focusBelow(): bool {
+        if (root.showsQueue) return queueList.focusCurrent();
+        if (plainView.scrolls) {
+            plainView.forceActiveFocus();
             return true;
         }
         return false;
     }
 
-    function handleRemoteKey(key) {
-        let name = "";
-        if (key === Qt.Key_Left) name = "left";
-        else if (key === Qt.Key_Right) name = "right";
-        else if (key === Qt.Key_Up) name = "up";
-        else if (key === Qt.Key_Down) name = "down";
-        else if (key === Qt.Key_Return || key === Qt.Key_Enter) name = "ok";
-        else if (key === Qt.Key_Escape || key === Qt.Key_Back || key === Qt.Key_Backspace) name = "back";
-        else if (key === Qt.Key_Space) name = "space";
-        else if (key === Qt.Key_VolumeUp) name = "volumeUp";
-        else if (key === Qt.Key_VolumeDown) name = "volumeDown";
-        else if (key === Qt.Key_MediaTogglePlayPause) name = "playPause";
-        else if (key === Qt.Key_MediaPlay) name = "mediaPlay";
-        else if (key === Qt.Key_MediaPause) name = "mediaPause";
-        else if (key === Qt.Key_MediaNext) name = "mediaNext";
-        else if (key === Qt.Key_MediaPrevious) name = "mediaPrevious";
-        if (name.length === 0) return false;
-        return root.handleRemoteKeyName(name);
+    /** What had the focus may have gone with the last song. */
+    function keepFocus() {
+        const focused = root.Window.activeFocusItem;
+        if (root.visible && root.activeFocus && (focused === root || focused === silence || !focused.visible || queueList.hasFocus && !root.showsQueue)) root.focusControl();
     }
 
-    onCurrentSongIdChanged: root.syncLyrics()
-    onScreenPositionChanged: root.syncPosition()
-    onActiveLyricIndexChanged: root.scrollLyricsToActiveLine()
-    onQueueCountChanged: {
-        root.queueFocusIndex = Math.max(0, Math.min(Math.max(0, root.queueCount - 1), root.queueFocusIndex));
-        if (root.queueCount === 0 && root.isDescendant(root.Window.activeFocusItem, queueColumn)) root.focusPlayPause();
+    function loadLyrics() {
+        if (root.lyricsModel && root.songId.length > 0 && root.lyricsModel.songId !== root.songId) root.lyricsModel.load(root.songId);
+        root.learnLyrics();
     }
 
+    function learnLyrics() {
+        if (["ready", "empty", "error"].includes(root.lyricsState)) {
+            root.lyricsKnown = root.lyricLines.length > 0 || root.plainLyrics.trim().length > 0 ? "yes" : "no";
+        }
+    }
+
+    onSongIdChanged: root.loadLyrics()
+    // The state and the lines of the next song do not come at once.
+    onLyricsStateChanged: Qt.callLater(root.learnLyrics)
+    onLyricLinesChanged: Qt.callLater(root.learnLyrics)
+    onPlainLyricsChanged: {
+        plainView.place = 0;
+        Qt.callLater(root.learnLyrics);
+    }
+    onShowsQueueChanged: Qt.callLater(root.keepFocus)
+    onSilentChanged: Qt.callLater(root.keepFocus)
+    onQueueIndexChanged: queueList.followPlayer()
     Component.onCompleted: {
-        root.syncLyrics();
-        root.syncPosition();
-        root.focusInitial();
+        root.loadLyrics();
+        queueList.followPlayer();
     }
 
-    Keys.priority: Keys.BeforeItem
-    Keys.onPressed: function(event) {
-        if (root.handleRemoteKey(event.key)) event.accepted = true;
+    Timer {
+        id: late
+        property bool passed: false
+        interval: 1000
+        running: root.nowPlaying.waiting === true
+        onRunningChanged: if (late.running) late.passed = false
+        onTriggered: late.passed = true
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.color.background
+    Column {
+        id: silence
+        x: Theme.space.md
+        width: root.width - 2 * Theme.space.md
+        visible: root.silent
+        spacing: Theme.space.sm
+
+        TypeText {
+            width: parent.width
+            text: "Now playing"
+            typeRole: Theme.text.titleLg
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+
+        TypeText {
+            width: parent.width
+            text: "Nothing is playing."
+            typeRole: Theme.text.body
+            color: Theme.color.mutedForeground
+        }
+    }
+
+    ArtworkImage {
+        id: artwork
+        objectName: "nowPlayingArtwork"
+        x: Theme.space.md
+        width: Math.min(600, Math.round((root.width - 2 * Theme.space.md) * 0.45))
+        height: artwork.width
+        visible: !root.silent
+        source: root.nowPlaying.artworkUrl || ""
+        standIn: NameLetters.initialOf(root.nowPlaying.title || "")
     }
 
     Item {
-        id: headerRow
-        objectName: "nowPlayingHeader"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.leftMargin: Theme.space.md
-        anchors.rightMargin: Theme.space.md
-        anchors.topMargin: Theme.space.md
-        height: Theme.row.listHeight
+        id: side
+        readonly property int gap: Theme.space.sm + Theme.space.xs
+        x: artwork.x + artwork.width + Theme.space.xl
+        width: root.width - x - Theme.space.md
+        height: root.height
+        visible: !root.silent
 
-        Row {
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
+        TypeText {
+            id: titleLabel
+            objectName: "nowPlayingTitle"
+            width: side.width
+            text: root.nowPlaying.title || ""
+            typeRole: Theme.text.titleLg
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+
+        TypeText {
+            id: artistLabel
+            objectName: "nowPlayingArtist"
+            y: titleLabel.height + Theme.space.xs
+            width: side.width - (volumeLabel.visible ? volumeLabel.width + Theme.space.sm : 0)
+            text: root.statusText || root.nowPlaying.subtitle || ""
+            typeRole: Theme.text.body
+            color: Theme.color.mutedForeground
+            visible: text.length > 0
+        }
+
+        TypeText {
+            id: volumeLabel
+            objectName: "nowPlayingVolume"
+            anchors.right: side.right
+            y: artistLabel.y
+            visible: volumeButton.showsValue
+            text: volumeButton.valueText
+            typeRole: Theme.text.body
+            color: Theme.color.foreground
+        }
+
+        TypeText {
+            id: albumLabel
+            objectName: "nowPlayingAlbum"
+            y: artistLabel.y + (artistLabel.visible ? artistLabel.height : 0)
+            width: side.width
+            text: root.nowPlaying.album || ""
+            typeRole: Theme.text.bodySm
+            color: Theme.color.mutedForeground
+            visible: text.length > 0
+        }
+
+        SeekBar {
+            id: placeBar
+            objectName: "nowPlayingPlace"
+            y: albumLabel.y + (albumLabel.visible ? albumLabel.height : 0) + side.gap
+            width: side.width
+            height: visible ? implicitHeight : 0
+            visible: root.nowPlaying.canSeek === true
+            position: root.position
+            duration: root.nowPlaying.duration || 0
+            onSeekRequested: seconds => root.controller.seekPlaying(seconds)
+        }
+
+        Flow {
+            id: buttons
+            y: placeBar.y + placeBar.height + side.gap
+            width: side.width
             spacing: Theme.space.sm
 
             FocusButton {
-                id: backControl
-                objectName: "nowPlayingBackButton"
-                text: "Back"
-                variant: "ghost"
+                id: previousButton
+                objectName: "nowPlayingPrevious"
+                iconOnly: true
+                width: Theme.row.listHeight
                 spaceActivates: false
-                onActivated: root.backRequested()
+                onActiveFocusChanged: if (previousButton.activeFocus) root.keepControl(previousButton)
+                visible: root.nowPlaying.canSkip === true
+                text: "Previous"
+                icon: "previous"
+                onActivated: root.controller.playPrevious()
             }
-
-            TypeText {
-                height: backControl.height
-                text: "Now playing"
-                typeRole: Theme.text.label
-                color: Theme.color.accentText
-                horizontalAlignment: Text.AlignLeft
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            TypeText {
-                id: sourceLabel
-                objectName: "nowPlayingSource"
-                width: Math.min(root.width * 0.35, implicitWidth)
-                height: backControl.height
-                visible: text.length > 0
-                text: root.sourceTitle
-                typeRole: Theme.text.bodySm
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-        }
-
-        Rectangle {
-            objectName: "nowPlayingOutputModeBadge"
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.outputModeText.length > 0
-            width: outputModeIndicatorLabel.implicitWidth + 2 * Theme.space.sm
-            height: parent.height * 0.72
-            radius: Theme.radius.md
-            color: root.bitPerfect ? Theme.color.secondary : Theme.color.muted
-            border.color: root.bitPerfect ? Theme.color.accentText : Theme.color.border
-            border.width: 2
-
-            TypeText {
-                id: outputModeIndicatorLabel
-                objectName: "outputModeIndicator"
-                anchors.centerIn: parent
-                text: root.outputModeText
-                typeRole: Theme.text.bodySm
-                color: root.bitPerfect ? Theme.color.accentText : Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-            }
-        }
-    }
-
-    Row {
-        id: bodyRow
-        objectName: "nowPlayingBody"
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: headerRow.bottom
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: Theme.space.md
-        anchors.rightMargin: Theme.space.md
-        anchors.topMargin: Theme.space.sm
-        anchors.bottomMargin: Theme.space.md
-        spacing: Theme.space.md
-
-        readonly property real infoWidth: Math.max(320, Math.min(480, root.width * 0.28))
-        readonly property real queueWidth: Math.max(300, Math.min(540, root.width * 0.30))
-        readonly property real lyricsWidth: Math.max(200, width - infoWidth - queueWidth - 2 * Theme.space.md)
-
-        Column {
-            id: infoColumn
-            objectName: "nowPlayingInfo"
-            width: bodyRow.infoWidth
-            height: bodyRow.height
-            spacing: Theme.space.xs
-
-            ArtworkImage {
-                id: artworkImage
-                objectName: "nowPlayingArtwork"
-                width: Math.min(infoColumn.width, 300)
-                height: width
-                source: root.resolvedArtworkSource
-                standIn: NameLetters.initialOf(root.title)
-            }
-
-            TypeText {
-                id: titleLabel
-                objectName: "nowPlayingTitle"
-                width: infoColumn.width
-                text: root.title
-                typeRole: Theme.text.title
-                color: Theme.color.foreground
-                horizontalAlignment: Text.AlignLeft
-                elide: Text.ElideRight
-            }
-
-            TypeText {
-                id: subtitleLabel
-                objectName: "nowPlayingSubtitle"
-                width: infoColumn.width
-                visible: text.length > 0
-                text: root.artist
-                typeRole: Theme.text.subtitle
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-                elide: Text.ElideRight
-            }
-
-            TypeText {
-                id: albumLabel
-                objectName: "nowPlayingAlbum"
-                width: infoColumn.width
-                visible: text.length > 0
-                text: root.album
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-                elide: Text.ElideRight
-            }
-
-            TypeText {
-                id: queueLabel
-                objectName: "nowPlayingQueueSummary"
-                width: infoColumn.width
-                text: root.queueCount === 1 ? "1 track in the queue"
-                    : root.queueCount + " tracks in the queue"
-                typeRole: Theme.text.bodySm
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-            }
-
-            Item { width: 1; height: Theme.space.xs }
-
-            Rectangle {
-                id: progressBar
-                objectName: "nowPlayingProgress"
-                width: infoColumn.width
-                height: 12
-                radius: Theme.radius.sm
-                color: Theme.color.muted
-
-                Rectangle {
-                    id: progressFill
-                    objectName: "nowPlayingProgressFill"
-                    width: progressBar.width * root.progressFraction
-                    height: parent.height
-                    radius: Theme.radius.sm
-                    color: Theme.color.primary
-                }
-            }
-
-            Row {
-                spacing: Theme.space.sm
-
-                TypeText {
-                    id: positionLabel
-                    objectName: "nowPlayingPosition"
-                    text: root.positionText
-                    typeRole: Theme.text.timecode
-                    color: Theme.color.foreground
-                }
-
-                TypeText {
-                    id: durationLabel
-                    objectName: "nowPlayingDuration"
-                    text: root.durationText
-                    typeRole: Theme.text.timecode
-                    color: Theme.color.mutedForeground
-                }
-            }
-
-            Item { width: 1; height: Theme.space.sm }
 
             FocusButton {
-                id: playPauseControl
-                objectName: "nowPlayingPlayPauseButton"
-                text: root.playing ? "Pause" : "Play"
-                variant: "primary"
+                id: toggleButton
+                objectName: "nowPlayingToggle"
                 spaceActivates: false
-                onActivated: root.togglePlayback()
+                onActiveFocusChanged: if (toggleButton.activeFocus) root.keepControl(toggleButton)
+                text: root.playing ? "Pause" : "Play"
+                icon: root.playing ? "pause" : "play"
+                variant: "primary"
+                onActivated: root.toggle()
             }
 
-            Row {
-                id: volumeRow
-                width: infoColumn.width
-                spacing: Theme.space.sm
+            FocusButton {
+                id: nextButton
+                objectName: "nowPlayingNext"
+                iconOnly: true
+                width: Theme.row.listHeight
+                spaceActivates: false
+                onActiveFocusChanged: if (nextButton.activeFocus) root.keepControl(nextButton)
+                visible: root.nowPlaying.canSkip === true
+                text: "Next"
+                icon: "next"
+                onActivated: root.controller.playNext()
+            }
 
-                FocusButton {
-                    id: volumeDownControl
-                    objectName: "nowPlayingVolumeDown"
-                    text: "Volume -"
-                    variant: "secondary"
-                    spaceActivates: false
-                    repeats: true
-                    onActivated: root.adjustVolume(-root.volumeStep)
-                }
-
-                FocusButton {
-                    id: volumeUpControl
-                    objectName: "nowPlayingVolumeUp"
-                    text: "Volume +"
-                    variant: "secondary"
-                    spaceActivates: false
-                    repeats: true
-                    onActivated: root.adjustVolume(root.volumeStep)
+            FocusButton {
+                id: queueButton
+                objectName: "nowPlayingQueueButton"
+                iconOnly: true
+                width: Theme.row.listHeight
+                spaceActivates: false
+                onActiveFocusChanged: if (queueButton.activeFocus) root.keepControl(queueButton)
+                visible: root.queueTracks.length > 0
+                text: "Queue"
+                icon: "queue"
+                checked: root.showsQueue
+                // Where the queue has the room of missing lyrics, there is nothing to change to.
+                onActivated: {
+                    if (root.lyricsKnown === "yes") root.wantsQueue = !root.wantsQueue;
+                    else queueList.focusCurrent();
                 }
             }
 
-            TypeText {
-                id: volumeLabel
-                objectName: "nowPlayingVolume"
-                width: infoColumn.width
-                text: root.volumeText
-                typeRole: Theme.text.bodySm
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
+            VolumeButton {
+                id: volumeButton
+                objectName: "nowPlayingVolumeButton"
+                engine: root.engine
+                spaceActivates: false
+                onActiveFocusChanged: if (volumeButton.activeFocus) root.keepControl(volumeButton)
             }
         }
 
         Item {
-            id: lyricsColumn
-            objectName: "nowPlayingLyrics"
-            width: bodyRow.lyricsWidth
-            height: bodyRow.height
-            clip: true
+            id: part
+            y: buttons.y + buttons.height + side.gap
+            width: side.width
+            height: side.height - y
+
+            SongList {
+                id: queueList
+                objectName: "nowPlayingQueue"
+                // Its covers stand in line with the names above.
+                x: -Theme.space.sm - queueList.ringSpace
+                width: part.width + Theme.space.sm + 2 * queueList.ringSpace
+                height: part.height
+                visible: root.showsQueue
+                items: root.queueTracks
+                playingIndex: root.queueIndex
+                onHasFocusChanged: if (queueList.hasFocus) root.wasInQueue = true
+                onCountChanged: queueList.followPlayer()
+                onItemActivated: index => root.engine.playAt(index)
+                onEmptied: root.focusControl()
+
+                /** While nobody looks through it, the queue begins with the song that plays. */
+                function followPlayer() {
+                    if (queueList.hasFocus) return;
+                    queueList.currentIndex = Math.max(0, root.queueIndex);
+                    queueList.scrollTo(queueList.placeOf(root.queueIndex) - queueList.ringSpace);
+                }
+            }
 
             Flickable {
-                id: lyricsScroll
-                objectName: "nowPlayingLyricsFlickable"
+                id: timedLyrics
+                objectName: "nowPlayingLyrics"
                 anchors.fill: parent
-                visible: root.hasSyncedLyrics
+                visible: root.showsLyrics && root.lyricLines.length > 0
                 clip: true
                 interactive: false
-                contentWidth: width
-                contentHeight: lyricColumn.height + 2 * Theme.space.md
+                contentHeight: lines.height
+                contentY: {
+                    const line = lyricRepeater.count > root.currentLine && root.currentLine >= 0 ? lyricRepeater.itemAt(root.currentLine) : null;
+                    return line ? Math.max(0, Math.min(lines.height - height, line.y - height / 3)) : 0;
+                }
+                Behavior on contentY { NumberAnimation { duration: Motion.move; easing.type: Easing.OutCubic } }
 
                 Column {
-                    id: lyricColumn
-                    y: Theme.space.md
-                    width: lyricsScroll.width
-                    spacing: Theme.space.xs
+                    id: lines
+                    width: timedLyrics.width
 
                     Repeater {
                         id: lyricRepeater
                         model: root.lyricLines
 
-                        delegate: Item {
-                            id: lyricLineItem
-                            objectName: "lyricLine-" + index
-                            width: lyricColumn.width
-                            height: lineTextItem.implicitHeight + 2 * Theme.space.xs
-                            readonly property int lineIndex: index
-                            readonly property bool active: index === root.activeLyricIndex
-                            readonly property bool highlighted: active
-                            readonly property string lineContent: String(modelData.content)
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: Theme.radius.md
-                                color: lyricLineItem.active ? Theme.color.secondary : "transparent"
-                            }
-
-                            Rectangle {
-                                anchors.left: parent.left
-                                anchors.top: parent.top
-                                anchors.bottom: parent.bottom
-                                width: Theme.focus.ringWidth
-                                radius: Theme.focus.ringWidth / 2
-                                color: Theme.color.accentText
-                                visible: lyricLineItem.active
-                            }
-
-                            TypeText {
-                                id: lineTextItem
-                                objectName: "lyricLineText-" + index
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.leftMargin: Theme.space.sm
-                                anchors.rightMargin: Theme.space.sm
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: lyricLineItem.lineContent
-                                typeRole: lyricLineItem.active ? Theme.text.subtitle : Theme.text.body
-                                color: lyricLineItem.active ? Theme.color.foreground : Theme.color.mutedForeground
-                                horizontalAlignment: Text.AlignLeft
-                                wrapMode: Text.WordWrap
-                                elide: Text.ElideNone
-                            }
+                        TypeText {
+                            required property int index
+                            required property var modelData
+                            readonly property bool current: index === root.currentLine
+                            width: lines.width
+                            topPadding: 12
+                            bottomPadding: 12
+                            text: String(modelData.content)
+                            typeRole: Theme.text.title
+                            color: current ? Theme.color.foreground : Theme.color.mutedForeground
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
                         }
                     }
                 }
             }
 
-            Flickable {
-                id: plainLyricsFlickable
-                objectName: "nowPlayingPlainLyricsFlickable"
+            /** Lyrics without times. A remote scrolls only what has the focus, so they take it where they are longer than their place. */
+            FocusScope {
+                id: plainView
+                objectName: "nowPlayingPlainLyrics"
+                readonly property bool scrolls: visible && plainText.height > height
+                readonly property alias text: plainText
+                readonly property alias flickable: plainScroll
                 anchors.fill: parent
-                visible: root.hasPlainLyrics
-                clip: true
-                interactive: false
-                contentWidth: width
-                contentHeight: plainLyricsLabel.implicitHeight + 2 * Theme.space.md
+                visible: root.showsLyrics && root.lyricLines.length === 0
+                Accessible.role: Accessible.StaticText
+                Accessible.name: root.plainLyrics
 
-                TypeText {
-                    id: plainLyricsLabel
-                    objectName: "plainLyricsText"
-                    y: Theme.space.md
-                    width: plainLyricsFlickable.width
-                    text: root.plainLyricsText
-                    typeRole: Theme.text.body
-                    color: Theme.color.mutedForeground
-                    horizontalAlignment: Text.AlignLeft
-                    wrapMode: Text.WordWrap
-                    elide: Text.ElideNone
+                FocusRing {
+                    target: plainView
+                    radius: Theme.radius.md
+                    offset: -strokeWidth
                 }
-            }
 
-            TypeText {
-                id: lyricsStatusLabel
-                objectName: "lyricsStatus"
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                visible: !root.hasSyncedLyrics && !root.hasPlainLyrics
-                text: root.lyricsStatusText
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
+                Flickable {
+                    id: plainScroll
+                    anchors.fill: parent
+                    clip: true
+                    interactive: false
+                    contentHeight: plainText.height
+                    Behavior on contentY { NumberAnimation { duration: Motion.move; easing.type: Easing.OutCubic } }
+
+                    TypeText {
+                        id: plainText
+                        x: plainView.scrolls ? Theme.space.sm : 0
+                        width: plainScroll.width - 2 * x
+                        topPadding: Theme.space.sm
+                        bottomPadding: Theme.space.sm
+                        text: root.plainLyrics
+                        typeRole: Theme.text.body
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideNone
+                    }
+                }
+
+                /** Where it scrolls to, which the picture reaches a moment later. */
+                property real place: 0
+                onPlaceChanged: plainScroll.contentY = place
+                function scroll(by: real): bool {
+                    const next = Math.max(0, Math.min(plainText.height - plainView.height, plainView.place + by));
+                    if (next === plainView.place) return false;
+                    plainView.place = next;
+                    return true;
+                }
             }
         }
+    }
 
-        Column {
-            id: queueColumn
-            objectName: "nowPlayingQueueColumn"
-            width: bodyRow.queueWidth
-            height: bodyRow.height
-            spacing: Theme.space.xs
-
-            TypeText {
-                width: parent.width
-                text: "Queue"
-                typeRole: Theme.text.label
-                color: Theme.color.accentText
-                horizontalAlignment: Text.AlignLeft
-            }
-
-            FocusList {
-                id: queueList
-                objectName: "nowPlayingQueueList"
-                x: -ringSpace
-                width: parent.width + 2 * ringSpace
-                height: Math.max(0, parent.height - Theme.space.xl)
-                model: root.queueTracks
-
-                delegate: Focusable {
-                    id: queueItem
-                    required property int index
-                    required property var modelData
-                    objectName: "queueEntry-" + index
-                    width: ListView.view.width
-                    height: queueList.rowHeight
-                    radius: Theme.radius.md
-                    spaceActivates: false
-                    grows: false
-
-                    readonly property bool current: queueItem.index === root.currentQueueIndex
-                    readonly property bool highlighted: current
-
-                    onActivated: root.playQueueEntry(queueItem.index)
-                    onActiveFocusChanged: if (activeFocus) root.queueFocusIndex = queueItem.index
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radius.md
-                        color: queueItem.current ? Theme.color.secondary
-                            : (queueItem.activeFocus ? Theme.color.highlight : "transparent")
-                    }
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: Theme.focus.ringWidth
-                        radius: Theme.focus.ringWidth / 2
-                        color: Theme.color.accentText
-                        visible: queueItem.current
-                    }
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.space.sm
-                        anchors.rightMargin: Theme.space.sm
-                        spacing: Theme.space.sm
-
-                        TypeText {
-                            width: Theme.space.xl
-                            height: parent.height
-                            text: String(queueItem.index + 1)
-                            typeRole: Theme.text.monoSm
-                            color: queueItem.current ? Theme.color.accentText : Theme.color.mutedForeground
-                            verticalAlignment: Text.AlignVCenter
-                        }
-
-                        Column {
-                            width: Math.max(0, parent.width - Theme.space.xl - Theme.space.sm)
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 0
-
-                            TypeText {
-                                width: parent.width
-                                text: queueItem.modelData.title || ""
-                                typeRole: Theme.text.body
-                                color: Theme.color.foreground
-                                horizontalAlignment: Text.AlignLeft
-                                elide: Text.ElideRight
-                            }
-
-                            TypeText {
-                                width: parent.width
-                                visible: text.length > 0
-                                text: queueItem.modelData.subtitle || queueItem.modelData.artistName || ""
-                                typeRole: Theme.text.bodySm
-                                color: Theme.color.mutedForeground
-                                horizontalAlignment: Text.AlignLeft
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-                }
-            }
+    Keys.onPressed: function(event) {
+        const key = event.key;
+        event.accepted = true;
+        if (key === Qt.Key_Space) {
+            if (!event.isAutoRepeat) root.toggle();
+        } else if (key === Qt.Key_VolumeUp || key === Qt.Key_Plus) {
+            volumeButton.change(0.05);
+        } else if (key === Qt.Key_VolumeDown || key === Qt.Key_Minus) {
+            volumeButton.change(-0.05);
+        } else if (root.silent) {
+            event.accepted = false;
+        } else if (placeBar.activeFocus) {
+            if (key === Qt.Key_Down) root.focusControl();
+            else if (key === Qt.Key_Return || key === Qt.Key_Enter) { if (!event.isAutoRepeat) root.toggle(); }
+            else event.accepted = false;
+        } else if (plainView.activeFocus) {
+            if (key === Qt.Key_Down) plainView.scroll(240);
+            else if (key === Qt.Key_Up) { if (!plainView.scroll(-240)) root.focusControl(); }
+            else event.accepted = false;
+        } else if (queueList.hasFocus) {
+            if (key === Qt.Key_Up) root.focusControl();
+            else event.accepted = false;
+        } else {
+            if (key === Qt.Key_Left) event.accepted = root.stepControl(-1);
+            else if (key === Qt.Key_Right) event.accepted = root.stepControl(1);
+            else if (key === Qt.Key_Up && placeBar.visible) placeBar.forceActiveFocus();
+            else if (key === Qt.Key_Down) event.accepted = root.focusBelow();
+            else event.accepted = false;
         }
     }
 }

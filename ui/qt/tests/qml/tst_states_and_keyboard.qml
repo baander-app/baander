@@ -23,16 +23,6 @@ TestCase {
         }
     }
 
-    Component {
-        id: headerComponent
-
-        DetailHeader {
-            width: 1600
-            title: "Abbey Road"
-            subtitle: "The Beatles"
-        }
-    }
-
     function activeFocusLeaves(item) {
         let count = 0;
         const children = item.children || [];
@@ -179,53 +169,5 @@ TestCase {
         compare(view.messageText.text, "Try again, or choose something else.");
         verify(!view.retryButton.visible);
         verify(!view.actionButton.visible);
-    }
-
-    function test_detail_header_shows_metadata_and_actions() {
-        const header = create(headerComponent);
-        verify(header !== null);
-        wait(0);
-
-        verify(header.height >= Theme.row.listHeight);
-        verify(header.subtitleText.mapToItem(header, 0, header.subtitleText.height).y <= header.accentUnderline.y, "the line lies below the text");
-        compare(header.titleText.text, "Abbey Road");
-        compare(header.subtitleText.text, "The Beatles");
-        compare(header.titleText.font.pixelSize, Theme.text.title.size);
-        compare(header.titleText.font.family, Theme.font.ui);
-        compare(header.subtitleText.font.pixelSize, Theme.text.bodySm.size);
-        verify(header.backButton.visible);
-        verify(header.secondaryButton.visible);
-        verify(header.primaryButton.visible);
-        verify(Qt.colorEqual(header.accentUnderline.color, Theme.color.accentText));
-        compare(header.accentUnderline.height, Theme.focus.ringWidth);
-
-        let primary = 0;
-        let secondary = 0;
-        let back = 0;
-        header.primaryActionTriggered.connect(function() { primary += 1; });
-        header.secondaryActionTriggered.connect(function() { secondary += 1; });
-        header.backRequested.connect(function() { back += 1; });
-
-        header.focusInitial();
-        wait(0);
-        verify(header.primaryButton.activeFocus);
-        compare(activeFocusLeaves(header), 1);
-        compare(visibleFocusRings(header), 1);
-        pressKey(Qt.Key_Return);
-        compare(primary, 1);
-
-        header.secondaryButton.forceActiveFocus();
-        wait(0);
-        verify(header.secondaryButton.focusRing.visible);
-        pressKey(Qt.Key_Return);
-        compare(secondary, 1);
-
-        header.backButton.forceActiveFocus();
-        wait(0);
-        verify(header.backButton.focusRing.visible);
-        pressKey(Qt.Key_Return);
-        compare(back, 1);
-        compare(activeFocusLeaves(header), 1);
-        compare(visibleFocusRings(header), 1);
     }
 }

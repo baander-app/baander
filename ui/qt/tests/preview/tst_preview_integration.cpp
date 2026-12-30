@@ -4,9 +4,6 @@
 #include "core/active_member.h"
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
-#include "core/catalog_detail_model.h"
-#include "core/catalog_grid_model.h"
-#include "core/catalog_home_model.h"
 #include "core/catalog_search_model.h"
 #include "core/device_flow.h"
 #include "core/live_socket.h"
@@ -491,7 +488,7 @@ private slots:
     void twoMembersGetLiveSocketsAndEndpointsAndCloseReports();
     void memberSwitchReleasesPreviousSessionOnPreview();
     void watchTogetherAndArbitratorSeamWithPreviewMembers();
-    void musicCatalogMatchesPreviewLibrary();
+    void theSearchFindsWhatThePreviewHas();
     void anotherMemberSendDeclinesAndRefusesBusyOnPreview();
     void acceptedMemberSendSwitchesMemberAndSweepsDestinationsOnPreview();
     void watchTogetherGroupSendPlaysOnPreview();
@@ -908,7 +905,7 @@ void PreviewIntegrationTest::watchTogetherAndArbitratorSeamWithPreviewMembers()
              "The live sessions did not shut down");
 }
 
-void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
+void PreviewIntegrationTest::theSearchFindsWhatThePreviewHas()
 {
     QVERIFY(fixture_ != nullptr);
     QString error;
@@ -930,30 +927,6 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
     const QJsonArray songs = songsResponse.json.object().value(u"data"_s).toArray();
 
     if (albums.isEmpty() && songs.isEmpty()) {
-        CatalogHomeModel home(api);
-        home.reload();
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return home.state() == u"emptyHome"_s || home.state() == u"rowError"_s
-                            || home.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Music home stayed %1").arg(home.state())));
-        QCOMPARE(home.state(), u"emptyHome"_s);
-        QVERIFY2(home.errorMessage().isEmpty(), qPrintable(home.errorMessage()));
-        QVERIFY(home.rows().isEmpty());
-
-        CatalogGridModel grid(api);
-        for (const QString &kind : {u"albums"_s, u"artists"_s, u"playlists"_s}) {
-            grid.load(kind);
-            QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                         return grid.state() == u"empty"_s || grid.state() == u"rowError"_s
-                                || grid.state() == u"serverUnreachable"_s;
-                     }, 10000),
-                     qPrintable(QStringLiteral("%1 grid stayed %2").arg(kind, grid.state())));
-            QCOMPARE(grid.state(), u"empty"_s);
-            QVERIFY2(grid.errorMessage().isEmpty(), qPrintable(grid.errorMessage()));
-            QVERIFY(grid.items().isEmpty());
-        }
-
         CatalogSearchModel search(api);
         search.search(u"abba"_s);
         QVERIFY2(PreviewServerFixture::waitUntil([&] {
@@ -972,386 +945,8 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
         QVERIFY2(!albums.isEmpty(), "The preview has songs but no albums; the catalog is incomplete.");
         QVERIFY2(!songs.isEmpty(), "The preview has albums but no songs; cannot seed playback.");
 
-        QString albumId;
-        QString albumTitle;
-        QString albumCoverUrl;
-        QString songId;
-        QString songTitle;
-        const auto pickAlbumSong = [&](bool requireCover) -> bool {
-            for (const QJsonValue &value : albums) {
-                const QJsonObject album = value.toObject();
-                const QString id = album.value(u"publicId"_s).toString();
-                const QString cover = album.value(u"coverImage"_s).toObject().value(u"url"_s).toString();
-                if (id.isEmpty() || (requireCover && cover.isEmpty())) continue;
-                for (const QJsonValue &songValue : songs) {
-                    const QJsonObject song = songValue.toObject();
-                    if (song.value(u"albumId"_s).toString() != id) continue;
-                    const QString chosenSongId = song.value(u"publicId"_s).toString();
-                    const QString chosenSongTitle = song.value(u"title"_s).toString();
-                    const QString chosenTitle = album.value(u"title"_s).toString();
-                    if (chosenSongId.isEmpty() || chosenSongTitle.isEmpty() || chosenTitle.isEmpty()) continue;
-                    albumId = id;
-                    albumTitle = chosenTitle;
-                    albumCoverUrl = cover;
-                    songId = chosenSongId;
-                    songTitle = chosenSongTitle;
-                    return true;
-                }
-            }
-            return false;
-        };
-        if (!pickAlbumSong(true)) {
-            QVERIFY2(pickAlbumSong(false), "No album in the populated preview has a visible song.");
-        }
-
-        ApiResponse loveResponse;
-        QVERIFY2(fixture_->sendJson(*api, "PUT", u"/api/user/albums/loved/"_s + albumId,
-                                    QJsonObject{}, loveResponse, 15000, &error),
-                 qPrintable(error));
-        QVERIFY2(loveResponse.ok && loveResponse.status == 200,
-                 qPrintable(PreviewServerFixture::responseSummary(loveResponse)));
-        const QJsonObject loveData = loveResponse.json.object().value(u"data"_s).toObject();
-        QCOMPARE(loveData.value(u"albumPublicId"_s).toString(), albumId);
-        QCOMPARE(loveData.value(u"favorited"_s).toBool(), true);
-
-        ApiResponse playResponse;
-        QVERIFY2(fixture_->postJson(*api, u"/api/activity/play"_s,
-                                    QJsonObject{{u"songId"_s, songId}, {u"albumId"_s, albumId}},
-                                    playResponse, 15000, &error),
-                 qPrintable(error));
-        QVERIFY2(playResponse.ok, qPrintable(PreviewServerFixture::responseSummary(playResponse)));
-        QVERIFY2(playResponse.status == 201 || playResponse.status == 200,
-                 qPrintable(PreviewServerFixture::responseSummary(playResponse)));
-        const QJsonObject playData = playResponse.json.object().value(u"data"_s).toObject();
-        QVERIFY(!playData.value(u"publicId"_s).toString().isEmpty());
-        QCOMPARE(playData.value(u"songId"_s).toString(), songId);
-        QCOMPARE(playData.value(u"albumId"_s).toString(), albumId);
-
-        const QString playlistName = QStringLiteral("Qt preview ") + fixture_->runId();
-        const QString playlistDescription = QStringLiteral("Qt preview integration playlist");
-        ApiResponse playlistResponse;
-        QVERIFY2(fixture_->postJson(*api, u"/api/playlists/"_s,
-                                    QJsonObject{{u"name"_s, playlistName},
-                                                {u"description"_s, playlistDescription}},
-                                    playlistResponse, 15000, &error),
-                 qPrintable(error));
-        QVERIFY2(playlistResponse.ok && playlistResponse.status == 201,
-                 qPrintable(PreviewServerFixture::responseSummary(playlistResponse)));
-        const QJsonObject playlistData = playlistResponse.json.object();
-        const QString playlistId = playlistData.value(u"publicId"_s).toString();
-        QVERIFY(!playlistId.isEmpty());
-        QCOMPARE(playlistData.value(u"name"_s).toString(), playlistName);
-        QCOMPARE(playlistData.value(u"description"_s).toString(), playlistDescription);
-        QCOMPARE(playlistData.value(u"songCount"_s).toInt(-1), 0);
-
-        bool playlistDeleted = false;
-        const auto deletePlaylist = [&]() -> bool {
-            if (playlistDeleted || playlistId.isEmpty()) return true;
-            ApiResponse deleted;
-            QString deleteError;
-            if (!fixture_->sendJson(*api, "DELETE", u"/api/playlists/"_s + playlistId,
-                                    QJsonObject{}, deleted, 15000, &deleteError)) {
-                qWarning().noquote() << "Could not delete the preview test playlist:" << deleteError;
-                return false;
-            }
-            if (!deleted.ok || deleted.status != 204) {
-                qWarning().noquote() << "Deleting the preview test playlist failed:"
-                                     << PreviewServerFixture::responseSummary(deleted);
-                return false;
-            }
-            playlistDeleted = true;
-            return true;
-        };
-        const auto cleanupPlaylist = qScopeGuard([&] { deletePlaylist(); });
-        Q_UNUSED(cleanupPlaylist);
-
-        ApiResponse addSongResponse;
-        QVERIFY2(fixture_->postJson(*api, u"/api/playlists/"_s + playlistId + u"/songs"_s,
-                                    QJsonObject{{u"songId"_s, songId}}, addSongResponse, 15000, &error),
-                 qPrintable(error));
-        QVERIFY2(addSongResponse.ok && addSongResponse.status == 201,
-                 qPrintable(PreviewServerFixture::responseSummary(addSongResponse)));
-        QCOMPARE(addSongResponse.json.object().value(u"songId"_s).toString(), songId);
-        QVERIFY(addSongResponse.json.object().value(u"position"_s).isDouble());
-
-        QJsonArray recentData;
-        QJsonArray addedData;
-        QJsonArray notPlayedData;
-        QJsonArray lovedData;
-        QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/user/recent?mediaType=music&limit=20"_s,
-                                recentData, error), qPrintable(error));
-        QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/albums/?sort=added&order=desc&limit=20"_s,
-                                addedData, error), qPrintable(error));
-        QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/user/albums/not-played"_s,
-                                notPlayedData, error), qPrintable(error));
-        QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/user/albums/loved?page=1&limit=20"_s,
-                                lovedData, error), qPrintable(error));
-
-        bool recentHasPlay = false;
-        for (const QJsonValue &value : recentData) {
-            const QJsonObject recent = value.toObject();
-            if (recent.value(u"songPublicId"_s).toString() == songId
-                && recent.value(u"albumPublicId"_s).toString() == albumId) {
-                recentHasPlay = true;
-            }
-        }
-        QVERIFY2(recentHasPlay, "POST /api/activity/play was not listed by /api/user/recent.");
-        QVERIFY2(!addedData.isEmpty(), "Recently added albums are empty on a populated preview.");
-        QVERIFY2(!lovedData.isEmpty(), "The loved album was not listed by /api/user/albums/loved.");
-
-        CatalogHomeModel home(api);
-        home.reload();
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return home.state() == u"ready"_s || home.state() == u"emptyHome"_s
-                            || home.state() == u"rowError"_s || home.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Music home stayed %1").arg(home.state())));
-        QVERIFY2(home.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Music home state %1: %2")
-                                .arg(home.state(), home.errorMessage())));
-        QVERIFY2(home.errorMessage().isEmpty(), qPrintable(home.errorMessage()));
-
-        QHash<QString, QVariantMap> rowById;
-        for (const QVariant &value : home.rows()) {
-            const QVariantMap row = value.toMap();
-            const QString id = row.value(u"id"_s).toString();
-            QVERIFY(!id.isEmpty());
-            QVERIFY2(!rowById.contains(id), qPrintable(QStringLiteral("Duplicate Music home row %1").arg(id)));
-            QVERIFY(!row.value(u"title"_s).toString().isEmpty());
-            QCOMPARE(row.value(u"tileKind"_s).toString(), u"square"_s);
-            const QVariantList items = row.value(u"items"_s).toList();
-            QVERIFY2(!items.isEmpty(), qPrintable(QStringLiteral("Empty row %1 was not hidden").arg(id)));
-            rowById.insert(id, row);
-        }
-        const QSet<QString> validRowIds{u"recentlyPlayed"_s, u"recentlyAdded"_s,
-                                        u"notPlayed"_s, u"favourites"_s};
-        for (const QString &id : rowById.keys()) {
-            QVERIFY2(validRowIds.contains(id), qPrintable(QStringLiteral("Unexpected Music home row %1").arg(id)));
-        }
-
-        const QSet<QString> albumIds = publicIdsOf(albums);
-        QSet<QString> catalogIds = albumIds;
-        catalogIds.unite(publicIdsOf(songs));
-
-        QVERIFY2(rowById.contains(u"recentlyPlayed"_s),
-                 "Recently played row missing after recording a play.");
-        {
-            const QVariantMap row = rowById.value(u"recentlyPlayed"_s);
-            QCOMPARE(row.value(u"title"_s).toString(), u"Recently played"_s);
-            const QVariantList items = row.value(u"items"_s).toList();
-            QCOMPARE(items.size(), recentData.size());
-            bool hasSeed = false;
-            for (const QVariant &itemValue : items) {
-                const QVariantMap item = itemValue.toMap();
-                QVERIFY(!item.value(u"publicId"_s).toString().isEmpty());
-                QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-                QVERIFY2(catalogIds.contains(item.value(u"publicId"_s).toString()),
-                         qPrintable(QStringLiteral("Recent row item %1 is not in the catalog")
-                                        .arg(item.value(u"publicId"_s).toString())));
-                if (item.value(u"publicId"_s).toString() == albumId
-                    && item.value(u"title"_s).toString() == songTitle) {
-                    hasSeed = true;
-                }
-            }
-            QVERIFY2(hasSeed, "Recently played row does not contain the recorded song's album.");
-        }
-        {
-            QVERIFY2(rowById.contains(u"recentlyAdded"_s),
-                     "Recently added row missing with albums on the preview.");
-            const QVariantMap row = rowById.value(u"recentlyAdded"_s);
-            QCOMPARE(row.value(u"title"_s).toString(), u"Recently added"_s);
-            const QVariantList items = row.value(u"items"_s).toList();
-            QCOMPARE(items.size(), addedData.size());
-            const QSet<QString> addedIds = publicIdsOf(addedData);
-            bool hasSeed = false;
-            for (const QVariant &itemValue : items) {
-                const QVariantMap item = itemValue.toMap();
-                QCOMPARE(item.value(u"kind"_s).toString(), u"album"_s);
-                QVERIFY2(addedIds.contains(item.value(u"publicId"_s).toString()),
-                         qPrintable(QStringLiteral("Recently added item %1 is not in the album list")
-                                        .arg(item.value(u"publicId"_s).toString())));
-                QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-                if (item.value(u"publicId"_s).toString() == albumId
-                    && item.value(u"title"_s).toString() == albumTitle) {
-                    hasSeed = true;
-                }
-            }
-            QVERIFY2(hasSeed, "Recently added row does not contain the catalog album.");
-        }
-        if (notPlayedData.isEmpty()) {
-            QVERIFY2(!rowById.contains(u"notPlayed"_s),
-                     "An empty Not played row was shown; the backend lists albums last played over 90 days ago.");
-        } else {
-            QVERIFY2(rowById.contains(u"notPlayed"_s), "A non-empty Not played response was hidden.");
-            const QVariantMap row = rowById.value(u"notPlayed"_s);
-            QCOMPARE(row.value(u"title"_s).toString(), u"Not played in a while"_s);
-            const QVariantList items = row.value(u"items"_s).toList();
-            QCOMPARE(items.size(), notPlayedData.size());
-            QSet<QString> expectedIds;
-            for (const QJsonValue &value : notPlayedData) {
-                expectedIds.insert(recentItemPublicId(value.toObject()));
-            }
-            for (const QVariant &itemValue : items) {
-                const QVariantMap item = itemValue.toMap();
-                QVERIFY2(expectedIds.contains(item.value(u"publicId"_s).toString()),
-                         qPrintable(QStringLiteral("Not played item %1 is not in the API response")
-                                        .arg(item.value(u"publicId"_s).toString())));
-                QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-            }
-        }
-        {
-            QVERIFY2(rowById.contains(u"favourites"_s), "Favourites row missing after loving an album.");
-            const QVariantMap row = rowById.value(u"favourites"_s);
-            QCOMPARE(row.value(u"title"_s).toString(), u"Favourites"_s);
-            const QVariantList items = row.value(u"items"_s).toList();
-            QCOMPARE(items.size(), lovedData.size());
-            const QSet<QString> lovedIds = publicIdsOf(lovedData);
-            bool hasSeed = false;
-            for (const QVariant &itemValue : items) {
-                const QVariantMap item = itemValue.toMap();
-                QCOMPARE(item.value(u"kind"_s).toString(), u"album"_s);
-                QVERIFY2(lovedIds.contains(item.value(u"publicId"_s).toString()),
-                         qPrintable(QStringLiteral("Favourites item %1 is not in the loved list")
-                                        .arg(item.value(u"publicId"_s).toString())));
-                QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-                if (item.value(u"publicId"_s).toString() == albumId
-                    && item.value(u"title"_s).toString() == albumTitle) {
-                    hasSeed = true;
-                }
-            }
-            QVERIFY2(hasSeed, "Favourites row does not contain the loved album.");
-        }
-
-        CatalogGridModel grid(api);
-        grid.load(u"albums"_s);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return grid.state() == u"ready"_s || grid.state() == u"empty"_s
-                            || grid.state() == u"rowError"_s || grid.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Albums grid stayed %1").arg(grid.state())));
-        QVERIFY2(grid.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Albums grid %1: %2").arg(grid.state(), grid.errorMessage())));
-        QVERIFY(grid.errorMessage().isEmpty());
-        QCOMPARE(grid.kind(), u"albums"_s);
-        QCOMPARE(grid.items().size(), albums.size());
-        for (const QVariant &itemValue : grid.items()) {
-            const QVariantMap item = itemValue.toMap();
-            QCOMPARE(item.value(u"kind"_s).toString(), u"album"_s);
-            QVERIFY(albumIds.contains(item.value(u"publicId"_s).toString()));
-            QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-        }
-
-        ApiResponse artistsResponse;
-        QVERIFY2(fixture_->getJson(*api, u"/api/artists/?limit=100&sort=name&order=asc"_s,
-                                   artistsResponse, 15000, &error), qPrintable(error));
-        QVERIFY2(artistsResponse.ok, qPrintable(PreviewServerFixture::responseSummary(artistsResponse)));
-        const QJsonArray artists = artistsResponse.json.object().value(u"data"_s).toArray();
-        QVERIFY2(!artists.isEmpty(), "The populated preview has no visible artists.");
-        grid.load(u"artists"_s);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return grid.state() == u"ready"_s || grid.state() == u"empty"_s
-                            || grid.state() == u"rowError"_s || grid.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Artists grid stayed %1").arg(grid.state())));
-        QVERIFY2(grid.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Artists grid %1: %2").arg(grid.state(), grid.errorMessage())));
-        QVERIFY(grid.errorMessage().isEmpty());
-        QCOMPARE(grid.kind(), u"artists"_s);
-        QCOMPARE(grid.items().size(), artists.size());
-        const QSet<QString> artistIds = publicIdsOf(artists);
-        for (const QVariant &itemValue : grid.items()) {
-            const QVariantMap item = itemValue.toMap();
-            QCOMPARE(item.value(u"kind"_s).toString(), u"artist"_s);
-            QVERIFY(artistIds.contains(item.value(u"publicId"_s).toString()));
-            QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-        }
-
-        QJsonArray playlistsData;
-        QVERIFY2(fetchDataArray(*fixture_, *api, u"/api/playlists/?limit=100&offset=0"_s,
-                                playlistsData, error), qPrintable(error));
-        for (const QJsonValue &value : playlistsData) {
-            const QJsonObject listed = value.toObject();
-            if (listed.value(u"publicId"_s).toString() == playlistId) QCOMPARE(listed.value(u"songCount"_s).toInt(), 1);
-        }
-        grid.load(u"playlists"_s);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return grid.state() == u"ready"_s || grid.state() == u"empty"_s
-                            || grid.state() == u"rowError"_s || grid.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Playlists grid stayed %1").arg(grid.state())));
-        QVERIFY2(grid.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Playlists grid %1: %2").arg(grid.state(), grid.errorMessage())));
-        QVERIFY(grid.errorMessage().isEmpty());
-        QCOMPARE(grid.kind(), u"playlists"_s);
-        QCOMPARE(grid.items().size(), playlistsData.size());
-        bool gridHasPlaylist = false;
-        for (const QVariant &itemValue : grid.items()) {
-            const QVariantMap item = itemValue.toMap();
-            QCOMPARE(item.value(u"kind"_s).toString(), u"playlist"_s);
-            QVERIFY(!item.value(u"publicId"_s).toString().isEmpty());
-            QVERIFY(!item.value(u"title"_s).toString().isEmpty());
-            if (item.value(u"publicId"_s).toString() == playlistId) {
-                gridHasPlaylist = true;
-                QCOMPARE(item.value(u"title"_s).toString(), playlistName);
-                QCOMPARE(item.value(u"subtitle"_s).toString(), playlistDescription);
-            }
-        }
-        QVERIFY2(gridHasPlaylist, "The created playlist was not listed by the Playlists grid.");
-
-        CatalogDetailModel detail(api);
-        ApiResponse albumDetailResponse;
-        QVERIFY2(fixture_->getJson(*api, u"/api/albums/"_s + albumId, albumDetailResponse, 15000, &error),
-                 qPrintable(error));
-        QVERIFY2(albumDetailResponse.ok, qPrintable(PreviewServerFixture::responseSummary(albumDetailResponse)));
-        const QJsonObject albumDetailData = albumDetailResponse.json.object().value(u"data"_s).toObject();
-        const QJsonArray albumSongs = albumDetailData.value(u"songs"_s).toArray();
-        QVERIFY2(!albumSongs.isEmpty(), "The chosen album detail has no songs.");
-        const QString detailCoverUrl = albumDetailData.value(u"coverImage"_s).toObject()
-                                           .value(u"url"_s).toString();
-        detail.load(u"album"_s, albumId);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return detail.state() == u"ready"_s || detail.state() == u"rowError"_s
-                            || detail.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Album detail stayed %1").arg(detail.state())));
-        QVERIFY2(detail.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Album detail %1: %2").arg(detail.state(), detail.errorMessage())));
-        QVERIFY(detail.errorMessage().isEmpty());
-        QCOMPARE(detail.title(), albumTitle);
-        QVERIFY(!detail.subtitle().isEmpty());
-        QCOMPARE(detail.tracks().size(), albumSongs.size());
-        for (int i = 0; i < albumSongs.size(); ++i) {
-            const QJsonObject expected = albumSongs.at(i).toObject();
-            const QVariantMap track = detail.tracks().at(i).toMap();
-            QCOMPARE(track.value(u"publicId"_s).toString(), expected.value(u"publicId"_s).toString());
-            QCOMPARE(track.value(u"title"_s).toString(), expected.value(u"title"_s).toString());
-            if (!detailCoverUrl.isEmpty()) {
-                QCOMPARE(track.value(u"artworkUrl"_s).toString(), detailCoverUrl);
-            }
-        }
-        if (!albumCoverUrl.isEmpty()) {
-            QVERIFY2(albumCoverUrl == detailCoverUrl,
-                     "The album list and album detail disagreed about the cover artwork URL.");
-        }
-
-        detail.load(u"playlist"_s, playlistId);
-        QVERIFY2(PreviewServerFixture::waitUntil([&] {
-                     return detail.state() == u"ready"_s || detail.state() == u"rowError"_s
-                            || detail.state() == u"serverUnreachable"_s;
-                 }, 10000),
-                 qPrintable(QStringLiteral("Playlist detail stayed %1").arg(detail.state())));
-        QVERIFY2(detail.state() == u"ready"_s,
-                 qPrintable(QStringLiteral("Playlist detail %1: %2")
-                                .arg(detail.state(), detail.errorMessage())));
-        QVERIFY(detail.errorMessage().isEmpty());
-        QCOMPARE(detail.title(), playlistName);
-        QCOMPARE(detail.description(), playlistDescription);
-        QCOMPARE(detail.subtitle(), u"1 song"_s);
-        QCOMPARE(detail.tracks().size(), 1);
-        const QVariantMap playlistTrack = detail.tracks().at(0).toMap();
-        QCOMPARE(playlistTrack.value(u"publicId"_s).toString(), songId);
-        QCOMPARE(playlistTrack.value(u"title"_s).toString(), songTitle);
-
+        const QString albumTitle = albums.first().toObject().value(u"title"_s).toString();
+        const QString songTitle = songs.first().toObject().value(u"title"_s).toString();
         const QStringList searchWords = albumTitle.split(QRegularExpression(u"[^\\p{L}\\p{N}]+"_s),
                                                          Qt::SkipEmptyParts);
         QString searchTerm = searchWords.isEmpty() ? albumTitle : searchWords.first();
@@ -1411,9 +1006,6 @@ void PreviewIntegrationTest::musicCatalogMatchesPreviewLibrary()
         QVERIFY2(search.errorMessage().isEmpty(), qPrintable(search.errorMessage()));
         QVERIFY(search.groups().isEmpty());
         QVERIFY(search.results().isEmpty());
-
-        QVERIFY2(deletePlaylist(), "Could not delete the test playlist created on the preview.");
-        QVERIFY(playlistDeleted);
     }
 
     client::ViewingClient viewing(appLoop(), api->coreClient());

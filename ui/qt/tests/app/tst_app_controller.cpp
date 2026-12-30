@@ -25,6 +25,11 @@ void signIn(ApiClient &api, FileKeyStore &keys, const FakeSessionServer &server,
     api.setTokens(tokens);
 }
 
+QVariantList twoSongs()
+{
+    return playlistJson().value(u"songs"_s).toArray().toVariantList();
+}
+
 } // namespace
 
 class AppControllerTest : public QObject
@@ -341,13 +346,7 @@ private slots:
 
         controller.activateMember(u"member-a"_s);
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.homeModel().state() == u"ready"_s, 5000);
-        QCOMPARE(controller.homeModel().rows().size(), 4);
-
-        controller.detailModel().load(u"playlist"_s, u"playlist-1"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.detailModel().state() == u"ready"_s, 5000);
-        QCOMPARE(controller.detailModel().tracks().size(), 2);
-        QVERIFY(controller.detailModel().play());
+        QVERIFY(controller.playbackQueue().startPlaylist(u"playlist-1"_s, u"Road Trip"_s, twoSongs()));
         QTRY_VERIFY_WITH_TIMEOUT(controller.musicPlaying(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(controller.musicEngine().state() == u"playing"_s, 5000);
         QCOMPARE(controller.playbackQueue().currentTrack().value(u"publicId"_s).toString(), u"song-1"_s);
@@ -373,9 +372,7 @@ private slots:
         controller.musicEngine().setLoudnessMeasurer(nullptr);
         controller.activateMember(u"member-a"_s);
         QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
-        controller.detailModel().load(u"playlist"_s, u"playlist-1"_s);
-        QTRY_COMPARE_WITH_TIMEOUT(controller.detailModel().state(), u"ready"_s, 5000);
-        QVERIFY(controller.detailModel().play());
+        QVERIFY(controller.playbackQueue().startPlaylist(u"playlist-1"_s, u"Road Trip"_s, twoSongs()));
         QTRY_COMPARE_WITH_TIMEOUT(controller.musicEngine().state(), u"playing"_s, 5000);
         const QVariantList queue = controller.playbackQueue().queue();
 
@@ -628,9 +625,7 @@ private slots:
         signIn(api, keys, server);
         controller.setDesktopSession(&api);
         const auto playPlaylist = [&] {
-            controller.detailModel().load(u"playlist"_s, u"playlist-1"_s);
-            QTRY_COMPARE_WITH_TIMEOUT(controller.detailModel().state(), u"ready"_s, 5000);
-            QVERIFY(controller.detailModel().play());
+            QVERIFY(controller.playbackQueue().startPlaylist(u"playlist-1"_s, u"Road Trip"_s, twoSongs()));
         };
         controller.activateMember(u"member-a"_s);
         QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);

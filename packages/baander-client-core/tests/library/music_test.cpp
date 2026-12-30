@@ -77,7 +77,7 @@ TEST_CASE("a track takes from its album what the song does not say")
     const Json from = json(R"({"artistName": "ABBA", "albumName": "Arrival", "albumId": "a", "albumLanguage": "en", "artworkUrl": "/cover", "year": 1976})");
     CHECK(trackFromSong(json(R"({"publicId": "s", "title": "Tiger", "artistName": "Agnetha", "length": 175.4})"), from) == json(R"({
         "kind": "song", "publicId": "s", "title": "Tiger", "artistName": "Agnetha", "albumName": "Arrival", "subtitle": "Agnetha",
-        "albumId": "a", "albumPublicId": "a", "albumLanguage": "en", "length": 175.4, "duration": 175.4, "available": true,
+        "albumId": "a", "albumPublicId": "a", "albumLanguage": "en", "length": 175.4, "duration": 175.4, "lengthText": "2:55", "available": true,
         "year": 1976, "artworkUrl": "/cover"})"));
     const Json bare = trackFromSong(json(R"({"publicId": "s", "albumName": "Arrival", "duration": 7, "available": false, "artistId": "p"})"));
     CHECK(bare["title"] == Json("Unknown"));
@@ -87,6 +87,20 @@ TEST_CASE("a track takes from its album what the song does not say")
     CHECK(bare["artistId"] == Json("p"));
     CHECK_FALSE(bare.contains("bitrate"));
     CHECK(trackFromSong(json(R"({"publicId": "s", "bitrate": 903000})"))["bitrate"] == Json(903000));
+}
+
+TEST_CASE("the songs of an album go on to a queue with its artists and its name")
+{
+    // The server says both once, in the album.
+    const Json album = described(R"({"publicId": "a", "title": "Low Tide", "language": "en", "artists": [{"name": "Mira Solberg"}, {"name": "Juno Vale"}], "songs": [
+        {"publicId": "s", "title": "Antenna Hill", "artistName": null, "albumName": null, "albumId": "a"},
+        {"publicId": "t", "title": "Breakwater", "artistName": "Sable Avenue", "albumName": null, "albumId": "a"}]})", describeAlbumPage);
+    const Json track = trackFromSong(album["songs"].at(0));
+    CHECK(track["artistName"] == Json("Mira Solberg, Juno Vale"));
+    CHECK(track["subtitle"] == Json("Mira Solberg, Juno Vale"));
+    CHECK(track["albumName"] == Json("Low Tide"));
+    CHECK(track["albumLanguage"] == Json("en"));
+    CHECK(trackFromSong(album["songs"].at(1))["artistName"] == Json("Sable Avenue"));
 }
 
 TEST_CASE("a page tells what is known of an item")

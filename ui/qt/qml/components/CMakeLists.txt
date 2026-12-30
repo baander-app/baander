@@ -16,8 +16,6 @@ qt_add_qml_module(components
         BackControl.qml
         TvCanvas.qml
         CastList.qml
-        DetailActions.qml
-        DetailHeader.qml
         FocusButton.qml
         FocusList.qml
         FocusRing.qml
@@ -25,6 +23,7 @@ qt_add_qml_module(components
         Glide.qml
         Icon.qml
         LetterStrip.qml
+        ListRow.qml
         ListState.qml
         MediaGrid.qml
         MediaRow.qml
@@ -36,6 +35,8 @@ qt_add_qml_module(components
         PlayActions.qml
         Prompt.qml
         Rail.qml
+        SeekBar.qml
+        Slide.qml
         StartPage.qml
         StationTile.qml
         TabRow.qml

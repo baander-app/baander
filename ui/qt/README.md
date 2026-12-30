@@ -171,7 +171,7 @@ same keys arrive as its messages, which name no release, so `SeekBar` seeks once
 has all pixels of the screen. The information line is no part of the film: the engine's `informationLine` has it for the technical
 details in the settings.
 
-`NowPlayingScreen` shows the current track's artwork, title, artist, album and progress, a focusable queue, and lyrics from `core::LyricsModel`. The model shows what the client core reads from `GET /api/songs/{publicId}/lyrics` for the member: the core parses synced LRC lines with the web synchronizer's default offset, and the screen highlights the line for the engine's position; a song without synced lines shows its plain lyrics. The screen reads the bit-perfect or processed indicator from `MusicEngine::outputMode`. OK on a queue entry plays it, Space or the media play/pause keys toggle playback wherever focus is, the volume buttons and volume keys step the engine volume, and Back leaves playback running. `LibraryRoot` passes the same queue, engine and lyrics model to each `NowPlayingScreen` and exposes `handleRailEntry()` for the rail's Now playing entry, so reopening the screen keeps the queue and lyrics intact. The film player has the same steps on the volume keys, on Ctrl+Up and Ctrl+Down, on the wheel, and on the arrows after OK on its volume button. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the screen with the real `MusicEngine` and `LyricsModel`.
+`NowPlayingScreen` shows the song that plays: its cover, title, artist and album, the place in it, the controls, and below them the lyrics or the queue. What it shows and steers is the client core's `NowPlaying`, through `AppController`. The lyrics come from `core::LyricsModel`, which shows what the client core reads from `GET /api/songs/{publicId}/lyrics` for the member: the core parses synced LRC lines with the web synchronizer's default offset, and the page follows the line for the position; a song without synced lines shows its plain lyrics, and one without any leaves their room to the queue. While the lyrics of the next song load, the page stays as it is. OK on a song of the queue plays it, Space or the media play/pause keys toggle playback wherever focus is, and the volume keys, `+`, `-` and the mouse wheel over the speaker change the volume, which shows for a moment. Back leaves playback running. `LibraryRoot` gives each `NowPlayingScreen` the same players and lyrics and exposes `handleRailEntry()` for the rail's Now playing entry, so the page opens again as it was. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the page with the real `MusicEngine` and `LyricsModel`.
 
 The playback endpoint's `queue` command replaces the queue and cursor without restarting the current track: append,
 insert, remove, reorder and clear update `PlaybackQueue`, remap the active index and rebuild `MusicEngine`'s prefetched
@@ -452,14 +452,10 @@ SSL_CERT_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/baander/development/host-se
 QT_QPA_PLATFORM=offscreen ctest --test-dir ui/qt/build -R tst_preview --output-on-failure
 ```
 
-Without `BAANDER_QT_PREVIEW_URL` the tests skip, so CI needs no running preview. When the
-preview has a populated catalog, the catalog test reads the visible albums and songs
-through the member API, marks an album as loved, records a play, creates a uniquely
-named playlist with one song, checks the Music home rows, grids, album artwork,
-playlist detail and search against the API, and deletes the playlist. On an empty
-catalog it checks the empty Music home, grids, search and viewing rows. The love, play
-and device records remain on the preview; the test tries to delete its playlist even
-when an assertion fails.
+Without `BAANDER_QT_PREVIEW_URL` the tests skip, so CI needs no running preview. The
+search test looks for an album that the preview has and for one that it has not, and
+reads the rows of films and episodes to go on with. The device records remain on the
+preview. `tst_preview_names` checks the names that the music pages read.
 
 The send tests use the two signed-in accounts and their registered TV endpoints. A
 member's temporary browser endpoint loads a visible song through the session API and
@@ -838,6 +834,23 @@ tab "About" with the whole text and the cast.
 which tiles exist while a row or a grid scrolls, and that other contents keep the place. `tst_panel_and_shell.qml` covers
 the rail, the frame and the ways back. `tst_start_page.qml` covers the start page, and `tst_movies_and_tv.qml` the pages for
 films and series, at the widths that screens of 4:3, 16:9 and 21:9 leave beside the rail.
+
+### Music pages
+
+The music pages read the client core's names for the member who listens, as the desktop's pages do for their account:
+`LibraryRoot` gives each of them `AppController.memberClient` as the `client` of its `ClientRead`s. So a page is read
+again when the server tells of a change, and it is there as it was when Back leads to it. `WholeRead` reads a list part
+by part to its end, for the grids with their letters and the rows of tiles. The lists of songs read more when the focus
+comes near the end of what is there. `TvMusicPlayer` plays what a page names through `music.tracks`, which draws the
+order of a shuffled queue, reads the songs of an artist beyond those that the page shows and leaves out what is gone.
+
+`MusicPage` is rows of tiles with a list of songs below them, which scroll with the focus as one page: the favorites, the
+part of an artist's page beside the picture, and with songs or names alone the lists of songs and genres. `SongList` is
+that list, and also the queue. `ReadState` stands in the place of a page that is loading, has failed or has nothing.
+
+`tst_music_pages.qml` covers these pages over a `ScriptedClient`: lists of more than one part, the focus while they grow
+or change, what each page plays, and that the focused control is whole on an artist's page on three shapes of screen.
+`tst_app_integration` opens a grid at a local HTTP server and checks which covers it asks for, and with whose credentials.
 
 ### Radio, podcasts and audiobooks in the TV mode
 

@@ -15,7 +15,8 @@ std::string imageOf(const Json &item);
 /**
  * What a queue holds of a song. `from` is the album or the list the song was chosen in: it has the
  * `artistName`, `artistId`, `albumName`, `albumId`, `albumLanguage`, `artworkUrl` and `year` of a song
- * that does not say them itself. Its cover goes before the one a song is described with.
+ * that does not say them itself. Its cover goes before the one a song is described with. The track also has its
+ * `lengthText`.
  */
 Json trackFromSong(const Json &song, const Json &from = {});
 /**

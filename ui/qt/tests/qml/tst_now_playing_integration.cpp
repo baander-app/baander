@@ -164,9 +164,12 @@ private slots:
             import QtQuick
             import Baander.Screens
             NowPlayingScreen {
-                objectName: "nowPlayingScreen"
-                width: 1600
-                height: 900
+                width: 1412
+                height: 972
+                controller: QtObject {
+                    readonly property real playingPosition: testEngine.position
+                    function togglePlaying() { testEngine.togglePause(); }
+                }
                 playbackQueue: testQueue
                 engine: testEngine
                 nowPlaying: ({ kind: "song", id: testEngine.currentTrack.publicId, title: testEngine.currentTrack.title, playing: !testEngine.paused })
@@ -178,70 +181,54 @@ private slots:
         QVERIFY2(screen != nullptr, qPrintable(component.errorString()));
 
         QQuickWindow window;
-        window.resize(1600, 900);
+        window.resize(1412, 972);
         window.show();
         if (auto *item = qobject_cast<QQuickItem *>(screen.data())) item->setParentItem(window.contentItem());
         QTest::qWait(0);
 
-        QObject *indicator = screen->findChild<QObject *>(QStringLiteral("outputModeIndicator"));
-        QVERIFY(indicator != nullptr);
-        QObject *playButton = screen->findChild<QObject *>(QStringLiteral("nowPlayingPlayPauseButton"));
-        QVERIFY(playButton != nullptr);
-        QObject *plainLyrics = screen->findChild<QObject *>(QStringLiteral("plainLyricsText"));
-        QVERIFY(plainLyrics != nullptr);
-
-        QCOMPARE(QQmlProperty(indicator, QStringLiteral("text")).read().toString(), u"Processed"_s);
-        QTRY_COMPARE(QQmlProperty(screen.data(), QStringLiteral("activeLyricIndex")).read().toInt(), -1);
+        QObject *toggle = screen->findChild<QObject *>(QStringLiteral("nowPlayingToggle"));
+        QVERIFY(toggle != nullptr);
+        QCOMPARE(screen->property("currentLine").toInt(), -1);
 
         backend->emitPosition(12.0);
         QTRY_COMPARE(engine.position(), 12.0);
-        QTRY_COMPARE(QQmlProperty(screen.data(), QStringLiteral("activeLyricIndex")).read().toInt(), 0);
-        QCOMPARE(lyrics.currentLine(), 0);
-
+        QTRY_COMPARE(screen->property("currentLine").toInt(), 0);
         backend->emitPosition(25.0);
-        QTRY_COMPARE(QQmlProperty(screen.data(), QStringLiteral("activeLyricIndex")).read().toInt(), 1);
+        QTRY_COMPARE(screen->property("currentLine").toInt(), 1);
 
-        QObject *repeater = screen->property("lyricsRepeater").value<QObject *>();
-        QVERIFY(repeater != nullptr);
         QQuickItem *secondLine = nullptr;
-        QVERIFY(QMetaObject::invokeMethod(repeater, "itemAt", Q_RETURN_ARG(QQuickItem *, secondLine),
-                                          Q_ARG(int, 1)));
+        QVERIFY(QMetaObject::invokeMethod(screen->property("lyricRepeater").value<QObject *>(), "itemAt",
+                                          Q_RETURN_ARG(QQuickItem *, secondLine), Q_ARG(int, 1)));
         QVERIFY(secondLine != nullptr);
-        QVERIFY(QQmlProperty(secondLine, QStringLiteral("active")).read().toBool());
+        QVERIFY(secondLine->property("current").toBool());
 
-        QVERIFY(QMetaObject::invokeMethod(screen.data(), "togglePlayback"));
+        QVERIFY(QMetaObject::invokeMethod(screen.data(), "toggle"));
         QTRY_VERIFY(engine.paused());
-        QTRY_COMPARE(QQmlProperty(playButton, QStringLiteral("text")).read().toString(), u"Play"_s);
-        QVERIFY(QMetaObject::invokeMethod(screen.data(), "togglePlayback"));
+        QTRY_COMPARE(toggle->property("text").toString(), u"Play"_s);
+        QVERIFY(QMetaObject::invokeMethod(screen.data(), "toggle"));
         QTRY_VERIFY(!engine.paused());
-        QTRY_COMPARE(QQmlProperty(playButton, QStringLiteral("text")).read().toString(), u"Pause"_s);
+        QTRY_COMPARE(toggle->property("text").toString(), u"Pause"_s);
 
+        // The page of the settings with the technical details says the output mode.
         engine.setAudioPreferences(transparentPreferences());
         QTRY_COMPARE(engine.outputMode(), u"bit-perfect"_s);
-        QTRY_COMPARE(QQmlProperty(indicator, QStringLiteral("text")).read().toString(), u"Bit-perfect"_s);
-
         backend->setAudioFormat(u"s16"_s, 48000, 2, u"s16"_s, 44100, 2);
         QTRY_COMPARE(engine.outputMode(), u"processed"_s);
-        QTRY_COMPARE(QQmlProperty(indicator, QStringLiteral("text")).read().toString(), u"Processed"_s);
         backend->setAudioFormat(u"s16"_s, 48000, 2, u"s16"_s, 48000, 2);
         QTRY_COMPARE(engine.outputMode(), u"bit-perfect"_s);
-        QTRY_COMPARE(QQmlProperty(indicator, QStringLiteral("text")).read().toString(), u"Bit-perfect"_s);
 
-        QVERIFY(QMetaObject::invokeMethod(screen.data(), "playQueueEntry", Q_ARG(QVariant, 1)));
+        engine.playAt(1);
         QTRY_COMPARE(queue.currentIndex(), 1);
         QTRY_COMPARE(engine.currentIndex(), 1);
-        QTRY_VERIFY(QQmlProperty(plainLyrics, QStringLiteral("visible")).read().toBool());
-        QTRY_COMPARE(QQmlProperty(plainLyrics, QStringLiteral("text")).read().toString(),
-                     u"Plain fallback line"_s);
+        QObject *plainView = screen->property("plainView").value<QObject *>();
+        QVERIFY(plainView != nullptr);
+        QTRY_VERIFY(plainView->property("visible").toBool());
+        QTRY_COMPARE(plainView->property("text").value<QObject *>()->property("text").toString(), u"Plain fallback line"_s);
         QCOMPARE(lyrics.songId(), u"song-2"_s);
 
-        QObject *volumeLabel = screen->findChild<QObject *>(QStringLiteral("nowPlayingVolume"));
-        QVERIFY(volumeLabel != nullptr);
-        QCOMPARE(QQmlProperty(volumeLabel, QStringLiteral("text")).read().toString(), u"Volume 100%"_s);
-        QVERIFY(QMetaObject::invokeMethod(screen.data(), "adjustVolume", Q_ARG(QVariant, -0.25)));
+        QVERIFY(QMetaObject::invokeMethod(screen->property("volumeButton").value<QObject *>(), "change", Q_ARG(double, -0.25)));
         QTRY_COMPARE(engine.volume(), 0.75);
-        QTRY_COMPARE(QQmlProperty(volumeLabel, QStringLiteral("text")).read().toString(),
-                     u"Volume 75%"_s);
+        QCOMPARE(screen->findChild<QObject *>(QStringLiteral("nowPlayingVolume"))->property("text").toString(), u"Volume 75%"_s);
         QCOMPARE(backend->properties.value(QStringLiteral("volume")).toDouble(), 75.0);
 
         engine.stop();

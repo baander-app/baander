@@ -17,8 +17,10 @@ qt_add_qml_module(screens
         ControlHint.qml
         DiscMenuOverlay.qml
         EpisodeRow.qml
+        FavoritesScreen.qml
         FilmChoices.qml
         FilmFailure.qml
+        GenresScreen.qml
         LibraryRoot.qml
         ListeningTiles.qml
         MovieDetailScreen.qml
@@ -26,6 +28,7 @@ qt_add_qml_module(screens
         MovieGrid.qml
         MoviesHome.qml
         MusicHomeScreen.qml
+        MusicPage.qml
         NameLink.qml
         NowPlayingPage.qml
         NowPlayingScreen.qml
@@ -39,6 +42,7 @@ qt_add_qml_module(screens
         QrCodeView.qml
         RadioCountriesScreen.qml
         RadioHomeScreen.qml
+        ReadState.qml
         SearchScreen.qml
         ServerSetupScreen.qml
         SettingRow.qml
@@ -48,6 +52,8 @@ qt_add_qml_module(screens
         SeriesGrid.qml
         SignInScreen.qml
         SleepTimes.qml
+        SongList.qml
+        SongsScreen.qml
         SpeechSpeeds.qml
         SpokenAbout.qml
         SpokenGridScreen.qml
@@ -56,11 +62,14 @@ qt_add_qml_module(screens
         TitleGrid.qml
         TechnicalDetailsScreen.qml
         TvHome.qml
+        TvMusicPlayer.qml
         TvPromptOverlay.qml
         TvSendFailureOverlay.qml
         ViewingHomeScreen.qml
         titles.js
         VolumeButton.qml
+        WholeRead.qml
+        musicTiles.js
 )
 target_include_directories(screens PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../src" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/app")
 target_link_libraries(screens PUBLIC componentsplugin desktop_componentsplugin themeplugin playback Qt6::Quick Qt6::OpenGL)

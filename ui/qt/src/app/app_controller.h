@@ -3,9 +3,6 @@
 #include "app/member_client.h"
 #include "core/active_member.h"
 #include "core/api_client.h"
-#include "core/catalog_detail_model.h"
-#include "core/catalog_grid_model.h"
-#include "core/catalog_home_model.h"
 #include "core/catalog_search_model.h"
 #include "core/box_config.h"
 #include "core/bridge/qt_loop_host.h"
@@ -134,9 +131,6 @@ class AppController : public QObject
     Q_PROPERTY(QString boxConfigPath READ boxConfigPath NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxSettingsStatusMessage READ boxSettingsStatusMessage NOTIFY boxSettingsChanged)
 
-    Q_PROPERTY(QObject *homeModel READ homeModelObject CONSTANT)
-    Q_PROPERTY(QObject *gridModel READ gridModelObject CONSTANT)
-    Q_PROPERTY(QObject *detailModel READ detailModelObject CONSTANT)
     Q_PROPERTY(QObject *searchModel READ searchModelObject CONSTANT)
     Q_PROPERTY(QObject *playbackQueue READ playbackQueueObject CONSTANT)
     Q_PROPERTY(QObject *musicEngine READ musicEngineObject CONSTANT)
@@ -247,9 +241,6 @@ public:
     QString boxConfigPath() const;
     QString boxSettingsStatusMessage() const { return boxSettingsStatusMessage_; }
 
-    QObject *homeModelObject() { return &homeModel_; }
-    QObject *gridModelObject() { return &gridModel_; }
-    QObject *detailModelObject() { return &detailModel_; }
     QObject *searchModelObject() { return &searchModel_; }
     QObject *playbackQueueObject() { return &playbackQueue_; }
     QObject *musicEngineObject() { return &musicEngine_; }
@@ -415,9 +406,6 @@ public:
     core::MemberLiveSessions &liveSessions() { return liveSessions_; }
     core::SendArbitrator &sendArbitrator() { return sendArbitrator_; }
     core::PlaybackQueue &playbackQueue() { return playbackQueue_; }
-    core::CatalogHomeModel &homeModel() { return homeModel_; }
-    core::CatalogGridModel &gridModel() { return gridModel_; }
-    core::CatalogDetailModel &detailModel() { return detailModel_; }
     core::CatalogSearchModel &searchModel() { return searchModel_; }
     core::LyricsModel &lyricsModel() { return lyricsModel_; }
     playback::MusicEngine &musicEngine() { return musicEngine_; }
@@ -514,9 +502,6 @@ private:
     core::WatchTogetherReporter togetherReporter_;
     client::WatchTogetherAccess titleAccess_;
     core::PlaybackQueue playbackQueue_;
-    core::CatalogHomeModel homeModel_;
-    core::CatalogGridModel gridModel_;
-    core::CatalogDetailModel detailModel_;
     core::CatalogSearchModel searchModel_;
     core::LyricsModel lyricsModel_;
     playback::MusicEngine musicEngine_;

@@ -1,266 +1,56 @@
 import QtQuick
-import Baander.Theme
 import Baander.Components
+import Baander.Desktop.Components
+import "musicTiles.js" as Tiles
 
+/** The start page of the music: what was played and added last, the member's playlists and favorites, and the ways to all of it. */
 FocusScope {
     id: root
     objectName: "musicHomeScreen"
-    property var homeModel: null
+    /** The client core's names for the member who listens. */
+    property var client: null
 
-    readonly property string modelState: homeModel && homeModel.state ? homeModel.state : "loading"
-    readonly property string errorMessage: homeModel && homeModel.errorMessage ? homeModel.errorMessage : ""
-    readonly property var visibleRows: {
-        const rows = homeModel && homeModel.rows ? homeModel.rows : [];
-        const out = [];
-        for (let i = 0; i < rows.length; ++i) {
-            const row = rows[i];
-            if (row && row.items && row.items.length > 0) out.push(row);
-        }
-        return out;
-    }
-    readonly property bool ready: effectiveState === "ready"
-    readonly property string effectiveState: modelState === "ready" && visibleRows.length === 0
-        ? "emptyHome" : modelState
+    readonly property var shelves: [
+        { read: recentlyPlayed, id: "recentlyPlayed", title: "Recently played", tiles: Tiles.playedOnce(recentlyPlayed.rows) },
+        { read: recentlyAdded, id: "recentlyAdded", title: "Recently added", tiles: recentlyAdded.rows.map(Tiles.album) },
+        { read: playlists, id: "playlists", title: "Playlists", tiles: playlists.rows.map(Tiles.playlist) },
+        { read: notPlayed, id: "notPlayed", title: "Not played in a while", tiles: notPlayed.rows.map(Tiles.played) },
+        { read: favorites, id: "favorites", title: "Favorites", tiles: favorites.rows.map(Tiles.album) }
+    ]
+    readonly property var failed: root.shelves.filter(shelf => shelf.read.errorMessage.length > 0)
+    readonly property alias page: page
 
-    property int currentRowIndex: 0
-    property int headerIndex: 0
-
-    property alias headerBar: headerBar
-    property alias headerRepeater: headerRepeater
-    property alias rowsFlickable: rowsFlickable
-    property alias rowsColumn: rowsColumn
-    property alias rowRepeater: rowRepeater
-    property alias stateView: stateView
-
-    signal gridRequested(string kind)
+    signal wayOpened(string id)
     signal itemActivated(string kind, string publicId, var item)
 
-    function isDescendant(item, ancestor) {
-        let node = item;
-        while (node) {
-            if (node === ancestor) return true;
-            node = node.parent;
-        }
-        return false;
-    }
+    function focusInitial() { page.focusInitial(); }
+    function saveState() { return page.saveState(); }
+    function restoreState(state) { page.restoreState(state); }
 
-    function focusRow(index, column) {
-        if (rowRepeater.count === 0) {
-            root.forceActiveFocus();
-            return;
-        }
-        const clampedRow = Math.max(0, Math.min(rowRepeater.count - 1, index));
-        root.currentRowIndex = clampedRow;
-        const row = rowRepeater.itemAt(clampedRow);
-        if (!row) return;
-        const target = column >= 0 ? column : row.currentIndex;
-        row.focusItem(target);
-        root.ensureRowVisible(clampedRow);
-    }
+    ClientRead { id: recentlyPlayed; client: root.client; name: "activity.recent"; parameters: ({ mediaType: "music", limit: 20 }) }
+    ClientRead { id: recentlyAdded; client: root.client; name: "library.albums"; parameters: ({ sort: "added", order: "desc", limit: 20 }) }
+    ClientRead { id: playlists; client: root.client; name: "library.playlists"; parameters: ({ limit: 20 }) }
+    ClientRead { id: notPlayed; client: root.client; name: "activity.notPlayed" }
+    ClientRead { id: favorites; client: root.client; name: "favorites.albums"; parameters: ({ limit: 20 }) }
 
-    function focusHeader(index) {
-        if (headerRepeater.count === 0) return;
-        const clamped = Math.max(0, Math.min(headerRepeater.count - 1, index));
-        root.headerIndex = clamped;
-        const button = headerRepeater.itemAt(clamped);
-        if (button) button.forceActiveFocus();
-        rowsFlickable.contentY = 0;
-    }
-
-    /** The whole row, below the head of the page if there is room for both. The head is never cut. */
-    function ensureRowVisible(index) {
-        const row = rowRepeater.itemAt(index);
-        if (!row) return;
-        const headEnd = headerBar.y + headerBar.height;
-        const top = rowsColumn.y + row.y - Theme.space.md;
-        const bottom = rowsColumn.y + row.y + row.height - rowsFlickable.height;
-        rowsFlickable.contentY = bottom <= 0 ? 0 : Math.max(headEnd, bottom, Math.min(top, rowsFlickable.contentY));
-    }
-
-    function focusInitial() {
-        if (ready) focusRow(0, 0);
-        else stateView.focusInitial();
-    }
-
-    function saveState() {
-        const rowStates = [];
-        for (let i = 0; i < rowRepeater.count; ++i) {
-            const row = rowRepeater.itemAt(i);
-            if (row) rowStates.push(row.saveState());
-        }
-        const active = root.Window.activeFocusItem;
-        const row = rowRepeater.itemAt(root.currentRowIndex);
-        return {
-            currentRowIndex: root.currentRowIndex,
-            rowColumn: row ? row.currentIndex : 0,
-            focusHeader: root.ready && isDescendant(active, headerBar),
-            headerIndex: root.headerIndex,
-            contentY: rowsFlickable.contentY,
-            rowStates: rowStates
-        };
-    }
-
-    function restoreState(state) {
-        if (!state) return;
-        if (!root.ready) {
-            stateView.focusInitial();
-            return;
-        }
-        const rowStates = state.rowStates || [];
-        for (let i = 0; i < Math.min(rowRepeater.count, rowStates.length); ++i) {
-            rowRepeater.itemAt(i).restorePosition(rowStates[i]);
-        }
-        if (state.focusHeader) {
-            focusHeader(state.headerIndex || 0);
-            return;
-        }
-        rowsFlickable.contentY = state.contentY || 0;
-        focusRow(state.currentRowIndex || 0, state.rowColumn || 0);
-    }
-
-    onCurrentRowIndexChanged: {
-        if (root.ready && rowRepeater.count > 0) ensureRowVisible(currentRowIndex);
-    }
-
-    Rectangle {
+    StartPage {
+        id: page
         anchors.fill: parent
-        color: Theme.color.background
-    }
-
-    Flickable {
-        id: rowsFlickable
-        objectName: "musicHomeFlickable"
-        anchors.fill: parent
-        // Room for the ring around the buttons at the top.
-        anchors.topMargin: -Theme.space.md
-        visible: root.ready
-        clip: true
-        interactive: false
-        contentWidth: width
-        contentHeight: rowsColumn.y + rowsColumn.height
-
-        Row {
-            id: headerBar
-            objectName: "musicHomeHeader"
-            x: Theme.space.md
-            y: Theme.space.md
-            height: Theme.row.listHeight
-            spacing: Theme.space.sm
-
-            TypeText {
-                width: Theme.tile.squareWidth
-                height: Theme.row.listHeight
-                text: "Music"
-                typeRole: Theme.text.title
-                color: Theme.color.foreground
-                horizontalAlignment: Text.AlignLeft
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            Repeater {
-                id: headerRepeater
-                model: [
-                    { id: "albums", label: "Albums A–Z" },
-                    { id: "artists", label: "Artists A–Z" },
-                    { id: "playlists", label: "Playlists A–Z" }
-                ]
-
-                delegate: FocusButton {
-                    id: gridButton
-                    objectName: "musicGridButton-" + modelData.id
-                    height: Theme.row.listHeight
-                    text: modelData.label
-                    variant: "secondary"
-                    onActivated: root.gridRequested(modelData.id)
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.headerIndex = index;
-                    }
-                }
-            }
-        }
-
-        Column {
-            id: rowsColumn
-            x: 0
-            y: headerBar.y + headerBar.height + Theme.space.md
-            width: rowsFlickable.width
-            spacing: Theme.row.gap
-
-            Repeater {
-                id: rowRepeater
-                model: root.visibleRows
-
-                delegate: MediaRow {
-                    id: rowItem
-                    objectName: "musicRow-" + (modelData.id || index)
-                    width: rowsColumn.width
-                    title: modelData.title || ""
-                    model: modelData.items || []
-                    tileKind: modelData.shape || "square"
-
-                    onActivated: function(index, item) {
-                        root.currentRowIndex = rowItem.rowIndex;
-                        const kind = item && item.kind ? item.kind : "album";
-                        const publicId = item && item.publicId ? item.publicId : "";
-                        root.itemActivated(kind, publicId, item);
-                    }
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.currentRowIndex = rowItem.rowIndex;
-                    }
-
-                    readonly property int rowIndex: index
-                }
-            }
-        }
-    }
-
-    ListState {
-        id: stateView
-        objectName: "musicHomeState"
-        anchors.fill: parent
-        visible: !root.ready
-        state: root.effectiveState
-        message: (root.effectiveState === "serverUnreachable" || root.effectiveState === "rowError")
-            && root.errorMessage.length > 0 ? root.errorMessage : ""
-        onRetryRequested: {
-            if (root.homeModel && typeof root.homeModel.reload === "function") root.homeModel.reload();
-        }
-        onActionTriggered: root.gridRequested("albums")
-    }
-
-    Keys.onPressed: function(event) {
-        const key = event.key;
-        if (key === Qt.Key_Escape || key === Qt.Key_Back) return;
-        if (!root.ready) return;
-        const active = root.Window.activeFocusItem;
-        if (isDescendant(active, headerBar)) {
-            if (key === Qt.Key_Left) {
-                focusHeader(root.headerIndex - 1);
-                event.accepted = true;
-            } else if (key === Qt.Key_Right) {
-                focusHeader(root.headerIndex + 1);
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                focusRow(0, 0);
-                event.accepted = true;
-            } else if (key === Qt.Key_Up) {
-                event.accepted = true;
-            }
-        } else if (isDescendant(active, rowsFlickable)) {
-            const row = rowRepeater.itemAt(root.currentRowIndex);
-            if (key === Qt.Key_Up) {
-                if (root.currentRowIndex > 0) {
-                    focusRow(root.currentRowIndex - 1, row ? row.currentIndex : 0);
-                } else {
-                    focusHeader(Math.min(root.headerIndex, headerRepeater.count - 1));
-                }
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                if (root.currentRowIndex + 1 < rowRepeater.count) {
-                    focusRow(root.currentRowIndex + 1, row ? row.currentIndex : 0);
-                }
-                event.accepted = true;
-            }
+        title: "Music"
+        ways: [
+            { id: "albums", label: "Albums" }, { id: "artists", label: "Artists" }, { id: "songs", label: "Songs" },
+            { id: "playlists", label: "Playlists" }, { id: "genres", label: "Genres" }, { id: "favorites", label: "Favorites" }
+        ]
+        rows: root.shelves.filter(shelf => shelf.tiles.length > 0)
+            .map(shelf => ({ id: shelf.id, title: shelf.title, shape: "square", items: shelf.tiles }))
+        loading: root.shelves.some(shelf => shelf.read.loading)
+        errorMessage: root.failed.length > 0 ? root.failed[0].read.errorMessage : ""
+        emptyHeading: "There is no music here yet"
+        onWayOpened: id => root.wayOpened(id)
+        onActivated: (rowId, index, item) => root.itemActivated(item.kind, item.publicId, item)
+        // Without a failure somebody asks whether there is something now.
+        onRefreshRequested: {
+            for (const shelf of root.failed.length > 0 ? root.failed : root.shelves) shelf.read.retry();
         }
     }
 }

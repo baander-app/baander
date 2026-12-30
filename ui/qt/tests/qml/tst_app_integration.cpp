@@ -203,7 +203,6 @@ private slots:
         controller.musicEngine().setLoudnessMeasurer(nullptr);
         controller.activateMember(u"member-a"_s);
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.homeModel().state() == u"ready"_s, 5000);
 
         QQmlEngine engine;
         OverlayStub overlay;
@@ -213,7 +212,7 @@ private slots:
         QObject *workspace = loaded.child(u"appWorkspace"_s);
         QVERIFY(shell && workspace);
         QTRY_VERIFY_WITH_TIMEOUT(isVisible(shell) && workspace != nullptr, 5000);
-        QTest::qWait(50);
+        QTRY_COMPARE_WITH_TIMEOUT(read(loaded.child(u"musicHomeScreen"_s), "page.rowRepeater.count").toInt(), 5, 5000);
 
         QObject *libraryRoot = read(workspace, "libraryRoot").value<QObject *>();
         QVERIFY(libraryRoot != nullptr);
@@ -222,24 +221,24 @@ private slots:
                 .value<QObject *>()->objectName(),
             u"musicHomeScreen"_s, 5000);
 
-        // Right enters the content from the rail; Up reaches the header, Right twice selects
-        // Playlists A-Z and OK opens the grid.
+        // Right enters the content from the rail; Up reaches the ways to the whole library, of which Playlists is the
+        // third after Albums.
         QTest::keyClick(loaded.window, Qt::Key_Right);
         QTest::keyClick(loaded.window, Qt::Key_Up);
-        QTest::keyClick(loaded.window, Qt::Key_Right);
-        QTest::keyClick(loaded.window, Qt::Key_Right);
+        for (int i = 0; i < 3; ++i) QTest::keyClick(loaded.window, Qt::Key_Right);
         QTest::keyClick(loaded.window, Qt::Key_Return);
-        QTRY_COMPARE_WITH_TIMEOUT(controller.gridModel().kind(), u"playlists"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.gridModel().state() == u"ready"_s, 5000);
         QTRY_COMPARE_WITH_TIMEOUT(
             QQmlProperty::read(libraryRoot, QStringLiteral("currentScreen"))
                 .value<QObject *>()->objectName(),
             u"catalogGridScreen"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(read(loaded.child(u"catalogGrid"_s), "count").toInt() == 1, 5000);
         QTest::qWait(50);
         QTest::keyClick(loaded.window, Qt::Key_Return);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.detailModel().state() == u"ready"_s, 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(controller.detailModel().publicId(), u"playlist-1"_s, 5000);
-        QTest::qWait(100);
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.child(u"catalogDetailScreen"_s) != nullptr, 5000);
+        QObject *detail = loaded.child(u"catalogDetailScreen"_s);
+        QCOMPARE(detail->property("publicId").toString(), u"playlist-1"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(detail->property("ready").toBool(), 5000);
+        QTest::qWait(50);
         QTest::keyClick(loaded.window, Qt::Key_Return);
         QTRY_VERIFY_WITH_TIMEOUT(controller.musicPlaying(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(controller.musicEngine().state() == u"playing"_s, 5000);
@@ -286,21 +285,19 @@ private slots:
         AppController controller(fixtureOptions(directory.path(), server));
         controller.musicEngine().setLoudnessMeasurer(nullptr);
         controller.activateMember(u"member-a"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.homeModel().state() == u"ready"_s, 5000);
 
         QQmlEngine engine;
         OverlayStub overlay;
         LoadedQml loaded;
         QVERIFY(loadApp(engine, controller, overlay, loaded));
-        QObject *workspace = loaded.child(u"appWorkspace"_s);
-        QVERIFY(workspace != nullptr);
+        QTRY_COMPARE_WITH_TIMEOUT(read(loaded.child(u"musicHomeScreen"_s), "page.rowRepeater.count").toInt(), 5, 5000);
         QTest::qWait(50);
         QTest::keyClick(loaded.window, Qt::Key_Right);
         QTest::keyClick(loaded.window, Qt::Key_Up);
         asked.clear();
         QTest::keyClick(loaded.window, Qt::Key_Return);
-        QTRY_VERIFY_WITH_TIMEOUT(controller.gridModel().state() == u"ready"_s, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(loaded.child(u"catalogGrid"_s) != nullptr, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(read(loaded.child(u"catalogGrid"_s), "count").toInt() == 100, 5000);
         QObject *tiles = read(loaded.child(u"catalogGrid"_s), "flickable").value<QObject *>();
         QVERIFY(tiles != nullptr);
         const auto tileAt = [tiles](int index) {
@@ -316,13 +313,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(pictureOf(0), ready, 5000);
         QTest::qWait(100);
         QCOMPARE(readers, QSet<QByteArray>{"DPoP access-a"});
-        // The tiles are 240 pixels wide, and the window shows less than three rows of five. The first covers were on the home page.
+        // The tiles are 240 pixels wide, and the window shows less than three rows of four. The first covers were on the home page.
         QVERIFY(!asked.contains("/api/images/cover-0/file?preset=small"));
         QVERIFY(asked.contains("/api/images/cover-14/file?preset=small"));
         QVERIFY2(asked.size() <= 20, qPrintable(QString::number(asked.size())));
         QVERIFY(tileAt(99) == nullptr);
 
-        for (int i = 0; i < 19; ++i) QTest::keyClick(loaded.window, Qt::Key_Down);
+        for (int i = 0; i < 24; ++i) QTest::keyClick(loaded.window, Qt::Key_Down);
         QTRY_COMPARE_WITH_TIMEOUT(pictureOf(95), ready, 5000);
         QVERIFY(tileAt(0) == nullptr);
     }

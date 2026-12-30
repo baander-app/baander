@@ -83,20 +83,15 @@ TestCase {
             id: page
             property string screenTitle: ""
             property string screenSubtitle: ""
-            property alias header: header
+            property alias playButton: playButton
 
             function focusInitial() {
-                header.focusInitial();
+                playButton.forceActiveFocus();
             }
 
-            DetailHeader {
-                id: header
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                title: page.screenTitle
-                subtitle: page.screenSubtitle
-                showSecondaryAction: false
+            FocusButton {
+                id: playButton
+                text: "Play"
             }
         }
     }
@@ -230,8 +225,8 @@ TestCase {
         verify(!screen.visible);
         compare(activeFocusLeaves(host), 1);
         compare(visibleFocusRings(host), 1);
-        verify(stack.currentScreen.header.primaryButton.activeFocus);
-        compare(host.Window.activeFocusItem, stack.currentScreen.header.primaryButton);
+        verify(stack.currentScreen.playButton.activeFocus);
+        compare(host.Window.activeFocusItem, stack.currentScreen.playButton);
 
         pressKey(Qt.Key_Escape);
 

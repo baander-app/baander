@@ -19,10 +19,10 @@ struct CatalogPage
 };
 
 /**
- * Reads the catalog as tiles and tracks: objects with a `kind`, a `publicId`, a `title`, a `subtitle` and an
- * `artworkUrl`, which is empty where there is no picture. A playlist also has its `artworkUrls`, as in
- * describePlaylist(), and a track the members a play queue takes. A row of tiles has an `id`, a `title`, the `shape`
- * of its pictures, `square` or `poster`, and its `items`; rows without any are left out.
+ * Searches the catalog for the page of an app that is operated from across the room, and answers with tiles: objects with
+ * a `kind`, a `publicId`, a `title`, a `subtitle` and an `artworkUrl`, which is empty where there is no picture. A song also
+ * has the members a play queue takes. A row of tiles has an `id`, a `title`, the `shape` of its pictures, `square` or
+ * `poster`, and its `items`; rows without any are left out.
  */
 class Catalog
 {
@@ -32,17 +32,8 @@ public:
     /** Both have to outlive the answers. */
     Catalog(Loop &loop, ApiClient &api) : loop_(loop), api_(api) {}
 
-    /** The rows of music on the start page. */
-    void home(Done done);
-    /** The tiles of `albums`, `artists` or `playlists` in the order of their names. */
-    void grid(std::string_view kind, Done done);
     /** A row for each kind of item that the words are found in. */
     void search(std::string_view words, Done done);
-    /**
-     * An `album`, `artist`, `playlist` or `song`: its `title`, `subtitle`, `description`, `tracks` and `albums`, and its
-     * `artworkUrls`: one picture, the four of a playlist, or none.
-     */
-    void item(std::string_view kind, std::string_view publicId, Done done);
 
 private:
     Loop &loop_;

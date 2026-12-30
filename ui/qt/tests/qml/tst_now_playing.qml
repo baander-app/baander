@@ -5,636 +5,426 @@ import Baander.Components
 import Baander.Screens
 import "fake_now_playing.js" as FakeNowPlaying
 
+/** The page of the song that plays, over stand-ins of the players and the lyrics. */
 TestCase {
     id: testCase
     name: "NowPlaying"
     when: windowShown
-    width: 1728
-    height: 972
+    width: 1920
+    height: 1080
 
-    function create(component, properties) {
-        return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
-    }
+    property var queue: null
+    property var engine: null
+    property var controls: null
+    property var lyrics: null
 
-    function pressKey(key) {
-        keyClick(key);
-        wait(0);
-    }
-
-    function activeFocusLeaves(item) {
-        let count = 0;
-        const children = item.children || [];
-        for (let i = 0; i < children.length; ++i) count += activeFocusLeaves(children[i]);
-        if (item.activeFocus === true && count === 0) count = 1;
-        return count;
-    }
-
-    function visibleFocusRings(item) {
-        let count = 0;
-        if (item.focusRing !== undefined && item.focusRing !== null && item.focusRing.visible === true) count += 1;
-        const children = item.children || [];
-        for (let i = 0; i < children.length; ++i) count += visibleFocusRings(children[i]);
-        return count;
-    }
-
-    function sampleTracks() {
-        return [
-            {
-                kind: "song",
-                publicId: "song-1",
-                title: "Track One",
-                subtitle: "ABBA",
-                artistName: "ABBA",
-                albumName: "Gold",
-                length: 200,
-                artworkUrl: "/api/images/cover-1/file"
-            },
-            {
-                kind: "song",
-                publicId: "song-2",
-                title: "Track Two",
-                subtitle: "ABBA",
-                artistName: "ABBA",
-                albumName: "Arrival",
-                length: 180,
-                artworkUrl: "/api/images/cover-2/file"
-            },
-            {
-                kind: "song",
-                publicId: "song-3",
-                title: "Track Three",
-                subtitle: "ABBA",
-                artistName: "ABBA",
-                albumName: "Voyage",
-                length: 160,
-                artworkUrl: "/api/images/cover-3/file"
-            }
-        ];
+    function tracks(count, name) {
+        return Array.from({ length: count }, (_, i) => ({
+            kind: "song", publicId: (name || "song") + "-" + i, title: "Track " + i, artistName: "Mira Solberg", albumName: "Glass Harbour",
+            length: 243, lengthText: "4:03", artworkUrl: "image://sized/cover-" + i
+        }));
     }
 
     Component {
-        id: fakeQueueComponent
-
+        id: queueComponent
         QtObject {
-            id: queueObject
             property var queue: []
             property int currentIndex: 0
             property bool playing: false
-            property string sourceId: ""
             property string sourceTitle: ""
-            property string currentTitle: ""
-            property string currentSubtitle: ""
-            property var currentTrack: ({})
-            property bool hasQueue: queue.length > 0
-            property int playAtCount: 0
-            property int lastPlayedIndex: -1
-            property int toggleCount: 0
-
-            function updateCurrent() {
-                if (currentIndex >= 0 && currentIndex < queue.length) {
-                    currentTrack = queue[currentIndex];
-                    currentTitle = queue[currentIndex].title || "";
-                    currentSubtitle = queue[currentIndex].subtitle || "";
-                } else {
-                    currentTrack = {};
-                    currentTitle = "";
-                    currentSubtitle = "";
-                }
-            }
-
-            function startPlaylist(playlistId, name, tracks) {
-                sourceId = playlistId;
-                sourceTitle = name;
-                queue = tracks;
-                currentIndex = 0;
-                playing = true;
-                updateCurrent();
-            }
-
-            function playAt(index) {
-                if (index < 0 || index >= queue.length) return;
-                currentIndex = index;
-                playing = true;
-                playAtCount += 1;
-                lastPlayedIndex = index;
-                updateCurrent();
-            }
-
-            function next() {
-                if (currentIndex + 1 < queue.length) {
-                    currentIndex += 1;
-                    updateCurrent();
-                }
-            }
-
-            function previous() {
-                if (currentIndex > 0) {
-                    currentIndex -= 1;
-                    updateCurrent();
-                }
-            }
-
-            function togglePlaying() {
-                if (queue.length === 0) return;
-                playing = !playing;
-                toggleCount += 1;
-            }
+            readonly property var currentTrack: queue[currentIndex] || ({})
+            readonly property bool hasQueue: queue.length > 0
         }
     }
 
     Component {
-        id: fakeEngineComponent
-
+        id: engineComponent
         QtObject {
             property var queue: null
-            property var currentTrack: queue && queue.currentTrack ? queue.currentTrack : ({})
-            property int currentIndex: queue ? queue.currentIndex : 0
-            property real position: 0
-            property real duration: 200
+            readonly property var currentTrack: queue.currentTrack
+            readonly property int currentIndex: queue.currentIndex
             property bool paused: false
-            property string state: "playing"
-            property string outputMode: "processed"
-            property bool bitPerfect: false
-            property real volume: 1.0
-            property int toggleCount: 0
-            property int playAtCount: 0
-            property int lastPlayedIndex: -1
+            property real position: 62
+            property real duration: 243
+            property real volume: 0.5
+            property bool muted: false
+            property var played: []
+            function playAt(index) { played.push(index); queue.currentIndex = index; }
+            function setVolume(value) { volume = value; }
+            function toggleMute() { muted = !muted; }
+        }
+    }
 
-            function togglePause() {
-                paused = !paused;
-                toggleCount += 1;
-            }
-
-            function playAt(index) {
-                playAtCount += 1;
-                lastPlayedIndex = index;
-                if (queue) queue.playAt(index);
-            }
-
-            function next() {
-                if (queue) queue.next();
-            }
-
-            function previous() {
-                if (queue) queue.previous();
-            }
-
-            function setVolume(value) {
-                volume = Math.max(0, Math.min(1, value));
-            }
+    /** The commands of the AppController. */
+    Component {
+        id: controlsComponent
+        QtObject {
+            property var engine: null
+            property var calls: []
+            readonly property real playingPosition: engine.position
+            function togglePlaying() { calls.push("toggle"); engine.paused = !engine.paused; }
+            function playNext() { calls.push("next"); engine.queue.currentIndex += 1; }
+            function playPrevious() { calls.push("previous"); engine.queue.currentIndex -= 1; }
+            function seekPlaying(seconds) { calls.push("seek " + seconds); engine.position = seconds; }
         }
     }
 
     Component {
-        id: fakeLyricsComponent
-
+        id: lyricsComponent
         QtObject {
             property string songId: ""
             property string state: "idle"
             property string plainLyrics: ""
             property var lines: []
-            property bool instrumental: false
-            property string source: ""
-            property real position: 0
-            property int currentLine: -1
-            property int loadCount: 0
-            property var loadedIds: []
-            property int setPositionCount: 0
-
-            function load(id) {
-                loadCount += 1;
-                loadedIds.push(id);
-                songId = id;
-                if (state === "idle") state = "ready";
-            }
-
-            function lineIndexForPosition(seconds) {
-                let found = -1;
-                for (let i = 0; i < lines.length; ++i) {
-                    const timestamp = lines[i].timestamp;
-                    if (typeof timestamp === "number" && timestamp <= seconds) found = i;
-                    else break;
-                }
-                return found;
-            }
-
-            function setPosition(seconds) {
-                position = seconds;
-                setPositionCount += 1;
-                currentLine = lineIndexForPosition(seconds);
+            property var loaded: []
+            function load(id) { loaded.push(id); songId = id; }
+            function lineIndexForPosition(seconds) { return lines.filter(line => line.timestamp <= seconds).length - 1; }
+            function answer(state, plain, lines) {
+                this.lines = lines || [];
+                this.plainLyrics = plain || "";
+                this.state = state;
             }
         }
     }
 
     Component {
-        id: nowPlayingComponent
-
+        id: screenComponent
         NowPlayingScreen {
-            width: 1600
-            height: 900
-            nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: engine })
-        }
-    }
-
-    Component {
-        id: libraryRootComponent
-
-        LibraryRoot {
-            width: 1728
+            id: screen
+            property var more: ({})
+            width: 1412
             height: 972
-            nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: engine })
+            controller: testCase.controls
+            engine: testCase.engine
+            playbackQueue: testCase.queue
+            lyricsModel: testCase.lyrics
+            nowPlaying: Object.assign(FakeNowPlaying.of({ playbackQueue: testCase.queue, musicEngine: testCase.engine }),
+                                      { canSkip: true, canSeek: true }, screen.more)
         }
     }
 
-    function test_synced_lyrics_highlight_follows_position_and_shows_track() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, {
-            queue: queue,
-            position: 12,
-            duration: 100,
-            outputMode: "processed"
-        });
-        const lyrics = create(fakeLyricsComponent, {
-            lines: [
-                { timestamp: 10, content: "First line" },
-                { timestamp: 20, content: "Second line" },
-                { timestamp: 30, content: "Chorus line" }
-            ]
-        });
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: lyrics
-        });
-        verify(screen !== null);
-        wait(0);
-
-        compare(screen.titleText.text, "Track One");
-        compare(screen.subtitleText.text, "ABBA");
-        compare(screen.albumText.text, "Gold");
-        compare(screen.artworkImage.source, "/api/images/cover-1/file");
-        compare(screen.progressFraction, 0.12);
-        compare(screen.positionLabel.text, "00:12");
-        compare(screen.durationLabel.text, "01:40");
-        compare(screen.outputModeIndicator.text, "Processed");
-        verify(!screen.bitPerfect);
-        compare(lyrics.loadCount, 1);
-        compare(lyrics.loadedIds[0], "song-1");
-
-        compare(screen.lyricsRepeater.count, 3);
-        compare(screen.activeLyricIndex, 0);
-        verify(screen.lyricsRepeater.itemAt(0).active);
-        verify(screen.lyricsRepeater.itemAt(0).highlighted);
-        verify(!screen.lyricsRepeater.itemAt(1).active);
-        verify(!screen.plainLyricsView.visible);
-        verify(screen.lyricsFlickable.visible);
-
-        engine.position = 25;
-        wait(0);
-        compare(screen.activeLyricIndex, 1);
-        verify(!screen.lyricsRepeater.itemAt(0).active);
-        verify(screen.lyricsRepeater.itemAt(1).active);
-        verify(!screen.lyricsRepeater.itemAt(2).active);
-        verify(lyrics.setPositionCount >= 1);
-        compare(lyrics.currentLine, 1);
-
-        engine.position = 35;
-        wait(0);
-        compare(screen.activeLyricIndex, 2);
-        verify(screen.lyricsRepeater.itemAt(2).active);
+    function init() {
+        testCase.queue = createTemporaryObject(queueComponent, testCase, { queue: tracks(12) });
+        testCase.engine = createTemporaryObject(engineComponent, testCase, { queue: testCase.queue });
+        testCase.controls = createTemporaryObject(controlsComponent, testCase, { engine: testCase.engine });
+        testCase.lyrics = createTemporaryObject(lyricsComponent, testCase);
     }
 
-    function test_plain_lyrics_give_way_to_synced_lines() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue, position: 8 });
-        const lyrics = create(fakeLyricsComponent, {
-            plainLyrics: "Line one\nLine two"
-        });
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: lyrics
-        });
-        verify(screen !== null);
-        wait(0);
-
-        verify(screen.plainLyricsView.visible);
-        compare(screen.plainLyricsView.text, "Line one\nLine two");
-        compare(screen.lyricsRepeater.count, 0);
-        verify(!screen.lyricsFlickable.visible);
-        verify(!screen.lyricsStatusView.visible);
-
-        lyrics.plainLyrics = "";
-        lyrics.lines = [{ timestamp: 5, content: "First from text" }, { timestamp: 10, content: "Second from text" }];
-        lyrics.state = "ready";
-        wait(0);
-        compare(screen.lyricsRepeater.count, 2);
-        verify(screen.lyricsFlickable.visible);
-        verify(!screen.plainLyricsView.visible);
-        compare(screen.activeLyricIndex, 0);
-        verify(screen.lyricsRepeater.itemAt(0).active);
-        verify(!screen.lyricsRepeater.itemAt(1).active);
-
-        lyrics.lines = [];
-        lyrics.state = "empty";
-        wait(0);
-        verify(screen.lyricsStatusView.visible);
-        compare(screen.lyricsStatusView.text, "No lyrics");
+    function open(more) {
+        const screen = createTemporaryObject(screenComponent, testCase.Window.window.contentItem, { more: more || {} });
+        screen.focusInitial();
+        waitForRendering(screen);
+        return screen;
     }
 
-    function test_ok_on_queue_entry_plays_it() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue });
-        const lyrics = create(fakeLyricsComponent);
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: lyrics
-        });
-        verify(screen !== null);
+    function press(key, times) {
+        for (let i = 0; i < (times || 1); ++i) keyClick(key);
         wait(0);
-        compare(screen.queueList.count, 3);
+    }
 
-        screen.focusQueue(1);
-        wait(0);
+    function rings(item) {
+        const own = item.focusRing !== undefined && item.focusRing && item.focusRing.visible ? 1 : 0;
+        return Array.from(item.children || []).reduce((sum, child) => sum + rings(child), own);
+    }
+
+    readonly property var timed: Array.from({ length: 30 }, (_, i) => ({ timestamp: i * 10, content: "Line " + i }))
+
+    function test_it_opens_with_the_names_and_the_focus_on_pause() {
+        const screen = open();
+        compare(screen.titleText.text, "Track 0");
+        compare(screen.artistText.text, "Mira Solberg");
+        compare(screen.albumText.text, "Glass Harbour");
+        compare(screen.artwork.source, "image://sized/cover-0");
+        compare(screen.artwork.width, 600);
+        compare(screen.placeBar.positionText + " " + screen.placeBar.durationText, "1:02 4:03");
+        compare(screen.toggleButton.text, "Pause");
+        verify(screen.toggleButton.activeFocus);
+        compare(rings(screen), 1);
+        for (const button of [screen.previousButton, screen.nextButton, screen.queueButton, screen.volumeButton]) {
+            verify(button.iconOnly && button.Accessible.name.length > 0, button);
+        }
+        verify(findChild(screen, "outputModeIndicator") === null, "technical details stand in the settings");
+    }
+
+    function test_the_arrows_lead_from_the_place_over_the_controls_to_the_queue() {
+        testCase.lyrics.answer("empty");
+        const screen = open();
+        press(Qt.Key_Left);
+        verify(screen.previousButton.activeFocus);
+        press(Qt.Key_Right, 2);
+        verify(screen.nextButton.activeFocus);
+        press(Qt.Key_Up);
+        verify(screen.placeBar.activeFocus);
+        press(Qt.Key_Down);
+        verify(screen.nextButton.activeFocus, "back to the control that had it");
+        press(Qt.Key_Right, 3);
+        verify(screen.volumeButton.activeFocus);
+        press(Qt.Key_Down);
+        verify(screen.queueList.rowAt(0).activeFocus);
+        press(Qt.Key_Down);
         verify(screen.queueList.rowAt(1).activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
+        press(Qt.Key_Up, 2);
+        verify(screen.volumeButton.activeFocus);
+        compare(rings(screen), 1);
+    }
 
-        pressKey(Qt.Key_Return);
-        compare(engine.lastPlayedIndex, 1);
-        compare(engine.playAtCount, 1);
-        compare(queue.currentIndex, 1);
-        compare(queue.currentTitle, "Track Two");
-        compare(screen.titleText.text, "Track Two");
-        compare(screen.artworkImage.source, "/api/images/cover-2/file");
-        compare(screen.queueList.rowAt(1).current, true);
-        verify(lyrics.loadCount >= 2);
-        compare(lyrics.loadedIds[lyrics.loadedIds.length - 1], "song-2");
+    function test_the_controls_reach_the_player() {
+        const screen = open();
+        press(Qt.Key_Return);
+        compare(testCase.controls.calls, ["toggle"]);
+        compare(screen.toggleButton.text, "Play");
+        press(Qt.Key_Right);
+        press(Qt.Key_Return);
+        compare(screen.titleText.text, "Track 1");
+        verify(screen.nextButton.activeFocus);
+        press(Qt.Key_Left, 2);
+        press(Qt.Key_Return);
+        compare(screen.titleText.text, "Track 0");
+        press(Qt.Key_Up);
+        press(Qt.Key_Right);
+        compare(testCase.controls.calls.slice(1), ["next", "previous", "seek 72"]);
+        press(Qt.Key_Return);
+        compare(testCase.controls.calls.length, 5);
+        compare(testCase.controls.calls[4], "toggle");
+    }
 
-        pressKey(Qt.Key_Down);
+    function test_space_pauses_wherever_the_focus_is() {
+        testCase.lyrics.answer("empty");
+        const screen = open();
+        press(Qt.Key_Space);
+        press(Qt.Key_Down);
+        verify(screen.queueList.hasFocus);
+        press(Qt.Key_Space);
+        compare(testCase.controls.calls, ["toggle", "toggle"]);
+        compare(testCase.engine.played.length, 0);
+    }
+
+    function test_without_lyrics_the_queue_has_their_room() {
+        const screen = open();
+        compare(testCase.lyrics.loaded, ["song-0"]);
+        verify(!screen.showsQueue && !screen.showsLyrics, "nothing stands there before the answer");
+        testCase.lyrics.answer("empty");
+        tryCompare(screen, "showsQueue", true);
+        verify(screen.queueButton.checked);
+        const row = screen.queueList.rowAt(0);
+        compare([row.title, row.subtitle, row.time], ["Track 0", "Mira Solberg", "4:03"]);
+        verify(row.playing);
+        verify(!screen.queueList.rowAt(1).playing);
+
+        press(Qt.Key_Right, 2);
+        press(Qt.Key_Return);
+        verify(screen.queueList.rowAt(0).activeFocus, "the button leads there, because there is nothing to change to");
+        press(Qt.Key_Down, 2);
+        press(Qt.Key_Return);
+        compare(testCase.engine.played, [2]);
+        compare(screen.titleText.text, "Track 2");
         verify(screen.queueList.rowAt(2).activeFocus);
-        pressKey(Qt.Key_Return);
-        compare(engine.lastPlayedIndex, 2);
-        compare(queue.currentIndex, 2);
-        compare(screen.titleText.text, "Track Three");
+        verify(screen.queueList.rowAt(2).playing);
     }
 
-    function test_play_pause_toggles_from_any_part_of_screen() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue });
-        const lyrics = create(fakeLyricsComponent);
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: lyrics
-        });
-        verify(screen !== null);
-        wait(0);
-        compare(screen.playPauseButton.text, "Pause");
-        compare(engine.toggleCount, 0);
-
-        screen.focusQueue(0);
-        wait(0);
-        pressKey(Qt.Key_Space);
-        compare(engine.toggleCount, 1);
-        compare(screen.playPauseButton.text, "Play");
-        verify(screen.paused);
-
-        screen.focusQueue(1);
-        wait(0);
-        pressKey(Qt.Key_MediaTogglePlayPause);
-        compare(engine.toggleCount, 2);
-        compare(screen.playPauseButton.text, "Pause");
-        verify(screen.playing);
-
-        screen.playPauseButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(engine.toggleCount, 3);
-        compare(screen.playPauseButton.text, "Play");
-
-        screen.backButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_MediaPlay);
-        compare(engine.toggleCount, 4);
-        verify(screen.playing);
-        pressKey(Qt.Key_MediaPlay);
-        compare(engine.toggleCount, 4);
-        pressKey(Qt.Key_MediaPause);
-        compare(engine.toggleCount, 5);
-        verify(screen.paused);
-
-        const queueOnly = create(fakeQueueComponent);
-        queueOnly.startPlaylist("album-1", "Gold", sampleTracks());
-        const queueOnlyScreen = create(nowPlayingComponent, {
-            playbackQueue: queueOnly,
-            lyricsModel: create(fakeLyricsComponent)
-        });
-        wait(0);
-        queueOnlyScreen.focusQueue(0);
-        wait(0);
-        pressKey(Qt.Key_Space);
-        compare(queueOnly.toggleCount, 1);
-        verify(!queueOnly.playing);
-        compare(queueOnlyScreen.playPauseButton.text, "Play");
+    function test_the_button_changes_between_the_lyrics_and_the_queue() {
+        testCase.lyrics.answer("ready", "", timed);
+        const screen = open();
+        tryCompare(screen, "showsLyrics", true);
+        verify(!screen.showsQueue && !screen.queueButton.checked);
+        press(Qt.Key_Down);
+        verify(screen.toggleButton.activeFocus, "lines that follow the song need no focus");
+        press(Qt.Key_Right, 2);
+        press(Qt.Key_Return);
+        verify(screen.showsQueue && screen.queueButton.checked && !screen.showsLyrics);
+        verify(screen.queueButton.activeFocus);
+        press(Qt.Key_Return);
+        verify(screen.showsLyrics);
     }
 
-    function test_back_keeps_playing_and_rail_reopens_with_queue_intact() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("playlist-1", "Road Trip", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue });
-        const lyrics = create(fakeLyricsComponent);
-        const root = create(libraryRootComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: lyrics
-        });
-        verify(root !== null);
-        wait(0);
-        verify(root.musicPlaying);
-        compare(root.currentScreen.objectName, "musicHomeScreen");
-
-        verify(root.handleRailEntry("nowPlaying"));
-        wait(0);
-        compare(root.currentScreen.objectName, "nowPlayingScreen");
-        let nowPlaying = root.currentScreen;
-        compare(nowPlaying.queueList.count, 3);
-        compare(nowPlaying.titleText.text, "Track One");
-        compare(activeFocusLeaves(root), 1);
-
-        pressKey(Qt.Key_Escape);
-        wait(0);
-        compare(root.currentScreen.objectName, "musicHomeScreen");
-        verify(root.musicPlaying);
-        verify(queue.playing);
-        compare(engine.toggleCount, 0);
-        compare(queue.queue.length, 3);
-        compare(queue.currentTitle, "Track One");
-        verify(engine.currentTrack.publicId === "song-1");
-
-        verify(root.handleRailEntry("nowPlaying"));
-        wait(0);
-        compare(root.currentScreen.objectName, "nowPlayingScreen");
-        nowPlaying = root.currentScreen;
-        compare(nowPlaying.queueList.count, 3);
-        compare(nowPlaying.titleText.text, "Track One");
-        compare(nowPlaying.sourceText.text, "Road Trip");
-        compare(nowPlaying.queueText.text, "3 tracks in the queue");
-        verify(root.musicPlaying);
-        verify(queue.playing);
-        compare(lyrics.loadCount, 1);
-        compare(activeFocusLeaves(root), 1);
-        compare(visibleFocusRings(root), 1);
+    function test_the_line_that_is_sung_is_followed() {
+        testCase.lyrics.answer("ready", "", timed);
+        const screen = open();
+        tryCompare(screen, "showsLyrics", true);
+        compare(screen.currentLine, 6);
+        const colors = [5, 6].map(i => String(screen.lyricRepeater.itemAt(i).color));
+        compare(colors, [String(Theme.color.mutedForeground), String(Theme.color.foreground)]);
+        testCase.engine.position = 205;
+        const line = screen.lyricRepeater.itemAt(20);
+        verify(line.current);
+        const inView = () => {
+            const y = line.mapToItem(screen.timedLyrics, 0, 0).y;
+            return y >= 0 && y + line.height <= screen.timedLyrics.height;
+        };
+        tryVerify(inView);
+        testCase.engine.position = 0;
+        tryCompare(screen.timedLyrics, "contentY", 0);
     }
 
-    function test_arrows_move_focus_between_controls_and_queue() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue });
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: create(fakeLyricsComponent)
-        });
-        verify(screen !== null);
-        wait(0);
-
-        verify(screen.playPauseButton.activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-        pressKey(Qt.Key_Left);
-        verify(screen.backButton.activeFocus);
-        pressKey(Qt.Key_Right);
-        verify(screen.playPauseButton.activeFocus);
-        pressKey(Qt.Key_Right);
-        verify(screen.queueList.rowAt(0).activeFocus);
-        pressKey(Qt.Key_Down);
-        verify(screen.queueList.rowAt(1).activeFocus);
-        pressKey(Qt.Key_Left);
-        verify(screen.playPauseButton.activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
+    function test_the_page_stays_as_it_is_while_the_next_lyrics_load() {
+        testCase.lyrics.answer("empty");
+        const screen = open();
+        tryCompare(screen, "showsQueue", true);
+        testCase.lyrics.answer("loading");
+        testCase.queue.currentIndex = 1;
+        wait(20);
+        verify(screen.showsQueue);
+        testCase.lyrics.answer("ready", "", timed);
+        tryCompare(screen, "showsLyrics", true);
+        testCase.lyrics.answer("loading");
+        wait(20);
+        verify(!screen.showsQueue, "the queue does not come and go between two songs with lyrics");
     }
 
-    function test_output_mode_indicator_reflects_engine_mode() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue, outputMode: "processed" });
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: create(fakeLyricsComponent)
-        });
-        verify(screen !== null);
-        wait(0);
-        compare(screen.outputMode, "processed");
-        verify(!screen.bitPerfect);
-        compare(screen.outputModeIndicator.text, "Processed");
-        verify(screen.outputModeIndicator.visible);
-
-        engine.outputMode = "bit-perfect";
-        wait(0);
-        compare(screen.outputMode, "bit-perfect");
-        verify(screen.bitPerfect);
-        compare(screen.outputModeIndicator.text, "Bit-perfect");
+    function test_the_focus_leaves_a_queue_that_goes() {
+        testCase.lyrics.answer("empty");
+        const screen = open();
+        tryCompare(screen, "showsQueue", true);
+        press(Qt.Key_Down);
+        verify(screen.queueList.hasFocus);
+        testCase.lyrics.answer("ready", "", timed);
+        tryVerify(() => screen.toggleButton.activeFocus);
+        compare(rings(screen), 1);
     }
 
-    function test_volume_controls_show_and_adjust_engine_volume() {
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", sampleTracks());
-        const engine = create(fakeEngineComponent, { queue: queue, volume: 0.5 });
-        const screen = create(nowPlayingComponent, {
-            playbackQueue: queue,
-            engine: engine,
-            lyricsModel: create(fakeLyricsComponent)
-        });
-        verify(screen !== null);
-        wait(0);
-        let backs = 0;
-        screen.backRequested.connect(function() { backs += 1; });
+    function test_long_lyrics_without_times_scroll_with_the_arrows() {
+        testCase.lyrics.answer("ready", Array.from({ length: 60 }, (_, i) => "Line " + i).join("\n"));
+        const screen = open();
+        tryCompare(screen, "showsLyrics", true);
+        verify(screen.plainView.visible);
+        press(Qt.Key_Down);
+        verify(screen.plainView.activeFocus);
+        press(Qt.Key_Down, 40);
+        tryVerify(() => Math.abs(screen.plainView.flickable.contentY - (screen.plainView.text.height - screen.plainView.height)) < 1);
+        press(Qt.Key_Up);
+        verify(screen.plainView.activeFocus);
+        for (let i = 0; i < 40 && screen.plainView.activeFocus; ++i) press(Qt.Key_Up);
+        verify(screen.toggleButton.activeFocus);
+        compare(screen.plainView.place, 0);
 
-        compare(screen.volumeTextLabel.text, "Volume 50%");
-        verify(screen.playPauseButton.activeFocus);
-        pressKey(Qt.Key_Up);
-        verify(screen.backButton.activeFocus);
-        pressKey(Qt.Key_Down);
-        verify(screen.queueList.rowAt(0).activeFocus);
-        screen.focusPlayPause();
-        wait(0);
-        pressKey(Qt.Key_Up);
-        pressKey(Qt.Key_Up);
-        verify(screen.volumeDownButton.activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-
-        pressKey(Qt.Key_Return);
-        fuzzyCompare(engine.volume, 0.45, 0.0001);
-        compare(screen.volumeTextLabel.text, "Volume 45%");
-
-        pressKey(Qt.Key_Right);
-        verify(screen.volumeUpButton.activeFocus);
-        pressKey(Qt.Key_Return);
-        fuzzyCompare(engine.volume, 0.5, 0.0001);
-        compare(screen.volumeTextLabel.text, "Volume 50%");
-
-        pressKey(Qt.Key_VolumeDown);
-        fuzzyCompare(engine.volume, 0.45, 0.0001);
-        compare(screen.volumeTextLabel.text, "Volume 45%");
-        pressKey(Qt.Key_VolumeUp);
-        fuzzyCompare(engine.volume, 0.5, 0.0001);
-
-        screen.focusQueue(0);
-        wait(0);
-        pressKey(Qt.Key_Escape);
-        compare(backs, 1);
-
-        engine.volume = 0.98;
-        wait(0);
-        pressKey(Qt.Key_VolumeUp);
-        fuzzyCompare(engine.volume, 1.0, 0.0001);
-        compare(screen.volumeTextLabel.text, "Volume 100%");
-        pressKey(Qt.Key_VolumeDown);
-        pressKey(Qt.Key_VolumeDown);
-        fuzzyCompare(engine.volume, 0.9, 0.0001);
-        compare(screen.volumeTextLabel.text, "Volume 90%");
+        testCase.lyrics.answer("ready", "Only a line");
+        press(Qt.Key_Down);
+        verify(screen.toggleButton.activeFocus, "short ones need no focus");
     }
 
     function test_another_queue_keeps_the_place_and_the_focus() {
-        const track = (name, i) => ({ kind: "song", publicId: name + i, title: name + " " + i, subtitle: "ABBA" });
-        const tracks = (name, count) => Array.from({ length: count }, (_, i) => track(name, i));
-        const queue = create(fakeQueueComponent);
-        queue.startPlaylist("album-1", "Gold", tracks("old", 60));
-        const screen = create(nowPlayingComponent, { playbackQueue: queue, engine: create(fakeEngineComponent, { queue: queue }), lyricsModel: create(fakeLyricsComponent) });
-        screen.focusQueue(30);
-        const place = screen.queueList.flickable.contentY;
+        testCase.lyrics.answer("empty");
+        testCase.queue.queue = tracks(60);
+        const screen = open();
+        tryCompare(screen, "showsQueue", true);
+        press(Qt.Key_Down, 31);
+        const list = screen.queueList;
+        verify(list.rowAt(30).activeFocus);
+        const place = list.flickable.contentY;
         verify(place > 0);
 
         // As after a song was added on another device.
-        queue.queue = tracks("new", 61);
+        testCase.queue.queue = tracks(61);
         waitForRendering(screen);
-        verify(screen.queueList.rowAt(30).activeFocus);
-        compare(screen.queueFocusIndex, 30);
-        compare(screen.queueList.flickable.contentY, place);
-        pressKey(Qt.Key_Down);
-        verify(screen.queueList.rowAt(31).activeFocus);
+        verify(list.rowAt(30).activeFocus);
+        compare(list.flickable.contentY, place);
 
-        queue.queue = tracks("few", 4);
-        waitForRendering(screen);
-        verify(screen.queueList.rowAt(3).activeFocus);
-        compare(screen.queueFocusIndex, 3);
+        // And one above what is seen.
+        testCase.queue.queue = tracks(1, "first").concat(tracks(61));
+        tryVerify(() => list.rowAt(31) !== null && list.rowAt(31).activeFocus, 1000, "the same song has it");
+        press(Qt.Key_Down, 6);
+        const inView = row => row.y >= list.flickable.contentY && row.y + row.height <= list.flickable.contentY + list.flickable.height;
+        verify(list.rowAt(37).activeFocus && inView(list.rowAt(37)));
+        press(Qt.Key_Up, 37);
+        verify(list.rowAt(0).activeFocus && inView(list.rowAt(0)));
+        press(Qt.Key_Down, 40);
 
-        queue.queue = [];
-        waitForRendering(screen);
-        verify(screen.playPauseButton.activeFocus, "the focus does not stay in an empty list");
+        testCase.queue.queue = tracks(4, "few");
+        tryVerify(() => list.rowAt(3) !== null && list.rowAt(3).activeFocus);
+        testCase.queue.queue = [];
+        tryVerify(() => rings(screen) <= 1 && !list.hasFocus, 1000, "the focus does not stay in an empty list");
+    }
 
-        // While something else has the focus, the queue does not take it.
-        queue.queue = tracks("last", 10);
+    function test_the_queue_begins_with_the_song_that_plays() {
+        testCase.lyrics.answer("empty");
+        testCase.queue.queue = tracks(60);
+        testCase.queue.currentIndex = 20;
+        const screen = open();
+        tryCompare(screen, "showsQueue", true);
+        const top = () => screen.queueList.rowAt(testCase.queue.currentIndex).mapToItem(screen.queueList, 0, 0).y;
+        tryVerify(() => Math.abs(top() - screen.queueList.ringSpace) < 1);
+        testCase.queue.currentIndex = 21;
+        tryVerify(() => Math.abs(top() - screen.queueList.ringSpace) < 1);
+        press(Qt.Key_Down);
+        verify(screen.queueList.rowAt(21).activeFocus);
+    }
+
+    function test_the_volume_shows_when_it_changes() {
+        const screen = open();
+        verify(!screen.volumeLabel.visible);
+        press(Qt.Key_VolumeDown);
+        fuzzyCompare(testCase.engine.volume, 0.45, 0.0001);
+        verify(screen.volumeLabel.visible);
+        compare(screen.volumeLabel.text, "Volume 45%");
+        press(Qt.Key_Plus);
+        fuzzyCompare(testCase.engine.volume, 0.5, 0.0001);
+        mouseWheel(screen.volumeButton, 10, 10, 0, 120);
+        tryVerify(() => Math.abs(testCase.engine.volume - 0.55) < 0.001);
+        tryCompare(screen.volumeLabel, "visible", false, 3000);
+
+        mouseClick(screen.volumeButton);
+        verify(testCase.engine.muted && screen.volumeButton.checked);
+        compare(screen.volumeLabel.text, "Sound off");
+        press(Qt.Key_VolumeUp);
+        verify(!testCase.engine.muted, "louder also ends the silence");
+    }
+
+    function test_what_keeps_it_from_playing_stands_in_place_of_the_artist() {
+        const screen = open({ waiting: true });
+        compare(screen.artistText.text, "Mira Solberg");
+        tryCompare(screen.artistText, "text", "Loading…", 3000);
+        screen.more = { reconnecting: true };
+        compare(screen.artistText.text, "Waiting for the network…");
+        screen.more = { message: "This song could not be played." };
+        compare(screen.artistText.text, "This song could not be played.");
+        screen.more = {};
+        compare(screen.artistText.text, "Mira Solberg");
+    }
+
+    function test_without_anything_to_play_it_says_so() {
+        testCase.queue.queue = [];
+        const screen = open();
+        verify(screen.silent);
+        compare(rings(screen), 0);
+        press(Qt.Key_Return);
+        testCase.queue.queue = tracks(2);
+        tryVerify(() => screen.toggleButton.activeFocus);
+    }
+
+    function test_it_fits_other_screens_data() {
+        return [{ tag: "64:27", width: 2052 }, { tag: "16:10", width: 1220 }, { tag: "4:3", width: 932 }];
+    }
+
+    function test_it_fits_other_screens(data) {
+        testCase.lyrics.answer("empty");
+        testCase.queue.queue = tracks(12).map(track => Object.assign(track, { title: "A song whose title is much longer than the room that is left beside its cover" }));
+        const screen = open();
+        screen.width = data.width;
         waitForRendering(screen);
-        verify(screen.playPauseButton.activeFocus);
+        for (const button of [screen.previousButton, screen.toggleButton, screen.nextButton, screen.queueButton, screen.volumeButton]) {
+            const right = button.mapToItem(screen, button.width, 0).x;
+            verify(right <= data.width, button.objectName + " ends at " + right);
+        }
+        verify(screen.queueList.height >= 2 * screen.queueList.step, "there is room for the queue");
+    }
+
+    function test_the_page_opens_again_with_everything_in_place() {
+        const component = Qt.createQmlObject("import QtQuick; import Baander.Screens; Component { LibraryRoot { width: 1412; height: 972; autoOpenMusic: false } }", testCase);
+        const root = createTemporaryObject(component, testCase.Window.window.contentItem, {
+            controller: testCase.controls, playbackQueue: testCase.queue, engine: testCase.engine, lyricsModel: testCase.lyrics,
+            nowPlaying: FakeNowPlaying.of({ playbackQueue: testCase.queue, musicEngine: testCase.engine })
+        });
+        root.openList("albums");
+        const before = root.currentScreen;
+        verify(root.handleRailEntry("nowPlaying"));
+        compare(root.currentScreen.objectName, "nowPlayingScreen");
+        verify(root.handleRailEntry("nowPlaying"));
+        compare(root.navigationStack.depth, 2);
+        press(Qt.Key_Escape);
+        compare(root.currentScreen, before);
+        compare(testCase.controls.calls.length, 0, "the music goes on");
+        root.handleRailEntry("nowPlaying");
+        compare(root.currentScreen.screen.titleText.text, "Track 0");
+        compare(testCase.lyrics.loaded, ["song-0"], "the lyrics are there still");
     }
 }
