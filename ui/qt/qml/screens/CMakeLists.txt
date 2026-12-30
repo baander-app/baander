@@ -1,3 +1,4 @@
+set_source_files_properties(ListeningTiles.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(screens STATIC)
 qt_add_qml_module(screens
     URI Baander.Screens
@@ -8,30 +9,49 @@ qt_add_qml_module(screens
     QML_FILES
         AppRoot.qml
         AppWorkspace.qml
+        AudiobookScreen.qml
+        AudiobooksHomeScreen.qml
         BoxSettingsScreen.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
+        ChapterList.qml
+        ControlHint.qml
         DiscMenuOverlay.qml
         LibraryRoot.qml
+        ListeningTiles.qml
         MovieDetailScreen.qml
         MovieGrid.qml
         MoviesHome.qml
         MusicHomeScreen.qml
+        NameLink.qml
+        NowPlayingPage.qml
         NowPlayingScreen.qml
         PickerScreen.qml
         PinEntryScreen.qml
         PlayerScreen.qml
+        PodcastScreen.qml
+        PodcastsHomeScreen.qml
         QrCodeView.qml
+        RadioCountriesScreen.qml
+        RadioHomeScreen.qml
         SearchScreen.qml
         ServerSetupScreen.qml
         MemberSettingsScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml
         SignInScreen.qml
+        SleepTimes.qml
+        SongList.qml
+        SpeechSpeeds.qml
+        SpokenAbout.qml
+        SpokenGridScreen.qml
+        SpokenNowPlayingScreen.qml
+        SpokenStart.qml
         TvHome.qml
         TvPromptOverlay.qml
         TvSendFailureOverlay.qml
         ViewingHomeScreen.qml
+        VolumeButton.qml
 )
 target_include_directories(screens PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../src" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/app")
-target_link_libraries(screens PUBLIC componentsplugin themeplugin playback Qt6::Quick Qt6::OpenGL)
+target_link_libraries(screens PUBLIC componentsplugin desktop_componentsplugin themeplugin playback Qt6::Quick Qt6::OpenGL)

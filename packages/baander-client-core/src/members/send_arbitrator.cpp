@@ -23,7 +23,9 @@ struct Words
 
 Words wordsFor(const Json &media)
 {
-    if (media["kind"].string() != "video") return {.sent = "music", .own = "music"};
+    const std::string kind = media["kind"].string();
+    if (kind == "spoken") return {.sent = "an audiobook or a podcast", .own = "audiobook or podcast"};
+    if (kind != "video") return {.sent = "music", .own = "music"};
     if (media["viewing"]["titleKind"].string() == "movie") return {.sent = "a movie", .own = "movie"};
     return {.sent = "a video", .own = "video"};
 }

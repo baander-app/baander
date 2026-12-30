@@ -989,6 +989,72 @@ private slots:
         QCOMPARE(controller.movies(), QVariantList());
     }
 
+    void aMemberReadsAndHearsBooksByTheNamesOfTheCore()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        QStringList places;
+        server.extraHandler = [&places](const LocalHttpServer::Request &request) {
+            const bool isAlice = request.headers.value("authorization").endsWith("access-a");
+            const auto data = [](const QJsonValue &value) { return jsonResponse(200, QJsonObject{{u"data"_s, value}}); };
+            if (request.path == u"/api/libraries"_s) {
+                const QString type = isAlice ? u"audiobook"_s : u"podcast"_s;
+                return data(QJsonArray{QJsonObject{{u"publicId"_s, u"shelf"_s}, {u"name"_s, u"Shelf"_s}, {u"type"_s, type}}});
+            }
+            if (request.path == u"/api/spoken-items/book-1"_s) {
+                return data(QJsonObject{
+                    {u"publicId"_s, u"book-1"_s}, {u"title"_s, u"The Lighthouse Keeper"_s}, {u"byline"_s, u"Ada Winter"_s}, {u"duration"_s, 7200},
+                    {u"files"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"part-1"_s}, {u"start"_s, 0}, {u"duration"_s, 7200}}}},
+                    {u"chapters"_s, QJsonArray{}}});
+            }
+            if (request.path == u"/api/audiobooks/book-1"_s) {
+                return data(QJsonObject{
+                    {u"publicId"_s, u"book-1"_s}, {u"title"_s, u"The Lighthouse Keeper"_s},
+                    {u"listening"_s, QJsonObject{{u"position"_s, QJsonObject{{u"timeMs"_s, 600000}}}, {u"finishedAt"_s, QJsonValue::Null},
+                                                 {u"speed"_s, 1.25}, {u"updatedAt"_s, QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}}}});
+            }
+            if (request.path == u"/api/audiobooks/book-1/position"_s) {
+                places.append((isAlice ? u"Alice "_s : u"Bob "_s) + QString::number(QJsonDocument::fromJson(request.body).object().value(u"offsetMs"_s).toInt()));
+                return data(QJsonObject{});
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        auto backend = std::make_unique<FakeMusicBackend>();
+        FakeMusicBackend *mpv = backend.get();
+        controller.musicEngine().setBackend(std::move(backend));
+        QCOMPARE(controller.memberClientObject(), nullptr);
+        QVERIFY(controller.mediaKinds().isNull());
+
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.memberClientObject() != nullptr, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.mediaKinds().toStringList(), (QStringList{u"audiobooks"_s, u"radio"_s}), 5000);
+        const QPointer<MemberClient> alice = qobject_cast<MemberClient *>(controller.memberClientObject());
+        const auto started = alice->registry().call("spoken.start", {.parameters = baander::client::Json::object({{"item", "book-1"}})},
+                                                    [](const baander::client::NamedOutcome &) {});
+        QTRY_COMPARE_WITH_TIMEOUT(controller.nowPlaying().value(u"kind"_s).toString(), u"spoken"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.musicEngine().state(), u"playing"_s, 5000);
+        QCOMPARE(controller.nowPlaying().value(u"rate"_s).toDouble(), 1.25);
+        QCOMPARE(qRound(controller.playingPosition()), 600);
+        // What Alice has heard since the last report goes to her place, also when Bob ends her turn.
+        mpv->emitPosition(612);
+        QVERIFY(places.isEmpty());
+        controller.activateMember(u"member-b"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.mediaKinds().toStringList(), (QStringList{u"podcasts"_s, u"radio"_s}), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(alice.isNull(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.nowPlaying().value(u"kind"_s).toString().isEmpty(), 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(places, QStringList{u"Alice 612000"_s}, 5000);
+
+        controller.setDesktopMode(true);
+        QCOMPARE(controller.memberClientObject(), nullptr);
+        controller.setDesktopMode(false);
+        QVERIFY(controller.memberClientObject() != nullptr);
+    }
+
     void theServerAddressIsAnnouncedWhereTheRouteStays()
     {
         QTemporaryDir directory;

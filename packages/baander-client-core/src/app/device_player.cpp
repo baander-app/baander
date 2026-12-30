@@ -22,7 +22,7 @@ PlaybackDevice DevicePlayer::endpointOf(const Services &services)
     endpoint.kind = services.device.kind;
     if (services.player != nullptr) {
         endpoint.capabilities = {"song", "video"};
-        // The screens for a television have no controls for books and episodes.
+        // The Android app has no controls for books and episodes on a television. The Qt app has, and declares its TV mode itself.
         if (endpoint.kind != "tv") endpoint.capabilities.emplace_back("spoken");
         // Its own volume is not one that another device can change.
         if (endpoint.kind != "mobile") endpoint.capabilities.emplace_back("volume");

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/member_client.h"
 #include "core/active_member.h"
 #include "core/api_client.h"
 #include "core/catalog_detail_model.h"
@@ -151,6 +152,13 @@ class AppController : public QObject
     /** The desktop account's party and what this device plays of it, a baander::playback::PartyPlayback. */
     Q_PROPERTY(QObject *party READ partyObject CONSTANT)
     Q_PROPERTY(bool musicPlaying READ musicPlaying NOTIFY musicPlayingChanged)
+    /**
+     * What the member who uses the TV can read and do, by the names of the client core: another one for each member, and
+     * null in desktop mode and while nobody uses it.
+     */
+    Q_PROPERTY(QObject *memberClient READ memberClientObject NOTIFY memberClientChanged)
+    /** The media this member has something of, by the names of the rail's entries; null until it is known. */
+    Q_PROPERTY(QVariant mediaKinds READ mediaKinds NOTIFY mediaKindsChanged)
 
     Q_PROPERTY(QVariantList movieContinueWatching READ movieContinueWatching NOTIFY viewingChanged)
     Q_PROPERTY(QVariantList tvContinueWatching READ tvContinueWatching NOTIFY viewingChanged)
@@ -249,6 +257,8 @@ public:
     QObject *partyObject() { return party_.get(); }
     QObject *discMenuObject() { return &discMenu_; }
     bool musicPlaying() const;
+    QObject *memberClientObject() const { return memberClient_; }
+    QVariant mediaKinds() const { return memberClient_ == nullptr ? QVariant() : memberClient_->mediaKinds(); }
 
     QVariantList movieContinueWatching() const { return movieContinueWatching_; }
     QVariantList tvContinueWatching() const { return tvContinueWatching_; }
@@ -304,6 +314,8 @@ public:
     Q_INVOKABLE void startReapproval(const QString &memberId);
     Q_INVOKABLE void submitPickerPin(const QString &memberId, const QString &pin);
     Q_INVOKABLE void activateMember(const QString &memberId);
+    /** Asks who is listening. Whoever listens now goes on until somebody else is chosen. */
+    Q_INVOKABLE void openPicker();
     Q_INVOKABLE void chooseShellMember(const QString &memberId);
     Q_INVOKABLE void startWatchTogether(const QVariantList &memberIds, const QString &starterId);
     Q_INVOKABLE void openMemberSettings(const QString &memberId);
@@ -418,6 +430,8 @@ signals:
     void memberSignedIn(const QString &memberId);
     void memberSwitchFinished(bool ok, const QString &error);
     void musicPlayingChanged();
+    void memberClientChanged();
+    void mediaKindsChanged();
     void viewingChanged();
     void creditWarningChanged();
     void nowPlayingChanged();
@@ -441,6 +455,7 @@ private:
     void onActiveMemberChanged();
     void attachLiveSession(const QString &memberId);
     void bindActiveMemberClient();
+    void followMemberClient();
     client::ApiClient *mediaCoreApi() const;
     /** Has the players play for the desktop account from now on. */
     void playForDesktop();
@@ -502,6 +517,8 @@ private:
     std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;
+    /** A child, as are those of earlier turns until the event loop deletes them. */
+    MemberClient *memberClient_ = nullptr;
     QPointer<core::ApiClient> desktopApi_;
     QString desktopAccount_;
     QString desktopUserId_;

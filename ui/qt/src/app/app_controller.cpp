@@ -246,6 +246,8 @@ AppController::AppController(const AppOptions &options, QObject *parent)
 
 AppController::~AppController()
 {
+    // They use the players and hold sessions, whose network goes before the children of this object.
+    qDeleteAll(findChildren<MemberClient *>(Qt::FindDirectChildrenOnly));
     if (input_) input_->stop();
     if (playerOpen()) {
         videoEngine_.stop();
@@ -592,6 +594,24 @@ void AppController::bindActiveMemberClient()
     titlePages_.setApiClient(mediaCoreApi());
     discMenu_.setApiClient(api);
     discMenu_.setLiveSocket(desktopMode_ ? desktopSocket_.data() : session != nullptr ? session->socket() : nullptr);
+    followMemberClient();
+}
+
+void AppController::followMemberClient()
+{
+    const auto session = desktopMode_ ? nullptr : liveSessions_.core().find(core::toCore(activeMember_.memberId()));
+    if (session == (memberClient_ == nullptr ? nullptr : memberClient_->session())) return;
+    if (MemberClient *earlier = std::exchange(memberClient_, nullptr)) {
+        earlier->end();
+        // This may run in a callback of what it is made of.
+        earlier->deleteLater();
+    }
+    if (session) {
+        memberClient_ = new MemberClient(session, [this](client::Registry &names) { addSpokenNames(names); }, this);
+        connect(memberClient_, &MemberClient::mediaKindsChanged, this, &AppController::mediaKindsChanged);
+    }
+    emit memberClientChanged();
+    emit mediaKindsChanged();
 }
 
 void AppController::playForDesktop()
@@ -714,6 +734,11 @@ void AppController::activateMember(const QString &memberId)
         if (self->activeMember_.memberId() == memberId) self->setRoute(QStringLiteral("shell"));
         emit self->memberSwitchFinished(true, {});
     });
+}
+
+void AppController::openPicker()
+{
+    if (route_ == QStringLiteral("shell")) setRoute(QStringLiteral("picker"));
 }
 
 void AppController::chooseShellMember(const QString &memberId)

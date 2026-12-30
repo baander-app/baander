@@ -17,6 +17,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <map>
 #include <memory>
 
 namespace baander::desktop::test {
@@ -77,6 +78,8 @@ public:
      * and returns the value, or `{ refusal }` with a sentence.
      */
     Q_INVOKABLE void provide(const QString &name, const QJSValue &function);
+    /** A state that the application adds itself, such as the player's `spoken`. Called again, it tells of the new value. */
+    Q_INVOKABLE void provideState(const QString &name, const QVariantMap &value);
     /** Takes part in parties, as an application that plays them does. It asks the server which party that is. */
     Q_INVOKABLE void followParty();
     /** What the live session says of a party, such as `{ type: "party.notice", sessionId, notice }`. */
@@ -91,6 +94,11 @@ signals:
     void currentChanged();
 
 private:
+    struct State
+    {
+        client::Json value;
+        client::Signal<> changed;
+    };
     struct Call;
     struct Connection;
 
@@ -101,6 +109,7 @@ private:
     client::Json accountData() const;
 
     QJSValue server_;
+    std::map<QString, std::unique_ptr<State>> states_;
     QJSValue downloadService_;
     std::unique_ptr<ScriptedDownloads> downloads_;
     QStringList families_;

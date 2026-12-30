@@ -13,7 +13,8 @@ QString processPageIdentity()
 
 std::vector<std::string> playbackCapabilities()
 {
-    return {"song", "video", "volume", "subtitle-rendering"};
+    // The desktop and the TV mode both have controls for books and episodes. The core declares the Android TV app without them.
+    return {"song", "video", "spoken", "volume", "subtitle-rendering"};
 }
 
 PlaybackEndpointClient::PlaybackEndpointClient(client::PlaybackEndpointClient &endpoint, QObject *parent)

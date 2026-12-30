@@ -12,8 +12,9 @@ std::string hoursText(std::int64_t milliseconds);
 
 /**
  * Adds to a book or an episode what every page says of a member's listening to it: `lengthText`, `leftText`, which is
- * empty for one that was not begun, `progressText`, `isStarted`, `isFinished`, `playText`, `marks`, `chapterIndex`, and
- * the `number`, the `name`, the `start` in seconds and the `startText` of each of its `chapters`.
+ * empty for one that was not begun, `progressText`, `progress`, which is how much was heard from 0 to 1, `isStarted`,
+ * `isFinished`, `playText`, `marks`, `chapterIndex`, and the `number`, the `name`, the `start` in seconds and the
+ * `startText` of each of its `chapters`.
  */
 void describeListening(Json &item);
 

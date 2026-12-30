@@ -168,6 +168,10 @@ TEST_CASE_FIXTURE(Fixture, "a send of another member asks, and a no leaves every
     clock.settle();
     send("c", kEpisode);
     CHECK(sends->question()->message == "c sent a video to this TV.");
+    sends->decline();
+    clock.settle();
+    send("c", Json::object({{"kind", "spoken"}, {"publicId", "book-1"}}));
+    CHECK(sends->question()->message == "c sent an audiobook or a podcast to this TV.");
 }
 
 TEST_CASE_FIXTURE(Fixture, "without an answer in 30 seconds it is a no")

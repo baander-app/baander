@@ -160,6 +160,7 @@ private slots:
             QCOMPARE(registration.kind, u"tv"_s);
             QVERIFY(registration.capabilities.contains(u"song"_s));
             QVERIFY(registration.capabilities.contains(u"video"_s));
+            QVERIFY(registration.capabilities.contains(u"spoken"_s));
             QCOMPARE(registration.pageId, processPageIdentity());
             QCOMPARE(a->pageId(), registration.pageId);
             QCOMPARE(b->pageId(), registration.pageId);

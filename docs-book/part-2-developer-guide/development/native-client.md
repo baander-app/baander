@@ -29,7 +29,8 @@ of a household share it: each signs in by approving a short code or a QR code fr
 web app, a picker asks who is listening, and a member can lock their entry with a PIN. Several
 members chosen together share their progress in a movie or series. Another device can send its
 playback to the TV, as [A send to a shared device](client-core.md#a-send-to-a-shared-device)
-describes. The TV mode has no administration, downloads, parties or radio.
+describes. Besides music, movies and TV it has radio, and podcasts and audiobooks for a member who has
+a library of them. It has no administration, downloads, parties or magazines.
 
 The desktop window cannot ask for a passkey, so an account without a password signs in in the web
 app instead. The TV mode takes such an account, because its sign-in is approved in the web app.

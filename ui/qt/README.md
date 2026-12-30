@@ -248,7 +248,10 @@ the API clients and starts `DeviceFlow`. With no signed-in member it starts `Dev
 signed-in box without an active member shows the picker, and picking a member (with PIN entry or member settings when
 needed) switches the active member and lands on the shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
 `SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog and
-lyrics models to that member's client. The client core decides about playback: `PlaybackCoordinator` which engine
+lyrics models to that member's client. `memberClient` has the names of the client core over the same client: a page of the
+TV mode gives it to its `ClientRead`, `ClientWatch` and `ClientActions` as `client`. Each member gets another one, and in
+desktop mode it is null. `mediaKinds` says for the rail which media that member has. The client core decides about
+playback: `PlaybackCoordinator` which engine
 plays and for whom, `PlaybackCommands` what a playback endpoint's commands do, `NowPlaying` what the player bar, the
 now-playing screen and the system's media controls show, and `TitlePages` what the TV mode's movie and series pages have.
 In desktop mode the members' endpoints answer a send as busy and only the desktop account's endpoint reaches the engines. `main.cpp`
@@ -780,6 +783,38 @@ else, which tiles exist while a row or a grid scrolls, and that other contents k
 checks at three screen sizes that nothing on a film's page covers its title, and `tst_music_and_search.qml` that the
 focused control is whole on the artist's page, the music home and the search. `tst_app_integration` opens a grid at a
 local HTTP server and checks which covers it asks for, and with whose credentials.
+
+### Radio, podcasts and audiobooks in the TV mode
+
+The three share `listeningStack` in `AppWorkspace`. They read and change what the names of the client core that begin with
+`radio.`, `podcasts.` and `audiobooks.` give them, over `AppController.memberClient`.
+
+| Page | Shows |
+|---|---|
+| `RadioHomeScreen` | the starred stations, and those of each chosen country, of which it reads the next part when the focus comes near the end |
+| `RadioCountriesScreen` | the countries to choose, beside a keyboard that filters them |
+| `PodcastsHomeScreen`, `AudiobooksHomeScreen` | Continue listening, what is new, and shows or series and authors |
+| `SpokenGridScreen` | all books, authors, series or shows, or the books of one author or series |
+| `PodcastScreen` | a show with the order of its episodes, and these under their seasons |
+| `AudiobookScreen` | a book with its marks and its chapters |
+| `NowPlayingPage` | `SpokenNowPlayingScreen` for a book, an episode or a station, and `NowPlayingScreen` for a song |
+
+Every member has Radio in the rail, because the stations come from the internet. Podcasts and Audiobooks are there for a
+member who has a library of them.
+
+A page starts a book or an episode through `SpokenStart`, which calls `spoken.start`. Once that has answered, Now playing
+opens over the page; a refusal stands on the page as text. A press on a station plays it and leaves the page open, so that
+the next one is a press away.
+
+The place bar of `SpokenNowPlayingScreen` spans the chapter, and the time in the whole book stands below it. Chapters,
+speeds and the sleep timer open below its buttons, and Back closes them before it leaves the page.
+
+A member's session declares that it plays `spoken` items (`playbackCapabilities()`), so a phone can send a book to the TV
+mode. The client core declares the Android TV app without it.
+
+`tst_tv_listening.qml` drives the pages with the keys of a remote over the client core and a scripted server.
+`tst_app_controller` starts a book for a member and checks whose place the server hears, and that nothing of that member
+is left for the next one.
 
 ## Desktop mode
 

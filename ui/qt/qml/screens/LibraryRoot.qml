@@ -12,6 +12,8 @@ import Baander.Components
  */
 FocusScope {
     id: root
+    /** The AppController, for what plays beside the music. */
+    property var controller: null
     property var homeModel: null
     property var gridModel: null
     property var detailModel: null
@@ -136,12 +138,12 @@ FocusScope {
 
     Component {
         id: nowPlayingComponent
-        NowPlayingScreen {
+        NowPlayingPage {
+            controller: root.controller
             playbackQueue: root.playbackQueue
             engine: root.engine
             nowPlaying: root.nowPlaying
             lyricsModel: root.lyricsModel
-            onBackRequested: root.pop()
         }
     }
 }
