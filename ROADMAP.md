@@ -799,6 +799,11 @@ stays open for its hardware checks. Open:
     gain for each track.
 - `baander://` links only raise the window. No client reads what a link names yet, so what
   one should open is undecided.
+- **TV mode.** It has run on a computer's screen only, not on a 4K screen, with a real remote or
+  with a screen reader. Skipping an intro, the countdown to the next episode, disc menus,
+  removing a forgotten PIN and changing the server have run in tests only. Search finds no
+  stations, books or podcasts there, an episode of a podcast cannot be marked as finished, and
+  subtitles lie under the player's controls while these show.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
@@ -814,11 +819,6 @@ The [Android client plan](docs/plans/2026-12-26-1919-feat-android-client-plan.md
 native Kotlin app in `ui/android` for phones, tablets and Android TV, on the client core. It
 plays music, radio, films and series online. Open:
 
-- **TV mode.** Started with `--mode tv` under KWin the window has a title bar, and
-  LayerShellQt logs that it already has a shell integration: check it on a real box,
-  with a real remote, and which scale KWin picks on a 4K TV, since at scale 1 everything
-  has half its size. The controls have no accessible names. On the series page at
-  1280x720 long episode names are cut to a few letters beside "Resume at".
 - **First public APK, with the owner.** The app has run on emulators only. One real phone and
   one real Android TV go through the
   [device checks](docs-book/part-2-developer-guide/development/android-device-qualification.md).
@@ -975,7 +975,7 @@ plays music, radio, films and series online. Open:
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
 - **Audiobooks and podcasts.** Podcasts are files on the disk; subscriptions to feeds need a
-  plan of their own. Subsonic clients see neither kind, and the TV modes leave both out. The
+  plan of their own. Subsonic clients see neither kind, and Android TV leaves both out. The
   Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server
   still converts a file. A new show is made when a folder is renamed, all of its files are

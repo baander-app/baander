@@ -2,7 +2,7 @@
 
 A podcast library is a folder of episodes that another program downloaded. Bånder makes one show of each folder, reads the title, date and description of each episode, and keeps the order and the speed that each member chose for a show. Bånder never writes to the folder, and it does not download episodes itself.
 
-Members listen to them in the web app, the desktop app and the Android app on phones and tablets under **Podcasts**, which appears once they can open such a library. A TV does not show podcasts.
+Members listen to them in the web app, the desktop app and the Android app on phones and tablets under **Podcasts**, which appears once they can open such a library. The desktop app's TV mode shows them too. The Android app on a TV does not.
 
 ## Set up a library
 

@@ -19,8 +19,8 @@ developer guide, which is written from the client's sources and packaging script
 | Guide: **Switch to TV Mode** in the title bar's menu and Ctrl+Shift+M | `QT`, "Mode selection and live switching" |
 | Planned: the Android app, in development, no release | `docs-book/part-1-operator-guide/getting-started/connecting-a-phone-or-tv.md`, "The Android app"; `PRODUCT.md`, "Operating Context" |
 | Limit: no download, built from source on Linux; macOS and Windows packages not built or tried | `NC`, "Getting the client" and "Packaging and release builds" (the release workflow has not run) |
-| Tour: TV mode shows large tiles with titles; covers on a film's page and in Now Playing | `ui/qt/qml/components/MediaTile.qml`; `ui/qt/qml/screens/MovieDetailScreen.qml`; `ui/qt/qml/screens/NowPlayingScreen.qml` |
-| Limit: the TV's own remote needs a USB HDMI-CEC adapter; no radio, parties, downloads or administration in the TV mode | `docs-book/part-1-operator-guide/tv-box/README.md`, "Before you start"; `NC`, "What the two modes offer" |
+| Tour: the TV mode's rows show covers, with what was started first; radio, podcasts and audiobooks | `NC`, "What the two modes offer"; `QT`, "TV mode" |
+| Limit: the TV's own remote needs a USB HDMI-CEC adapter; no parties, downloads, magazines or administration in the TV mode | `docs-book/part-1-operator-guide/tv-box/README.md`, "Before you start"; `NC`, "What the two modes offer" |
 | Limit: the TV mode has not been checked on a real TV box, with a remote or with a gamepad | `docs-book/part-1-operator-guide/tv-box/README.md`, "Verification status" |
 | Limit: no passkeys in the desktop window; the TV mode takes such an account through the approved code | `NC`, "What the two modes offer"; `QT`, "Settings, account and notifications" |
 | Pictures, alternative texts and captions | [Capture records](captures.json). The film in the window is Big Buck Bunny, (c) 2008 Blender Foundation, CC BY 3.0; `THIRD_PARTY.md` lists it |

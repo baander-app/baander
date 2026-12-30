@@ -2,7 +2,7 @@
 
 An audiobook library is a folder of audiobooks, each in one file or in many. Bånder finds out which files are one book, reads its title, authors, narrators, series and chapters, and keeps all of them together as one item with one length. Bånder never writes to the folder.
 
-Members listen to them in the web app, the desktop app and the Android app on phones and tablets under **Audiobooks**, which appears once they can open such a library. A TV does not show audiobooks.
+Members listen to them in the web app, the desktop app and the Android app on phones and tablets under **Audiobooks**, which appears once they can open such a library. The desktop app's TV mode shows them too. The Android app on a TV does not.
 
 ## Set up a library
 

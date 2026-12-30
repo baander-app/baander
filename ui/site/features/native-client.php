@@ -43,7 +43,7 @@ return [
             'id' => 'tv',
             'heading' => 'On the TV,<br>with a remote.',
             'text' => [
-                'The TV mode fills the screen with large tiles and text you can read from the sofa. A TV remote, a gamepad or the arrow keys move through them. The rows show titles for now; covers appear when you open a film or play a song.',
+                'The TV mode fills the screen with large tiles and text you can read from the sofa. A TV remote, a gamepad or the arrow keys move through them. Every row shows covers, and what you started stands first. Radio, podcasts and audiobooks are there too.',
                 "Everybody at home has their own entry. You sign in once, by approving a code from your phone, and after that the TV asks who is listening. You can lock your entry with a PIN. Watch a film together, and it counts as seen for each of you.",
             ],
             'figure' => [
@@ -68,7 +68,7 @@ return [
     ],
     'limits' => [
         'You cannot download the app yet. Until its first release, it has to be built from source, on Linux. The packages for macOS and Windows have not been built or tried.',
-        "The TV's own remote needs a USB HDMI-CEC adapter on the computer. The TV mode has no radio, parties, downloads or administration.",
+        "The TV's own remote needs a USB HDMI-CEC adapter on the computer. The TV mode has no parties, downloads, magazines or administration.",
         'The TV mode has not been checked on a real TV box yet: neither HDR and surround sound nor the remote or a gamepad.',
         'The desktop window cannot use a passkey, so an account without a password signs in in the web app. The TV mode works with such an account.',
     ],
