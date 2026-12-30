@@ -1,5 +1,6 @@
 package app.baander.library
 
+import android.app.ActivityManager
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
@@ -113,6 +114,13 @@ class CoversTest {
         assertTrue("$kept are kept", kept in 1..5)
     }
 
+    @Test
+    fun theLargeHeapGivesThePicturesNoMore() {
+        val activities = compose.activity.getSystemService(ActivityManager::class.java)
+        shadowOf(activities).setMemoryClass(192)
+        assertEquals(24 * 1024 * 1024, compose.activity.pictureMemory)
+    }
+
     /** A picture of a server that fails with [failure], until it does not any more. */
     private inner class Outage(var failure: ClientFailure?) {
         private val far = object : ClientCore by core {
@@ -122,7 +130,7 @@ class CoversTest {
                 return picture
             }
         }
-        val covers = Covers(far, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        val covers = Covers(far, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), limit = 200_000)
         val asked get() = core.calls.count { it.startsWith("library.image") }
 
         init {

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -494,10 +495,13 @@ TEST_CASE("play goes back a little after a pause")
 
 namespace {
 
-/** A phone on which the book stands paused for ten minutes, there or on a device in the kitchen, before play. Its server answers after two seconds. */
+/**
+ * A phone on which the book stands paused for ten minutes, there or on a device in the kitchen, before play. Its server
+ * answers after two seconds, and another app has perhaps heard as far as `further` five minutes ago.
+ */
 struct AskingFixture : Fixture
 {
-    explicit AskingFixture(bool isElsewhere) : Fixture("jam", "mobile")
+    explicit AskingFixture(bool isElsewhere, std::optional<double> further = {}, bool isAnswered = true) : Fixture("jam", "mobile")
     {
         if (isElsewhere) {
             REQUIRE(playsElsewhere(5010));
@@ -509,7 +513,9 @@ struct AskingFixture : Fixture
         now.pause();
         REQUIRE(until([this] { return !now.item().playing && server.observed == "paused"; }));
         clock.advance(10min);
+        if (further) heard(*further, 5min);
         data[kBook].delay = 2s;
+        if (!isAnswered) data[kBook].status = 500;
         from = now.position();
         now.play();
         clock.advance(100ms);
@@ -567,20 +573,10 @@ void playAndGoElsewhere(bool isElsewhere)
 {
     AskingFixture f(isElsewhere);
     double target = 0;
-    SUBCASE("with a skip")
-    {
-        f.controls.skipBack();
-        target = f.from - 15;
-    }
     SUBCASE("with the slider")
     {
         f.now.seek(7000);
         target = 7000;
-    }
-    SUBCASE("with the next chapter")
-    {
-        f.now.next();
-        target = 6000;
     }
     SUBCASE("with a chapter of the list")
     {
@@ -597,7 +593,97 @@ void playAndGoElsewhere(bool isElsewhere)
     CHECK(f.controls.position() < target + 6);
 }
 
+/** Presses that lead from one place to another wait for the place too. Three seconds are the way back after ten minutes. */
+void playAndSkip(bool isElsewhere)
+{
+    std::optional<double> further = 20'000;
+    double target = 19'997;
+    std::function<void(AskingFixture &)> press;
+    SUBCASE("back")
+    {
+        press = [](AskingFixture &f) { f.controls.skipBack(); };
+        target -= 15;
+    }
+    SUBCASE("on and on and back")
+    {
+        press = [](AskingFixture &f) {
+            f.controls.skipForward();
+            f.controls.skipForward();
+            f.controls.skipBack();
+        };
+        target += 45;
+    }
+    SUBCASE("by any number of seconds")
+    {
+        press = [](AskingFixture &f) { f.now.seekBy(-600); };
+        target -= 600;
+    }
+    SUBCASE("to the next chapter")
+    {
+        press = [](AskingFixture &f) { f.now.next(); };
+        target = 20'400;
+    }
+    SUBCASE("to the beginning of the chapter")
+    {
+        press = [](AskingFixture &f) { f.now.previous(); };
+        target = 19'200;
+    }
+    SUBCASE("to the chapter before")
+    {
+        press = [](AskingFixture &f) {
+            f.now.previous();
+            f.now.previous();
+        };
+        target = 18'000;
+    }
+    bool isAnswered = true;
+    SUBCASE("back, when the server cannot say it")
+    {
+        press = [](AskingFixture &f) { f.controls.skipBack(); };
+        isAnswered = false;
+    }
+    AskingFixture f(isElsewhere, further, isAnswered);
+    if (!isAnswered) target = f.from - 18;
+    const double most = target + 3;
+    const auto told = f.sent(kBook + "/position").size();
+    press(f);
+    f.clock.advance(1s);
+    CHECK(f.now.item().playing);
+    CHECK(f.now.item().waiting);
+    CHECK(f.now.position() == f.from);
+    if (!isElsewhere) CHECK(f.spoken.state() == MusicState::Paused);
+    f.clock.advance(1500ms);
+    CHECK(f.controls.isPlaying());
+    CHECK_FALSE(f.now.item().waiting);
+    CHECK(f.controls.position() >= target);
+    CHECK(f.controls.position() < most);
+    CHECK(f.sent(kBook + "/position").size() == told);
+}
+
 } // namespace
+
+TEST_CASE("a skip that is pressed before the server has said where the member was counts from there")
+{
+    SUBCASE("on this device") { playAndSkip(false); }
+    SUBCASE("on another one") { playAndSkip(true); }
+}
+
+TEST_CASE("a skip that waits with play goes with it")
+{
+    AskingFixture f(false);
+    f.controls.skipForward();
+    SUBCASE("when it is paused") { f.now.pause(); }
+    SUBCASE("when another place is chosen")
+    {
+        f.now.seek(f.from);
+        f.now.pause();
+    }
+    f.clock.advance(10min);
+    f.now.play();
+    f.clock.advance(3s);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.controls.position() == doctest::Approx(f.from - 3));
+}
 
 TEST_CASE("play that asks for the place first is shown at once as playing that waits")
 {

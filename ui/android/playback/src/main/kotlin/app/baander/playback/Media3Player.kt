@@ -216,10 +216,10 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
     private fun cannotBeginAt(seconds: Double, entry: Entry) =
         seconds > 0 && entry.item.source is Source.Address && !exo.isCurrentMediaItemSeekable
 
-    /** The core asks the server for another version of the file then, and keeps the place. */
+    /** The core asks the server for another version of the file then. */
     private fun giveUp(entry: Entry) {
         exo.stop()
-        entry.end(End.FAILED)
+        entry.end(End.NO_PLACES)
     }
 
     override fun position(item: ItemId): Double = if (films.plays(item)) films.position() else find(item)?.let(::secondsOf) ?: 0.0

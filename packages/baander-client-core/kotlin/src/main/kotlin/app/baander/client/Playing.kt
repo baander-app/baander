@@ -303,6 +303,9 @@ class PlayerEvents internal constructor(private val core: Core, private val item
 
         /** No sound output could be opened, so another version of the media would not sound either. */
         NO_OUTPUT(2),
+
+        /** The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays. */
+        NO_PLACES(3),
     }
 
     /** The item is open and plays, or stands at its start when paused. A following item has become the current one. */

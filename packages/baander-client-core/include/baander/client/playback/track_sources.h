@@ -88,6 +88,8 @@ public:
     bool forget(const std::string &track);
     /** The track's own file does not play here, so that an encode is asked for from now on. */
     void refuseFile(const std::string &track);
+    /** The player takes the file after all. */
+    void acceptFile(const std::string &track) { refusedFiles_.erase(track); }
 
     /** The encode has arrived whole. */
     bool isWhole(const std::string &track) const;

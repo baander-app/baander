@@ -264,8 +264,11 @@ void SpokenControls::play()
         // The report of this device is no news, also when the server took it as the end of the item.
         const std::optional<WallTime> known = isRemote() ? heardAt : std::max(heardAt, players_.spoken.reportedAt());
         const bool isNewer = heard && heard->at && (!heardAt || *heard->at > *known + kSameMoment);
-        if (isNewer) playFrom(resumeTime(*heard));
-        else playFrom(heardAt ? timeAfterPause(time, loop_.wallNow() - *heardAt) : time);
+        double from = isNewer ? resumeTime(*heard) : heardAt ? timeAfterPause(time, loop_.wallNow() - *heardAt) : time;
+        if (const SpokenItem *present = item()) {
+            for (const Move &move : std::exchange(moves_, {})) from = std::clamp(move(*present, from).value_or(from), 0.0, present->duration);
+        }
+        playFrom(from);
     }));
     tell();
 }
@@ -273,6 +276,7 @@ void SpokenControls::play()
 bool SpokenControls::endResuming()
 {
     resuming_.restart();
+    moves_.clear();
     parts_.session.setLocalPlaybackAwaited(false);
     return std::exchange(resumes_, false);
 }
@@ -331,16 +335,32 @@ void SpokenControls::seek(double seconds)
     if (!offered(PlaybackIntent::Action::Seek, target)) players_.spoken.seek(target);
 }
 
+void SpokenControls::go(Move move)
+{
+    const SpokenItem *open = item();
+    if (open == nullptr) return;
+    if (!resumes_) {
+        if (const auto place = move(*open, position())) seek(*place);
+        return;
+    }
+    players_.authority.steer();
+    // Another app may have led the listener far from the place that is shown.
+    moves_.push_back(std::move(move));
+}
+
+void SpokenControls::skip(double seconds)
+{
+    if (std::isfinite(seconds)) go([seconds](const SpokenItem &, double from) { return from + seconds; });
+}
+
 void SpokenControls::previousChapter()
 {
-    if (const SpokenItem *open = item()) seek(open->previousChapter(position()));
+    go([](const SpokenItem &open, double from) { return open.previousChapter(from); });
 }
 
 void SpokenControls::nextChapter()
 {
-    const SpokenItem *open = item();
-    const auto next = open == nullptr ? std::nullopt : open->nextChapter(position());
-    if (next) seek(*next);
+    go([](const SpokenItem &open, double from) { return open.nextChapter(from); });
 }
 
 void SpokenControls::playChapter(int index)

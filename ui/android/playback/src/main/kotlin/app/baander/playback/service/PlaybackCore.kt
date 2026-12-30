@@ -89,6 +89,8 @@ data class Devices(
     val transfer: String = "",
     val busy: Boolean = false,
     val recovery: String = "",
+    /** The core has asked in vain for what played before the app ended, and asks no more by itself. */
+    val recoveryRetryable: Boolean = false,
     /** A book or an episode was here before the app ended and has yet to come back. */
     val awaitsSpoken: Boolean = false,
 ) {
@@ -97,6 +99,9 @@ data class Devices(
 
     /** The position where the music stood when the app last ended has arrived, or there is none. */
     val isRestored get() = connected && recovery.isEmpty() && transfer.isEmpty() && !awaitsSpoken
+
+    /** Nothing of before is on its way any more, whether it has arrived or nobody could say what it was. */
+    val isSettled get() = !awaitsSpoken && transfer.isEmpty() && (connected || recoveryRetryable)
 }
 
 class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {

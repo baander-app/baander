@@ -14,6 +14,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.baander.design.Mood
+import app.baander.library.pictureMemory
 import app.baander.platform.LocalNetwork
 import app.baander.platform.ServerSearch
 import app.baander.playback.Media3Player
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
             StartModel(app.core, app.services.keyStores.first(), LocalNetwork(app), ServerSearch(), app.http.dns, createSavedStateHandle())
         }
         initializer { AppearanceModel(app.core, LookStore(app)) }
-        initializer { PersonalModels(app.core, isShared = app.isTv) }
+        initializer { PersonalModels(app.core, app.pictureMemory, isShared = app.isTv) }
         initializer { HouseholdModel(app.core, app.services.keyStores.first(), LocalNetwork(app), ServerSearch(), app.http.dns) }
     }
     private val start: StartModel by viewModels { factory }

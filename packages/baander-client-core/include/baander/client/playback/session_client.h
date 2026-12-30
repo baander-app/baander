@@ -351,6 +351,8 @@ private:
     /** Asks no more for what only tells the session of playback here. */
     void dropPublication();
 
+    /** The live connection stands. A book or an episode that is awaited gets all its attempts again. */
+    void recoverOverNewConnection();
     void startRecovery();
     void finishRecovery(Recovery outcome);
     void saveRecord();
@@ -447,6 +449,8 @@ private:
     /** The endpoint may register: no earlier playback waits for its recovery. */
     bool endpointAttached_ = false;
     Timer recoveryTimer_;
+    /** Ends with each connection that begins the recovery again. */
+    Scope recovering_;
     MonotonicTime savedAt_{};
     std::int64_t savedRevision_ = -1;
 

@@ -314,7 +314,8 @@ client. `PlaybackService` is the foreground service with the media session, and 
 - **Last book after a restart.** The queue of songs is stored on the device. A book comes back with the place that the
   server has, so the play button and the card in the quick settings wait up to ten seconds for the connection. After a
   book the queue is not what the person means, so without a connection the card offers nothing and the play button starts
-  no song. The service then waits up to ten minutes more for the book and ends.
+  no song. The service then waits up to ten minutes more for the book and ends. It ends at once when the server answers
+  that there is nothing, or with errors only.
 - **Other apps.** Only Android itself, what Android trusts to control media, such as a watch, and this app may connect to
   the session. Any other app would read there what the person listens to.
 - **Network.** The keeper calls `network.changed` when the client begins, when the device moves to another network, and
@@ -353,7 +354,7 @@ playlist, movie and series pages lie over it. `Kind.isOnTv` says which kinds a T
   screen, at most three, and lets go of the others. The songs have no numbered parts, so it also keeps the marks at
   which they begin.
 - **Pictures.** `Covers` reads them through `library.image`, in memory only and up to an eighth of the memory that
-  Android gives the app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
+  Android usually gives an app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
   request ends when nothing on the screen waits for it any more: the core signs one request after the other, and a
   cover that has scrolled away would delay those in sight.
   After an outage it asks again once the live connection is back, and after 30 seconds at the latest.

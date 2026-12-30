@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace baander::client {
 
@@ -70,9 +71,12 @@ public:
     void play();
     void pause();
     void togglePause();
+    /** Goes there at once, also while isResuming(). skip() and the chapters beside the present one count from where play begins then. */
     void seek(double seconds);
-    void skipBack() { seek(position() - kSkipBackSeconds); }
-    void skipForward() { seek(position() + kSkipForwardSeconds); }
+    /** By so many seconds, negative for back. */
+    void skip(double seconds);
+    void skipBack() { skip(-kSkipBackSeconds); }
+    void skipForward() { skip(kSkipForwardSeconds); }
     void previousChapter();
     void nextChapter();
     /** Plays a chapter, also when the item stands paused. */
@@ -104,6 +108,8 @@ private:
     };
 
     using Start = std::function<void(const PlaybackIntent &start, const Done &done)>;
+    /** Where a listener goes from this place in the item; nothing when there is no such place. */
+    using Move = std::function<std::optional<double>(const SpokenItem &item, double seconds)>;
 
     bool isRemote() const;
     /** It plays or loads, and play does not only wait. */
@@ -125,6 +131,7 @@ private:
     /** Whether somebody else has playback and took the intent. */
     bool offered(PlaybackIntent::Action action, double value = 0) const;
     void load(const PlaybackIntent &start, const Done &done);
+    void go(Move move);
     /** Goes on playing at this time, which is where it stands or another one. */
     void playFrom(double seconds);
     /** Plays at a place that the listener has chosen in the open item. */
@@ -163,6 +170,8 @@ private:
     /** Ends with each start. */
     Scope starting_;
     bool resumes_ = false;
+    /** What was pressed since then, in order. */
+    std::vector<Move> moves_;
     /** Ends with endResuming(). */
     Scope resuming_;
     /** Ends with each other speed. */

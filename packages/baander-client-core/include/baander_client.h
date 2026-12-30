@@ -598,7 +598,9 @@ enum
     BAANDER_END_FINISHED = 0,
     BAANDER_END_FAILED = 1,
     /** No sound output could be opened, so another version of the media would not sound either. */
-    BAANDER_END_NO_OUTPUT = 2
+    BAANDER_END_NO_OUTPUT = 2,
+    /** The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays. */
+    BAANDER_END_NO_PLACES = 3
 };
 
 /** The event is one of BAANDER_ITEM_* and BAANDER_BUFFER_*. BAANDER_MISSING for a client without a player. */

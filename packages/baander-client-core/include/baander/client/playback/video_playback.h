@@ -233,6 +233,8 @@ public:
     void stop();
     /** The server has yet to hear that a stream it encoded has ended. A program that quits waits a moment for it. */
     bool isReleasing() const { return encoded_.isReleasing(); }
+    /** Reports how far the title was watched since the last report, while it plays on, because the account is about to leave. */
+    void reportPlace();
     /** Asks for the same video again after a failure. */
     void retry();
     /** Gets a new address when the present one has expired. For the moment after a sleep, in which no timer ran. */
@@ -252,8 +254,6 @@ public:
     bool selectAudio(int stream);
     bool selectSubtitle(VideoSubtitle subtitle);
     /** Moves the subtitles against the picture, within ten seconds; positive is later. */
-    /** Reports how far the title was watched since the last report, while it plays on, because the account is about to leave. */
-    void reportPlace();
     void setSubtitleOffset(int milliseconds);
     void setAudioOffset(int milliseconds);
     /** From 0 to 1. */

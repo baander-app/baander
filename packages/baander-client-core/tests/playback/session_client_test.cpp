@@ -1941,6 +1941,71 @@ void restartOffline(const std::string &kind)
 
 } // namespace
 
+TEST_CASE("a book comes back after a connection that broke while it was asked for, and is given up only while one stands")
+{
+    World world;
+    const Json media = Json::object({{"kind", "spoken"}, {"publicId", "item-1"}});
+    {
+        Program program(world);
+        REQUIRE(program.join());
+        program.player.held = {.media = media, .queue = {}, .loaded = true, .busy = true};
+        program.player.state = {.state = "playing", .position = 5, .volume = 1.0};
+        program.player.changed();
+        REQUIRE(program.untilPublished());
+    }
+    world.server.lapseClients();
+    int asked = 0;
+    bool isGone = false;
+    seconds gone{0};
+    std::string broken = "/api/session/recover-local";
+    SUBCASE("while it is on its way here, and for longer than a transfer may take")
+    {
+        broken = "/api/session/transfer";
+        gone = 5min;
+    }
+    SUBCASE("for a moment") { gone = 1s; }
+    SUBCASE("until the second attempt") { gone = 3s; }
+    SUBCASE("for longer than the attempts take") { gone = 30s; }
+    SUBCASE("three times")
+    {
+        gone = 30s;
+        asked = -2;
+    }
+    SUBCASE("not at all, but the server answers with errors") {}
+    const bool breaks = gone > 0s;
+    world.server.intercept = [&](const FakePlaybackServer::Request &request) -> std::optional<FakePlaybackServer::Reply> {
+        if (isGone) return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable};
+        if (request.path != broken) return std::nullopt;
+        if (!breaks) return FakePlaybackServer::Reply{.status = 503, .body = Json::object()};
+        if (++asked > 1) return std::nullopt;
+        isGone = true;
+        return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable};
+    };
+    Program program(world);
+    program.start();
+    if (!breaks) {
+        CHECK(program.until([&] { return program.session->isRecoveryRetryable(); }));
+        CHECK_FALSE(program.session->awaitsSpoken());
+        CHECK(program.until([&] { return program.session->isConnected(); }));
+        CHECK_FALSE(program.player.held.loaded);
+        return;
+    }
+    const MonotonicTime longest = world.clock.loop.now() + 10min;
+    while (!program.player.held.loaded && world.clock.loop.now() < longest) {
+        world.clock.advance(100ms);
+        if (!isGone) continue;
+        world.server.dropSockets();
+        world.clock.advance(gone);
+        CHECK(program.session->awaitsSpoken());
+        CHECK_FALSE(program.session->isRecoveryRetryable());
+        isGone = false;
+    }
+    CHECK(program.player.held.media == media);
+    CHECK(program.player.state.state == "paused");
+    CHECK(program.until([&] { return world.server.clientIsActive(); }));
+    CHECK_FALSE(program.session->awaitsSpoken());
+}
+
 TEST_CASE("a restart says that a book played last, and no song")
 {
     SUBCASE("a book") { restartOffline("spoken"); }

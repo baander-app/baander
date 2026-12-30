@@ -224,9 +224,9 @@ class Media3PlayerTest {
     fun `a file without places fails where another place was asked for, and tells none before that`() {
         serveWithoutPlaces()
         player.open(fileAt("without-places.mka", start = 1.5), paused = false, Reports(1))
-        until("1 ended FAILED")
+        until("1 ended NO_PLACES")
         pass(3000)
-        assertEquals(listOf("1 ended FAILED"), told.filterNot { it == "1 loading" })
+        assertEquals(listOf("1 ended NO_PLACES"), told.filterNot { it == "1 loading" })
         assertEquals(emptyList<Double>(), positions)
     }
 
@@ -236,7 +236,7 @@ class Media3PlayerTest {
         player.open(fileAt("without-places.mka"), paused = true, Reports(1))
         until("1 started")
         player.seek(1, 1.5)
-        assertEquals("1 ended FAILED", told.last())
+        assertEquals("1 ended NO_PLACES", told.last())
         player.setPaused(1, false)
         repeat(100) { pass(10) }
         assertEquals(emptyList<Double>(), positions)

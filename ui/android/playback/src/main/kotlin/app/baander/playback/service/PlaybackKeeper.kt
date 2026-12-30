@@ -108,8 +108,11 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     /** Before the app ended a book or an episode played last. */
     private var wasSpokenLast = false
 
+    /** One has been here since the app began, so that the queue is there because somebody went back to it. */
+    private var hasHadSpoken = false
+
     /** This is the queue of songs, which is not what the person means with a play button outside the app. */
-    private fun isOldQueue(now: Playback) = wasSpokenLast && !hasPlayed && !now.isSpoken
+    private fun isOldQueue(now: Playback) = wasSpokenLast && !hasHadSpoken && !hasPlayed && !now.isSpoken
 
     /** What there is to play here. The core is asked anew, because the news of the devices can come before that of the music. */
     private suspend fun whatIsHere(): Playback? = core.playback.firstOrNull()?.takeIf { it.isHere && !isOldQueue(it) }
@@ -213,6 +216,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         playback.value = now
         toldAt = SystemClock.elapsedRealtime()
         if (!now.isHere) isHeld = false
+        if (now.isSpoken) hasHadSpoken = true
         if (now.playsHere) {
             hasPlayed = true
             isPutAway = false
@@ -299,7 +303,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         withTimeoutOrNull(PLACE_LIMIT) { isThere.first { it } }
     }
 
-    private val isThere = combine(playback, devices) { now, devices -> now.kind.isNotEmpty() && (hasPlayed || devices.isRestored) }
+    private val isThere = combine(playback, devices) { now, devices ->
+        now.kind.isNotEmpty() && (hasPlayed || devices.isRestored) || wasSpokenLast && devices.isSettled
+    }
 
     internal fun next() = skip("playback.next")
     internal fun previous() = skip("playback.previous")

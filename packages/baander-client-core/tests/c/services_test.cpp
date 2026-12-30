@@ -572,6 +572,7 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     report(BAANDER_ITEM_ENDED, BAANDER_END_FINISHED);
     report(BAANDER_ITEM_ENDED, BAANDER_END_FAILED);
     report(BAANDER_ITEM_ENDED, BAANDER_END_NO_OUTPUT);
+    report(BAANDER_ITEM_ENDED, BAANDER_END_NO_PLACES);
     report(BAANDER_ITEM_BUFFERED, 90);
     report(BAANDER_ITEM_FRAME_RATE, 24);
     report(BAANDER_ITEM_HDR, 1);
@@ -594,7 +595,7 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     app.run();
     CHECK(said == std::vector<std::string>{
         "started 7", "settled 7", "position 7 61", "duration 7 200", "sampleRate 7 44100", "pauseChanged 7 1", "waitingChanged 7 1",
-        "exactnessChanged", "bufferWanted 7", "bufferGrew 7", "bufferFailed 7", "ended 7 0", "ended 7 1", "ended 7 2",
+        "exactnessChanged", "bufferWanted 7", "bufferGrew 7", "bufferFailed 7", "ended 7 0", "ended 7 1", "ended 7 2", "ended 7 3",
         "buffered 7 90", "frameRate 7 24", "hdrChanged 7 1", "passthroughChanged 7 1", "loading 7", "sampleRate 7 0", "ended 7 1", "hdmi=Television", "usb=Headphones", "contents 7"});
     CHECK(contents == ItemContents{
         .audioTracks = {{.key = "1", .index = 1, .language = "en", .title = "Director", .codec = "aac", .channels = 6,
@@ -607,7 +608,7 @@ TEST_CASE_FIXTURE(Fixture, "what the player reports arrives in the next run")
     app.client->player()->setHandlers({});
     report(BAANDER_ITEM_STARTED);
     app.run();
-    CHECK(said.size() == 24);
+    CHECK(said.size() == 25);
 }
 
 TEST_CASE_FIXTURE(Fixture, "a request fills a buffer of the player")

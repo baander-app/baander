@@ -1,5 +1,7 @@
 package app.baander.library
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.ImageDecoder
 import android.util.LruCache
 import androidx.compose.foundation.layout.Box
@@ -56,11 +58,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** The bytes that pictures may take: an eighth of what Android gives an app usually. The large heap of this one is for its books. */
+val Context.pictureMemory get() = getSystemService(ActivityManager::class.java).memoryClass * 1024 * 1024 / 8
+
 /**
  * The covers, posters and photos of one account. They are in memory only, because the server forbids to store them, and
  * at most [limit] bytes of them. The main thread asks for them.
  */
-class Covers(private val core: ClientCore, private val scope: CoroutineScope, limit: Int = (Runtime.getRuntime().maxMemory() / 8).toInt()) {
+class Covers(private val core: ClientCore, private val scope: CoroutineScope, limit: Int) {
     private data class Key(val address: String, val size: IntSize)
 
     private class Request(val picture: Deferred<ImageBitmap?>) {

@@ -99,7 +99,7 @@ public:
     void next();
     void previous();
     void seek(double seconds);
-    void seekBy(double seconds) { seek(position() + seconds); }
+    void seekBy(double seconds);
     void setVolume(double volume);
 
     /** Empties the music queue on the device that plays it, which ends its music. */

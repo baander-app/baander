@@ -120,6 +120,10 @@ class PlaybackKeeperTest {
         assertFalse(core.playback.value.playing)
     }
 
+    private companion object {
+        const val UNANSWERED = "The server did not answer the check of previous local playback."
+    }
+
     private val asked get() = checkNotNull(audio.lastAudioFocusRequest?.audioFocusRequest)
 
     @Test
@@ -601,6 +605,47 @@ class PlaybackKeeperTest {
         pass()
         assertEquals(0, core.count("playback"))
         assertTrue(shown.isNothing)
+    }
+
+    @Test
+    fun `a play button lets go of a book at once when the server cannot say what played`() {
+        restartAfterBook()
+        keeper.play()
+        keeper.cameToForeground()
+        pass(3.0)
+        // The connection stands, and the core has asked often enough.
+        core.devices.value = Devices(recovery = UNANSWERED, awaitsSpoken = true)
+        pass(3.0)
+        assertTrue(shown.wants)
+        core.devices.value = Devices(connected = true, recovery = UNANSWERED, recoveryRetryable = true)
+        pass(2.0)
+        assertTrue(shown.isNothing)
+        assertFalse(isConnected || isAwake || hasService)
+        assertEquals(0, core.count("playback"))
+    }
+
+    @Test
+    fun `the music that follows the book is offered and played as any other`() {
+        restartAfterBook()
+        keeper.play()
+        pass(1.0)
+        keeper.pause()
+        core.playback.value = book(playing = false)
+        core.devices.value = Devices(connected = true)
+        pass()
+        page.setup()
+        core.playback.value = song(playing = false)
+        pass()
+        assertEquals(core.playback.value, shown.music)
+        hide()
+        pass(5.0)
+        val card = CoroutineScope(Dispatchers.Main).async { keeper.lastMusic() }
+        pass()
+        assertEquals("song-1", card.getCompleted()?.id)
+        keeper.play()
+        keeper.cameToForeground()
+        pass()
+        assertTrue(core.playback.value.playing)
     }
 
     @Test

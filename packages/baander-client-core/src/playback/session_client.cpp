@@ -292,7 +292,7 @@ void PlaybackSessionClient::attach(ApiClient &api, const std::string &account, L
         recoveryRecord_ = record;
         recovery_ = Recovery::Waiting;
         awaitsSpoken_ = isSpoken(record["checkpoint"]["media"]);
-        attachment_.connect(socket.connected, [this] { act([this] { startRecovery(); }); });
+        attachment_.connect(socket.connected, [this] { act([this] { recoverOverNewConnection(); }); });
         if (socket.isConnected()) startRecovery();
     });
 }
@@ -320,6 +320,7 @@ void PlaybackSessionClient::detach()
 void PlaybackSessionClient::reset()
 {
     attachment_.restart();
+    recovering_.restart();
     endpoint_.detach();
     api_ = nullptr;
     socket_ = nullptr;
@@ -377,8 +378,11 @@ void PlaybackSessionClient::handleRegistered()
     // A song, a book or an episode comes back as it was, paused. A video would open the player unasked.
     if (recovery_ == Recovery::Recovered && isResumable() && (isSong(media) || isSpoken(media))
         && sameMedia(media, recoveryRecord_["checkpoint"]["media"])) {
-        enqueueTransfer({}, true, [this](bool) { awaitsSpoken_ = false; });
-    } else if (recovery_ != Recovery::Retryable) {
+        enqueueTransfer({}, true, [this](bool ok) {
+            // After a connection that broke meanwhile the next registration asks again.
+            if (ok || isConnected()) awaitsSpoken_ = false;
+        });
+    } else {
         awaitsSpoken_ = false;
     }
     startNext();
@@ -1506,6 +1510,17 @@ void PlaybackSessionClient::finish(bool ok, const std::string &message)
 
 // Recovery of playback that a crash left behind
 
+void PlaybackSessionClient::recoverOverNewConnection()
+{
+    if (awaitsSpoken_ && recovery_ == Recovery::Running) recovery_ = Recovery::Waiting;
+    if (awaitsSpoken_ && recovery_ == Recovery::Waiting) {
+        recovering_.restart();
+        recoveryTimer_.stop();
+        recoveryAttempts_ = 0;
+    }
+    startRecovery();
+}
+
 void PlaybackSessionClient::startRecovery()
 {
     if (recovery_ != Recovery::Waiting) return;
@@ -1515,13 +1530,17 @@ void PlaybackSessionClient::startRecovery()
     changed_ = true;
     Json body = recoveryRecord_;
     body.remove("recoveryExpiresAt");
-    api_->send(jsonRequest("POST", "/api/session/recover-local", body), attachment_.callback([this](const ApiAnswer &answer) {
+    api_->send(jsonRequest("POST", "/api/session/recover-local", body), recovering_.callback([this](const ApiAnswer &answer) {
         act([&] {
             if (answer.ok()) return finishRecovery(Recovery::Recovered);
             if (!isUnanswered(answer) && answer.status != 401) return finishRecovery(Recovery::Refused);
-            if (++recoveryAttempts_ >= kMaxRecoveryAttempts) return finishRecovery(Recovery::Retryable);
+            const bool isLast = ++recoveryAttempts_ >= kMaxRecoveryAttempts;
+            // Without a connection the attempts say nothing about the server, and only the next one brings the book. A
+            // registration before that would retire what the record names.
+            const bool waitsForConnection = awaitsSpoken_ && !socket_->isConnected();
+            if (isLast && !waitsForConnection) return finishRecovery(Recovery::Retryable);
             recovery_ = Recovery::Waiting;
-            recoveryTimer_.start(timings_.retry * (1 << recoveryAttempts_));
+            if (!isLast) recoveryTimer_.start(timings_.retry * (1 << recoveryAttempts_));
         });
     }));
 }
@@ -1530,6 +1549,7 @@ void PlaybackSessionClient::finishRecovery(Recovery outcome)
 {
     recovery_ = outcome;
     changed_ = true;
+    if (outcome != Recovery::Recovered) awaitsSpoken_ = false;
     // The registration retires this installation's earlier incarnation, and the server then lets go
     // of its playback at the last position it was told.
     if (!std::exchange(endpointAttached_, true)) endpoint_.attach(*api_, *socket_);

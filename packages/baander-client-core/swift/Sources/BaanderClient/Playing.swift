@@ -73,6 +73,8 @@ public struct PlayerEvents {
         case failed = 1
         /// No sound output could be opened, so another version of the media would not sound either.
         case noOutput = 2
+        /// The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays.
+        case noPlaces = 3
     }
 
     weak var core: Core?

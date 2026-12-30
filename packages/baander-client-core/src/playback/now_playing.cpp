@@ -378,6 +378,12 @@ void NowPlaying::seek(double seconds)
     else players_.music.seek(target);
 }
 
+void NowPlaying::seekBy(double seconds)
+{
+    if (isVideoHere() || spoken_.item() == nullptr) seek(position() + seconds);
+    else if (item_.canSeek) spoken_.skip(seconds);
+}
+
 void NowPlaying::setVolume(double volume)
 {
     if (!isVideoHere()) players_.music.setVolume(volume);

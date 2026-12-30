@@ -82,6 +82,7 @@ std::int32_t numberOf(TrackKind kind)
 PlayerEnd endOf(double value)
 {
     if (value == double{BAANDER_END_FINISHED}) return PlayerEnd::Finished;
+    if (value == double{BAANDER_END_NO_PLACES}) return PlayerEnd::NoPlaces;
     return value == double{BAANDER_END_NO_OUTPUT} ? PlayerEnd::NoOutput : PlayerEnd::Failed;
 }
 

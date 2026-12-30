@@ -29,10 +29,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
-/** What the pages of one account show and do, for as long as the [scope] is there. On a TV [isShared] says that several people use the device. */
-class Personal(private val core: ClientCore, private val account: String, val scope: CoroutineScope, val isShared: Boolean = false) {
+/**
+ * What the pages of one account show and do, for as long as the [scope] is there. Its pictures take [pictureMemory] bytes at
+ * most. On a TV [isShared] says that several people use the device.
+ */
+class Personal(
+    private val core: ClientCore, private val account: String, val scope: CoroutineScope, pictureMemory: Int, val isShared: Boolean = false,
+) {
     val news = News(scope)
-    val covers = Covers(core, scope)
+    val covers = Covers(core, scope, pictureMemory)
     val playing = Playing(core, news)
     val music = MusicActions(core, news, account)
     val viewing = Viewing(core, news)
@@ -84,7 +89,7 @@ class Personal(private val core: ClientCore, private val account: String, val sc
 }
 
 /** Holds the models of the account that is signed in. The next one gets new ones, and so nothing of what the first has seen. */
-class PersonalModels(private val core: ClientCore, private val isShared: Boolean = false) : ViewModel() {
+class PersonalModels(private val core: ClientCore, private val pictureMemory: Int, private val isShared: Boolean = false) : ViewModel() {
     private var owner: Any? = null
     private var current: Personal? = null
 
@@ -93,7 +98,7 @@ class PersonalModels(private val core: ClientCore, private val isShared: Boolean
         current?.takeIf { turn == owner }?.let { return it }
         forget()
         owner = turn
-        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), isShared).also { current = it }
+        return Personal(core, account, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), pictureMemory, isShared).also { current = it }
     }
 
     /** What plays for the account that is signed in. */

@@ -85,6 +85,8 @@ enum class PlayerEnd {
     Failed,
     /** No sound output could be opened, so another version of the media would not sound either. */
     NoOutput,
+    /** The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays. */
+    NoPlaces,
 };
 
 struct AudioOutput

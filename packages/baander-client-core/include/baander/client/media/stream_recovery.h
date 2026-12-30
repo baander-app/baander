@@ -34,8 +34,11 @@ public:
 
     StreamRecovery(Loop &loop, Probe probe, milliseconds patience = kPatience);
 
-    /** Starts a recovery, or continues the running one after its load failed or stalled. */
-    void interrupted(Cause cause, double position);
+    /**
+     * Starts a recovery, or continues the running one after its load failed or stalled. `spent` is what a new one has
+     * waited already, which its patience covers too.
+     */
+    void interrupted(Cause cause, double position, milliseconds spent = {});
     /** The load makes progress but does not play yet. */
     void progressed();
     void cancel();
