@@ -100,7 +100,7 @@ TEST_CASE("a page fits the stage, or its width")
     CHECK(place.width == doctest::Approx(400));
     CHECK(place.left == doctest::Approx(100));
     CHECK_FALSE(pages.room().any());
-    pages.switchFit();
+    pages.setFit(PageFit::Width);
     place = pages.place({1}, 0);
     CHECK(place.width == doctest::Approx(600));
     CHECK(place.height == doctest::Approx(1200));
@@ -110,7 +110,7 @@ TEST_CASE("a page fits the stage, or its width")
 TEST_CASE("a key moves within a page that is larger than the stage, and turns at its edge")
 {
     ReaderPages pages = opened(kNarrow);
-    pages.switchFit();
+    pages.setFit(PageFit::Width);
     pages.press(ReaderKey::Down);
     CHECK(pages.place({1}, 0).top == doctest::Approx(-200));
     CHECK(pages.page() == 1);
@@ -193,7 +193,7 @@ TEST_CASE("the zoom stays when the page turns, and another fit takes it back")
     pages.turn(1);
     CHECK(pages.view().zoom == 2);
     CHECK(pages.view().down == 0);
-    pages.switchFit();
+    pages.setFit(PageFit::Width);
     CHECK(pages.view().zoom == 1);
 }
 
@@ -221,6 +221,165 @@ TEST_CASE("a page without a neighbour does not follow a swipe")
     CHECK(pages.swipe() == 0);
     pages.swipeBy(-80);
     CHECK(pages.swipe() == -80);
+}
+
+TEST_CASE("the way back after a jump leads to the page before the jump, and is gone after its use")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    CHECK(pages.returnPage() == 0);
+    pages.jumpTo(60);
+    CHECK(pages.page() == 60);
+    CHECK(pages.returnPage() == 12);
+    pages.goBack();
+    CHECK(pages.page() == 12);
+    CHECK(pages.returnPage() == 0);
+    pages.goBack();
+    CHECK(pages.page() == 12);
+}
+
+TEST_CASE("the way back after a jump leads through several jumps, the last one first")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.jumpTo(60);
+    pages.press(ReaderKey::End);
+    pages.press(ReaderKey::Home);
+    for (const int page : {100, 60, 12}) {
+        CHECK(pages.returnPage() == page);
+        pages.goBack();
+        CHECK(pages.page() == page);
+    }
+    CHECK(pages.returnPage() == 0);
+}
+
+TEST_CASE("the way back after a jump is not there for a turn, and stays when the member turns after a jump")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.turn(1);
+    pages.press(ReaderKey::Right);
+    CHECK(pages.returnPage() == 0);
+    pages.jumpTo(60);
+    pages.turn(-1);
+    pages.swipeBy(-400);
+    pages.releaseSwipe(0);
+    CHECK(pages.returnPage() == 14);
+}
+
+TEST_CASE("the way back after a jump is not needed for a page that is in sight already")
+{
+    ReaderPages pages = opened(kWide, 100, 40);
+    CHECK(pages.around().shown == Spread{40, 41});
+    pages.jumpTo(41);
+    CHECK(pages.page() == 41);
+    CHECK(pages.around().shown == Spread{40, 41});
+    CHECK(pages.returnPage() == 0);
+}
+
+TEST_CASE("the way back after a jump leads from the last page back when a mark lies past the end")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.jumpTo(120);
+    CHECK(pages.page() == 100);
+    CHECK(pages.returnPage() == 12);
+}
+
+TEST_CASE("the place that is remembered is a page that the member turned to, not one that a link or a jump opened")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    CHECK_FALSE(pages.hasTurned());
+    pages.turn(1);
+    CHECK(pages.hasTurned());
+    pages.jumpTo(60);
+    CHECK_FALSE(pages.hasTurned());
+    pages.turn(1);
+    CHECK(pages.hasTurned());
+    // At the end there is nothing to turn to.
+    pages.press(ReaderKey::End);
+    pages.turn(1);
+    CHECK_FALSE(pages.hasTurned());
+}
+
+TEST_CASE("the place that is remembered stays at page 12 after a look at the last page")
+{
+    ReaderPages pages = opened(kNarrow, 100, 11);
+    pages.turn(1);
+    pages.press(ReaderKey::End);
+    CHECK(pages.page() == 100);
+    CHECK_FALSE(pages.hasTurned());
+    pages.goBack();
+    CHECK(pages.page() == 12);
+    CHECK(pages.hasTurned());
+}
+
+TEST_CASE("the place that is remembered returns with the member who read on elsewhere and goes back")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.jumpTo(60);
+    pages.turn(1);
+    pages.goBack();
+    CHECK(pages.page() == 12);
+    CHECK(pages.hasTurned());
+}
+
+TEST_CASE("the place that is remembered does not come about by going back alone")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.jumpTo(60);
+    pages.goBack();
+    CHECK_FALSE(pages.hasTurned());
+}
+
+TEST_CASE("the place that is remembered is kept when the other page of the pair is chosen")
+{
+    ReaderPages pages = opened(kWide, 100, 38);
+    pages.turn(1);
+    pages.jumpTo(41);
+    CHECK(pages.page() == 41);
+    CHECK(pages.hasTurned());
+}
+
+TEST_CASE("a page that an app opens again counts as turned to, without a way back")
+{
+    ReaderPages pages = opened(kNarrow, 100, 12);
+    pages.turnTo(40);
+    CHECK(pages.page() == 40);
+    CHECK(pages.hasTurned());
+    CHECK(pages.returnPage() == 0);
+}
+
+TEST_CASE("the pages side by side are two from 900 points on where they have to fit")
+{
+    CHECK_FALSE(opened({.width = 899, .height = 800}, 7, 4).showsTwoPages());
+    CHECK(opened({.width = 900, .height = 800}, 7, 4).showsTwoPages());
+}
+
+TEST_CASE("the pages side by side are as many as the member chose, whatever the width")
+{
+    for (const double width : {899.0, 900.0}) {
+        ReaderPages pages = opened({.width = width, .height = 800}, 7, 4);
+        pages.setLayout(PageLayout::Two);
+        CHECK(pages.showsTwoPages());
+        pages.setLayout(PageLayout::One);
+        CHECK_FALSE(pages.showsTwoPages());
+    }
+}
+
+TEST_CASE("the pages side by side keep the page when the choice changes")
+{
+    ReaderPages pages = opened(kWide, 7, 4);
+    pages.jumpTo(5);
+    CHECK(pages.around().shown == Spread{4, 5});
+    pages.setLayout(PageLayout::One);
+    CHECK(pages.around().shown == Spread{5});
+}
+
+TEST_CASE("a jump to the right page of an enlarged pair brings that page into view")
+{
+    ReaderPages pages = opened(kWide, 100, 40);
+    pages.zoomBy(3, {});
+    pages.jumpTo(41);
+    CHECK_FALSE(pages.room().right);
+    pages.jumpTo(40);
+    CHECK_FALSE(pages.room().left);
 }
 
 TEST_CASE("the keys have names")

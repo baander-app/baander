@@ -23,6 +23,12 @@ std::string pageProblem(const std::string &failure)
     return problem.empty() ? "This page could not be loaded." : problem;
 }
 
+/** What a screen reader calls a page. */
+std::string pageLabel(int page, bool bookmarked)
+{
+    return "Page " + std::to_string(page) + (bookmarked ? ", bookmarked" : "");
+}
+
 bool mayRetryPage(const std::string &failure)
 {
     return !failure.empty() && (issueProblem(failure).empty() || mayComeBack(failure));
@@ -30,11 +36,14 @@ bool mayRetryPage(const std::string &failure)
 
 } // namespace
 
-IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, std::string issueId, std::optional<int> askedPage, DateWords words)
+IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
+                         std::optional<int> askedPage, DateWords words)
     : loop_(loop)
     , api_(api)
     , positions_(positions)
-    , issueId_(std::move(issueId))
+    , views_(views)
+    , marks_(std::move(marks))
+    , issueId_(marks_->issueId())
     , askedPage_(askedPage)
     , words_(std::move(words))
     , pictures_(loop, api, issueId_)
@@ -42,12 +51,22 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions
     , search_(loop, api, issueId_)
 {
     scope_.connect(pictures_.changed, [this] { changed(); });
+    scope_.connect(pictures_.smallChanged, [this] { overviewChanged(); });
+    scope_.connect(marks_->changed, [this] {
+        changed();
+        overviewChanged();
+    });
+    scope_.connect(views_.changed, [this] {
+        followView();
+        show();
+    });
     scope_.connect(search_.changed, [this] { searchChanged(); });
     scope_.connect(hands_.tapped, [this] {
         ++taps_;
         changed();
     });
     read();
+    setShown(true);
 }
 
 IssueReader::~IssueReader()
@@ -84,9 +103,30 @@ void IssueReader::opened(const ApiAnswer &answer)
     const int pageCount = issue_["state"].string() == "readable" ? static_cast<int>(issue_["pageCount"].integer(static_cast<std::int64_t>(sizes.size()))) : 0;
     if (pageCount <= 0) return changed();
     pages_.emplace(pageCount, std::move(sizes), askedPage_ ? askedPage_ : maybeInt(issue_["reading"]["page"]));
+    followView();
     pages_->resize(stage_);
     searchChanged();
     show();
+    overviewChanged();
+}
+
+void IssueReader::followView()
+{
+    if (!pages_) return;
+    const ReaderView &view = views_.chosen();
+    pages_->setLayout(view.layout);
+    pages_->setFit(view.fit);
+}
+
+void IssueReader::setShown(bool shown)
+{
+    marksShown_ = shown ? marks_->show() : Connection();
+    if (!shown) positions_.leave();
+}
+
+void IssueReader::overlook(int first, int last)
+{
+    if (pages_) pictures_.overlook(first, last, pages_->pageCount());
 }
 
 void IssueReader::resize(const StageSize &stage, double pixelRatio)
@@ -132,6 +172,7 @@ bool IssueReader::needsLargePictures(const Spread &shown) const
 
 void IssueReader::show()
 {
+    if (!pages_) return changed();
     // How many pages stand side by side is known with the size of the stage.
     if (stage_.width > 0 && stage_.height > 0) {
         const Spread shown = pages_->around().shown;
@@ -142,9 +183,11 @@ void IssueReader::show()
             pictures_.show(shown_);
             readTexts(shown);
             searchChanged();
+            current_ = 0;
         }
+        if (std::exchange(current_, pages_->page()) != pages_->page()) overviewChanged();
         const int page = pages_->readPage();
-        const bool isRead = !askedPage_ && page == pages_->pageCount();
+        const bool isRead = !askedPage_ && pages_->returnPage() == 0 && page == pages_->pageCount();
         if (page != stood_ && (pages_->hasTurned() || isRead)) {
             stood_ = page;
             positions_.stand(issueId_, page);
@@ -182,6 +225,8 @@ Json IssueReader::sheet(const Spread &spread, int side) const
         const auto text = texts_.find(page);
         pages.append(Json::object({
             {"page", page},
+            {"bookmarked", marks_->isBookmarked(page)},
+            {"label", pageLabel(page, marks_->isBookmarked(page))},
             {"left", left},
             {"width", width},
             {"picture", picture.usual ? kUsualPageWidth : 0},
@@ -205,6 +250,57 @@ Json IssueReader::sheet(const Spread &spread, int side) const
     });
 }
 
+std::string IssueReader::shownText(const Spread &shown) const
+{
+    const std::string name = spreadName(shown, pages_->pageCount());
+    Spread marked = shown;
+    std::erase_if(marked, [this](int page) { return !marks_->isBookmarked(page); });
+    if (marked.empty()) return name;
+    if (marked.size() == shown.size()) return name + (shown.size() > 1 ? ", both bookmarked" : ", bookmarked");
+    return name + ", page " + std::to_string(marked.front()) + " bookmarked";
+}
+
+Json IssueReader::bookmarkState() const
+{
+    const int page = pages_->page();
+    const bool isSet = marks_->isBookmarked(page);
+    return Json::object({
+        {"page", page},
+        {"set", isSet},
+        {"note", marks_->bookmark(page)["note"].string()},
+        {"label", (isSet ? "Remove the bookmark of page " : "Bookmark page ") + std::to_string(page)},
+        {"pending", marks_->isPending(page)},
+    });
+}
+
+Json IssueReader::neighbour(const char *which, const char *words) const
+{
+    const Json &issue = issue_[which];
+    if (issue.isNull()) return {};
+    const std::string name = issueLabel(issue_["publication"]["title"].string(), readDesignation(issue["designation"]), words_).name;
+    return Json::object({{"issueId", issue["publicId"]}, {"name", name}, {"label", std::string(words) + ": " + name}});
+}
+
+Json IssueReader::overview() const
+{
+    Json pages = Json::array();
+    for (int page = 1; page <= pageCount(); ++page) {
+        const bool isBookmarked = marks_->isBookmarked(page);
+        pages.append(Json::object({
+            {"key", std::to_string(page)},
+            {"page", page},
+            {"number", std::to_string(page)},
+            {"aspect", pages_->aspectOf(page)},
+            {"shown", std::ranges::contains(shown_.pages, page)},
+            {"bookmarked", isBookmarked},
+            {"label", pageLabel(page, isBookmarked)},
+            {"picture", pictures_.picture(page, kSmallPageWidth) != nullptr ? kSmallPageWidth : 0},
+            {"failed", pictures_.hasFailedSmall(page)},
+        }));
+    }
+    return Json::object({{"loading", !pages_}, {"current", pages_ ? pages_->page() : 0}, {"pages", std::move(pages)}});
+}
+
 Json IssueReader::state() const
 {
     Json state = Json::object({
@@ -216,12 +312,22 @@ Json IssueReader::state() const
         {"taps", taps_},
         {"controlsRest", kControlsRest.count()},
     });
+    state = merged(std::move(state), toJson(views_.chosen()));
+    state.set("viewChoices", readerViewChoices());
+    state.set("viewHeadings", readerViewHeadings());
+    state.set("noteLimit", kLongestNote);
     if (!failure_ && !issue_.isNull() && !pages_) state.set("message", issue_["problemText"].maybeString().value_or("This issue has no pages."));
     if (!pages_) return state;
     const ReaderPages::Around around = pages_->around();
     state.set("pageCount", pages_->pageCount());
     state.set("page", pages_->page());
-    state.set("shownText", spreadName(around.shown, pages_->pageCount()));
+    state.set("shownText", shownText(around.shown));
+    state.set("bookmark", bookmarkState());
+    const int back = pages_->returnPage();
+    state.set("returnPage", back);
+    state.set("returnLabel", back > 0 ? "Back to page " + std::to_string(back) : std::string());
+    state.set("nextIssue", around.after.empty() ? neighbour("next", "Next issue") : Json());
+    state.set("previousIssue", around.before.empty() ? neighbour("previous", "Previous issue") : Json());
     state.set("before", !around.before.empty());
     state.set("after", !around.after.empty());
     state.set("turned", pages_->hasTurned());

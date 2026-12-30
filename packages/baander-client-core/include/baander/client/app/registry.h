@@ -83,8 +83,14 @@ public:
     template<class... Signals>
     void addState(std::string name, Loop &loop, std::function<Json()> value, Signals &...changes)
     {
-        addState(std::move(name), [&loop, value = std::move(value), &changes...](const NamedCall &, Report report) {
-            auto follower = std::make_shared<Follower>(loop, value, std::move(report));
+        addState(std::move(name), loop, [value = std::move(value)](const NamedCall &) { return value; }, changes...);
+    }
+    /** The same for a value that `begin` makes for one watch. What that value holds goes with the watch. */
+    template<class... Signals>
+    void addState(std::string name, Loop &loop, std::function<std::function<Json()>(const NamedCall &)> begin, Signals &...changes)
+    {
+        addState(std::move(name), [&loop, begin = std::move(begin), &changes...](const NamedCall &call, Report report) {
+            auto follower = std::make_shared<Follower>(loop, begin(call), std::move(report));
             (follower->scope.connect(changes, [follower = follower.get()](const auto &...) { follower->look(); }), ...);
             follower->tell();
             return Connection([follower]() mutable { follower.reset(); });

@@ -99,6 +99,8 @@ public:
 
     baander::core::ApiClient *apiClient() { return &api_; }
     client::AccountSession &session() { return session_; }
+    client::Storage &storage() { return storage_; }
+    client::Log &log() { return log_; }
     QString dataDirectory() const { return dataDirectory_; }
 
     bool isAuthenticated() const { return session_.isAuthenticated(); }

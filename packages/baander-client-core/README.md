@@ -196,6 +196,9 @@ layout and the theme, so those names fail there with its answer.
 | `reading.search` | The pages of all issues that have the words `q`. Without words it finds nothing, and only their first 200 characters count. See below |
 | `reading.reader` | The open issue `issueId`, for as long as it is watched. With `page`, which a search result gives, it opens at that page, and without one where the member stopped. See below |
 | `reading.readerSearch` | The search in the open issue, which `reading.find` begins. See below |
+| `reading.overview` | Every page of the open issue `issueId`, for small pictures of them. See below |
+| `reading.marks` | The member's bookmarks in the issue `issueId`, by page. It has the members of every read, but no parts. See below |
+| `reading.allMarks` | A list of the member's bookmarks in all issues, the newest change first, with `q`: a note has to hold each of its words. See below |
 | `downloads.list` | The downloads that the server prepares or keeps, those that ended without reaching a device and the files of this computer, the newest first and one row for each, see below. `more` reads the next page of those that did not arrive. `value` has `devices`, each with `publicId`, `name` and `isThis`, and `problem`, a sentence when a finished file could not be fetched by itself. Offline it has the files of this computer. While an account is signed in, the core reads the list without a watch as well, to fetch what the server has finished for this computer |
 | `downloads.storage` | `folder`, `storedText`, `freeText` |
 | `downloads.presets` | The presets of the device `deviceId`, or of this computer without one. `value` has `devices` and the `defaultPreset`, or null |
@@ -319,20 +322,68 @@ operations. The command `retry` reads an issue again that could not be opened.
 | `status` | `opening`, `reading`, `failed` when the issue could not be loaded, or `unreadable` |
 | `issue`, `busy` | the row of an issue, or null; whether it is being read |
 | `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
-| `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64` |
+| `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64`, which also says what is bookmarked |
 | `before`, `after` | whether there is something to turn to |
-| `turned` | whether the member has turned to another page since the issue opened. From then on an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
-| `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether the area is wide enough for two pages, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
+| `turned` | whether the member turned to the shown page. It is false when the issue opens and after a jump. From the first turn on an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
+| `returnPage`, `returnLabel` | the page that `reading.goBack` leads to, 0 for none, and `Back to page 12` |
+| `nextIssue`, `previousIssue` | on the last page the next newer issue of the title, on the first page the one before: `issueId`, `name` and `label`, such as `Next issue: 24 December 2026`. Otherwise null |
+| `bookmark` | about the `page` that the reader stands at, also when two are shown: whether it is `set`, its `note`, the `label` of the button, and whether the change is `pending` at the server |
+| `layout`, `fit`, `paper`, `panel` | the view that the member chose with `reading.setView`. They are there in every status |
+| `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each |
+| `noteLimit` | how many characters a note may have |
+| `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether two pages stand side by side where they can, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
 | `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1), `offset`, where its area begins, `left`, `top`, `width` and `height` in that area, and `pages` |
-| `sheets[].pages` | `page`, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, and for a shown page its `text` for a screen reader |
+| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, and for a shown page its `text` for a screen reader |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `controlsRest` | after how many milliseconds without input the controls go away |
 
-The core holds the pictures of the shown pages, two before them and four after them, and forgets all others.
+The core holds the pictures of the shown pages, two before them and four after them, and forgets all others but the small
+ones of the overview.
 
 The core reports no position for an issue that was opened at a `page` until the member turns to another one. This holds
 for the last page too, which would otherwise mark the issue as read.
+
+`reading.goTo`, and `home` and `end` of `reading.press`, jump. A jump that shows other pages leaves the page before it for
+`reading.goBack`, and several jumps lead back one after the other. After a jump the core reports no position until the
+member turns a page. The way back restores the place of a member who had turned to that page, or who has turned pages since
+the jump. A turn is no jump and keeps the way back, and so does the other page of a shown pair, which only becomes the
+page that the reader stands at.
+
+The view belongs to the account on this device and holds for all issues. `layout` is `automatic`, which shows two pages from
+900 points of width on, `one` or `two`. `fit` is `page` or `width`. `paper` is `printed`, `warm`, `dimmed` or `inverted`, and
+the app colours the pages. `panel` is the tab that the panel of an app showed last, `pages` or `bookmarks`.
+
+`reading.overview` has `loading`, `current`, the page that the reader stands at, and `pages`, one row for each page at once:
+
+| Member | Value |
+|---|---|
+| `key`, `page`, `number`, `label` | the page, its number as text, and `Page 40, bookmarked` for a screen reader |
+| `aspect` | the width of the page divided by its height, for a place that does not change when the picture comes |
+| `shown`, `bookmarked` | whether the reader shows the page, and whether it has a bookmark |
+| `picture`, `failed` | 240, the width to ask `reading.picture` for, once the small picture is there, or 0; whether it could not be loaded |
+
+`reading.overviewSight` says which pages an app shows of it. The core loads the small pictures of those first and of twelve
+more on each side, four at a time, while no page of the reader waits. It gives up one that goes out of sight on its way. When
+nobody watches the overview any more it loads none. What is there stays until the issue closes, and a picture that failed is
+asked for again when its page comes back into sight.
+
+The rows of `reading.marks` and `reading.allMarks` have:
+
+| Member | Value |
+|---|---|
+| `key` | stays the same from the press on |
+| `markId` | the server's id, empty until the server has answered |
+| `issueId`, `page`, `kind`, `note` | the kind is `bookmark` |
+| `title`, `text`, `label` | `Page 40`, the note, and both for a screen reader |
+| `openPage` | the page for `reading.goTo`. A shorter file can leave a mark past the end, which opens the last page |
+| `shown` | in `reading.marks`, whether the reader shows that page |
+| `issueName`, `coverUrl`, `issue` | in `reading.allMarks`, whose `label` begins with the name of the issue |
+
+`value.message` is the sentence in the place of rows when there are none. A change of this device shows at once in the
+reader, the overview and the marks of the issue, and a removed row leaves `reading.allMarks`. When the server refuses the
+change it goes back, and the operation fails with the reason. The core believes no answer that the server may have given
+before the change. The marks of the member's other devices come through the live updates while the issue is watched.
 
 An app searches the pages when the person submits the words, not while they type. The server answers with the best 50
 pages at most. The `value` of `reading.search` has:
@@ -605,14 +656,20 @@ again after a failure.
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next seven rows |
-| `reading.turn`, `reading.goTo` | `step`, 1 or -1; `page` | |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows |
+| `reading.turn` | `step`, 1 or -1 | |
+| `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it | |
+| `reading.goBack` | | |
 | `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`. It moves within a page that is larger than the area, and turns at its edge | |
-| `reading.switchFit`, `reading.shiftPairs` | | |
+| `reading.shiftPairs` | | |
 | `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
 | `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |
 | `reading.retryPage` | `page` | |
+| `reading.setView`, `reading.switchFit` | any of `layout`, `fit`, `paper` and `panel` by the values in `reading.reader`; nothing for the other fit | nothing. It works without an open issue, and fails with `invalid_view` for a value that is no choice |
+| `reading.setBookmark` | `issueId`, `page`, and `note` when it is to change. An empty note goes, and without the parameter it stays | `page` and `message`, a sentence for a notice |
+| `reading.removeMark` | `issueId`, and `page` or `markId`. `note` is the one that the row has, for an issue that is not open | `page`, `message`, and `restore`, the parameters with which `reading.setBookmark` brings the bookmark and its note back |
+| `reading.overviewSight` | `first` and `last`, the pages in sight, both inclusive, or 0 for none | nothing: `reading.overview` shows what follows |
 | `reading.find` | `q`, what the person looks for in the open issue. An empty text ends the search | nothing: `reading.readerSearch` shows what follows |
 | `reading.picture` | `issueId`, `page`, and `width` as the state has it | the bytes of the picture with their media type, within the call. It fails with `not_possible` once the page is out of reach |
 | `viewing.setWatched` | `kind` (`movie`, `episode`, `season` or `series`), `publicId`, `watched` | what the server answers. Every state that shows the title has the change at once |

@@ -5,6 +5,8 @@
 #include "baander/client/base/signal.h"
 #include "baander/client/members/member_account.h"
 #include "baander/client/members/member_live_session.h"
+#include "baander/client/platform/log.h"
+#include "baander/client/platform/storage.h"
 
 #include <QVariant>
 
@@ -22,9 +24,9 @@ class MemberClient final : public desktop::ClientNames
     Q_OBJECT
 
 public:
-    /** `addNames` adds those of what outlives this, such as the players. */
-    MemberClient(std::shared_ptr<client::MemberLiveSession> session, const std::function<void(client::Registry &names)> &addNames,
-                 QObject *parent = nullptr);
+    /** `addNames` adds those of what outlives this, such as the players. The storage and the log have to outlive it too. */
+    MemberClient(std::shared_ptr<client::MemberLiveSession> session, client::Storage &storage, client::Log &log,
+                 const std::function<void(client::Registry &names)> &addNames, QObject *parent = nullptr);
     ~MemberClient() override;
 
     /** The turn of the member is over. */

@@ -329,6 +329,17 @@ server may have given that answer before the change. They have the new data befo
 Such a screen neither sets `held` during its writes nor reads again after them. `addChange` makes an
 operation of a change.
 
+A change that has to show before the server has answered needs a class of its own. `PageMarks` does this for
+the bookmarks of an open issue. It keeps the marks that were read apart from the changes that wait for an
+answer, and shows the marks with those changes made. A read that is on its way when the member presses is
+dropped and made again after the change. When the server refuses, the change goes and the marks are read
+again, because the change may have been made and only its answer lost. An `OwnChanges` sends the requests, so
+they arrive after the screen has gone and two changes of one page keep their order.
+
+A choice that belongs to an account on one device stays in the app's `Storage` instead of on the server.
+`ReaderViews` keeps the page layout, the fit and the paper of the reader there, in one entry for each
+account. `addServerNames` therefore takes the `Storage` and the `Log`.
+
 `api-routes.json` in the package lists each route the clients call, with the fields they send and
 read. A new name for a new route needs its entry there:
 

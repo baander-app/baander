@@ -90,6 +90,7 @@ Json readingSidebar()
         }),
         section("ebooks-library", "Library", "navigation", {
             page("ebooks-publications", "All Titles", "book-open", "/reading/publications"),
+            page("ebooks-bookmarks", "Bookmarks", "bookmark", "/reading/bookmarks"),
         }),
     });
 }

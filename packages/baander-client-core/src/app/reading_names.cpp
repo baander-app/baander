@@ -8,15 +8,20 @@
 #include "baander/client/library/issue_reader.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/library/own_changes.h"
+#include "baander/client/library/page_marks.h"
 #include "baander/client/library/page_search.h"
+#include "baander/client/library/reader_view.h"
 #include "baander/client/library/reading.h"
 #include "baander/client/library/reading_positions.h"
 #include "baander/client/library/search.h"
 
+#include <algorithm>
 #include <functional>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -30,14 +35,88 @@ constexpr int kRows = 50;
 /** What the names of one account share. */
 struct Reading
 {
-    Reading(Loop &loop, SignedInAccount &account) : changes(loop, account.api()), positions(loop, account) {}
+    Reading(Loop &appLoop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log)
+        : loop(appLoop)
+        , api(account.api())
+        , live(updates)
+        , changes(loop, api)
+        , markChanges(loop, api)
+        , positions(loop, account)
+        , views(storage, log, account)
+    {
+    }
 
+    /** The marks of an issue, which all that show or change them share. */
+    std::shared_ptr<PageMarks> marksOf(const std::string &issueId)
+    {
+        std::erase_if(marks, [](const auto &issue) { return issue.second.marks.expired(); });
+        if (const auto known = marks.find(issueId); known != marks.end()) return known->second.marks.lock();
+        auto made = std::make_shared<PageMarks>(loop, api, live, markChanges, issueId);
+        marks.insert_or_assign(issueId, Marks{.marks = made, .changed = made->changed.connect([this] { overviewChanged(); })});
+        return made;
+    }
+
+    /** The removal takes the bookmark out of the list of all marks at once, by its id: another one of the page has a new id. */
+    void removeMark(const Json &given, const OwnChanges::Report &report)
+    {
+        const std::string issueId = given["issueId"].string();
+        const auto ofIssue = marksOf(issueId);
+        const auto listed = [&] {
+            const auto row = std::ranges::find_if(listedMarks, [&](const Json &mark) {
+                return mark["issueId"].string() == issueId
+                    && (given["page"].isNull() ? mark["markId"] == given["markId"] : mark["page"] == given["page"]);
+            });
+            return row == listedMarks.end() ? Json() : *row;
+        }();
+        int page = intOf(given["page"].isNull() ? listed["page"] : given["page"]);
+        if (page == 0) page = ofIssue->pageOf(given["markId"].string());
+        if (page == 0) return report(refused("mark_gone", "This bookmark is no longer there."));
+        const std::string id = listed["markId"].string();
+        if (!id.empty()) removedMarks.insert(id);
+        // The marks stay until the server has answered, also those of an issue that is not open.
+        ofIssue->remove(page, listed["note"].string(given["note"].string()), [this, ofIssue, id, report](std::expected<Json, Failure> outcome) {
+            if (!outcome && removedMarks.erase(id) > 0) listChanged();
+            report(std::move(outcome));
+        });
+        listChanged();
+    }
+
+    /** The reader of this issue, if it is the one that was opened last. */
+    std::shared_ptr<IssueReader> readerOf(const std::string &issueId) const
+    {
+        const auto open = reader.lock();
+        return open && open->issueId() == issueId ? open : nullptr;
+    }
+
+    struct Marks
+    {
+        std::weak_ptr<PageMarks> marks;
+        Connection changed;
+    };
+
+    Loop &loop;
+    ApiClient &api;
+    LiveUpdates &live;
     OwnChanges changes;
+    /** A mark changes no list of issues, so it does not read those again. */
+    OwnChanges markChanges;
     ReadingPositions positions;
+    ReaderViews views;
+    std::map<std::string, Marks> marks;
+    /** The rows that the list of all marks showed last. */
+    Json::Array listedMarks;
+    /** The ids of those that were removed here and may stand in an earlier answer. */
+    std::set<std::string> removedMarks;
+    /** How many watch the overview of an issue. */
+    std::map<std::string, int> overviews;
     /** The reader that was opened last, which the operations act on. */
     std::weak_ptr<IssueReader> reader;
     /** The search in the issue of that reader, or the reader itself, is another one. */
     Signal<> searchChanged;
+    /** The marks of an issue, the overview of that reader or its shown pages, or the reader itself, are others. */
+    Signal<> overviewChanged;
+    /** A mark leaves the list of all marks or comes back to it. */
+    Signal<> listChanged;
 };
 
 using Shared = std::shared_ptr<Reading>;
@@ -137,6 +216,28 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .failure = kPagesNotSearched,
         };
     }, rulesFor(reading));
+    routes.read("reading.allMarks", [families](Json &parameters) -> ResourceRequest {
+        const std::string words(trimmed(parameters.take("q").string()));
+        if (!words.empty()) parameters.set("q", words);
+        return {
+            .path = "/api/user/reading-marks",
+            .parts = Parts::Page,
+            .size = kRows,
+            .families = families,
+            .describeRow = [words = dateWordsOf(parameters.take("dates"))](Json &mark) { describeListedMark(mark, words); },
+            .failure = "The bookmarks could not be loaded.",
+        };
+    }, {
+        .follow = [reading](const Json &, Resource &resource, Scope &scope) { reading->markChanges.follow(resource, scope); },
+        .complete = [reading](Json &state, const Json &given) {
+            Json::Array &rows = state.member("rows").mutableItems();
+            std::erase_if(rows, [&removed = reading->removedMarks](const Json &row) { return removed.contains(row["markId"].string()); });
+            reading->listedMarks = rows;
+            const bool isEmpty = rows.empty() && !state["loading"].boolean() && state["failure"].isNull();
+            state.member("value").set("message", isEmpty ? noMarksText(given["q"].string()) : std::string());
+        },
+        .dependsOn = {&reading->listChanged},
+    });
     routes.read("reading.review", [](Json &parameters) -> ResourceRequest {
         return {
             .path = "/api/admin/reading/review",
@@ -194,6 +295,60 @@ void addReadMark(Registry &names, const Shared &reading)
     });
 }
 
+void addMarks(Registry &names, const Shared &reading, Loop &loop)
+{
+    names.addState("reading.marks", loop, [reading](const NamedCall &call) -> std::function<Json()> {
+        struct Watch
+        {
+            std::shared_ptr<PageMarks> marks;
+            Connection shown;
+            Scope scope;
+        };
+        const auto watch = std::make_shared<Watch>();
+        const std::string issueId = call.parameters["issueId"].string();
+        watch->marks = reading->marksOf(issueId);
+        watch->shown = watch->marks->show();
+        if (call.commands) {
+            watch->scope.connect(*call.commands, [watch = watch.get()](WatchCommand command) {
+                if (command == WatchCommand::Retry || command == WatchCommand::Refresh) watch->marks->retry();
+                if (command == WatchCommand::Show) watch->shown = watch->marks->show();
+                if (command == WatchCommand::Hide) watch->shown = {};
+            });
+        }
+        return [watch, reading, issueId] {
+            const auto reader = reading->readerOf(issueId);
+            return reader ? watch->marks->state(reader->shownPages(), reader->pageCount()) : watch->marks->state({}, 0);
+        };
+    }, reading->overviewChanged);
+    addChange(names, "reading.setBookmark", {"issueId", "page"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        const auto marks = reading->marksOf(given["issueId"].string());
+        const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
+        // The marks stay until the server has answered, also those of an issue that is not open.
+        marks->set(intOf(given["page"]), note, given["restores"].boolean(),
+                   [marks, report](std::expected<Json, Failure> outcome) { report(std::move(outcome)); });
+    });
+    addChange(names, "reading.removeMark", {"issueId"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        reading->removeMark(given, report);
+    });
+}
+
+void addOverview(Registry &names, const Shared &reading, Loop &loop)
+{
+    names.addState("reading.overview", loop, [reading](const NamedCall &call) -> std::function<Json()> {
+        const std::string issueId = call.parameters["issueId"].string();
+        ++reading->overviews[issueId];
+        auto watch = std::make_shared<Connection>([reading, issueId] {
+            if (--reading->overviews[issueId] > 0) return;
+            reading->overviews.erase(issueId);
+            if (const auto reader = reading->readerOf(issueId)) reader->overlook(0, 0);
+        });
+        return [watch = std::move(watch), reading, issueId] {
+            if (const auto reader = reading->readerOf(issueId)) return reader->overview();
+            return Json::object({{"loading", true}, {"current", 0}, {"pages", Json::array()}});
+        };
+    }, reading->overviewChanged);
+}
+
 StagePoint pointOf(const Json &given)
 {
     return {.x = given["x"].number(), .y = given["y"].number()};
@@ -223,10 +378,13 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         auto watch = std::make_shared<Watch>();
         watch->reading = reading;
         const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
-        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, call.parameters["issueId"].string(), asked, dateWordsOf(call.parameters["dates"]));
+        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, reading->views, reading->marksOf(call.parameters["issueId"].string()),
+                                                      asked, dateWordsOf(call.parameters["dates"]));
         reading->reader = watch->reader;
         watch->scope.connect(watch->reader->searchChanged, [reading = reading.get()] { reading->searchChanged(); });
+        watch->scope.connect(watch->reader->overviewChanged, [reading = reading.get()] { reading->overviewChanged(); });
         reading->searchChanged();
+        reading->overviewChanged();
         const bool once = !call.commands;
         const auto tell = [reader = watch->reader.get(), report, once] {
             Json state = reader->state();
@@ -236,8 +394,8 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         if (!once) {
             watch->scope.connect(*call.commands, [reader = watch->reader.get()](WatchCommand command) {
                 if (command == WatchCommand::Retry) reader->retry();
-                // The system may end an app that is out of sight.
-                if (command == WatchCommand::Hide) reader->leave();
+                if (command == WatchCommand::Show) reader->setShown(true);
+                if (command == WatchCommand::Hide) reader->setShown(false);
             });
         }
         tell();
@@ -269,13 +427,25 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         reader.change([step = given["step"].integer(1)](ReaderPages &pages) { pages.turn(step < 0 ? -1 : 1); });
     });
     act("reading.goTo", [](IssueReader &reader, const Json &given) {
-        reader.change([page = intOf(given["page"])](ReaderPages &pages) { pages.goTo(page); });
+        reader.change([page = intOf(given["page"]), jumps = given["jump"].boolean(true)](ReaderPages &pages) {
+            if (jumps) pages.jumpTo(page);
+            else pages.turnTo(page);
+        });
     });
+    act("reading.goBack", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.goBack(); }); });
+    act("reading.overviewSight", [](IssueReader &reader, const Json &given) { reader.overlook(intOf(given["first"]), intOf(given["last"])); });
     act("reading.press", [](IssueReader &reader, const Json &given) {
         const auto key = readerKeyOf(given["key"].string());
         if (key) reader.change([key](ReaderPages &pages) { pages.press(*key); });
     });
-    act("reading.switchFit", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.switchFit(); }); });
+    names.addAction("reading.setView", [reading](const NamedCall &call) -> NamedOutcome {
+        if (!reading->views.choose(call.parameters)) return refused("invalid_view", "The reader has no such view.");
+        return NamedReply{};
+    });
+    names.addAction("reading.switchFit", [reading](const NamedCall &) {
+        reading->views.choose(Json::object({{"fit", reading->views.chosen().fit == PageFit::Page ? "width" : "page"}}));
+        return NamedReply{};
+    });
     act("reading.shiftPairs", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.shiftPairs(); }); });
     act("reading.zoom", [](IssueReader &reader, const Json &given) {
         reader.change([factor = given["factor"].number(1), at = pointOf(given)](ReaderPages &pages) { pages.zoomBy(factor, at); });
@@ -302,10 +472,10 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
 
 } // namespace
 
-void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live)
+void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log)
 {
     ApiClient &api = account.api();
-    const auto reading = std::make_shared<Reading>(loop, account);
+    const auto reading = std::make_shared<Reading>(loop, account, live, storage, log);
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, reading);
     addSearch(names, loop, api, live, "search.reading", {
@@ -316,6 +486,8 @@ void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, Live
     addReadMark(names, reading);
     addCorrections(names, reading);
     addReader(names, reading, loop, api);
+    addMarks(names, reading, loop);
+    addOverview(names, reading, loop);
 }
 
 void addReadingFileName(Registry &names, Loop &loop, ApiClient &api, Files &files)

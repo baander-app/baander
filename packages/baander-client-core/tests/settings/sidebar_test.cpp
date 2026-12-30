@@ -13,7 +13,8 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
         {"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
             {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/reading"}}]},
         {"id": "ebooks-library", "label": "Library", "type": "navigation", "items": [
-            {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "book-open", "config": {"route": "/reading/publications"}}]},
+            {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "book-open", "config": {"route": "/reading/publications"}},
+            {"id": "ebooks-bookmarks", "type": "page_link", "label": "Bookmarks", "icon": "bookmark", "config": {"route": "/reading/bookmarks"}}]},
         {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
             {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
             {"id": "ebooks-downloads", "type": "page_link", "label": "Downloads", "icon": "download", "config": {"route": "/downloads"}}]}])"));

@@ -64,6 +64,14 @@ struct Fixture : test::LiveFixture
         return pages;
     }
 
+    /** Requests for the small pictures of these pages. */
+    static std::vector<std::string> small(const std::vector<int> &pages)
+    {
+        std::vector<std::string> requests;
+        for (const int page : pages) requests.push_back(std::to_string(page) + "?width=240");
+        return requests;
+    }
+
     PagePictures pictures{clock.loop, api, "spring"};
 };
 
@@ -189,4 +197,68 @@ TEST_CASE_FIXTURE(Fixture, "a page that is not drawn yet is asked for again afte
         clock.advance(10s);
         CHECK(asking().empty());
     }
+}
+
+TEST_CASE_FIXTURE(Fixture, "the overview asks for the small pictures in sight first, four at a time, and for twelve more on each side")
+{
+    pictures.overlook(30, 33, 64);
+    CHECK(asking() == small({30, 31, 32, 33}));
+    give("31?width=240");
+    CHECK(asking() == small({30, 32, 33, 34}));
+    giveAll();
+    std::vector<int> pages;
+    for (int page = 1; page <= 64; ++page) {
+        if (pictures.picture(page, kSmallPageWidth) != nullptr) pages.push_back(page);
+    }
+    CHECK(pages.front() == 18);
+    CHECK(pages.back() == 45);
+    CHECK(pages.size() == 28);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a small picture waits while a page of the reader does")
+{
+    show({6}, true, false, 8);
+    pictures.overlook(1, 8, 8);
+    CHECK(asking() == Pages{"6", "7", "8"});
+    give("6");
+    CHECK(asking() == Pages{"7", "8", "5"});
+    give("7");
+    // The last page is on its way, so there is room for small ones.
+    CHECK(asking() == Pages{"8", "5", "4", "1?width=240", "2?width=240", "3?width=240"});
+    // A page that is turned to does not wait for them.
+    show({1}, true, false, 8);
+    CHECK(std::ranges::contains(asking(), std::string("1")));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a small picture that leaves the sight on its way is given up, and one that is there stays")
+{
+    pictures.overlook(1, 2, 64);
+    give("1?width=240");
+    auto &second = request("2?width=240");
+    pictures.overlook(40, 41, 64);
+    CHECK(second.cancelled);
+    CHECK(asking() == small({40, 41, 42, 43}));
+    CHECK(pictures.picture(1, kSmallPageWidth)->bytes == "picture of 1?width=240");
+    pictures.overlook(0, 0, 64);
+    CHECK(asking().empty());
+    pictures.overlook(1, 2, 64);
+    CHECK(asking() == small({2, 3, 4, 5}));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a small picture that failed says so, and is asked for again when its page comes into sight again")
+{
+    int told = 0;
+    const Connection connection = pictures.smallChanged.connect([&told] { ++told; });
+    pictures.overlook(1, 1, 1);
+    CHECK_FALSE(pictures.hasFailedSmall(1));
+    told = 0;
+    request("1?width=240").answer(502, Json::object());
+    CHECK(told == 1);
+    CHECK(pictures.hasFailedSmall(1));
+    pictures.overlook(1, 1, 1);
+    CHECK(asking().empty());
+    pictures.overlook(0, 0, 1);
+    pictures.overlook(1, 1, 1);
+    CHECK_FALSE(pictures.hasFailedSmall(1));
+    CHECK(asking() == small({1}));
 }

@@ -4,6 +4,7 @@
 #include "core/active_member.h"
 #include "core/bridge/convert.h"
 #include "core/bridge/qt_loop_host.h"
+#include "core/bridge/qt_storage.h"
 #include "core/device_flow.h"
 #include "core/live_socket.h"
 #include "core/member_api.h"
@@ -28,6 +29,7 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
 #include <QUrl>
@@ -923,7 +925,10 @@ void PreviewIntegrationTest::theSearchFindsWhatThePreviewHas()
     QVERIFY(session != nullptr);
     client::MemberAccount account(session->api(), session->member());
     client::Registry names;
-    client::addServerNames(names, appLoop(), account, session->updates());
+    QTemporaryDir directory;
+    QtPrivateStorage storage(directory.path());
+    QtLog log;
+    client::addServerNames(names, appLoop(), account, session->updates(), storage, log);
     const auto rowsOf = [&names](const char *name, const client::Json &parameters) -> std::optional<client::Json> {
         std::optional<client::NamedOutcome> answer;
         const client::Connection call = names.call(name, {.parameters = parameters}, [&answer](client::NamedOutcome outcome) { answer = std::move(outcome); });

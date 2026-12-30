@@ -6,14 +6,17 @@
 #include "baander/client/base/loop.h"
 #include "baander/client/live/live_updates.h"
 #include "baander/client/platform/files.h"
+#include "baander/client/platform/log.h"
+#include "baander/client/platform/storage.h"
 
 namespace baander::client {
 
 /**
- * `reading.*`: the magazines and newspapers of the server, the reader of an issue, the search for words on the pages and the
- * corrections of an administrator. `search.reading` finds titles and issues by name.
+ * `reading.*`: the magazines and newspapers of the server, the reader of an issue, its bookmarks, the search for words on
+ * the pages and the corrections of an administrator. `search.reading` finds titles and issues by name. The storage keeps
+ * how each account reads on this device.
  */
-void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live);
+void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log);
 
 /**
  * `reading.saveFile`: stores the original file of `issueId` at `path`, which the person has chosen. It is for an app with

@@ -2,6 +2,7 @@
 
 #include "baander/client/library/page_geometry.h"
 #include "baander/client/library/page_spreads.h"
+#include "baander/client/library/reader_view.h"
 
 #include <optional>
 #include <string_view>
@@ -15,7 +16,7 @@ enum class ReaderKey { Right, Left, Down, Up, PageDown, PageUp, Home, End, ZoomI
 /** `right`, `pageDown` or `zoomReset` for example. */
 std::optional<ReaderKey> readerKeyOf(std::string_view name);
 
-/** Two pages stand side by side from this width of the stage. */
+/** Two pages stand side by side from this width of the stage, unless the member has chosen otherwise. */
 inline constexpr double kTwoPagesFrom = 900;
 /** The gap between two sheets while a page turns. */
 inline constexpr double kSheetGap = 16;
@@ -46,19 +47,26 @@ public:
     const PageView &view() const { return view_; }
     PageFit fit() const { return fit_; }
     bool isShifted() const { return shifted_; }
-    bool showsTwoPages() const { return stage_.width >= kTwoPagesFrom; }
+    bool showsTwoPages() const { return layout_ == PageLayout::Automatic ? stage_.width >= kTwoPagesFrom : layout_ == PageLayout::Two; }
     /** How far a swipe that may turn the page has gone. */
     double swipe() const { return swipe_; }
     /** Whether the last change moves there, instead of following a hand or jumping. */
     bool settles() const { return settles_; }
     /** Whether the last turn went on in the issue. */
     bool isForward() const { return forward_; }
-    /** Whether another page was chosen since the issue opened. */
+    /**
+     * Whether the member turned to the shown pages, which are a place to remember then. A jump only looks at pages, and the
+     * way back returns to what was there, or to the place of a member who has turned pages since.
+     */
     bool hasTurned() const { return turned_; }
+    /** The page that goBack() leads to, 0 for none. */
+    int returnPage() const { return jumps_.empty() ? 0 : jumps_.back().page; }
 
     Around around() const;
     /** Where a spread stands beside the shown one: -1 before it, 1 after it. */
     SheetPlace place(const Spread &spread, int side) const;
+    /** Its width divided by its height. */
+    double aspectOf(int page) const { return pageAspect(pageSizes_, page); }
     /** The share of its sheet's width that a page of the spread has. */
     double shareOf(const Spread &spread, int page) const;
     SheetRoom room() const;
@@ -68,8 +76,14 @@ public:
     void resize(const StageSize &stage);
     /** Turns to the spread after the shown one, or with -1 to the one before. The zoom stays. */
     void turn(int step);
-    void goTo(int page);
-    void switchFit();
+    /** Jumps to a page. When it shows others than now, the page that was left waits for goBack(). */
+    void jumpTo(int page);
+    /** Back to where the last jump began, and then to where the one before it did. */
+    void goBack();
+    /** Goes to a page as a turn does. */
+    void turnTo(int page);
+    void setLayout(PageLayout layout);
+    void setFit(PageFit fit);
     void shiftPairs();
     /** Moves within a page that is larger than the stage first, and turns at its edge. */
     void press(ReaderKey key);
@@ -91,6 +105,7 @@ private:
     StageSize fitted(const Spread &spread) const;
     StageSize shownSize() const { return fitted(around().shown); }
     void turnTo(const Spread &spread, bool forward, double across, double down);
+    void openAt(int page);
     void turnBackTo(double down);
     void stepBy(double x, double y);
     void nextColumn(double x, double down);
@@ -99,6 +114,7 @@ private:
     std::vector<PageSize> pageSizes_;
     StageSize stage_;
     int page_ = 1;
+    PageLayout layout_ = PageLayout::Automatic;
     PageFit fit_ = PageFit::Page;
     bool shifted_ = false;
     PageView view_;
@@ -106,6 +122,14 @@ private:
     bool settles_ = false;
     bool forward_ = true;
     bool turned_ = false;
+    /** The page that a jump left. */
+    struct Left
+    {
+        int page = 1;
+        bool turned = false;
+    };
+    /** Of each jump that was not taken back, the last one at the end. */
+    std::vector<Left> jumps_;
 };
 
 } // namespace baander::client

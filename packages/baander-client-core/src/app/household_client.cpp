@@ -96,16 +96,16 @@ struct HouseholdClient::Playback
 class HouseholdClient::Turn
 {
 public:
-    Turn(Loop &loop, std::shared_ptr<MemberLiveSession> session, Playback *playback)
+    Turn(Loop &loop, std::shared_ptr<MemberLiveSession> session, Storage &storage, Log &log, Playback *playback)
         : session_(std::move(session)), account_(session_->api(), session_->member())
     {
-        addNames(names_, loop, account_, session_->updates(), playback);
+        addNames(names_, loop, account_, session_->updates(), storage, log, playback);
     }
 
     /** The names that belong to a member. */
-    static void addNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &updates, Playback *playback)
+    static void addNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log, Playback *playback)
     {
-        addServerNames(names, loop, account, updates);
+        addServerNames(names, loop, account, updates, storage, log);
         addLiveStates(names, loop, updates);
         if (playback != nullptr) addPlayingOperations(names, playback->player, playback->door());
     }
@@ -151,6 +151,8 @@ private:
 
 HouseholdClient::HouseholdClient(const ClientServices &services, PinHasher *pinHasher, Registry &names)
     : loop_(services.loop)
+    , storage_(services.storage)
+    , log_(services.log)
     , keys_(services.keyStores)
     , server_(services.storage)
     , members_(services.storage, services.log)
@@ -219,7 +221,7 @@ void HouseholdClient::addDataNames(const ClientServices &services, Registry &nam
     LiveUpdates updates(services.loop, api, socket);
     MemberAccount nobody(api, {});
     Registry data;
-    Turn::addNames(data, services.loop, nobody, updates, playback_.get());
+    Turn::addNames(data, services.loop, nobody, updates, services.storage, services.log, playback_.get());
     names.addNamesOf(data, [this](const std::string &name, const NamedCall &call, const Registry::Report &report) {
         // A report may end the turn.
         if (const auto turn = turn_) return turn->start(name, call, report);
@@ -246,7 +248,7 @@ void HouseholdClient::followMember()
     // Whoever heard of the end may have changed the member again, which was followed already.
     if (turn_) return;
     if (const auto session = sessions_.find(active_.id())) {
-        turn_ = std::make_shared<Turn>(loop_, session, playback_.get());
+        turn_ = std::make_shared<Turn>(loop_, session, storage_, log_, playback_.get());
         if (!paused_) session->setListening(true);
     } else if (!active_.id().empty()) {
         // Without a session there is nothing of theirs to show, and nothing to release.

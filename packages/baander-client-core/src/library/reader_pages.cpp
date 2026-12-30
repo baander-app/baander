@@ -120,21 +120,55 @@ void ReaderPages::turnBackTo(double down)
     turnTo(around().before, false, 1, down);
 }
 
-void ReaderPages::goTo(int page)
+void ReaderPages::openAt(int page)
 {
     const int wanted = std::clamp(page, 1, std::max(1, pageCount_));
     if (wanted == page_) return;
     forward_ = wanted > page_;
     page_ = wanted;
-    view_ = {.zoom = view_.zoom};
+    // Of an enlarged pair the edge of the wanted page comes into view.
+    view_ = {.zoom = view_.zoom, .across = around().shown.front() == page_ ? 0.0 : 1.0};
     swipe_ = 0;
     settles_ = false;
-    turned_ = true;
 }
 
-void ReaderPages::switchFit()
+void ReaderPages::jumpTo(int page)
 {
-    fit_ = fit_ == PageFit::Page ? PageFit::Width : PageFit::Page;
+    const Left left{.page = page_, .turned = turned_};
+    const Spread shown = around().shown;
+    openAt(page);
+    if (std::ranges::contains(shown, page_)) return;
+    jumps_.push_back(left);
+    turned_ = false;
+}
+
+void ReaderPages::goBack()
+{
+    if (jumps_.empty()) return;
+    const Left left = jumps_.back();
+    jumps_.pop_back();
+    openAt(left.page);
+    turned_ = turned_ || left.turned;
+}
+
+void ReaderPages::turnTo(int page)
+{
+    const int from = page_;
+    openAt(page);
+    turned_ = turned_ || page_ != from;
+}
+
+void ReaderPages::setLayout(PageLayout layout)
+{
+    if (layout_ == layout) return;
+    layout_ = layout;
+    settles_ = false;
+}
+
+void ReaderPages::setFit(PageFit fit)
+{
+    if (fit_ == fit) return;
+    fit_ = fit;
     view_ = {};
     settles_ = true;
 }
@@ -217,8 +251,8 @@ void ReaderPages::press(ReaderKey key)
     case ReaderKey::PageUp:
         if (free.up) return stepBy(0, height * kPageStep);
         return free.left ? nextColumn(width * kPageStep, 1) : turnBackTo(1);
-    case ReaderKey::Home: return goTo(1);
-    case ReaderKey::End: return goTo(pageCount_);
+    case ReaderKey::Home: return jumpTo(1);
+    case ReaderKey::End: return jumpTo(pageCount_);
     case ReaderKey::ZoomIn: return zoom(kKeyZoom);
     case ReaderKey::ZoomOut: return zoom(1 / kKeyZoom);
     case ReaderKey::ZoomReset:

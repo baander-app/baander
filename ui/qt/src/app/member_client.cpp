@@ -10,13 +10,13 @@
 
 namespace baander::app {
 
-MemberClient::MemberClient(std::shared_ptr<client::MemberLiveSession> session, const std::function<void(client::Registry &names)> &addNames,
-                           QObject *parent)
+MemberClient::MemberClient(std::shared_ptr<client::MemberLiveSession> session, client::Storage &storage, client::Log &log,
+                           const std::function<void(client::Registry &names)> &addNames, QObject *parent)
     : ClientNames(parent)
     , session_(std::move(session))
     , account_(session_->api(), session_->member())
 {
-    client::addServerNames(registry_, core::appLoop(), account_, session_->updates());
+    client::addServerNames(registry_, core::appLoop(), account_, session_->updates(), storage, log);
     addNames(registry_);
     session_->setListening(true);
     types_ = registry_.watch("library.mediaTypes", {.parameters = client::Json::object({{"filled", true}}), .commands = commands_},

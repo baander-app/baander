@@ -124,6 +124,7 @@ add_library(baander-client STATIC
     src/library/named_routes.cpp
     src/library/own_changes.cpp
     src/library/page_geometry.cpp
+    src/library/page_marks.cpp
     src/library/page_pictures.cpp
     src/library/page_search.cpp
     src/library/page_spreads.cpp
@@ -133,6 +134,7 @@ add_library(baander-client STATIC
     src/library/radio.cpp
     src/library/reader_hands.cpp
     src/library/reader_pages.cpp
+    src/library/reader_view.cpp
     src/library/reading.cpp
     src/library/reading_positions.cpp
     src/library/reload_schedule.cpp

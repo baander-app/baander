@@ -71,6 +71,8 @@ private:
     void resume();
 
     Loop &loop_;
+    Storage &storage_;
+    Log &log_;
     KeyStorage keys_;
     StoredServerAddress server_;
     MemberStore members_;

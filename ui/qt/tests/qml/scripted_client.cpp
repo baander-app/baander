@@ -110,7 +110,7 @@ ScriptedClient::ScriptedClient(QObject *parent)
 {
     health_.setInterval(5000);
     connect(&health_, &QTimer::timeout, this, [this] { tell("live.health", {}); });
-    client::addServerNames(registry_, core::appLoop(), session_, live_, &party_);
+    client::addServerNames(registry_, core::appLoop(), session_, live_, storage_, log_, &party_);
     scope_.connect(live_.stateChanged, [this] { emit currentChanged(); });
     const client::Url address = *client::Url::parse("https://music.baander.app");
     const auto key = keys_.create("key");

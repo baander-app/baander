@@ -572,7 +572,7 @@ void AppController::followMemberClient()
         earlier->deleteLater();
     }
     if (session) {
-        memberClient_ = new MemberClient(session, [this](client::Registry &names) { addSpokenNames(names); }, this);
+        memberClient_ = new MemberClient(session, desktopStorage_, log_, [this](client::Registry &names) { addSpokenNames(names); }, this);
         connect(memberClient_, &MemberClient::mediaKindsChanged, this, &AppController::mediaKindsChanged);
     }
     emit memberClientChanged();

@@ -14,6 +14,11 @@ namespace {
 constexpr int kPagesBefore = 2;
 constexpr int kPagesAfter = 4;
 constexpr std::ptrdiff_t kRequestsAtOnce = 3;
+/** The pages on each side of those in sight whose small pictures are loaded too. */
+constexpr int kNearSight = 12;
+constexpr std::ptrdiff_t kSmallAtOnce = 4;
+/** A client of HTTP 1 has six connections to a server, and lets what is more than that wait. */
+constexpr std::ptrdiff_t kAllAtOnce = 6;
 /** The server draws a page when it is first asked for. */
 constexpr seconds kPatience{30};
 /** How long a page may stay undrawn, on a server that is slow or draws for others first. */
@@ -34,6 +39,15 @@ std::vector<int> pagesAround(const PagePictures::Shown &shown)
     return next;
 }
 
+/** The pages of the overview in the order of need: those in sight, those after them and those before them. */
+std::vector<int> pagesNear(int first, int last, int pageCount)
+{
+    std::vector<int> pages;
+    for (int page = first; page <= std::min(pageCount, last + kNearSight); ++page) pages.push_back(page);
+    for (int page = std::min(pageCount, first - 1); page >= std::max(1, first - kNearSight); --page) pages.push_back(page);
+    return pages;
+}
+
 /** Why the server gives no picture of a page: the state of the issue, which stands beside the error or in it. */
 std::string refusalOf(const ApiAnswer &answer, WallTime now)
 {
@@ -46,19 +60,25 @@ std::string refusalOf(const ApiAnswer &answer, WallTime now)
 
 PagePictures::~PagePictures()
 {
-    for (const Slot &slot : slots_) {
+    cancel(slots_);
+    cancel(small_);
+}
+
+void PagePictures::cancel(const Slots &slots)
+{
+    for (const Slot &slot : slots) {
         if (slot.progress == Progress::Loading) api_.cancel(slot.request);
     }
 }
 
-PagePictures::Slots::const_iterator PagePictures::find(int page, int width) const
+PagePictures::Slots::const_iterator PagePictures::find(const Slots &slots, int page, int width)
 {
-    return std::ranges::find_if(slots_, [page, width](const Slot &slot) { return slot.page == page && slot.width == width; });
+    return std::ranges::find_if(slots, [page, width](const Slot &slot) { return slot.page == page && slot.width == width; });
 }
 
 void PagePictures::take(Slots &to, int page, int width)
 {
-    const auto known = find(page, width);
+    const auto known = find(slots_, page, width);
     // A page that failed before it was shown is asked for again when the reader comes to it.
     if (known != slots_.end() && (known->progress != Progress::Failed || std::ranges::contains(shown_, page))) return to.splice(to.end(), slots_, known);
     to.push_back({.page = page, .width = width});
@@ -70,15 +90,32 @@ void PagePictures::show(const Shown &shown)
     Slots kept;
     for (const int page : shown.pages) take(kept, page, kUsualPageWidth);
     for (const int page : shown.pages) {
-        if (shown.large || find(page, kLargePageWidth) != slots_.end()) take(kept, page, kLargePageWidth);
+        if (shown.large || find(slots_, page, kLargePageWidth) != slots_.end()) take(kept, page, kLargePageWidth);
     }
     for (const int page : pagesAround(shown)) take(kept, page, kUsualPageWidth);
-    for (const Slot &slot : slots_) {
-        if (slot.progress == Progress::Loading) api_.cancel(slot.request);
-    }
+    cancel(slots_);
     slots_ = std::move(kept);
     shown_ = shown.pages;
     load();
+}
+
+void PagePictures::overlook(int first, int last, int pageCount)
+{
+    Slots kept;
+    if (first > 0) {
+        for (const int page : pagesNear(first, last, pageCount)) {
+            const auto known = find(small_, page, kSmallPageWidth);
+            if (known != small_.end()) kept.splice(kept.end(), small_, known);
+            else kept.push_back({.page = page, .width = kSmallPageWidth});
+        }
+    }
+    cancel(small_);
+    std::erase_if(small_, [](const Slot &slot) { return slot.progress != Progress::Ready; });
+    kept.splice(kept.end(), small_);
+    small_ = std::move(kept);
+    load();
+    // A page that has failed and comes into sight again is on its way.
+    smallChanged();
 }
 
 void PagePictures::retry(int page)
@@ -93,21 +130,27 @@ void PagePictures::retry(int page)
     changed();
 }
 
-void PagePictures::load()
+bool PagePictures::ask(Slots &slots, std::ptrdiff_t free, std::optional<MonotonicTime> &next)
 {
-    auto free = kRequestsAtOnce - std::ranges::count(slots_, Progress::Loading, &Slot::progress);
-    std::optional<MonotonicTime> next;
-    for (Slot &slot : slots_) {
-        if (free <= 0) break;
+    for (Slot &slot : slots) {
         if (slot.progress != Progress::Waiting) continue;
         if (slot.askAt > loop_.now()) {
             next = std::min(next.value_or(slot.askAt), slot.askAt);
             continue;
         }
+        // The next answer comes here again.
+        if (free-- <= 0) return true;
         ask(slot);
-        --free;
     }
-    // With no request free the next answer comes here again.
+    return false;
+}
+
+void PagePictures::load()
+{
+    const auto loading = [](const Slots &slots) { return std::ranges::count(slots, Progress::Loading, &Slot::progress); };
+    std::optional<MonotonicTime> next;
+    const bool pageWaits = ask(slots_, kRequestsAtOnce - loading(slots_), next);
+    if (!pageWaits) ask(small_, std::min(kSmallAtOnce, kAllAtOnce - loading(slots_)) - loading(small_), next);
     if (next) askAgain_.start(std::chrono::ceil<milliseconds>(*next - loop_.now()));
 }
 
@@ -126,8 +169,9 @@ void PagePictures::ask(Slot &slot)
 
 void PagePictures::answered(int page, int width, const ApiAnswer &answer)
 {
-    const auto slot = std::ranges::find_if(slots_, [page, width](const Slot &one) { return one.page == page && one.width == width; });
-    if (slot == slots_.end()) return;
+    Slots &slots = slotsOf(width);
+    const auto slot = std::ranges::find_if(slots, [page, width](const Slot &one) { return one.page == page && one.width == width; });
+    if (slot == slots.end()) return;
     if (answer.status == 503 && loop_.now() < slot->giveUpAt) {
         slot->progress = Progress::Waiting;
         slot->askAt = loop_.now() + std::max(seconds(1), retryAfterOf(answer.headers, loop_.wallNow()));
@@ -141,12 +185,13 @@ void PagePictures::answered(int page, int width, const ApiAnswer &answer)
         slot->failure = refusalOf(answer, loop_.wallNow());
     }
     load();
-    changed();
+    if (width == kSmallPageWidth) smallChanged();
+    else changed();
 }
 
 PagePicture PagePictures::state(int page) const
 {
-    const auto usual = find(page, kUsualPageWidth);
+    const auto usual = find(slots_, page, kUsualPageWidth);
     return {
         .usual = picture(page, kUsualPageWidth) != nullptr,
         .large = picture(page, kLargePageWidth) != nullptr,
@@ -154,10 +199,17 @@ PagePicture PagePictures::state(int page) const
     };
 }
 
+bool PagePictures::hasFailedSmall(int page) const
+{
+    const auto slot = find(small_, page, kSmallPageWidth);
+    return slot != small_.end() && slot->progress == Progress::Failed;
+}
+
 const PagePictures::Picture *PagePictures::picture(int page, int width) const
 {
-    const auto slot = find(page, width);
-    return slot == slots_.end() || slot->progress != Progress::Ready ? nullptr : &slot->picture;
+    const Slots &slots = slotsOf(width);
+    const auto slot = find(slots, page, width);
+    return slot == slots.end() || slot->progress != Progress::Ready ? nullptr : &slot->picture;
 }
 
 } // namespace baander::client

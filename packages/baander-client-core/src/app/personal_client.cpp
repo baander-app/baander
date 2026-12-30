@@ -36,7 +36,7 @@ PersonalClient::PersonalClient(const ClientServices &services, Registry &names)
         player_.networkChanged();
         listener_.networkChanged();
     });
-    addServerNames(names, services.loop, session_, updates_, &player_.parties());
+    addServerNames(names, services.loop, session_, updates_, services.storage, services.log, &player_.parties());
     addPlaybackNames(names, services.loop, player_);
 
     keys_.probe();

@@ -2,6 +2,7 @@
 
 #include "library/live_data_fixture.h"
 #include "support/fake_files.h"
+#include "support/fake_storage.h"
 #include "support/print.h"
 
 using namespace baander::client;
@@ -31,7 +32,7 @@ struct Fixture : test::LiveDataFixture
     Fixture()
     {
         families = {"catalog", "activity"};
-        addReadingNames(names, clock.loop, member, live);
+        addReadingNames(names, clock.loop, member, live, storage, log);
         goLive();
         clock.settle();
     }
@@ -105,21 +106,53 @@ struct Fixture : test::LiveDataFixture
         REQUIRE(call("reading.resize", stage));
         answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
             "designation": {"date": "2026-12-31"}, "state": "readable", "hasText": )" + std::string(hasText) + R"(, "pageSizes": [], "canDownload": true,
+            "previous": )" + std::string(previous) + R"(, "next": )" + std::string(next) + R"(,
             "reading": {"page": )" + std::string(page) + R"(, "readAt": null}, "pageCount": )" + std::to_string(pageCount) + "}").c_str());
+        answer(kMarks, marks);
         CHECK(reader->value()["status"] == Json("reading"));
         return reader;
     }
     /** What was reported of the position last. */
     Json position() { return asked("PUT /api/reading/issues/winter/position").json(); }
 
+    /** Answers that the server has removed the bookmark of this page of the issue. */
+    void removed(int page)
+    {
+        asked("DELETE /api/reading/issues/winter/bookmarks/" + std::to_string(page)).answer(204, Json());
+        clock.settle();
+        REQUIRE(answers.back());
+    }
+    /** The pages of the overview that have this member. */
+    static std::vector<int> pagesWith(const Json &overview, const char *member)
+    {
+        std::vector<int> pages;
+        for (const Json &page : overview["pages"].items()) {
+            if (page[member].boolean() || page[member].integer() > 0) pages.push_back(static_cast<int>(page["page"].integer()));
+        }
+        return pages;
+    }
+
+    static constexpr const char *kMarks = "GET /api/reading/issues/winter/marks";
+
     /** Of the issue that open() opens. */
     const char *hasText = "false";
+    const char *marks = "[]";
+    const char *previous = "null";
+    const char *next = "null";
     Member member{api};
+    test::FakeStorage storage;
+    test::FakeLog log;
     Registry names;
     std::vector<Connection> calls;
     std::vector<NamedOutcome> answers;
     const NamedOutcome waiting = std::unexpected(failure("waiting", ""));
 };
+
+constexpr const char *kNarrow = R"({"width": 600, "height": 800})";
+constexpr const char *kWide = R"({"width": 1200, "height": 800})";
+/** A bookmark on page 40 and one with a note on page 12, as the server answers. */
+constexpr const char *kMark40 = R"({"publicId": "m40", "kind": "bookmark", "page": 40, "note": null})";
+constexpr const char *kMark12 = R"({"publicId": "m12", "kind": "bookmark", "page": 12, "note": "Ghita Nørby at the harbour"})";
 
 constexpr const char *kIssue = R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
     "designation": {"date": "2026-12-31", "year": 2026}, "state": "readable", "pageCount": 64, "reading": {"page": 12, "readAt": null}})";
@@ -647,4 +680,503 @@ TEST_CASE_FIXTURE(Fixture, "an issue without text says that it cannot be searche
     answer("GET /api/reading/issues/winter", R"({"state": "readable", "pageCount": 3, "hasText": false, "reading": {"page": null}})");
     CHECK(search->value()["searchable"] == Json(false));
     CHECK(search->value()["message"] == Json("This issue has no searchable text."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark is about the page in the field, also when two pages are shown")
+{
+    marks = R"([{"publicId": "m41", "kind": "bookmark", "page": 41, "note": null}])";
+    const auto reader = open(64, "40", kWide);
+    const auto bookmark = [&reader] { return reader->value()["bookmark"]; };
+    CHECK(reader->value()["shownText"] == Json("Pages 40 and 41 of 64, page 41 bookmarked"));
+    CHECK(bookmark()["page"] == Json(40));
+    CHECK(bookmark()["set"] == Json(false));
+    CHECK(bookmark()["label"] == Json("Bookmark page 40"));
+
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
+    // Before the server has answered.
+    CHECK(bookmark()["set"] == Json(true));
+    CHECK(bookmark()["pending"] == Json(true));
+    CHECK(bookmark()["label"] == Json("Remove the bookmark of page 40"));
+    CHECK(reader->value()["shownText"] == Json("Pages 40 and 41 of 64, both bookmarked"));
+    CHECK(asked("PUT /api/reading/issues/winter/bookmarks/40").json() == Json::object());
+    answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["message"] == Json("Page 40 is bookmarked"));
+    CHECK(bookmark()["pending"] == Json(false));
+
+    const Json pages = reader->value()["sheets"].at(1)["pages"];
+    CHECK(pages.at(0)["bookmarked"] == Json(true));
+    CHECK(pages.at(0)["label"] == Json("Page 40, bookmarked"));
+    call("reading.goTo", R"({"page": 41})");
+    CHECK(bookmark()["label"] == Json("Remove the bookmark of page 41"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark that the server refuses goes back, and the reason is told")
+{
+    const auto reader = open(64, "40");
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+    const auto refuse = [this](int status, const char *error, const char *sentence) {
+        answer("PUT /api/reading/issues/winter/bookmarks/40", error, status);
+        CHECK(answers.back().error().message == sentence);
+    };
+    SUBCASE("too many")
+    {
+        refuse(409, R"({"message": "This issue has as many bookmarks as it can hold. Remove one to add another.", "details": {"reason": "too_many_marks"}})",
+               "This issue has as many bookmarks as it can hold. Remove one to add another.");
+    }
+    SUBCASE("an issue that cannot be read any more")
+    {
+        refuse(409, R"({"message": "The pages of this issue cannot be read.", "details": {"reason": "damaged"}})", "The pages of this issue cannot be read.");
+    }
+    SUBCASE("a page that a shorter file does not have") { refuse(422, R"({"message": "The issue has no page 40."})", "The issue has no page 40."); }
+    SUBCASE("without a word") { refuse(500, "{}", "Page 40 could not be bookmarked. Try again."); }
+    CHECK(reader->value()["bookmark"]["set"] == Json(false));
+    // The change may have been made and only its answer lost, so the server is asked what it has.
+    answer(kMarks, (std::string("[") + kMark40 + "]").c_str());
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+}
+
+TEST_CASE_FIXTURE(Fixture, "two quick presses arrive in their order, and what was pressed last is shown meanwhile")
+{
+    const auto reader = open(64, "40");
+    const auto isSet = [&reader] { return reader->value()["bookmark"]["set"]; };
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
+    call("reading.removeMark", R"({"issueId": "winter", "page": 40})");
+    CHECK(isSet() == Json(false));
+    CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.starts_with("DELETE"); }));
+    answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
+    CHECK(isSet() == Json(false));
+    removed(40);
+    CHECK(isSet() == Json(false));
+    CHECK(reader->value()["bookmark"]["pending"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the marks of the issue stand by page, and a removed one can be brought back with its note")
+{
+    const std::string both = std::string("[") + kMark12 + ", " + kMark40 + "]";
+    marks = both.c_str();
+    const auto reader = open(64, "40");
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    CHECK_FALSE(std::ranges::contains(asking(), kMarks));
+    CHECK(list->value()["loading"] == Json(false));
+    REQUIRE(list->value()["rows"].size() == 2);
+    CHECK(list->row(0)["title"] == Json("Page 12"));
+    CHECK(list->row(0)["text"] == Json("Ghita Nørby at the harbour"));
+    CHECK(list->row(0)["label"] == Json("Bookmark, page 12, Ghita Nørby at the harbour"));
+    CHECK(list->row(0)["shown"] == Json(false));
+    CHECK(list->row(1)["markId"] == Json("m40"));
+    CHECK(list->row(1)["note"] == Json(""));
+    CHECK(list->row(1)["shown"] == Json(true));
+
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "m12"})");
+    CHECK(list->value()["rows"].size() == 1);
+    removed(12);
+    CHECK(answers.back()->value["message"] == Json("The bookmark of page 12 was removed"));
+    const Json restore = answers.back()->value["restore"];
+    CHECK(restore == *Json::parse(R"({"issueId": "winter", "page": 12, "note": "Ghita Nørby at the harbour", "restores": true})"));
+
+    call("reading.setBookmark", restore.dump().c_str());
+    CHECK(list->row(0)["text"] == Json("Ghita Nørby at the harbour"));
+    CHECK(asked("PUT /api/reading/issues/winter/bookmarks/12").json() == *Json::parse(R"({"note": "Ghita Nørby at the harbour"})"));
+    const Json key = list->row(0)["key"];
+    answer("PUT /api/reading/issues/winter/bookmarks/12", kMark12);
+    CHECK(answers.back()->value["message"] == Json("Page 12 is bookmarked"));
+    CHECK(list->row(0)["key"] == key);
+
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "elsewhere"})");
+    CHECK(answers.back().error().message == "This bookmark is no longer there.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a note is written, kept by a bookmark without one, emptied, and refused when it is too long")
+{
+    marks = R"([{"publicId": "m12", "kind": "bookmark", "page": 12, "note": "Ghita Nørby at the harbour"}])";
+    const auto reader = open(64, "12");
+    const std::string put = "PUT /api/reading/issues/winter/bookmarks/12";
+    CHECK(reader->value()["noteLimit"] == Json(2000));
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12, "note": "  Ove\r\nSprogøe  "})");
+    CHECK(reader->value()["bookmark"]["note"] == Json("Ove\r\nSprogøe"));
+    CHECK(asked(put).json() == *Json::parse(R"({"note": "Ove\r\nSprogøe"})"));
+    // The server keeps one kind of line break and no control characters.
+    const char *kept = R"({"publicId": "m12", "kind": "bookmark", "page": 12, "note": "Ove\nSprogøe"})";
+    answer(put, kept);
+    CHECK(answers.back()->value["message"] == Json("The note was saved"));
+    CHECK(reader->value()["bookmark"]["note"] == Json("Ove\nSprogøe"));
+
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12})");
+    CHECK(reader->value()["bookmark"]["note"] == Json("Ove\nSprogøe"));
+    CHECK(asked(put).json() == Json::object());
+    answer(put, kept);
+
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12, "note": " "})");
+    CHECK(reader->value()["bookmark"]["note"] == Json(""));
+    asked(put).answer(500, Json::object());
+    clock.settle();
+    CHECK(answers.back().error().message == "The note could not be saved. Try again.");
+    CHECK(reader->value()["bookmark"]["note"] == Json("Ove\nSprogøe"));
+    answer(kMarks, marks);
+
+    const std::size_t sent = http.count();
+    Json given = *Json::parse(R"({"issueId": "winter", "page": 12})");
+    std::string note;
+    for (int i = 0; i < 2000; ++i) note += "ø";
+    given.set("note", note + "ø");
+    call("reading.setBookmark", given.dump().c_str());
+    CHECK(answers.back().error().message == "A note has at most 2,000 characters.");
+    CHECK(http.count() == sent);
+    given.set("note", note);
+    call("reading.setBookmark", given.dump().c_str());
+    CHECK(asked(put).isOpen());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a note that two joined issues made longer than one may be is there as a whole")
+{
+    const std::string joined = std::string(2000, 'a') + "\n\n" + std::string(2000, 'b');
+    const std::string row = Json::array({Json::object({{"publicId", "m12"}, {"kind", "bookmark"}, {"page", 12}, {"note", joined}})}).dump();
+    marks = row.c_str();
+    const auto reader = open(64, "12");
+    CHECK(reader->value()["bookmark"]["note"] == Json(joined));
+    CHECK(watch("reading.marks", R"({"issueId": "winter"})")->row(0)["text"] == Json(joined));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a mark of another device arrives while the issue is open, and none while it is out of sight")
+{
+    const auto reader = open(64, "40");
+    change("activity");
+    pass(1s);
+    answer(kMarks, (std::string("[") + kMark40 + "]").c_str());
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+
+    const auto isAsking = [this] { return std::ranges::contains(asking(), kMarks); };
+    (*reader->commands)(WatchCommand::Hide);
+    change("activity");
+    pass(1s);
+    CHECK_FALSE(isAsking());
+    (*reader->commands)(WatchCommand::Show);
+    pass(1s);
+    CHECK(isAsking());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a read that began before a press does not take the press back")
+{
+    const auto reader = open(64, "40");
+    change("activity");
+    pass(1s);
+    auto &early = asked(kMarks);
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
+    CHECK(early.cancelled);
+    // The server tells of the change before it has answered.
+    change("activity");
+    pass(1s);
+    CHECK_FALSE(std::ranges::contains(asking(), kMarks));
+    answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+    answer(kMarks, (std::string("[") + kMark40 + "]").c_str());
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a press reaches the server also when the issue is closed before its turn comes")
+{
+    auto reader = open(64, "40");
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40})");
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 40, "note": "Ove Sprogøe"})");
+    reader.reset();
+    answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
+    CHECK(asked("PUT /api/reading/issues/winter/bookmarks/40").json()["note"] == Json("Ove Sprogøe"));
+    answer("PUT /api/reading/issues/winter/bookmarks/40", kMark40);
+    CHECK(answers.back());
+}
+
+TEST_CASE_FIXTURE(Fixture, "marks that could not be loaded say so and can be asked for again, and no marks have a sentence")
+{
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    CHECK(list->value()["loading"] == Json(true));
+    CHECK(list->value()["value"]["message"] == Json(""));
+    asked(kMarks).answer(500, Json::object());
+    clock.settle();
+    CHECK(list->value()["failure"]["message"] == Json("The bookmarks could not be loaded."));
+    (*list->commands)(WatchCommand::Retry);
+    answer(kMarks, "[]");
+    CHECK(list->value()["failure"].isNull());
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a mark that a shorter file left past the end opens the last page, and is removed by its own number")
+{
+    marks = R"([{"publicId": "m90", "kind": "bookmark", "page": 90, "note": null}])";
+    const auto reader = open(64, "12");
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    CHECK(list->row(0)["title"] == Json("Page 90"));
+    CHECK(list->row(0)["openPage"] == Json(64));
+    call("reading.goTo", R"({"page": 90})");
+    CHECK(reader->value()["page"] == Json(64));
+    CHECK(reader->value()["bookmark"]["set"] == Json(false));
+    CHECK(list->row(0)["shown"] == Json(true));
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "m90"})");
+    removed(90);
+    CHECK(list->value()["rows"].empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, and one that is removed leaves the list at once")
+{
+    const auto list = watch("reading.allMarks", R"({"q": "", "dates": {"day": "d. M. y"}})");
+    const std::string all = "GET /api/user/reading-marks?limit=50&page=1";
+    CHECK(list->value()["value"]["message"] == Json(""));
+    asked(all).answer(200, *Json::parse(R"({"data": [{"publicId": "m90", "kind": "bookmark", "page": 90, "note": "Ghita Nørby", "issue": {
+        "publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"}, "designation": {"date": "2026-12-31"},
+        "coverUrl": "/api/images/cover", "pageCount": 64}}], "meta": {"current_page": 1, "last_page": 3, "per_page": 50, "total": 120}})"));
+    clock.settle();
+    const Json row = list->row(0);
+    CHECK(row["issueId"] == Json("winter"));
+    CHECK(row["issueName"] == Json("Harbour Weekly, 31. 12. 2026"));
+    CHECK(row["label"] == Json("Harbour Weekly, 31. 12. 2026, page 90, Ghita Nørby"));
+    CHECK(row["coverUrl"] == Json("/api/images/cover"));
+    CHECK(row["openPage"] == Json(64));
+    CHECK(list->value()["pages"] == Json(3));
+    CHECK(list->value()["total"] == Json(120));
+
+    // A list of issues does not change with a mark.
+    const auto begun = watch("reading.continueReading");
+    answer("GET /api/user/continue-reading?limit=50&page=1", "[]");
+    call("reading.removeMark", R"({"issueId": "winter", "page": 90})");
+    CHECK(list->value()["rows"].empty());
+    asked("DELETE /api/reading/issues/winter/bookmarks/90").answer(500, Json::object());
+    clock.settle();
+    CHECK(answers.back().error().message == "The bookmark of page 90 could not be removed. Try again.");
+    CHECK(list->value()["rows"].size() == 1);
+
+    call("reading.removeMark", R"({"issueId": "winter", "markId": "m90"})");
+    removed(90);
+    // The app gave no note, but the list has it.
+    CHECK(answers.back()->value["restore"]["note"] == Json("Ghita Nørby"));
+    CHECK(std::ranges::contains(asking(), all));
+    CHECK_FALSE(std::ranges::contains(asking(), std::string("GET /api/user/continue-reading?limit=50&page=1")));
+    // It is not back while the list is read again.
+    CHECK(list->value()["rows"].empty());
+    answer(all, "[]");
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page."));
+
+    // The server looks for notes that have every one of the words.
+    const auto found = watch("reading.allMarks", R"({"q": "  ferry quay "})");
+    answer("GET /api/user/reading-marks?limit=50&page=1&q=ferry%20quay", "[]");
+    CHECK(found->value()["value"]["message"] == Json("No bookmark has these words."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a bookmark of an issue that is not open is removed and brought back with the note that the app knows")
+{
+    const std::string put = "PUT /api/reading/issues/winter/bookmarks/12";
+    const auto message = [&](const std::string &parameters) {
+        call("reading.setBookmark", parameters.c_str());
+        answer(put, kMark12);
+        REQUIRE(answers.back());
+        return answers.back()->value["message"].string();
+    };
+    call("reading.removeMark", R"({"issueId": "winter", "page": 12, "markId": "m12", "note": "Ghita Nørby at the harbour"})");
+    removed(12);
+    const Json restore = answers.back()->value["restore"];
+    CHECK(restore["note"] == Json("Ghita Nørby at the harbour"));
+    CHECK(message(restore.dump()) == "Page 12 is bookmarked");
+
+    // Nobody knows here that the page has a bookmark already.
+    CHECK(message(R"({"issueId": "winter", "page": 12, "note": "Ove Sprogøe"})") == "The note was saved");
+    CHECK(message(R"({"issueId": "winter", "page": 12, "note": ""})") == "The note was removed");
+    CHECK(message(R"({"issueId": "winter", "page": 12})") == "Page 12 is bookmarked");
+
+    // Nobody looks at the marks of the issue, so they are not read after a refusal either.
+    call("reading.setBookmark", R"({"issueId": "winter", "page": 12})");
+    const std::size_t sent = http.count();
+    asked(put).answer(500, Json::object());
+    clock.settle();
+    CHECK_FALSE(answers.back());
+    CHECK(http.count() == sent);
+}
+
+TEST_CASE_FIXTURE(Fixture, "after a jump the reader leads back, and reports no position until the member turns a page")
+{
+    auto reader = open(64, "12");
+    const auto reported = [this] { return std::ranges::any_of(asking(), [](const std::string &request) { return request.starts_with("PUT"); }); };
+    call("reading.goTo", R"({"page": 64})");
+    CHECK(reader->value()["returnPage"] == Json(12));
+    CHECK(reader->value()["returnLabel"] == Json("Back to page 12"));
+    CHECK(reader->value()["turned"] == Json(false));
+    clock.advance(2s);
+    CHECK_FALSE(reported());
+    call("reading.goBack");
+    CHECK(reader->value()["page"] == Json(12));
+    CHECK(reader->value()["returnPage"] == Json(0));
+    CHECK(reader->value()["returnLabel"] == Json(""));
+    clock.advance(2s);
+    CHECK_FALSE(reported());
+
+    SUBCASE("and none when it closes after a jump")
+    {
+        call("reading.press", R"({"key": "end"})");
+        reader.reset();
+        clock.advance(2s);
+        CHECK_FALSE(reported());
+    }
+    SUBCASE("then the one turned to, and the one it leads back to")
+    {
+        call("reading.goTo", R"({"page": 60})");
+        call("reading.turn");
+        CHECK(reader->value()["turned"] == Json(true));
+        CHECK(reader->value()["returnPage"] == Json(12));
+        clock.advance(1s);
+        CHECK(position()["page"] == Json(61));
+        answer("PUT /api/reading/issues/winter/position", R"({"page": 61, "readAt": null})");
+        call("reading.goBack");
+        CHECK(reader->value()["turned"] == Json(true));
+        clock.advance(1s);
+        CHECK(position()["page"] == Json(12));
+    }
+    SUBCASE("or the one that an app opens again")
+    {
+        call("reading.goTo", R"({"page": 60, "jump": false})");
+        CHECK(reader->value()["turned"] == Json(true));
+        CHECK(reader->value()["returnPage"] == Json(0));
+        clock.advance(1s);
+        CHECK(position()["page"] == Json(60));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a turn right before a jump is still reported")
+{
+    const auto reader = open(64, "12");
+    call("reading.turn");
+    call("reading.goTo", R"({"page": 64})");
+    clock.advance(1s);
+    CHECK(position()["page"] == Json(13));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the last page offers the next issue, and the first page the one before")
+{
+    next = R"({"publicId": "spring", "designation": {"date": "2027-01-07", "week": null, "number": null, "year": 2027}})";
+    previous = R"({"publicId": "autumn", "designation": {"date": "2026-12-24", "week": null, "number": null, "year": 2026}})";
+    const auto reader = open(64, "12", kNarrow, R"({"issueId": "winter", "dates": {"day": "d. M. y"}})");
+    CHECK(reader->value()["nextIssue"].isNull());
+    CHECK(reader->value()["previousIssue"].isNull());
+    call("reading.goTo", R"({"page": 64})");
+    CHECK(reader->value()["nextIssue"] == *Json::parse(R"({"issueId": "spring", "name": "7. 1. 2027", "label": "Next issue: 7. 1. 2027"})"));
+    CHECK(reader->value()["previousIssue"].isNull());
+    call("reading.goTo", R"({"page": 1})");
+    CHECK(reader->value()["nextIssue"].isNull());
+    CHECK(reader->value()["previousIssue"]["label"] == Json("Previous issue: 24. 12. 2026"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an issue without a neighbour offers none")
+{
+    const auto reader = open(1, "null");
+    CHECK(reader->value()["after"] == Json(false));
+    CHECK(reader->value()["nextIssue"].isNull());
+    CHECK(reader->value()["previousIssue"].isNull());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a new issue takes over from the open one, whose end does not touch it")
+{
+    auto old = open(64, "12");
+    auto oldOverview = watch("reading.overview", R"({"issueId": "winter"})");
+    call("reading.overviewSight", R"({"first": 1, "last": 4})");
+
+    const auto reader = watch("reading.reader", R"({"issueId": "spring"})");
+    const auto overview = watch("reading.overview", R"({"issueId": "spring"})");
+    CHECK(overview->value() == *Json::parse(R"({"loading": true, "current": 0, "pages": []})"));
+    REQUIRE(call("reading.resize", kNarrow));
+    answer("GET /api/reading/issues/spring", R"({"state": "readable", "pageCount": 2, "reading": {"page": null}})");
+    answer("GET /api/reading/issues/spring/marks", "[]");
+    call("reading.overviewSight", R"({"first": 1, "last": 2})");
+    old.reset();
+    oldOverview.reset();
+    call("reading.turn");
+    CHECK(reader->value()["page"] == Json(2));
+    CHECK(overview->value()["pages"].size() == 2);
+    CHECK(overview->value()["current"] == Json(2));
+    const auto small = [this] { return std::ranges::contains(asking(), std::string("GET /api/reading/issues/spring/pages/1?width=240")); };
+    CHECK(small());
+    // One of two that show the same overview goes.
+    auto second = watch("reading.overview", R"({"issueId": "spring"})");
+    second.reset();
+    CHECK(small());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the overview has every page at once, and its small pictures as they come")
+{
+    marks = R"([{"publicId": "m3", "kind": "bookmark", "page": 3, "note": null}])";
+    const auto reader = open(5, "2", kWide);
+    auto overview = watch("reading.overview", R"({"issueId": "winter"})");
+    CHECK(overview->value()["loading"] == Json(false));
+    CHECK(overview->value()["current"] == Json(2));
+    REQUIRE(overview->value()["pages"].size() == 5);
+    CHECK(pagesWith(overview->value(), "shown") == std::vector{2, 3});
+    CHECK(pagesWith(overview->value(), "bookmarked") == std::vector{3});
+    CHECK(overview->value()["pages"].at(2)["label"] == Json("Page 3, bookmarked"));
+    CHECK(overview->value()["pages"].at(0)["aspect"].number() == doctest::Approx(210.0 / 297.0));
+    CHECK(pagesWith(overview->value(), "picture").empty());
+
+    for (const int page : {2, 3, 4, 5, 1}) asked("GET /api/reading/issues/winter/pages/" + std::to_string(page) + "?width=1600").answer(200, Json::object());
+    CHECK(asking().empty());
+    call("reading.overviewSight", R"({"first": 1, "last": 4})");
+    auto &request = asked("GET /api/reading/issues/winter/pages/1?width=240");
+    request.head(200, {{"Content-Type", "image/jpeg"}});
+    request.done({.error = HttpError::None, .detail = {}, .body = "small"});
+    asked("GET /api/reading/issues/winter/pages/2?width=240").answer(502, Json::object());
+    clock.settle();
+    CHECK(pagesWith(overview->value(), "picture") == std::vector{1});
+    CHECK(pagesWith(overview->value(), "failed") == std::vector{2});
+    CHECK(call("reading.picture", R"({"issueId": "winter", "page": 1, "width": 240})")->body == "small");
+
+    // On the same pair the number in the field is another one.
+    call("reading.goTo", R"({"page": 3})");
+    CHECK(overview->value()["current"] == Json(3));
+    CHECK_FALSE(asking().empty());
+    overview.reset();
+    CHECK(asking().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "the view of the reader holds for all issues, and survives a new start")
+{
+    auto reader = open(64, "12", kWide);
+    CHECK(reader->value()["layout"] == Json("automatic"));
+    CHECK(reader->value()["fit"] == Json("page"));
+    CHECK(reader->value()["paper"] == Json("printed"));
+    CHECK(reader->value()["panel"] == Json("pages"));
+    CHECK(reader->value()["viewChoices"]["layout"].at(0) == *Json::parse(R"({"value": "automatic", "label": "Two where they fit"})"));
+    CHECK(reader->value()["viewChoices"]["paper"].size() == 4);
+    CHECK(reader->value()["viewHeadings"] == *Json::parse(R"({"layout": "Pages", "fit": "Size", "paper": "Paper"})"));
+
+    REQUIRE(call("reading.setView", R"({"layout": "one", "paper": "warm"})"));
+    CHECK(reader->value()["twoPages"] == Json(false));
+    CHECK(reader->value()["shownText"] == Json("Page 12 of 64"));
+    CHECK(reader->value()["paper"] == Json("warm"));
+    REQUIRE(call("reading.switchFit"));
+    CHECK(reader->value()["fit"] == Json("width"));
+    CHECK(reader->value()["fitsWidth"] == Json(true));
+    CHECK(call("reading.setView", R"({"paper": "pink", "layout": "two"})").error().code == "invalid_view");
+    CHECK(reader->value()["layout"] == Json("one"));
+    REQUIRE(call("reading.setView", R"({"panel": "bookmarks"})"));
+
+    reader.reset();
+    names = {};
+    addReadingNames(names, clock.loop, member, live, storage, log);
+    const auto again = open(64, "12", kWide);
+    CHECK(again->value()["layout"] == Json("one"));
+    CHECK(again->value()["fitsWidth"] == Json(true));
+    CHECK(again->value()["paper"] == Json("warm"));
+    CHECK(again->value()["panel"] == Json("bookmarks"));
+
+    // Another account on this device has its own.
+    member.become("user_bo");
+    CHECK(watch("reading.reader", R"({"issueId": "winter"})")->value()["paper"] == Json("printed"));
+    member.become("user_anna");
+    CHECK(watch("reading.reader", R"({"issueId": "winter"})")->value()["paper"] == Json("warm"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a view that cannot be read or kept is told to the log, and the reader goes on")
+{
+    storage.readFailure = "broken";
+    const auto reader = open(64, "12");
+    CHECK(log.lines.size() == 1);
+    storage.writeFailure = "full";
+    REQUIRE(call("reading.setView", R"({"paper": "inverted"})"));
+    CHECK(reader->value()["paper"] == Json("inverted"));
+    CHECK(log.lines.back() == "The view of the reader could not be saved: full");
 }

@@ -16,7 +16,7 @@ DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, Des
     : ClientNames(parent)
 {
     client::AccountSession &session = auth->session();
-    client::addServerNames(registry_, core::appLoop(), session, live->updates(), party);
+    client::addServerNames(registry_, core::appLoop(), session, live->updates(), auth->storage(), auth->log(), party);
     client::addDownloadNames(registry_, core::appLoop(), session.api(), live->updates(), downloads->core(), downloads->device());
     client::addReadingFileName(registry_, core::appLoop(), session.api(), files_);
 }

@@ -21,7 +21,7 @@
 
 namespace baander::client {
 
-void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live, PartyClient *party)
+void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveUpdates &live, Storage &storage, Log &log, PartyClient *party)
 {
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
@@ -33,7 +33,7 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
     addPlaylistNames(names, loop, api, live);
     addPodcastNames(names, loop, api, live);
     addRadioNames(names, loop, api, live);
-    addReadingNames(names, loop, session, live);
+    addReadingNames(names, loop, session, live, storage, log);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);
