@@ -7,6 +7,7 @@ import type { IssueDetail } from '../../api/types'
 import { issueLabel } from '../../lib/issue-label'
 import { ControlButton } from './control-button'
 import { IconControl } from './IconControl'
+import { PlaybackControl } from './PlaybackControl'
 import type { PageFit } from './page-geometry'
 
 const Names = styled.div`
@@ -71,6 +72,7 @@ export function ReaderToolbar({
         <Title element="h1" textRole="body" text={title} />
         {name !== title && <Issue>{name}</Issue>}
       </Names>
+      <PlaybackControl />
       {twoPages && (
         <ControlButton variant="ghost" size="sm" aria-pressed={shifted} onClick={onShiftPairs}>
           Shift pairs

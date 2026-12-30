@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 /**
  * An open issue: its pages on the whole area, with a bar above and one below that go away while nobody uses them. The
  * client core turns, zooms and moves the pages, holds their pictures and reports where the member stands; this draws
- * what it says. In full screen the page takes the whole window, without the navigation, the panel and the player.
+ * what it says. The player bar is away meanwhile, and a button above the pages pauses what plays. In full screen the page
+ * takes the whole window, without the navigation and the panel.
  *
  * The route can ask for a `page`, as the result of a search does. The core opens the issue there.
  */
@@ -29,6 +30,10 @@ FocusScope {
     readonly property string title: root.issue ? root.issue.fullName : "Reading"
     /** Whether the page takes the whole screen. The shell sees to it, and takes it back when the window leaves full screen. */
     property bool fillsWindow: false
+    /** The shell leaves its player bar away. */
+    readonly property bool takesPlayer: true
+    /** What plays, on this device or on another, as every part of the app shows it. */
+    readonly property var playing: root.controller?.nowPlaying ?? ({})
     /** Whether the controls are out of sight. */
     property bool resting: false
     property int tapsSeen: 0
@@ -45,6 +50,7 @@ FocusScope {
     readonly property alias bottomBar: bottomBar
     readonly property alias chooser: chooser
     readonly property alias backButton: backButton
+    readonly property alias playbackButton: playbackButton
     readonly property alias shiftButton: shiftButton
     readonly property alias fitButton: fitButton
     readonly property alias searchButton: searchButton
@@ -138,7 +144,7 @@ FocusScope {
 
     /**
      * Does what a key means in the reader and tells whether it means anything. The shell asks too, because a press on
-     * the player bar takes the focus out of this page. Keys with a modifier belong to the shell.
+     * the sidebar takes the focus out of this page. Keys with a modifier belong to the shell.
      */
     function takesKey(event) {
         const typesPlus = event.key === Qt.Key_Plus && (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0;
@@ -341,6 +347,21 @@ FocusScope {
                     anchors.rightMargin: 16
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
+
+                    DesktopIconButton {
+                        id: playbackButton
+                        objectName: "readerPlayback"
+                        readonly property bool plays: root.playing.playing === true
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: (root.playing.title || "").length > 0
+                        iconName: playbackButton.plays ? "pause" : "play"
+                        tooltip: (playbackButton.plays ? "Pause " : "Play ") + (root.playing.title || "")
+                        variant: "ghost"
+                        onClicked: {
+                            root.controller.togglePlaying();
+                            root.giveKeysBack();
+                        }
+                    }
 
                     DesktopButton {
                         id: shiftButton

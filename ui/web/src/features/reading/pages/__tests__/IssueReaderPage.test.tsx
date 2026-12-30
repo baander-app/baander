@@ -185,6 +185,25 @@ describe('reading an issue', () => {
   })
 })
 
+describe('what plays beside the reading', () => {
+  it('is paused from the reader, whose keys go on turning', async () => {
+    usePlayerStore.setState({ currentTrack: { publicId: 'song', title: 'Low Tide', available: true } })
+    await openIssue()
+    await userEvent.click(screen.getByRole('button', { name: 'Pause Low Tide' }))
+    expect(setIsPlaying).toHaveBeenCalledExactlyOnceWith(false)
+
+    act(() => usePlayerStore.setState({ isPlaying: false }))
+    expect(screen.getByRole('button', { name: 'Play Low Tide' })).toBeVisible()
+    press('ArrowRight')
+    expect(announced()).toHaveTextContent('Pages 2 and 3 of 12')
+  })
+
+  it('has no button while there is nothing', async () => {
+    await openIssue()
+    expect(screen.queryByRole('button', { name: /^(?:Pause|Play|Stop)/ })).toBeNull()
+  })
+})
+
 describe('the search in the open issue', () => {
   const panel = () => within(screen.getByRole('complementary', { name: 'Search this issue' }))
 

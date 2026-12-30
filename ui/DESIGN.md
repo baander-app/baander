@@ -787,8 +787,9 @@ Every client shows shows and episodes in this way. What is not named here is as 
 
 ### Reader
 The reader shows the pages of a magazine issue in the main area, on the background of the mood. A page
-is a plain sheet without rounding or shadow. The player bar stays, and full screen is a choice. Every
-client uses the values below.
+is a plain sheet without rounding or shadow. While an issue is open, the player bar is away, and full
+screen takes the navigation away too. What plays meanwhile is paused with a button in the reader's upper
+bar, on Android with the system's media controls. Every client uses the values below.
 
 - One page stands alone below 900px of the reader's own width, and two stand side by side from there on,
   with the cover alone. "Shift pairs" moves the pairs by one page. A page that is wider than high always

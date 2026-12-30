@@ -25,7 +25,7 @@ function isTaken(key: string, target: EventTarget | null): boolean {
 }
 
 /**
- * The keys of the open reader. It listens on the document, since a press on the player bar takes the
+ * The keys of the open reader. It listens on the document, since a press on the sidebar takes the
  * focus out of the reader, and while the event goes down, ahead of the global shortcuts, which leave a
  * prevented event alone. Keys with a modifier stay theirs.
  */

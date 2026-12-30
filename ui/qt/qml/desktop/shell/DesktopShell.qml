@@ -63,6 +63,9 @@ FocusScope {
     readonly property alias tvModeDialog: tvModeDialog
     /** The page has the whole screen, as an open issue can. */
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
+    /** The page has the room of the player bar as well, and steers what plays itself. */
+    readonly property bool pageTakesPlayer: root.pageFillsWindow
+        || routeView.currentScreen !== null && routeView.currentScreen.takesPlayer === true
     property int visibilityBeforePage: Window.Windowed
 
     signal searchRequested()
@@ -540,7 +543,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: root.pageFillsWindow ? parent.bottom : nowPlayingBar.top
+        anchors.bottom: root.pageTakesPlayer ? parent.bottom : nowPlayingBar.top
 
         DesktopSidebar {
             id: sidebar
@@ -623,7 +626,7 @@ FocusScope {
     DesktopNowPlayingBar {
         id: nowPlayingBar
         objectName: "desktopNowPlayingBar"
-        visible: !root.pageFillsWindow
+        visible: !root.pageTakesPlayer
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -657,7 +660,7 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: root.pageFillsWindow ? parent.bottom : nowPlayingBar.top
+        anchors.bottom: root.pageTakesPlayer ? parent.bottom : nowPlayingBar.top
         z: 1500
         onFocusLost: root.focusInitial()
     }

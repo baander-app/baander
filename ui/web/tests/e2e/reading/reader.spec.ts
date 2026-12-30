@@ -83,25 +83,32 @@ test('turns, zooms, reads on with the keyboard alone and resumes', async ({ page
   await expect(announced(page)).toHaveText('Pages 10 and 11 of 12')
 })
 
-test('turns with Space while the music goes on and the player bar stays in reach', async ({ page }) => {
+test('turns with Space while the music goes on, and pauses it without the player bar', async ({ page }) => {
   await serveSampleIssue(page)
   await page.goto('/')
-  await page.getByText('Music plays').click()
+  const bar = page.getByRole('region', { name: 'Playback' })
+  await expect(bar).toBeVisible()
   // Outside the reader Space belongs to the music.
   await page.keyboard.press('Space')
-  await expect(page.getByText('Music is paused')).toBeVisible()
+  await expect(page.getByText('Music is paused')).toBeAttached()
   await page.keyboard.press('Space')
   await page.getByRole('link', { name: 'Open the issue' }).click()
   await expect(reader(page)).toBeVisible()
+  await expect(bar).toHaveCount(0)
+  const { y, height } = await box(reader(page))
+  expect(y + height).toBe(page.viewportSize()!.height)
 
   await page.keyboard.press('Space')
   await expect(announced(page)).toHaveText('Pages 2 and 3 of 12')
-  await expect(page.getByText('Music plays')).toBeVisible()
+  await expect(page.getByText('Music plays')).toBeAttached()
 
-  await page.getByRole('button', { name: 'Pause' }).click()
-  await expect(page.getByText('Music is paused')).toBeVisible()
+  await page.getByRole('button', { name: 'Pause Low Tide' }).click()
+  await expect(page.getByText('Music is paused')).toBeAttached()
   await page.keyboard.press('ArrowRight')
   await expect(announced(page)).toHaveText('Pages 4 and 5 of 12')
+
+  await page.keyboard.press('Escape')
+  await expect(bar).toBeVisible()
 })
 
 test('keeps the place of a page while its picture loads', async ({ page }) => {

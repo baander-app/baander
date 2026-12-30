@@ -598,6 +598,29 @@ TestCase {
         compare(screenReader.read(page.chooser.slider.control).description, "Page 1 of 7");
     }
 
+    Component {
+        id: playerComponent
+        QtObject {
+            property var nowPlaying: ({})
+            function togglePlaying() { nowPlaying = Object.assign({}, nowPlaying, { playing: !nowPlaying.playing }); }
+        }
+    }
+
+    function test_what_plays_is_paused_from_the_reader() {
+        const f = openReader(), button = f.page.playbackButton;
+        const player = createTemporaryObject(playerComponent, testCase);
+        f.page.controller = player;
+        verify(!button.visible, "nothing plays");
+        player.nowPlaying = { kind: "song", title: "Low Tide", playing: true };
+        verify(button.visible);
+        compare(button.tooltip, "Pause Low Tide");
+        click(button);
+        compare(player.nowPlaying.playing, false);
+        compare(button.tooltip, "Play Low Tide");
+        keyClick(Qt.Key_Right);
+        verify(f.page.reader.page > 1, "the keys go on reading");
+    }
+
     function test_a_screen_reader_hears_the_page_and_gets_its_words() {
         const f = openReader({ "GET /api/reading/issues/winter": detail("winter", { hasText: true }) }, { width: 700, height: 800 });
         wait(0);
@@ -963,7 +986,8 @@ TestCase {
         const f = openShell(["publication"], "/reading/issues/winter");
         const page = f.shell.routeView.currentScreen;
         tryCompare(page, "reading", true);
-        verify(f.shell.sidebar.visible && f.shell.nowPlayingBar.visible);
+        verify(f.shell.sidebar.visible && !f.shell.nowPlayingBar.visible);
+        compare(page.mapToItem(f.shell, 0, page.height).y, f.shell.height);
         // The details follow the open issue.
         compare(f.shell.contextPanel.details.kind, "issue");
         page.forceActiveFocus();
@@ -976,8 +1000,10 @@ TestCase {
         keyClick(Qt.Key_Escape);
         verify(!f.shell.pageFillsWindow);
         compare(f.shell.Window.window.visibility, Window.Windowed);
-        verify(f.shell.sidebar.visible);
+        verify(f.shell.sidebar.visible && !f.shell.nowPlayingBar.visible);
         compare(f.shell.router.path, "/reading/issues/winter");
+        f.shell.navigate("/reading");
+        tryVerify(() => f.shell.nowPlayingBar.visible);
     }
 
     function test_leaving_the_page_in_full_screen_gives_the_window_back() {
@@ -991,7 +1017,7 @@ TestCase {
         compare(f.shell.Window.window.visibility, Window.Windowed);
     }
 
-    function test_the_reader_keeps_its_keys_when_the_player_has_the_focus() {
+    function test_the_reader_keeps_its_keys_when_the_sidebar_has_the_focus() {
         const f = openShell(["publication"], "/reading/issues/winter");
         const page = f.shell.routeView.currentScreen;
         tryCompare(page, "reading", true);

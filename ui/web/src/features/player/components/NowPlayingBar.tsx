@@ -5,6 +5,7 @@ import { Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
+import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
 import { useSpokenStore } from '@/features/player/stores/spoken-store'
@@ -12,6 +13,7 @@ import { ProgressBar } from './ProgressBar'
 import { PlaybackRecoveryAnnouncer } from './PlaybackRecoveryStatus'
 import { RepeatButton, ShuffleButton } from './QueueModeButtons'
 import { SpokenPlayerBar } from './SpokenPlayerBar'
+import { SpokenStatusAnnouncer } from './SpokenProgress'
 import { TrackCredits } from './TrackCredits'
 import { VolumeControls } from './VolumeControls'
 import { textRole } from '@/shared/theme'
@@ -51,6 +53,7 @@ export function NowPlayingBar() {
   const { mode } = usePartyPlayback()
   // The film player covers this bar and says itself that a device does not answer.
   const isFilmOpen = useVideoPresentation((s) => s.presented !== null)
+  const isRoomTaken = useContextPanelStore((s) => s.yieldsRoom)
   const playButton = useRef<HTMLButtonElement>(null)
 
   return (
@@ -58,13 +61,16 @@ export function NowPlayingBar() {
       <PartyStartPrompt />
       <PartyEntryPrompts />
       {mode === 'idle' && !activeRadioStation && !isFilmOpen && <UnansweredDevice playButton={playButton} />}
-      {mode !== 'idle'
-        ? <PartyPlayerBar mode={mode} />
-        : activeRadioStation
-          ? <RadioPlayerBar />
-          : spokenItem
-            ? <SpokenPlayerBar item={spokenItem} playButton={playButton} />
-            : <MusicPlayerBar playButton={playButton} />}
+      {isRoomTaken
+        // The bar is away, and what it says of the playback is still heard.
+        ? spokenItem ? <SpokenStatusAnnouncer /> : <PlaybackRecoveryAnnouncer />
+        : mode !== 'idle'
+          ? <PartyPlayerBar mode={mode} />
+          : activeRadioStation
+            ? <RadioPlayerBar />
+            : spokenItem
+              ? <SpokenPlayerBar item={spokenItem} playButton={playButton} />
+              : <MusicPlayerBar playButton={playButton} />}
     </>
   )
 }

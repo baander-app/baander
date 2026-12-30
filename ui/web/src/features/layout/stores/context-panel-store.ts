@@ -48,8 +48,9 @@ export interface ContextPanelState {
    */
   focusRequest: number
   /**
-   * Whether the open page needs the panel's room, as the reader does. An open that the user did not
-   * ask for then selects its item and leaves the panel closed. Never persisted.
+   * Whether the open page needs the room of the panel and of the player bar, as the reader does. The
+   * bar is away then, and an open of the panel that the user did not ask for selects its item and
+   * leaves the panel closed. Never persisted.
    */
   yieldsRoom: boolean
 

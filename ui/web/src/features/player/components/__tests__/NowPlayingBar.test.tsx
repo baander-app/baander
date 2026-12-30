@@ -7,6 +7,7 @@ import { usePlayerStore } from '../../stores/player-store'
 import { updateTime } from '../../stores/player-time-tracker'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import type { RadioStation } from '@/features/radio/api/radio-api'
+import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import '@/shared/i18n'
 import {
@@ -57,6 +58,25 @@ afterEach(() => {
   cleanup()
   usePlayerStore.setState(initialPlayer, true)
   useRadioStore.setState(initialRadio, true)
+})
+
+describe('a page that takes the room of the bar', () => {
+  afterEach(() => useContextPanelStore.getState().setYieldsRoom(false))
+
+  it('has the bar away, and what it says of the playback is still announced', () => {
+    render(<NowPlayingBar />, { wrapper: MemoryRouter })
+    expect(screen.getByRole('button', { name: 'Play' })).toBeVisible()
+
+    act(() => useContextPanelStore.getState().setYieldsRoom(true))
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
+    expect(screen.queryByRole('slider', { name: 'Volume' })).toBeNull()
+    expect(screen.getByTestId('unanswered-device')).toBeInTheDocument()
+    act(() => usePlayerStore.setState({ playbackRecovery: 'reconnecting' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting')
+
+    act(() => useContextPanelStore.getState().setYieldsRoom(false))
+    expect(screen.getByRole('button', { name: 'Play' })).toBeVisible()
+  })
 })
 
 describe('player volume control', () => {

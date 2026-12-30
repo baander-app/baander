@@ -97,11 +97,11 @@ function OpenedIssue({ issueId }: { issueId: string }) {
 }
 
 /**
- * Gives the reader the room of the context panel, which can be opened again beside the page, and
- * brings the panel back afterwards. In a narrow window the panel would cover the page the member
- * returns to, so there it stays closed.
+ * Gives the reader the room of the player bar and of the context panel, which can be opened again
+ * beside the page, and brings both back afterwards. In a narrow window the panel would cover the page
+ * the member returns to, so there it stays closed.
  */
-function useRoomOfContextPanel() {
+function useRoomOfShell() {
   useEffect(() => {
     const { isOpen, setOpen, setYieldsRoom } = useContextPanelStore.getState()
     setYieldsRoom(true)
@@ -117,7 +117,7 @@ function useRoomOfContextPanel() {
 /** Opens each issue afresh, so that one never shows the page or the zoom of another. */
 export function IssueReaderPage() {
   const { issueId = '' } = useParams<{ issueId: string }>()
-  useRoomOfContextPanel()
+  useRoomOfShell()
 
   return <OpenedIssue key={issueId} issueId={issueId} />
 }
