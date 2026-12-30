@@ -22,9 +22,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  for (const store of [usePlayerStore, useSpokenStore, useRadioStore, usePartyPlaybackStore]) {
-    store.setState(store.getInitialState() as never, true)
-  }
+  usePlayerStore.setState(usePlayerStore.getInitialState(), true)
+  useSpokenStore.setState(useSpokenStore.getInitialState(), true)
+  useRadioStore.setState(useRadioStore.getInitialState(), true)
+  usePartyPlaybackStore.setState(usePartyPlaybackStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.clearAllMocks()
 })
@@ -35,7 +36,7 @@ it('is nothing without a song', () => {
 })
 
 it('is the song, then the book over it, then the station over both', () => {
-  const setSpokenPlaying = vi.spyOn(spokenControls, 'setPlaying').mockImplementation(() => undefined)
+  const setSpokenPlaying = vi.spyOn(spokenControls, 'setPlaying').mockResolvedValue()
   const { result } = renderHook(usePlayingItem)
   expect(result.current).toMatchObject({ title: 'Low Tide', action: 'pause' })
   result.current!.press()
