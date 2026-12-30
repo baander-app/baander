@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Doctrine\Entity;
 
+use App\Shared\Domain\Model\Uuid;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'audio_rendition_runtime')]
 #[ORM\Index(name: 'idx_audio_rendition_runtime_pending', columns: ['updated_at', 'rendition_key'], options: ['where' => "(state = ANY (ARRAY['pending'::text, 'running'::text]))"])]
+#[ORM\Index(name: 'idx_audio_rendition_runtime_requester_user_id', columns: ['requester_user_id'])]
 final class AudioRenditionRuntimeEntity
 {
     #[ORM\Id]
@@ -90,4 +92,15 @@ final class AudioRenditionRuntimeEntity
     #[ORM\Column(name: 'updated_at', type: 'datetime_immutable')]
     private \DateTimeImmutable $updatedAt;
 
+    /** When somebody last asked for it or waited for it. */
+    #[ORM\Column(name: 'requested_at', type: 'datetime_immutable')]
+    private \DateTimeImmutable $requestedAt;
+
+    /** The member whose unfinished conversion it is; what a member listened to is not kept beyond that. */
+    #[ORM\Column(name: 'requester_user_id', type: 'uuid', nullable: true)]
+    private ?Uuid $requesterUserId;
+
+    /** Known for the files of books and episodes. */
+    #[ORM\Column(name: 'length_ms', type: 'integer', nullable: true)]
+    private ?int $lengthMs;
 }

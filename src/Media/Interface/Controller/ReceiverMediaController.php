@@ -9,6 +9,7 @@ use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
+use App\Media\Application\Service\SpokenConversion;
 use App\Media\Interface\Http\ProgressiveAudioResponse;
 use App\Session\Application\Port\ReceiverPlaybackGrantInterface;
 use App\Shared\Application\Exception\ConflictException;
@@ -21,6 +22,7 @@ use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 use App\Transcode\Application\Exception\MediaEncodingProhibitedException;
+use App\Transcode\Application\Port\AudioRendition;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\MediaExecutionPolicyInterface;
@@ -47,6 +49,7 @@ final readonly class ReceiverMediaController
         private MediaExecutionPolicyInterface $executionPolicy,
         private SystemSettingsPortInterface $settings,
         private SpokenSourcePortInterface $spokenSources,
+        private SpokenConversion $conversions,
     ) {}
 
     #[OA\Operation\Get(
@@ -83,7 +86,13 @@ final readonly class ReceiverMediaController
             return $this->notFound('Playback media is unavailable.');
         }
 
-        return $this->audio($request, $grant, $id, $path, $metadata->mimeType);
+        return $this->audio(
+            $request,
+            $grant,
+            $path,
+            $metadata->mimeType,
+            fn (AudioRenditionFormat $format, int $bitrate): AudioRendition => $this->renditions->open($id->toString(), $path, $format, $bitrate),
+        );
     }
 
     #[OA\Operation\Get(
@@ -124,12 +133,16 @@ final readonly class ReceiverMediaController
         }
 
         return $source->file->item->toString() === $grant['media_public_id']
-            ? $this->audio($request, $grant, $source->file->publicId, $source->path, $source->mediaType())
+            // There is one conversion of a file, whatever bit rate the grant names.
+            ? $this->audio($request, $grant, $source->path, $source->mediaType(), fn (AudioRenditionFormat $format): ?AudioRendition => $this->conversions->open($source, $format))
             : $this->notFound('Playback media is unavailable.');
     }
 
-    /** @param array<string,mixed> $grant */
-    private function audio(Request $request, array $grant, PublicId $id, string $path, string $mimeType): Response
+    /**
+     * @param array<string,mixed> $grant
+     * @param \Closure(AudioRenditionFormat, int): ?AudioRendition $open null when the owner has not negotiated the rendition
+     */
+    private function audio(Request $request, array $grant, string $path, string $mimeType, \Closure $open): Response
     {
         if (!is_file($path) || !is_readable($path)) {
             return $this->notFound('Playback media is unavailable.');
@@ -151,7 +164,7 @@ final readonly class ReceiverMediaController
             ? min($delivery['bitrate'], $maxBitrate)
             : $maxBitrate;
         try {
-            $rendition = $this->renditions->open($id->toString(), $path, $format, $bitrate);
+            $rendition = $open($format, $bitrate);
         } catch (MediaEncodingProhibitedException $error) {
             return $this->forbidden($error->getMessage());
         } catch (AudioRenditionBusyException) {
@@ -161,6 +174,9 @@ final readonly class ReceiverMediaController
             return $response;
         } catch (AudioRenditionFailedException) {
             return $this->errorResponse('Audio transcoding failed.', Response::HTTP_CONFLICT);
+        }
+        if ($rendition === null) {
+            return $this->errorResponse('Negotiate delivery again.', Response::HTTP_CONFLICT, ['reason' => 'artifact_unavailable']);
         }
         if ($rendition->isComplete() && is_file((string) $rendition->path)) {
             return self::attachment(new SwooleBinaryFileResponse((string) $rendition->path), $rendition->mimeType());

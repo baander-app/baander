@@ -2756,16 +2756,28 @@ export interface UpdateSystemSettingsRequest {
  * At least one field. One left out stays as it is, and null or an empty list empties it; only the title cannot be empty.
  */
 export interface CorrectAudiobookRequest {
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
   title?: string;
-  /** @nullable */
+  /**
+     * @maxLength 500
+     * @nullable
+     */
   subtitle?: string | null;
+  /** @items.maxLength 500 */
   authors?: string[];
+  /** @items.maxLength 500 */
   narrators?: string[];
-  /** @nullable */
+  /**
+     * @maxLength 500
+     * @nullable
+     */
   series?: string | null;
   /**
      * The place in the series; it needs a series
+     * @maxLength 500
      * @nullable
      */
   seriesPlace?: string | null;
@@ -2775,9 +2787,15 @@ export interface CorrectAudiobookRequest {
      * @nullable
      */
   year?: number | null;
-  /** @nullable */
+  /**
+     * @maxLength 500
+     * @nullable
+     */
   publisher?: string | null;
-  /** @nullable */
+  /**
+     * @maxLength 20000
+     * @nullable
+     */
   description?: string | null;
 }
 
@@ -7609,7 +7627,7 @@ export const DeliveryResourceSubtitleDelivery = {
 } as const;
 
 /**
- * A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place.
+ * A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place. It has no URL yet while two other conversions of the member are under way.
  */
 export type DeliveryResourceKind = typeof DeliveryResourceKind[keyof typeof DeliveryResourceKind];
 
@@ -7644,7 +7662,7 @@ export interface DeliveryResource {
   /** @nullable */
   selectedSubtitleKey?: string | null;
   subtitleDelivery?: DeliveryResourceSubtitleDelivery;
-  /** A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place. */
+  /** A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place. It has no URL yet while two other conversions of the member are under way. */
   kind: DeliveryResourceKind;
   /** @nullable */
   reason?: string | null;

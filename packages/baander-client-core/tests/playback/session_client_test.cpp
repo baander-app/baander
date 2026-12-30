@@ -307,6 +307,42 @@ TEST_CASE("a jump of the position is reported at once and playing on is not")
     CHECK(world.server.said("session.observe").back()["position"] == Json(60));
 }
 
+TEST_CASE("a book that plays at a rate of its own reports only jumps")
+{
+    World world;
+    Program program(world);
+    REQUIRE(program.join());
+    program.player.listenerPlays({"a"}, 0, 100);
+    program.player.state.rate = 2;
+    REQUIRE(program.untilPublished());
+    program.session->localPositionChanged();
+    world.clock.settle();
+    const std::size_t reports = world.server.said("session.observe").size();
+    const auto playOn = [&](int seconds) {
+        for (int second = 0; second < seconds; ++second) {
+            world.clock.advance(1s);
+            program.player.state.position += *program.player.state.rate;
+            program.session->localPositionChanged();
+            world.clock.settle();
+        }
+    };
+
+    // All of this lies between two of the regular reports.
+    playOn(3);
+    CHECK(world.server.said("session.observe").size() == reports);
+
+    program.player.state.rate = 3;
+    playOn(3);
+    program.player.state.rate = 0.5;
+    playOn(3);
+    CHECK(world.server.said("session.observe").size() == reports);
+
+    program.player.state.position += 60;
+    program.session->localPositionChanged();
+    world.clock.settle();
+    CHECK(world.server.said("session.observe").size() == reports + 1);
+}
+
 // Moving playback
 
 TEST_CASE("a transfer stops playback here only once the destination is ready")

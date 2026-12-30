@@ -12,12 +12,14 @@ use App\Media\Application\DTO\SpokenSource;
 use App\Media\Application\Port\Mp3PlacesInterface;
 use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Service\DeliveryCompatibility;
+use App\Media\Application\Service\SpokenConversion;
 use App\Media\Application\Service\SpokenDelivery;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\MediaContainer;
+use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 use App\Transcode\Application\Port\AudioRendition;
 use App\Transcode\Application\Port\AudioRenditionFormat;
@@ -60,7 +62,7 @@ final class SpokenDeliveryTest extends TestCase
     public function testAnMp3FileWithoutExactPlacesIsCopiedIntoMp4(): void
     {
         $audio = $this->createMock(AudioRenditionPortInterface::class);
-        $audio->expects(self::exactly(2))->method('findCompleteCopy')
+        $audio->expects(self::exactly(2))->method('prepareCopy')
             ->with($this->file->toString(), '/books/part 1.mp3', self::HASH, 0, AudioRenditionFormat::Mp3)
             ->willReturn(null, AudioRendition::complete(AudioRenditionFormat::Mp3, '/copy.m4a', 'audio/mp4'));
 
@@ -70,6 +72,28 @@ final class SpokenDeliveryTest extends TestCase
         self::assertSame([DeliveryKind::Copy, $this->url('&mode=copy')], $this->answer($first));
         self::assertSame(['mp4', 'file', 0], [$first->selection?->container, $first->selection?->transport, $first->selection?->audioStreamIndex]);
         self::assertSame([DeliveryKind::Cached, $this->url('&mode=copy')], $this->answer($second));
+    }
+
+    /** Wrong places are better than silence. */
+    public function testAnMp3FileWhoseCopyFailedIsDeliveredAsItIs(): void
+    {
+        $audio = $this->createStub(AudioRenditionPortInterface::class);
+        $audio->method('prepareCopy')->willThrowException(new AudioRenditionFailedException('invalid input'));
+
+        self::assertSame([DeliveryKind::Original, $this->url()], $this->answer($this->decide($this->source(), places: $this->inexact(), audio: $audio)));
+    }
+
+    /** The destination cannot open the container, so the original is no way out here. */
+    public function testAFileInAnotherContainerWhoseCopyFailedIsConverted(): void
+    {
+        $audio = $this->createMock(AudioRenditionPortInterface::class);
+        $audio->method('prepareCopy')->willThrowException(new AudioRenditionFailedException('invalid input'));
+        $audio->expects(self::once())->method('prepare')->with($this->owner, self::anything(), self::anything(), AudioRenditionFormat::Opus, 128_000);
+        $withoutAdts = new DeliveryDestination(['mp4', 'ogg'], audioCodecs: ['aac', 'opus']);
+
+        $decision = $this->decide($this->source(MediaContainer::Aac, 'aac'), $withoutAdts, audio: $audio);
+
+        self::assertSame([DeliveryKind::Encoded, $this->url('&format=opus')], $this->answer($decision));
     }
 
     public function testAPlayerThatReadsTheFileUpToThePlaceGetsTheOriginal(): void
@@ -92,23 +116,23 @@ final class SpokenDeliveryTest extends TestCase
     {
         $audio = $this->createMock(AudioRenditionPortInterface::class);
         $audio->expects(self::exactly(2))->method('prepare')
-            ->with($this->file->toString(), '/books/part 1.mp3', AudioRenditionFormat::Opus, 128_000)
+            ->with($this->owner, $this->file->toString(), '/books/part 1.mp3', AudioRenditionFormat::Opus, 128_000, 3_600_000)
             ->willReturn(null, AudioRendition::complete(AudioRenditionFormat::Opus, '/part.opus'));
         $source = $this->source(MediaContainer::Wma, 'wmav2');
 
         $first = $this->decide($source, audio: $audio);
         $second = $this->decide($source, audio: $audio);
 
-        self::assertSame([DeliveryKind::Encoded, $this->url('&format=opus&bitrate=128000')], $this->answer($first));
+        self::assertSame([DeliveryKind::Encoded, $this->url('&format=opus')], $this->answer($first));
         self::assertSame('audio_codec_unsupported', $first->reason);
-        self::assertSame([DeliveryKind::Cached, $this->url('&format=opus&bitrate=128000')], $this->answer($second));
+        self::assertSame([DeliveryKind::Cached, $this->url('&format=opus')], $this->answer($second));
         self::assertNull($second->reason);
     }
 
     public function testADestinationWithoutOpusGetsAac(): void
     {
         $audio = $this->createMock(AudioRenditionPortInterface::class);
-        $audio->expects(self::once())->method('prepare')->with(self::anything(), self::anything(), AudioRenditionFormat::Aac, 96_000);
+        $audio->expects(self::once())->method('prepare')->with(self::anything(), self::anything(), self::anything(), AudioRenditionFormat::Aac, 96_000);
 
         $decision = $this->decide(
             $this->source(MediaContainer::Wma, 'wmav2'),
@@ -118,6 +142,16 @@ final class SpokenDeliveryTest extends TestCase
         );
 
         self::assertSame(DeliveryKind::Encoded, $decision->kind);
+    }
+
+    public function testAMemberWithTwoConversionsUnderWayIsToldToAskAgain(): void
+    {
+        $audio = $this->createStub(AudioRenditionPortInterface::class);
+        $audio->method('prepare')->willThrowException(new AudioRenditionBusyException('The member has as many unfinished conversions as one may have.'));
+
+        $decision = $this->decide($this->source(MediaContainer::Wma, 'wmav2'), audio: $audio);
+
+        self::assertSame([DeliveryKind::Encoded, null], $this->answer($decision));
     }
 
     /** @param list<string> $containers */
@@ -172,14 +206,16 @@ final class SpokenDeliveryTest extends TestCase
         $settings = $this->createStub(SystemSettingsPortInterface::class);
         $settings->method('get')->willReturnCallback(static fn (string $key): mixed => $key === TranscodeSettingDefinitions::ENABLED ? $isConversionOn : $maxBitrate);
         $policy = new MediaExecutionPolicy(new DeploymentProfile());
+        $audio ??= $this->createStub(AudioRenditionPortInterface::class);
 
         return new SpokenDelivery(
             $sources,
             new DeliveryCompatibility($policy),
             $places ?? $this->createStub(Mp3PlacesInterface::class),
-            $audio ?? $this->createStub(AudioRenditionPortInterface::class),
+            $audio,
             $policy,
             $settings,
+            new SpokenConversion($audio, $settings),
         )->decide($this->owner, $this->file, $destination ?? new DeliveryDestination(
             ['mp3', 'flac', 'ogg', 'mp4', 'aac'],
             audioCodecs: ['mp3', 'flac', 'opus', 'vorbis', 'aac'],

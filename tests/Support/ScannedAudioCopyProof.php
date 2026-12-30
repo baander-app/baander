@@ -14,6 +14,7 @@ use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Application\Port\VideoQualityChoicesPortInterface;
 use App\Media\Application\Service\DeliveryCompatibility;
 use App\Media\Application\Service\DeliveryDecisionService;
+use App\Media\Application\Service\SpokenConversion;
 use App\Media\Interface\Controller\OriginalMediaController;
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
@@ -25,10 +26,14 @@ use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\Auth\HmacStreamAuthAdapter;
 use App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime;
+use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionCache;
+use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
+use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Process\Process;
@@ -53,7 +58,8 @@ trait ScannedAudioCopyProof
         $profile = new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2);
         $policy = new MediaExecutionPolicy($profile);
         $runtime = new AudioRenditionRuntime($connection);
-        $cache = new AudioRenditionCache($policy, new SegmentFileResolver($root . '/copies'), $runtime, new NullLogger(), new FixedAacImplementationSetting(), pollIntervalSeconds: .005, startTimeoutSeconds: 5);
+        $database = new PooledDatabase($this->createStub(EntityManagerInterface::class), $connection, new EventManager(), new Swoole());
+        $cache = new AudioRenditionCache($policy, new SegmentFileResolver($root . '/copies'), $runtime, new NullLogger(), new FixedAacImplementationSetting(), $database, pollIntervalSeconds: .005, startTimeoutSeconds: 5);
         $delivery = new DeliveryDecisionService(
             $access,
             $scopes,
@@ -73,7 +79,7 @@ trait ScannedAudioCopyProof
         self::assertSame(0, (int) $connection->fetchOne('SELECT count(*) FROM audio_rendition_runtime'));
         $signatures = new HmacStreamAuthAdapter('scanned-audio-copy-secret');
         $signed = $signatures->signUrl($decision->url)['url'];
-        $controller = new OriginalMediaController($policy, $settings, $scopes, $access, $videos, $streams, $cache, $signatures, $this->createStub(SpokenSourcePortInterface::class));
+        $controller = new OriginalMediaController($policy, $settings, $scopes, $access, $videos, $streams, $cache, $signatures, $this->createStub(SpokenSourcePortInterface::class), new SpokenConversion($cache, $settings));
         $native = new NativeExecutionFixture('baander.app:test', str_repeat('b', 32), profile: $profile);
         $worker = new Process([PHP_BINARY, dirname(__DIR__) . '/Fixtures/Media/audio-rendition-worker.php', $schema, '.05'], env: [
             'BAANDER_DEPLOYMENT_PROFILE' => $profile->toJson(),

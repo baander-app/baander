@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\Port;
 
+use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 
@@ -35,13 +36,48 @@ interface AudioRenditionPortInterface
     public function openCopy(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex, AudioRenditionFormat $codec = AudioRenditionFormat::Aac): AudioRendition;
 
     /**
-     * Ask for an encode and return at once: the complete file, or null while the encode is queued or runs.
+     * Ask for a copy and return at once: the complete file, or null while the copy is queued or runs.
      *
-     * @param int $bitrate target bitrate in bits per second; it snaps down to the format's bitrate ladder
+     * @param AudioRenditionFormat $codec what the source stream holds, AAC or MP3
      *
-     * @throws AudioRenditionFailedException when the encode has failed, so that waiting for it is in vain
+     * @throws AudioRenditionFailedException when the copy failed because of the file, or for another reason within the last minute
      */
-    public function prepare(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition;
+    public function prepareCopy(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex, AudioRenditionFormat $codec = AudioRenditionFormat::Aac): ?AudioRendition;
+
+    /**
+     * Ask for the conversion of a file of a book or an episode and return at once: the complete file, or null while
+     * the conversion is queued or runs. A member has two unfinished conversions at most; one that is queued and that
+     * nobody asks for any more makes way for another.
+     *
+     * @param int $bitrate  target bitrate in bits per second; it snaps down to the format's bitrate ladder
+     * @param int $lengthMs the length of the audio
+     *
+     * @throws AudioRenditionBusyException   when the member has two unfinished conversions and none makes way
+     * @throws AudioRenditionFailedException when the encode failed because of the file, or for another reason within the last minute
+     */
+    public function prepare(Uuid $member, string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate, int $lengthMs): ?AudioRendition;
+
+    /**
+     * Wait for a prepared encode as open() does, without asking for one.
+     *
+     * @return ?AudioRendition null when it was not prepared, or has left the cache since
+     *
+     * @throws AudioRenditionBusyException   when no audio slot has taken it after the whole start wait; it keeps its place
+     * @throws AudioRenditionFailedException when the encode failed or cannot start
+     */
+    public function openPrepared(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition;
+
+    /**
+     * Wait for a prepared copy as openCopy() does, without asking for one.
+     *
+     * @param AudioRenditionFormat $codec what the source stream holds, AAC or MP3
+     *
+     * @return ?AudioRendition null when it was not prepared, or has left the cache since
+     *
+     * @throws AudioRenditionBusyException   when the copy is not finished after the whole start wait; it goes on
+     * @throws AudioRenditionFailedException when copying failed
+     */
+    public function openPreparedCopy(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex, AudioRenditionFormat $codec = AudioRenditionFormat::Aac): ?AudioRendition;
 
     /** Find a complete, current artifact without admitting or repairing work. */
     public function findComplete(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition;

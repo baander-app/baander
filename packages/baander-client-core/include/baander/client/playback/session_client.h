@@ -402,6 +402,7 @@ private:
     std::optional<SpokenItem> spoken_;
 
     double reportedPosition_ = 0;
+    double reportedRate_ = 1;
     std::optional<MonotonicTime> reportedAt_;
     double lastPosition_ = 0;
 

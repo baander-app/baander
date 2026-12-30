@@ -60,7 +60,7 @@ All endpoints are prefixed with `/api`.
 | `GET, HEAD` | `/api/stream/original/track` | `OriginalMediaController` | Deliver authorized original track audio, stream-copied AAC (`mode=copy`), or a completed cached audio rendition with byte-range support. A signed URL needs no token; a request that presents a delegated token needs its `library` scope |
 | `GET, HEAD` | `/api/stream/original/spoken` | `OriginalMediaController` | Deliver a file of a book or an episode: the file itself, its copy in MP4 (`mode=copy`) or its conversion (`format`). The URL comes signed from `/api/stream/delivery` |
 | `GET` | `/api/spoken-items/{publicId}` | `SpokenItemController` | What a player needs of a book or an episode: title, byline, cover, files and chapters |
-| `GET, HEAD` | `/api/receiver/spoken` | `ReceiverMediaController` | A file of the book or the episode that a receiver grant names; `file` is its public ID |
+| `GET, HEAD` | `/api/receiver/spoken` | `ReceiverMediaController` | A file of the book or the episode that a receiver grant names; `file` is its public ID. A grant for a rendition needs its conversion [negotiated](#books-and-episodes) |
 | `GET` | `/api/admin/media/storage-stats` | `MediaAdminController` | Get image counts and stored byte sizes grouped by owner type (`ROLE_ADMIN`) |
 | `POST` | `/api/admin/media/prune-missing` | `MediaAdminController` | Dispatch `PruneMissingImagesCommand` to remove image records with missing files (`ROLE_ADMIN`) |
 | `GET` | `/api/admin/media/missing-check` | `MediaAdminController` | Dry-run check listing image records whose backing files are missing (`ROLE_ADMIN`) |
@@ -80,8 +80,11 @@ A session plays a book or an episode as one item (see [Session](session.md)), an
 
 - [Players miss a place](../testing/spoken-audio.md#how-far-players-miss-a-place) in such an MP3 file by seconds or minutes. mpv does not, because it reads the file up to the place. The desktop app says so with `findsPlacesInMp3` in its request and gets the original. Songs are delivered as before.
 - `Mp3FileHead` reads the first frame of the file at each request, which took less than a millisecond for each of the 68 MP3 files of the [sample recordings](../testing/spoken-audio.md#real-recordings). The database keeps nothing about it, so a file that was replaced is judged as it is now.
-- Fetching the URL of a copy makes it and waits for it, up to 60 seconds; after that the answer is `503` with `Retry-After`.
-- Asking for a delivery begins a conversion. Its URL plays from the beginning while the conversion runs, without byte ranges. To continue at a later place, a client asks again until the answer is `cached`. The conversion has at most 128 kbps, in the first of Opus, AAC and MP3 that the destination plays.
+- Asking for a delivery begins the copy or the conversion. The URL of a copy waits for it, up to 60 seconds; after that the answer is `503` with `Retry-After`. When a copy has failed, the answer is `original`, because wrong places are better than silence, or a conversion where the destination cannot open the file's container.
+- The URL of a conversion plays from the beginning while the conversion runs, without byte ranges. To continue at a later place, a client asks again until the answer is `cached`. It asks at least every 20 seconds, because work that nobody asks for [goes behind the rest](transcode.md#the-queue).
+- `SpokenConversion` has the rule for conversions, which the negotiation and both routes share: the lengths of the table, and at most 128 kbps or `transcode.max_bitrate`, in the first of Opus, AAC and MP3 that the destination plays. A bit rate in a request or a receiver grant changes nothing.
+- A member has at most two unfinished conversions. While both are under way, the answer for a third file is `encoded` without a URL, and the client asks again.
+- `/api/stream/original/spoken` and `/api/receiver/spoken` begin no work. They send what the negotiation asked for, and answer `409` with the reason `artifact_unavailable` when there is nothing: no negotiation, or a file that has left the cache since. The client then negotiates again; for a receiver, the device that holds the session does so with the receiver's abilities.
 
 ### Media types of originals
 

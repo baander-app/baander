@@ -253,6 +253,63 @@ PHP);
         }
     }
 
+    /** @param list<string> $launched the tracks of the jobs that run at once */
+    #[DataProvider('longConversions')]
+    public function testALongConversionLeavesTheLastFreeAudioSlotToASong(int $slots, array $launched): void
+    {
+        $directory = sys_get_temp_dir() . '/baander-media-long-' . bin2hex(random_bytes(8));
+        mkdir($directory);
+        file_put_contents($directory . '/child.php', <<<'PHP'
+            <?php
+            file_put_contents(__DIR__ . '/launches', $argv[2] . "\n", FILE_APPEND | LOCK_EX);
+            while (!is_file(__DIR__ . '/release')) {
+                usleep(10000);
+            }
+            PHP);
+        $minute = 60_000;
+        $jobs = [];
+        foreach (['book 1' => 600 * $minute, 'book 2' => 11 * $minute, 'episode' => 10 * $minute, 'song' => null] as $track => $lengthMs) {
+            $input = new AudioRenditionInput($track, 'source.flac', '/media/source.flac', AudioRenditionFormat::Opus, 128000, '/media/derived', lengthMs: $lengthMs);
+            $jobs[$input->key()] = new AudioRenditionRuntimeSnapshot($input->key(), $input, 'pending', 0, null, null, null);
+        }
+        $audio = $this->createStub(AudioRenditionRuntimePort::class);
+        $audio->method('pending')->willReturn(array_values($jobs));
+        $runner = new MediaWorkerRunner(
+            $this->createStub(TranscodeExecutionOwnershipPort::class),
+            $audio,
+            $this->noDiscMenus(),
+            $this->noDownloads(),
+            $this->noPages(),
+            $this->createStub(MediaWorkerAuthorityInterface::class),
+            new InMemoryMediaSlotRecord(),
+            new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: $slots),
+            $directory . '/child.php',
+            pendingCadenceSeconds: 0.0,
+        );
+        $running = static fn (): array => is_file($directory . '/launches') ? file($directory . '/launches', FILE_IGNORE_NEW_LINES) : [];
+        try {
+            $deadline = microtime(true) + 5;
+            for ($steps = 0; $steps < 5 || (count($running()) < count($launched) && microtime(true) < $deadline); ++$steps) {
+                $runner->step(static fn (): bool => false);
+                usleep(10000);
+            }
+
+            self::assertEqualsCanonicalizing($launched, array_map(static fn (string $key): string => $jobs[$key]->input->trackKey, $running()));
+        } finally {
+            touch($directory . '/release');
+            $runner->drain();
+            new Filesystem()->remove($directory);
+        }
+    }
+
+    /** @return iterable<string, array{int, list<string>}> */
+    public static function longConversions(): iterable
+    {
+        yield 'three slots' => [3, ['book 1', 'book 2', 'episode']];
+        yield 'two slots, as the smallest presets have' => [2, ['book 1', 'episode']];
+        yield 'one slot, which a book has to take' => [1, ['book 1']];
+    }
+
     public function testSerialAudioJobsReuseOneSlotWithIncreasingLaunchGenerations(): void
     {
         $directory = sys_get_temp_dir() . '/baander-media-generations-' . bin2hex(random_bytes(8));

@@ -357,17 +357,22 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         $this->assertDirectoryExists($dir, 'dry-run must not delete anything');
     }
 
-    public function testIdleTrackAudioRenditionsShareTheTtlPolicy(): void
+    public function testAudioRenditionsStayForTwoWeeksAfterTheirLastUse(): void
     {
         $idle = $this->cacheRoot . '/audio-renditions/idleTrackPublicId001';
         $recent = $this->cacheRoot . '/audio-renditions/recentTrackPublicId01';
-        $this->writeSegment($idle . '/mp3-192k-0123456789abcdef.mp3/generation-1', 'mp3-192k-0123456789abcdef.mp3', 'idle', 3600 * 26);
-        $this->writeSegment($recent . '/opus-128k-0123456789abcdef.opus/generation-2', 'opus-128k-0123456789abcdef.opus', 'recent', 60);
+        $heard = $this->cacheRoot . '/audio-renditions/heardFilePublicId001';
+        $this->writeSegment($idle . '/mp3-192k-0123456789abcdef.mp3/generation-1', 'mp3-192k-0123456789abcdef.mp3', 'idle', 86400 * 15);
+        $this->writeSegment($recent . '/opus-128k-0123456789abcdef.opus/generation-2', 'opus-128k-0123456789abcdef.opus', 'recent', 86400 * 13);
+        $part = $heard . '/opus-128k-0123456789abcdef.opus/generation-1';
+        $this->writeSegment($part, 'opus-128k-0123456789abcdef.opus', 'converted long ago', 86400 * 40);
+        touch($part . '/opus-128k-0123456789abcdef.opus', time() - 86400 * 40, time() - 86400 * 3);
 
         $result = $this->buildHandler()->sweep(['ttl_hours' => 24]);
 
         self::assertSame(['audio-renditions/idleTrackPublicId001'], $result->deletedDirectories);
         self::assertContains('audio-renditions/recentTrackPublicId01', $result->retainedDirectories);
+        self::assertContains('audio-renditions/heardFilePublicId001', $result->retainedDirectories);
         self::assertNotContains('audio-renditions', $result->retainedDirectories);
         self::assertSame([], $result->skippedActive);
         self::assertDirectoryDoesNotExist($idle);
@@ -389,6 +394,30 @@ final class SweepTranscodeCacheHandlerTest extends TestCase
         self::assertSame(['audio-renditions/abandonedTrackId00001'], $result->deletedDirectories);
         self::assertDirectoryExists($encoding);
         self::assertDirectoryDoesNotExist($abandoned);
+    }
+
+    public function testTheSizeBudgetTakesTheAudioThatWasUnusedForLongest(): void
+    {
+        $signature = 'opus-128k-0123456789abcdef.opus';
+        foreach (['madeLastTrackId000001' => 2, 'heardLastTrackId00001' => 1] as $file => $usedDaysAgo) {
+            $directory = $this->cacheRoot . '/audio-renditions/' . $file . '/' . $signature . '/generation-1';
+            $this->writeSegment($directory, $signature, str_repeat('x', 1024), 86400);
+            $made = $usedDaysAgo === 1 ? 10 : 2;
+            touch($directory . '/' . $signature, time() - 86400 * $made, time() - 86400 * $usedDaysAgo);
+        }
+
+        $result = $this->buildHandler()->sweep(['max_gb' => 1024 / 1024 ** 3]);
+
+        self::assertSame(['audio-renditions/madeLastTrackId000001'], $result->deletedDirectories);
+    }
+
+    public function testACopyThatIsStillWrittenSurvivesTheSizeBudget(): void
+    {
+        $signature = 'copy-mp3-mp4-0-0123456789abcdef0123456789abcdef.m4a';
+        $directory = $this->cacheRoot . '/audio-renditions/copiedFilePublicId01/' . $signature . '/generation-1';
+        $this->writeSegment($directory, $signature . '.part', 'growing', 5);
+
+        self::assertSame(['audio-renditions/copiedFilePublicId01'], $this->buildHandler()->sweep(['max_gb' => 0.0])->skippedActive);
     }
 
     public function testCompletedNestedAudioBecomesEvictableAfterItsPartialIsPublished(): void

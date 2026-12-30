@@ -107,9 +107,11 @@ final class MediaWorkerRunnerPageTest extends TestCase
         }
     }
 
-    public function testAbandonedBatchesAreRemovedAtMostOnceAMinute(): void
+    public function testAbandonedBatchesAndRenditionsAreRemovedAtMostOnceAMinute(): void
     {
-        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 0), [], pendingSeconds: 0.0);
+        $audio = $this->createMock(AudioRenditionRuntimePort::class);
+        $audio->expects(self::once())->method('removeAbandoned');
+        $runner = $this->runner(new DeploymentProfile(videoEncoderSlots: 0, audioEncoderSlots: 0), [], pendingSeconds: 0.0, audio: $audio);
         $runner->prepare();
 
         for ($pass = 0; $pass < 5; ++$pass) {
@@ -125,14 +127,14 @@ final class MediaWorkerRunnerPageTest extends TestCase
     }
 
     /** @param list<TranscodeRuntimeSnapshot> $videos */
-    private function runner(DeploymentProfile $profile, array $videos, float $pendingSeconds = 0.05): MediaWorkerRunner
+    private function runner(DeploymentProfile $profile, array $videos, float $pendingSeconds = 0.05, ?AudioRenditionRuntimePort $audio = null): MediaWorkerRunner
     {
         $video = $this->createStub(TranscodeExecutionOwnershipPort::class);
         $video->method('pending')->willReturn($videos);
 
         return new MediaWorkerRunner(
             $video,
-            $this->createStub(AudioRenditionRuntimePort::class),
+            $audio ?? $this->createStub(AudioRenditionRuntimePort::class),
             $this->createStub(DiscMenuSessionStoreInterface::class),
             $this->createStub(DownloadWorkSourceInterface::class),
             $this->pages,

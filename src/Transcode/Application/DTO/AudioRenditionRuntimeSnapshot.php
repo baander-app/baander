@@ -23,10 +23,25 @@ final readonly class AudioRenditionRuntimeSnapshot
         public ?AacImplementation $failedAacImplementation = null,
         /** A refusal: the next request for the rendition starts a new attempt. */
         public bool $failureRetryable = false,
+        /** It failed within the last minute. */
+        public bool $failedLately = false,
     ) {}
 
     public function generationDirectory(): string
     {
-        return rtrim($this->input->outputDirectory, '/') . '/generation-' . $this->generation;
+        return $this->directoryOf($this->generation);
+    }
+
+    /** The finished file of the attempt that runs, or of the one that the next claim begins. */
+    public function expectedPath(): string
+    {
+        $isUnclaimed = in_array($this->state, ['pending', 'running'], true) && !$this->ownershipLive;
+
+        return $this->directoryOf($isUnclaimed ? $this->generation + 1 : $this->generation) . '/' . $this->input->sourceSignature;
+    }
+
+    private function directoryOf(int $generation): string
+    {
+        return rtrim($this->input->outputDirectory, '/') . '/generation-' . $generation;
     }
 }

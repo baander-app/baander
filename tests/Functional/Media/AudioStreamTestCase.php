@@ -97,6 +97,7 @@ abstract class AudioStreamTestCase extends TestCase
         $rows = [];
         $runtime = $this->createStub(AudioRenditionRuntimePort::class);
         $runtime->method('find')->willReturnCallback(static function (string $key) use (&$rows): ?AudioRenditionRuntimeSnapshot { return $rows[$key] ?? null; });
+        $runtime->method('watch')->willReturnCallback($runtime->find(...));
         $runtime->method('renew')->willReturn(true);
         $runtime->method('start')->willReturnCallback(static function (AudioRenditionClaim $claim, string $partial, string $final) use (&$rows): bool {
             $rows[$claim->runtime->key] = new AudioRenditionRuntimeSnapshot($claim->runtime->key, $claim->runtime->input, 'running', 1, $partial, $final, null, true);

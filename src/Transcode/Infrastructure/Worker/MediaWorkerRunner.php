@@ -12,6 +12,7 @@ use App\Shared\Application\DTO\MediaSlotBounds;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Worker\DescendantOwningLoop;
 use App\Shared\Infrastructure\Worker\StopSignals;
+use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
@@ -54,6 +55,9 @@ use DateTimeZone;
  * Page pictures have a slot of their own in every deployment, so they neither wait for the other
  * kinds nor take a slot from them.
  *
+ * A conversion of more than ten minutes of audio leaves the last free audio slot to songs and other
+ * short work. A deployment with a single audio slot runs it there, because it could run nowhere else.
+ *
  * A step reaps children, serves slot channels and admits pending jobs; it is due every 50 ms,
  * whether the runner's own loop or a cooperative host steps it. A launch, park, grant or reap marks
  * the slot record stale, and a step that ends with a stale record writes the current children to
@@ -86,8 +90,8 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** Seconds a live start holds the download work at most, from when the runner first saw it. */
     public const float DOWNLOAD_HOLD_SECONDS = 10.0;
 
-    /** Seconds between two removals of page picture batches that nobody asks for any more. */
-    private const float PAGE_CLEANUP_SECONDS = 60.0;
+    /** Seconds between two removals of the page pictures and audio renditions that nobody asks for any more. */
+    private const float CLEANUP_SECONDS = 60.0;
 
     /** Bytes of unanswered channel input after which a child's line is malformed. */
     private const int CHANNEL_LINE_BYTES = 64;
@@ -114,7 +118,7 @@ final class MediaWorkerRunner implements DescendantOwningLoop
     /** The pending queries and the authority check run on cadences; every event that frees a slot resets the pending gate. */
     private float $nextPendingQuery = 0.0;
     private float $nextAuthorityCheck = 0.0;
-    private float $nextPageCleanup = 0.0;
+    private float $nextCleanup = 0.0;
     private bool $admitting = true;
 
     /** When a stale slot record whose last write the database did not take is written next. */
@@ -255,14 +259,15 @@ final class MediaWorkerRunner implements DescendantOwningLoop
         if ($pendingDue) {
             $this->nextPendingQuery = $now + $this->pendingCadenceSeconds;
         }
+        if ($pendingDue && $now >= $this->nextCleanup) {
+            $this->pages->removeAbandoned();
+            $this->audio->removeAbandoned();
+            $this->nextCleanup = $now + self::CLEANUP_SECONDS;
+        }
         $videoDue = $pendingDue && ($videoSlotFree || $downloading);
         $videos = $videoDue ? $this->video->pending(100) : [];
         $menus = $videoDue && $this->runsDiscMenus() ? $this->discMenus->pending(100) : [];
         $audios = $pendingDue && $audioSlotFree ? $this->audio->pending(100) : [];
-        if ($pendingDue && $pageSlotFree && $now >= $this->nextPageCleanup) {
-            $this->pages->removeAbandoned();
-            $this->nextPageCleanup = $now + self::PAGE_CLEANUP_SECONDS;
-        }
         $pages = $pendingDue && $pageSlotFree ? $this->pages->pending(1) : [];
         $waiting = $videoDue ? $this->liveWorkWaiting($videos, $menus) : 0;
         if ($videoDue) {
@@ -286,13 +291,20 @@ final class MediaWorkerRunner implements DescendantOwningLoop
             if (isset($menus[$index])) {
                 $this->launch('disc-menu', $menus[$index]->toString(), null, $stopRequested);
             }
-            if (isset($audios[$index])) {
+            if (isset($audios[$index]) && $this->mayTakeAudioSlot($audios[$index]->input)) {
                 $this->launch('audio', $audios[$index]->key, null, $stopRequested);
             }
         }
         if ($videoDue && $waiting === 0 && $this->runsDownloads() && $now - $this->liveWorkWaitedAt >= $this->downloadQuietSeconds) {
             $this->admitDownloads($stopRequested);
         }
+    }
+
+    private function mayTakeAudioSlot(AudioRenditionInput $input): bool
+    {
+        return !$input->isLongConversion()
+            || count($this->admissibleSlots('audio')) > 1
+            || count($this->deploymentProfile->mediaClientIds('audio')) === 1;
     }
 
     /**

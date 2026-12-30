@@ -20084,7 +20084,7 @@
                         }
                     },
                     "409": {
-                        "description": "The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again",
+                        "description": "The file is gone or a symlink on its path leads outside its library, its copy or conversion failed, or none was negotiated; negotiate delivery again",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -20149,7 +20149,7 @@
                         }
                     },
                     "409": {
-                        "description": "The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again",
+                        "description": "The file is gone or a symlink on its path leads outside its library, its copy or conversion failed, or none was negotiated; negotiate delivery again",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -45467,32 +45467,38 @@
                 "properties": {
                     "title": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "maxLength": 500
                     },
                     "subtitle": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 500
                     },
                     "authors": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 500
                         }
                     },
                     "narrators": {
                         "type": "array",
                         "items": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 500
                         }
                     },
                     "series": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 500
                     },
                     "seriesPlace": {
                         "type": "string",
                         "description": "The place in the series; it needs a series",
                         "nullable": true,
+                        "maxLength": 500,
                         "example": "2.5"
                     },
                     "year": {
@@ -45503,11 +45509,13 @@
                     },
                     "publisher": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 500
                     },
                     "description": {
                         "type": "string",
-                        "nullable": true
+                        "nullable": true,
+                        "maxLength": 20000
                     }
                 }
             },
@@ -52053,7 +52061,7 @@
                     },
                     "kind": {
                         "type": "string",
-                        "description": "A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place.",
+                        "description": "A `spoken` file that the destination cannot decode is `encoded` while the server converts it. Its URL then plays from the beginning only; ask again until the answer is `cached`, whose URL plays from any place. It has no URL yet while two other conversions of the member are under way.",
                         "enum": [
                             "original",
                             "cached",

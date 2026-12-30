@@ -127,6 +127,48 @@ requests for the unchanged source reuse that identity. This is a path and metada
 fingerprint; it does not detect a same-path replacement that preserves both size
 and modification time.
 
+Songs are asked for by the request that streams them: `open()` and `openCopy()` admit
+the work and wait for it. A file of a book or an episode is prepared by the negotiation
+of its delivery. `prepare()` and `prepareCopy()` queue the work and return at once, and
+the stream routes call `openPrepared()` and `openPreparedCopy()`, which wait for such
+work and answer null when there is none. Neither begins anything.
+
+### Waiting for a rendition
+
+A request waits up to 60 seconds for the first bytes of an encode, or for the whole of a
+copy. It looks at the files of the expected attempt every 50 ms and at the row about once
+a second, and output brings the next look at the row forward. The row alone says whether
+the output counts. A reader of a running encode looks at the row about once a second too,
+and at once when the file has got its final name. After each look `PooledDatabase` takes
+the connection back, as it does for [page pictures](#page-pictures), so neither ten
+listeners who wait nor an hour of streaming uses up the connections of a web worker.
+
+### The queue
+
+`requested_at` says when somebody last asked for the work. A waiting request writes it
+with each look at the row, and a negotiation with each answer. The worker first takes
+what was asked for within the last 30 seconds, in the order in which it was queued.
+What was left follows, the latest first. `MediaWorkerRunner` removes at most once a
+minute what nobody has asked for within an hour. Work that a worker holds stays.
+
+A song takes seconds to convert, and a book up to an hour. Two rules keep the songs
+moving:
+
+- A member has at most two unfinished conversions of books and episodes.
+  `requester_user_id` names the member until the conversion ends. One that is queued
+  and was not asked for within 30 seconds makes way for a new one; one that runs does
+  not. A copy counts for nobody.
+- A conversion of more than ten minutes of audio does not take the last free audio
+  slot. The row has the length for books and episodes only (`length_ms`), so a song never
+  counts as long. A deployment with a single audio slot runs long ones there, because
+  they could run nowhere else.
+
+`enqueue()` locks the member's row in `users` before it counts, so that two requests of
+one member take turns. The deletion of an account takes the same row first, and then
+clears `requester_user_id`.
+
+### Attempts
+
 The media worker discovers committed pending admissions and claims an execution
 generation. `AudioRenditionExecutor` verifies the source signature before encoding,
 holds the rendition's filesystem lock and delegates FFmpeg to native execution.
@@ -140,13 +182,28 @@ A complete rendition is served as a file with Range support. Otherwise the reque
 waits for its accepted generation to produce bytes and returns a progressive stream
 with `Accept-Ranges: none`. The reader remains pinned to that generation and rejects
 ownership loss. A failed encode or startup timeout raises
-`AudioRenditionFailedException`, which Media maps to HTTP `500`.
+`AudioRenditionFailedException`, which Media maps to HTTP `500` for a song and `409`
+for a book or an episode.
+
+A failure is final when the file is at fault: FFmpeg or FFprobe failed on a source that
+can be read, or the source is not what the import found. One without the selected AAC
+implementation stays until another one is selected. Another attempt follows a full
+disk, a source that cannot be read, a run past its time and a killed process
+(`failure_retryable`). A request for a song makes that attempt at once. A negotiation
+makes it a minute after the failure at the earliest and reports the failure until then,
+because a client asks again every few seconds.
 
 `SweepTranscodeCacheHandler` treats `audio-renditions/<track>` as one cache unit
-under the same TTL and size budget as video directories. A rename can leave the
-previous completed output until that sweep removes it. If a completed file has
-been evicted, the next request resets the observed completed generation and waits
-for a worker to rebuild it from the same source.
+under the same size budget as video directories. It stays for at least 14 days after its
+last use, because a book is heard over weeks. Delivery records the use as the file's
+access time, to the hour. The modification time stays as it is: it is the `Last-Modified`
+of the response, and a player that sends another one in `If-Range` gets the whole file
+instead of the bytes it asked for.
+
+A rename can leave the previous completed output until that sweep removes it. If a
+completed file has been evicted, the next request for the song, or the next negotiation
+for a book, queues the observed completed generation again, and a worker rebuilds it
+from the same source.
 
 ## Page Pictures
 

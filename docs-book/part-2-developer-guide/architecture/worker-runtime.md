@@ -482,6 +482,9 @@ menus.
 [Media slots](../../part-1-operator-guide/configuration/deployment-profiles.md#media-slots)
 gives the defaults.
 
+A conversion of more than ten minutes of audio leaves the last free audio slot to songs,
+unless the deployment has only one ([The queue](../contexts/transcode.md#the-queue)).
+
 The page slot is a constant of the profile and no setting. It draws one batch of
 [page pictures](../contexts/transcode.md#page-pictures) at a time, waits for no other
 kind and takes no slot from one. `MediaSlotBounds` counts its two pooled connections

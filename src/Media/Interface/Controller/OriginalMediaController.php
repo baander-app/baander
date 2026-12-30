@@ -10,6 +10,7 @@ use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\PlaybackMediaUnavailable;
 use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
+use App\Media\Application\Service\SpokenConversion;
 use App\Media\Application\Service\SpokenDelivery;
 use App\Media\Interface\Http\ProgressiveAudioResponse;
 use App\Shared\Application\Exception\ConflictException;
@@ -51,6 +52,7 @@ final readonly class OriginalMediaController
         private AudioRenditionPortInterface $renditions,
         private StreamAuthPortInterface $signatures,
         private SpokenSourcePortInterface $spokenSources,
+        private SpokenConversion $conversions,
     ) {
     }
 
@@ -249,7 +251,7 @@ final readonly class OriginalMediaController
                 return $this->errorResponse('Invalid rendition format or bitrate.');
             }
             $cached = $this->renditions->findComplete($id->toString(), $path, $target, (int) $bitrate);
-            return $cached === null ? $this->errorResponse('Negotiate delivery again.', 409, ['reason' => 'artifact_unavailable']) : $this->file((string) $cached->path, $target->mimeType());
+            return $cached === null ? $this->negotiateAgain() : $this->file((string) $cached->path, $target->mimeType());
         }
         return $this->original($path, $metadata->mimeType);
     }
@@ -274,7 +276,7 @@ final readonly class OriginalMediaController
     )]
     #[OA\Response(
         response: 409,
-        description: 'The file is gone or a symlink on its path leads outside its library, or its copy or conversion failed; negotiate delivery again',
+        description: 'The file is gone or a symlink on its path leads outside its library, its copy or conversion failed, or none was negotiated; negotiate delivery again',
         content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
         fan: OA\Fan::All,
     )]
@@ -304,15 +306,13 @@ final readonly class OriginalMediaController
             return $this->forbidden('Playback media is unavailable.');
         }
         $file = $source->file;
-        $key = $file->publicId->toString();
         if ($request->query->getString('mode') === 'copy') {
             $codec = AudioRenditionFormat::tryFrom((string) $file->codec);
             if ($codec?->isCopied() !== true || $file->sourceHash === null || $file->streamIndex === null) {
                 return $this->errorResponse('The selected audio cannot be copied.', Response::HTTP_CONFLICT, ['reason' => 'source_stream_metadata_unavailable']);
             }
 
-            return $this->rendition($request, 'copy', fn (): AudioRendition => $this->renditions->findCompleteCopy($key, $source->path, $file->sourceHash, $file->streamIndex, $codec)
-                ?? $this->renditions->openCopy($key, $source->path, $file->sourceHash, $file->streamIndex, $codec));
+            return $this->rendition($request, 'copy', fn (): ?AudioRendition => $this->renditions->openPreparedCopy($file->publicId->toString(), $source->path, $file->sourceHash, $file->streamIndex, $codec));
         }
         $format = AudioRenditionFormat::tryFrom($request->query->getString('format'));
         if ($format === null) {
@@ -322,10 +322,10 @@ final readonly class OriginalMediaController
             return $this->forbidden('Audio transcoding is turned off on this server.');
         }
 
-        return $this->rendition($request, 'conversion', fn (): AudioRendition => $this->renditions->open($key, $source->path, $format, max(1, $request->query->getInt('bitrate'))));
+        return $this->rendition($request, 'conversion', fn (): ?AudioRendition => $this->conversions->open($source, $format));
     }
 
-    /** @param \Closure(): AudioRendition $open */
+    /** @param \Closure(): ?AudioRendition $open null when nobody negotiated the rendition */
     private function rendition(Request $request, string $work, \Closure $open): Response
     {
         try {
@@ -339,9 +339,16 @@ final readonly class OriginalMediaController
             return $this->errorResponse("Audio {$work} failed.", Response::HTTP_CONFLICT, ['reason' => "{$work}_failed"]);
         }
 
-        return $rendition->isComplete()
-            ? $this->file((string) $rendition->path, $rendition->mimeType())
-            : ProgressiveAudioResponse::to($request, $rendition);
+        return match (true) {
+            $rendition === null => $this->negotiateAgain(),
+            $rendition->isComplete() => $this->file((string) $rendition->path, $rendition->mimeType()),
+            default => ProgressiveAudioResponse::to($request, $rendition),
+        };
+    }
+
+    private function negotiateAgain(): Response
+    {
+        return $this->errorResponse('Negotiate delivery again.', Response::HTTP_CONFLICT, ['reason' => 'artifact_unavailable']);
     }
 
     private function owner(Request $request): ?Uuid

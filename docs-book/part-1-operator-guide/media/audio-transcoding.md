@@ -40,7 +40,9 @@ A file of an audiobook or an episode plays as it is wherever the browser or the 
 - An MP3 file with a variable bit rate or without a length header is copied into MP4 for browsers and Android, because they would continue a book seconds or minutes away from where it stopped. The audio stays the same. Such a copy is also made while `transcode.enabled` is off.
 - A format that the browser cannot decode, such as WMA, is converted to at most 128 kbps, which needs `transcode.enabled`. While the conversion runs, the file plays from its beginning only; a member who stopped later waits until all of it is converted. A file longer than 20 hours, or 10 hours where the browser does not decode Opus, is not converted.
 
-The transcode cache sweep removes both like any other rendition, and the next listener has them prepared again.
+A member has at most two unfinished conversions; a third file waits until one of them is done. A conversion of more than ten minutes of audio never takes the last free audio slot, so songs do not wait for a book. With a single audio slot they do, so give a server whose members listen to converted books at least two.
+
+The [cache sweep](../commands/app-transcode-cache-sweep.md) removes both like any other rendition, 14 days after somebody last listened, and the next listener has them prepared again.
 
 ### AAC implementation
 
@@ -59,7 +61,9 @@ to clear them.
 A rendition that failed while encoding or decoding through one implementation
 is encoded again on its next request once another implementation is selected,
 so switching away from a faulty codec also recovers the tracks it broke. A
-failed rendition that neither produced AAC nor read an AAC source stays failed.
+failed rendition that neither produced AAC nor read an AAC source stays failed
+when the file is at fault. After a full disk, a source that could not be read, a
+run past its time or a killed process, a later request tries again.
 
 Change it in the admin settings page under Media, or on the command line:
 
@@ -87,7 +91,7 @@ requested execution is permitted. The next worker claim advances its generation
 and rebuilds the file; concurrent readers do not create another canonical row.
 Completed-artifact reuse under `remux` does not authorize an encoded rebuild.
 
-The transcode cache sweep (`app:transcode:cache-sweep`) treats each track's renditions, all formats and bitrates together, as one cache unit under the same age limit and size budget as video segments. A track's renditions count as in use while an encode has written to a partial rendition recently.
+The transcode cache sweep (`app:transcode:cache-sweep`) treats each track's renditions, all formats and bitrates together, as one cache unit under the same size budget as video segments. They stay for at least 14 days after their last use, whatever the age limit. A track's renditions count as in use while an encode or a copy has written to a partial rendition recently.
 
 ### Web player
 

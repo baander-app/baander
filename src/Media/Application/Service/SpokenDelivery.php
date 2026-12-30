@@ -18,6 +18,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Transcode\Application\DTO\MediaOperation;
+use App\Transcode\Application\Exception\AudioRenditionBusyException;
 use App\Transcode\Application\Exception\AudioRenditionFailedException;
 use App\Transcode\Application\Port\AudioRenditionFormat;
 use App\Transcode\Application\Port\AudioRenditionPortInterface;
@@ -28,15 +29,6 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
 {
     public const string PATH = '/api/stream/original/spoken';
 
-    /**
-     * The longest file that is converted, by format. The worker breaks a conversion off after an hour,
-     * and the server of a household can be several times slower than the one that was measured.
-     */
-    private const array LONGEST_HOURS = ['opus' => 20, 'aac' => 10, 'mp3' => 10];
-
-    /** Speech gains nothing from more, and a book of twenty hours takes 1.2 GB at it. */
-    private const int BITRATE = 128_000;
-
     public function __construct(
         private SpokenSourcePortInterface $sources,
         private DeliveryCompatibility $compatibility,
@@ -44,6 +36,7 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
         private AudioRenditionPortInterface $audio,
         private MediaExecutionPolicyInterface $policy,
         private SystemSettingsPortInterface $settings,
+        private SpokenConversion $conversions,
     ) {}
 
     public function decide(Uuid $owner, PublicId $file, DeliveryDestination $destination): DeliveryDecision
@@ -60,10 +53,12 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
         ), $destination);
 
         return match ($decision->kind) {
-            DeliveryKind::Original => $this->losesPlaces($source, $destination)
+            // Without its copy the file plays, and the player misses the places in it by some seconds.
+            DeliveryKind::Original => ($this->losesPlaces($source, $destination)
                 ? $this->copy($owner, $source, new DeliverySelection('mp4', null, $source->file->streamIndex))
-                : $decision->withUrl(self::url($owner, $source)),
-            DeliveryKind::Copy => $this->copy($owner, $source, $decision->selection ?? throw new \LogicException('A copy names what it selects.')),
+                : null) ?? $decision->withUrl(self::url($owner, $source)),
+            DeliveryKind::Copy => $this->copy($owner, $source, $decision->selection ?? throw new \LogicException('A copy names what it selects.'))
+                ?? $this->conversionInPlaceOfCopy($owner, $source, $destination),
             DeliveryKind::Encoded => $this->conversion($owner, $source, $destination, $decision),
             default => $decision,
         };
@@ -81,20 +76,33 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
             && $this->mp3Places->areInexact($source->path);
     }
 
-    private function copy(Uuid $owner, SpokenSource $source, DeliverySelection $selection): DeliveryDecision
+    /** Null when the copy of this file has failed. */
+    private function copy(Uuid $owner, SpokenSource $source, DeliverySelection $selection): ?DeliveryDecision
     {
         $file = $source->file;
         $codec = AudioRenditionFormat::from((string) $file->codec);
         if ($file->sourceHash === null || $file->streamIndex === null) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'source_stream_metadata_unavailable');
         }
-        $complete = $this->audio->findCompleteCopy($file->publicId->toString(), $source->path, $file->sourceHash, $file->streamIndex, $codec);
+        try {
+            $complete = $this->audio->prepareCopy($file->publicId->toString(), $source->path, $file->sourceHash, $file->streamIndex, $codec);
+        } catch (AudioRenditionFailedException) {
+            return null;
+        }
 
         return new DeliveryDecision(
             $complete === null ? DeliveryKind::Copy : DeliveryKind::Cached,
             selection: $complete === null ? $selection : null,
             url: self::url($owner, $source, ['mode' => 'copy']),
         );
+    }
+
+    /** A copy is only made where the destination cannot open the file's container, so the original is no way out. */
+    private function conversionInPlaceOfCopy(Uuid $owner, SpokenSource $source, DeliveryDestination $destination): DeliveryDecision
+    {
+        $unplayable = new DeliveryDecision(DeliveryKind::Incompatible, 'container_unsupported');
+
+        return $this->policy->permits(MediaOperation::AudioEncode) ? $this->conversion($owner, $source, $destination, $unplayable) : $unplayable;
     }
 
     private function conversion(Uuid $owner, SpokenSource $source, DeliveryDestination $destination, DeliveryDecision $decision): DeliveryDecision
@@ -106,12 +114,14 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
         if ($format === null) {
             return new DeliveryDecision(DeliveryKind::Incompatible, $decision->reason);
         }
-        if ($source->file->lengthMs > self::LONGEST_HOURS[$format->value] * 3_600_000) {
+        if (!$this->conversions->isInTime($source, $format)) {
             return new DeliveryDecision(DeliveryKind::Incompatible, 'audio_too_long_to_convert');
         }
-        $bitrate = min(self::BITRATE, (int) $this->settings->get(TranscodeSettingDefinitions::MAX_BITRATE) * 1000);
         try {
-            $complete = $this->audio->prepare($source->file->publicId->toString(), $source->path, $format, $bitrate);
+            $complete = $this->conversions->prepare($owner, $source, $format);
+        } catch (AudioRenditionBusyException) {
+            // Without a URL: the client asks again, and the conversion begins once another one of the member is done.
+            return new DeliveryDecision(DeliveryKind::Encoded, $decision->reason);
         } catch (AudioRenditionFailedException) {
             return new DeliveryDecision(DeliveryKind::Incompatible, $decision->reason);
         }
@@ -119,7 +129,7 @@ final readonly class SpokenDelivery implements SpokenDeliveryPortInterface
         return new DeliveryDecision(
             $complete === null ? DeliveryKind::Encoded : DeliveryKind::Cached,
             $complete === null ? $decision->reason : null,
-            url: self::url($owner, $source, ['format' => $format->value, 'bitrate' => $bitrate]),
+            url: self::url($owner, $source, ['format' => $format->value]),
         );
     }
 

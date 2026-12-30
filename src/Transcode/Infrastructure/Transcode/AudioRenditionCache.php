@@ -7,6 +7,7 @@ namespace App\Transcode\Infrastructure\Transcode;
 use App\Transcode\Application\DTO\MediaOperation;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Infrastructure\Swoole\Async;
 use App\Transcode\Application\DTO\AudioRenditionInput;
 use App\Transcode\Application\DTO\AudioRenditionRuntimeSnapshot;
@@ -18,8 +19,10 @@ use App\Transcode\Application\Port\AudioRenditionPortInterface;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\ValueObject\AacImplementation;
+use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use Generator;
+use LogicException;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -28,28 +31,30 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
 {
     private const int CHUNK_BYTES = 65_536;
 
+    /** How exactly a finished file records its last use. */
+    private const int MARK_SECONDS = 3600;
+
     public function __construct(
         private readonly MediaExecutionPolicy $executionPolicy,
         private readonly SegmentFileResolver $paths,
         private readonly AudioRenditionRuntimePort $runtime,
         private readonly LoggerInterface $logger,
         private readonly SystemSettingsPortInterface $settings,
+        private readonly PooledDatabase $database,
         private readonly float $pollIntervalSeconds = 0.05,
         private readonly float $startTimeoutSeconds = 60.0,
+        /** Between two looks at the row; the file is looked for more often. */
+        private readonly float $lookSeconds = 1.0,
     ) {}
 
     public function findComplete(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition
     {
         $input = $this->input($trackKey, $sourcePath, $format, $bitrate);
-        if ($input === null) {
-            return null;
-        }
-        return $this->completed($input);
+        return $input === null ? null : $this->completed($input, $this->runtime->find($input->key()));
     }
 
-    private function completed(AudioRenditionInput $input): ?AudioRendition
+    private function completed(AudioRenditionInput $input, ?AudioRenditionRuntimeSnapshot $current): ?AudioRendition
     {
-        $current = $this->runtime->find($input->key());
         if ($current === null || $current->state !== 'complete') {
             return null;
         }
@@ -63,10 +68,32 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
 
     private function publishedRendition(AudioRenditionInput $input, string $finalPath): ?AudioRendition
     {
-        clearstatcache(true, $finalPath);
-        return is_file($finalPath) && is_readable($finalPath) && filesize($finalPath) > 0
-            ? AudioRendition::complete($input->format, $finalPath, $input->mode === 'copy' ? 'audio/mp4' : null)
-            : null;
+        if (self::writtenBytes($finalPath) === 0 || !is_readable($finalPath)) {
+            return null;
+        }
+        self::markUse($finalPath);
+
+        return AudioRendition::complete($input->format, $finalPath, $input->mode === 'copy' ? 'audio/mp4' : null);
+    }
+
+    /**
+     * The cache sweep goes by the time of the last access, which a mount may not keep by itself. The time of the last
+     * modification stays: it is the Last-Modified of the response, and with another one a player that asks for the
+     * next bytes gets the whole file.
+     */
+    private static function markUse(string $path): void
+    {
+        $modified = @filemtime($path);
+        if ($modified !== false && (int) @fileatime($path) < time() - self::MARK_SECONDS) {
+            @touch($path, $modified, time());
+        }
+    }
+
+    private static function writtenBytes(string $path): int
+    {
+        clearstatcache(true, $path);
+
+        return is_file($path) ? (int) @filesize($path) : 0;
     }
 
     /** @return array{int, int}|null modification time and size, or null when the source cannot be read */
@@ -78,7 +105,7 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         return $modified === false || $size === false ? null : [$modified, $size];
     }
 
-    private function input(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRenditionInput
+    private function input(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate, ?int $lengthMs = null): ?AudioRenditionInput
     {
         $bitrate = $format->supportedBitrate($bitrate);
         $stat = self::sourceStat($sourcePath);
@@ -87,7 +114,7 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         }
         [$modified, $size] = $stat;
         $signature = $format->sourceSignature($sourcePath, $bitrate, $modified, $size);
-        return new AudioRenditionInput($trackKey, $signature, $sourcePath, $format, $bitrate, $this->paths->resolveAudioRenditionPath($trackKey, $signature));
+        return new AudioRenditionInput($trackKey, $signature, $sourcePath, $format, $bitrate, $this->paths->resolveAudioRenditionPath($trackKey, $signature), lengthMs: $lengthMs);
     }
 
     public function findCompleteCopy(
@@ -98,7 +125,7 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
     ): ?AudioRendition {
         $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec);
-        return $input === null ? null : $this->completed($input);
+        return $input === null ? null : $this->completed($input, $this->runtime->find($input->key()));
     }
 
     public function openCopy(
@@ -109,11 +136,27 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
     ): AudioRendition {
         $this->executionPolicy->assertAllowed(MediaOperation::AudioStreamCopy);
-        $input = $this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec);
-        if ($input === null) {
-            $this->fail('the source file cannot be read');
-        }
-        return $this->openInput($input);
+        return $this->openInput($this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec));
+    }
+
+    public function prepareCopy(
+        string $trackKey,
+        string $sourcePath,
+        string $sourceHash,
+        int $streamIndex,
+        AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
+    ): ?AudioRendition {
+        return $this->queue($this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec), MediaOperation::AudioStreamCopy);
+    }
+
+    public function openPreparedCopy(
+        string $trackKey,
+        string $sourcePath,
+        string $sourceHash,
+        int $streamIndex,
+        AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
+    ): ?AudioRendition {
+        return $this->await($this->copyInput($trackKey, $sourcePath, $sourceHash, $streamIndex, $codec), isPrepared: true);
     }
 
     private function copyInput(string $trackKey, string $sourcePath, string $sourceHash, int $streamIndex, AudioRenditionFormat $codec): ?AudioRenditionInput
@@ -137,33 +180,43 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
             }
             $this->executionPolicy->assertAllowed(MediaOperation::AudioEncode);
         }
-        $input = $this->input($trackKey, $sourcePath, $format, $bitrate);
-        if ($input === null) {
-            $this->fail('the source file cannot be read');
-        }
-        return $this->openInput($input);
+        return $this->openInput($this->input($trackKey, $sourcePath, $format, $bitrate));
     }
 
-    public function prepare(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition
+    public function prepare(Uuid $member, string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate, int $lengthMs): ?AudioRendition
     {
-        $input = $this->input($trackKey, $sourcePath, $format, $bitrate);
-        if ($input === null) {
-            $this->fail('the source file cannot be read');
-        }
-        $complete = $this->completed($input);
+        return $this->queue($this->input($trackKey, $sourcePath, $format, $bitrate, $lengthMs), MediaOperation::AudioEncode, $member);
+    }
+
+    public function openPrepared(string $trackKey, string $sourcePath, AudioRenditionFormat $format, int $bitrate): ?AudioRendition
+    {
+        return $this->await($this->input($trackKey, $sourcePath, $format, $bitrate), isPrepared: true);
+    }
+
+    private function queue(?AudioRenditionInput $input, MediaOperation $operation, ?Uuid $member = null): ?AudioRendition
+    {
+        $input ??= $this->failUnreadable();
+        $current = $this->runtime->find($input->key());
+        $complete = $this->completed($input, $current);
         if ($complete !== null) {
             return $complete;
         }
-        $this->executionPolicy->assertAllowed(MediaOperation::AudioEncode);
-        $admitted = $this->admit($input);
-        if ($admitted->state === 'complete') {
-            $this->runtime->resetCompleted($admitted->key, $admitted->generation);
+        $this->executionPolicy->assertAllowed($operation);
+        if ($current?->state === 'failed' && !$this->isTriedAgain($current)) {
+            $this->fail($current->error ?? 'the encoder failed');
         }
-        if ($admitted->state === 'failed' && !$admitted->failureRetryable && !$this->retryUnderCurrentAacImplementation($admitted)) {
-            $this->fail($admitted->error ?? 'the encoder failed');
+        $ended = in_array($current?->state, ['complete', 'failed'], true) ? $current->generation : null;
+        if (!$this->runtime->enqueue($input, $member, $ended)) {
+            throw new AudioRenditionBusyException('The member has as many unfinished conversions as one may have.');
         }
 
         return null;
+    }
+
+    /** A client asks again and again while its work is queued, so a passing trouble is left some time to pass. */
+    private function isTriedAgain(AudioRenditionRuntimeSnapshot $failed): bool
+    {
+        return $failed->failureRetryable ? !$failed->failedLately : $this->failedUnderAnotherAacImplementation($failed);
     }
 
     private function admit(AudioRenditionInput $input): AudioRenditionRuntimeSnapshot
@@ -178,46 +231,101 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
         return $admitted;
     }
 
-    private function openInput(AudioRenditionInput $input): AudioRendition
+    private function openInput(?AudioRenditionInput $input): AudioRendition
     {
-        $admitted = $this->admit($input);
+        $input ??= $this->failUnreadable();
+        $this->admit($input);
+
+        return $this->await($input, isPrepared: false) ?? throw new LogicException('Only prepared work can be missing.');
+    }
+
+    /**
+     * Waits for the first bytes of an encode, or for the whole of a copy. Output of the expected attempt calls for a
+     * look at the row, which alone says whether it counts; without output the row is looked at about once a second.
+     * Between two looks the request holds no connection, so waiting requests cannot use up the web worker's few.
+     *
+     * @param bool $isPrepared whether another request asked for the work, so that this one neither begins nor repeats it
+     */
+    private function await(?AudioRenditionInput $input, bool $isPrepared): ?AudioRendition
+    {
+        $input ??= $this->failUnreadable();
         $deadline = microtime(true) + $this->startTimeoutSeconds;
-        do {
-            $current = $this->runtime->find($admitted->key) ?? $admitted;
-            if ($current->state === 'failed' && !$this->retryUnderCurrentAacImplementation($current)) {
-                $this->fail($current->error ?? 'the encoder failed');
-            }
-            if ($current->state === 'complete') {
-                $this->validatePaths($current);
-                $rendition = $this->publishedRendition($input, (string) $current->finalPath);
-                if ($rendition !== null) {
+        $lookAt = 0.0;
+        $current = null;
+        while (true) {
+            if (microtime(true) >= $lookAt || ($current !== null && self::hasOutput($current))) {
+                $current = $this->runtime->watch($input->key()) ?? ($isPrepared ? null : $this->admit($input));
+                $rendition = $current === null ? null : $this->ready($input, $current);
+                if ($rendition !== null || $current === null || ($isPrepared && $current->state === 'complete')) {
+                    $this->database->release();
+
                     return $rendition;
                 }
-                $this->runtime->resetCompleted($current->key, $current->generation);
-            }
-            if ($current->state === 'running') {
-                if (!$current->ownershipLive) {
-                    $this->fail('the audio encoder lost ownership');
+                $isReopened = !$isPrepared && $this->reopen($current);
+                if ($current->state === 'failed' && !$isReopened) {
+                    $this->fail($current->error ?? 'the encoder failed');
                 }
-                $this->validatePaths($current);
-                clearstatcache(true, (string) $current->partialPath);
-                clearstatcache(true, (string) $current->finalPath);
-                if ($input->mode === 'encode' && ((int) @filesize((string) $current->partialPath) > 0 || (int) @filesize((string) $current->finalPath) > 0)) {
-                    return AudioRendition::progressive($input->format, $this->follow($current));
+                if (microtime(true) >= $deadline) {
+                    $this->endWait($input, $current);
                 }
-            }
-            if (microtime(true) >= $deadline) {
-                if ($current->state === 'pending' && !$current->ownershipLive) {
-                    $this->busy('Every audio slot stayed busy for the whole start wait.');
-                }
-                // A copy has nothing to send before its end, which a long file on a slow disk reaches later.
-                if ($current->state === 'running' && $input->mode === 'copy') {
-                    $this->busy('The stream copy still runs after the whole start wait.');
-                }
-                $this->fail('the encode did not start in time');
+                $this->database->release();
+                $lookAt = $isReopened ? 0.0 : min(microtime(true) + $this->lookSeconds, $deadline);
             }
             Async::sleep($this->pollIntervalSeconds);
-        } while (true);
+        }
+    }
+
+    private function ready(AudioRenditionInput $input, AudioRenditionRuntimeSnapshot $current): ?AudioRendition
+    {
+        if ($current->state === 'complete') {
+            $this->validatePaths($current);
+
+            return $this->publishedRendition($input, (string) $current->finalPath);
+        }
+        if ($current->state !== 'running') {
+            return null;
+        }
+        if (!$current->ownershipLive) {
+            $this->fail('the audio encoder lost ownership');
+        }
+        $this->validatePaths($current);
+
+        return $input->mode === 'encode' && self::hasOutput($current)
+            ? AudioRendition::progressive($input->format, $this->follow($current))
+            : null;
+    }
+
+    /** Whether there is something to send: the first bytes of an encode, or the whole of a copy. */
+    private static function hasOutput(AudioRenditionRuntimeSnapshot $current): bool
+    {
+        $path = $current->expectedPath();
+
+        return self::writtenBytes($path) > 0
+            || ($current->input->mode === 'encode' && self::writtenBytes($path . SegmentFileResolver::PARTIAL_SUFFIX) > 0);
+    }
+
+    /** Whether work that has ended without a rendition to send is queued again. */
+    private function reopen(AudioRenditionRuntimeSnapshot $current): bool
+    {
+        if ($current->state === 'complete') {
+            $this->runtime->resetCompleted($current->key, $current->generation);
+
+            return true;
+        }
+
+        return $current->state === 'failed' && $this->retryUnderCurrentAacImplementation($current);
+    }
+
+    private function endWait(AudioRenditionInput $input, AudioRenditionRuntimeSnapshot $current): never
+    {
+        if ($current->state === 'pending' && !$current->ownershipLive) {
+            $this->busy('Every audio slot stayed busy for the whole start wait.');
+        }
+        // A copy has nothing to send before its end, which a long file on a slow disk reaches later.
+        if ($current->state === 'running' && $input->mode === 'copy') {
+            $this->busy('The stream copy still runs after the whole start wait.');
+        }
+        $this->fail('the encode did not start in time');
     }
 
     /**
@@ -241,51 +349,66 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
      */
     private function retryUnderCurrentAacImplementation(AudioRenditionRuntimeSnapshot $failed): bool
     {
-        $current = AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
-        if ($failed->failedAacImplementation === null || $failed->failedAacImplementation === $current) {
+        if (!$this->failedUnderAnotherAacImplementation($failed)) {
             return false;
         }
-        $this->runtime->resetFailed($failed->key, $failed->generation, $current);
+        $this->runtime->resetFailed($failed->key, $failed->generation, $this->aacImplementation());
 
         return true;
     }
 
-    /** @return Generator<int, string> */
+    private function failedUnderAnotherAacImplementation(AudioRenditionRuntimeSnapshot $failed): bool
+    {
+        return $failed->failedAacImplementation !== null && $failed->failedAacImplementation !== $this->aacImplementation();
+    }
+
+    private function aacImplementation(): AacImplementation
+    {
+        return AacImplementation::from((string) $this->settings->get(TranscodeSettingDefinitions::AAC_IMPLEMENTATION));
+    }
+
+    /**
+     * The bytes of one attempt. Its open file is never another attempt's, so only the end depends on the row: an
+     * attempt that stopped has none. The row is looked at about once a second, without a connection in between, and
+     * at once when the file has got its final name.
+     *
+     * @return Generator<int, string>
+     */
     private function follow(AudioRenditionRuntimeSnapshot $pinned): Generator
     {
         $handle = null;
+        $isComplete = false;
+        $lookAt = 0.0;
         try {
             while (true) {
-                $current = $this->runtime->find($pinned->key);
-                if ($current === null || $current->generation !== $pinned->generation
-                    || $current->partialPath !== $pinned->partialPath || $current->finalPath !== $pinned->finalPath
-                    || !in_array($current->state, ['running', 'complete'], true)
-                    || ($current->state !== 'complete' && !$current->ownershipLive)
-                ) {
-                    $this->fail('the audio rendition generation stopped or lost ownership');
+                if (!$isComplete && microtime(true) >= $lookAt) {
+                    $isComplete = $this->hasCompleted($pinned);
+                    $this->database->release();
+                    $lookAt = microtime(true) + $this->lookSeconds;
                 }
-                $this->validatePaths($current);
-                if ($handle === null) {
-                    // Rename may happen between either open; both names refer to this generation.
-                    $handle = @fopen((string) $pinned->partialPath, 'rb') ?: @fopen((string) $pinned->finalPath, 'rb') ?: null;
+                // Rename may happen between either open; both names refer to this generation.
+                $handle ??= @fopen((string) $pinned->partialPath, 'rb') ?: @fopen((string) $pinned->finalPath, 'rb') ?: null;
+                $chunk = $handle === null ? '' : fread($handle, self::CHUNK_BYTES);
+                if ($chunk === false) {
+                    $this->fail('the audio rendition cannot be read');
                 }
-                if ($handle !== null) {
-                    $chunk = fread($handle, self::CHUNK_BYTES);
-                    if ($chunk === false) {
-                        $this->fail('the audio rendition cannot be read');
-                    }
-                    if ($chunk !== '') {
-                        yield $chunk;
-                        Async::throwIfCanceled();
-                        continue;
-                    }
-                    fseek($handle, 0, SEEK_CUR);
+                if ($chunk !== '') {
+                    yield $chunk;
+                    Async::throwIfCanceled();
+                    continue;
                 }
-                if ($current->state === 'complete') {
+                if ($isComplete) {
                     if ($handle === null) {
                         $this->fail('the completed rendition is missing');
                     }
+
                     return;
+                }
+                if ($handle !== null) {
+                    fseek($handle, 0, SEEK_CUR);
+                }
+                if (self::writtenBytes((string) $pinned->finalPath) > 0) {
+                    $lookAt = 0.0;
                 }
                 Async::sleep($this->pollIntervalSeconds);
             }
@@ -294,6 +417,22 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
                 fclose($handle);
             }
         }
+    }
+
+    /** Whether the attempt has published its whole output; one that stopped or lost its worker never will. */
+    private function hasCompleted(AudioRenditionRuntimeSnapshot $pinned): bool
+    {
+        $current = $this->runtime->find($pinned->key);
+        if ($current === null || $current->generation !== $pinned->generation
+            || $current->partialPath !== $pinned->partialPath || $current->finalPath !== $pinned->finalPath
+            || !in_array($current->state, ['running', 'complete'], true)
+            || ($current->state !== 'complete' && !$current->ownershipLive)
+        ) {
+            $this->fail('the audio rendition generation stopped or lost ownership');
+        }
+        $this->validatePaths($current);
+
+        return $current->state === 'complete';
     }
 
     private function validatePaths(AudioRenditionRuntimeSnapshot $runtime): void
@@ -315,6 +454,11 @@ final class AudioRenditionCache implements AudioRenditionPortInterface
     {
         $this->logger->warning('Audio rendition start waited {seconds} seconds; the work goes on: {why}', ['seconds' => $this->startTimeoutSeconds, 'why' => $why]);
         throw new AudioRenditionBusyException($why);
+    }
+
+    private function failUnreadable(): never
+    {
+        $this->fail('the source file cannot be read');
     }
 
     private function fail(string $reason): never

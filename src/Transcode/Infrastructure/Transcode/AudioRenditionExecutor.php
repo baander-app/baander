@@ -16,6 +16,7 @@ use App\Transcode\Application\Settings\TranscodeSettingDefinitions;
 use App\Transcode\Domain\ValueObject\AacImplementation;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\FFmpeg\AacImplementationProbe;
+use App\Transcode\Infrastructure\FFmpeg\AacImplementationUnavailableException;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegArguments;
 use App\Transcode\Infrastructure\FFmpeg\FFmpegInputKind;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -96,15 +97,15 @@ final class AudioRenditionExecutor
         } catch (UnidentifiedSourceCodecException $refusal) {
             $this->runtime->refuse($claim, $refusal->getMessage());
             $this->logger->warning('Audio rendition refused: {reason}', ['reason' => $refusal->getMessage(), 'rendition' => $claim->runtime->key]);
-        } catch (NativeExecutionException $error) {
-            if ($error->uncertain) {
-                throw $error;
-            }
-            $this->runtime->fail($claim, $error->getMessage(), $aacUsed);
-            $this->logger->error('Audio rendition native execution rejected: {reason}', ['reason' => $error->getMessage()]);
-        } catch (Throwable $error) {
+        } catch (RejectedAudioSourceException|AacImplementationUnavailableException $error) {
             $this->runtime->fail($claim, $error->getMessage(), $aacUsed);
             $this->logger->error('Audio rendition worker failed: {reason}', ['reason' => $error->getMessage(), 'rendition' => $claim->runtime->key]);
+        } catch (Throwable $error) {
+            if ($error instanceof NativeExecutionException && $error->uncertain) {
+                throw $error;
+            }
+            $this->runtime->refuse($claim, $error->getMessage());
+            $this->logger->error('Audio rendition worker failed, and a later request tries again: {reason}', ['reason' => $error->getMessage(), 'rendition' => $claim->runtime->key]);
         } finally {
             // A stale worker can clean only its own generation's incomplete file.
             if (is_file($partial)) {
@@ -152,7 +153,9 @@ final class AudioRenditionExecutor
             ...FFmpegArguments::inputClause($input->sourcePath, FFmpegInputKind::LibraryAudio),
         ];
         if ($input->mode === 'copy') {
-            array_push($arguments, '-map', '0:' . $input->streamIndex, '-c:a', 'copy', '-vn', '-sn', '-dn', '-movflags', '+faststart', '-f', 'mp4', $partial);
+            // MP4 names no MP3 below 16 kHz, and FFmpeg writes it only on demand. The browsers and Media3 play it.
+            $strictness = $input->format === AudioRenditionFormat::Mp3 ? ['-strict', 'unofficial'] : [];
+            $arguments = [...$arguments, '-map', '0:' . $input->streamIndex, '-c:a', 'copy', '-vn', '-sn', '-dn', ...$strictness, '-movflags', '+faststart', '-f', 'mp4', $partial];
         } else {
             $arguments = [...$arguments, '-map', '0:a:0', ...self::codecArguments($input->format, $implementation), '-threads', '1', '-b:a', (string) $input->bitrate, $partial];
         }
@@ -162,9 +165,26 @@ final class AudioRenditionExecutor
         }
         clearstatcache(true, $partial);
         if ($result['code'] !== 0 || !is_file($partial) || filesize($partial) === 0) {
-            throw new RuntimeException(sprintf('Audio process exited with code %d: %s', $result['code'], substr(trim($result['error']), -2000)));
+            $error = substr(trim($result['error']), -2000);
+            throw self::failure($input->sourcePath, $result, sprintf('Audio process exited with code %d: %s', $result['code'], $error));
         }
         return true;
+    }
+
+    /**
+     * A program that failed on a readable source fails on it again, unless time, the disk or the kernel ended it.
+     *
+     * @param array{code: int, output: string, error: string} $result
+     */
+    private static function failure(string $sourcePath, array $result, string $message): RuntimeException
+    {
+        clearstatcache(true, $sourcePath);
+        $isPassing = !is_readable($sourcePath)
+            || $result['code'] === 128 + SIGKILL
+            || ProcessExecutor::reachedDeadline($result['error'])
+            || str_contains($result['error'], 'No space left on device');
+
+        return $isPassing ? new RuntimeException($message) : new RejectedAudioSourceException($message);
     }
 
     /**
@@ -250,7 +270,7 @@ final class AudioRenditionExecutor
             fclose($source);
         }
         if (hash_final($hash) !== $input->sourceHash) {
-            throw new RuntimeException('The admitted audio source changed before copying.');
+            throw new RejectedAudioSourceException('The admitted audio source changed before copying.');
         }
         $probe = $this->execute($claim, [$this->ffprobePath, '-v', 'error', '-select_streams', (string) $input->streamIndex,
             '-show_entries', 'stream=index,codec_type,codec_name', '-of', 'json',
@@ -262,7 +282,8 @@ final class AudioRenditionExecutor
         $stream = is_array($data) ? ($data['streams'][0] ?? null) : null;
         if (!is_array($stream) || ($stream['index'] ?? null) !== $input->streamIndex
             || ($stream['codec_type'] ?? null) !== 'audio' || ($stream['codec_name'] ?? null) !== $input->format->value) {
-            throw new RuntimeException(sprintf('The selected source stream is not %s audio.', strtoupper($input->format->value)));
+            $codec = strtoupper($input->format->value);
+            throw self::failure($input->sourcePath, $probe, "The selected source stream is not {$codec} audio.");
         }
         return true;
     }

@@ -40,10 +40,12 @@ use Throwable;
  * sign of life once an hour when it signs its stream URL, so the window outlasts
  * one renewal).
  *
- * Track audio renditions share both policies and the size budget. Their cache
- * unit is the track's rendition directory (all formats and bitrates), reported
- * as `audio-renditions/<track>`. It counts as active while an encoder has
- * written a partial rendition within the active-playback window.
+ * The audio renditions of songs, books and episodes share the size budget. Their cache unit is
+ * the directory of one song or file (all formats and bitrates), reported as
+ * `audio-renditions/<track>`. A book is heard over weeks, so the TTL of these units is at least 14
+ * days, counted from their last use: delivery records it as the access time of the finished file.
+ * A unit counts as active while an encoder has written a partial rendition within the
+ * active-playback window.
  *
  * A disc menu session's files, reported as `disc-menus/<session>`, are no cache:
  * a worker removes them when the session ends, and the sweep removes those a
@@ -66,6 +68,9 @@ final class SweepTranscodeCacheHandler
 {
     /** Default TTL before an idle cache directory is swept (hours). */
     public const int DEFAULT_TTL_HOURS = 24;
+
+    /** An audio rendition stays this long after its last use, whatever the TTL. */
+    public const int AUDIO_RENDITION_TTL_HOURS = 336;
 
     /** Default cache size budget in gigabytes. */
     public const float DEFAULT_MAX_GB = 50.0;
@@ -143,6 +148,8 @@ final class SweepTranscodeCacheHandler
 
         $maxBytes = (int) round($maxGb * 1024 * 1024 * 1024);
         $ttlCutoff = (new DateTimeImmutable())->modify(sprintf('-%d hours', $ttlHours));
+        $audioTtlHours = max($ttlHours, self::AUDIO_RENDITION_TTL_HOURS);
+        $audioCutoff = (new DateTimeImmutable())->modify(sprintf('-%d hours', $audioTtlHours));
         $activeCutoff = (new DateTimeImmutable())->modify(sprintf('-%d seconds', $activeWindow));
 
         // Cache units: each video directory, then each track's audio renditions.
@@ -168,7 +175,7 @@ final class SweepTranscodeCacheHandler
         $bytesFreed = 0;
 
         $dirSize = [];
-        $dirNewestMtime = [];
+        $lastUse = [];
         $totalBytes = 0;
 
         // A disc wrote these files, so one session's tree that cannot be measured or removed must
@@ -211,7 +218,8 @@ final class SweepTranscodeCacheHandler
             $size = $this->storage->getDirectorySize($dir);
             $dirSize[$unit] = $size;
             $totalBytes += $size;
-            $dirNewestMtime[$unit] = $this->newestFileMtime($dir);
+            $isAudio = str_starts_with($unit, self::AUDIO_RENDITION_UNIT_PREFIX);
+            $lastUse[$unit] = $this->newestFileTime($dir, $isAudio);
 
             // Never sweep active content.
             if ($active[$unit]()) {
@@ -221,9 +229,8 @@ final class SweepTranscodeCacheHandler
                 continue;
             }
 
-            // TTL: delete if the newest file is older than the TTL cutoff.
-            $newestMtime = $dirNewestMtime[$unit];
-            if ($newestMtime !== null && (new DateTimeImmutable('@' . $newestMtime)) < $ttlCutoff) {
+            // TTL: delete if the unit was last used before the TTL cutoff.
+            if ($lastUse[$unit] !== null && (new DateTimeImmutable('@' . $lastUse[$unit])) < ($isAudio ? $audioCutoff : $ttlCutoff)) {
                 if ($this->deleteDirectory($unit, $dir, $size, $dryRun, $deleted, $bytesFreed)) {
                     $totalBytes -= $size;
                 }
@@ -246,7 +253,7 @@ final class SweepTranscodeCacheHandler
 
             usort(
                 $evictionCandidates,
-                static fn (string $a, string $b) => ($dirNewestMtime[$a] ?? 0) <=> ($dirNewestMtime[$b] ?? 0),
+                static fn (string $a, string $b) => ($lastUse[$a] ?? 0) <=> ($lastUse[$b] ?? 0),
             );
 
             foreach ($evictionCandidates as $unit) {
@@ -367,9 +374,11 @@ final class SweepTranscodeCacheHandler
     }
 
     /**
-     * Newest file mtime in a directory tree, or null when the tree is empty.
+     * The time of the newest file in a directory tree, or null when the tree is empty.
+     *
+     * @param bool $countsAccess whether a later access to a file counts as well as its modification
      */
-    private function newestFileMtime(string $dir): ?int
+    private function newestFileTime(string $dir, bool $countsAccess): ?int
     {
         if (!is_dir($dir)) {
             return null;
@@ -381,9 +390,9 @@ final class SweepTranscodeCacheHandler
 
         foreach ($files as $file) {
             if (!$file->isLink() && $file->isFile()) {
-                $mtime = $file->getMTime();
-                if ($newest === null || $mtime > $newest) {
-                    $newest = $mtime;
+                $time = $countsAccess ? max($file->getMTime(), $file->getATime()) : $file->getMTime();
+                if ($newest === null || $time > $newest) {
+                    $newest = $time;
                 }
             }
         }

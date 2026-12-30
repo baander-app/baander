@@ -15,6 +15,7 @@ interface SpokenDeliveryPortInterface
      * How a file of a book or an episode reaches the destination so that a member can continue at any
      * place in it. A file that the destination cannot decode begins to be converted by this call; the
      * decision stays `encoded` until all of it is converted, and its URL plays from the beginning meanwhile.
+     * It has no URL while the member has other conversions to wait for.
      *
      * @throws PlaybackMediaUnavailable when there is no such file, or the member cannot open its library
      */

@@ -120,8 +120,7 @@ final class SpokenItemDeliveryTest extends TestCase
         $browser = $this->negotiate($this->member, $this->fileId(1));
         self::assertSame(['copy', 'mp4'], [$browser['kind'], $browser['selection']['container']]);
         self::assertStringContainsString('&mode=copy&', $browser['url']);
-        // Asking does not begin the copy; fetching it does.
-        self::assertSame(0, $this->renditions());
+        self::assertSame(1, $this->renditions(), 'Asking begins the copy.');
 
         $desktop = $this->negotiate($this->member, $this->fileId(1), ['findsPlacesInMp3' => true]);
         self::assertSame('original', $desktop['kind']);
@@ -139,10 +138,30 @@ final class SpokenItemDeliveryTest extends TestCase
 
         self::assertSame(['encoded', 'audio_codec_unsupported'], [$first['kind'], $first['reason']]);
         self::assertSame('encoded', $second['kind']);
-        self::assertStringContainsString('&format=opus&bitrate=128000&', $first['url']);
+        self::assertStringContainsString('&format=opus&', $first['url']);
         self::assertSame(1, $this->renditions());
-        $row = self::getContainer()->get(Connection::class)->fetchAssociative('SELECT mode, format, bitrate, state FROM audio_rendition_runtime WHERE track_key = ?', [$file]);
-        self::assertSame(['mode' => 'encode', 'format' => 'opus', 'bitrate' => 128_000, 'state' => 'pending'], $row);
+        $row = self::getContainer()->get(Connection::class)->fetchAssociative('SELECT mode, format, bitrate, state, length_ms, requester_user_id FROM audio_rendition_runtime WHERE track_key = ?', [$file]);
+        self::assertSame(
+            ['mode' => 'encode', 'format' => 'opus', 'bitrate' => 128_000, 'state' => 'pending', 'length_ms' => 60_000, 'requester_user_id' => $this->member->getId()->toString()],
+            $row,
+        );
+    }
+
+    public function testFetchingARenditionThatNobodyNegotiatedBeginsNoWork(): void
+    {
+        self::getContainer()->get(SystemSettingStoreInterface::class)->save([TranscodeSettingDefinitions::ENABLED => true]);
+        $grant = $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/receiver-grants', $this->member, [
+            'destinationId' => $this->playOnABrowser()['destinationId'], 'mediaKind' => 'spoken', 'mediaPublicId' => $this->book->publicId->toString(), 'delivery' => 'rendition', 'format' => 'mp3', 'bitrate' => 320_000,
+        ]), 200, 'data')['data'];
+
+        $answers = [
+            $this->authenticatedRequest('GET', '/api/stream/original/spoken?format=mp3&bitrate=320000&id=' . $this->fileId(0), $this->member)->getStatusCode(),
+            $this->authenticatedRequest('GET', '/api/stream/original/spoken?mode=copy&id=' . $this->fileId(0), $this->member)->getStatusCode(),
+            $this->fetched($grant['url'] . '&file=' . $this->fileId(0))->getStatusCode(),
+        ];
+
+        self::assertSame([409, 409, 409], $answers);
+        self::assertSame(0, $this->renditions());
     }
 
     public function testAFileThatIsGoneSaysSo(): void

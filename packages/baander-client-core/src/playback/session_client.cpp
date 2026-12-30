@@ -980,13 +980,16 @@ void PlaybackSessionClient::localPositionChanged()
     const PlaybackObservation observation = player_.observe();
     if (observation.state == "unknown") return;
     lastPosition_ = observation.position;
-    const double elapsed = reportedAt_ && observation.state == "playing" ? secondsOf(loop_.now() - *reportedAt_) : 0;
-    const bool jumped = !reportedAt_ || std::abs(observation.position - reportedPosition_ - elapsed) > kPositionJumpSeconds;
-    if (jumped) {
+    const double rate = observation.rate.value_or(1);
+    const double played = reportedAt_ && observation.state == "playing" ? secondsOf(loop_.now() - *reportedAt_) * reportedRate_ : 0;
+    const bool jumped = !reportedAt_ || std::abs(observation.position - reportedPosition_ - played) > kPositionJumpSeconds;
+    if (jumped || rate != reportedRate_) {
+        // What follows plays at the new rate, so it counts from here.
         reportedPosition_ = observation.position;
         reportedAt_ = loop_.now();
-        if (transfer().empty() && !running_) endpoint_.sendObserve();
+        reportedRate_ = rate;
     }
+    if (jumped && transfer().empty() && !running_) endpoint_.sendObserve();
     if (jumped || loop_.now() - savedAt_ > timings_.checkpoint) saveRecord();
 }
 

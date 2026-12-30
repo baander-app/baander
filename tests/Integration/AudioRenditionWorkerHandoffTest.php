@@ -16,12 +16,16 @@ use App\Transcode\Application\Port\TranscodeJobPortInterface;
 use App\Transcode\Application\Port\TranscodeSessionPortInterface;
 use App\Transcode\Application\Service\MediaExecutionPolicy;
 use App\Transcode\Infrastructure\Doctrine\AudioRenditionRuntime;
+use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\DiscMenuFiles;
 use App\Transcode\Infrastructure\Storage\SegmentFileResolver;
 use App\Transcode\Infrastructure\Storage\TranscodeFileStorage;
 use App\Transcode\Infrastructure\Transcode\AudioRenditionCache;
+use Doctrine\Common\EventManager;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use SwooleBundle\SwooleBundle\Bridge\Swoole\Swoole;
 use Symfony\Component\Process\Process;
 
 final class AudioRenditionWorkerHandoffTest extends TestCase
@@ -157,7 +161,10 @@ final class AudioRenditionWorkerHandoffTest extends TestCase
         $final = (string) $this->first->fetchOne('SELECT final_path FROM audio_rendition_runtime');
         $this->first->executeStatement("UPDATE audio_rendition_runtime SET lease_expires_at = clock_timestamp() - interval '1 second'");
         try {
-            $chunks->next();
+            // Bytes that the attempt wrote before are sent until the reader's next look at the row.
+            while ($chunks->valid()) {
+                $chunks->next();
+            }
             self::fail('Reader must reject lost ownership.');
         } catch (AudioRenditionFailedException $error) {
             self::assertStringContainsString('lost ownership', $error->getMessage());
@@ -256,7 +263,9 @@ final class AudioRenditionWorkerHandoffTest extends TestCase
 
     private function cache(float $startTimeoutSeconds = 3): AudioRenditionCache
     {
-        return new AudioRenditionCache(new MediaExecutionPolicy(new DeploymentProfile()), new SegmentFileResolver($this->root . '/cache'), new AudioRenditionRuntime($this->first), new NullLogger(), new FixedAacImplementationSetting(), pollIntervalSeconds: .005, startTimeoutSeconds: $startTimeoutSeconds);
+        $database = new PooledDatabase($this->createStub(EntityManagerInterface::class), $this->first, new EventManager(), new Swoole());
+
+        return new AudioRenditionCache(new MediaExecutionPolicy(new DeploymentProfile()), new SegmentFileResolver($this->root . '/cache'), new AudioRenditionRuntime($this->first), new NullLogger(), new FixedAacImplementationSetting(), $database, pollIntervalSeconds: .005, startTimeoutSeconds: $startTimeoutSeconds);
     }
 
     private function startWorker(float $delay): void

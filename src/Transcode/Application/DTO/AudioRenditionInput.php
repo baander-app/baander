@@ -13,6 +13,9 @@ final readonly class AudioRenditionInput
     /** The shape of key(); the media job script admits an audio job only under a key that matches it. */
     public const string KEY_PATTERN = '/\A[a-f0-9]{32}\z/D';
 
+    /** Songs are shorter, and a conversion of more holds its slot for minutes. */
+    private const int LONG_MS = 600_000;
+
     public function __construct(
         public string $trackKey,
         public string $sourceSignature,
@@ -24,6 +27,8 @@ final readonly class AudioRenditionInput
         public ?int $streamIndex = null,
         public ?string $outputContainer = null,
         public ?string $sourceHash = null,
+        /** The length of the audio, when it is known; it is no part of the identity. */
+        public ?int $lengthMs = null,
     ) {
         if ($trackKey === '' || $sourceSignature === '' || basename($sourceSignature) !== $sourceSignature
             || !str_starts_with($sourcePath, '/') || !str_starts_with($outputDirectory, '/')
@@ -45,6 +50,11 @@ final readonly class AudioRenditionInput
         AudioRenditionFormat $codec = AudioRenditionFormat::Aac,
     ): string {
         return 'copy-' . $codec->value . '-mp4-' . $streamIndex . '-' . hash('xxh128', json_encode([$sourcePath, $sourceHash, $streamIndex, $modified, $size], JSON_THROW_ON_ERROR)) . '.m4a';
+    }
+
+    public function isLongConversion(): bool
+    {
+        return $this->mode === 'encode' && $this->lengthMs > self::LONG_MS;
     }
 
     public function key(): string

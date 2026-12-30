@@ -59,7 +59,7 @@ final class AudioRenditionExecutorTest extends TestCase
         $runtime->expects(self::never())->method('start');
         $runtime->expects(self::never())->method('defer');
         $runtime->expects(self::never())->method('complete');
-        $runtime->expects(self::once())->method('fail')->with($this->claim, 'Audio and video encoding is unavailable in a remux deployment.')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, 'Audio and video encoding is unavailable in a remux deployment.')->willReturn(true);
         $client = $this->createMock(NativeExecutionClientInterface::class);
         $client->expects(self::never())->method('submit');
         ProcessExecutor::configureNativeExecution($client);
@@ -74,7 +74,7 @@ final class AudioRenditionExecutorTest extends TestCase
         ProcessExecutor::configureNativeExecution(null);
         $runtime = $this->createMock(AudioRenditionRuntimePort::class);
         $runtime->method('start')->willReturn(true);
-        $runtime->expects(self::once())->method('fail')->with($this->claim, 'Native execution is unavailable.')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, 'Native execution is unavailable.')->willReturn(true);
         $runtime->expects(self::never())->method('complete');
         new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), $this->encoder)->run($this->claim, static fn (): bool => false);
         self::assertFileDoesNotExist($this->root . '/ran');
@@ -197,7 +197,7 @@ final class AudioRenditionExecutorTest extends TestCase
         $runtime = $this->createMock(AudioRenditionRuntimePort::class);
         $runtime->method('start')->willReturn(true);
         $runtime->method('renew')->willReturn(true);
-        $runtime->expects(self::once())->method('fail')->with($this->claim, 'The admitted audio source cannot be read.')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, 'The admitted audio source cannot be read.')->willReturn(true);
         $runtime->expects(self::never())->method('complete');
         $policy = new MediaExecutionPolicy(new DeploymentProfile('remux', 2, 4, 1, sharedCopySlots: 2));
 
@@ -246,7 +246,7 @@ final class AudioRenditionExecutorTest extends TestCase
         $runtime = $this->createMock(AudioRenditionRuntimePort::class);
         $runtime->method('start')->willReturn(true);
         $runtime->method('renew')->willReturn(false);
-        $runtime->expects(self::once())->method('fail')->with($this->claim, 'Audio rendition worker lost ownership.')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, 'Audio rendition worker lost ownership.')->willReturn(true);
         $runtime->expects(self::never())->method('complete');
         ProcessExecutor::configureNativeExecution($client);
         new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), '/usr/bin/ffmpeg')->run($this->claim, static fn (): bool => false);
@@ -260,6 +260,7 @@ final class AudioRenditionExecutorTest extends TestCase
         $runtime = $this->createMock(AudioRenditionRuntimePort::class);
         $runtime->method('start')->willReturn(true);
         $runtime->expects(self::never())->method('fail');
+        $runtime->expects(self::never())->method('refuse');
         $runtime->expects(self::never())->method('complete');
         ProcessExecutor::configureNativeExecution($client);
         $this->expectException(NativeExecutionException::class);
@@ -322,7 +323,7 @@ final class AudioRenditionExecutorTest extends TestCase
     {
         file_put_contents($this->claim->runtime->input->sourcePath, 'changed source');
         $runtime = $this->createMock(AudioRenditionRuntimePort::class);
-        $runtime->expects(self::once())->method('fail')->with($this->claim, self::stringContains('source changed'))->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, self::stringContains('source changed'))->willReturn(true);
         $runtime->expects(self::never())->method('start');
         new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), $this->encoder)->run($this->claim, static fn (): bool => false);
     }
@@ -349,10 +350,36 @@ final class AudioRenditionExecutorTest extends TestCase
         $runtime->method('start')->willReturn(true);
         $runtime->method('renew')->willReturn(true);
         $runtime->expects(self::once())->method('fail')->with($this->claim, self::stringContains('code 7: invalid input'))->willReturn(true);
+        $runtime->expects(self::never())->method('refuse');
         $runtime->expects(self::never())->method('complete');
         new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), $this->encoder)->run($this->claim, static fn (): bool => false);
         self::assertFileDoesNotExist($this->final());
         self::assertFileDoesNotExist($this->final() . '.part');
+    }
+
+    #[DataProvider('passingTroubles')]
+    public function testAnEncoderThatFailedForAReasonBesideTheFileMayBeTriedAgain(string $encoder): void
+    {
+        $source = escapeshellarg($this->claim->runtime->input->sourcePath);
+        $this->encoder(str_replace('SOURCE', $source, $encoder));
+        $runtime = $this->createMock(AudioRenditionRuntimePort::class);
+        $runtime->method('start')->willReturn(true);
+        $runtime->method('renew')->willReturn(true);
+        $runtime->expects(self::once())->method('refuse')->with($this->claim, self::stringStartsWith('Audio process exited with code'))->willReturn(true);
+        $runtime->expects(self::never())->method('fail');
+
+        new AudioRenditionExecutor(new MediaExecutionPolicy(new DeploymentProfile()), $runtime, new NullLogger(), $this->settings(), new StubAacImplementationProbe(), $this->encoder)->run($this->claim, static fn (): bool => false);
+
+        self::assertFileDoesNotExist($this->final());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function passingTroubles(): iterable
+    {
+        yield 'the disk is full' => ["echo '[out#0/ogg @ 0x560ca0] Error writing trailer: No space left on device' >&2\nexit 228"];
+        yield 'it took too long' => ["echo 'Native execution deadline exceeded.' >&2\nexit 255"];
+        yield 'the kernel killed it' => ['exit 137'];
+        yield 'the source is gone' => ["rm SOURCE\nexit 254"];
     }
 
     public function testAnEncoderThatExitsWithoutOutputCannotBecomeComplete(): void

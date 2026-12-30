@@ -12,6 +12,7 @@ final class TranscodeForeignKeys implements ForeignKeyDeclarationProviderInterfa
 {
     public function foreignKeys(): iterable
     {
+        yield new ForeignKeyDeclaration('fk_audio_rendition_runtime_requester_user_id', 'audio_rendition_runtime', 'requester_user_id', 'users', 'id', 'SET NULL');
         yield new ForeignKeyDeclaration('fk_disc_menu_sessions_owner_user_id', 'disc_menu_sessions', 'owner_user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_disc_menu_sessions_video_id', 'disc_menu_sessions', 'video_id', 'videos', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_transcode_control_receipts_session_id', 'transcode_control_receipts', 'session_id', 'transcode_sessions', 'id', 'CASCADE');

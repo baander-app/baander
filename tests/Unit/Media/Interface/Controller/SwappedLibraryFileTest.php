@@ -13,6 +13,7 @@ use App\Media\Application\Port\PlaybackMediaAccessInterface;
 use App\Media\Application\Port\SpokenSourcePortInterface;
 use App\Media\Application\Port\StreamPortInterface;
 use App\Media\Domain\Model\TrackStreamMetadata;
+use App\Media\Application\Service\SpokenConversion;
 use App\Media\Interface\Controller\OriginalMediaController;
 use App\Media\Interface\Controller\ReceiverMediaController;
 use App\Media\Interface\Controller\StreamController;
@@ -122,6 +123,7 @@ final class SwappedLibraryFileTest extends TestCase
             $this->createStub(AudioRenditionPortInterface::class),
             $this->createStub(StreamAuthPortInterface::class),
             $this->createStub(SpokenSourcePortInterface::class),
+            new SpokenConversion($this->createStub(AudioRenditionPortInterface::class), $this->createStub(SystemSettingsPortInterface::class)),
         );
     }
 
@@ -164,6 +166,7 @@ final class SwappedLibraryFileTest extends TestCase
             $this->createStub(MediaExecutionPolicyInterface::class),
             $this->createStub(SystemSettingsPortInterface::class),
             $this->createStub(SpokenSourcePortInterface::class),
+            new SpokenConversion($this->createStub(AudioRenditionPortInterface::class), $this->createStub(SystemSettingsPortInterface::class)),
         );
     }
 

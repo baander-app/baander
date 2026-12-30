@@ -320,7 +320,7 @@ final class TranscodeFileStorage implements TranscodeStoragePortInterface
 
         foreach (scandir($directory) ?: [] as $signature) {
             $rendition = $directory . '/' . $signature;
-            if (preg_match('/^(opus|aac|mp3)-[0-9]+k-[a-f0-9]{16}\\.\\1$/D', $signature) !== 1
+            if (preg_match('/^(?:(opus|aac|mp3)-[0-9]+k-[a-f0-9]{16}\\.\\1|copy-(?:aac|mp3)-mp4-[0-9]+-[a-f0-9]{32}\\.m4a)$/D', $signature) !== 1
                 || is_link($rendition) || !is_dir($rendition)
             ) {
                 continue;

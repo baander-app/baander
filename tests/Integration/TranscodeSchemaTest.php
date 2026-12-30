@@ -146,6 +146,7 @@ final class TranscodeSchemaTest extends TestCase
             'state' => 'pending',
             'generation' => 0,
             'updated_at' => '2026-11-20 12:00:00+00',
+            'requested_at' => '2026-11-20 12:00:00+00',
             ...$columns,
         ]);
     }
