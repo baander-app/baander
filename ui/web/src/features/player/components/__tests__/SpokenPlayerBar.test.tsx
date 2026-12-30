@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import '@/shared/i18n'
 import { spokenItem } from '@/features/session/__tests__/spoken-item-fixture'
 import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
+import '@/shared/i18n'
+import type { ListeningPositions, ListeningState } from '../../services/listening-positions'
+import { provideListeningPositions } from '../../services/spoken-controls'
 import { NowPlayingBar } from '../NowPlayingBar'
 import { usePlayerStore } from '../../stores/player-store'
 import { spokenTime } from '../../stores/player-time-tracker'
@@ -64,7 +66,7 @@ afterEach(() => {
   cleanup()
   unregister()
   vi.unstubAllGlobals()
-  useSpokenStore.getState().close()
+  useSpokenStore.setState(useSpokenStore.getInitialState(), true)
   usePlayerStore.setState(usePlayerStore.getInitialState(), true)
 })
 
@@ -136,6 +138,24 @@ describe('the player bar for a book', () => {
     expect(screen.queryByRole('button', { name: 'Back to music' })).toBeNull()
   })
 
+  it('offers Pause while it asks where to go on, and stays paused after a press', async () => {
+    const user = show(book, 100)
+    act(() => useSpokenStore.getState().observe({ isPlaying: false, heardAt: Date.now() - 2 * HOUR * 1000 }))
+    let answer = () => undefined as void
+    const state = vi.fn(() => new Promise<ListeningState>((resolve) => {
+      answer = () => resolve({ position: null, finishedAt: null, speed: null, updatedAt: null })
+    }))
+    const forget = provideListeningPositions({ state } as unknown as ListeningPositions)
+    await user.click(button('Play'))
+    expect(button('Pause')).toHaveAttribute('aria-busy', 'true')
+
+    await user.click(button('Pause'))
+    await act(async () => answer())
+    expect(button('Play')).toHaveAttribute('aria-busy', 'false')
+    expect(intents).toEqual([])
+    forget()
+  })
+
   it.each([
     ['preparing', 'Preparing…'],
     ['reconnecting', 'Reconnecting…'],
@@ -181,7 +201,7 @@ describe('the tools of the player bar for a book', () => {
     expect(button('30 minutes')).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(button('End of chapter'))
-    expect(useSpokenStore.getState().sleep).toEqual({ choice: 'chapter', endsAt: null })
+    expect(useSpokenStore.getState().sleep).toMatchObject({ choice: 'chapter', endsAt: null })
     expect(button('Sleep timer: end of chapter')).toBeInTheDocument()
   })
 

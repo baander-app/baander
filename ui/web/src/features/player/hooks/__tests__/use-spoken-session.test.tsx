@@ -1,14 +1,17 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AxiosHeaders, type InternalAxiosRequestConfig } from 'axios'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { invalidateCorrectedAudiobooks } from '@/features/audiobooks/api/audiobook-cache'
 import { spokenItemWithChapters } from '@/features/session/__tests__/spoken-item-fixture'
 import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY } from '@/features/session/services/playback-session-coordinator'
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { getGetSpokenItemShowQueryKey, type PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
 import { spokenTime } from '../../stores/player-time-tracker'
 import { useSpokenStore } from '../../stores/spoken-store'
-import { useSpokenSession } from '../use-spoken-session'
+import { loadSpokenItem, useSpokenSession } from '../use-spoken-session'
 
 vi.mock('@/shared/live/transport', () => ({ authenticatedTransport: {} }))
 
@@ -37,7 +40,13 @@ async function tell(overrides: Partial<PlaybackSnapshotResource> = {}): Promise<
   })
 }
 
+const sleepAtChapterEnd = (chapterEnd: number) => act(() => {
+  useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null, chapterEnd })
+})
+
 const pass = (milliseconds: number) => act(async () => { await vi.advanceTimersByTimeAsync(milliseconds) })
+
+const { adapter } = AXIOS_INSTANCE.defaults
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date('2026-12-30T08:00:00Z') })
@@ -54,6 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  AXIOS_INSTANCE.defaults.adapter = adapter
   unregister()
   vi.useRealTimers()
 })
@@ -87,13 +97,59 @@ it('leaves the time to the player when this tab plays', async () => {
 
 it('pauses the other device at the end of the chapter for the sleep timer', async () => {
   await tell({ position: 597 })
-  act(() => useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null }))
+  sleepAtChapterEnd(600)
   await pass(1_000)
   expect(intents).toEqual([])
 
   await pass(1_500)
   expect(intents).toEqual([{ action: 'pause' }])
   expect(useSpokenStore.getState().sleep).toBeNull()
+})
+
+it('pauses the other device when its report lies just past the end of the chapter', async () => {
+  await tell({ position: 590, rate: 1 })
+  sleepAtChapterEnd(600)
+  await pass(9_750)
+  await tell({ position: 600.2, rate: 1 })
+
+  expect(intents).toEqual([{ action: 'pause' }])
+})
+
+it('waits for the end of another chapter after the other device was moved to it', async () => {
+  await tell({ position: 100, rate: 1 })
+  sleepAtChapterEnd(600)
+  await pass(5_000)
+  await tell({ position: 700, rate: 1 })
+  await pass(5_000)
+
+  expect(intents).toEqual([])
+  expect(useSpokenStore.getState().sleep?.chapterEnd).toBe(1200)
+})
+
+it('forgets the timer for the last chapter when the other device came to the end of the book', async () => {
+  await tell({ position: 1199, rate: 1 })
+  sleepAtChapterEnd(1200)
+  await pass(1_000)
+  await tell({ position: 1200, observedState: 'stopped', desiredState: 'stopped' })
+
+  expect(useSpokenStore.getState().sleep).toBeNull()
+  expect(intents).toEqual([])
+})
+
+it('reads a book again after a correction when it is opened, and not before', async () => {
+  const longer = spokenItemWithChapters([600, 600, 600])
+  const request = vi.fn(async (config: InternalAxiosRequestConfig) => (
+    { config, data: { data: longer }, status: 200, statusText: '', headers: new AxiosHeaders() }
+  ))
+  AXIOS_INSTANCE.defaults.adapter = request
+  await tell()
+  await act(async () => { await invalidateCorrectedAudiobooks(client) })
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(1_000)
+  expect(useSpokenStore.getState().item).toBe(book)
+  expect(request).not.toHaveBeenCalled()
+
+  await expect(loadSpokenItem(client, book.publicId, new AbortController().signal)).resolves.toMatchObject({ duration: 1800 })
 })
 
 it('closes the book when the session holds something else', async () => {

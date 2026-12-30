@@ -5,7 +5,7 @@ import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-cl
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { podcastKeys, type EpisodeListParams, type PageParams, type ShowListParams } from '../query-keys'
-import { applyListeningState, applyShowChoice, invalidatePodcasts } from './podcast-cache'
+import { applyListeningState, applyShowChoice, invalidateCorrectedPodcasts, invalidatePodcasts } from './podcast-cache'
 import type {
   AdministeredEpisode,
   AdministeredShow,
@@ -189,6 +189,8 @@ export function useOrderShow(showId: string, onOrdered: () => void) {
 export function useSetShowSpeed(showId: string) {
   const client = useQueryClient()
   return useMutation({
+    // One after the other: the server keeps the speed that comes last.
+    scope: { id: `podcast-show-speed-${showId}` },
     mutationFn: async (speed: number | null) => {
       const response = await AXIOS_INSTANCE.put<ItemResponse<ShowChoice>>(
         apiPath`/api/podcasts/shows/${showId}/speed`,
@@ -211,7 +213,7 @@ export function useCorrectShow() {
   return useMutation({
     mutationFn: ({ showId, correction }: { showId: string; correction: ShowCorrection }) =>
       AXIOS_INSTANCE.patch(apiPath`/api/admin/podcasts/shows/${showId}`, correction),
-    onSuccess: () => invalidatePodcasts(client),
+    onSuccess: () => invalidateCorrectedPodcasts(client),
   })
 }
 
@@ -223,7 +225,7 @@ export function useChooseShowCover() {
       form.append('cover', picture)
       return AXIOS_INSTANCE.post(apiPath`/api/admin/podcasts/shows/${showId}/cover`, form)
     },
-    onSuccess: () => invalidatePodcasts(client),
+    onSuccess: () => invalidateCorrectedPodcasts(client),
   })
 }
 
@@ -232,6 +234,6 @@ export function useCorrectEpisode() {
   return useMutation({
     mutationFn: ({ episodeId, correction }: { episodeId: string; correction: EpisodeCorrection }) =>
       AXIOS_INSTANCE.patch(apiPath`/api/admin/podcasts/episodes/${episodeId}`, correction),
-    onSuccess: () => invalidatePodcasts(client),
+    onSuccess: () => invalidateCorrectedPodcasts(client),
   })
 }

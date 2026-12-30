@@ -12,7 +12,7 @@ import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shar
 import { getDeviceId, getDeviceName } from '../utils/device-id'
 import { isBesideQueue, MEDIA_KINDS, parsePlaybackSnapshot, type PlaybackMediaKind } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
-import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, RESTART_AFTER_SECONDS, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
+import { announceListenerAction, EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, RESTART_AFTER_SECONDS, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackObservation, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
 import type { PlaybackRecoveryCheckpoint, PlaybackRecoveryRecord } from './playback-recovery-store'
 import { PlaybackCommandRunner, type PlaybackAcknowledgement } from './playback-command-runner'
@@ -385,7 +385,7 @@ export class PlaybackSessionCoordinator {
     this.rebinding = false
     this.refused = null
     this.closeReport.lose()
-    const holdsMedia = this.runner.holds(this.snapshot?.media?.kind)
+    const holdsMedia = this.runner.holds(this.snapshot?.media)
     const cursor = this.snapshot ? this.cursor(this.snapshot) : 0
     const fenced = this.runner.fenceLocalExecution()
     this.localRecovery?.noteFence(fenced)
@@ -561,9 +561,16 @@ export class PlaybackSessionCoordinator {
     }
   }
 
+  /** What this page's player does with the snapshot's media. The rate of other media says nothing about them. */
+  private observationOf({ rate, ...held }: PlaybackObservation, snapshot: PlaybackSnapshotResource): PlaybackObservation {
+    const holdsMedia = this.runner.holds(snapshot.media)
+
+    return { ...held, position: this.cursor(snapshot), ...(holdsMedia && rate !== undefined ? { rate } : {}) }
+  }
+
   /** Where this page's player stands in the snapshot's media, or the snapshot's cursor while it holds none of it. */
   private cursor(snapshot: PlaybackSnapshotResource): number {
-    return (this.runner.holds(snapshot.media?.kind) ? this.runner.observe()?.position : undefined) ?? snapshot.position
+    return (this.runner.holds(snapshot.media) ? this.runner.observe()?.position : undefined) ?? snapshot.position
   }
 
   private checkpointAt(snapshot: Pick<PlaybackSnapshotResource, 'revision' | 'media' | 'currentTrackIndex'>, position: number): PlaybackRecoveryCheckpoint {
@@ -762,7 +769,7 @@ export class PlaybackSessionCoordinator {
     // was kept as the runner when it registered again. Saying so releases the session from it.
     const held = this.runner.observe()
     const silentRunner = held === null && snapshot.activeIncarnationId === endpoint.incarnationId && !this.playing()
-    const observation = held ? { ...held, position: this.cursor(snapshot) } : { observedState: silentRunner ? 'stopped' as const : 'unknown' as const, position: snapshot.position }
+    const observation = held ? this.observationOf(held, snapshot) : { observedState: silentRunner ? 'stopped' as const : 'unknown' as const, position: snapshot.position }
     if (this.localQualified && this.localRecovery) {
       try { await this.localRecovery.checkpoint(this.checkpointAt(snapshot, observation.position)) }
       catch (error) {
@@ -1412,5 +1419,6 @@ export function untilPlaybackRegistrationAnswered(): Promise<void> {
 }
 
 export function pausePlaybackForRadio(): Promise<void> {
+  announceListenerAction('pause')
   return activeCoordinator ? activeCoordinator.pauseForRadio() : Promise.resolve()
 }

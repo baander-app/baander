@@ -979,6 +979,11 @@ plays music, radio, films and series online. Open:
   Equalizer page stands still while a book plays. The media controls of macOS and Windows
   were changed without a build. A film may lose up to half a minute of its place when its
   viewer signs out of the desktop app, as books did (not tried).
+- **A device that vanished during playback.** When a browser goes without its closing report,
+  the session counts it as available for a while. A seek from another tab then goes to it, and
+  that tab waits 20 seconds for the answer; a Play behind it sends nothing and says nothing.
+  This concerns songs, films, books and episodes alike. The player's button shows that it
+  waits.
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. A search

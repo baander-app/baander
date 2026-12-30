@@ -215,6 +215,8 @@ places of the transport stay, with other buttons:
   the time in the whole item alone stands at the end of the line above. An item without chapters
   has the slider over all of it and no second time.
 - Times from one hour on show hours.
+- From the press on Play until the item plays, its play buttons read Pause and show the spinner in place of
+  their icon. A second press ends the start, and so does whatever else the listener plays meanwhile.
 - Speed, chapters and the sleep timer are three icon buttons between the volume and the equalizer.
   Each opens a panel above it. Speed is on when it is not 1×, and the sleep timer while it runs;
   their tooltips say the speed and the time that is left.

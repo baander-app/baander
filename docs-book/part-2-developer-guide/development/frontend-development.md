@@ -252,6 +252,8 @@ playSpokenItem(book.publicId, 1200)  // at a time in the book, such as the start
 | `stores/spoken-store.ts` | The open item, whether it plays, its rate and the sleep timer. `useSpokenTime()` has the time |
 
 - `shownPlayer` is what the keyboard shortcuts control: the open book, or else the songs.
+- A start or a resume asks the server for the member's place first. `requestPlayback()` announces what the listener does (`onListenerAction()`), and that ends a start that still waits. What a player tells by itself, such as the end of a book, goes through `sendPlaybackIntent()` and ends nothing.
+- The length that a browser finds for a file differs from the server's by some milliseconds. An element at its end therefore counts as ended, whatever its time says: `play()` would begin the file again.
 - An element reports a refusal of the server, such as an address that has expired after a day or a copy that failed, like a format that the browser does not know. The player therefore negotiates once more, and tells the server that the browser refused a source only when the same one is refused twice within a minute.
 - The server needs longer than a command lives to copy or convert a long file. The player then answers the command as carried out, shows "Preparing…", stays silent and reports nothing until it can play at the member's position.
 - Play starts in this tab when the active device cannot play books. The session moves here with the book in one transfer, so nothing else is heard.

@@ -7,7 +7,7 @@ import { getSongIndex } from '@/shared/api-client/gen/endpoints'
 import { readTrackResource } from '../stores/player-availability'
 import type { Track } from '../stores/player-types'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
-import { registerPlaybackAdapter, requestPlayback, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { registerPlaybackAdapter, sendPlaybackIntent, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { isBesideQueue, projectedPosition } from '@/features/session/services/playback-protocol'
 import { kindOf } from '@/features/session/services/spoken-item'
 import { createMusicPlaybackAdapter } from '../services/music-playback-adapter'
@@ -47,7 +47,7 @@ const STALL_TIMEOUT_MS = 10_000
 
 /** Tells the session what the player has already done by itself. */
 function settleSession(intent: PlaybackIntent): void {
-  requestPlayback(intent).catch((error: unknown) => {
+  sendPlaybackIntent(intent).catch((error: unknown) => {
     logger.warn('The playback session did not follow the player:', error)
   })
 }
@@ -229,7 +229,7 @@ export function useAudioPlayback() {
       if (!executing) {
         if (navigationPending || !candidate?.ready || !valid(candidate)) return
         navigationPending = true
-        try { await requestPlayback({ action: 'next', navigation: musicNavigation(usePlayerStore.getState()) }) }
+        try { await sendPlaybackIntent({ action: 'next', navigation: musicNavigation(usePlayerStore.getState()) }) }
         catch (error) {
           logger.warn('Queue advance failed:', error)
           toast.error('Playback request failed', { id: 'player-playback-request', description: error instanceof Error ? error.message : undefined })

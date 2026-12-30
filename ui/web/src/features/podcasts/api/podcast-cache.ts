@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { expireSpokenItems } from '@/features/spoken-audio/api/spoken-items'
 import { isStarted } from '@/features/spoken-audio/lib/listening'
 import type { ListeningState } from '@/features/spoken-audio/types'
 import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
@@ -50,4 +51,9 @@ export function invalidatePodcasts(client: QueryClient): Promise<void> {
         || path === '/api/user/continue-listening/episodes'
     },
   })
+}
+
+/** After a correction, which also changes what the player shows of an episode. */
+export async function invalidateCorrectedPodcasts(client: QueryClient): Promise<void> {
+  await Promise.all([invalidatePodcasts(client), expireSpokenItems(client)])
 }

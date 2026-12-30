@@ -225,7 +225,7 @@ describe.each([
 
   it('go on with the next chapter after the sleep timer stopped at the end of a file', async () => {
     await open(spokenItemWithChapters([60.01, 60]), 58, 1, longer)
-    useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null })
+    useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null, chapterEnd: 60.01 })
     await play()
     await listen(3)
     expect(ended).toHaveBeenCalledExactlyOnceWith('sleep')
@@ -368,12 +368,12 @@ describe('the reports', () => {
 })
 
 describe('the end of the chapter for the sleep timer', () => {
-  const sleepAtChapterEnd = () => useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null })
+  const sleepAt = (chapterEnd: number) => useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null, chapterEnd })
 
   it('stops play there, also when the rate changes meanwhile', async () => {
     const book = spokenItem([600], [{ title: 'One', start: 0, end: 110 }, { title: 'Two', start: 110, end: 600 }])
     await open(book, 100)
-    sleepAtChapterEnd()
+    sleepAt(110)
     await play()
     await listen(2)
     player.setRate(2)
@@ -386,7 +386,7 @@ describe('the end of the chapter for the sleep timer', () => {
 
   it('stops before the next file when the chapter ends with its file', async () => {
     await open(spokenItemWithChapters([60, 60]), 55)
-    sleepAtChapterEnd()
+    sleepAt(60)
     await play()
     await listen(8)
 
@@ -400,7 +400,7 @@ describe('the end of the chapter for the sleep timer', () => {
 
   it('means the chapter that a seek went to', async () => {
     await open(spokenItemWithChapters([60, 60, 60]), 10)
-    sleepAtChapterEnd()
+    sleepAt(60)
     await play()
     player.seek(110)
     await player.settle(PATIENCE_MS)
@@ -408,6 +408,50 @@ describe('the end of the chapter for the sleep timer', () => {
 
     expect(player.observe().position).toBe(120)
     expect(ended).toHaveBeenCalledExactlyOnceWith('sleep')
+  })
+})
+
+describe('the same book opened again', () => {
+  it('waits for the end of the chapter that was chosen, and keeps the end after a small step back', async () => {
+    const book = spokenItemWithChapters([60, 60, 60])
+    await open(book, 65)
+    useSpokenStore.getState().setSleep({ choice: 'chapter', endsAt: null, chapterEnd: 120 })
+    await open(book, 55)
+    expect(useSpokenStore.getState().sleep?.chapterEnd).toBe(120)
+
+    await open(book, 120)
+    expect(useSpokenStore.getState().sleep?.chapterEnd).toBe(180)
+    await open(book, 0)
+    expect(useSpokenStore.getState().sleep?.chapterEnd).toBe(60)
+  })
+
+  it('plays the file that a time names after the book got a new first one', async () => {
+    const before = spokenItem([600, 600])
+    await open(before, 700)
+    await play()
+    await listen(1)
+    const files = [{ publicId: 'joined', start: 0, duration: 600 }, ...before.files.map(file => ({ ...file, start: file.start + 600 }))]
+    await open({ ...before, duration: 1800, files }, 700)
+    await listen(1)
+
+    expect(heard.src).toBe('https://baander.app/original/part1')
+    expect(reporter.play).toHaveBeenLastCalledWith({ file: 'part1', offsetMs: 101_000 })
+  })
+
+  it('stays in the file that plays when only its place in the book changed, and goes on with the new next one', async () => {
+    const before = spokenItem([600, 600])
+    await open(before, 590)
+    await play()
+    await listen(1)
+    expect(second.src).toBe('https://baander.app/original/part2')
+    const [one, two] = before.files
+    const files = [one, { publicId: 'inserted', start: 600, duration: 60 }, { ...two, start: 660 }]
+    await open({ ...before, duration: 1260, files }, 591)
+    await listen(10)
+
+    expect(first.loads).toHaveLength(1)
+    expect(heard.src).toBe('https://baander.app/original/inserted')
+    expect(player.observe().position).toBeCloseTo(601, 5)
   })
 })
 

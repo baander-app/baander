@@ -139,6 +139,7 @@ export function holdablePlaybackAdapter(adapter: PlaybackExecutionAdapter): Play
     supportsVolume: adapter.supportsVolume,
     supportsSubtitles: adapter.supportsSubtitles,
     ...(adapter.setVolume ? { setVolume: adapter.setVolume } : {}),
+    ...(adapter.holds ? { holds: (publicId: string) => held() !== null || adapter.holds!(publicId) } : {}),
     ...(localRecovery
       ? {
           localRecovery: {

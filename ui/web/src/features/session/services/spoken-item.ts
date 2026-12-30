@@ -72,6 +72,17 @@ const SECONDS_BACK = [
   { pausedMs: 60_000, seconds: 3 },
 ]
 
+/** A place may be this far ahead of where play was expected without a move, in seconds. */
+const DRIFT_SECONDS = 3
+
+/** Whether somebody moved play, where it neither went on nor back a little after a pause. */
+export function hasMoved(from: number, to: number, drift = 0): boolean {
+  return to > from + drift || to < from - SECONDS_BACK[0].seconds
+}
+
+/** The same for what another device reports, whose clock and connection leave some seconds of doubt. */
+export const hasMovedElsewhere = (from: number, to: number) => hasMoved(from, to, DRIFT_SECONDS)
+
 /** Where play goes on after a pause. */
 export function timeAfterPause(time: number, pausedMs: number): number {
   const back = SECONDS_BACK.find(step => pausedMs >= step.pausedMs)

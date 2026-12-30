@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { expireSpokenItems } from '@/features/spoken-audio/api/spoken-items'
 import { isStarted } from '@/features/spoken-audio/lib/listening'
 import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
 import { audiobookKeys } from '../query-keys'
@@ -37,4 +38,9 @@ export function invalidateAudiobooks(client: QueryClient): Promise<void> {
         || path === '/api/user/continue-listening'
     },
   })
+}
+
+/** After a correction, which also changes what the player opens. */
+export async function invalidateCorrectedAudiobooks(client: QueryClient): Promise<void> {
+  await Promise.all([invalidateAudiobooks(client), expireSpokenItems(client)])
 }

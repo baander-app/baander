@@ -712,6 +712,34 @@ describe('browser playback coordination', () => {
       expect.objectContaining({ observedState: 'playing', position: 60, rate: 1.5 }), expect.anything()))
   })
 
+  it('keeps the position and the rate of a book to itself while the session holds another one that could not be loaded', async () => {
+    const [first, second] = ['first', 'second'].map(publicId => ({ kind: 'spoken' as const, publicId }))
+    cleanup.push(registerPlaybackAdapter({ kind: 'spoken', supportsVolume: true, prepare: vi.fn(async () => {}), quiesce: vi.fn(),
+      execute: vi.fn(async ({ type }) => {
+        if (type === 'load') throw new Error('unavailable')
+        return { observedState: 'paused' as const, position: 14, rate: 1.5, volume: 0.5 }
+      }),
+      observe: () => ({ observedState: 'paused', position: 14, rate: 1.5 }),
+      holds: publicId => publicId === first.publicId }))
+    const h = harness(); cleanup.push(h.stop)
+    await vi.waitFor(() => expect(h.transport.send).toHaveBeenCalled())
+    const wanted = snapshot({ media: second, position: 700, rate: 1, activeIncarnationId: endpoint.incarnationId, desiredState: 'playing' })
+    vi.mocked(AXIOS_INSTANCE.post).mockResolvedValue({ data: { data: wanted } })
+    const payload = { media: second, queue: [], currentTrackIndex: 0, position: 700, rate: 1, desiredState: 'playing' as const }
+    h.receive({ ...wanted, endpoint, commands: [issue('load', { payload })] })
+    await vi.waitFor(() => expect(AXIOS_INSTANCE.post).toHaveBeenCalledWith('/api/session/ack',
+      expect.objectContaining({ outcome: 'rejected' }), expect.anything()))
+    h.receive({ ...wanted, commands: [issue('volume', { payload: { ...payload, volume: 0.5 } })] })
+
+    await vi.waitFor(() => expect(AXIOS_INSTANCE.post).toHaveBeenCalledWith('/api/session/ack',
+      expect.objectContaining({ outcome: 'applied', position: 700 }), expect.anything()))
+    await vi.waitFor(() => expect(posts('/api/session/observe')).not.toHaveLength(0))
+    for (const [, observation] of posts('/api/session/observe')) {
+      expect(observation).toMatchObject({ observedState: 'paused', position: 700 })
+      expect(observation).not.toHaveProperty('rate')
+    }
+  })
+
   it('sets the volume of this tab without a control while nothing plays anywhere', async () => {
     const setVolume = vi.fn()
     cleanup.push(registerPlaybackAdapter({ ...player().adapter, setVolume }))

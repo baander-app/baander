@@ -29,8 +29,10 @@ export function createSpokenPlaybackAdapter({ player, item, recoversLocally }: S
   const setVolume = (volume: number) => {
     usePlayerStore.getState().runtimeActions.applyPreferences({ volume: volume * 100, muted: false })
   }
-  const open = async ({ media, position, rate }: Payload, signal: AbortSignal) => {
+  const open = async ({ media, position, rate, desiredState }: Payload, signal: AbortSignal) => {
     if (media?.kind !== 'spoken') throw new Error('No book or episode was selected.')
+    // Another item stops now: this one can take long, or fail.
+    if (desiredState !== 'playing' || !player.holdsItem(media.publicId)) player.pause()
     const opened = await item(media.publicId, signal)
     signal.throwIfAborted()
     player.open(opened, position, rate ?? 1)
@@ -45,6 +47,7 @@ export function createSpokenPlaybackAdapter({ player, item, recoversLocally }: S
     kind: 'spoken',
     supportsVolume: true,
     observe,
+    holds: itemId => player.holdsItem(itemId),
     setVolume,
     prepare: async (payload, signal) => {
       await open(payload, signal)
@@ -92,7 +95,6 @@ export function createSpokenPlaybackAdapter({ player, item, recoversLocally }: S
           break
         case 'load':
         case 'start':
-          if (payload.desiredState !== 'playing') player.pause()
           await open(payload, signal)
           if (payload.desiredState === 'playing') await play()
           else await player.settle(PATIENCE_MS)

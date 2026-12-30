@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
@@ -33,7 +33,7 @@ vi.mock('@/shared/api-client/axios-instance', () => ({
 }))
 vi.mock('@/features/player/services/spoken-controls', () => ({
   playSpokenItem: vi.fn(async () => undefined),
-  spokenControls: { setPlaying: vi.fn(async () => undefined) },
+  spokenControls: { setPlaying: vi.fn(async () => undefined), endStart: vi.fn(async () => undefined) },
 }))
 
 const get = vi.mocked(AXIOS_INSTANCE.get)
@@ -93,6 +93,7 @@ beforeEach(() => {
   settings.mockResolvedValue({ data: [{ key: 'spoken_audio.speed_percent', value: 110, choice: 110 }] })
   useSelectionStore.getState().clear()
   useSpokenStore.getState().close()
+  useSpokenStore.getState().markStarting(null)
   useContextPanelStore.setState({ isOpen: false, selectedItem: null })
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480)
 })
@@ -181,6 +182,25 @@ describe('an episode among others', () => {
     expect(row.getByText('2019')).toBeInTheDocument()
     await user.click(row.getByRole('button', { name: 'Pause The old pier' }))
     expect(spokenControls.setPlaying).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('an episode on its way to be played', () => {
+  it('shows it on the button, whose second press ends it', async () => {
+    const user = userEvent.setup()
+    server.continued = [{ ...anEpisode({ listening: stoppedAt(18 * MINUTE) }), isNext: false }]
+    useSpokenStore.getState().markStarting('old-pier')
+    renderAt('/podcasts', PAGES)
+
+    const shelf = within(await screen.findByRole('region', { name: 'Continue Listening' }))
+    const newest = within(screen.getByRole('region', { name: 'Newest episodes' }))
+    expect(await shelf.findByRole('button', { name: 'Pause The old pier, Harbour Talk' })).toHaveAttribute('aria-busy', 'true')
+    await user.click(await newest.findByRole('button', { name: 'Pause The old pier' }))
+
+    expect(spokenControls.endStart).toHaveBeenCalledOnce()
+    expect(play).not.toHaveBeenCalled()
+    act(() => useSpokenStore.getState().markStarting(null))
+    expect(newest.getByRole('button', { name: 'Play The old pier' })).toHaveAttribute('aria-busy', 'false')
   })
 })
 
@@ -289,6 +309,24 @@ describe('the page of a show', () => {
     await waitFor(() => expect(asked).toHaveLength(2))
     expect(asked[1]).toEqual({ action: 'rate', rate: 1.1 })
     stop()
+  })
+
+  it('saves one speed after the other', async () => {
+    const user = userEvent.setup()
+    const saves: (() => void)[] = []
+    put.mockImplementation((_, body) => new Promise((resolve) => {
+      saves.push(() => resolve({ data: { data: { oldestFirst: false, speed: (body as { speed: number }).speed } } }))
+    }))
+    renderAt('/podcasts/shows/harbour-talk', PAGES)
+    await user.click(await screen.findByRole('button', { name: /^Speed/ }))
+    await user.click(await screen.findByRole('button', { name: '1.5×' }))
+    await user.click(await screen.findByRole('button', { name: '2×' }))
+    expect(put).toHaveBeenCalledOnce()
+
+    saves[0]()
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2))
+    expect(put).toHaveBeenLastCalledWith('/api/podcasts/shows/harbour-talk/speed', { speed: 2 })
+    saves[1]()
   })
 
   it('leaves an episode of another show in the player at its speed', async () => {

@@ -79,7 +79,7 @@ describe('the commands of a playback session for a book', () => {
   it('load it at a time and a rate, and play it', async () => {
     const observation = await adapter().execute(command('load', { rate: 1.5 }), signal())
 
-    expect(calls).toEqual([`open ${book.publicId} 700 1.5`, 'play'])
+    expect(calls).toEqual(['pause', `open ${book.publicId} 700 1.5`, 'play'])
     expect(observation).toEqual({ observedState: 'playing', position: 700, rate: 1.5, volume: 0.6 })
   })
 
@@ -97,7 +97,7 @@ describe('the commands of a playback session for a book', () => {
     await spoken.execute(command('play', { rate: 1.25 }), signal())
     await spoken.execute(command('play'), signal())
 
-    expect(calls).toEqual([`open ${book.publicId} 700 1.25`, 'play', 'play'])
+    expect(calls).toEqual(['pause', `open ${book.publicId} 700 1.25`, 'play', 'play'])
   })
 
   it('answer a rate with the rate, and a volume with the volume', async () => {
@@ -113,6 +113,28 @@ describe('the commands of a playback session for a book', () => {
     expect(calls).toEqual([])
   })
 
+  it('stop another item before the new one is there, and leave it stopped when that fails', async () => {
+    item.mockImplementation(async () => {
+      expect(calls).toEqual(['pause'])
+      throw new Error('unavailable')
+    })
+    const spoken = adapter()
+    state = { observedState: 'playing', position: 14, rate: 1 }
+
+    await expect(spoken.execute(command('load'), signal())).rejects.toThrow('unavailable')
+    expect(spoken.observe().observedState).toBe('paused')
+    expect(spoken.holds!(book.publicId)).toBe(false)
+  })
+
+  it('go on without a stop in the item that plays', async () => {
+    const spoken = adapter()
+    await spoken.execute(command('load'), signal())
+    calls.splice(0, 1)
+    await spoken.execute(command('load', { position: 100 }), signal())
+
+    expect(calls).not.toContain('pause')
+  })
+
   it('start nothing once they were given up', async () => {
     const effect = new AbortController()
     item.mockImplementation(async () => {
@@ -121,6 +143,6 @@ describe('the commands of a playback session for a book', () => {
     })
 
     await expect(adapter().execute(command('load'), effect.signal)).rejects.toThrow()
-    expect(calls).toEqual([])
+    expect(calls).toEqual(['pause'])
   })
 })

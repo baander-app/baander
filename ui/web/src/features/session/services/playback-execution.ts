@@ -33,6 +33,8 @@ export interface PlaybackExecutionAdapter {
    */
   release?(signal: AbortSignal): Promise<PlaybackObservation>
   observe(): PlaybackObservation
+  /** Whether the position observed is one in this medium. While a load is on its way, or after it failed, it is one in the medium before. */
+  holds?(publicId: string): boolean
   /** Sets the volume of this tab's output without a command, while no destination is active. */
   setVolume?(volume: number): void
 }
@@ -117,6 +119,23 @@ const adapters = new Map<PlaybackMediaKind, PlaybackExecutionAdapter>()
 let outsideSession: (() => boolean) | undefined
 let intentHandler: ((intent: PlaybackIntent) => Promise<void>) | undefined
 
+/** What says that something else is to play or to go on elsewhere. The other intents leave that as it is. */
+const LISTENER_ACTIONS = ['load', 'play', 'pause', 'stop', 'seek', 'next', 'previous'] as const
+export type ListenerAction = (typeof LISTENER_ACTIONS)[number]
+
+const actionWatchers = new Set<(action: ListenerAction) => void>()
+
+/** Tells of everything that the listener does to playback in this tab, before it is sent. */
+export function onListenerAction(watcher: (action: ListenerAction) => void): () => void {
+  actionWatchers.add(watcher)
+  return () => { actionWatchers.delete(watcher) }
+}
+
+/** For an action that sends no intent at once, such as the start of a station. */
+export function announceListenerAction(action: ListenerAction): void {
+  for (const watcher of [...actionWatchers]) watcher(action)
+}
+
 export function registerPlaybackAdapter(adapter: PlaybackExecutionAdapter): () => void {
   adapters.set(adapter.kind, adapter)
   return () => {
@@ -140,7 +159,16 @@ export function playsOutsideSession(): boolean {
   return outsideSession?.() ?? false
 }
 
+/** Asks for what the listener wants. */
 export function requestPlayback(intent: PlaybackIntent): Promise<void> {
+  const action = LISTENER_ACTIONS.find(name => name === intent.action)
+  if (action !== undefined) announceListenerAction(action)
+
+  return sendPlaybackIntent(intent)
+}
+
+/** Asks for what follows by itself, such as the stop at the end of a book. */
+export function sendPlaybackIntent(intent: PlaybackIntent): Promise<void> {
   return intentHandler ? intentHandler(intent) : Promise.reject(new Error('Playback connection is unavailable.'))
 }
 

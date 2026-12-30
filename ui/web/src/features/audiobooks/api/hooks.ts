@@ -4,7 +4,7 @@ import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-cl
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { audiobookKeys, type BookListParams, type GroupListParams, type PageParams } from '../query-keys'
-import { applyListeningState, invalidateAudiobooks } from './audiobook-cache'
+import { applyListeningState, invalidateAudiobooks, invalidateCorrectedAudiobooks } from './audiobook-cache'
 import type {
   AdministeredAudiobook,
   Audiobook,
@@ -124,7 +124,7 @@ export function useCorrectBook() {
   return useMutation({
     mutationFn: ({ bookId, correction }: { bookId: string; correction: BookCorrection }) =>
       AXIOS_INSTANCE.patch(apiPath`/api/admin/audiobooks/${bookId}`, correction),
-    onSuccess: () => invalidateAudiobooks(client),
+    onSuccess: () => invalidateCorrectedAudiobooks(client),
   })
 }
 
@@ -136,7 +136,7 @@ export function useChooseBookCover() {
       form.append('cover', picture)
       return AXIOS_INSTANCE.post(apiPath`/api/admin/audiobooks/${bookId}/cover`, form)
     },
-    onSuccess: () => invalidateAudiobooks(client),
+    onSuccess: () => invalidateCorrectedAudiobooks(client),
   })
 }
 
@@ -146,7 +146,7 @@ export function useJoinBooks() {
   return useMutation({
     mutationFn: ({ bookId, joined }: { bookId: string; joined: string }) =>
       AXIOS_INSTANCE.post(apiPath`/api/admin/audiobooks/${bookId}/join`, { audiobook: joined }),
-    onSuccess: () => invalidateAudiobooks(client),
+    onSuccess: () => invalidateCorrectedAudiobooks(client),
   })
 }
 
@@ -161,6 +161,6 @@ export function useSplitBook() {
       )
       return response.data.data
     },
-    onSuccess: () => invalidateAudiobooks(client),
+    onSuccess: () => invalidateCorrectedAudiobooks(client),
   })
 }

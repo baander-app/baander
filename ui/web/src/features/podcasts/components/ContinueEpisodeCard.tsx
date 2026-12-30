@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
+import { PlayCover } from '@/features/spoken-audio/components/PlayCover'
 import { leftText, lengthText } from '@/features/spoken-audio/lib/listening'
-import { Card, CardLine, CardLink, CardText, CoverButton, NamesLine } from '@/shared/components/media-cards'
+import { Card, CardLine, CardLink, CardText, NamesLine } from '@/shared/components/media-cards'
 import { ContentText } from '@/shared/typography'
 import type { ContinuedEpisode } from '../api/types'
 import { useEpisodeActions, useEpisodePlayAction } from '../hooks/use-episode-actions'
@@ -18,14 +19,9 @@ export function ContinueEpisodeCard({ episode }: { episode: ContinuedEpisode }) 
   return (
     <VideoContextActions actions={actions}>
       <Card aria-label={episodeFullName(episode)}>
-        <CoverButton
-          ref={cover}
-          type="button"
-          aria-label={`${play.label} ${episodeFullName(episode)}`}
-          onClick={play.run}
-        >
+        <PlayCover ref={cover} action={play} name={episodeFullName(episode)}>
           <PodcastCover source={episode.coverUrl} />
-        </CoverButton>
+        </PlayCover>
         <CardText>
           <CardLink to={episodeRoute(episode.publicId)}>
             <ContentText text={episode.title} textRole="body-sm" />

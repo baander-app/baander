@@ -134,7 +134,9 @@ export class PlaybackCommandRunner {
       if (command.type === 'volume' && (observation.volume === undefined || !Number.isFinite(observation.volume) || observation.volume < 0 || observation.volume > 1)) throw new Error('The destination did not report its volume.')
       if (command.type === 'rate' && observation.rate === undefined) throw new Error('The destination did not report its rate.')
       if (!current()) return staleAnswer()
-      return { ...ack, outcome: outcomes[command.type], position: observation.position,
+      // After a load that failed the player stands in the medium before, whose position is not the session's.
+      const position = kind && !this.holds(command.payload.media) ? command.payload.position : observation.position
+      return { ...ack, outcome: outcomes[command.type], position,
         ...(observation.volume === undefined ? {} : { volume: observation.volume }),
         ...(observation.rate === undefined ? {} : { rate: observation.rate }) }
     } catch (error) {
@@ -230,9 +232,12 @@ export class PlaybackCommandRunner {
     return this.adapter?.observe() ?? this.idleObservation
   }
 
-  /** Whether the position observed is one of `kind`: until a load is executed, the player still holds the medium before it. */
-  holds(kind: PlaybackExecutionAdapter['kind'] | undefined): boolean {
-    return this.adapter === undefined || this.adapter.kind === kind
+  /** Whether the position observed is one in `media`: until a load is executed, the player still holds the medium before it. */
+  holds(media: PlaybackCommandResource['payload']['media'] | undefined): boolean {
+    const { adapter } = this
+    if (adapter === undefined) return true
+
+    return adapter.kind === media?.kind && (adapter.holds?.(media.publicId) ?? true)
   }
 
   /**

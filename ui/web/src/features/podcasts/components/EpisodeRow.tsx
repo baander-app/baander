@@ -1,9 +1,9 @@
 import { useRef, type MouseEvent } from 'react'
-import { Pause, Play } from 'lucide-react'
 import styled from 'styled-components'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { FinishedMark } from '@/features/spoken-audio/components/FinishedMark'
+import { PlayIcon } from '@/features/spoken-audio/components/PlayIcon'
 import { isFinished, leftText, lengthText } from '@/features/spoken-audio/lib/listening'
 import { CardLine, CardLink } from '@/shared/components/media-cards'
 import { Button } from '@/shared/components/ui/button'
@@ -87,7 +87,6 @@ export function EpisodeRow({ episode, namesShow = false }: EpisodeRowProps) {
   const play = useEpisodePlayAction(episode)
   const select = useSelectionStore(state => state.select)
   const selected = useSelectionStore(state => state.selectedType === 'podcast-episode' && state.selectedId === publicId)
-  const PlayIcon = play.label === 'Pause' ? Pause : Play
 
   function preview(event: MouseEvent<HTMLElement>) {
     if (!(event.target as Element).closest('a, button')) select(publicId, 'podcast-episode')
@@ -102,9 +101,10 @@ export function EpisodeRow({ episode, namesShow = false }: EpisodeRowProps) {
           variant="ghost"
           size="icon"
           aria-label={`${play.label} ${title}`}
+          aria-busy={play.isStarting}
           onClick={play.run}
         >
-          <PlayIcon size={16} fill="currentColor" aria-hidden="true" />
+          <PlayIcon action={play} size={16} />
         </Button>
         {namesShow && <Cover source={episode.coverUrl} />}
         <Texts>

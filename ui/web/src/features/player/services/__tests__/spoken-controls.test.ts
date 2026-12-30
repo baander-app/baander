@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { spokenItem, spokenItemWithChapters } from '@/features/session/__tests__/spoken-item-fixture'
-import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { registerPlaybackIntentHandler, requestPlayback, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { pausePlaybackForRadio } from '@/features/session/services/playback-session-coordinator'
 import { capturePrincipal } from '@/shared/live/ownership'
 import { usePlayerStore, type Track } from '../../stores/player-store'
 import { spokenTime, updateTime } from '../../stores/player-time-tracker'
-import { shownRate, useSpokenStore } from '../../stores/spoken-store'
+import { isToPlay, shownRate, useSpokenStore } from '../../stores/spoken-store'
 import type { ListeningPositions, ListeningState } from '../listening-positions'
 import { backToMusic, playSpokenItem, provideListeningPositions, spokenControls } from '../spoken-controls'
 
@@ -45,6 +47,7 @@ beforeEach(() => {
     }),
   ]
   useSpokenStore.getState().close()
+  useSpokenStore.setState({ chosen: null })
   spokenTime.update(0)
 })
 
@@ -148,8 +151,44 @@ describe('play and pause', () => {
     expect(intents).toEqual([{ action: 'play' }])
   })
 
-  it('begin a book again that the server calls finished, and one that has ended', async () => {
+  it('go on in the last minute where this device stopped, although its own report finished the book', async () => {
     kept = { ...untouched, finishedAt: ago(3_600_000), updatedAt: ago(3_600_000) }
+    show(1760, 3_600_000)
+    await spokenControls.setPlaying(true)
+
+    expect(intents).toEqual([{ action: 'load', media, position: 1750, desiredState: 'playing' }])
+  })
+
+  it('go on where the listener moved the book since the page was opened, whatever the server kept', async () => {
+    kept = { ...untouched, position: { file: 'part1', offsetMs: 100_000, timeMs: 100_000 }, updatedAt: ago(60_000) }
+    show(100, null)
+    spokenControls.nextChapter()
+    await vi.advanceTimersByTimeAsync(0)
+    spokenTime.update(600)
+    await spokenControls.setPlaying(true)
+    expect(intents).toEqual([{ action: 'seek', position: 600 }, { action: 'play' }])
+
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    await spokenControls.setPlaying(true)
+    expect(intents.at(-1)).toMatchObject({ action: 'load', position: 597 })
+  })
+
+  it('go on at a chapter that was chosen, and paused before it was heard', async () => {
+    kept = { ...untouched, position: { file: 'part1', offsetMs: 100_000, timeMs: 100_000 }, updatedAt: ago(10 * 60_000) }
+    show(100, 10 * 60_000)
+    spokenControls.playChapter(2)
+    spokenTime.update(1200)
+    await spokenControls.setPlaying(false)
+    await spokenControls.setPlaying(true)
+    expect(intents.at(-1)).toEqual({ action: 'play' })
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    await spokenControls.setPlaying(true)
+    expect(intents.at(-1)).toMatchObject({ action: 'load', position: 1197 })
+  })
+
+  it('begin a book again that was marked as finished since, and one that has ended', async () => {
+    kept = { ...untouched, finishedAt: ago(600_000), updatedAt: ago(600_000) }
     show(1760, 3_600_000)
     await spokenControls.setPlaying(true)
     show(1800, 3_600_000)
@@ -163,6 +202,105 @@ describe('play and pause', () => {
     await spokenControls.setPlaying(false)
 
     expect(intents).toEqual([{ action: 'pause' }])
+  })
+})
+
+describe('a start that waits for the server', () => {
+  const later = 1_500
+  const isStarting = () => useSpokenStore.getState().startingId
+
+  beforeEach(() => {
+    kept = { ...untouched, position: { file: 'part2', offsetMs: 100_000, timeMs: 700_000 }, updatedAt: ago(2 * 3_600_000) }
+    vi.mocked(positions.state).mockImplementation(() => new Promise(resolve => { setTimeout(() => resolve(kept), later) }))
+  })
+
+  const waits = async (action: () => unknown) => {
+    await vi.advanceTimersByTimeAsync(100)
+    action()
+    await vi.advanceTimersByTimeAsync(later)
+    expect(isStarting()).toBeNull()
+  }
+
+  it('is shown until it plays, and plays once', async () => {
+    playSpokenItem(book.publicId)
+    expect(isStarting()).toBe(book.publicId)
+    await vi.advanceTimersByTimeAsync(later)
+
+    expect(intents).toMatchObject([{ action: 'load', position: 690 }])
+    expect(isStarting()).toBeNull()
+  })
+
+  it('ends when another item is started', async () => {
+    playSpokenItem(book.publicId)
+    await waits(() => { playSpokenItem('another') })
+
+    expect(intents).toMatchObject([{ action: 'load', media: { publicId: 'another' } }])
+  })
+
+  it.each<[string, () => unknown]>([
+    ['a second press', () => spokenControls.endStart()],
+    ['a station', () => pausePlaybackForRadio()],
+    ['a party', () => { setPartyPlaybackHold({ partyId: 'party', takes: 'song' }) }],
+  ])('ends without a word with %s', async (_, action) => {
+    playSpokenItem(book.publicId)
+    await waits(action)
+    setPartyPlaybackHold(null)
+
+    expect(intents).toEqual([])
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, PlaybackIntent]>([
+    ['a song', { action: 'load', media: { kind: 'song', publicId: 'song' } }],
+    ['a film', { action: 'load', media: { kind: 'video', publicId: 'film' } }],
+    ['the next song', { action: 'next' }],
+    ['Play of what is open', { action: 'play' }],
+  ])('leaves the word to %s', async (_, intent) => {
+    playSpokenItem(book.publicId)
+    await waits(() => requestPlayback(intent))
+
+    expect(intents).toEqual([intent])
+  })
+
+  it('goes on while the listener changes the volume, the speed or the queue', async () => {
+    playSpokenItem(book.publicId)
+    await waits(() => Promise.all([
+      requestPlayback({ action: 'volume', volume: 0.5 }),
+      requestPlayback({ action: 'queue', queue: ['song'], currentTrackIndex: 0 }),
+    ]))
+
+    expect(intents.at(-1)).toMatchObject({ action: 'load', media })
+  })
+
+  it('ends as a resume with Pause, before anything was sent', async () => {
+    show(700, 2 * 3_600_000)
+    spokenControls.setPlaying(true)
+    expect(isToPlay(useSpokenStore.getState())).toBe(true)
+    await waits(() => spokenControls.setPlaying(false))
+
+    expect(intents).toEqual([])
+  })
+
+  it('ends as a resume with the next chapter, which it does not take back', async () => {
+    show(100, 2 * 3_600_000)
+    spokenControls.setPlaying(true)
+    await waits(() => spokenControls.nextChapter())
+
+    expect(intents).toEqual([{ action: 'seek', position: 600 }])
+  })
+
+  it('is followed by a pause once it was sent, and by a seek without an end', async () => {
+    answer = () => new Promise<void>((resolve) => { setTimeout(resolve, 1_000) })
+    playSpokenItem(book.publicId)
+    await vi.advanceTimersByTimeAsync(later)
+    show(690)
+    spokenControls.skip(30)
+    expect(isStarting()).toBe(book.publicId)
+
+    spokenControls.endStart()
+    expect(isStarting()).toBeNull()
+    expect(intents.map(({ action }) => action)).toEqual(['load', 'seek', 'pause'])
+    await vi.advanceTimersByTimeAsync(1_000)
   })
 })
 
@@ -226,6 +364,26 @@ describe('the speed', () => {
     expect(positions.saveSpeed).toHaveBeenCalledExactlyOnceWith(book.publicId, 1.5)
   })
 
+  it('is saved one after the other, and only the newest of those that wait', async () => {
+    show(100)
+    const saved: (() => void)[] = []
+    vi.mocked(positions.saveSpeed).mockImplementation(() => new Promise<void>(resolve => { saved.push(resolve) }))
+    for (const rate of [1.05, 1.1, 1.15]) spokenControls.setRate(rate)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(positions.saveSpeed).toHaveBeenCalledExactlyOnceWith(book.publicId, 1.05)
+
+    saved.splice(0).forEach(done => done())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(vi.mocked(positions.saveSpeed).mock.calls.map(([, rate]) => rate)).toEqual([1.05, 1.15])
+    saved.splice(0).forEach(done => done())
+    await vi.advanceTimersByTimeAsync(0)
+    spokenControls.setRate(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(positions.saveSpeed).toHaveBeenLastCalledWith(book.publicId, 2)
+    saved.splice(0).forEach(done => done())
+    await vi.advanceTimersByTimeAsync(0)
+  })
+
   it('is the old one again when the device refuses it', async () => {
     show(100)
     answer = () => Promise.reject(new Error('The destination rejected the playback request.'))
@@ -263,6 +421,21 @@ describe('the sleep timer', () => {
     expect(intents).toEqual([])
   })
 
+  it('waits for the end of the chapter that it was set in, and of the one that a seek goes to once it is there', async () => {
+    let settle = () => undefined as void
+    answer = () => new Promise<void>((resolve) => { settle = resolve })
+    show(700, 0, true)
+    spokenControls.setSleep('chapter')
+    const chapterEnd = () => useSpokenStore.getState().sleep?.chapterEnd
+    expect(chapterEnd()).toBe(1200)
+
+    spokenControls.seek(100)
+    expect(chapterEnd()).toBe(1200)
+    settle()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(chapterEnd()).toBe(600)
+  })
+
   it('ends with the book', async () => {
     show(100, 0, true)
     spokenControls.setSleep(15)
@@ -274,6 +447,13 @@ describe('the sleep timer', () => {
 })
 
 describe('going back to the music', () => {
+  it('does nothing when no book is open', async () => {
+    usePlayerStore.setState({ queue: tracks, currentIndex: 4, currentTrack: tracks[4], leftSong: null })
+    await backToMusic()
+
+    expect(intents).toEqual([])
+  })
+
   const tracks: Track[] = ['one', 'two', 'three', 'four', 'five', 'six'].map(id => ({ publicId: id, title: id, available: true }))
 
   it('shows the queue at its fifth song, paused where it was left', async () => {

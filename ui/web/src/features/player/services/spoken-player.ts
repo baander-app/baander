@@ -1,8 +1,8 @@
 import { isAxiosError } from 'axios'
 import { playbackClock } from '@/features/session/services/playback-clock'
 import type { PlaybackObservation } from '@/features/session/services/playback-execution'
-import { chapterAt, placeAt } from '@/features/session/services/spoken-item'
-import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
+import { chapterAt, hasMoved, placeAt } from '@/features/session/services/spoken-item'
+import type { SpokenItemResource, SpokenItemResourceFilesItem } from '@/shared/api-client/gen/endpoints'
 import { createLogger } from '@/shared/lib/logger'
 import { spokenTime } from '../stores/player-time-tracker'
 import { useSpokenStore, type SpokenStatus } from '../stores/spoken-store'
@@ -62,7 +62,7 @@ export interface SpokenPlayerPorts {
 /** A file in an element, for as long as the element keeps that source. */
 interface LoadedFile {
   audio: HTMLAudioElement
-  index: number
+  fileId: string
   src: string
   kind: SpokenSource['kind']
 }
@@ -140,7 +140,7 @@ export class SpokenPlayer {
   private next: LoadedFile | null = null
   private preloading: AbortController | null = null
   /** The file whose loading ahead failed: its turn comes when it is to play. */
-  private notPreloaded: number | null = null
+  private notPreloaded: string | null = null
   /** The last source that an element called unsupported. */
   private refusal: { source: string; at: number } | null = null
   /** The work that brings the player to its time. */
@@ -176,15 +176,19 @@ export class SpokenPlayer {
       this.reporter = this.ports.reporter(item)
       this.unreported = false
     }
+    const from = this.time
     this.item = item
     this.stopped = false
-    this.setRate(rate)
+    // Before the rate, which looks at where play is: the files may be others than before.
     this.moveTo(time)
+    this.setRate(rate)
+    if (hasMoved(from, this.time)) this.renewSleep()
   }
 
   seek(time: number): void {
     if (this.item === null) return
     this.moveTo(time)
+    this.renewSleep()
     const move = this.moves
     this.settled.then(() => {
       if (move === this.moves) this.report()
@@ -269,23 +273,24 @@ export class SpokenPlayer {
   private standsInPlace(): boolean {
     const { loaded, item } = this
 
-    return loaded !== null && holds(loaded) && !loaded.audio.ended && loaded.index === placeAt(item!, this.time).index
+    return loaded !== null && holds(loaded) && !loaded.audio.ended && loaded.fileId === placeAt(item!, this.time).file.publicId
   }
 
   private position(): number {
     const { loaded, item } = this
     if (item === null || loaded === null || this.work !== null || !holds(loaded)) return this.time
-    const { start } = item.files[loaded.index]
-    const end = this.endOf(loaded)
+    const { start, end } = this.spanOf(loaded)
 
     return isAtEnd(loaded) ? end : Math.min(start + loaded.audio.currentTime, end)
   }
 
-  /** The end of a file in the item, which is the beginning of the next one. */
-  private endOf({ index }: LoadedFile): number {
+  /** Where a file lies in the item. It lasts until the next one begins. */
+  private spanOf({ fileId }: LoadedFile): { start: number; end: number; following: SpokenItemResourceFilesItem | undefined } {
     const { files, duration } = this.item!
+    const index = files.findIndex(({ publicId }) => publicId === fileId)
+    const following = files[index + 1]
 
-    return files[index + 1]?.start ?? duration
+    return { start: files[index].start, end: following?.start ?? duration, following }
   }
 
   private place(): ListeningPlace | null {
@@ -351,9 +356,9 @@ export class SpokenPlayer {
 
   private async load(signal: AbortSignal, failedSource?: string): Promise<void> {
     const item = this.item!
-    const { index, file, offset } = placeAt(item, this.time)
+    const { file: { publicId: fileId }, offset } = placeAt(item, this.time)
     this.take()
-    if (this.loaded?.index === index && holds(this.loaded) && canSeek(this.loaded)) {
+    if (this.loaded?.fileId === fileId && holds(this.loaded) && canSeek(this.loaded)) {
       await seekElement(this.loaded.audio, offset, signal)
       return
     }
@@ -361,8 +366,8 @@ export class SpokenPlayer {
     this.loaded = null
     const audio = this.ports.output.active()
     audio.pause()
-    const kind = await this.fill(audio, file.publicId, offset, signal, failedSource)
-    this.loaded = { audio, index, src: audio.src, kind }
+    const kind = await this.fill(audio, fileId, offset, signal, failedSource)
+    this.loaded = { audio, fileId, src: audio.src, kind }
     this.notPreloaded = null
     await seekElement(audio, offset, signal)
   }
@@ -457,7 +462,7 @@ export class SpokenPlayer {
   private announceNext(): void {
     const { item, loaded } = this
     if (item === null || loaded === null || loaded.kind === 'original') return
-    const following = item.files[loaded.index + 1]
+    const { following } = this.spanOf(loaded)
     if (following === undefined) return
     this.ports.source(loaded.audio, following.publicId, new AbortController().signal).catch((error: unknown) => {
       logger.warn('The next file could not be asked for ahead:', error)
@@ -465,25 +470,25 @@ export class SpokenPlayer {
   }
 
   private preload(file: LoadedFile): void {
-    const item = this.item!
-    const index = file.index + 1
-    const following = item.files[index]
-    if (following === undefined || this.next !== null || this.preloading !== null || this.notPreloaded === index) return
+    const { following } = this.spanOf(file)
+    if (following === undefined || this.preloading !== null) return
+    const { publicId: fileId } = following
+    if (this.next?.fileId === fileId || this.notPreloaded === fileId) return
     if ((following.start - this.time) / this.rate > PRELOAD_SECONDS) return
     const audio = this.ports.output.elements.find(element => element !== file.audio)!
     const work = new AbortController()
     this.preloading = work
-    this.ports.source(audio, following.publicId, work.signal).then(async ({ url, kind }) => {
+    this.ports.source(audio, fileId, work.signal).then(async ({ url, kind }) => {
       work.signal.throwIfAborted()
       if (url === null) throw new Error('The conversion has not begun.')
       audio.src = url
       audio.load()
       await sourceLoaded(audio, work.signal)
-      this.next = { audio, index, src: audio.src, kind }
+      this.next = { audio, fileId, src: audio.src, kind }
       this.applyRate(this.next)
     }).catch((error: unknown) => {
       if (work.signal.aborted) return
-      this.notPreloaded = index
+      this.notPreloaded = fileId
       logger.warn('The next file could not be loaded ahead:', error)
     }).finally(() => {
       if (this.preloading === work) this.preloading = null
@@ -498,16 +503,16 @@ export class SpokenPlayer {
 
   /** The file played to its end, or was brought there. */
   private async leave(file: LoadedFile): Promise<void> {
-    const end = this.endOf(file)
+    const { end, following } = this.spanOf(file)
     if (this.fallsAsleep(end)) return
     this.time = end
     spokenTime.update(end)
-    if (file.index + 1 >= this.item!.files.length) {
+    if (following === undefined) {
       this.finish('item')
       return
     }
     const next = this.next
-    if (next === null || next.index !== file.index + 1 || !holds(next)) {
+    if (next?.fileId !== following.publicId || !holds(next)) {
       await this.bring()
       return
     }
@@ -534,14 +539,14 @@ export class SpokenPlayer {
     this.ports.ended(reason)
   }
 
-  /** The end of the chapter that play stops at, when the sleep timer waits for it. */
-  private sleepsAt(): number | null {
-    return useSpokenStore.getState().sleep?.choice === 'chapter' ? chapterAt(this.item!, this.time).end : null
+  /** The sleep timer waits for the end of the chapter that play was moved to. */
+  private renewSleep(): void {
+    useSpokenStore.getState().renewSleep(chapterAt(this.item!, this.time).end)
   }
 
-  /** Whether play stopped because it came to the end of the chapter. */
+  /** Whether play stopped because it came to the end of the chapter that the sleep timer waits for. */
   private fallsAsleep(time: number): boolean {
-    const end = this.sleepsAt()
+    const end = useSpokenStore.getState().sleep?.chapterEnd ?? null
     // The last chapter ends with the item, which stops by itself.
     if (end === null || end >= this.item!.duration) return false
     if (time >= end) {

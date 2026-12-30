@@ -3,4 +3,4 @@ export async function playSpokenItem(itemId: string, time?: number, kind = 'book
   document.documentElement.dataset.played = `${kind} ${itemId} from ${time ?? 'where it stopped'}`
 }
 
-export const spokenControls = { setPlaying: async () => undefined }
+export const spokenControls = { setPlaying: async () => undefined, endStart: async () => undefined }

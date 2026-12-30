@@ -11,6 +11,7 @@ import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { ContentText } from '@/shared/typography'
 import { useAdministeredEpisode, useEpisode } from '../api/hooks'
 import type { EpisodeDetail } from '../api/types'
@@ -79,7 +80,10 @@ function EpisodeDetails({ episode }: { episode: EpisodeDetail }) {
         {isFinished(listening) && <FinishedMark />}
       </Names>
       <Actions>
-        <Button onClick={play.run}>{play.label}</Button>
+        <Button aria-busy={play.isStarting} onClick={play.run}>
+          {play.isStarting && <Spinner size={14} />}
+          {play.label}
+        </Button>
         {marks.map(({ label, run, disabled }) => (
           <Button key={label} variant="outline" disabled={disabled} onClick={run}>{label}</Button>
         ))}

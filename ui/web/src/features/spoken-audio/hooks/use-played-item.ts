@@ -7,15 +7,19 @@ import type { Chapter, ListenedItem } from '../types'
 
 export interface PlayAction {
   label: 'Play' | 'Continue' | 'Pause'
+  /** Whether the item is on its way to be played. The button then ends that. */
+  isStarting: boolean
   run: () => void
 }
 
-/** What the play button of an item does: it stops the item while the player plays it, and calls `play` otherwise. */
+/** What the play button of an item does: it stops the item while the player plays or starts it, and calls `play` otherwise. */
 export function useItemPlayAction({ publicId, listening }: Pick<ListenedItem, 'publicId' | 'listening'>, play: () => void): PlayAction {
   const isPlaying = useSpokenStore(({ item, isPlaying: plays }) => plays && item?.publicId === publicId)
-  if (isPlaying) return { label: 'Pause', run: () => spokenControls.setPlaying(false) }
+  const isStarting = useSpokenStore(({ startingId }) => startingId === publicId) && !isPlaying
+  if (isPlaying) return { label: 'Pause', isStarting, run: () => spokenControls.setPlaying(false) }
+  if (isStarting) return { label: 'Pause', isStarting, run: spokenControls.endStart }
 
-  return { label: isStarted(listening) ? 'Continue' : 'Play', run: play }
+  return { label: isStarted(listening) ? 'Continue' : 'Play', isStarting, run: play }
 }
 
 interface ItemWithChapters extends Pick<ListenedItem, 'publicId' | 'listening'> {

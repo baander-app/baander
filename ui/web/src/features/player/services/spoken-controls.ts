@@ -1,6 +1,13 @@
 import { toast } from 'sonner'
+import { subscribePartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { playbackClock } from '@/features/session/services/playback-clock'
-import { requestPlayback } from '@/features/session/services/playback-execution'
+import {
+  announceListenerAction,
+  onListenerAction,
+  requestPlayback,
+  sendPlaybackIntent,
+  type PlaybackIntent,
+} from '@/features/session/services/playback-execution'
 import {
   chapterAt,
   kindOf,
@@ -28,7 +35,7 @@ export const SECONDS_AHEAD = 30
 /** After a shorter pause play goes on at once, without a look at what other apps have reported. */
 const SHORT_PAUSE_MS = 60_000
 
-/** The player's own report is dated about when it stopped. The server knows of it whether the item is finished. */
+/** The player's own report is dated about when it stopped. It is no listening elsewhere. */
 const SAME_MOMENT_MS = 1_000
 
 const KEPT: Record<SpokenKind, ListeningPositions> = { book: audiobookPositions, episode: episodePositions }
@@ -55,7 +62,63 @@ function notify(error: unknown): void {
   })
 }
 
-const submit = (intent: Parameters<typeof requestPlayback>[0]) => requestPlayback(intent).catch(notify)
+const submit = (intent: PlaybackIntent) => requestPlayback(intent).catch(notify)
+
+/** The start or resume that is under way. */
+let start: { isSent: boolean } | null = null
+
+/**
+ * Starts an item, or goes on with it, once the server has told where. Whatever the listener does
+ * before the answer is there ends the start. Afterwards a seek follows it, and everything else ends it.
+ * Tells whether the start was carried out.
+ */
+async function begin(itemId: string, ask: () => Promise<PlaybackIntent>): Promise<boolean> {
+  // Ends the start before this one.
+  announceListenerAction('play')
+  const { markStarting } = useSpokenStore.getState()
+  const own = { isSent: false }
+  const end = () => {
+    if (start !== own) return
+    start = null
+    markStarting(null)
+  }
+  const stopWatching = [
+    onListenerAction((action) => { if (action !== 'seek' || !own.isSent) end() }),
+    subscribePartyPlaybackHold(end),
+  ]
+  start = own
+  markStarting(itemId)
+  try {
+    const intent = await ask()
+    if (start !== own) return false
+    own.isSent = true
+    await sendPlaybackIntent(intent)
+
+    return true
+  } catch (error) {
+    if (start === own) notify(error)
+
+    return false
+  } finally {
+    stopWatching.forEach(stop => stop())
+    end()
+  }
+}
+
+/** Ends the start that is under way. One that was sent is followed by a pause. */
+async function endStart(): Promise<void> {
+  if (start?.isSent) await submit({ action: 'pause' })
+  else announceListenerAction('pause')
+}
+
+/** Play goes on at the place that the listener chose, also when no device has heard it. */
+const choosePlace = (itemId: string) => useSpokenStore.getState().choosePlace(itemId, now())
+
+/** The sleep timer waits for the end of the chapter that play was moved to, once it is there. */
+function renewSleep(itemId: string, time: number): void {
+  const { item, renewSleep: renew } = useSpokenStore.getState()
+  if (item?.publicId === itemId) renew(chapterAt(item, time).end)
+}
 
 /** Where a member stopped, moved back by the length of the pause. */
 function resumeTime({ position, updatedAt }: ListeningState): number {
@@ -71,18 +134,20 @@ function resumeTime({ position, updatedAt }: ListeningState): number {
  */
 export async function playSpokenItem(itemId: string, time?: number, kind: SpokenKind = 'book'): Promise<void> {
   const positions = listeningPositions(kind)
-  try {
+  const isCarriedOut = await begin(itemId, async () => {
     const [kept, defaultSpeed] = await Promise.all([positions.state(itemId), positions.defaultSpeed()])
-    await requestPlayback({
+
+    return {
       action: 'load',
       media: spokenMedia(itemId),
       position: time ?? resumeTime(kept),
       rate: kept.speed ?? defaultSpeed,
       desiredState: 'playing',
-    })
-  } catch (error) {
-    notify(error)
-  }
+    }
+  })
+  if (!isCarriedOut || time === undefined) return
+  choosePlace(itemId)
+  renewSleep(itemId, time)
 }
 
 /** Where the seek goes that is under way: the next step counts from there. */
@@ -96,43 +161,73 @@ function withItem(action: (item: SpokenItemResource) => void): void {
 }
 
 function seek(time: number): void {
-  withItem(({ duration }) => {
-    const position = Math.min(Math.max(0, time), duration)
+  withItem((item) => {
+    const position = Math.min(Math.max(0, time), item.duration)
     target = position
-    submit({ action: 'seek', position }).finally(() => {
+    choosePlace(item.publicId)
+    requestPlayback({ action: 'seek', position }).then(() => renewSleep(item.publicId, position), notify).finally(() => {
       if (target === position) target = null
     })
   })
 }
 
+/** When the item was last heard or moved as far as this tab knows, or null. */
+function placeKnownAt({ publicId }: SpokenItemResource): number | null {
+  const { heardAt, chosen } = useSpokenStore.getState()
+  const times = [heardAt, chosen?.itemId === publicId ? chosen.at : null].filter(at => at !== null)
+
+  return times.length > 0 ? Math.max(...times) : null
+}
+
 /** Goes on where the newest listening was, here or in another app, and back a little after a pause. */
 async function resume(item: SpokenItemResource): Promise<void> {
-  const { heardAt } = useSpokenStore.getState()
+  const knownAt = placeKnownAt(item)
   const time = shownTime()
   const hasEnded = time >= item.duration
-  if (hasEnded || (heardAt !== null && now() - heardAt < SHORT_PAUSE_MS)) {
-    await submit({ action: 'play' })
-    return
-  }
-  const kept = await listeningPositions(kindOf(item)).state(item.publicId).catch((error: unknown) => {
-    logger.warn('The listening position could not be read:', error)
-    return null
+  await begin(item.publicId, async () => {
+    if (hasEnded || (knownAt !== null && now() - knownAt < SHORT_PAUSE_MS)) return { action: 'play' }
+    const kept = await listeningPositions(kindOf(item)).state(item.publicId).catch((error: unknown) => {
+      logger.warn('The listening position could not be read:', error)
+      return null
+    })
+    const keptAt = kept?.updatedAt ? Date.parse(kept.updatedAt) : null
+    const isKeptNewer = kept !== null && keptAt !== null && (knownAt === null || keptAt > knownAt + SAME_MOMENT_MS)
+    const from = isKeptNewer ? resumeTime(kept) : knownAt === null ? time : timeAfterPause(time, now() - knownAt)
+
+    return from === time
+      ? { action: 'play' }
+      : { action: 'load', media: spokenMedia(item.publicId), position: from, desiredState: 'playing' }
   })
-  const keptAt = kept?.updatedAt ? Date.parse(kept.updatedAt) : null
-  const isKeptNewer = kept !== null && keptAt !== null && (heardAt === null || keptAt > heardAt - SAME_MOMENT_MS)
-  const from = isKeptNewer ? resumeTime(kept) : heardAt === null ? time : timeAfterPause(time, now() - heardAt)
-  await submit(from === time
-    ? { action: 'play' }
-    : { action: 'load', media: spokenMedia(item.publicId), position: from, desiredState: 'playing' })
+}
+
+/** The speeds to save, by item. */
+const unsaved = new Map<string, number>()
+
+/** Saves one speed after the other, and of those that wait only the newest: the server keeps the one that comes last. */
+async function saveSpeed(item: SpokenItemResource, rate: number): Promise<void> {
+  const { publicId } = item
+  const isSaving = unsaved.has(publicId)
+  unsaved.set(publicId, rate)
+  if (isSaving) return
+  let saved: number | undefined
+  while (unsaved.get(publicId) !== saved) {
+    saved = unsaved.get(publicId)!
+    await listeningPositions(kindOf(item)).saveSpeed(publicId, saved).catch((error: unknown) => {
+      logger.warn('The speed could not be saved:', error)
+    })
+  }
+  unsaved.delete(publicId)
 }
 
 export const spokenControls = {
   setPlaying: async (playing: boolean): Promise<void> => {
-    const { item } = useSpokenStore.getState()
+    const { item, isPlaying } = useSpokenStore.getState()
     if (item === null) return
     if (playing) await resume(item)
+    else if (start !== null && !isPlaying) await endStart()
     else await submit({ action: 'pause' })
   },
+  endStart,
   seek,
   skip: (seconds: number) => seek(shownTime() + seconds),
   previousChapter: () => withItem(item => seek(previousChapterStart(item, shownTime()))),
@@ -142,17 +237,20 @@ export const spokenControls = {
   }),
   playChapter: (index: number) => withItem((item) => {
     const { start } = chapterAt(item, item.chapters[index].start)
-    if (useSpokenStore.getState().isPlaying) seek(start)
-    else submit({ action: 'load', media: spokenMedia(item.publicId), position: start, desiredState: 'playing' })
+    if (useSpokenStore.getState().isPlaying) {
+      seek(start)
+      return
+    }
+    choosePlace(item.publicId)
+    requestPlayback({ action: 'load', media: spokenMedia(item.publicId), position: start, desiredState: 'playing' })
+      .then(() => renewSleep(item.publicId, start), notify)
   }),
   setRate: (requested: number) => withItem((item) => {
     const rate = Math.round(requested * 20) / 20
     const { requestRate } = useSpokenStore.getState()
     requestRate(rate)
     requestPlayback({ action: 'rate', rate })
-      .then(() => listeningPositions(kindOf(item)).saveSpeed(item.publicId, rate).catch((error: unknown) => {
-        logger.warn('The speed could not be saved:', error)
-      }), notify)
+      .then(() => saveSpeed(item, rate), notify)
       .finally(() => {
         if (useSpokenStore.getState().requestedRate === rate) requestRate(null)
       })
@@ -165,14 +263,16 @@ function setSleep(choice: SleepChoice | null): void {
   const { setSleep: keep } = useSpokenStore.getState()
   if (choice === null) {
     keep(null)
-    return
+  } else if (choice === 'chapter') {
+    withItem(item => keep({ choice, endsAt: null, chapterEnd: chapterAt(item, shownTime()).end }))
+  } else {
+    const milliseconds = choice * 60_000
+    const sleep = { choice, endsAt: Date.now() + milliseconds, chapterEnd: null }
+    keep(sleep)
+    setTimeout(() => {
+      if (useSpokenStore.getState().sleep === sleep) fallAsleep()
+    }, milliseconds)
   }
-  const sleep = { choice, endsAt: choice === 'chapter' ? null : Date.now() + choice * 60_000 }
-  keep(sleep)
-  if (sleep.endsAt === null) return
-  setTimeout(() => {
-    if (useSpokenStore.getState().sleep === sleep) fallAsleep()
-  }, sleep.endsAt - Date.now())
 }
 
 export function fallAsleep(): void {
@@ -183,7 +283,7 @@ export function fallAsleep(): void {
 /** Closes the book and shows the queue of songs, paused at the song that it was left at. */
 export async function backToMusic(): Promise<void> {
   const { currentTrack, leftSong } = usePlayerStore.getState()
-  if (currentTrack === null) return
+  if (currentTrack === null || useSpokenStore.getState().item === null) return
   await submit({
     action: 'load',
     media: { kind: 'song', publicId: currentTrack.publicId },

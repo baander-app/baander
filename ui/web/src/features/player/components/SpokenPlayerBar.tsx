@@ -1,9 +1,10 @@
 import { BookHeadphones, ListMusic, Pause, Play, Podcast, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react'
 import styled from 'styled-components'
-import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { formatVideoTime } from '@/features/catalog/utils/video-time'
+import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { chapterAt, kindOf, nextChapterStart } from '@/features/session/services/spoken-item'
 import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { useTranslation } from '@/shared/i18n'
@@ -11,7 +12,7 @@ import { textRole } from '@/shared/theme'
 import { backToMusic, SECONDS_AHEAD, SECONDS_BACK, spokenControls } from '../services/spoken-controls'
 import { usePlayerStore } from '../stores/player-store'
 import { useSpokenTime } from '../stores/player-time-tracker'
-import { useSpokenStore } from '../stores/spoken-store'
+import { isToPlay, useSpokenStore } from '../stores/spoken-store'
 import {
   CoverThumbnail,
   NarrowPlaceInItem,
@@ -134,6 +135,8 @@ function SkipButton({ seconds }: { seconds: number }) {
 function Transport({ item }: { item: SpokenItemResource }) {
   const { t } = useTranslation()
   const isPlaying = useSpokenStore(state => state.isPlaying)
+  const toPlay = useSpokenStore(isToPlay)
+  const isStarting = toPlay && !isPlaying
   const isLastChapter = nextChapterStart(item, useSpokenTime()) === null
 
   return (
@@ -145,10 +148,13 @@ function Transport({ item }: { item: SpokenItemResource }) {
       <PlayButton
         variant="secondary"
         size="icon"
-        onClick={() => { spokenControls.setPlaying(!isPlaying) }}
-        aria-label={isPlaying ? t('player.pause') : t('player.play')}
+        onClick={() => { spokenControls.setPlaying(!toPlay) }}
+        aria-label={toPlay ? t('player.pause') : t('player.play')}
+        aria-busy={isStarting}
       >
-        {isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+        {isStarting && <Spinner size={18} />}
+        {isPlaying && <Pause size={18} fill="currentColor" />}
+        {!toPlay && <Play size={18} fill="currentColor" />}
       </PlayButton>
       <SkipButton seconds={SECONDS_AHEAD} />
       <PlayerBarButton label={t('player.spoken.nextChapter')} disabled={isLastChapter} onClick={spokenControls.nextChapter}>

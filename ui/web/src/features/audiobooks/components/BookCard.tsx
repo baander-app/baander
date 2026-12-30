@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { FinishedMark } from '@/features/spoken-audio/components/FinishedMark'
+import { PlayCover } from '@/features/spoken-audio/components/PlayCover'
 import { isFinished, leftText, lengthText } from '@/features/spoken-audio/lib/listening'
 import { Card, CardLine, CardLink, CardText, CoverButton, NamesLine } from '@/shared/components/media-cards'
 import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
@@ -80,14 +81,9 @@ export function ContinueListeningCard({ book }: { book: Audiobook }) {
   return (
     <VideoContextActions actions={actions}>
       <Card aria-label={bookFullName(book)}>
-        <CoverButton
-          ref={cover}
-          type="button"
-          aria-label={`${play.label} ${bookFullName(book)}`}
-          onClick={play.run}
-        >
+        <PlayCover ref={cover} action={play} name={bookFullName(book)}>
           <BookCover source={book.coverUrl} />
-        </CoverButton>
+        </PlayCover>
         <CardText>
           <CardLink to={bookRoute(book.publicId)}>
             <ContentText text={book.title} textRole="body-sm" />
