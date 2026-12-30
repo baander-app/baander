@@ -12,6 +12,8 @@ Item {
     id: root
     property string source: ""
     property bool whole: false
+    /** How much larger than laid out the item is drawn, where something around it has a scale. */
+    property real drawnScale: 1
     property real radius: 0
     property real topLeftRadius: root.radius
     property real topRightRadius: root.radius
@@ -29,8 +31,8 @@ Item {
     /** Qt multiplies the size it asks of an image provider by the pixel ratio itself, and measures that image in the window's pixels. */
     readonly property real sizeRatio: root.resolvedSource.startsWith("image:") ? 1 : root.pixelRatio
     readonly property size decodedSize: Qt.size(
-        Math.max(1, Math.round(width * root.sizeRatio)),
-        Math.max(1, Math.round(height * root.sizeRatio)))
+        Math.max(1, Math.round(width * root.sizeRatio * root.drawnScale)),
+        Math.max(1, Math.round(height * root.sizeRatio * root.drawnScale)))
     readonly property bool hasRoundCorner: Math.max(root.topLeftRadius, root.topRightRadius, root.bottomLeftRadius, root.bottomRightRadius) > 0
     /** No room is left beside the picture, but for a line of less than a pixel. */
     readonly property bool covers: !root.whole || root.ready && root.width - picture.paintedWidth < 1 && root.height - picture.paintedHeight < 1

@@ -34,6 +34,7 @@ Rectangle {
     ServerPicture {
         id: single
         anchors.fill: parent
+        drawnScale: TvCanvas.factor
         source: root.parted ? "" : String(root.sources[0] || "")
         radius: root.radius
         topLeftRadius: root.topLeftRadius
@@ -55,6 +56,7 @@ Rectangle {
             readonly property real middleX: Math.round(root.width / 2)
             readonly property real middleY: Math.round(root.height / 2)
 
+            drawnScale: TvCanvas.factor
             x: isLeft ? 0 : middleX
             y: isTop ? 0 : middleY
             width: isLeft ? middleX : root.width - middleX

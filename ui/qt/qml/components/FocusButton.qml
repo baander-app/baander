@@ -1,9 +1,15 @@
 import QtQuick
 import Baander.Theme
 
+/** A button of the TV mode. One that shows only its icon still has its `text`, which a screen reader reads. */
 Focusable {
     id: root
     property string text: ""
+    /** A key of LucideIcons, shown before the text. */
+    property string icon: ""
+    property bool iconOnly: false
+    /** What the button switches is on. */
+    property bool checked: false
     property string variant: "secondary"
     property int alignment: Text.AlignHCenter
     property int horizontalPadding: Theme.space.md
@@ -20,8 +26,13 @@ Focusable {
         return Theme.color.secondaryForeground;
     }
 
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text
+    Accessible.checked: root.checked
+    Accessible.onPressAction: root.activated()
+
     radius: Theme.radius.md
-    implicitWidth: Math.max(Theme.space.xl3, label.implicitWidth + 2 * horizontalPadding)
+    implicitWidth: Math.max(Theme.space.xl3, content.implicitWidth + 2 * horizontalPadding)
     implicitHeight: Theme.row.listHeight
     width: implicitWidth
     height: implicitHeight
@@ -32,16 +43,38 @@ Focusable {
         radius: Theme.radius.md
     }
 
-    TypeText {
-        id: label
+    Item {
+        id: content
+        readonly property int iconRoom: sign.visible ? sign.width + (label.visible ? Theme.space.xs : 0) : 0
         anchors.fill: parent
         anchors.leftMargin: root.horizontalPadding
         anchors.rightMargin: root.horizontalPadding
-        text: root.text
-        typeRole: Theme.text.body
-        color: root.foregroundColor
-        horizontalAlignment: root.alignment
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+        implicitWidth: content.iconRoom + (label.visible ? label.implicitWidth : 0)
+
+        Icon {
+            id: sign
+            visible: root.icon.length > 0
+            name: root.icon
+            size: 36
+            color: label.color
+            filled: root.icon === "play" || root.icon === "pause"
+            anchors.verticalCenter: parent.verticalCenter
+            x: root.alignment === Text.AlignLeft ? 0 : Math.max(0, Math.round((content.width - content.implicitWidth) / 2))
+        }
+
+        TypeText {
+            id: label
+            visible: !root.iconOnly
+            x: root.alignment === Text.AlignLeft || sign.visible ? sign.x + content.iconRoom : 0
+            width: Math.max(0, content.width - x)
+            height: content.height
+            text: root.text
+            typeRole: Theme.text.body
+            fontWeight: Theme.font.weightSemiBold
+            color: root.foregroundColor
+            horizontalAlignment: sign.visible ? Text.AlignLeft : root.alignment
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
     }
 }

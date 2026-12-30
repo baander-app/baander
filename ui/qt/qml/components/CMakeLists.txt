@@ -1,6 +1,9 @@
-# The desktop's components contain the same file.
+# The desktop's components contain the same files.
 set(server_picture "${CMAKE_CURRENT_SOURCE_DIR}/../pictures/ServerPicture.qml")
 set_source_files_properties("${server_picture}" PROPERTIES QT_RESOURCE_ALIAS ServerPicture.qml)
+set_source_files_properties(TvCanvas.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set(lucide_icons "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/components/LucideIcons.qml")
+set_source_files_properties("${lucide_icons}" PROPERTIES QT_RESOURCE_ALIAS LucideIcons.qml QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(components STATIC)
 qt_add_qml_module(components
@@ -9,6 +12,7 @@ qt_add_qml_module(components
     QML_FILES
         AppShell.qml
         ArtworkImage.qml
+        TvCanvas.qml
         CastList.qml
         DetailActions.qml
         DetailHeader.qml
@@ -16,6 +20,7 @@ qt_add_qml_module(components
         FocusList.qml
         FocusRing.qml
         Focusable.qml
+        Icon.qml
         LetterStrip.qml
         ListState.qml
         MediaGrid.qml
@@ -30,6 +35,7 @@ qt_add_qml_module(components
         TileSize.qml
         TypeText.qml
         "${server_picture}"
+        "${lucide_icons}"
     SOURCES
         ../../src/core/name_letters.cpp
         ../../src/core/name_letters.h

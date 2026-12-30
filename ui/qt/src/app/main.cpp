@@ -307,6 +307,7 @@ int main(int argc, char *argv[])
         }
     });
     fonts.finish();
+    engine.setInitialProperties({{QStringLiteral("tvWindowHeld"), true}});
     engine.loadFromModule("Baander.App", "Main");
     if (!engine.rootObjects().isEmpty()) {
         QObject *root = engine.rootObjects().first();
@@ -315,6 +316,7 @@ int main(int argc, char *argv[])
         if (tvProperty.canConvert<QObject *>()) tvWindow = qobject_cast<QQuickWindow *>(tvProperty.value<QObject *>());
         if (tvWindow == nullptr) tvWindow = root->findChild<QQuickWindow *>(QStringLiteral("tvWindow"));
         if (tvWindow != nullptr) overlay.attach(tvWindow);
+        root->setProperty("tvWindowHeld", false);
         QQuickWindow *desktopPlayerWindow = nullptr;
         const QVariant desktopPlayerProperty = root->property("desktopPlayerWindow");
         if (desktopPlayerProperty.canConvert<QObject *>()) {

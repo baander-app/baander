@@ -11,6 +11,8 @@ FocusScope {
     objectName: "appRoot"
     property var controller: null
     property var playbackOverlay: null
+    /** How much larger than laid out the window draws this. */
+    property real canvasFactor: 1
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var workspaceScreen: null
     property var focusBeforePlayer: null
@@ -135,6 +137,12 @@ FocusScope {
     }
 
     Component.onCompleted: Qt.callLater(root.focusRoute)
+
+    Binding {
+        target: TvCanvas
+        property: "factor"
+        value: root.canvasFactor
+    }
 
     Connections {
         target: root.controller

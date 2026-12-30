@@ -31,6 +31,8 @@ QtObject {
     readonly property var placement: typeof windowPlacement !== "undefined" ? windowPlacement : null
     /** The desktop window has the size and the place it opens with. */
     property bool placed: app.placement === null
+    /** The TV mode's window is not a surface of the screen yet. One that is shown before stays a window with a title bar. */
+    property bool tvWindowHeld: false
     property bool opensMaximized: false
     /** The desktop window is out of view, and the tray's menu brings it back. */
     property bool windowHidden: false
@@ -300,21 +302,33 @@ QtObject {
         objectName: "tvWindow"
         width: Theme.canvas.width
         height: Theme.canvas.height
-        visible: !app.desktopMode
+        visibility: app.desktopMode || app.tvWindowHeld ? Window.Hidden : Window.FullScreen
         title: Qt.application.displayName
         color: Theme.color.background
 
-        /** Made for the first switch to the TV mode, and kept from then on. */
-        Loader {
-            id: tvRootLoader
-            objectName: "tvRootLoader"
-            anchors.fill: parent
-            focus: true
-            active: !app.desktopMode || tvRootLoader.item !== null
-            sourceComponent: AppRoot {
+        /** The pages are laid out for a screen of 1920 by 1080 and drawn as large as this one is. A wider or higher screen makes the canvas wider or higher. */
+        Item {
+            id: tvCanvas
+            objectName: "tvCanvas"
+            readonly property real factor: Math.max(0.1, Math.min(tvWindowObject.width / Theme.canvas.width, tvWindowObject.height / Theme.canvas.height))
+            width: tvWindowObject.width / tvCanvas.factor
+            height: tvWindowObject.height / tvCanvas.factor
+            scale: tvCanvas.factor
+            transformOrigin: Item.TopLeft
+
+            /** Made for the first switch to the TV mode, and kept from then on. */
+            Loader {
+                id: tvRootLoader
+                objectName: "tvRootLoader"
+                anchors.fill: parent
                 focus: true
-                controller: app.controller
-                playbackOverlay: app.overlay
+                active: !app.desktopMode || tvRootLoader.item !== null
+                sourceComponent: AppRoot {
+                    focus: true
+                    canvasFactor: tvCanvas.factor
+                    controller: app.controller
+                    playbackOverlay: app.overlay
+                }
             }
         }
 
