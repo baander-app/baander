@@ -216,7 +216,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         playback.value = now
         toldAt = SystemClock.elapsedRealtime()
         if (!now.isHere) isHeld = false
-        if (now.isSpoken) hasHadSpoken = true
+        if (now.isSpoken && now.isHere) hasHadSpoken = true
         if (now.playsHere) {
             hasPlayed = true
             isPutAway = false

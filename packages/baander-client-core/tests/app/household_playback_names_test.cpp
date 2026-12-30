@@ -29,6 +29,7 @@ using Names = std::vector<std::string>;
 using Reply = FakePlaybackServer::Reply;
 
 const Json kSong = FakePlaybackServer::song("song-9");
+const Json kBook = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
 const Json kMovie = Json::object({{"kind", "video"}, {"publicId", "video-1"}, {"viewing", Json::object({{"titleKind", "movie"}, {"titleId", "movie-1"}})}});
 
 /** The app of a television in another language, whose members a, b and c have signed in before. */
@@ -57,6 +58,11 @@ struct App : test::Household
                 if (request.path.starts_with("/api/movies/movie-")) {
                     if (unseen.contains(id + ' ' + request.path.substr(12))) return FakePlaybackServer::refusal(404, "Not found.");
                     if (request.path.ends_with("2")) return Reply{.status = 200, .body = Json::object({{"data", Json::object({{"title", "Ronin"}})}})};
+                }
+                if (request.path == "/api/spoken-items/book-1") {
+                    return Reply{.status = 200, .body = Json::object({{"data", Json::object({
+                        {"publicId", "book-1"}, {"title", "Low Tide"}, {"byline", "Ada Winter"}, {"duration", 3600}, {"chapters", Json::array()},
+                        {"files", Json::array({Json::object({{"publicId", "part-1"}, {"start", 0}, {"duration", 3600}})})}})}})};
                 }
                 return media[id].answer(clock.loop.wallNow(), request);
             };
@@ -344,6 +350,60 @@ TEST_CASE("a send of another member asks, and a no leaves everything as it was")
     CHECK_FALSE(app.playsFor("b"));
     CHECK(app.servers.of("b").transfer.empty());
     CHECK(app.call("members.declineSend") == "not_possible");
+}
+
+namespace {
+
+/** Member a has sent this to the television, and nobody lets the song of b in. */
+void declineBeside(const Json &sent)
+{
+    App app;
+    REQUIRE(app.call("members.choose", App::member("a")) == "done");
+    app.send("a", sent);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+    const auto isPlaying = [&app] { return app.get("playback")["playing"] == Json(true); };
+    app.send("b", kSong);
+    REQUIRE(app.get("members.send")["question"]["member"] == Json("b"));
+    SUBCASE("because somebody says no") { REQUIRE(app.call("members.declineSend") == "done"); }
+    SUBCASE("because nobody answers") { app.clock.advance(30s); }
+    CHECK(app.get("members.send")["question"].isNull());
+    CHECK(app.servers.of("b").transfer.empty());
+    app.clock.advance(15s);
+    CHECK(isPlaying());
+    CHECK(app.playsFor("a"));
+
+    // Another device of the member has the playback now, and nobody told the television to stop.
+    app.servers.of("a").addDevice("Kitchen");
+    app.servers.of("a").playOn("Kitchen", {"song-1"}, 0, 0);
+    app.clock.settle();
+    CHECK_FALSE(isPlaying());
+}
+
+} // namespace
+
+TEST_CASE("a declined send stops nothing that another member has sent here")
+{
+    SUBCASE("a song") { declineBeside(FakePlaybackServer::song("song-1")); }
+    SUBCASE("a film") { declineBeside(kMovie); }
+    SUBCASE("a book") { declineBeside(kBook); }
+}
+
+TEST_CASE("what a member does after their turn stops nothing that the next one has sent here")
+{
+    App app;
+    // The news of the end of the turn overlaps with the new registration.
+    app.servers.of("b").relayDelay = 1s;
+    app.send("b", kSong);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("b"); }));
+    app.call("members.choose", App::member("a"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.activeMember() == "a"; }));
+    app.send("a", kMovie);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+    app.servers.of("b").addDevice("Phone");
+    app.servers.of("b").playOn("Phone", {"song-1"}, 0, 0);
+    app.clock.advance(5s);
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.playsFor("a"));
 }
 
 TEST_CASE("a yes hands the television to the sender, and their pages wait for their PIN")

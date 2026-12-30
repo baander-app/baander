@@ -274,16 +274,28 @@ TEST_CASE("an open episode takes the speed that its show was given on a page")
     CHECK(f.sent(kShowSpeed).empty());
 }
 
+namespace {
+
+constexpr int kOvertaken = 10;
+
+/** One for a start that has come about. */
+int toldOf(const std::expected<void, Failure> &started)
+{
+    return started ? 1 : started.error().code == "overtaken" ? kOvertaken : 100;
+}
+
+} // namespace
+
 TEST_CASE("only the last of two starts plays")
 {
     Fixture f;
     REQUIRE(f.join());
     int first = 0;
-    f.controls.start("book-2", 0, [&](const std::expected<void, Failure> &started) { first += started ? 1 : 100; });
+    f.controls.start("book-2", 0, [&](const std::expected<void, Failure> &started) { first += toldOf(started); });
     REQUIRE(f.start());
     REQUIRE(f.until([&] { return f.controls.item() != nullptr; }));
     f.clock.advance(5s);
-    CHECK(first == 1);
+    CHECK(first == kOvertaken);
     CHECK(f.controls.item()->publicId == "book-1");
     CHECK(f.asked("/api/audiobooks/book-2") == 0);
 }
@@ -295,7 +307,7 @@ TEST_CASE("whatever the listener does next ends a start that waits for its answe
     int told = 0;
     const auto startsSlowly = [&](const std::string &id) {
         f.answersLate(id, 3s);
-        f.controls.start(id, {}, [&told](const std::expected<void, Failure> &started) { told += started ? 1 : 100; });
+        f.controls.start(id, {}, [&told](const std::expected<void, Failure> &started) { told += toldOf(started); });
     };
     SUBCASE("with the open book")
     {
@@ -303,8 +315,6 @@ TEST_CASE("whatever the listener does next ends a start that waits for its answe
         f.playFor(10);
         startsSlowly("book-2");
         SUBCASE("another start of it") { f.controls.start("book-1", {}, {}); }
-        SUBCASE("a pause") { f.now.pause(); }
-        SUBCASE("the button that toggles") { f.now.togglePause(); }
         SUBCASE("a seek") { f.now.seek(200); }
         SUBCASE("a skip") { f.controls.skipForward(); }
         SUBCASE("a chapter") { f.controls.playChapter(7); }
@@ -315,7 +325,7 @@ TEST_CASE("whatever the listener does next ends a start that waits for its answe
             f.controls.sleepAfter(15);
             f.clock.advance(15min);
         }
-        CHECK(told == 1);
+        CHECK(told == kOvertaken);
         f.clock.advance(25min);
         CHECK(f.controls.item()->publicId == "book-1");
     }
@@ -343,15 +353,88 @@ TEST_CASE("whatever the listener does next ends a start that waits for its answe
         SUBCASE("a party")
         {
             f.answersLate("book-1", 1min);
-            f.controls.start("book-1", {}, [&told](const std::expected<void, Failure> &started) { told += started ? 1 : 100; });
+            f.controls.start("book-1", {}, [&told](const std::expected<void, Failure> &started) { told += toldOf(started); });
             REQUIRE(f.followParty());
             f.clock.advance(2min);
             CHECK(f.partyPlayback.playsHere());
             CHECK_FALSE(f.partyPlayback.pendingStart());
-            told -= 1;
+            told -= kOvertaken;
         }
-        CHECK(told == 1);
+        CHECK(told == kOvertaken);
         CHECK_FALSE(f.spoken.item());
+    }
+}
+
+TEST_CASE("play and pause are for the book that was chosen last, also before it has opened")
+{
+    Fixture f("jam", "mobile");
+    int told = 0;
+    const auto choose = [&](const std::string &id) {
+        f.answersLate(id, 3s);
+        f.controls.start(id, 2400, [&told](const std::expected<void, Failure> &started) { told += toldOf(started); });
+        f.clock.advance(1s);
+    };
+    const auto opens = [&](const std::string &id) {
+        CHECK(told == 0);
+        return f.until([&] { return f.controls.item() != nullptr && f.controls.item()->publicId == id; });
+    };
+    SUBCASE("when nothing plays")
+    {
+        REQUIRE(f.join());
+        choose("book-1");
+        bool isPaused = true;
+        SUBCASE("a pause") { f.now.pause(); }
+        SUBCASE("the button that toggles") { f.now.togglePause(); }
+        SUBCASE("the button and play")
+        {
+            f.now.togglePause();
+            f.now.play();
+            isPaused = false;
+        }
+        SUBCASE("the button twice")
+        {
+            f.now.togglePause();
+            f.now.togglePause();
+            isPaused = false;
+        }
+        SUBCASE("play")
+        {
+            f.now.play();
+            isPaused = false;
+        }
+        REQUIRE(opens("book-1"));
+        CHECK(told == 1);
+        f.clock.advance(5s);
+        CHECK(f.controls.isPlaying() != isPaused);
+        CHECK(f.controls.position() == 2400);
+        if (isPaused) f.now.togglePause();
+        REQUIRE(f.musicIs(MusicState::Playing));
+        CHECK(f.controls.position() == 2400);
+    }
+    SUBCASE("when something else plays, which is silent at once")
+    {
+        REQUIRE(f.join());
+        SUBCASE("music") { REQUIRE(f.playSongs({"s1", "s2"})); }
+        SUBCASE("another book") { REQUIRE(f.plays(5000)); }
+        choose("book-2");
+        f.now.togglePause();
+        CHECK(f.music.isPaused());
+        REQUIRE(opens("book-2"));
+        f.clock.advance(5s);
+        CHECK(f.music.isPaused());
+        CHECK(f.controls.position() == 2400);
+    }
+    SUBCASE("when another device plays, which opens it")
+    {
+        REQUIRE(f.playsElsewhere(1300));
+        choose("book-2");
+        f.now.togglePause();
+        f.clock.settle();
+        CHECK(f.server.observed == "paused");
+        REQUIRE(opens("book-2"));
+        f.clock.advance(5s);
+        CHECK(f.controls.position() == 2400);
+        CHECK_FALSE(f.controls.isPlaying());
     }
 }
 
@@ -628,6 +711,27 @@ void playAndSkip(bool isElsewhere)
         press = [](AskingFixture &f) { f.now.previous(); };
         target = 19'200;
     }
+    SUBCASE("to the next chapter, when the way back leads out of the present one")
+    {
+        further = 19'201;
+        press = [](AskingFixture &f) { f.now.next(); };
+        target = 20'400;
+    }
+    SUBCASE("on to the chapter after the next")
+    {
+        further = 19'201;
+        press = [](AskingFixture &f) {
+            f.now.next();
+            f.now.next();
+        };
+        target = 21'600;
+    }
+    SUBCASE("to the beginning of the chapter, when the way back leads close to it")
+    {
+        further = 19'205;
+        press = [](AskingFixture &f) { f.now.previous(); };
+        target = 19'200;
+    }
     SUBCASE("to the chapter before")
     {
         press = [](AskingFixture &f) {
@@ -718,6 +822,120 @@ TEST_CASE("play that waits here ends when another device plays the book meanwhil
     CHECK(f.sent("/api/session/control").size() == orders);
     CHECK(f.controls.isPlaying());
     CHECK_FALSE(f.spoken.item());
+}
+
+namespace {
+
+/** The listener moves the playback a moment after play, before the server has said where they were. */
+struct MovingFixture : AskingFixture
+{
+    /** With `isSlow` the device that is asked first answers only after the server has. */
+    MovingFixture(bool isElsewhere, bool isSlow) : AskingFixture(isElsewhere), slow(isSlow)
+    {
+        server.addDevice(isElsewhere ? "Garden" : "Kitchen").capabilities = Json::array({"song", "video", "spoken"});
+        server.device("Kitchen").silent = isSlow;
+        clock.settle();
+        controls.skipForward();
+        REQUIRE(now.item().waiting);
+        opens = musicPlayer.opens.size();
+    }
+
+    /** The move that has just been asked for takes place. */
+    void moves(const std::vector<const char *> &steps)
+    {
+        clock.advance(10ms);
+        CHECK_FALSE(now.item().waiting);
+        clock.advance(3s);
+        if (!slow) return;
+        CHECK(session.isBusy());
+        for (const char *step : steps) {
+            REQUIRE(until([&] { return server.hasCommandFor("Kitchen", step); }));
+            server.answerFor("Kitchen");
+        }
+    }
+
+    /** It plays there, and nothing sounds here. */
+    void playsOn(const std::string &name, const Json &media, double seconds)
+    {
+        CHECK(until([&] { return session.isRemote() && session.activeName() == name && session.isPlaying(); }));
+        clock.advance(10s);
+        CHECK(session.isRemote());
+        CHECK(session.message().empty());
+        CHECK(server.active == server.device(name).incarnationId);
+        CHECK(server.device(name).observed == "playing");
+        CHECK(server.media == media);
+        CHECK(server.position == doctest::Approx(seconds).epsilon(0.001));
+        CHECK_FALSE(spoken.item());
+        CHECK(musicPlayer.opens.size() == opens);
+    }
+
+    bool slow;
+    std::size_t opens = 0;
+};
+
+void playAndMove(bool isSlow)
+{
+    SUBCASE("from here")
+    {
+        MovingFixture f(false, isSlow);
+        f.session.transferTo(f.server.device("Kitchen").incarnationId);
+        f.moves({"prepare", "start"});
+        f.playsOn("Kitchen", spokenMedia("book-1"), f.from);
+    }
+    SUBCASE("from one device to another")
+    {
+        MovingFixture f(true, isSlow);
+        f.session.transferTo(f.server.device("Garden").incarnationId);
+        f.moves({"quiesce"});
+        f.playsOn("Garden", spokenMedia("book-1"), f.from);
+        CHECK(f.server.rate == 1.5);
+    }
+    SUBCASE("for another title")
+    {
+        MovingFixture f(false, isSlow);
+        PlaybackIntent song;
+        song.action = PlaybackIntent::Action::Load;
+        song.media = Json::object({{"kind", "song"}, {"publicId", "s1"}});
+        song.tracks = {Json::object({{"publicId", "s1"}})};
+        f.session.startOn(f.server.device("Kitchen").incarnationId, song);
+        f.moves({"prepare", "start"});
+        f.playsOn("Kitchen", song.media, 0);
+    }
+    SUBCASE("to here")
+    {
+        MovingFixture f(true, isSlow);
+        f.session.playHere();
+        f.moves({"quiesce"});
+        CHECK(f.until([&] { return f.server.clientIsActive() && f.spoken.state() == MusicState::Playing; }));
+        CHECK(f.spoken.position() == doctest::Approx(f.from).epsilon(0.001));
+        CHECK(f.spoken.rate() == 1.5);
+        f.clock.advance(10s);
+        CHECK(f.controls.isPlaying());
+        CHECK(f.server.clientIsActive());
+        CHECK(f.session.message().empty());
+    }
+}
+
+} // namespace
+
+TEST_CASE("a move to another device ends the wait of play, and it plays there")
+{
+    SUBCASE("at once") { playAndMove(false); }
+    SUBCASE("after the answer of the server") { playAndMove(true); }
+}
+
+TEST_CASE("play goes on here when the move to another device cannot begin")
+{
+    AskingFixture f(false);
+    const std::string kitchen = f.server.addDevice("Kitchen").incarnationId;
+    f.server.dropSockets();
+    f.clock.settle();
+    REQUIRE_FALSE(f.session.isConnected());
+    f.session.transferTo(kitchen);
+    CHECK_FALSE(f.session.message().empty());
+    CHECK(f.now.item().waiting);
+    f.clock.advance(3s);
+    CHECK(f.spoken.state() == MusicState::Playing);
 }
 
 TEST_CASE("the end of the chapter pauses no book that has yet to play")

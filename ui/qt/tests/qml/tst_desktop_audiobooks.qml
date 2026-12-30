@@ -233,6 +233,20 @@ TestCase {
         compare(f.host.toasts[0], "This audiobook could not be loaded.");
     }
 
+    function test_a_start_that_something_else_overtakes_says_nothing() {
+        const f = open(homeComponent, testCase.home);
+        const answers = [{ code: "overtaken", refusal: "Something else was played." }, { refusal: "This audiobook could not be loaded." }];
+        f.client.provide("spoken.start", () => answers.shift());
+        tryCompare(f.page.startedCards.list, "count", 1);
+        waitForPolish(testCase.Window.window);
+        const cover = f.page.startedCards.list.itemAtIndex(0).cover;
+        mouseClick(cover);
+        tryVerify(() => answers.length === 1);
+        mouseClick(cover);
+        tryVerify(() => f.host.toasts.length > 0);
+        compare(f.host.toasts, ["This audiobook could not be loaded."]);
+    }
+
     function test_a_home_page_without_books_says_so_and_shows_no_empty_shelf() {
         const f = open(homeComponent, { "GET /api/user/continue-listening": paged([]), "GET /api/audiobooks": paged([]),
             "GET /api/audiobooks/series": paged([]), "GET /api/audiobooks/authors": paged([]) });

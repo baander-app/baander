@@ -45,7 +45,9 @@ SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const P
     scope_.connect(parts_.session.failed, [this](const std::string &) {
         if (std::exchange(requestedRate_, std::nullopt)) changed();
     });
-    scope_.connect(players_.authority.steered, [this] { dropStart(); });
+    scope_.connect(players_.authority.steered, [this] {
+        if (!keepsStart_) dropStart();
+    });
     scope_.connect(players_.authority.ownerChanged, [this] {
         if (players_.authority.owner() == PlaybackOwner::Party) dropStart();
     });
@@ -95,8 +97,8 @@ void SpokenControls::follow()
 {
     const SpokenItem *open = item();
     const PlaybackSessionClient &session = parts_.session;
-    // Another device plays already, and nothing is left to begin.
-    if (isRemote() && session.isPlaying()) endResuming();
+    // Another device plays already, or the listener has moved the playback, and nothing is left to begin.
+    if (resumes_ && (!session.awaitsPlayback() || (isRemote() && session.isPlaying()))) endResuming();
     // It moves between two devices, or the other one has yet to say what it is called.
     if (open == nullptr && (!session.transferState().empty() || (isRemote() && session.remoteKind() == "spoken"))) return;
     const std::string id = open == nullptr ? std::string() : open->publicId;
@@ -171,7 +173,20 @@ void SpokenControls::dropStart()
 {
     starting_.restart();
     placed_.clear();
-    if (const Done waiting = std::exchange(started_, {})) waiting({});
+    endStart(overtaken());
+}
+
+void SpokenControls::endStart(const std::expected<void, Failure> &outcome)
+{
+    if (const auto start = std::exchange(waiting_, std::nullopt); start && start->done) start->done(outcome);
+}
+
+void SpokenControls::pauseStart(const std::function<void()> &pausePresent)
+{
+    waiting_->paused = true;
+    auto end = scope_.callback([this, before = std::exchange(keepsStart_, true)] { keepsStart_ = before; });
+    pausePresent();
+    end();
 }
 
 void SpokenControls::prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start)
@@ -179,11 +194,13 @@ void SpokenControls::prepareStart(const std::string &publicId, std::optional<dou
     players_.authority.steer();
     dropStart();
     if (endResuming()) changed();
-    started_ = std::move(done);
-    const auto go = [this, start = std::move(start)](const PlaybackIntent &intent) { start(intent, std::exchange(started_, {})); };
-    const auto fail = [this](const Failure &failure) {
-        if (const Done failed = std::exchange(started_, {})) failed(std::unexpected(failure));
+    waiting_ = WaitingStart{.done = std::move(done)};
+    const auto go = [this, start = std::move(start)](PlaybackIntent intent) {
+        const auto waited = std::exchange(waiting_, std::nullopt);
+        intent.paused = waited->paused;
+        start(intent, waited->done);
     };
+    const auto fail = [this](const Failure &failure) { endStart(std::unexpected(failure)); };
     const auto resume = [this, publicId, seconds, go, fail](const std::expected<Heard, Failure> &heard) {
         // Play from the beginning would overwrite a position that the server could not tell.
         if (!heard) return fail(heard.error());
@@ -258,15 +275,20 @@ void SpokenControls::play()
     // One that has ended begins again by itself.
     if (time >= open->duration || (pause && *pause < kShortPause)) return playFrom(time);
     resumes_ = true;
-    parts_.session.setLocalPlaybackAwaited(!isRemote());
+    parts_.session.setPlaybackAwaited(true);
     auto tell = scope_.callback([this] { changed(); });
     readHeard(*open, kResumePatience, resuming_.callback([this, time, heardAt = heardAt_](const std::expected<Heard, Failure> &heard) {
         // The report of this device is no news, also when the server took it as the end of the item.
         const std::optional<WallTime> known = isRemote() ? heardAt : std::max(heardAt, players_.spoken.reportedAt());
         const bool isNewer = heard && heard->at && (!heardAt || *heard->at > *known + kSameMoment);
+        const double stopped = isNewer ? heard->seconds.value_or(0) : time;
         double from = isNewer ? resumeTime(*heard) : heardAt ? timeAfterPause(time, loop_.wallNow() - *heardAt) : time;
+        double wayBack = stopped - from;
         if (const SpokenItem *present = item()) {
-            for (const Move &move : std::exchange(moves_, {})) from = std::clamp(move(*present, from).value_or(from), 0.0, present->duration);
+            for (const Move &move : std::exchange(moves_, {})) {
+                const auto place = move(*present, from, std::exchange(wayBack, 0));
+                from = std::clamp(place.value_or(from), 0.0, present->duration);
+            }
         }
         playFrom(from);
     }));
@@ -277,7 +299,7 @@ bool SpokenControls::endResuming()
 {
     resuming_.restart();
     moves_.clear();
-    parts_.session.setLocalPlaybackAwaited(false);
+    parts_.session.setPlaybackAwaited(false);
     return std::exchange(resumes_, false);
 }
 
@@ -340,7 +362,7 @@ void SpokenControls::go(Move move)
     const SpokenItem *open = item();
     if (open == nullptr) return;
     if (!resumes_) {
-        if (const auto place = move(*open, position())) seek(*place);
+        if (const auto place = move(*open, position(), 0)) seek(*place);
         return;
     }
     players_.authority.steer();
@@ -350,17 +372,17 @@ void SpokenControls::go(Move move)
 
 void SpokenControls::skip(double seconds)
 {
-    if (std::isfinite(seconds)) go([seconds](const SpokenItem &, double from) { return from + seconds; });
+    if (std::isfinite(seconds)) go([seconds](const SpokenItem &, double from, double) { return from + seconds; });
 }
 
 void SpokenControls::previousChapter()
 {
-    go([](const SpokenItem &open, double from) { return open.previousChapter(from); });
+    go([](const SpokenItem &open, double from, double wayBack) { return open.previousChapter(from + wayBack); });
 }
 
 void SpokenControls::nextChapter()
 {
-    go([](const SpokenItem &open, double from) { return open.nextChapter(from); });
+    go([](const SpokenItem &open, double from, double wayBack) { return open.nextChapter(from + wayBack); });
 }
 
 void SpokenControls::playChapter(int index)

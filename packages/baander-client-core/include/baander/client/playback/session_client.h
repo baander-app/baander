@@ -106,10 +106,12 @@ public:
     void localQueueChanged();
     void localPositionChanged();
     /**
-     * The listener has pressed play here, and it plays as soon as the server has said where they were. Until this is taken
-     * back or it plays, what stands here counts as started again.
+     * The listener has pressed play on a book or an episode, and it plays as soon as the server has said where they were.
+     * Until this is taken back, what stands here counts as started again. A move to another device or a start there ends
+     * it: the move takes the play along, from the place that is shown.
      */
-    void setLocalPlaybackAwaited(bool awaited) { isStarting_ = awaited; }
+    void setPlaybackAwaited(bool awaited) { awaitsPlayback_ = awaited; }
+    bool awaitsPlayback() const { return awaitsPlayback_; }
     /**
      * For an app that nobody uses now and that closes its connection next. The session hears what stands here, and then
      * that this device goes, so that another one can start at once. The player keeps what it has, and the entry for the
@@ -336,6 +338,8 @@ private:
     void enqueueTransfer(const std::string &incarnationId, bool silent, std::function<void(bool ok)> done = {});
     /** The same for a title that the session does not hold yet. */
     void enqueueStart(const std::string &incarnationId, const PlaybackIntent &title);
+    /** What is to begin as soon as the server has said where; nothing while no play waits for that. */
+    std::optional<PlaybackIntent> awaitedTitle() const;
     /** The title that the running transfer brings; null without one. */
     const Json &requestedTitle() const;
     void startNext();
@@ -405,8 +409,8 @@ private:
     bool wasSilent_ = true;
     /** Somebody has started it here again since the session last named this device. */
     bool startedAgain_ = false;
-    /** Somebody has pressed play here, and it has yet to begin. */
-    bool isStarting_ = false;
+    /** See setPlaybackAwaited(). */
+    bool awaitsPlayback_ = false;
     /** The session's queue while it is the one of this device, so that a change here is one of the session's; null otherwise. */
     Json sharedQueue_;
     /** The listeners have been asked to let go of what plays here. */

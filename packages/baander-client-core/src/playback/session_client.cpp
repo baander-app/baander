@@ -620,7 +620,7 @@ void PlaybackSessionClient::updateOwner()
         const std::string state = player_.observe().state;
         // The other device took over while this phone had no connection. What the person has started again on the phone
         // goes on, and publish() takes it into the session.
-        const bool goesOn = mayTakeOver() && (isStarting_ || (startedAgain_ && state != "paused" && state != "stopped"));
+        const bool goesOn = mayTakeOver() && (awaitsPlayback_ || (startedAgain_ && state != "paused" && state != "stopped"));
         if (!goesOn) {
             // The rest follows once the listeners have let go. The player reports its stop before it is complete.
             releasing_ = true;
@@ -937,10 +937,10 @@ void PlaybackSessionClient::transferTo(const std::string &incarnationId)
         if (!mayMove()) return;
         const PlaybackContent here = content();
         const auto move = [this, incarnationId] { enqueueTransfer(incarnationId, false); };
-        if (here.loaded && activeIsOther() && !remote_) {
-            if (mayTakeOver()) return publishTakeover(false, move);
-            return fail(kOtherPlays);
-        }
+        const bool isBesideOther = here.loaded && activeIsOther() && !remote_;
+        if (isBesideOther && !mayTakeOver()) return fail(kOtherPlays);
+        if (const auto title = awaitedTitle()) return enqueueStart(incarnationId, *title);
+        if (isBesideOther) return publishTakeover(false, move);
         if (remote_ || here.media.empty() || (activeIsOurs() && sessionHolds(here))) return move();
         // The session has to know what is loaded here before it can move it.
         if (here.loaded && !activeIsOurs()) return publishStart(false, move);
@@ -977,7 +977,9 @@ void PlaybackSessionClient::startHere(const std::function<void()> &start)
 void PlaybackSessionClient::playHere()
 {
     act([this] {
-        if (mayMove() && !activeIsOurs()) enqueueTransfer({}, false);
+        if (!mayMove() || activeIsOurs()) return;
+        if (const auto title = awaitedTitle()) return enqueueStart({}, *title);
+        enqueueTransfer({}, false);
     });
 }
 
@@ -1330,8 +1332,22 @@ void PlaybackSessionClient::enqueueTransfer(const std::string &incarnationId, bo
     });
 }
 
+std::optional<PlaybackIntent> PlaybackSessionClient::awaitedTitle() const
+{
+    const PlaybackContent here = content();
+    if (!awaitsPlayback_ || (!remote_ && here.media.empty())) return std::nullopt;
+    const PlaybackObservation observation = player_.observe();
+    PlaybackIntent title;
+    title.action = Action::Load;
+    title.media = remote_ ? session()["media"] : here.media;
+    title.value = remote_ ? position() : observation.position;
+    title.rate = remote_ ? rate() : observation.rate;
+    return title;
+}
+
 void PlaybackSessionClient::enqueueStart(const std::string &incarnationId, const PlaybackIntent &title)
 {
+    awaitsPlayback_ = false;
     songs_.remember(title.tracks);
     enqueue({
         .kind = Operation::Kind::Transfer,

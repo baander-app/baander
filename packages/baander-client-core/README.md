@@ -475,7 +475,7 @@ again after a failure.
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
 | `playback.startOn` | `device`, an `id` of `playback.devices`, and a title: what `queue.start` or `video.open` is given | nothing. The title starts on that device and is never loaded on this one, also while this one or a third one plays, which then stops. When the device refuses, everything goes on as it was, and `message` in `playback.devices` says why. With this device's own `id` the title plays here, also while another one is playing |
 | `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
-| `spoken.start` | `item`, the ID of a book or an episode, and `position` in seconds, or none for where the person stopped | nothing, once it is open here or the device that has the account's playback was asked. One that is open goes on where it is, at the `position` if there is one. On a telephone or a tablet a book that another device has open and paused plays here instead, at the place that the server knows. What the person does next ends a start that still waits for the server, which then answers without a failure |
+| `spoken.start` | `item`, the ID of a book or an episode, and `position` in seconds, or none for where the person stopped | nothing, once it is open here or the device that has the account's playback was asked. One that is open goes on where it is, at the `position` if there is one. On a telephone or a tablet a book that another device has open and paused plays here instead, at the place that the server knows. While a start still waits for the server, `playback.play`, `playback.pause` and `playback.toggle` are about it: a pause also silences what plays now, and the item opens paused. Anything else that the person does ends the start, which then fails with `overtaken`; an app says nothing of it |
 | `spoken.startOn` | the same, and `device`, an `id` of `playback.devices` | as for `playback.startOn` |
 | `spoken.skipBack`, `spoken.skipForward` | | nothing |
 | `spoken.playChapter` | `chapter`, its place in `chapters` | nothing. It plays from there, also when the book is paused |
@@ -700,12 +700,14 @@ A book or an episode plays beside the queue, which stays as it is. `playback.nex
 another chapter of it, and to the beginning of the present one after three seconds.
 
 - **Where it goes on.** `spoken.start` and `playback.play` begin where the person heard last, in whatever app that was.
-  After a pause of a minute, an hour or a day they begin 3, 10 or 20 seconds earlier. When the server cannot tell where the
-  person is, `spoken.start` fails, because playing from the beginning would overwrite the place. After a minute's pause
-  `playback.play` asks for up to three seconds, and `playing` and `waiting` are true meanwhile. `playback.seek` and
-  `spoken.playChapter` play at once at their place then. The skips, `playback.seekBy`, `playback.next` and
-  `playback.previous` wait too and count from the place that the answer gives. The server takes an item
-  as finished in its last minute: one that stands open there goes on where it stood, and starts again from its page. One
+  After a pause of a minute, an hour or a day they begin 3, 10 or 20 seconds earlier. When the server cannot tell where
+  the person is, `spoken.start` fails, because playing from the beginning would overwrite the place. After a minute's
+  pause `playback.play` asks for up to three seconds, and `playing` and `waiting` are true meanwhile. `playback.seek`
+  and `spoken.playChapter` play at once at their place then. The skips, `playback.seekBy`, `playback.next` and
+  `playback.previous` wait too and count from the place that the answer gives. The two chapter wishes count from before
+  the way back, which can lead out of the chapter. `playback.moveTo` and `playback.playHere` end the wait and drop what
+  was pressed meanwhile: the item plays on the chosen device from the place that is shown. The server takes an item as
+  finished in its last minute: one that stands open there goes on where it stood, and starts again from its page. One
   that was open when the app ended is there again after its next start, paused, as a song is.
 - **What it reports.** The place goes to the server after every 30 seconds of play, on a pause, after a seek and at the
   end. Without a connection the last one waits in `reports.json` and is sent later, also after the app has ended.

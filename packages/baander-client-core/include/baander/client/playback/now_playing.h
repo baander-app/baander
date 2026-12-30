@@ -93,6 +93,7 @@ public:
     /** Goes to a place in the controlsItem(). */
     void seekControls(double seconds);
 
+    /** These three are for the book or the episode that was chosen last, also while its start waits for the server. */
     void play();
     void pause();
     void togglePause();
@@ -130,6 +131,7 @@ private:
     /** The item is on the screen of this device's video player. */
     bool isVideoHere() const;
     bool isRemote() const;
+    void pausePresent();
     PlayingItem read() const;
     /** The song or the station of this device, and how it goes. */
     void readMusic(PlayingItem &item) const;

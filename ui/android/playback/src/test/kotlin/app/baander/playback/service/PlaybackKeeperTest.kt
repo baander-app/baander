@@ -649,6 +649,24 @@ class PlaybackKeeperTest {
     }
 
     @Test
+    fun `the queue of before stays old when a book has played on another device`() {
+        restartAfterBook()
+        core.playback.value = book().copy(remote = true)
+        core.devices.value = Devices(connected = true)
+        pass()
+        core.playback.value = song(playing = false)
+        pass()
+        keeper.play()
+        keeper.cameToForeground()
+        pass(5.0)
+        assertEquals(0, core.count("playback"))
+        assertTrue(shown.isNothing)
+        val card = CoroutineScope(Dispatchers.Main).async { keeper.lastMusic() }
+        pass(11.0)
+        assertNull(card.getCompleted())
+    }
+
+    @Test
     fun `the card after a restart without a connection offers no song in place of the book`() {
         restartAfterBook()
         val card = CoroutineScope(Dispatchers.Main).async { keeper.lastMusic() }

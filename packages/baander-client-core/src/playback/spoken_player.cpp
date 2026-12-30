@@ -95,7 +95,7 @@ void SpokenPlayer::start(const std::string &publicId, double seconds, double rat
 void SpokenPlayer::dropStart()
 {
     starting_.restart();
-    endStart({});
+    endStart(overtaken());
 }
 
 void SpokenPlayer::endStart(const std::expected<void, Failure> &outcome)

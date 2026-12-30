@@ -329,13 +329,20 @@ void NowPlaying::followPosition()
 
 void NowPlaying::play()
 {
-    if (isVideoHere()) players_.video.resume();
+    if (spoken_.isStarting()) spoken_.playStart();
+    else if (isVideoHere()) players_.video.resume();
     else if (spoken_.item() != nullptr) spoken_.play();
     else if (players_.radio.state() == RadioPlayer::State::Failed) togglePause();
     else players_.music.play();
 }
 
 void NowPlaying::pause()
+{
+    if (spoken_.isStarting()) spoken_.pauseStart([this] { pausePresent(); });
+    else pausePresent();
+}
+
+void NowPlaying::pausePresent()
 {
     if (isVideoHere()) players_.video.pause();
     else if (spoken_.item() != nullptr) spoken_.pause();
@@ -344,6 +351,7 @@ void NowPlaying::pause()
 
 void NowPlaying::togglePause()
 {
+    if (spoken_.isStarting()) return spoken_.isStartPaused() ? play() : pause();
     if (isVideoHere()) return players_.video.togglePause();
     if (spoken_.item() != nullptr) return spoken_.togglePause();
     // A station whose streams have all failed has nothing to resume.

@@ -42,6 +42,12 @@ inline std::unexpected<Failure> refused(std::string code, std::string message)
     return std::unexpected(failure(std::move(code), std::move(message)));
 }
 
+/** Of a start that something else has ended before it played. An app says nothing of it. */
+inline std::unexpected<Failure> overtaken()
+{
+    return refused("overtaken", "Something else was played.");
+}
+
 /** The failure with a screen's own sentence, unless its message says more than the status. */
 Failure withFallback(Failure failure, std::string_view fallback);
 
