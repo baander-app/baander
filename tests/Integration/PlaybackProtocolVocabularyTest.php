@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Media\Interface\Request\CreateReceiverGrantRequest;
-use App\Session\Application\DTO\PlaybackDestinationKind;
 use App\Session\Application\DTO\PlaybackProtocol;
 use App\Session\Application\DTO\PlaybackRejectionReason;
 use App\Session\Domain\Model\Playback\PlaybackCommandType;
@@ -20,9 +19,9 @@ use Symfony\Component\Validator\Constraints\Choice;
 require_once dirname(__DIR__) . '/Fixtures/Session/playback-concurrent-transfer.php';
 
 /**
- * The playback protocol has closed lists. The server refuses a word that it does not know, the web
- * client a whole snapshot that has one, and the database the row. This test fails when a word is
- * added to one of the lists and not to the others.
+ * The playback protocol has closed lists. The server refuses a word that it does not know, the
+ * database the row, and the client core reports one as unknown. This test fails when a word is added
+ * to one of the lists and not to the others. The web client takes its lists from the API description.
  */
 final class PlaybackProtocolVocabularyTest extends TestCase
 {
@@ -50,7 +49,6 @@ final class PlaybackProtocolVocabularyTest extends TestCase
         self::assertSameWords(PlaybackProtocol::MEDIA_KINDS, [
             'the check on receiver grants' => $this->checked('receiver_playback_grants_media_kind_check'),
             'the request for a receiver grant' => $grant->choices,
-            'the web parser' => self::web('MEDIA_KINDS = \[(.*?)\]'),
         ]);
     }
 
@@ -58,7 +56,6 @@ final class PlaybackProtocolVocabularyTest extends TestCase
     {
         self::assertSameWords(PlaybackCommandType::VALUES, [
             'the check on commands' => $this->checked('playback_commands_type_check'),
-            'the web parser' => self::web('commands = new Set\(\[(.*?)\]\)'),
         ]);
     }
 
@@ -78,14 +75,6 @@ final class PlaybackProtocolVocabularyTest extends TestCase
         self::assertSameWords(array_diff(PlaybackCommandType::CONTROLS, ['volume']), [
             'the check on commands' => array_diff($this->checked('chk_playback_commands_authority'), ['retained']),
         ]);
-    }
-
-    public function testTheCapabilitiesAndKindsOfADestination(): void
-    {
-        self::assertSameWords(PlaybackProtocol::CAPABILITIES, [
-            'the web parser' => [...self::web('MEDIA_KINDS = \[(.*?)\]'), ...self::web('capabilities = new Set\(\[\.\.\.mediaKinds, (.*?)\]\)')],
-        ]);
-        self::assertSameWords(PlaybackDestinationKind::VALUES, ['the web parser' => self::web('destinationKinds = new Set\(\[(.*?)\]\)')]);
     }
 
     public function testTheReasonsForARejection(): void
@@ -117,15 +106,6 @@ final class PlaybackProtocolVocabularyTest extends TestCase
     private function checked(string $constraint): array
     {
         return self::quoted((string) $this->connection->fetchOne('SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = ?', [$constraint]));
-    }
-
-    /** @return list<string> */
-    private static function web(string $pattern): array
-    {
-        $parser = (string) file_get_contents(self::repository('ui/web/src/features/session/services/playback-protocol.ts'));
-        self::assertSame(1, preg_match('/' . $pattern . '/s', $parser, $list), "The web parser has no list that matches {$pattern}.");
-
-        return self::quoted($list[1]);
     }
 
     /** @return list<string> */

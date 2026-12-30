@@ -73,6 +73,17 @@ LOG;
         ShutdownAssertions::drainedWindow('Drain window closed after 3.0 s, the window passed; reset 1 client connection(s).', true);
     }
 
+    public function testTheDrainStartsWhenTheLastServerSaysSoHoweverLateItsSignalCame(): void
+    {
+        $log = "2026-12-30T02:39:01.000000000Z Web server drain started: deadline 10 s, window 3 s, worker stop wait 1 s.\n"
+            . "2026-12-30T02:39:04.500000000Z Swoole HTTP Server started on http://0.0.0.0:9501\n"
+            . "2026-12-30T02:39:13.850250125Z Web server drain started: deadline 10 s, window 3 s, worker stop wait 1 s.\n"
+            . "2026-12-30T02:39:16.550000000Z Drain window closed after 2.7 s, every worker drained; reset 0 client connection(s).\n";
+        self::assertEqualsWithDelta(1_798_598_353.85025, ShutdownAssertions::drainStartedAt($log), 0.00001);
+        $this->expectException(RuntimeException::class);
+        ShutdownAssertions::drainStartedAt("2026-12-30T02:39:04.500000000Z Swoole HTTP Server started on http://0.0.0.0:9501\n");
+    }
+
     public function testKeepaliveResponsesMustChangeBeforeEof(): void
     {
         $ready = "client 100.0 ready status=200 connection=keep-alive\nclient 101.0 ready status=503 connection=close\n";

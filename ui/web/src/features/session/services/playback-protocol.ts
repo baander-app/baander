@@ -1,19 +1,61 @@
-import type { PlaybackMediaResource, PlaybackSnapshotResource } from '@/shared/api-client/gen/endpoints'
+import type {
+  PlaybackCommandResourceType,
+  PlaybackDestinationResourceCapabilitiesItem,
+  PlaybackDestinationResourceKind,
+  PlaybackMediaResource,
+  PlaybackMediaResourceKind,
+  PlaybackSnapshotResource,
+} from '@/shared/api-client/gen/endpoints'
 
-export type PlaybackMediaKind = PlaybackMediaResource['kind']
+export type PlaybackMediaKind = PlaybackMediaResourceKind
+
+/**
+ * A closed list of the server. A word that is missing here would refuse a whole snapshot, so the type
+ * checker asks for exactly the words of the API description.
+ */
+function wordsOf<Word extends string>(words: Record<Word, true>): Word[] {
+  return Object.keys(words) as Word[]
+}
 
 const states = new Set(['playing', 'paused', 'stopped'])
 const observedStates = new Set([...states, 'unknown'])
 const phases = new Set(['preparing', 'quiescing', 'starting', 'uncertain'])
 const transferResults = new Set([...phases, 'committed', 'failed'])
-const commands = new Set(['prepare', 'quiesce', 'start', 'stop', 'play', 'pause', 'seek', 'load', 'observe', 'volume', 'queue', 'advance', 'subtitle', 'rate'])
+const commands = new Set<string>(wordsOf<PlaybackCommandResourceType>({
+  prepare: true,
+  quiesce: true,
+  start: true,
+  stop: true,
+  play: true,
+  pause: true,
+  seek: true,
+  load: true,
+  observe: true,
+  volume: true,
+  queue: true,
+  advance: true,
+  subtitle: true,
+  rate: true,
+}))
 /** A spoken item is a book or an episode. */
-export const MEDIA_KINDS = ['song', 'video', 'spoken'] as const satisfies readonly PlaybackMediaKind[]
+export const MEDIA_KINDS: readonly PlaybackMediaKind[] = wordsOf<PlaybackMediaKind>({ song: true, video: true, spoken: true })
 const mediaKinds = new Set<string>(MEDIA_KINDS)
-const capabilities = new Set([...mediaKinds, 'volume', 'subtitle-rendering'])
+const capabilities = new Set<string>(wordsOf<PlaybackDestinationResourceCapabilitiesItem>({
+  song: true,
+  video: true,
+  spoken: true,
+  volume: true,
+  'subtitle-rendering': true,
+}))
 const MIN_RATE = 0.5
 const MAX_RATE = 3
-const destinationKinds = new Set(['browser', 'tv', 'mobile', 'dlna', 'cast'])
+const destinationKinds = new Set<string>(wordsOf<PlaybackDestinationResourceKind>({
+  browser: true,
+  tv: true,
+  mobile: true,
+  dlna: true,
+  cast: true,
+}))
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

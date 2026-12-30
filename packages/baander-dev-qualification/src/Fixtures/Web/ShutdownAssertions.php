@@ -148,6 +148,16 @@ final class ShutdownAssertions
             );
         }
     }
+    /** @param string $log with the time that Docker gives each line, on the clock of the containers */
+    public static function drainStartedAt(string $log): float
+    {
+        Runtime::require(
+            preg_match_all('/^(\S+)\.([0-9]+)Z Web server drain started: /m', $log, $starts, PREG_SET_ORDER) > 0,
+            'The log does not show when a drain started: ' . $log,
+        );
+        [, $second, $fraction] = array_last($starts);
+        return new \DateTimeImmutable($second . 'Z')->getTimestamp() + (float) ('0.' . $fraction);
+    }
     public static function drainedWindow(string $log, bool $early = false): float
     {
         Runtime::require(

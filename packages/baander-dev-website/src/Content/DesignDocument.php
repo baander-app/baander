@@ -114,7 +114,8 @@ final readonly class DesignDocument
     /**
      * A section rendered to HTML without its own heading or the rules that separate it from the next
      * section. Headings inside it move up so that its direct subsections become `h3`, below the `h2`
-     * the page sets for the section's title.
+     * the page sets for the section's title. A table stands in a region of its own that the keyboard can
+     * scroll. Its name is that of the heading above it with " table", so that it differs from the section's.
      *
      * @param list<string> $headings
      * @param bool $tables false leaves the section's tables out, for a page that renders them with values
@@ -144,7 +145,21 @@ final readonly class DesignDocument
             }
         }
 
-        return ['title' => self::text($heading), 'html' => (string) new HtmlRenderer($this->environment)->renderNodes($blocks)];
+        $renderer = new HtmlRenderer($this->environment);
+        $title = $above = self::text($heading);
+        $html = [];
+        foreach ($blocks as $block) {
+            $above = $block instanceof Heading ? self::text($block) : $above;
+            $rendered = (string) $renderer->renderNodes([$block]);
+            $html[] = $block instanceof Table ? self::region($above, $rendered) : $rendered;
+        }
+
+        return ['title' => $title, 'html' => implode("\n", $html)];
+    }
+
+    private static function region(string $label, string $table): string
+    {
+        return sprintf('<div class="ds-table" role="region" tabindex="0" aria-label="%s table">%s</div>', htmlspecialchars($label), $table);
     }
 
     /**

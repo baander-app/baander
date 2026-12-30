@@ -143,7 +143,8 @@ has two parts:
    - `/ready` on a connection kept alive from before the stop answers `503` with
      `Connection: close`, and `/live` answers `200` with `"draining": true`;
    - a short request in flight at the stop completes with its full body, and a
-     held progressive stream is cut so that curl exits with `18`;
+     held progressive stream is cut in the last 0.7 seconds of the window, counted
+     from the start of the drain in the server's log, so that curl exits with `18`;
    - a client that stopped reading a stream does not hold the server past the
      deadline;
    - a stopped event worker is killed by Swoole and the server still exits `0`,

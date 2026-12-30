@@ -115,6 +115,14 @@ final class DesignDocumentTest extends TestCase
         self::assertStringNotContainsString('<hr', $section['html'], 'The rule that separates the next section stays behind.');
     }
 
+    public function testATableStandsInARegionThatTheKeyboardCanScroll(): void
+    {
+        self::assertMatchesRegularExpression(
+            '~<div class="ds-table" role="region" tabindex="0" aria-label="[^"]+ table"><table>.*?</table>\s*</div>~s',
+            $this->document()->section(['Layout', 'Surfaces'])['html'],
+        );
+    }
+
     public function testASectionCanLeaveOutItsTablesAndStartAtAGivenBlock(): void
     {
         $document = $this->document();

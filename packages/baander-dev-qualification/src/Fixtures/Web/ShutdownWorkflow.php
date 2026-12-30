@@ -121,15 +121,23 @@ final class ShutdownWorkflow
             check: $check,
         );
     }
-    private function logs(string $container): string
+    private function logs(string $container, string ...$options): string
     {
-        $spec = $this->docker->command(['logs', $this->id . '-' . $container], timeout: $this->runtime->configuration->budgets->seconds('process'));
+        $spec = $this->docker->command(['logs', ...array_values($options), $this->id . '-' . $container], timeout: $this->runtime->configuration->budgets->seconds('process'));
         return $this->runtime->executor->run($spec->withArguments(['bash', '-c', 'exec "$@" 2>&1', 'shutdown-logs', ...$spec->argv]))->stdout;
     }
     private function runLog(): string
     {
         $lines = explode("\n", rtrim($this->logs('web'), "\n"));
         return implode("\n", array_slice($lines, $this->logOffset));
+    }
+    /**
+     * When the server that ran last began to drain. The server counts its window from there, and a signal can take
+     * half a second from this process to the server on a busy host.
+     */
+    private function drainStartedAt(): float
+    {
+        return ShutdownAssertions::drainStartedAt($this->logs('web', '--timestamps'));
     }
     /**
      * @param list<string> $paths
@@ -727,12 +735,12 @@ final class ShutdownWorkflow
             str_starts_with($end['details'], 'result=18 '),
             'Held stream did not end with curl transfer error 18: ' . $held,
         );
-        $cutAfter = round($end['time'] - $started, 1);
+        $cutAfter = round($end['time'] - $this->drainStartedAt(), 1);
         Runtime::require(
             $cutAfter >= self::WINDOW_SECONDS - 0.7 && $cutAfter < self::WINDOW_SECONDS,
             'Held stream was not cut just before the window ended: ' . $cutAfter,
         );
-        echo "PASS: a progressive stream held open at the stop was cut after {$cutAfter} seconds with curl's transfer error 18.\n";
+        echo "PASS: a progressive stream held open at the stop was cut {$cutAfter} seconds after the drain started, with curl's transfer error 18.\n";
         $completing = $this->file('web', '/tmp/drain-completing-stream.log');
         $details = explode(' ', ShutdownAssertions::first($completing, 'client', 'ended')['details']);
         Runtime::require(
@@ -760,7 +768,7 @@ final class ShutdownWorkflow
             $details[0] === 'result=0' && ($details[2] ?? null) === 'complete=yes',
             'File response did not end with its whole body.',
         );
-        $done = round($end['time'] - $started, 2);
+        $done = round($end['time'] - $this->drainStartedAt(), 2);
         Runtime::require($done >= 0.5, 'File response finished too soon to be in flight at the stop: ' . $done . ' seconds.');
         $window = ShutdownAssertions::drainedWindow($this->runLog());
         // The window closes once the kernel holds no unacknowledged byte of the connection, so the
@@ -771,7 +779,7 @@ final class ShutdownWorkflow
             $window >= $done - 1.0,
             sprintf('Drain window closed after %.1f seconds, more than a second before the file response finished after %.2f seconds.', $window, $done),
         );
-        echo "PASS: a file response in flight at the stop finished after {$done} seconds with its whole body; the window closed after {$window} seconds.\n";
+        echo "PASS: a file response in flight at the stop finished {$done} seconds after the drain started, with its whole body; the window closed after {$window} seconds.\n";
     }
     private function nonPidOne(string $track): void
     {

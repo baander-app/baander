@@ -119,14 +119,18 @@ final class HostileChaptersTest extends TestCase
     /** Copying the values read so far for each new one took 17 seconds for 80,000 of them, and a tag holds a million. */
     public function testATagThatRepeatsOneFrame(): void
     {
-        $frames = str_repeat('TPE1' . pack('N', 2) . "\0\0\0a", 200_000);
-        $size = strlen($frames);
-        $begin = hrtime(true);
+        $read = static function (int $count): int {
+            $frames = str_repeat('TPE1' . pack('N', 2) . "\0\0\0a", $count);
+            $size = strlen($frames);
+            $tag = "ID3\x03\0\0" . pack('C4', $size >> 21 & 127, $size >> 14 & 127, $size >> 7 & 127, $size & 127) . $frames;
+            $begin = hrtime(true);
+            self::assertCount($count, new Id3Reader(new NullLogger())->readBytes($tag)->getArtists());
 
-        $metadata = new Id3Reader(new NullLogger())->readBytes("ID3\x03\0\0" . pack('C4', $size >> 21 & 127, $size >> 14 & 127, $size >> 7 & 127, $size & 127) . $frames);
+            return hrtime(true) - $begin;
+        };
+        $read(1_000);
 
-        self::assertCount(200_000, $metadata->getArtists());
-        self::assertLessThan(10e9, hrtime(true) - $begin);
+        self::assertLessThan(10 * $read(10_000), $read(40_000), 'Four times the frames take about four times as long, not sixteen.');
     }
 
     public function testACueSheetWithTimesThatNoRecordingReaches(): void
