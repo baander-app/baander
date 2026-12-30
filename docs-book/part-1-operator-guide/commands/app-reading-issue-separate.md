@@ -23,7 +23,7 @@ make exec cmd="php bin/console app:reading:issue:separate sampleIssuePublicId01 
 
 ## Details
 
-The new issue belongs to the same publication and is named after its own file. The other issue is named after the files that stay, unless an administrator corrected it, and keeps the reading positions. A rescan leaves the two apart.
+The new issue belongs to the same publication and is named after its own file. The other issue is named after the files that stay, unless an administrator corrected it, and keeps the reading positions and bookmarks. A rescan leaves the two apart.
 
 ## Exit codes
 

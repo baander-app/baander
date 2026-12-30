@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Reading;
 
+use App\Auth\Domain\Model\User;
 use App\Media\Application\Port\ImagePortInterface;
 use App\Media\Domain\Model\Image;
+use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Tests\Functional\TestCase;
 
@@ -113,6 +115,33 @@ final class ReadingCatalogTest extends TestCase
         self::assertSame(array_slice(array_column($issues, 'publicId'), 3, 3), array_column($second['data'], 'publicId'));
         self::assertSame(['current_page' => 2, 'last_page' => 3, 'per_page' => 3, 'total' => 7], $second['meta']);
         self::assertSame(400, $this->authenticatedRequest('GET', $path . '?limit=101', $member)->getStatusCode());
+    }
+
+    public function testAnIssueNamesTheOnesBeforeAndAfterItInItsTitle(): void
+    {
+        $member = $this->createTestUser();
+        $library = $this->library($member);
+        $weekly = $this->publication($library, 'Sample Weekly');
+        $oldest = $this->issue($weekly, 'Sample.Weekly.Week.51.2026.pdf');
+        $gone = $this->issue($weekly, 'Sample.Weekly.Week.52.2026.pdf');
+        $middle = $this->issue($weekly, 'Sample.Weekly.Week.53.2026.pdf');
+        $newest = $this->issue($weekly, 'Sample.Weekly.Week.1.2027.pdf');
+        $this->issue($this->publication($library, 'Another Daily'), 'Another.Daily.30.12.2026.pdf');
+        $this->removeFilesOf($gone);
+        $beside = static fn (Issue $issue, int $week, int $year): array => [
+            'publicId' => $issue->getPublicId()->toString(),
+            'designation' => ['date' => null, 'week' => $week, 'number' => null, 'year' => $year],
+        ];
+        $neighbours = function (Issue $issue, User $reader): array {
+            $detail = $this->read('/api/reading/issues/' . $issue->getPublicId()->toString(), $reader);
+
+            return [$detail['previous'], $detail['next']];
+        };
+
+        self::assertSame([null, $beside($middle, 53, 2026)], $neighbours($oldest, $member));
+        self::assertSame([$beside($oldest, 51, 2026), $beside($newest, 1, 2027)], $neighbours($middle, $member));
+        self::assertSame([$beside($middle, 53, 2026), null], $neighbours($newest, $member));
+        self::assertSame([$beside($oldest, 51, 2026), $beside($middle, 53, 2026)], $neighbours($gone, $this->createAdminUser()));
     }
 
     public function testAnIssueShowsItsBestCopy(): void

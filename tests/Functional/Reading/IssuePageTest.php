@@ -68,6 +68,7 @@ final class IssuePageTest extends TestCase
     {
         $this->draw(9, 1600, 'narrow');
         $this->draw(9, 2400, 'wide');
+        $this->draw(9, 240, 'small');
 
         $narrow = $this->request('/pages/9');
         self::assertSame([200, 'narrow'], [$narrow->getStatusCode(), $this->body()]);
@@ -76,6 +77,8 @@ final class IssuePageTest extends TestCase
         self::assertSame('nosniff', $narrow->headers->get('X-Content-Type-Options'));
         self::assertSame(200, $this->request('/pages/9?width=2400')->getStatusCode());
         self::assertSame('wide', $this->body());
+        self::assertSame(200, $this->request('/pages/9?width=240')->getStatusCode());
+        self::assertSame('small', $this->body());
     }
 
     public function testPagesAreNamedByTheScannedContentWithinItsLibrary(): void
@@ -107,8 +110,9 @@ final class IssuePageTest extends TestCase
         foreach (['/pages/0', '/pages/13', '/pages/13/text'] as $path) {
             $this->assertJsonResponse($this->request($path), 404);
         }
-        foreach (['800', 'wide', ''] as $width) {
-            $this->assertJsonResponse($this->request('/pages/1?width=' . $width), 422);
+        foreach (['800', '241', 'wide', ''] as $width) {
+            $refusal = $this->assertJsonResponse($this->request('/pages/1?width=' . $width), 422);
+            self::assertSame('Pages are drawn 240, 1600 or 2400 pixels wide.', $refusal['error']['message']);
         }
     }
 

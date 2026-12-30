@@ -28629,10 +28629,11 @@
                     {
                         "name": "width",
                         "in": "query",
-                        "description": "Width of the picture in pixels",
+                        "description": "Width of the picture in pixels; 240 is for an overview of all pages",
                         "schema": {
                             "type": "integer",
                             "enum": [
+                                240,
                                 1600,
                                 2400
                             ],
@@ -28816,6 +28817,318 @@
                     },
                     "409": {
                         "description": "The issue cannot be read; the error details carry its state as the reason: `damaged`, `encrypted` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/marks": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "List the member's marks in an issue, by page",
+                "operationId": "readingIssueMarks",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "All of the member's marks in the issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/PageMarkResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/issues/{publicId}/bookmarks/{page}": {
+            "put": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Bookmark a page, or change the note of its bookmark",
+                "description": "Repeating a request changes nothing.",
+                "operationId": "readingIssueBookmarkSet",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "description": "Page number, from 1",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookmarkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored bookmark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PageMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The member has 2,000 marks in the issue (reason `too_many_marks`), or its pages cannot be read and the reason is its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The issue has no such page and no bookmark on it, or the note is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Remove the bookmark of a page",
+                "description": "Succeeds without a bookmark too, and for a page past the end, where a shorter file can leave one.",
+                "operationId": "readingIssueBookmarkRemove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "description": "Page number, from 1",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The page has no bookmark"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/reading-marks": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "List the member's marks in all issues, the last changed first",
+                "operationId": "getReadingMarks",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words that the note has to hold, in any order and case",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Marks in the issues that the member can open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MarkInIssueResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29017,7 +29330,7 @@
                     "Admin - Reading"
                 ],
                 "summary": "Join another issue into this one",
-                "description": "The copies and the reading positions of the other issue move, and that issue is removed.",
+                "description": "The copies, the reading positions and the bookmarks of the other issue move, and that issue is removed.",
                 "operationId": "adminReadingIssueJoin",
                 "parameters": [
                     {
@@ -46013,6 +46326,17 @@
                     "stationId"
                 ]
             },
+            "BookmarkRequest": {
+                "type": "object",
+                "properties": {
+                    "note": {
+                        "type": "string",
+                        "description": "Left out, a stored note stays as it is; an empty one or null removes it",
+                        "nullable": true,
+                        "maxLength": 2000
+                    }
+                }
+            },
             "RenamePublicationRequest": {
                 "type": "object",
                 "properties": {
@@ -55416,6 +55740,109 @@
                     "starredAt"
                 ]
             },
+            "PageMarkResource": {
+                "type": "object",
+                "description": "What a member marked on a page; nobody else sees it",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "bookmark"
+                        ]
+                    },
+                    "page": {
+                        "type": "integer",
+                        "description": "It can lie past the end when a shorter file took the place of the one that was marked; the last page is opened then",
+                        "minimum": 1
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Plain text with line breaks. The notes of joined issues can be longer than one that a member sends",
+                        "nullable": true
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "page",
+                    "note",
+                    "createdAt",
+                    "updatedAt"
+                ]
+            },
+            "MarkInIssueResource": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PageMarkResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "issue": {
+                                "type": "object",
+                                "properties": {
+                                    "publicId": {
+                                        "type": "string",
+                                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                    },
+                                    "publication": {
+                                        "type": "object",
+                                        "properties": {
+                                            "publicId": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                                            },
+                                            "title": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "required": [
+                                            "publicId",
+                                            "title"
+                                        ]
+                                    },
+                                    "designation": {
+                                        "$ref": "#/components/schemas/IssueDesignationResource"
+                                    },
+                                    "pageCount": {
+                                        "type": "integer",
+                                        "description": "Null unless the issue is readable",
+                                        "nullable": true,
+                                        "minimum": 1
+                                    },
+                                    "coverUrl": {
+                                        "type": "string",
+                                        "description": "A picture of the whole first page",
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "publicId",
+                                    "publication",
+                                    "designation",
+                                    "pageCount",
+                                    "coverUrl"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "issue"
+                        ]
+                    }
+                ]
+            },
             "PublicationResource": {
                 "type": "object",
                 "description": "A magazine, a newspaper or another title with its issues",
@@ -55491,6 +55918,36 @@
                                 "type": "boolean",
                                 "description": "Whether the member may save the original file"
                             },
+                            "previous": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/IssueNeighbourResource"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
+                                    }
+                                ],
+                                "description": "The older issue of the title; null for the oldest"
+                            },
+                            "next": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/IssueNeighbourResource"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
+                                    }
+                                ],
+                                "description": "The newer issue of the title; null for the newest"
+                            },
                             "copies": {
                                 "type": "array",
                                 "description": "For administrators only; the first is the one that is shown",
@@ -55502,7 +55959,9 @@
                         "required": [
                             "pageSizes",
                             "hasText",
-                            "canDownload"
+                            "canDownload",
+                            "previous",
+                            "next"
                         ]
                     }
                 ]
@@ -60228,6 +60687,59 @@
                     }
                 }
             },
+            "IssueDesignationResource": {
+                "type": "object",
+                "description": "What names an issue within its title; all null for a publication without issues",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "description": "The day, or the month such as 2027-01 when only that is known",
+                        "nullable": true,
+                        "pattern": "^\\d{4}-\\d{2}(-\\d{2})?$",
+                        "example": "2026-12-17"
+                    },
+                    "week": {
+                        "type": "integer",
+                        "description": "The ISO week",
+                        "nullable": true,
+                        "minimum": 1,
+                        "maximum": 53
+                    },
+                    "number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "year": {
+                        "type": "integer",
+                        "description": "The year of the week or the number, else that of the date",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "date",
+                    "week",
+                    "number",
+                    "year"
+                ]
+            },
+            "IssueNeighbourResource": {
+                "type": "object",
+                "description": "An issue beside another one of its title",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "designation": {
+                        "$ref": "#/components/schemas/IssueDesignationResource"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "designation"
+                ]
+            },
             "IssueCopyResource": {
                 "type": "object",
                 "description": "A file that holds the issue",
@@ -60265,42 +60777,6 @@
                     "available",
                     "hasText",
                     "pageCount"
-                ]
-            },
-            "IssueDesignationResource": {
-                "type": "object",
-                "description": "What names an issue within its title; all null for a publication without issues",
-                "properties": {
-                    "date": {
-                        "type": "string",
-                        "description": "The day, or the month such as 2027-01 when only that is known",
-                        "nullable": true,
-                        "pattern": "^\\d{4}-\\d{2}(-\\d{2})?$",
-                        "example": "2026-12-17"
-                    },
-                    "week": {
-                        "type": "integer",
-                        "description": "The ISO week",
-                        "nullable": true,
-                        "minimum": 1,
-                        "maximum": 53
-                    },
-                    "number": {
-                        "type": "integer",
-                        "nullable": true,
-                        "minimum": 0
-                    },
-                    "year": {
-                        "type": "integer",
-                        "description": "The year of the week or the number, else that of the date",
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "date",
-                    "week",
-                    "number",
-                    "year"
                 ]
             },
             "PlaybackTransferResource": {

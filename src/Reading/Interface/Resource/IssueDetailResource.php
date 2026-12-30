@@ -21,9 +21,11 @@ use OpenApi\Spec as OA;
                 ),
                 'hasText' => new OA\Schema(type: 'boolean', description: 'Whether any page has a text layer'),
                 'canDownload' => new OA\Schema(type: 'boolean', description: 'Whether the member may save the original file'),
+                'previous' => new OA\Schema(ref: IssueNeighbourResource::class, nullable: true, description: 'The older issue of the title; null for the oldest'),
+                'next' => new OA\Schema(ref: IssueNeighbourResource::class, nullable: true, description: 'The newer issue of the title; null for the newest'),
                 'copies' => new OA\Schema(type: 'array', description: 'For administrators only; the first is the one that is shown', items: new OA\Schema(ref: IssueCopyResource::class)),
             ],
-            required: ['pageSizes', 'hasText', 'canDownload'],
+            required: ['pageSizes', 'hasText', 'canDownload', 'previous', 'next'],
         ),
     ],
     component: 'IssueDetailResource',
@@ -42,6 +44,8 @@ final class IssueDetailResource extends AbstractResource
             'pageSizes' => $source->pageSizes,
             'hasText' => $source->hasText,
             'canDownload' => $source->canDownload,
+            'previous' => $source->previous === null ? null : IssueNeighbourResource::from($source->previous),
+            'next' => $source->next === null ? null : IssueNeighbourResource::from($source->next),
             ...($source->copies === null ? [] : ['copies' => IssueCopyResource::collection($source->copies)]),
         ];
     }

@@ -56,6 +56,7 @@ final class MutationRouteInventoryTest extends TestCase
         'podcast positions, EpisodePositionTest' => ['podcast_episode_position', 'podcast_episode_finished'],
         'podcast choices, MemberPodcastTest' => ['podcast_show_order', 'podcast_show_speed'],
         'reading positions, ReadingPositionTest' => ['reading_issue_position', 'reading_issue_read'],
+        'bookmarks of pages, PageMarkTest' => ['reading_issue_bookmark_set', 'reading_issue_bookmark_remove'],
         'video provider order, LibraryProviderOrderTest' => ['admin_video_matches_provider_order_update'],
         'video match administration, VideoMatchControllerTest' => [
             'admin_video_matches_apply', 'admin_video_matches_library_rematch',

@@ -13,10 +13,13 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 #[Exclude]
 final readonly class PagePictureBatch
 {
-    public const int PAGES = 8;
+    private const int PAGES = 8;
+
+    /** Small pictures cost less than the start of a job, and an overview needs many of them. */
+    private const int OVERVIEW_PAGES = 24;
 
     /** The shape of key(); the media job script admits a page job only under a key that matches it. */
-    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-[1-9][0-9]{3}-[1-9][0-9]{0,8}\z/D';
+    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400)-[1-9][0-9]{0,8}\z/D';
 
     /** @param int|null $requestedPage the page a reader waits for, drawn first; null while nobody waits */
     public function __construct(
@@ -28,8 +31,8 @@ final readonly class PagePictureBatch
     ) {
         if (!str_starts_with($source->path, '/')
             || !in_array($width, PagePicturesInterface::WIDTHS, true)
-            || $firstPage % self::PAGES !== 1
-            || $lastPage < $firstPage || $lastPage >= $firstPage + self::PAGES
+            || $firstPage % self::pagesAt($width) !== 1
+            || $lastPage < $firstPage || $lastPage >= $firstPage + self::pagesAt($width)
             || ($requestedPage !== null && ($requestedPage < $firstPage || $requestedPage > $lastPage))
             || preg_match(self::KEY_PATTERN, $this->key()) !== 1
         ) {
@@ -40,9 +43,9 @@ final readonly class PagePictureBatch
     /** The batch that holds a page which a reader waits for. */
     public static function around(PagePictureSource $source, int $pageCount, int $page, int $width): self
     {
-        $first = $page - ($page - 1) % self::PAGES;
+        $first = $page - ($page - 1) % self::pagesAt($width);
 
-        return new self($source, $width, $first, min($first + self::PAGES - 1, $pageCount), $page);
+        return new self($source, $width, $first, min($first + self::pagesAt($width) - 1, $pageCount), $page);
     }
 
     /** The batch after this one, for which nobody waits yet; null at the end of the file. */
@@ -52,11 +55,16 @@ final readonly class PagePictureBatch
 
         return $first > $pageCount
             ? null
-            : new self($this->source, $this->width, $first, min($first + self::PAGES - 1, $pageCount), null);
+            : new self($this->source, $this->width, $first, min($first + self::pagesAt($this->width) - 1, $pageCount), null);
     }
 
     public function key(): string
     {
         return $this->source->key . '-' . $this->width . '-' . $this->firstPage;
+    }
+
+    private static function pagesAt(int $width): int
+    {
+        return $width === PagePicturesInterface::OVERVIEW_WIDTH ? self::OVERVIEW_PAGES : self::PAGES;
     }
 }

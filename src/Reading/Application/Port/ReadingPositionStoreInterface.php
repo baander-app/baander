@@ -44,9 +44,12 @@ interface ReadingPositionStoreInterface
 
     public function find(Uuid $member, Uuid $issue): ReadingState;
 
+    /** Locks the issues and then all positions in them, for a write that changes or removes the positions. */
+    public function holdAll(Uuid ...$issues): void;
+
     /**
      * Moves every position of one issue to another. Of two positions of one member the later stays,
-     * and the issue counts as read when it was read in either.
+     * and the issue counts as read when it was read in either. The caller holds both with holdAll().
      */
     public function join(Uuid $from, Uuid $into): void;
 }

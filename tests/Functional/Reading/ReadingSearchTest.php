@@ -244,7 +244,7 @@ final class ReadingSearchTest extends TestCase
     {
         $detail = $this->read('/api/reading/issues/' . $issue->getPublicId()->toString(), $member);
 
-        return array_diff_key($detail, ['pageSizes' => 0, 'hasText' => 0, 'canDownload' => 0]);
+        return array_diff_key($detail, ['pageSizes' => 0, 'hasText' => 0, 'canDownload' => 0, 'previous' => 0, 'next' => 0]);
     }
 
     /**

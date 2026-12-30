@@ -22,7 +22,7 @@ use Throwable;
 /** The CLI counterpart of POST /api/admin/reading/issues/{publicId}/join. */
 #[AsCommand(
     name: 'app:reading:issue:join',
-    description: 'Join two issues that are one, with their files and reading positions.',
+    description: 'Join two issues that are one, with their files, reading positions and bookmarks.',
 )]
 final class IssueJoinCommand extends Command
 {
@@ -50,7 +50,7 @@ final class IssueJoinCommand extends Command
             $issue = AdminCommandSupport::publicId($input->getArgument('issue'), 'The issue');
             $joined = AdminCommandSupport::publicId($input->getArgument('joined'), 'The joined issue');
             $refused = AdminCommandSupport::confirm($input, $io, sprintf(
-                'Join %s into %s? Its files and reading positions move, and it is removed.',
+                'Join %s into %s? Its files, reading positions and bookmarks move, and it is removed.',
                 $this->name($joined),
                 $this->name($issue),
             ));

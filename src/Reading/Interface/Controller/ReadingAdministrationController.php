@@ -168,7 +168,7 @@ final readonly class ReadingAdministrationController
         path: '/api/admin/reading/issues/{publicId}/join',
         operationId: 'adminReadingIssueJoin',
         summary: 'Join another issue into this one',
-        description: 'The copies and the reading positions of the other issue move, and that issue is removed.',
+        description: 'The copies, the reading positions and the bookmarks of the other issue move, and that issue is removed.',
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Issue public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
         ],

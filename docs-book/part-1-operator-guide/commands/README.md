@@ -136,7 +136,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:movie:delete](app-movie-delete.md) | Delete a movie and its unlinked video records |
 | [app:movie:update](app-movie-update.md) | Change a movie's metadata |
 | [app:reading:issue:correct](app-reading-issue-correct.md) | Correct the date, week, number or year of an issue for good |
-| [app:reading:issue:join](app-reading-issue-join.md) | Join two issues that are one, with their files and reading positions |
+| [app:reading:issue:join](app-reading-issue-join.md) | Join two issues that are one, with their files, reading positions and bookmarks |
 | [app:reading:issue:move](app-reading-issue-move.md) | Move an issue to another title of its library for good |
 | [app:reading:issue:separate](app-reading-issue-separate.md) | Make a file of an issue an issue of its own |
 | [app:reading:list](app-reading-list.md) | List publications, the issues of one, or the files of one issue |

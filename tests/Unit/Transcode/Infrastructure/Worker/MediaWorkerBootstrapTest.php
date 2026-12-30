@@ -191,7 +191,8 @@ PHP);
 
     public function testAPageKeyThatNamesNoBatchIsRefusedBeforeAnyNativeCall(): void
     {
-        foreach (['0123456789abcdef', '../../../../etc/-1600-1', '0123456789abcdef-1600-0'] as $key) {
+        self::assertSame(NativeExecutionException::class, $this->runMediaJob('page', 'media-page-0', '0123456789abcdef-240-25')['exceptionClass']);
+        foreach (['0123456789abcdef', '../../../../etc/-1600-1', '0123456789abcdef-1600-0', '0123456789abcdef-241-1'] as $key) {
             self::assertSame(\RuntimeException::class, $this->runMediaJob('page', 'media-page-0', $key)['exceptionClass'], $key);
         }
     }

@@ -14,6 +14,8 @@ errors:
     other_library: 'An issue stays in its library, and the chosen title or issue belongs to another one.'
     same_issue: 'An issue cannot be joined with itself.'
   last_copy: 'The issue has no other copy, so this one cannot be separated.'
+  no_such_page: 'The issue has no page {page}.'
+  too_many_marks: 'This issue has as many bookmarks as it can hold. Remove one to add another.'
   not_readable: 'The pages of this issue cannot be read.'
   page_not_ready: 'The page is not ready yet. Try again shortly.'
   page_not_drawn: 'The page could not be drawn.'

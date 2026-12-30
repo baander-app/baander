@@ -349,6 +349,20 @@
       "capture": "before-parent-delete"
     },
     {
+      "parent": "users",
+      "child": "page_marks",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "publication_issues",
+      "child": "page_marks",
+      "foreign_key": "issue_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
       "parent": "libraries",
       "child": "library_disc_backups",
       "foreign_key": "library_id",
@@ -3139,6 +3153,18 @@
       "families": ["activity"],
       "scope_routes": ["user"],
       "readers": ["src/Reading/Infrastructure/Doctrine/Query/ReadingCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "page_marks",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/PageMarkEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "user_id", "issue_id", "page", "note", "created_at", "updated_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Reading/Infrastructure/Doctrine/Query/PageMarkQuery.php"],
       "response_cache": "authoritative-read"
     },
     {

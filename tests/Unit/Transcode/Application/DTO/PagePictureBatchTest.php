@@ -35,6 +35,31 @@ final class PagePictureBatchTest extends TestCase
         yield 'the short batch at the end' => [44, 41, 44, null];
     }
 
+    /** @param list<array{int, int}> $batches */
+    #[DataProvider('widths')]
+    public function testABatchHoldsAsManyPagesAsItsWidthAllows(int $width, array $batches): void
+    {
+        $found = [];
+        for ($batch = PagePictureBatch::around(self::source(), 100, 1, $width); $batch !== null; $batch = $batch->following(100)) {
+            $found[] = [$batch->firstPage, $batch->lastPage];
+            self::assertSame(self::KEY . "-$width-{$batch->firstPage}", $batch->key());
+            foreach (range($batch->firstPage, $batch->lastPage) as $page) {
+                self::assertSame($batch->key(), PagePictureBatch::around(self::source(), 100, $page, $width)->key());
+            }
+        }
+
+        self::assertSame($batches, $found);
+    }
+
+    /** @return iterable<string, array{int, list<array{int, int}>}> */
+    public static function widths(): iterable
+    {
+        yield 'an overview' => [240, [[1, 24], [25, 48], [49, 72], [73, 96], [97, 100]]];
+        $eights = array_map(static fn (int $first): array => [$first, min($first + 7, 100)], range(1, 97, 8));
+        yield 'a page to read' => [1600, $eights];
+        yield 'an enlarged page' => [2400, $eights];
+    }
+
     /** @param array<string, PagePictureSource|int|null> $change */
     #[DataProvider('impossible')]
     public function testABatchThatCannotBeDrawnIsRefused(array $change): void
@@ -52,6 +77,8 @@ final class PagePictureBatchTest extends TestCase
         yield 'a relative path' => [['source' => self::source(path: 'a.pdf')]];
         yield 'a start inside another batch' => [['firstPage' => 10, 'requestedPage' => null]];
         yield 'nine pages' => [['lastPage' => 17]];
+        yield 'the start of a batch of another width' => [['width' => 240]];
+        yield 'more small pictures than one job draws' => [['width' => 240, 'firstPage' => 1, 'lastPage' => 25]];
         yield 'a requested page outside' => [['requestedPage' => 17]];
     }
 

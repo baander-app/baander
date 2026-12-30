@@ -6,23 +6,20 @@ namespace App\Reading\Application\CommandHandler;
 
 use App\Reading\Application\Command\ReportReadingPositionCommand;
 use App\Reading\Application\Exception\IssueNotReadableException;
-use App\Reading\Application\Exception\ReadingNotFoundException;
-use App\Reading\Application\Port\IssueCopyResolverInterface;
 use App\Reading\Application\Port\ReadingPositionStoreInterface;
+use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Application\Query\ReadingState;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Shared\Application\Exception\InvalidInputException;
-use App\Shared\Application\Exception\NotFoundException;
-use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Model\Uuid;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 final readonly class ReportReadingPositionHandler
 {
     public function __construct(
+        private MemberIssueWrite $write,
         private ReadingPositionStoreInterface $positions,
-        private IssueCopyResolverInterface $copies,
-        private TransactionPortInterface $transaction,
         private ClockInterface $clock,
     ) {
     }
@@ -36,15 +33,7 @@ final readonly class ReportReadingPositionHandler
         // A device whose clock runs ahead would otherwise outdo every later report of the others.
         $observedAt = min($command->observedAt, $this->clock->now());
 
-        return $this->transaction->run(function () use ($command, $observedAt): ReadingState {
-            if (!$this->positions->holdMember($command->member)) {
-                throw new NotFoundException('The member no longer exists.');
-            }
-            $issue = $this->positions->holdIssue($command->issue, $command->scope);
-            $copy = $this->copies->best($command->issue, $command->scope);
-            if ($issue === null || $copy === null) {
-                throw ReadingNotFoundException::issue($command->issue);
-            }
+        return $this->write->of($command->member, $command->issue, $command->scope, function (Uuid $issue, ResolvedIssueCopy $copy) use ($command, $observedAt): ReadingState {
             if ($copy->condition !== CopyCondition::Readable) {
                 throw new IssueNotReadableException($copy->condition);
             }

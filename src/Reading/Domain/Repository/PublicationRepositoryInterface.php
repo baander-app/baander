@@ -58,7 +58,7 @@ interface PublicationRepositoryInterface
 
     public function saveIssue(Issue $issue): void;
 
-    /** Removes an issue whose copies moved to another one, with the positions left in it. */
+    /** Removes an issue whose copies moved to another one, with the positions and marks left in it. */
     public function removeIssue(Issue $issue): void;
 
     public function addCopy(IssueCopy $copy): void;

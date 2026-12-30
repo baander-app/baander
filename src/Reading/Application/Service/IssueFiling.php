@@ -8,6 +8,7 @@ use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Reading\Application\DTO\FiledIssueFile;
 use App\Reading\Application\DTO\IssueFileOutcome;
 use App\Reading\Application\DTO\PreparedIssueFile;
+use App\Reading\Application\Port\PageMarkStoreInterface;
 use App\Reading\Application\Port\ReadingPositionStoreInterface;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
@@ -31,6 +32,7 @@ final readonly class IssueFiling
     public function __construct(
         private PublicationRepositoryInterface $publications,
         private ReadingPositionStoreInterface $positions,
+        private PageMarkStoreInterface $marks,
         private LibraryMediaFilesInterface $mediaFiles,
         private IssueCoverStore $covers,
         private IssueNameParser $names,
@@ -39,8 +41,8 @@ final readonly class IssueFiling
     }
 
     /**
-     * A file is known by its contents first and by its path second, so the reading positions follow a
-     * file whose name another one took.
+     * A file is known by its contents first and by its path second, so the reading positions and marks
+     * follow a file whose name another one took.
      */
     public function file(Uuid $libraryId, PreparedIssueFile $entry): FiledIssueFile
     {
@@ -86,16 +88,30 @@ final readonly class IssueFiling
         }
     }
 
-    /** Moves the files and the reading positions of one issue into another, and removes it. */
+    /** Moves the files, the reading positions and the marks of one issue into another, and removes it. */
     public function join(Issue $joined, Issue $issue): void
     {
+        $this->hold($joined, $issue);
         $this->positions->join($joined->getId(), $issue->getId());
+        $this->marks->join($joined->getId(), $issue->getId());
         foreach ($this->publications->findCopiesOfIssue($joined->getId()) as $copy) {
             $copy->moveTo($issue->getId());
             $this->publications->saveCopy($copy);
         }
         $this->publications->removeIssue($joined);
         $this->designate($issue);
+    }
+
+    /**
+     * Locks the issues with all positions and then all marks in them, before the first change to any. An
+     * account deletion locks those of its member in this order, while a write or a cascade reaches the
+     * marks after it changed positions, and in the order of its scan.
+     */
+    private function hold(Issue ...$issues): void
+    {
+        $ids = array_map(static fn (Issue $issue): Uuid => $issue->getId(), $issues);
+        $this->positions->holdAll(...$ids);
+        $this->marks->holdAll(...$ids);
     }
 
     private function movedCopy(Uuid $libraryId, PreparedIssueFile $entry): ?IssueCopy
@@ -227,10 +243,11 @@ final readonly class IssueFiling
     {
         $this->publications->removeCopy($copy);
         $issue = $this->publications->findIssue($copy->getIssueId());
-        if ($issue !== null) {
-            $this->publications->findCopiesOfIssue($issue->getId()) === []
-                ? $this->publications->removeIssue($issue)
-                : $this->designate($issue);
+        if ($issue !== null && $this->publications->findCopiesOfIssue($issue->getId()) === []) {
+            $this->hold($issue);
+            $this->publications->removeIssue($issue);
+        } elseif ($issue !== null) {
+            $this->designate($issue);
         }
 
         return $copy->getContents()->coverImageId;

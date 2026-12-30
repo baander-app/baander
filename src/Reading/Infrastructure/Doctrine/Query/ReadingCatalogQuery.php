@@ -8,6 +8,7 @@ use App\Reading\Application\Port\IssueDownloadPermissionInterface;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
 use App\Reading\Application\Query\IssueCopyDetail;
 use App\Reading\Application\Query\IssueDetail;
+use App\Reading\Application\Query\IssueNeighbour;
 use App\Reading\Application\Query\IssueReview;
 use App\Reading\Application\Query\IssueReviewReason;
 use App\Reading\Application\Query\IssueSummary;
@@ -43,7 +44,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     public const string NEWEST_FIRST = 'issue.sort_date DESC NULLS LAST, issue.sort_number DESC NULLS FIRST, issue.id DESC';
 
     /** Whether a file of the row `issue` is there. */
-    private const string PRESENT = <<<'SQL'
+    public const string PRESENT = <<<'SQL'
         EXISTS (
             SELECT 1
             FROM issue_copies copy
@@ -188,11 +189,15 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             return null;
         }
 
+        $neighbours = $this->neighbours($rows[0]['id'], $rows[0]['publication_id']);
+
         return new IssueDetail(
             summary: self::issueSummary($rows[0]),
             pageSizes: json_decode($rows[0]['page_sizes'], true, flags: JSON_THROW_ON_ERROR),
             hasText: $rows[0]['has_text'],
             canDownload: $member === null || $this->downloads->allows($member),
+            previous: $neighbours['previous'],
+            next: $neighbours['next'],
             copies: $administered ? $this->copies($rows[0]['id']) : null,
         );
     }
@@ -296,6 +301,31 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             unreadCount: $counts[$publication['id']]['unread'] ?? 0,
             latestIssue: isset($latest[$publication['id']]) ? self::issueSummary($latest[$publication['id']]) : null,
         ), $publications);
+    }
+
+    /**
+     * The issues beside this one among those of its title whose file is there. They are in its library,
+     * so the member can open them too.
+     *
+     * @return array{previous: ?IssueNeighbour, next: ?IssueNeighbour} the older and the newer one
+     */
+    private function neighbours(string $issue, string $publication): array
+    {
+        $rows = $this->rows(
+            'WITH listed AS (SELECT issue.id, lag(issue.id) OVER title AS next, lead(issue.id) OVER title AS previous'
+            . ' FROM publication_issues issue WHERE issue.publication_id = :publication AND (issue.id = :issue OR ' . self::PRESENT . ')'
+            . ' WINDOW title AS (ORDER BY ' . self::NEWEST_FIRST . '))'
+            . " SELECT CASE neighbour.id WHEN listed.next THEN 'next' ELSE 'previous' END AS side, neighbour.public_id,"
+            . ' neighbour.issue_date, neighbour.date_precision, neighbour.week, neighbour.number, neighbour.year'
+            . ' FROM listed JOIN publication_issues neighbour ON neighbour.id IN (listed.next, listed.previous) WHERE listed.id = :issue',
+            ['issue' => $issue, 'publication' => $publication],
+        );
+        $sides = array_map(static fn (array $row): IssueNeighbour => new IssueNeighbour(
+            $row['public_id'],
+            IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year']),
+        ), array_column($rows, null, 'side'));
+
+        return $sides + ['previous' => null, 'next' => null];
     }
 
     /** @return list<IssueCopyDetail> the best first */

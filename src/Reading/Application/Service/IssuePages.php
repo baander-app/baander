@@ -48,7 +48,9 @@ final readonly class IssuePages
     public function picture(PublicId $issue, LibraryReadScope $scope, int $page, int $width): string
     {
         if (!in_array($width, PagePicturesInterface::WIDTHS, true)) {
-            throw new InvalidInputException(sprintf('Pages are drawn %s pixels wide.', implode(' or ', PagePicturesInterface::WIDTHS)));
+            $widths = PagePicturesInterface::WIDTHS;
+            $widest = array_pop($widths);
+            throw new InvalidInputException(sprintf('Pages are drawn %s or %d pixels wide.', implode(', ', $widths), $widest));
         }
         $copy = $this->readable($issue, $scope, $page);
         try {

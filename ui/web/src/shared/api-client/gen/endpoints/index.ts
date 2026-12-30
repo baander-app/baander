@@ -2125,6 +2125,15 @@ export interface StarStationRequest {
   stationId: string;
 }
 
+export interface BookmarkRequest {
+  /**
+     * Left out, a stored note stays as it is; an empty one or null removes it
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+}
+
 export interface RenamePublicationRequest {
   /** @minLength 1 */
   title: string;
@@ -9048,6 +9057,40 @@ export interface StarredStationResource {
   starredAt: string;
 }
 
+export type PageMarkResourceKind = typeof PageMarkResourceKind[keyof typeof PageMarkResourceKind];
+
+
+export const PageMarkResourceKind = {
+  bookmark: 'bookmark',
+} as const;
+
+/**
+ * What a member marked on a page; nobody else sees it
+ */
+export interface PageMarkResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  kind: PageMarkResourceKind;
+  /**
+     * It can lie past the end when a shorter file took the place of the one that was marked; the last page is opened then
+     * @minimum 1
+     */
+  page: number;
+  /**
+     * Plain text with line breaks. The notes of joined issues can be longer than one that a member sends
+     * @nullable
+     */
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MarkInIssueResourceIssuePublication = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+};
+
 /**
  * What names an issue within its title; all null for a publication without issues
  */
@@ -9076,6 +9119,28 @@ export interface IssueDesignationResource {
      */
   year: number | null;
 }
+
+export type MarkInIssueResourceIssue = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  publication: MarkInIssueResourceIssuePublication;
+  designation: IssueDesignationResource;
+  /**
+     * Null unless the issue is readable
+     * @minimum 1
+     * @nullable
+     */
+  pageCount: number | null;
+  /**
+     * A picture of the whole first page
+     * @nullable
+     */
+  coverUrl: string | null;
+};
+
+export type MarkInIssueResource = PageMarkResource & {
+  issue: MarkInIssueResourceIssue;
+};
 
 /**
  * Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there
@@ -9159,6 +9224,15 @@ export interface PublicationResource {
 }
 
 /**
+ * An issue beside another one of its title
+ */
+export interface IssueNeighbourResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  designation: IssueDesignationResource;
+}
+
+/**
  * A file that holds the issue
  */
 export interface IssueCopyResource {
@@ -9178,7 +9252,7 @@ export interface IssueCopyResource {
   pageCount: number | null;
 }
 
-export type IssueDetailResource = IssueSummaryResource & {
+export type IssueDetailResource = IssueSummaryResource & ({
   /**
      * Width and height of each page in points; empty unless the issue is readable
      * @items.minItems 2
@@ -9189,9 +9263,13 @@ export type IssueDetailResource = IssueSummaryResource & {
   hasText: boolean;
   /** Whether the member may save the original file */
   canDownload: boolean;
+  /** The older issue of the title; null for the oldest */
+  previous: IssueNeighbourResource | null;
+  /** The newer issue of the title; null for the newest */
+  next: IssueNeighbourResource | null;
   /** For administrators only; the first is the one that is shown */
   copies?: IssueCopyResource[];
-};
+});
 
 export type IssueReviewResourceCopy = {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
@@ -15639,7 +15717,7 @@ export type PostRadioStarredStar201 = {
 };
 
 export type ReadingIssuePageParams = {
-  /** Width of the picture in pixels */
+  /** Width of the picture in pixels; 240 is for an overview of all pages */
   width?: ReadingIssuePageWidth;
 };
 
@@ -15647,6 +15725,7 @@ export type ReadingIssuePageWidth = typeof ReadingIssuePageWidth[keyof typeof Re
 
 
 export const ReadingIssuePageWidth = {
+  NUMBER_240: 240,
   NUMBER_1600: 1600,
   NUMBER_2400: 2400,
 } as const;
@@ -15658,6 +15737,33 @@ export type ReadingIssuePageText200Data = {
 
 export type ReadingIssuePageText200 = {
   data: ReadingIssuePageText200Data;
+};
+
+export type ReadingIssueMarks200 = {
+  data: PageMarkResource[];
+};
+
+export type ReadingIssueBookmarkSet200 = {
+  data: PageMarkResource;
+};
+
+export type GetReadingMarksParams = {
+  /**
+   * Words that the note has to hold, in any order and case
+   * @maxLength 200
+   */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetReadingMarks200 = PaginatedResponse & {
+  data: MarkInIssueResource[];
 };
 
 export type AdminReadingPublicationRename200 = {
@@ -52987,6 +53093,399 @@ export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readin
 
 
 
+export const getReadingIssueMarksUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/marks`
+}
+
+/**
+ * @summary List the member's marks in an issue, by page
+ * @param publicId Issue public ID
+ */
+export const readingIssueMarks = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueMarks200> => {
+
+  return customInstance<ReadingIssueMarks200>(getReadingIssueMarksUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueMarksQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/reading/issues/${publicId}/marks`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof readingIssueMarks>>, ErrorType<ApiError>>;
+    }
+
+
+export const getReadingIssueMarksQueryOptions = <TData = Awaited<ReturnType<typeof readingIssueMarks>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssueMarksQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssueMarks>>> = ({ signal }) => readingIssueMarks(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> }
+}
+
+export type ReadingIssueMarksQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssueMarks>>>
+export type ReadingIssueMarksQueryError = ErrorType<ApiError>
+
+
+/**
+ * @summary List the member's marks in an issue, by page
+ * @param publicId Issue public ID
+ */
+export function useReadingIssueMarks<TData = Awaited<ReturnType<typeof readingIssueMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueMarks>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> }
+/**
+ * @summary List the member's marks in an issue, by page
+ * @param publicId Issue public ID
+ */
+export function useReadingIssueMarks<TData = Awaited<ReturnType<typeof readingIssueMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssueMarks>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssueMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> }
+/**
+ * @summary List the member's marks in an issue, by page
+ * @param publicId Issue public ID
+ */
+export function useReadingIssueMarks<TData = Awaited<ReturnType<typeof readingIssueMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> }
+/**
+ * @summary List the member's marks in an issue, by page
+ * @param publicId Issue public ID
+ */
+export function useReadingIssueMarks<TData = Awaited<ReturnType<typeof readingIssueMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> } {
+
+  const queryOptions = getReadingIssueMarksQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueMarks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReadingIssueBookmarkSetUrl = (publicId: string,
+    page: number,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/bookmarks/${encodeURIComponent(String(page))}`
+}
+
+/**
+ * Repeating a request changes nothing.
+ * @summary Bookmark a page, or change the note of its bookmark
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export const readingIssueBookmarkSet = async (publicId: string,
+    page: number,
+    bookmarkRequest: BookmarkRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueBookmarkSet200> => {
+
+  return customInstance<ReadingIssueBookmarkSet200>(getReadingIssueBookmarkSetUrl(publicId,page),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bookmarkRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingIssueBookmarkSetMutationKey = () => ['readingIssueBookmarkSet'] as const;
+
+export const getReadingIssueBookmarkSetMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkSet>>, TError,ReadingIssueBookmarkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkSet>>, TError,ReadingIssueBookmarkSetMutationVariables, TContext> => {
+
+const mutationKey = getReadingIssueBookmarkSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingIssueBookmarkSet>>, ReadingIssueBookmarkSetMutationVariables> = (props) => {
+          const {publicId,page,data} = props ?? {};
+
+          return  readingIssueBookmarkSet(publicId,page,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingIssueBookmarkSetMutationResult = NonNullable<Awaited<ReturnType<typeof readingIssueBookmarkSet>>>
+    export type ReadingIssueBookmarkSetMutationBody = BodyType<BookmarkRequest>
+    export type ReadingIssueBookmarkSetMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingIssueBookmarkSetMutationVariables = {
+/** Issue public ID */
+publicId: string;
+/** Page number, from 1 */
+page: number;data: BodyType<BookmarkRequest>}
+
+    /**
+ * Repeating a request changes nothing.
+ * @summary Bookmark a page, or change the note of its bookmark
+ */
+export const useReadingIssueBookmarkSet = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkSet>>, TError,ReadingIssueBookmarkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingIssueBookmarkSet>>,
+        TError,
+        ReadingIssueBookmarkSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingIssueBookmarkSetMutationOptions(options), queryClient);
+    }
+
+export const getReadingIssueBookmarkRemoveUrl = (publicId: string,
+    page: number,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/bookmarks/${encodeURIComponent(String(page))}`
+}
+
+/**
+ * Succeeds without a bookmark too, and for a page past the end, where a shorter file can leave one.
+ * @summary Remove the bookmark of a page
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export const readingIssueBookmarkRemove = async (publicId: string,
+    page: number, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getReadingIssueBookmarkRemoveUrl(publicId,page),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssueBookmarkRemoveMutationKey = () => ['readingIssueBookmarkRemove'] as const;
+
+export const getReadingIssueBookmarkRemoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkRemove>>, TError,ReadingIssueBookmarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkRemove>>, TError,ReadingIssueBookmarkRemoveMutationVariables, TContext> => {
+
+const mutationKey = getReadingIssueBookmarkRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingIssueBookmarkRemove>>, ReadingIssueBookmarkRemoveMutationVariables> = (props) => {
+          const {publicId,page} = props ?? {};
+
+          return  readingIssueBookmarkRemove(publicId,page,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingIssueBookmarkRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof readingIssueBookmarkRemove>>>
+
+    export type ReadingIssueBookmarkRemoveMutationError = ErrorType<ApiError>
+    export type ReadingIssueBookmarkRemoveMutationVariables = {
+/** Issue public ID */
+publicId: string;
+/** Page number, from 1 */
+page: number}
+
+    /**
+ * Succeeds without a bookmark too, and for a page past the end, where a shorter file can leave one.
+ * @summary Remove the bookmark of a page
+ */
+export const useReadingIssueBookmarkRemove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueBookmarkRemove>>, TError,ReadingIssueBookmarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingIssueBookmarkRemove>>,
+        TError,
+        ReadingIssueBookmarkRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingIssueBookmarkRemoveMutationOptions(options), queryClient);
+    }
+
+export const getGetReadingMarksUrl = (params?: GetReadingMarksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/reading-marks?${stringifiedParams}` : `/api/user/reading-marks`
+}
+
+/**
+ * @summary List the member's marks in all issues, the last changed first
+ */
+export const getReadingMarks = async (params?: GetReadingMarksParams, options?: Parameters<typeof customInstance>[1]): Promise<GetReadingMarks200> => {
+
+  return customInstance<GetReadingMarks200>(getGetReadingMarksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetReadingMarksQueryKey = (params?: GetReadingMarksParams,) => {
+    const queryKey = [
+    `/api/user/reading-marks`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getReadingMarks>>, ErrorType<ApiError>>;
+    }
+
+
+export const getGetReadingMarksQueryOptions = <TData = Awaited<ReturnType<typeof getReadingMarks>>, TError = ErrorType<ApiError>>(params?: GetReadingMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetReadingMarksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getReadingMarks>>> = ({ signal }) => getReadingMarks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> }
+}
+
+export type GetReadingMarksQueryResult = NonNullable<Awaited<ReturnType<typeof getReadingMarks>>>
+export type GetReadingMarksQueryError = ErrorType<ApiError>
+
+
+/** @summary List the member's marks in all issues, the last changed first */
+export function useGetReadingMarks<TData = Awaited<ReturnType<typeof getReadingMarks>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetReadingMarksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReadingMarks>>,
+          TError,
+          Awaited<ReturnType<typeof getReadingMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> }
+/** @summary List the member's marks in all issues, the last changed first */
+export function useGetReadingMarks<TData = Awaited<ReturnType<typeof getReadingMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetReadingMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getReadingMarks>>,
+          TError,
+          Awaited<ReturnType<typeof getReadingMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> }
+/** @summary List the member's marks in all issues, the last changed first */
+export function useGetReadingMarks<TData = Awaited<ReturnType<typeof getReadingMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetReadingMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> }
+/** @summary List the member's marks in all issues, the last changed first */
+export function useGetReadingMarks<TData = Awaited<ReturnType<typeof getReadingMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetReadingMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getReadingMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> } {
+
+  const queryOptions = getGetReadingMarksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getReadingMarks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getAdminReadingPublicationRenameUrl = (publicId: string,) => {
 
 
@@ -53156,7 +53655,7 @@ export const getAdminReadingIssueJoinUrl = (publicId: string,) => {
 }
 
 /**
- * The copies and the reading positions of the other issue move, and that issue is removed.
+ * The copies, the reading positions and the bookmarks of the other issue move, and that issue is removed.
  * @summary Join another issue into this one
  * @param publicId Issue public ID
  */
@@ -53213,7 +53712,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 publicId: string;data: BodyType<JoinIssuesRequest>}
 
     /**
- * The copies and the reading positions of the other issue move, and that issue is removed.
+ * The copies, the reading positions and the bookmarks of the other issue move, and that issue is removed.
  * @summary Join another issue into this one
  */
 export const useAdminReadingIssueJoin = <TError = ErrorType<ApiError | ValidationError>,

@@ -81,6 +81,22 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
     }
 
+    public function testAJobDrawsTheSmallPicturesOfAnOverview(): void
+    {
+        $texts = array_map(static fn (int $page): string => 'page ' . $page, range(1, 30));
+        $pdf = SamplePdf::document($texts) |> $this->pdf(...);
+        $batch = PagePictureBatch::around($pdf, 30, 3, 240);
+        $this->batches->admit($batch);
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        foreach (range(1, 24) as $page) {
+            $picture = (string) $this->files->read($batch, $page);
+            self::assertSame([240, 340, IMAGETYPE_JPEG], array_slice((array) getimagesize($picture), 0, 3));
+        }
+    }
+
     public function testAFileThatCannotBeDrawnFailsItsBatchAndNotTheWorker(): void
     {
         $batch = PagePictureBatch::around($this->pdf(SamplePdf::truncated(['alpha', 'bravo'])), 2, 1, 2400);

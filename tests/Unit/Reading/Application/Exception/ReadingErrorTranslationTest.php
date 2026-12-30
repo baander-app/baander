@@ -7,7 +7,9 @@ namespace App\Tests\Unit\Reading\Application\Exception;
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
 use App\Reading\Application\Exception\IssueNotReadableException;
 use App\Reading\Application\Exception\LastIssueCopyException;
+use App\Reading\Application\Exception\PageOutsideIssueException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
+use App\Reading\Application\Exception\TooManyMarksException;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Shared\Domain\Model\PublicId;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,6 +30,8 @@ final class ReadingErrorTranslationTest extends TestCase
         yield 'unknown copy' => [ReadingNotFoundException::copy($id)];
         yield 'only copy' => [new LastIssueCopyException()];
         yield 'unreadable' => [new IssueNotReadableException(CopyCondition::Damaged)];
+        yield 'no such page' => [new PageOutsideIssueException(1234)];
+        yield 'too many marks' => [new TooManyMarksException()];
         foreach (['date', 'week', 'number', 'year', 'title', 'two_titles', 'other_library', 'same_issue'] as $reason) {
             yield $reason => [InvalidIssueCorrectionException::because($reason)];
         }

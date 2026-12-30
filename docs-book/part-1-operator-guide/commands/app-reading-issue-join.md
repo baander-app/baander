@@ -1,6 +1,6 @@
 # app:reading:issue:join
 
-Join two issues that are one. The files and reading positions of the second issue move into the first, and the second is removed. The command does what `POST /api/admin/reading/issues/{id}/join` does.
+Join two issues that are one. The files, reading positions and bookmarks of the second issue move into the first, and the second is removed. The command does what `POST /api/admin/reading/issues/{id}/join` does.
 
 ## Quick start
 
@@ -32,9 +32,9 @@ make exec cmd="php bin/console app:reading:issue:join keptIssuePublicId0001 join
 
 On a terminal the command names both issues and asks before it joins them. Files on disk stay as they are, and a rescan keeps the files together.
 
-The issue that stays takes the date, week and number that the names of the added files say, where it has none, unless an administrator corrected it. A correction of the removed issue is lost. When a member has read both issues, the later page stays, and the issue counts as read if the member finished either.
+The issue that stays takes the date, week and number that the names of the added files say, where it has none, unless an administrator corrected it. A correction of the removed issue is lost. When a member has read both issues, the later page stays, and the issue counts as read if the member finished either. Bookmarks are all kept: where a member has one on the same page of both issues, one bookmark stays with both notes.
 
-Both issues must be in one library. [app:reading:issue:separate](app-reading-issue-separate.md) takes a file out again, but the reading positions stay where the join put them.
+Both issues must be in one library. [app:reading:issue:separate](app-reading-issue-separate.md) takes a file out again, but the reading positions and bookmarks stay where the join put them.
 
 ## Exit codes
 

@@ -11,6 +11,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use DateTimeImmutable;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -99,18 +100,30 @@ final readonly class ReadingPositionStore implements ReadingPositionStoreInterfa
     }
 
     /**
-     * The issues come first, as in a report: while both are held FOR UPDATE no position is added to
-     * either. The positions follow in the order of members and issues, and an account deletion locks
+     * The issues come first, as in a report: while they are held FOR UPDATE no position and no mark is
+     * added to them. The positions follow in the order of members and issues, and an account deletion locks
      * those of its member in the order of issues.
      */
+    #[\Override]
+    public function holdAll(Uuid ...$issues): void
+    {
+        foreach ([
+            'SELECT 1 FROM publication_issues WHERE id IN (:issues) ORDER BY id FOR UPDATE',
+            'SELECT 1 FROM reading_positions WHERE issue_id IN (:issues) ORDER BY user_id, issue_id FOR UPDATE',
+        ] as $locking) {
+            $this->transaction()->executeQuery(
+                $locking,
+                ['issues' => array_map(static fn (Uuid $issue): string => $issue->toString(), $issues)],
+                ['issues' => ArrayParameterType::STRING],
+            )->free();
+        }
+    }
+
     #[\Override]
     public function join(Uuid $from, Uuid $into): void
     {
         $issues = ['from' => $from->toString(), 'into' => $into->toString()];
-        $connection = $this->transaction();
-        $connection->executeQuery('SELECT 1 FROM publication_issues WHERE id IN (:from, :into) ORDER BY id FOR UPDATE', $issues)->free();
-        $connection->executeQuery('SELECT 1 FROM reading_positions WHERE issue_id IN (:from, :into) ORDER BY user_id, issue_id FOR UPDATE', $issues)->free();
-        $connection->executeStatement(
+        $this->transaction()->executeStatement(
             <<<'SQL'
                 UPDATE reading_positions stored
                 SET page = CASE WHEN joined.observed_at > stored.observed_at THEN joined.page ELSE stored.page END,

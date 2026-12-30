@@ -1,6 +1,6 @@
 # Reading
 
-The Reading context keeps magazines, newspapers and other PDF files: titles, their issues, the files that hold an issue, and where each member stopped reading. Library finds the files, Transcode opens and draws them, Media stores the covers. Nothing in Catalog refers to an issue.
+The Reading context keeps magazines, newspapers and other PDF files: titles, their issues, the files that hold an issue, where each member stopped reading, and the pages they bookmarked. Library finds the files, Transcode opens and draws them, Media stores the covers. Nothing in Catalog refers to an issue.
 
 ## Domain Models
 
@@ -9,6 +9,7 @@ The Reading context keeps magazines, newspapers and other PDF files: titles, the
 | `Publication` | A title of a library. Its `titleKey` says which file names belong to it. A rename locks the title and leaves the key alone |
 | `Issue` | One number of a publication, with its `IssueDesignation`. A correction locks the designation, a move locks the publication |
 | `IssueCopy` | A file that holds an issue, with what the import found in it (`IssueContents`) |
+| `PageMark` | A member's bookmark of a page, with an optional note |
 
 An issue belongs to one library for good, that of its publication, so its row holds the library too: the live updates and the member reads use it.
 
@@ -24,7 +25,7 @@ An issue belongs to one library for good, that of its publication, so its row ho
 4. files the PDF through [`IssueFiling`](../../../src/Reading/Application/Service/IssueFiling.php), which decides under the lock which copy the file is. When another import took that copy in the meantime, the file is read and the transaction runs once more;
 5. removes the covers that no committed row uses.
 
-A file is known by its hash first and by its path second. When a file takes the name of another one, `IssueFiling` asks the file index where the contents of that other copy are now and moves the copy there, and so on along a chain of names, so that swapped or shifted names carry their issues with the reading positions along. The unique key on library and path is deferred for that. A copy whose contents are nowhere any more is removed when a known file took its path. A new file in its place replaces its contents and keeps the issue, unless another file of the issue still has the old contents: then it is a new issue.
+A file is known by its hash first and by its path second. When a file takes the name of another one, `IssueFiling` asks the file index where the contents of that other copy are now and moves the copy there, and so on along a chain of names, so that swapped or shifted names carry their issues with the reading positions and marks along. The unique key on library and path is deferred for that. A copy whose contents are nowhere any more is removed when a known file took its path. A new file in its place replaces its contents and keeps the issue, unless another file of the issue still has the old contents: then it is a new issue.
 
 `PublicationRepositoryInterface::lockLibrary()` holds back every other writer of the library's titles and issues: the row of the library `FOR KEY SHARE`, then a transaction-scoped advisory lock. No unique key could arbitrate two imports that find one issue, because what makes two files one issue is a comparison.
 
@@ -38,7 +39,7 @@ The designation of an issue is completed from the names of all of its files, the
 
 A damaged, encrypted or oversized PDF, and every PDF on a server that cannot confine the PDF programs, becomes an issue without pages. `CopyCondition` holds the reason. A readable file whose cover or text could not be read keeps its pages and is marked by `fully_read`. A later import of either reads the file again.
 
-A file that is gone keeps its copy, issue and positions; member reads leave out an issue while none of its copies is available in `library_file_index`, as they do for videos.
+A file that is gone keeps its copy, issue, positions and marks; member reads leave out an issue while none of its copies is available in `library_file_index`, as they do for videos.
 
 ## The best copy
 
@@ -75,6 +76,33 @@ On 5,980 generated pages of 700 words, a search took 2 to 17 ms, and 26 ms for a
 
 A report locks the member's row `FOR SHARE`, then the issue's row, then the position. `FOR KEY SHARE` on the member, which video progress takes, would pass the lock an account deletion holds, and the deletion would then hold positions that the report waits for. [`ReadingAccountDeletionLock`](../../../src/Reading/Infrastructure/Doctrine/ReadingAccountDeletionLock.php) takes a deleted member's positions in the order of issues before the cascade reaches them.
 
+[`MemberIssueWrite`](../../../src/Reading/Application/CommandHandler/MemberIssueWrite.php) is that transaction for every write of a member about an issue. It locks the account and the issue, answers 404 for an issue that the member cannot open, and hands the best copy to the write.
+
+## Page Marks
+
+`page_marks` holds the bookmarks: a row per member, issue and page, with an optional note. A mark belongs to the issue and to a page number, not to a file, so it stays through a renamed file, another copy and a file that is away for a while. It goes with its issue. A shorter file can leave marks past the end; their page number stays as it is, and a client opens the last page for them.
+
+| Route | Does |
+|-------|------|
+| `GET /api/reading/issues/{publicId}/marks` | Lists the member's marks of an issue by page |
+| `PUT /api/reading/issues/{publicId}/bookmarks/{page}` | Sets a bookmark. A body without `note` leaves a stored note alone, so a device that has not seen the note cannot erase it; an empty one or null removes it. A repeated request changes nothing, the time of the change included. A page that the issue does not have answers 422, unless a shorter file left a bookmark there |
+| `DELETE /api/reading/issues/{publicId}/bookmarks/{page}` | Removes it, and succeeds without one |
+| `GET /api/user/reading-marks` | Lists the marks of all issues that the member can open now, the last changed first. A note has to hold every word of `q` |
+
+Nobody sees another member's marks, administrators included. Marks in a library that the member can no longer open stay in the table and are answered again once the access is back.
+
+A note has at most 2,000 characters, and a member at most 2,000 marks in one issue. `SetBookmarkHandler` and its request check that for what a member sends. The table has no such constraint, because a join keeps every mark and both notes. The limit of marks is not exact: the devices of one member share the lock on the account, so requests at the same moment can pass it by a few.
+
+### Lock order
+
+A write locks the member's row `FOR SHARE`, the issue's row `FOR KEY SHARE`, and then the mark. Two devices that set one bookmark meet at the unique key on member, issue and page. Whatever removes or empties an issue locks more than one mark of a member and takes the same order as the account deletion: the issues, then their positions, then their marks by member, issue and ID. `IssueFiling` takes all of these locks before its first change, because a changed position can take `FOR KEY SHARE` on the member's row, and the deletion takes that row `FOR UPDATE` last.
+
+- A join locks both issues. Two bookmarks of one member on one page become one, with the older note first and a blank line between the two; equal notes stay one. The bookmark of the issue that stays keeps its ID.
+- An import removes an issue when another known file takes the path of its last copy. The cascade of the `DELETE` alone would take the marks in the order of its scan.
+- `ReadingAccountDeletionLock` takes the marks of a deleted member after the positions, by issue and ID.
+
+`PageMarkRaceTest` makes each of these meet an account deletion or another write. The deletion of a library cascades to marks without these locks; it and an account deletion both run again after a deadlock.
+
 ## Corrections
 
 Each correction is a command that a controller and a console command share, and runs in one transaction under the library's lock.
@@ -83,11 +111,13 @@ Each correction is a command that a controller and a console command share, and 
 |---------|--------|
 | `RenamePublicationCommand` | Names a title and locks the name |
 | `CorrectIssueCommand` | Sets fields of the designation and locks it; also places the issue under another title of its library |
-| `JoinIssuesCommand` | Moves the copies and positions of one issue into another and removes the emptied one. Where a member has a position in both, the later report stays and either read mark is kept |
+| `JoinIssuesCommand` | Moves the copies, positions and marks of one issue into another and removes the emptied one. Where a member has a position in both, the later report stays and either read mark is kept; [marks](#page-marks) are all kept |
 | `SeparateIssueCopyCommand` | Makes a copy an issue of its own, named after its file. The last copy of an issue cannot leave it |
 
 An issue stays in its library, because the members of another one may not open its files. The review list leaves out a file whose name says nothing once its issue's designation is locked, also when the designation is empty.
 
 ## Pages and Files
 
-`IssuePageController` serves page pictures and texts, `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, which names them by a digest of the library and the file's hash, so that no library shows a picture drawn from another one's file; the text of a page comes from `issue_page_texts`. The original needs the permission to download, which the [Download context](download.md) answers for the account.
+`IssuePageController` serves page pictures and texts, `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, which names them by a digest of the library and the file's hash, so that no library shows a picture drawn from another one's file; the text of a page comes from `issue_page_texts`. Besides the two widths for reading there is one of 240 pixels for an overview of all pages. The original needs the permission to download, which the [Download context](download.md) answers for the account.
+
+An issue names the one before and the one after it (`previous`, `next`), in the order of its title's list and without those whose files are gone. An issue never leaves its library, so whoever can open one can open its neighbours.

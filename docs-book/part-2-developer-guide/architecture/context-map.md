@@ -265,7 +265,7 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | Magazines, newspapers and other PDF files: titles, issues, the files that hold them, and members' reading positions |
+| **Responsibility** | Magazines, newspapers and other PDF files: titles, issues, the files that hold them, and members' reading positions and bookmarks |
 | **Namespace** | `App\Reading` |
 | **Aggregates** | `Publication`, `Issue`, `IssueCopy` (state objects) |
 | **Repositories** | `PublicationRepositoryInterface` |

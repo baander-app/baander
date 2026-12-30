@@ -274,7 +274,7 @@ Per-media-type sidebar configuration (`SidebarConfigState`).
 
 ### SidebarSection
 
-A group of sidebar entries (`SidebarSection`) with `id`, `label`, `type` and its `items`. An emptied section stays, so an entry that a member removed does not come back. The default sidebar of every media type ends with the section `<media>-yours`, which links to the party rooms and the downloads. A client shows the entries that it has a page for and keeps the others when it saves.
+A group of sidebar entries (`SidebarSection`) with `id`, `label`, `type` and its `items`. An emptied section stays, so an entry that a member removed does not come back. A saved sidebar is never merged with the default one: a migration adds the entry of a new page to the saved ones, as `Version20261230220000` does for the page of all bookmarks. The default sidebar of every media type ends with the section `<media>-yours`, which links to the party rooms and the downloads. A client shows the entries that it has a page for and keeps the others when it saves.
 
 ### SidebarItem
 

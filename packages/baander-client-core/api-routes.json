@@ -7636,6 +7636,16 @@
           "data.pageSizes",
           "data.hasText",
           "data.canDownload",
+          "data.previous.publicId",
+          "data.previous.designation.date",
+          "data.previous.designation.week",
+          "data.previous.designation.number",
+          "data.previous.designation.year",
+          "data.next.publicId",
+          "data.next.designation.date",
+          "data.next.designation.week",
+          "data.next.designation.number",
+          "data.next.designation.year",
           "data.copies.publicId",
           "data.copies.path",
           "data.copies.size",
@@ -7663,6 +7673,78 @@
       ],
       "responses": {
         "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{publicId}/marks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.page",
+          "data.note",
+          "data.createdAt",
+          "data.updatedAt"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/reading/issues/{publicId}/bookmarks/{page}",
+      "request": [
+        "note"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.page",
+          "data.note",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/reading/issues/{publicId}/bookmarks/{page}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/reading-marks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.page",
+          "data.note",
+          "data.createdAt",
+          "data.updatedAt",
+          "data.issue.publicId",
+          "data.issue.publication.publicId",
+          "data.issue.publication.title",
+          "data.issue.designation.date",
+          "data.issue.designation.week",
+          "data.issue.designation.number",
+          "data.issue.designation.year",
+          "data.issue.pageCount",
+          "data.issue.coverUrl",
+          "meta.last_page",
+          "meta.total"
+        ]
       }
     },
     {

@@ -13,6 +13,8 @@ errors:
     other_library: 'Et nummer bliver i sit bibliotek, og den valgte titel eller det valgte nummer hører til et andet.'
     same_issue: 'Et nummer kan ikke lægges sammen med sig selv.'
   last_copy: 'Nummeret har ingen anden kopi, så denne kan ikke skilles ud.'
+  no_such_page: 'Nummeret har ingen side {page}.'
+  too_many_marks: 'Nummeret har så mange bogmærker, som det kan have. Fjern et for at tilføje et nyt.'
   not_readable: 'Nummerets sider kan ikke læses.'
   page_not_ready: 'Siden er ikke klar endnu. Prøv igen om lidt.'
   page_not_drawn: 'Siden kunne ikke tegnes.'

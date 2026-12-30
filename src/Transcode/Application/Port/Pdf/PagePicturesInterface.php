@@ -9,8 +9,11 @@ use InvalidArgumentException;
 /** Pictures of the pages of a PDF, drawn when a reader asks for them and kept for the next reader. */
 interface PagePicturesInterface
 {
+    /** The width in pixels for an overview of a whole document. */
+    public const int OVERVIEW_WIDTH = 240;
+
     /** The widths in pixels that a page is drawn at. */
-    public const array WIDTHS = [1600, 2400];
+    public const array WIDTHS = [self::OVERVIEW_WIDTH, 1600, 2400];
 
     /**
      * The JPEG of a page. Waits while the page is drawn; the pages around it follow without a wait.
