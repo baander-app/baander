@@ -11,7 +11,7 @@ namespace App\Tests\Support\LockOrder;
  */
 final class NewRows
 {
-    /** @var array<string, array{set: array<int|string, string>, where: array<int|string, string>, creates: bool, key: list<string>}> by statement text */
+    /** @var array<string, array{set: array<int|string, string>, where: array<int|string, string>, cleared: list<string>, creates: bool, key: list<string>}> by statement text */
     private static array $columns = [];
 
     /** @var array<string, true> */
@@ -26,8 +26,8 @@ final class NewRows
      */
     public function named(string $sql, array $values): array
     {
-        ['set' => $set, 'where' => $where, 'creates' => $creates, 'key' => $key] = self::$columns[$sql] ??= self::columns($sql);
-        $free = [];
+        ['set' => $set, 'where' => $where, 'cleared' => $cleared, 'creates' => $creates, 'key' => $key] = self::$columns[$sql] ??= self::columns($sql);
+        $free = array_fill_keys($cleared, true);
         $own = false;
         $created = [];
         foreach ($values as $parameter => $value) {
@@ -39,7 +39,7 @@ final class NewRows
                 $created[$value] = true;
             } elseif ($column !== null) {
                 // An insert of several rows writes a column more than once.
-                $free[$column] = ($free[$column] ?? true) && ($known || $value === null && preg_match('/_(?:id|by)$/', $column) === 1);
+                $free[$column] = ($free[$column] ?? true) && ($known || $value === null && self::refers($column));
                 // An upsert finds no stored row under a key that names a new one.
                 $own = $own || $known && in_array($column, $key, true);
             }
@@ -54,7 +54,7 @@ final class NewRows
     /**
      * The column each parameter is written to or compared with.
      *
-     * @return array{set: array<int|string, string>, where: array<int|string, string>, creates: bool, key: list<string>}
+     * @return array{set: array<int|string, string>, where: array<int|string, string>, cleared: list<string>, creates: bool, key: list<string>}
      */
     private static function columns(string $sql): array
     {
@@ -67,6 +67,7 @@ final class NewRows
         return [
             'set' => self::inserted($split($head[1]), self::tokens(substr($sql, strlen($head[0])))),
             'where' => [],
+            'cleared' => [],
             'creates' => !$conflict,
             'key' => $split($target[1] ?? ''),
         ];
@@ -110,14 +111,15 @@ final class NewRows
     /**
      * The parameters an UPDATE assigns, and those the condition of an UPDATE, DELETE or SELECT compares a column of
      * its own table with. A comparison counts only when every row the statement names has to satisfy it, so not one
-     * inside parentheses, after NOT, beside OR, or of a column that can be another table's.
+     * inside parentheses, after NOT, beside OR, or of a column that can be another table's. `cleared` are the
+     * references that an UPDATE sets to a NULL in its text.
      *
      * @param list<string> $tokens
-     * @return array{set: array<int|string, string>, where: array<int|string, string>}
+     * @return array{set: array<int|string, string>, where: array<int|string, string>, cleared: list<string>}
      */
     private static function compared(array $tokens): array
     {
-        $found = ['set' => [], 'where' => []];
+        $found = ['set' => [], 'where' => [], 'cleared' => []];
         $words = array_map(strtolower(...), $tokens);
         $start = in_array($words[0] ?? '', ['update', 'delete', 'select'], true) ? self::target($words) : null;
         if ($start === null) {
@@ -141,6 +143,10 @@ final class NewRows
                     $found[$clause][$parameter] = $dot === false ? $name : substr($name, $dot + 1);
                 }
             }
+            if ($clause === 'set' && $depth === 0 && $word === 'null' && $words[$at - 1] === '='
+                && in_array($words[$at - 3], ['set', ','], true) && self::refers($words[$at - 2])) {
+                $found['cleared'][] = $words[$at - 2];
+            }
             $depth += ['(' => 1, ')' => -1][$word] ?? 0;
             if ($depth === 0) {
                 $clause = match ($word) {
@@ -152,7 +158,12 @@ final class NewRows
             }
         }
 
-        return $either ? ['set' => $found['set'], 'where' => []] : $found;
+        return $either ? [...$found, 'where' => []] : $found;
+    }
+
+    private static function refers(string $column): bool
+    {
+        return preg_match('/_(?:id|by)$/', $column) === 1;
     }
 
     /**

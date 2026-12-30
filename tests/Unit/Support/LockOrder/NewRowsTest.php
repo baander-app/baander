@@ -33,6 +33,12 @@ final class NewRowsTest extends TestCase
         self::assertSame(['where'], $this->rows->named('SELECT 1 FROM items t0 WHERE t0.party_id = ? FOR UPDATE', [1 => 'party']));
     }
 
+    public function testAReferenceThatTheTextSetsToNullRefersToNoRow(): void
+    {
+        self::assertSame(['user_id'], $this->rows->named("UPDATE x SET state = 'done', user_id = NULL, note = NULL, n = n + 1 WHERE id = ?", [1 => 'host']));
+        self::assertSame([], $this->rows->named('UPDATE x SET n = CASE WHEN user_id = NULL THEN 1 END WHERE id = ? AND user_id = NULL', [1 => 'host']));
+    }
+
     /** @return iterable<string, array{string, list<string>}> */
     public static function otherRows(): iterable
     {

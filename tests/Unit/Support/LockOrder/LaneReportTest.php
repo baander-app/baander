@@ -28,6 +28,13 @@ final class LaneReportTest extends TestCase
         );
     }
 
+    public function testASecondUpdateThatClearsAReferenceDoesNotLockItsParent(): void
+    {
+        $steps = self::report()->steps([['UPDATE marks SET note = 1', []], ['UPDATE marks SET user_id = NULL', ['user_id']]]);
+
+        self::assertSame([['marks' => 'FOR NO KEY UPDATE'], ['episodes' => 'FOR KEY SHARE']], array_column($steps, 'locks'));
+    }
+
     public function testAnUpdateOfAUniqueColumnTakesTheStrongerMode(): void
     {
         self::assertSame([['users' => 'FOR NO KEY UPDATE'], ['users' => 'FOR UPDATE']], self::locks('UPDATE users SET name = ?', 'UPDATE users SET email = ?', 'UPDATE users SET email = ?'));

@@ -47,6 +47,8 @@ final class PgroongaCleanupConventionTest extends TestCase
         'tests/Integration/StaleAlbumsReadQueryTest.php' => 1,
         // Analyzes five playback tables, none of which has a PGroonga index.
         'tests/Fixtures/Session/playback-snapshot-cost.php' => 1,
+        // `ANALYZE audio_rendition_runtime`; audio_rendition_runtime has no PGroonga index.
+        'tests/Integration/Transcode/AudioRenditionQueueTest.php' => 1,
         // Two `ANALYZE disc_menu_sessions`, before the purge's and the lapsed failure's plans;
         // disc_menu_sessions has no PGroonga index.
         'tests/Integration/Transcode/DiscMenuSessionStoreTest.php' => 2,
