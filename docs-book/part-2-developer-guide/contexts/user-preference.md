@@ -49,7 +49,7 @@ All endpoints require authentication and are scoped to the authenticated user.
 
 ### Sidebar Config
 
-Operates per media type. Valid media types: `music`, `movies`, `tv`, `podcasts`, `concerts`, `ebooks`.
+Operates per media type. Valid media types: `music`, `movies`, `tv`, `podcasts`, `concerts`, `ebooks`, `audiobooks`.
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -267,7 +267,7 @@ Per-media-type sidebar configuration (`SidebarConfigState`).
 |----------|------|-------------|
 | `id` | `Uuid` | Configuration identifier |
 | `userId` | `Uuid` | The user who owns this configuration |
-| `mediaType` | `string` | Media type (`music`, `movies`, `tv`, `podcasts`, `concerts`, `ebooks`) |
+| `mediaType` | `string` | Media type (`music`, `movies`, `tv`, `podcasts`, `concerts`, `ebooks`, `audiobooks`) |
 | `sections` | `SidebarSection[]` | The sections in their order, as the client sent them |
 | `createdAt` | `DateTimeImmutable` | Creation timestamp |
 | `updatedAt` | `DateTimeImmutable` | Last modification timestamp |

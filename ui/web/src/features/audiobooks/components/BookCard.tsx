@@ -6,10 +6,10 @@ import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText, ContentTextList } from '@/shared/typography'
 import type { Audiobook } from '../api/types'
 import { useBookActions } from '../hooks/use-book-actions'
+import { usePlayAction } from '../hooks/use-played-book'
 import { bookRoute } from '../lib/audiobook-routes'
 import { bookFullName, placeText } from '../lib/book-text'
 import { isFinished, leftText, lengthText } from '../lib/listening'
-import { playAudiobook } from '../services/play-audiobook'
 import { BookCover } from './BookCover'
 import { FinishedMark } from './FinishedMark'
 
@@ -75,6 +75,7 @@ export function BookCard({ book, shows = 'authors' }: BookCardProps) {
 export function ContinueListeningCard({ book }: { book: Audiobook }) {
   const cover = useRef<HTMLButtonElement>(null)
   const actions = useBookActions(book, cover)
+  const play = usePlayAction(book)
 
   return (
     <VideoContextActions actions={actions}>
@@ -82,8 +83,8 @@ export function ContinueListeningCard({ book }: { book: Audiobook }) {
         <CoverButton
           ref={cover}
           type="button"
-          aria-label={`Continue ${bookFullName(book)}`}
-          onClick={() => playAudiobook(book.publicId)}
+          aria-label={`${play.label} ${bookFullName(book)}`}
+          onClick={play.run}
         >
           <BookCover source={book.coverUrl} />
         </CoverButton>

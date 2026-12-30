@@ -11,12 +11,12 @@ import { ContentText, ContentTextList } from '@/shared/typography'
 import { useAdministeredAudiobook, useAudiobook } from '../api/hooks'
 import type { AudiobookDetail } from '../api/types'
 import { useStartBookCorrection } from '../hooks/book-correction-context'
-import { playLabel, useFinishedMarkActions } from '../hooks/use-book-actions'
+import { useFinishedMarkActions } from '../hooks/use-book-actions'
+import { usePlayAction } from '../hooks/use-played-book'
 import { bookRoute, seriesRoute } from '../lib/audiobook-routes'
 import { BOOK_CORRECTIONS } from '../lib/book-corrections'
 import { fileCountText } from '../lib/book-text'
 import { isFinished, leftText, lengthText } from '../lib/listening'
-import { playAudiobook } from '../services/play-audiobook'
 import { AuthorLinks } from './AuthorLinks'
 import { BookCover } from './BookCover'
 import { FileRows, FileTexts } from './BookFiles'
@@ -125,6 +125,7 @@ function BookDetails({ book }: { book: AudiobookDetail }) {
   const { publicId, authors, narrators, series, seriesPlace, year, publisher, description } = book
   const isAdmin = useIsAdmin()
   const isOpen = useMatch(bookRoute(publicId)) !== null
+  const play = usePlayAction(book)
   const marks = useFinishedMarkActions(book)
   const facts = [lengthText(book.durationMs), year, publisher, leftText(book)].filter(fact => fact !== null)
 
@@ -147,7 +148,7 @@ function BookDetails({ book }: { book: AudiobookDetail }) {
         {isFinished(book.listening) && <FinishedMark />}
       </Names>
       <Actions>
-        <Button onClick={() => playAudiobook(publicId)}>{playLabel(book)}</Button>
+        <Button onClick={play.run}>{play.label}</Button>
         {marks.map(({ label, run, disabled }) => (
           <Button key={label} variant="outline" disabled={disabled} onClick={run}>{label}</Button>
         ))}

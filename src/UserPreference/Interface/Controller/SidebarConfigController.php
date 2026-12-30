@@ -27,7 +27,7 @@ final class SidebarConfigController
 {
     use ApiResponsesTrait;
 
-    private const VALID_MEDIA_TYPES = ['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks'];
+    private const VALID_MEDIA_TYPES = ['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks', 'audiobooks'];
 
     public function __construct(
         private readonly SidebarConfigPortInterface $sidebarConfigPort,

@@ -6,17 +6,13 @@ import type { Audiobook } from '../api/types'
 import { bookRoute } from '../lib/audiobook-routes'
 import { BOOK_CORRECTIONS } from '../lib/book-corrections'
 import { isFinished, isStarted } from '../lib/listening'
-import { playAudiobook } from '../services/play-audiobook'
 import { useStartBookCorrection } from './book-correction-context'
+import { usePlayAction } from './use-played-book'
 
 export interface BookAction {
   label: string
   run: () => void
   disabled?: boolean
-}
-
-export function playLabel({ listening }: Pick<Audiobook, 'listening'>): string {
-  return isStarted(listening) ? 'Continue' : 'Play'
 }
 
 /** A started book can be marked as finished, or as one that was not begun, which forgets the place. */
@@ -39,6 +35,7 @@ export function useFinishedMarkActions({ publicId, listening }: Audiobook): Book
 /** The menu of a book. `control` gets the focus back from a correction that was opened there. */
 export function useBookActions(book: Audiobook, control: RefObject<HTMLElement | null>): BookAction[] {
   const navigate = useNavigate()
+  const play = usePlayAction(book)
   const marks = useFinishedMarkActions(book)
   const isAdmin = useIsAdmin()
   const start = useStartBookCorrection()
@@ -47,7 +44,7 @@ export function useBookActions(book: Audiobook, control: RefObject<HTMLElement |
     : []
 
   return [
-    { label: playLabel(book), run: () => playAudiobook(book.publicId) },
+    play,
     { label: 'Open', run: () => navigate(bookRoute(book.publicId)) },
     ...marks,
     ...corrections,

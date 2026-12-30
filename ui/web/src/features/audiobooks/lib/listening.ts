@@ -27,8 +27,11 @@ export function leftText({ listening, durationMs }: Pick<Audiobook, 'listening' 
 
 /** The chapter that a member stopped in, or null for a book that is not started. */
 export function chapterOfPosition(chapters: readonly BookChapter[], listening: ListeningState): number | null {
-  if (!isStarted(listening) || chapters.length === 0) return null
-  const { timeMs } = listening.position
+  return isStarted(listening) ? chapterAtTime(chapters, listening.position.timeMs) : null
+}
+
+export function chapterAtTime(chapters: readonly BookChapter[], timeMs: number): number | null {
+  if (chapters.length === 0) return null
 
   return Math.max(0, chapters.findLastIndex(({ startMs }) => startMs <= timeMs))
 }

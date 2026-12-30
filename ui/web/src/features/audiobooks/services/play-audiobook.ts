@@ -1,31 +1,11 @@
-import { toast } from 'sonner'
-
-/** Plays a book from `time`, in seconds of the whole book, or from where the member stopped. */
-export type AudiobookPlayer = (bookId: string, time?: number) => Promise<void>
-
-const noPlayer: AudiobookPlayer = () => Promise.reject(new Error('This page has no player for audiobooks.'))
-
-let player = noPlayer
-
-/** Gives the pages the player that they start books in, until the returned function takes it away. */
-export function provideAudiobookPlayer(next: AudiobookPlayer): () => void {
-  player = next
-  return () => {
-    if (player === next) player = noPlayer
-  }
-}
+import { playSpokenItem } from '@/features/player/services/spoken-controls'
 
 interface PlayOptions {
   /** Where to begin, in milliseconds of the whole book, as the server gives the chapters. */
   fromMs?: number
 }
 
-export async function playAudiobook(bookId: string, { fromMs }: PlayOptions = {}): Promise<void> {
-  try {
-    await player(bookId, fromMs === undefined ? undefined : fromMs / 1000)
-  } catch (error) {
-    toast.error('The audiobook could not be played.', {
-      description: error instanceof Error ? error.message : undefined,
-    })
-  }
+/** Plays a book from a place in it, or from where the member stopped. */
+export function playAudiobook(bookId: string, { fromMs }: PlayOptions = {}): Promise<void> {
+  return playSpokenItem(bookId, fromMs === undefined ? undefined : fromMs / 1000)
 }

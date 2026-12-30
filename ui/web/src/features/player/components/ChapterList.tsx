@@ -1,10 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
 import styled from 'styled-components'
 import { formatVideoTime } from '@/features/catalog/utils/video-time'
 import { chapterAt } from '@/features/session/services/spoken-item'
 import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
+import { useVirtualRows } from '@/shared/hooks/use-virtual-rows'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 
@@ -72,37 +71,16 @@ export function ChapterList({ item, time: now, onChoose }: ChapterListProps) {
   const { t } = useTranslation()
   const { chapters } = item
   const current = chapterAt(item, now).index
-  const scroller = useRef<HTMLDivElement>(null)
-  const [focused, setFocused] = useState(current)
-  const rows = useVirtualizer({
+  const { scroller, onKeyDown, height, rows, rowControl } = useVirtualRows({
     count: chapters.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: () => ROW_HEIGHT,
-    initialOffset: Math.max(0, (current - 3) * ROW_HEIGHT),
-    overscan: 4,
+    rowHeight: ROW_HEIGHT,
+    initialRow: current,
   })
 
-  const move = (event: KeyboardEvent) => {
-    const steps: Partial<Record<string, number>> = {
-      ArrowDown: focused + 1,
-      ArrowUp: focused - 1,
-      Home: 0,
-      End: chapters.length - 1,
-    }
-    const next = steps[event.key]
-    if (next === undefined || next < 0 || next >= chapters.length) return
-    event.preventDefault()
-    setFocused(next)
-    rows.scrollToIndex(next)
-    requestAnimationFrame(() => {
-      scroller.current?.querySelector<HTMLElement>(`[data-chapter='${next}']`)?.focus()
-    })
-  }
-
   return (
-    <Scroller ref={scroller} onKeyDown={move}>
-      <Rows style={{ height: rows.getTotalSize() }}>
-        {rows.getVirtualItems().map(({ index, start }) => {
+    <Scroller ref={scroller} tabIndex={-1} onKeyDown={onKeyDown}>
+      <Rows style={{ height }}>
+        {rows.map(({ index, start }) => {
           const { title, start: beginning } = chapters[index]
           const name = title ?? t('player.spoken.chapter', { number: index + 1 })
           const time = formatVideoTime(beginning)
@@ -116,11 +94,10 @@ export function ChapterList({ item, time: now, onChoose }: ChapterListProps) {
             >
               <Chapter
                 variant="ghost"
-                data-chapter={index}
                 aria-label={`${name}, ${time}`}
                 aria-current={index === current ? 'true' : undefined}
-                tabIndex={index === focused ? 0 : -1}
                 onClick={() => onChoose(index)}
+                {...rowControl(index)}
               >
                 <Name>{name}</Name>
                 <Start>{time}</Start>

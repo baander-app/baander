@@ -1,13 +1,16 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import { playSpokenItem, spokenControls } from '@/features/player/services/spoken-controls'
+import { spokenTime } from '@/features/player/stores/player-time-tracker'
+import { useSpokenStore } from '@/features/player/stores/spoken-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { pageOf, refusedWith, renderAt } from '../../../../../tests/pages'
 import { aBook, aGroup, bookDetails, chaptersOf, FINISHED, HOUR, NOT_BEGUN, stoppedAt } from '../../__tests__/fixtures'
 import type { Audiobook, AudiobookDetail, BookGroup } from '../../api/types'
-import { provideAudiobookPlayer } from '../../services/play-audiobook'
 import { AudiobooksHomePage } from '../AudiobooksHomePage'
 import { AuthorsPage, BookSeriesPage } from '../BookGroupsPage'
 import { BookPage } from '../BookPage'
@@ -17,11 +20,14 @@ import { BooksPage } from '../BooksPage'
 vi.mock('@/shared/api-client/axios-instance', () => ({
   AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn() },
 }))
+vi.mock('@/features/player/services/spoken-controls', () => ({
+  playSpokenItem: vi.fn(async () => undefined),
+  spokenControls: { setPlaying: vi.fn(async () => undefined) },
+}))
 
 const get = vi.mocked(AXIOS_INSTANCE.get)
 const put = vi.mocked(AXIOS_INSTANCE.put)
-const play = vi.fn(async () => undefined)
-const removals: (() => void)[] = []
+const play = vi.mocked(playSpokenItem)
 
 const server: {
   books: Audiobook[]
@@ -56,20 +62,23 @@ async function openMenu(user: ReturnType<typeof userEvent.setup>, element: HTMLE
   return within(await screen.findByRole('menu'))
 }
 
+const openedItem = (publicId: string): SpokenItemResource => (
+  { publicId, title: publicId, byline: null, coverUrl: null, duration: 1_800, files: [], chapters: [] }
+)
+
 const names = (cards: HTMLElement[]) => cards.map(card => card.getAttribute('aria-label'))
 
 beforeEach(() => {
   Object.assign(server, { books: [aBook()], started: [], authors: [], series: [], opened: null })
   get.mockImplementation(async url => ({ data: await answer(url) }))
   useSelectionStore.getState().clear()
-  removals.push(provideAudiobookPlayer(play))
+  useSpokenStore.getState().close()
   // Nothing has a size in jsdom, and a virtual list draws the rows that fit into one.
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480)
 })
 
 afterEach(() => {
   cleanup()
-  removals.splice(0).forEach(remove => remove())
   vi.restoreAllMocks()
   vi.clearAllMocks()
 })
@@ -243,6 +252,37 @@ describe('the page of a book', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(play).toHaveBeenCalledWith('salt-road', undefined)
+  })
+
+  it('follows the player while it plays the book, and stops it', async () => {
+    const user = userEvent.setup()
+    server.opened = bookDetails(aBook({ listening: stoppedAt(700_000) }), { chapters: chaptersOf(3) })
+    renderAt('/audiobooks/books/salt-road', PAGES)
+    await screen.findByRole('button', { name: 'Continue' })
+
+    act(() => {
+      useSpokenStore.getState().show(openedItem('salt-road'))
+      useSpokenStore.getState().observe({ isPlaying: true })
+      spokenTime.update(1_300)
+    })
+    expect(screen.getByRole('button', { name: /^Part 3/ })).toHaveAttribute('aria-current', 'true')
+    await user.click(screen.getByRole('button', { name: 'Pause' }))
+
+    expect(spokenControls.setPlaying).toHaveBeenCalledWith(false)
+    expect(play).not.toHaveBeenCalled()
+  })
+
+  it('keeps to itself while the player plays another book', async () => {
+    server.opened = bookDetails(aBook({ listening: stoppedAt(700_000) }), { chapters: chaptersOf(3) })
+    act(() => {
+      useSpokenStore.getState().show(openedItem('low-water'))
+      useSpokenStore.getState().observe({ isPlaying: true })
+      spokenTime.update(1_300)
+    })
+    renderAt('/audiobooks/books/salt-road', PAGES)
+
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Part 2/ })).toHaveAttribute('aria-current', 'true')
   })
 
   it('plays from a chapter that the arrow keys lead to', async () => {

@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { formatFileSize } from '@/features/library/utils/format'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import type { BookFile } from '../api/types'
-import { useVirtualRows, type RowControl } from '../hooks/use-virtual-rows'
+import { useVirtualRows, type RowControl } from '@/shared/hooks/use-virtual-rows'
 import { fileName, folderName } from '../lib/book-text'
 import { lengthText } from '../lib/listening'
 

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Play } from 'lucide-react'
+import { Pause, Play } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
@@ -16,9 +16,9 @@ import { BookCover } from '../components/BookCover'
 import { ChapterList } from '../components/ChapterList'
 import { FinishedMark } from '../components/FinishedMark'
 import { Fact, Header, Names, Title } from '../components/header-styles'
-import { playLabel } from '../hooks/use-book-actions'
+import { useCurrentChapter, usePlayAction } from '../hooks/use-played-book'
 import { BOOKS_ROUTE } from '../lib/audiobook-routes'
-import { chapterOfPosition, isFinished, leftText, lengthText } from '../lib/listening'
+import { isFinished, leftText, lengthText } from '../lib/listening'
 import { playAudiobook } from '../services/play-audiobook'
 
 /** The header stays in its place while the chapters scroll below it. */
@@ -80,6 +80,9 @@ function useDetailsBeside(bookId: string) {
 function OpenedBook({ book }: { book: AudiobookDetail }) {
   const { publicId, title, authors, chapters, listening } = book
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
+  const play = usePlayAction(book)
+  const currentChapter = useCurrentChapter(book)
+  const PlayIcon = play.label === 'Pause' ? Pause : Play
 
   return (
     <>
@@ -93,16 +96,16 @@ function OpenedBook({ book }: { book: AudiobookDetail }) {
         </Names>
         <Actions>
           <Button variant="ghost" onClick={() => showDetails({ type: 'audiobook', publicId })}>Details</Button>
-          <Button onClick={() => playAudiobook(publicId)}>
-            <Play size={14} fill="currentColor" aria-hidden="true" />
-            {playLabel(book)}
+          <Button onClick={play.run}>
+            <PlayIcon size={14} fill="currentColor" aria-hidden="true" />
+            {play.label}
           </Button>
         </Actions>
       </BookHeader>
       {chapters.length > 0 ? (
         <ChapterList
           chapters={chapters}
-          current={chapterOfPosition(chapters, listening)}
+          current={currentChapter}
           onPlay={({ startMs }) => playAudiobook(publicId, { fromMs: startMs })}
         />
       ) : <Notice><PageMessage>This audiobook has no chapters.</PageMessage></Notice>}

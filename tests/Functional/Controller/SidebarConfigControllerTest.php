@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  *   PUT    /api/user/sidebar-config/{mediaType}   update
  *   DELETE /api/user/sidebar-config/{mediaType}   reset to defaults (returns 200, not 204)
  *
- * Valid media types: music, movies, tv, podcasts, concerts, ebooks.
+ * Valid media types: music, movies, tv, podcasts, concerts, ebooks, audiobooks.
  */
 final class SidebarConfigControllerTest extends TestCase
 {
@@ -86,6 +86,15 @@ final class SidebarConfigControllerTest extends TestCase
             'ebooks-library' => ['All Titles' => '/reading/publications'],
             'ebooks-yours' => self::YOURS,
         ]];
+        yield 'audiobooks' => ['audiobooks', [
+            'audiobooks-quick-jump' => ['Home' => '/audiobooks'],
+            'audiobooks-library' => [
+                'All Audiobooks' => '/audiobooks/books',
+                'Authors' => '/audiobooks/authors',
+                'Series' => '/audiobooks/series',
+            ],
+            'audiobooks-yours' => self::YOURS,
+        ]];
     }
 
     /** @param array<string, array<string, string>> $expected */
@@ -121,7 +130,7 @@ final class SidebarConfigControllerTest extends TestCase
     {
         $user = $this->createTestUser();
 
-        foreach (['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks'] as $mediaType) {
+        foreach (['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks', 'audiobooks'] as $mediaType) {
             $response = $this->authenticatedRequest('GET', '/api/user/sidebar-config/' . $mediaType, $user);
             $this->assertSame(200, $response->getStatusCode(), "Media type '{$mediaType}' should be accepted.");
         }

@@ -11,7 +11,6 @@ import { BookCorrectionProvider } from '@/features/audiobooks/components/correct
 import { AudiobooksHomePage } from '@/features/audiobooks/pages/AudiobooksHomePage'
 import { BookPage } from '@/features/audiobooks/pages/BookPage'
 import { BooksPage } from '@/features/audiobooks/pages/BooksPage'
-import { provideAudiobookPlayer } from '@/features/audiobooks/services/play-audiobook'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { generateDpopKeyPair } from '@/shared/crypto/dpop-key-pair'
@@ -56,10 +55,6 @@ useAuthStore.setState({
   },
 } as never)
 useContextPanelStore.setState({ isOpen: new URLSearchParams(location.search).has('details') })
-// No player is on this page; what it would be told stands on the document for the test to read.
-provideAudiobookPlayer(async (bookId, time) => {
-  document.documentElement.dataset.played = `${bookId} from ${time ?? 'where it stopped'}`
-})
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider>
     <QueryClientProvider client={new OwnedQueryClient()}>

@@ -2,10 +2,10 @@ import { Play } from 'lucide-react'
 import styled from 'styled-components'
 import { formatVideoTime } from '@/features/catalog/utils/video-time'
 import { Button } from '@/shared/components/ui/button'
+import { useVirtualRows } from '@/shared/hooks/use-virtual-rows'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { BookChapter } from '../api/types'
-import { useVirtualRows } from '../hooks/use-virtual-rows'
 import { chapterName } from '../lib/book-text'
 
 const ROW_HEIGHT = 48

@@ -16,7 +16,12 @@ execFileSync('openssl', [
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   cacheDir: join(directory, 'vite'),
-  resolve: { alias: { '@': fileURLToPath(new URL('../../../src', import.meta.url)) } },
+  resolve: {
+    alias: {
+      '@/features/player/services/spoken-controls': fileURLToPath(new URL('player.ts', import.meta.url)),
+      '@': fileURLToPath(new URL('../../../src', import.meta.url)),
+    },
+  },
   plugins: [{
     name: 'temporary-files',
     closeBundle() {
