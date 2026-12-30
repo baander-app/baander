@@ -96,6 +96,8 @@ struct Book : MusicFixture
         engine.setLoudnessMeasurer(measurer);
         engine.setBackend(std::make_unique<MpvPlayer>());
         engine.setMpvOptionOverrides({{u"ao"_s, u"pcm"_s}, {u"ao-pcm-file"_s, output()}, {u"ao-pcm-waveheader"_s, u"no"_s},
+                                      // On a slow machine mpv opens its output anew for a file, which would begin the recording again.
+                                      {u"ao-pcm-append"_s, u"yes"_s},
                                       {u"audio-format"_s, u"float"_s}, {u"audio-samplerate"_s, QString::number(sampleRate)}, {u"audio-channels"_s, u"mono"_s}});
         spoken.setApiClient(&api.coreClient());
     }

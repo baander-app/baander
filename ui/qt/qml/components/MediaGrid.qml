@@ -29,6 +29,9 @@ FocusScope {
         return letters[0] === "#" ? letters.slice(1).concat("#") : letters;
     }
 
+    /** The tiles run on to the edge of the screen, and the one with the focus stays inside the safe area. */
+    readonly property int below: Theme.safeArea.vertical
+
     readonly property alias flickable: tiles
     /** What is seen of the tiles, with room for the ring of the focused one. */
     readonly property alias viewport: viewport
@@ -76,10 +79,10 @@ FocusScope {
     function ensureVisible(index) {
         const row = Math.floor(index / root.effectiveColumns);
         const top = row * tiles.cellHeight - tileSize.reachY;
-        const bottom = top + Math.min(tiles.height, tileSize.height + 2 * tileSize.reachY);
+        const bottom = top + Math.min(tiles.height - root.below, tileSize.height + 2 * tileSize.reachY);
         if (row === 0) root.scrollTo(-tiles.topMargin);
         else if (top < tiles.contentY) root.scrollTo(top);
-        else if (bottom > tiles.contentY + tiles.height) root.scrollTo(bottom - tiles.height);
+        else if (bottom > tiles.contentY + tiles.height - root.below) root.scrollTo(bottom - tiles.height + root.below);
     }
 
     function openLetterStrip() {
@@ -169,7 +172,7 @@ FocusScope {
         x: root.tilesX - viewport.overhang
         y: root.headerHeight
         width: Math.max(0, root.width - root.tilesX) + 2 * viewport.overhang
-        height: Math.max(0, root.height - root.headerHeight)
+        height: Math.max(0, root.height - root.headerHeight) + root.below
         clip: true
 
         GridView {
@@ -180,7 +183,7 @@ FocusScope {
             cellWidth: tileSize.width + Theme.tile.gap
             cellHeight: tileSize.height + Theme.tile.gap
             topMargin: root.verticalPadding
-            bottomMargin: root.verticalPadding
+            bottomMargin: root.verticalPadding + root.below
             // The grid moves the focus and scrolls by itself.
             interactive: false
             currentIndex: -1
