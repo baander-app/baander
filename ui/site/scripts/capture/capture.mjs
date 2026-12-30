@@ -33,8 +33,9 @@ import {
   SCALE, THEMES, WINDOW, chooseTheme, cropAround, leave, openFromSidebar, openWindow, playerCoverMissing, readCatalog, readFilms, readNotifications, signIn, smallestText,
 } from './application.mjs';
 import {
-  DISC_ACCOUNTS, NotReady, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, coverFailures,
+  DISC_ACCOUNTS, NotReady, READING_ACCOUNTS, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, coverFailures,
   discAccountProblems, discCatalogProblems, discLibraryProblems, filmProblems, libraryProblems, narrowViews, pendingWorkProblems,
+  readingLibraryProblems,
   settingProblems, settingValue, textProblems,
 } from './checks.mjs';
 import { BIG_BUCK_BUNNY, buildFilmManifest } from './film-manifest.mjs';
@@ -50,12 +51,14 @@ import movies from './scenes/movies.mjs';
 import parties from './scenes/parties.mjs';
 import player from './scenes/player.mjs';
 import playlists from './scenes/playlists.mjs';
+import reading from './scenes/reading.mjs';
 
-const SCENES = [library, movies, parties, equalizer, player, playlists, destinations, libraries, administration, discMenus];
+const SCENES = [library, movies, parties, equalizer, player, playlists, destinations, libraries, administration, discMenus, reading];
 
 // What each kind of preview must hold. A scene names its kind as `preview`; the sample library is
 // the default, and a run without --scene takes the sample library's scenes. A disc scene runs only
-// when it is named, against a preview whose only library is one movie's disc backups.
+// when it is named, against a preview whose only library is one movie's disc backups. The reading
+// scene runs only when named too: its preview has a library of magazines beside the sample libraries.
 const PREVIEWS = {
   sample: {
     accounts: SAMPLE_ACCOUNTS,
@@ -67,6 +70,12 @@ const PREVIEWS = {
       await setRuntimes(films, listed.movies);
       return [...catalogProblems(buildManifest(), await readCatalog(page)), ...filmProblems(films, listed)];
     },
+  },
+  reading: {
+    accounts: READING_ACCOUNTS,
+    libraryProblems: readingLibraryProblems,
+    accountProblems,
+    catalogProblems: () => [],
   },
   disc: {
     accounts: DISC_ACCOUNTS,

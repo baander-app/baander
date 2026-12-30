@@ -984,9 +984,12 @@ plays music, radio, films and series online. Open:
   were changed without a build.
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
-  memory. The desktop app forgets a page that it could not report before it quit. A search
-  does not mark its words on the picture of a page and knows no phrases. The TV modes leave
-  Reading out. EPUB books and comics are the next step.
+  memory. The desktop app forgets a page that it could not report before it quit. The TV
+  modes leave Reading out. The [plan for marks and views in the
+  reader](docs/plans/2026-12-30-2130-feat-reader-marks-and-views-plan.md) has open units:
+  the words of a page with their places, so that a search marks them and finds phrases,
+  highlights and copied text; then the order of a list, a filter for unread issues, and
+  marking a whole title as read and loving one. EPUB books and comics are the next step.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

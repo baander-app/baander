@@ -860,6 +860,13 @@ The page a member last saw in an [issue](#issue), with the time of the report. S
 the last page, or the member's own choice, sets the read mark, and the issue then opens at
 its first page again.
 
+### Page mark
+
+What a member leaves on a page of an [issue](#issue): a bookmark, with a note if they
+wrote one. It belongs to the issue and the page number, not to a [copy](#issue-copy),
+and is only ever shown to its member. An issue has at most one bookmark of a member on
+each page.
+
 ### Audiobook
 
 One recording of a book, in one file or in many, played as one item with one length and

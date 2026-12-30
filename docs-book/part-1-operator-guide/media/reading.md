@@ -40,6 +40,38 @@ Two files of one title that have as many pages and the same cover are copies of 
 
 An issue keeps its place, its corrections and the members' pages when you rename, move or replace its file and scan again. When a file is gone, another copy takes over; an issue without any file disappears from the apps and returns with its file.
 
+## The reader
+
+An issue opens at the page where the member stopped. Arrow keys, the space bar, the buttons at the sides and a swipe turn pages. The player bar is away while an issue is open; a button in the reader's upper bar pauses what plays, and on Android the system's media controls do.
+
+A panel beside the pages leads to any of them. On a narrow window and on a phone it covers the pages until one is chosen. It has three tabs:
+
+- **Pages** shows a small picture of every page, with a sign on those that are bookmarked.
+- **Bookmarks** lists the member's bookmarks in the issue.
+- **Search** looks for words in the issue.
+
+After a jump to another page, **Back to page 12** leads to where the member was reading, and again to the place before that. Such a look at another page does not move the reading position until the member turns a page there. On the last page the reader offers the next issue of the title, and on the first page the issue before it.
+
+The menu **View** has these choices. They count for all issues, and each device keeps its own:
+
+| Choice | Values |
+|--------|--------|
+| Pages | Two where they fit, one page, two pages |
+| Size | The whole page, or its width |
+| Paper | As printed, warm, dimmed or inverted. Warm and dimmed tint the page. Inverted makes light paper dark, photos included |
+
+With two pages the cover stands alone. **Shift pairs** moves the pairs by one page for an issue whose double pages do not fall together. Zoom reaches four times the size that fits.
+
+In the web app and the desktop app `B` sets or removes a bookmark, `O` opens and closes the panel, Backspace leads back after a jump, and `F` switches full screen.
+
+## Bookmarks
+
+**Bookmark** in the upper bar marks the page whose number the page field shows, and removes the mark again. A bookmark can carry a note. Bookmarks belong to the member who set them: nobody else sees them, administrators included. A device that has the issue open shows a bookmark from another one at once.
+
+The page **Bookmarks** under **Reading** lists the bookmarks of all issues, the last changed first, and finds them by the words of their notes. A note can be edited and a bookmark removed there too. Bookmarks of an issue that the member cannot open at the moment are kept and come back with it.
+
+A bookmark belongs to a page number of the issue, not to a file, so it stays when the file gets another name or another copy takes over. When a file is replaced by one with other pages, the bookmarks keep their numbers. When an administrator joins two issues, the bookmarks of both stay; two on one page become one with both notes. Deleting an account deletes its bookmarks.
+
 ## Search
 
 The search of the web app, the desktop app and the Android app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).

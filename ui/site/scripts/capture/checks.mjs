@@ -117,6 +117,18 @@ export function filmProblems(films, listed) {
   ];
 }
 
+// The library of magazines that the reading scene shows, beside the sample libraries, which stay as they are.
+export const READING_LIBRARY = 'magazines';
+export const READING_ACCOUNTS = SAMPLE_ACCOUNTS.map((account, index) => (index === 0 ? { ...account, libraries: [...account.libraries, READING_LIBRARY] } : account));
+
+/** How the libraries differ from the sample libraries and the one of magazines. */
+export function readingLibraryProblems(libraries) {
+  return [
+    ...libraryProblems(libraries.filter(library => library.slug !== READING_LIBRARY)),
+    ...(libraries.some(library => library.slug === READING_LIBRARY) ? [] : [`The library "${READING_LIBRARY}" is missing.`]),
+  ];
+}
+
 // The slug and container path of the only library a disc capture's preview may have: a movie
 // library whose folder holds one movie's disc backups, mounted read-only from dev.local.json.
 export const DISC_LIBRARY = { slug: 'movies', type: 'movie', path: '/media/movies' };
