@@ -121,11 +121,15 @@ void MemberLiveSession::release()
 
 void MemberLiveSession::registerAgain()
 {
-    phase_ = Phase::Registering;
+    const bool hasWaited = std::exchange(phase_, Phase::Registering) == Phase::Registering;
     // The report ended the registration, and an endpoint that has none asks again after a refusal.
     endpoint_.handleSocketClosed();
-    // The next connection registers by itself.
-    if (!socket_.isConnected()) return;
+    if (!socket_.isConnected()) {
+        // The next connection registers by itself, however late it comes.
+        if (!hasWaited) return deadline_.start(kConnection);
+        phase_ = Phase::Live;
+        return finish();
+    }
     endpoint_.sendRegistration();
     if (endpoint_.isRegistrationPending()) return deadline_.start(kRegistrationAnswer);
     phase_ = Phase::Live;

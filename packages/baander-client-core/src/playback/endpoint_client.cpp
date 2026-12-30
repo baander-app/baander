@@ -130,6 +130,7 @@ void PlaybackEndpointClient::detach()
     revision_ = -1;
     named_ = false;
     holdsPlayer_ = false;
+    isClosed_ = false;
     commandRevision_ = -1;
     effects_.clear();
 }
@@ -198,6 +199,7 @@ void PlaybackEndpointClient::bind(const Json &endpoint)
     };
     registrationTimer_.stop();
     registered_ = true;
+    isClosed_ = false;
     registrationPending_ = false;
     observeTimer_.repeat(observeInterval_);
     registered();
@@ -255,7 +257,8 @@ bool PlaybackEndpointClient::isNamed() const
 
 void PlaybackEndpointClient::letGoUnlessNamed()
 {
-    if (!registered_) return;
+    // The server may have written this before it had the report of the end.
+    if (!registered_ || isClosed_) return;
     if (ownsIncarnation(snapshot_["activeIncarnationId"].string())) holdsPlayer_ = true;
     const bool wasNamed = std::exchange(named_, isNamed());
     if (!wasNamed || named_) return;
@@ -399,6 +402,7 @@ void PlaybackEndpointClient::sendObserve()
 void PlaybackEndpointClient::close(std::optional<double> position, std::function<void(bool)> done)
 {
     holdsPlayer_ = false;
+    isClosed_ = true;
     if (api_ == nullptr || !endpoint_.isValid()) {
         scope_.post(loop_, [done = std::move(done)] { done(false); });
         return;

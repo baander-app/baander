@@ -192,6 +192,8 @@ private:
      * the target of a transfer.
      */
     bool holdsPlayer_ = false;
+    /** The end of this registration has been reported. */
+    bool isClosed_ = false;
 
     milliseconds observeInterval_{10'000};
     Timer observeTimer_;

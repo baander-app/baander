@@ -526,6 +526,27 @@ TEST_CASE("a transfer that did not come about silences only what it had started"
     }
 }
 
+TEST_CASE("an endpoint that has closed holds the player only once it plays again")
+{
+    Fixture f;
+    f.join();
+    f.receive(f.snapshot(2, Json::array(), "incarnation-1"));
+    f.endpoint->close({}, [](bool) {});
+    // The server wrote this before it had the report.
+    f.receive(f.snapshot(3, Json::array(), "incarnation-1"));
+    f.webSocket.last().close();
+    f.clock.advance(5s);
+    f.connect();
+    f.http.last().answer(200);
+    f.answerRegistration(4, 2);
+    // On a shared device this is another member's.
+    f.player.listenerPlays({"a"}, 0);
+    f.receive(f.snapshot(5).set("transfer", Json::object({{"targetIncarnationId", "incarnation-2"}})));
+    f.receive(f.snapshot(6));
+    CHECK(f.player.calls == Strings{"drop"});
+    CHECK(f.player.state.state == "playing");
+}
+
 // Reports
 
 TEST_CASE("the endpoint reports what plays at an interval")

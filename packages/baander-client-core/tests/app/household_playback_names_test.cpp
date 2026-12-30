@@ -401,6 +401,32 @@ TEST_CASE("what a member does after their turn stops nothing that the next one h
     CHECK(app.playsFor("a"));
 }
 
+TEST_CASE("what a member sends after their turn stops nothing of the next one when it is declined")
+{
+    App app;
+    app.send("b", kSong);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("b"); }));
+    auto &server = app.servers.of("b");
+    SUBCASE("while the news of the end of the turn is on its way") { server.relayDelay = 1s; }
+    SUBCASE("while the news comes just before the new registration") { server.relayDelay = 1ms; }
+    SUBCASE("when the server never heard of the end of the turn")
+    {
+        server.intercept = [](const FakePlaybackServer::Request &request) -> std::optional<Reply> {
+            return request.path == "/api/session/close" ? std::optional(Reply{.status = 0, .error = HttpError::Unreachable}) : std::nullopt;
+        };
+    }
+    app.call("members.choose", App::member("a"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.activeMember() == "a"; }));
+    app.send("a", kBook);
+    REQUIRE(app.clock.advanceUntil([&] { return app.playsFor("a"); }));
+    app.send("b", kSong);
+    REQUIRE(app.clock.advanceUntil([&] { return app.get("members.send")["question"]["member"] == Json("b"); }));
+    REQUIRE(app.call("members.declineSend") == "done");
+    app.clock.advance(5s);
+    CHECK(app.get("playback")["playing"] == Json(true));
+    CHECK(app.playsFor("a"));
+}
+
 TEST_CASE("a yes hands the television to the sender, and their pages wait for their PIN")
 {
     App app;

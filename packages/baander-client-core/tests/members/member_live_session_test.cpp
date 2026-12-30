@@ -204,7 +204,7 @@ TEST_CASE_FIXTURE(Fixture, "a new registration that the server refuses or leaves
     CHECK(answers == std::vector<std::string>{"released", "released"});
 }
 
-TEST_CASE_FIXTURE(Fixture, "a release waits for a connection that was lost")
+TEST_CASE_FIXTURE(Fixture, "a release waits for a connection that was lost, but not for long")
 {
     server.intercept = [](const auto &request) -> std::optional<test::FakePlaybackServer::Reply> {
         if (request.path != "/api/ws/tickets") return std::nullopt;
@@ -216,12 +216,30 @@ TEST_CASE_FIXTURE(Fixture, "a release waits for a connection that was lost")
     REQUIRE_FALSE(session->socket().isConnected());
     leave();
     CHECK(player.state.state == "stopped");
-    clock.advance(2min);
+    clock.advance(MemberLiveSession::kConnection - 1ms);
     CHECK(answers.empty());
     CHECK(closed().size() == 1);
-    server.intercept = nullptr;
+    SUBCASE("which comes back")
+    {
+        server.intercept = nullptr;
+        session->socket().networkChanged();
+        clock.settle();
+        CHECK(session->endpoint().isRegistered());
+        CHECK(answers == std::vector<std::string>{"released"});
+    }
+    SUBCASE("which stays away")
+    {
+        clock.advance(1ms);
+        CHECK(answers == std::vector<std::string>{"released"});
+        leave();
+        clock.advance(MemberLiveSession::kConnection);
+        CHECK(answers == std::vector<std::string>{"released", "released"});
+        server.intercept = nullptr;
+        clock.advance(1min);
+        CHECK(session->endpoint().isRegistered());
+    }
     clock.advance(1min);
-    CHECK(answers == std::vector<std::string>{"released"});
+    CHECK(answers.back() == "released");
 }
 
 TEST_CASE_FIXTURE(Fixture, "a member is released once at a time")

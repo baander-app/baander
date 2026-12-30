@@ -32,6 +32,8 @@ class MemberLiveSession
 public:
     /** How long the server may take to stop the session before the player is stopped without it. */
     static constexpr seconds kStopAnswer{5};
+    /** How long a release waits for a connection that was lost. Whoever uses the device next plays over their own one. */
+    static constexpr seconds kConnection{5};
     /** How long the server may take to register the device again before it is asked again. */
     static constexpr seconds kRegistrationAnswer{15};
 
@@ -59,7 +61,7 @@ public:
     void setListening(bool listening);
     /** The session's playback is on this device, by what the server said last. */
     bool playsHere() const;
-    /** Releases the member. `done` follows when the device is registered again, which waits for a connection. */
+    /** Releases the member. `done` follows when the device is registered again, or soon when there is no connection for that. */
     void leave(MemberDone done);
     /** Reports that the app ends or sleeps. `done` follows the answer. */
     void shutDown(std::function<void()> done);

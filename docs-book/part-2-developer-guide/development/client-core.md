@@ -412,9 +412,11 @@ Several members can be signed in on a television at the same time, and one of th
 
 `ActiveMember::switchTo()` releases the member before. Their session stops what it plays on
 the device, reports that registration as closed and registers the device again. The next
-member becomes active after that. A second switch is refused while one runs. `leave()`
-releases the member and leaves the device to nobody. A device without capabilities plays
-nothing, so it is not registered and a release has nothing to stop.
+member becomes active after that. When the connection of the member before is lost, the next
+one waits five seconds for it at most, and the device registers whenever it is back. A second
+switch is refused while one runs. `leave()` releases the member and leaves the device to
+nobody. A device without capabilities plays nothing, so it is not registered and a release has
+nothing to stop.
 
 The sessions follow `MemberStore`. A session ends when its member is removed, has to approve
 the device again, signs in with a new key, or belongs to another server than the current one.
