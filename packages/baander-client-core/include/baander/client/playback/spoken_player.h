@@ -61,7 +61,7 @@ public:
     /** Reads what an item has. The last one is kept for a few minutes. */
     void read(const std::string &publicId, std::function<void(const std::expected<SpokenItem, Failure> &)> done);
     using Done = std::function<void(const std::expected<void, Failure> &)>;
-    /** Reads the item and opens it. When the listener does something else meanwhile, this is done without it. */
+    /** Reads the item and opens it. When the listener does something else meanwhile, this fails as `overtaken`. */
     void start(const std::string &publicId, double seconds, double rate, bool paused, Done done = {});
     void open(SpokenItem item, double seconds, double rate, bool paused);
     /** Goes on, from the beginning when the item has ended. */
@@ -108,8 +108,6 @@ private:
     double rate_ = 1;
     /** The next play begins at the beginning. */
     bool ended_ = false;
-    /** Something was heard that no report tells of. */
-    bool unreported_ = false;
     std::optional<WallTime> reportedAt_;
     /** The next place that the player reaches is where the member went. */
     bool seeks_ = false;

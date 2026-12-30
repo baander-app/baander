@@ -47,6 +47,7 @@ PlayerHandlers SharedPlayer::handlers()
     handlers.silentChanged = toOwner(&PlayerHandlers::silentChanged);
     handlers.pauseChanged = toOwner(&PlayerHandlers::pauseChanged);
     handlers.waitingChanged = toOwner(&PlayerHandlers::waitingChanged);
+    handlers.loading = toOwner(&PlayerHandlers::loading);
     handlers.bufferWanted = toOwner(&PlayerHandlers::bufferWanted);
     handlers.bufferGrew = toOwner(&PlayerHandlers::bufferGrew);
     handlers.bufferFailed = toOwner(&PlayerHandlers::bufferFailed);

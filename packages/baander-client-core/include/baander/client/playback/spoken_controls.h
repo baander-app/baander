@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace baander::client {
 
@@ -50,26 +51,42 @@ public:
     double position() const;
     /** The one that was asked for last, until the other device reports it. */
     double rate() const;
-    /** Also while it loads. */
+    /** Also while it loads and while isResuming(). */
     bool isPlaying() const;
+    /** Play was asked for, and begins once the server has said where the member was. */
+    bool isResuming() const { return resumes_; }
     const std::optional<SleepTimer> &sleepTimer() const { return sleep_; }
     /** There is a queue to come back to. */
     bool canReturnToMusic() const { return !players_.queue.state().tracks.empty(); }
 
     /**
      * Plays an item from this time, or from where the member stopped. One that is open goes on, on the device where it
-     * is. When the listener does something else before it plays, this is done without it.
+     * is, unless this is a phone or tablet and that device is only paused: then it plays here. When the listener does
+     * something else before it has opened, this fails as `overtaken`.
      */
     void start(const std::string &publicId, std::optional<double> seconds, Done done);
     /** Plays it on this device of the account, whichever one plays now. */
     void startOn(const std::string &incarnationId, const std::string &publicId, std::optional<double> seconds, Done done);
+    /** A start waits for the server. Play and a pause are about its item then, and end no start. */
+    bool isStarting() const { return waiting_.has_value(); }
+    /** It opens paused. */
+    bool isStartPaused() const { return waiting_ && waiting_->paused; }
+    void playStart() { waiting_->paused = false; }
+    /** The present playback is silent at once, by `pausePresent`. */
+    void pauseStart(const std::function<void()> &pausePresent);
 
     void play();
     void pause();
     void togglePause();
+    /**
+     * Goes there at once, also while isResuming(). skip() counts from where play begins then, and the chapters beside the
+     * present one from where the listener stopped.
+     */
     void seek(double seconds);
-    void skipBack() { seek(position() - kSkipBackSeconds); }
-    void skipForward() { seek(position() + kSkipForwardSeconds); }
+    /** By so many seconds, negative for back. */
+    void skip(double seconds);
+    void skipBack() { skip(-kSkipBackSeconds); }
+    void skipForward() { skip(kSkipForwardSeconds); }
     void previousChapter();
     void nextChapter();
     /** Plays a chapter, also when the item stands paused. */
@@ -102,10 +119,27 @@ private:
 
     using Start = std::function<void(const PlaybackIntent &start, const Done &done)>;
 
+    struct WaitingStart
+    {
+        Done done;
+        bool paused = false;
+    };
+
+    /**
+     * Where a listener goes from this place in the item; nothing when there is no such place. `wayBack` is how far play has
+     * gone back from where they stopped, which can lead out of the chapter that they know themselves in.
+     */
+    using Move = std::function<std::optional<double>(const SpokenItem &item, double seconds, double wayBack)>;
+
     bool isRemote() const;
+    /** It plays or loads, and play does not only wait. */
+    bool isUnderWay() const;
     bool isHeard() const;
+    /** Play waits no longer. False when it did not. */
+    bool endResuming();
     /** Lets go of a start that waits for its answers, because the listener has done something else. */
     void dropStart();
+    void endStart(const std::expected<void, Failure> &outcome);
     void prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start);
     /** Fails after `patience` without an answer; 0 for that of every request. */
     void readHeard(const SpokenItem &item, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done);
@@ -118,6 +152,7 @@ private:
     /** Whether somebody else has playback and took the intent. */
     bool offered(PlaybackIntent::Action action, double value = 0) const;
     void load(const PlaybackIntent &start, const Done &done);
+    void go(Move move);
     /** Goes on playing at this time, which is where it stands or another one. */
     void playFrom(double seconds);
     /** Plays at a place that the listener has chosen in the open item. */
@@ -152,10 +187,16 @@ private:
         std::string episodeId;
         std::string showId;
     } show_;
-    Done started_;
+    /** The start that waits for its answers. */
+    std::optional<WaitingStart> waiting_;
+    /** The listener pauses the present playback, which is no other wish than the start. */
+    bool keepsStart_ = false;
     /** Ends with each start. */
     Scope starting_;
-    /** Ends with each wish about the open item. */
+    bool resumes_ = false;
+    /** What was pressed since then, in order. */
+    std::vector<Move> moves_;
+    /** Ends with endResuming(). */
     Scope resuming_;
     /** Ends with each other speed. */
     Scope rating_;

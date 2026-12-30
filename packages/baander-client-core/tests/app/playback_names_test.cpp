@@ -324,6 +324,52 @@ TEST_CASE("signing out tells the server first what was heard of a book")
     CHECK(asked("/api/auth/logout") == 1);
 }
 
+TEST_CASE("signing out tells the server first how far a film was watched, and nobody else afterwards")
+{
+    App app(true, "jam", "mobile");
+    const auto watched = [&app] {
+        std::vector<std::string> told;
+        for (const Json &body : app.server.bodies("/api/activity/videos/video-1/progress")) {
+            told.push_back(body["action"].string() + " " + body["positionSeconds"].dump());
+        }
+        return told;
+    };
+    using Told = std::vector<std::string>;
+    app.data["/api/activity/videos/video-1/progress"] = {.status = 200, .body = Json::object({{"data", Json::object()}})};
+    app.call("video.open", app.film());
+    REQUIRE(app.reaches("video", "state", "playing"));
+    app.player.reportDuration(6960);
+    app.player.playTo(100);
+    app.player.playTo(112);
+    Told before;
+    Told after{"pause 112"};
+    SUBCASE("while it plays") {}
+    SUBCASE("while it stands paused")
+    {
+        app.call("playback.pause");
+        before = {"pause 112"};
+    }
+    SUBCASE("while it stands paused at another place")
+    {
+        app.call("playback.pause");
+        app.call("playback.seek", Json::object({{"position", 300}}));
+        before = after = {"pause 112", "seek 300"};
+    }
+    REQUIRE(watched() == before);
+    app.call("session.logout");
+    REQUIRE(app.reaches("session", "signedIn", false));
+    app.clock.advance(1s);
+    CHECK(watched() == after);
+    CHECK(app.player.items.empty());
+
+    app.call("session.login", Json::object({{"email", "eve@baander.app"}, {"password", "secret123"}}));
+    REQUIRE(app.reaches("session", "signedIn", true));
+    app.clock.advance(1min);
+    app.call("session.logout");
+    app.clock.advance(1min);
+    CHECK(watched() == after);
+}
+
 TEST_CASE("a telephone keeps music on a metered connection within the limit that its person sets")
 {
     App app(true, "jam", "mobile");
@@ -607,6 +653,45 @@ TEST_CASE("a phone that comes back goes on with its music unless a device that t
     CHECK(app.get("playback")["remote"] == Json(other == "playing"));
     if (other == "paused") CHECK(app.get("playback")["title"] == Json("The song-1"));
     CHECK(app.player.opens.size() == 1);
+}
+
+TEST_CASE("a phone that comes back goes on with its book unless a device that took over is playing")
+{
+    App app(true, "jam", "mobile");
+    app.server.addDevice("Desktop").capabilities = Json::array({"song", "video", "spoken", "volume"});
+    app.data["/api/audiobooks/book-1"] = {.status = 200, .body = *Json::parse(R"({"data": {"title": "The Lighthouse Keeper",
+        "listening": {"position": {"file": "part-1", "offsetMs": 500000, "timeMs": 500000}, "finishedAt": null, "speed": null, "updatedAt": null}}})")};
+    app.data["/api/user/settings"] = {.status = 200, .body = Json::object({{"data", Json::array()}})};
+    app.call("spoken.start", Json::object({{"item", "book-1"}}));
+    REQUIRE(app.plays("The Lighthouse Keeper"));
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive() && app.server.commands.empty(); }));
+    app.call("playback.pause");
+    REQUIRE(app.clock.advanceUntil([&] { return app.server.observed == "paused"; }));
+    app.call("live.pause");
+    app.clock.advance(10min);
+    std::string other = "paused";
+    std::string holds = "song";
+    bool pausedAgain = false;
+    SUBCASE("which is paused") {}
+    SUBCASE("which is paused in the same book") { holds = "spoken"; }
+    SUBCASE("which is paused, and stays paused itself after a second press") { pausedAgain = true; }
+    SUBCASE("which plays") { other = "playing"; }
+    app.server.playOn("Desktop", {"song-9"}, 0, 540, other);
+    if (holds == "spoken") app.server.media = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
+    // The session's snapshot is there first.
+    app.data["/api/audiobooks/book-1"].delay = 1500ms;
+
+    for (const char *name : {"live.resume", "playback.play"}) app.calls.push_back(app.names.call(name, {}, [](const NamedOutcome &) {}));
+    REQUIRE(app.reaches("playback.devices", "connected", true));
+    app.clock.advance(1s);
+    const bool here = other == "paused";
+    CHECK(app.get("playback")["remote"] == Json(!here));
+    if (pausedAgain) app.call("playback.toggle");
+    app.clock.advance(10s);
+    CHECK(app.get("playback")["playing"] == Json(!pausedAgain));
+    CHECK(app.get("playback")["remote"] == Json(!here));
+    CHECK(app.server.clientIsActive() == (here && !pausedAgain));
+    if (here) CHECK(app.get("playback")["title"] == Json("The Lighthouse Keeper"));
 }
 
 TEST_CASE("a phone that is left right after a pause goes once its account knows of the pause")

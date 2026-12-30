@@ -99,7 +99,8 @@ public:
     void acceptSnapshot(const Json &snapshot);
     void sendObserve();
     /**
-     * Reports that this app's players have stopped and it is going away. The checkpoint carries
+     * Reports that this app's players have stopped and it is going away. What they play later is not this
+     * registration's, and nothing here silences it. The checkpoint carries
      * `position`, or the session's own one without it. `done` tells whether the server has it. The
      * endpoint may be detached before the answer.
      */
@@ -184,8 +185,13 @@ private:
 
     Json snapshot_;
     std::int64_t revision_ = -1;
-    /** The session named this endpoint, so its playback is this endpoint's to silence. */
     bool named_ = false;
+    /**
+     * What the player plays can be this session's: the session has named this endpoint as the one that plays, or a `start`
+     * has reached the player. On a shared device the player can be at another member's media, also while this endpoint is
+     * the target of a transfer.
+     */
+    bool holdsPlayer_ = false;
 
     milliseconds observeInterval_{10'000};
     Timer observeTimer_;

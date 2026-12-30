@@ -85,6 +85,8 @@ enum class PlayerEnd {
     Failed,
     /** No sound output could be opened, so another version of the media would not sound either. */
     NoOutput,
+    /** The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays. */
+    NoPlaces,
 };
 
 struct AudioOutput
@@ -162,6 +164,11 @@ struct PlayerHandlers
     std::function<void(ItemId, bool paused)> pauseChanged;
     /** The item waits for data, or no longer does. */
     std::function<void(ItemId, bool waiting)> waitingChanged;
+    /**
+     * Bytes of the item arrive. A player that can tell says so, at most once a second, while the item opens or waits.
+     * Without it an item that brings no sound for ten seconds counts as interrupted, and is opened again.
+     */
+    std::function<void(ItemId)> loading{};
     /** isExact() may have another answer. */
     std::function<void()> exactnessChanged;
     /** All outputs there are now, after followOutputs(). */

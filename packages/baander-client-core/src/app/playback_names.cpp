@@ -30,6 +30,7 @@ Json devicesOf(const PlaybackSessionClient &session)
             {"local", device.local},
             {"active", device.active},
             {"compatible", device.compatible},
+            {"plays", Json::Array(device.plays.begin(), device.plays.end())},
         }));
     }
     return Json::object({
@@ -47,6 +48,7 @@ Json devicesOf(const PlaybackSessionClient &session)
         {"failures", session.failures()},
         {"recovery", session.recoveryMessage()},
         {"recoveryRetryable", session.isRecoveryRetryable()},
+        {"awaitsSpoken", session.awaitsSpoken()},
     });
 }
 

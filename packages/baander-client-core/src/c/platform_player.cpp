@@ -82,6 +82,7 @@ std::int32_t numberOf(TrackKind kind)
 PlayerEnd endOf(double value)
 {
     if (value == double{BAANDER_END_FINISHED}) return PlayerEnd::Finished;
+    if (value == double{BAANDER_END_NO_PLACES}) return PlayerEnd::NoPlaces;
     return value == double{BAANDER_END_NO_OUTPUT} ? PlayerEnd::NoOutput : PlayerEnd::Failed;
 }
 
@@ -309,6 +310,7 @@ bool PlatformPlayer::report(std::int32_t event, std::int64_t id, double value)
     case BAANDER_ITEM_FRAME_RATE: return later(&PlayerHandlers::frameRate, of, value), true;
     case BAANDER_ITEM_HDR: return later(&PlayerHandlers::hdrChanged, of, value != 0), true;
     case BAANDER_ITEM_PASSTHROUGH: return later(&PlayerHandlers::passthroughChanged, of, value != 0), true;
+    case BAANDER_ITEM_LOADING: return later(&PlayerHandlers::loading, of), true;
     default: return false;
     }
 }

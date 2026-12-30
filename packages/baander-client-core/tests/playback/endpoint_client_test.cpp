@@ -502,6 +502,30 @@ TEST_CASE("playback the session no longer names is silenced")
     CHECK(f.player.calls.size() == 2);
 }
 
+TEST_CASE("a transfer that did not come about silences only what it had started")
+{
+    Fixture f;
+    f.join();
+    // On a shared device this is another member's.
+    f.player.listenerPlays({"a"}, 0);
+    const auto transferring = [&](int revision, Json commands) {
+        return f.snapshot(revision, std::move(commands)).set("transfer", Json::object({{"targetIncarnationId", "incarnation-1"}}));
+    };
+    f.receive(transferring(2, Json::array({f.command("c", "prepare", 2)})));
+    SUBCASE("when the destination declined it")
+    {
+        f.receive(f.snapshot(3));
+        CHECK(f.player.calls == Strings{"prepare", "drop"});
+        CHECK(f.player.state.state == "playing");
+    }
+    SUBCASE("when it plays already, and the server gave it up")
+    {
+        f.receive(transferring(3, Json::array({f.command("d", "start", 3)})));
+        f.receive(f.snapshot(4));
+        CHECK(f.player.calls == Strings{"prepare", "start", "drop", "stop"});
+    }
+}
+
 // Reports
 
 TEST_CASE("the endpoint reports what plays at an interval")

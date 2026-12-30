@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -13,8 +14,10 @@ import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.Util
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -197,7 +200,9 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         if (films.plays(item)) return films.seek(seconds)
         val entry = find(item) ?: return
         entry.isSettled = false
-        if (entry.item.source is Source.Buffer && !exo.isCurrentMediaItemSeekable) {
+        if (cannotBeginAt(seconds, entry)) {
+            giveUp(entry)
+        } else if (entry.item.source is Source.Buffer && !exo.isCurrentMediaItemSeekable) {
             // It was opened while it grew. As a whole file it has a length, with which ExoPlayer can jump in it.
             exo.addMediaSource(1, sourceOf(entry, whole = true))
             exo.seekTo(1, millisOf(seconds))
@@ -205,6 +210,16 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         } else {
             exo.seekTo(millisOf(seconds))
         }
+    }
+
+    /** In a file that names no places ExoPlayer begins at 0, wherever it is told to. */
+    private fun cannotBeginAt(seconds: Double, entry: Entry) =
+        seconds > 0 && entry.item.source is Source.Address && !exo.isCurrentMediaItemSeekable
+
+    /** The core asks the server for another version of the file then. */
+    private fun giveUp(entry: Entry) {
+        exo.stop()
+        entry.end(End.NO_PLACES)
     }
 
     override fun position(item: ItemId): Double = if (films.plays(item)) films.position() else find(item)?.let(::secondsOf) ?: 0.0
@@ -293,6 +308,8 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
         return when (val source = entry.item.source) {
             is Source.Address -> {
                 val uri = Uri.parse(source.url)
+                val arrivals = Arrivals(entry)
+                val network = DataSource.Factory { network.createDataSource().apply { addTransferListener(arrivals) } }
                 val factory = if (Util.inferContentType(uri) == C.CONTENT_TYPE_HLS) HlsMediaSource.Factory(network) else progressive(network)
                 factory.createMediaSource(media.setUri(uri).build())
             }
@@ -306,6 +323,23 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
 
     private fun progressive(data: DataSource.Factory) =
         ProgressiveMediaSource.Factory(data, SongExtractors()).setLoadErrorHandlingPolicy(Retries)
+
+    /** Tells once a second that an item that opens or waits is getting its bytes. ExoPlayer reads them on a thread of its own. */
+    private inner class Arrivals(private val entry: Entry) : TransferListener {
+        @Volatile
+        private var toldMillis = 0L
+
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+            val now = SystemClock.elapsedRealtime()
+            if (!isNetwork || now - toldMillis < ARRIVALS_EVERY_MILLIS) return
+            toldMillis = now
+            handler.post { if (!entry.isOver && (!entry.hasStarted || entry.waits)) entry.reports.loading() }
+        }
+
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {}
+    }
 
     // What ExoPlayer reports
 
@@ -340,6 +374,7 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
 
     private fun ready(entry: Entry) {
         if (!entry.hasStarted) {
+            if (cannotBeginAt(entry.item.start, entry)) return giveUp(entry)
             entry.hasStarted = true
             if (isBroadcast()) entry.originMillis = placeMillis()
             entry.reports.started()
@@ -382,6 +417,7 @@ class Media3Player(context: Context, private val looper: Looper, http: Call.Fact
 
     private companion object {
         const val POSITION_EVERY_MILLIS = 250L
+        const val ARRIVALS_EVERY_MILLIS = 1000L
         val MUSIC: AudioAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build()
     }
 }

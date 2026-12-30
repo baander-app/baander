@@ -67,11 +67,12 @@ void StreamRecovery::spend()
     countedAt_ = now;
 }
 
-void StreamRecovery::interrupted(Cause cause, double position)
+void StreamRecovery::interrupted(Cause cause, double position, milliseconds spent)
 {
     if (phase_ == Phase::None) {
         position_ = position;
         renewBudget();
+        budget_ -= spent;
         outage_ = std::exchange(networkChanged_, false);
         reloaded_ = false;
     } else if (phase_ != Phase::Loading) {

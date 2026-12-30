@@ -583,7 +583,12 @@ enum
     /** 1 when the screen shows the picture in high dynamic range, 0 when it does not. */
     BAANDER_ITEM_HDR = 15,
     /** 1 when the sound output decodes the sound itself, 0 when the player does. */
-    BAANDER_ITEM_PASSTHROUGH = 16
+    BAANDER_ITEM_PASSTHROUGH = 16,
+    /**
+     * Bytes of the item arrive. A player that can tell says so, at most once a second, while the item opens or waits.
+     * Without it an item that brings no sound for ten seconds counts as interrupted, and is opened again.
+     */
+    BAANDER_ITEM_LOADING = 17
 };
 
 /** Why an item ended. */
@@ -593,7 +598,9 @@ enum
     BAANDER_END_FINISHED = 0,
     BAANDER_END_FAILED = 1,
     /** No sound output could be opened, so another version of the media would not sound either. */
-    BAANDER_END_NO_OUTPUT = 2
+    BAANDER_END_NO_OUTPUT = 2,
+    /** The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays. */
+    BAANDER_END_NO_PLACES = 3
 };
 
 /** The event is one of BAANDER_ITEM_* and BAANDER_BUFFER_*. BAANDER_MISSING for a client without a player. */

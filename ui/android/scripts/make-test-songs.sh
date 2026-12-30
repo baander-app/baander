@@ -32,6 +32,8 @@ make -f lavfi -i "aevalsrc=$rise:s=44100:d=11.9" -c:a aac -b:a 48k -f segment -s
 make -f lavfi -i "aevalsrc=$rise:s=44100:d=10" -c:a aac -b:a 48k -f adts rising.aac
 # A station that sends MP3 has no header with a length.
 make -f lavfi -i "aevalsrc=$rise:s=44100:d=2" -c:a libmp3lame -b:a 64k -write_xing 0 -id3v2_version 0 station.mp3
-# A book with three chapters in its file, for a unit test.
+# The next two are for unit tests. A pipe cannot be written in twice, so the first file has no list of its places.
+make -f lavfi -i "aevalsrc=$rise:s=8000:d=2" -c:a pcm_s16le -f matroska pipe:1 >../../test/resources/without-places.mka
+# A book with three chapters in its file.
 printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=2\ntitle=Low Tide\n[CHAPTER]\nTIMEBASE=1/1\nSTART=2\nEND=4\ntitle=Fog\n[CHAPTER]\nTIMEBASE=1/1\nSTART=4\nEND=6\ntitle=The Long Night\n' |
     make -f lavfi -i "aevalsrc=$rise:s=22050:d=6" -f ffmetadata -i pipe:0 -map 0:a -map_chapters 1 -c:a aac -b:a 24k -movflags +faststart ../../test/resources/chapters.m4a

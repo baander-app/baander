@@ -169,7 +169,7 @@ void NowPlaying::readMusic(PlayingItem &item) const
     if (music.radio()) readStation(item);
     else if (players_.spoken.item()) readSpoken(item);
     else readSong(item);
-    item.waiting = music.isBuffering();
+    item.waiting = item.waiting || music.isBuffering();
     item.reconnecting = music.isRecovering();
     item.message = music.errorMessage();
 }
@@ -228,6 +228,7 @@ void NowPlaying::readSpoken(PlayingItem &item) const
     item.title = "Spoken audio";
     item.rate = spoken_.rate();
     item.playing = spoken_.isPlaying();
+    item.waiting = spoken_.isResuming();
     item.preparing = !isRemote() && players_.spoken.isPreparing();
     item.volume = players_.music.volume();
     const SpokenItem *open = spoken_.item();
@@ -260,7 +261,7 @@ void NowPlaying::readRemote(PlayingItem &item) const
         readSong(item);
     }
     item.remote = true;
-    item.playing = session.isPlaying();
+    item.playing = session.isPlaying() || item.waiting;
     item.duration = session.duration();
     item.volume = session.volume().value_or(1);
 }
@@ -328,13 +329,20 @@ void NowPlaying::followPosition()
 
 void NowPlaying::play()
 {
-    if (isVideoHere()) players_.video.resume();
+    if (spoken_.isStarting()) spoken_.playStart();
+    else if (isVideoHere()) players_.video.resume();
     else if (spoken_.item() != nullptr) spoken_.play();
     else if (players_.radio.state() == RadioPlayer::State::Failed) togglePause();
     else players_.music.play();
 }
 
 void NowPlaying::pause()
+{
+    if (spoken_.isStarting()) spoken_.pauseStart([this] { pausePresent(); });
+    else pausePresent();
+}
+
+void NowPlaying::pausePresent()
 {
     if (isVideoHere()) players_.video.pause();
     else if (spoken_.item() != nullptr) spoken_.pause();
@@ -343,6 +351,7 @@ void NowPlaying::pause()
 
 void NowPlaying::togglePause()
 {
+    if (spoken_.isStarting()) return spoken_.isStartPaused() ? play() : pause();
     if (isVideoHere()) return players_.video.togglePause();
     if (spoken_.item() != nullptr) return spoken_.togglePause();
     // A station whose streams have all failed has nothing to resume.
@@ -375,6 +384,12 @@ void NowPlaying::seek(double seconds)
     if (isVideoHere()) players_.video.seek(target);
     else if (spoken_.item() != nullptr) spoken_.seek(target);
     else players_.music.seek(target);
+}
+
+void NowPlaying::seekBy(double seconds)
+{
+    if (isVideoHere() || spoken_.item() == nullptr) seek(position() + seconds);
+    else if (item_.canSeek) spoken_.skip(seconds);
 }
 
 void NowPlaying::setVolume(double volume)

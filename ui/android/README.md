@@ -307,9 +307,15 @@ client. `PlaybackService` is the foreground service with the media session, and 
 - **Books and episodes.** Android's controls show the chapter as what plays and the book as its album, with the time in
   the chapter, the speed, and the two skips beside play. The core reports a position only after a jump, and
   `PresentedPlayer` counts on from there at the speed of the book. Another chapter and a skip start nothing in a book that
-  is paused. While the server prepares a file, the service waits as in an outage.
+  is paused. Without chapters the previous button leads to the beginning. While the server prepares a file, the service
+  waits as in an outage.
+- **Directions.** Android plays music more quietly while another app speaks. A book asks for the audio focus as speech
+  and pauses until the direction is over. When a book follows music without a pause, the keeper asks again.
 - **Last book after a restart.** The queue of songs is stored on the device. A book comes back with the place that the
-  server has, so the play button and the card in the quick settings wait up to ten seconds for the connection.
+  server has, so the play button and the card in the quick settings wait up to ten seconds for the connection. After a
+  book the queue is not what the person means, so without a connection the card offers nothing and the play button starts
+  no song. The service then waits up to ten minutes more for the book and ends. It ends at once when the server answers
+  that there is nothing, or with errors only.
 - **Other apps.** Only Android itself, what Android trusts to control media, such as a watch, and this app may connect to
   the session. Any other app would read there what the person listens to.
 - **Network.** The keeper calls `network.changed` when the client begins, when the device moves to another network, and
@@ -348,7 +354,7 @@ playlist, movie and series pages lie over it. `Kind.isOnTv` says which kinds a T
   screen, at most three, and lets go of the others. The songs have no numbered parts, so it also keeps the marks at
   which they begin.
 - **Pictures.** `Covers` reads them through `library.image`, in memory only and up to an eighth of the memory that
-  Android gives the app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
+  Android usually gives an app, because the server forbids to store them. A picture is decoded in the size it is shown in. A
   request ends when nothing on the screen waits for it any more: the core signs one request after the other, and a
   cover that has scrolled away would delay those in sight.
   After an outage it asks again once the live connection is back, and after 30 seconds at the latest.
@@ -421,8 +427,9 @@ the same whether this device or another one of the person plays, so the strip, t
   chapter, and `playback.seek` counts in the whole book. `ToPage` leads to the page of the book or the episode, which
   `playback.episode` tells apart.
 - **Devices.** `DevicesButton` opens the list and works on any page. "Play on…" in the menu of an item starts it there
-  with `playback.startOn`, or `spoken.startOn` for a book or an episode, and this device never loads it. Until the other
-  device plays or refuses, a notice names it, because a TV can ask its people for half a minute.
+  with `playback.startOn`, or `spoken.startOn` for a book or an episode, and this device never loads it. It names only
+  devices whose `plays` has the kind of the item, so a TV is missing for a book. Until the other device plays or refuses,
+  a notice names it, because a TV can ask its people for half a minute.
 - **Refusals.** The core's sentence appears as a notice, with "Play here anyway" when a lost device still holds the
   playback. `failures` counts them, since the second one has the same words as the first.
 - **Volume.** `MainActivity` gives the volume keys to another device while that one plays. Otherwise Android changes the
@@ -453,6 +460,13 @@ Before the first sample, 1.12 reads the title of every chapter in an MP4 file, w
 an M4B book of 3.7 hours with twelve chapters took 10 to 20 seconds to open that way, and the core begins again after ten.
 `SongExtractors` therefore hides the file's reference to its chapters, which come from the server. The same book then
 opened in 3.5 seconds. `FilmExtractors` leaves the reference in.
+
+While an MP4 file is open, Media3 keeps 32 bytes on the Java heap for each frame of its sound, and more while it reads them.
+For AAC at 44,100 Hz that is 5 MB for each hour, and 6 MB at the beginning. On an emulator whose apps have 192 MB, a book of
+20 hours in one file opened, and one of 40 hours failed with an `OutOfMemoryError`. The manifest asks for the large heap,
+which was 576 MB there: a file of 80 hours kept 397 MB, and one of 100 hours took 567 MB at the beginning, so there is no
+room for a longer one. Media3 has no smaller table, and a decoder takes one frame at a time, so frames cannot be put
+together in it.
 
 ## Dependency checksums
 

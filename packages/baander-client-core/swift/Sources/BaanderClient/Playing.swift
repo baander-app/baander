@@ -73,6 +73,8 @@ public struct PlayerEvents {
         case failed = 1
         /// No sound output could be opened, so another version of the media would not sound either.
         case noOutput = 2
+        /// The file names no places, so the player cannot begin or go on in the middle of it. From its beginning it plays.
+        case noPlaces = 3
     }
 
     weak var core: Core?
@@ -96,6 +98,9 @@ public struct PlayerEvents {
     public func waiting(_ waiting: Bool) { report(BAANDER_ITEM_WAITING, waiting ? 1 : 0) }
     /// The item is in memory up to here; 0 when that is unknown.
     public func buffered(_ seconds: Double) { report(BAANDER_ITEM_BUFFERED, seconds) }
+    /// Bytes of the item arrive. A player that can tell says so, at most once a second, while the item opens or waits.
+    /// Without it an item that brings no sound for ten seconds counts as interrupted, and is opened again.
+    public func loading() { report(BAANDER_ITEM_LOADING) }
     /// The item needs the bytes of its buffer, once for each buffer.
     public func needsBuffer() {
         if let buffer { core?.report(BAANDER_BUFFER_WANTED, buffer) }

@@ -37,6 +37,8 @@ constexpr const char *kAboveLimit = "The server cannot send this song within you
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
 /** A server that takes the connection and sends nothing keeps the player waiting without an end. */
 constexpr seconds kRadioStartsWithin{30};
+/** Bytes that arrive prolong an attempt to open a track, but not beyond this time without a sound. */
+constexpr std::chrono::minutes kLongestSilence{10};
 /** Some stations send a short message, for example that they cannot be heard in this country, and end. */
 constexpr double kRadioPlayedAfterSeconds = 30;
 
@@ -122,7 +124,9 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
         fail("Playback was interrupted and could not reconnect. Press play to try again.");
     });
     scope_.connect(sources_.resolved, [this](const std::string &track) { const Update update(*this); change_.resolvedTrack = track; });
-    scope_.connect(sources_.progressed, [this](const std::string &track) { progressed(track); });
+    scope_.connect(sources_.progressed, [this](const std::string &track) {
+        if (track == this->track()) progressed();
+    });
     scope_.connect(sources_.preparing, [this](const std::string &file) { const Update update(*this); awaitPreparation(file); });
 
     scope_.connect(settings_.audibleChanged, [this] { setAudioPreferences(AudioPreferences::fromPayload(settings_.audible())); });
@@ -164,6 +168,7 @@ PlayerHandlers MusicPlayback::handlers()
         .sampleRate = during(&MusicPlayback::sampleRateFound),
         .pauseChanged = during(&MusicPlayback::pausedByPlayer),
         .waitingChanged = during(&MusicPlayback::waitingChanged),
+        .loading = during(&MusicPlayback::loading),
         .exactnessChanged = scope_.callback([this] { const Update update(*this); change_.exactness = true; }),
         .outputsChanged = scope_.callback([this](std::vector<AudioOutput> outputs) { outputs_.setAvailable(std::move(outputs)); }),
         .bufferWanted = during(&MusicPlayback::bufferWanted),
@@ -906,6 +911,8 @@ void MusicPlayback::begin(double start, bool paused)
     fadeAsked_ = false;
     retriedAt_.reset();
     earlyEnd_.reset();
+    silentSince_.reset();
+    isPlaceless_ = false;
     position_ = std::max(0.0, start);
     duration_ = durationOf(song());
     paused_ = paused;
@@ -1048,6 +1055,7 @@ void MusicPlayback::adopt(ItemId id)
     unrecorded_ = !playsFiles();
     retriedAt_.reset();
     earlyEnd_.reset();
+    isPlaceless_ = false;
     recovery_.cancel();
     position_ = 0;
     duration_ = durationOf(song());
@@ -1107,6 +1115,14 @@ void MusicPlayback::fail(std::string message, std::string reason)
 
 void MusicPlayback::refuse(std::string message, std::string reason)
 {
+    if (std::exchange(isPlaceless_, false) && !isBesideQueue()) {
+        // The server keeps the place in a book, but nobody that in a song.
+        sources_.acceptFile(track());
+        retriedAt_.reset();
+        position_ = 0;
+        change_.position = true;
+        return load(0);
+    }
     if (!client_.skipsRefused || isBesideQueue()) return fail(std::move(message), std::move(reason));
     Skipped skipped = std::move(skipped_);
     skipped.songs.insert(track());
@@ -1419,6 +1435,12 @@ void MusicPlayback::waitingChanged(ItemId id, bool waiting)
     updateStall();
 }
 
+void MusicPlayback::loading(ItemId id)
+{
+    // A station can send for ever and never play.
+    if (id == current_ && !radio_) progressed();
+}
+
 void MusicPlayback::bufferWanted(BufferId id)
 {
     std::set<BufferId> read;
@@ -1449,7 +1471,8 @@ void MusicPlayback::ended(ItemId id, PlayerEnd end)
         if (items_[id].index < 0) return;
         adopt(id);
     }
-    if (end == PlayerEnd::Failed) return interrupted(StreamRecovery::Cause::Failure, position_);
+    if (end == PlayerEnd::NoPlaces) isPlaceless_ = true;
+    if (end != PlayerEnd::Finished) return interrupted(StreamRecovery::Cause::Failure, position_);
     if (endedEarly()) {
         const bool failed = sources_.failure(track()) != nullptr;
         return interrupted(failed ? StreamRecovery::Cause::Failure : StreamRecovery::Cause::Stall, position_);
@@ -1487,6 +1510,7 @@ void MusicPlayback::interrupted(StreamRecovery::Cause cause, double position)
     }
     addressExpired_ = sources_.forget(id);
     if (!reconnects()) return retrySource(position);
+    const milliseconds prolonged = std::max(milliseconds(0), silence() - StreamRecovery::kStep);
     sources_.dropEncode(id);
     ++load_;
     ++plan_;
@@ -1494,7 +1518,7 @@ void MusicPlayback::interrupted(StreamRecovery::Cause cause, double position)
     position_ = position;
     change_.position = true;
     setState(paused_ ? MusicState::Paused : MusicState::Loading);
-    recovery_.interrupted(cause, position);
+    recovery_.interrupted(cause, position, prolonged);
     if (paused_) recovery_.pause();
     updateStall();
 }
@@ -1515,9 +1539,10 @@ void MusicPlayback::retrySource(double position)
 
 void MusicPlayback::updateStall()
 {
-    const bool waits = radio_ ? state_ == MusicState::Loading
-                              : reconnects() && !paused_ && !preparing_ && !recovery_.isActive()
-                                    && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
+    const bool isSilent = !paused_ && !preparing_ && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
+    if (!isSilent) silentSince_.reset();
+    else if (!silentSince_) silentSince_ = loop_.now();
+    const bool waits = radio_ ? state_ == MusicState::Loading : isSilent && reconnects() && !recovery_.isActive();
     if (!waits) stall_.stop();
     else if (!stall_.isActive()) stall_.start(radio_ ? kRadioStartsWithin : StreamRecovery::kStep);
 }
@@ -1529,9 +1554,9 @@ void MusicPlayback::stalled()
     else interrupted(StreamRecovery::Cause::Stall, position_);
 }
 
-void MusicPlayback::progressed(const std::string &track)
+void MusicPlayback::progressed()
 {
-    if (track != this->track()) return;
+    if (silence() >= kLongestSilence) return;
     recovery_.progressed();
     if (stall_.isActive()) stall_.start(StreamRecovery::kStep);
 }
@@ -1621,6 +1646,7 @@ void MusicPlayback::finishFade()
     unrecorded_ = true;
     retriedAt_.reset();
     earlyEnd_.reset();
+    isPlaceless_ = false;
     recovery_.cancel();
     position_ = std::max(0.0, player_.position(current_));
     duration_ = fade.duration > 0 ? fade.duration : durationOf(currentTrack());

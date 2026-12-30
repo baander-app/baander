@@ -2,6 +2,8 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <ranges>
 #include <set>
 #include <string>
 #include <utility>
@@ -265,6 +267,248 @@ TEST_CASE("a source that stays silent counts as an interruption")
     f.advance(11s);
     REQUIRE(f.player.opens.size() == 2);
     CHECK(f.player.opens.back().start == 60);
+}
+
+namespace {
+
+/** The present item opens slowly from this place. */
+void arriveSlowly(Fixture &f, double start)
+{
+    REQUIRE(f.player.opens.size() == 1);
+    const auto arrives = [&f](int seconds) {
+        for (int passed = 0; passed < seconds; ++passed) {
+            f.advance(1s);
+            f.player.handlers().loading(f.player.currentId());
+        }
+    };
+    arrives(40);
+    CHECK(f.player.opens.size() == 1);
+    SUBCASE("until it opens")
+    {
+        f.player.openNow();
+        CHECK(f.playback->state() == MusicState::Playing);
+        // It waits again further on.
+        f.player.handlers().waitingChanged(f.player.currentId(), true);
+        arrives(25);
+        CHECK(f.player.opens.size() == 1);
+    }
+    SUBCASE("until nothing comes any more")
+    {
+        f.advance(9s);
+        CHECK_FALSE(f.playback->isRecovering());
+        f.advance(2s);
+        CHECK(f.playback->isRecovering());
+        REQUIRE(f.player.opens.size() == 2);
+        CHECK(f.player.opens.back().start == start);
+        // The same holds for the next connection.
+        arrives(40);
+        CHECK(f.player.opens.size() == 2);
+        f.advance(30s);
+        CHECK(f.player.opens.size() > 2);
+    }
+}
+
+} // namespace
+
+TEST_CASE("a file that arrives slowly is waited for")
+{
+    Fixture f;
+    f.patience = 10min;
+    f.restart();
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    SUBCASE("for a song")
+    {
+        f.start({song("a", 200)});
+        arriveSlowly(f, 0);
+    }
+    SUBCASE("for a book")
+    {
+        f.playback->playFiles({Json::object({{"kind", "spoken"}, {"publicId", "part-1"}, {"length", 144'000}})}, 0, 5000, false);
+        f.run();
+        arriveSlowly(f, 5000);
+    }
+}
+
+namespace {
+
+/** Bytes come every second and never a sound. Returns the minutes until playback gives up. */
+double trickle(Fixture &f)
+{
+    seconds passed{0};
+    for (; f.playback->state() != MusicState::Error && passed < 1h; ++passed) {
+        f.advance(1s);
+        if (!f.player.items.empty()) f.player.handlers().loading(f.player.currentId());
+    }
+    CHECK(f.playback->errorMessage() == "Playback was interrupted and could not reconnect. Press play to try again.");
+    return static_cast<double>(passed.count()) / 60;
+}
+
+} // namespace
+
+TEST_CASE("a file whose bytes trickle in without a sound is given up after ten minutes")
+{
+    Fixture f;
+    f.patience = 10min;
+    f.restart();
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    SUBCASE("that never opens")
+    {
+        f.start({song("a", 200)});
+        CHECK(trickle(f) == doctest::Approx(10.5).epsilon(0.06));
+        CHECK(f.player.opens.size() < 5);
+    }
+    SUBCASE("of a book")
+    {
+        f.playback->playFiles({Json::object({{"kind", "spoken"}, {"publicId", "part-1"}, {"length", 144'000}})}, 0, 5000, false);
+        f.run();
+        CHECK(trickle(f) == doctest::Approx(10.5).epsilon(0.06));
+    }
+    SUBCASE("that broke off once")
+    {
+        f.start({song("a", 200)});
+        f.advance(1min);
+        CHECK(trickle(f) < 10);
+    }
+    SUBCASE("and one that is chosen then has its own ten")
+    {
+        f.start({song("a", 200), song("b", 200)});
+        for (int passed = 0; passed < 540; ++passed) {
+            f.advance(1s);
+            f.player.handlers().loading(f.player.currentId());
+        }
+        REQUIRE(f.player.opens.size() == 1);
+        f.playback->playAt(1);
+        f.run();
+        CHECK(trickle(f) == doctest::Approx(10.5).epsilon(0.06));
+        SUBCASE("which play begins anew")
+        {
+            f.playback->play();
+            f.run();
+            CHECK(trickle(f) == doctest::Approx(10.5).epsilon(0.06));
+        }
+    }
+}
+
+namespace {
+
+constexpr const char *kNoOther = "audio_transcoding_disabled";
+
+/** The app of a telephone, whose server has only the original of these. */
+struct PlacelessFixture : Fixture
+{
+    explicit PlacelessFixture(bool converts)
+    {
+        skipsRefused = true;
+        restart();
+        servesOriginals = true;
+        if (!converts) incompatibility = kNoOther;
+    }
+};
+
+} // namespace
+
+TEST_CASE("a song in whose file the player finds no places plays from its beginning where the server has no other version")
+{
+    PlacelessFixture f(false);
+    f.start({song("a", 200), song("b", 200)});
+    f.player.playTo(42);
+    f.run();
+    REQUIRE(f.playback->state() == MusicState::Playing);
+    const auto jump = [&f](double to) {
+        f.playback->seek(to);
+        f.player.end(PlayerEnd::NoPlaces);
+        f.advance(3s);
+    };
+    SUBCASE("after a jump") { jump(100); }
+    SUBCASE("after another one")
+    {
+        jump(100);
+        f.player.playTo(5);
+        jump(50);
+        CHECK(std::ranges::count(f.deliveries, true, [](const Json &asked) { return asked["sourcePlaybackFailed"].boolean(); }) == 2);
+    }
+    SUBCASE("after a start in the middle")
+    {
+        f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+        f.playback->startQueue({song("a", 200), song("b", 200)}, 0, 42, false);
+        f.run();
+        REQUIRE(f.player.opens.back().start == 42);
+        f.player.opening = test::FakePlayer::Opening::Works;
+        f.player.end(PlayerEnd::NoPlaces);
+        f.advance(3s);
+    }
+    CHECK(f.playback->state() == MusicState::Playing);
+    CHECK(f.shown() == "a");
+    CHECK(f.playing() == "a");
+    CHECK(f.player.opens.back().start == 0);
+    CHECK(f.playback->position() == 0);
+    CHECK(f.playback->errorMessage().empty());
+
+    // It is not remembered as one that cannot play.
+    f.playback->playAt(1);
+    f.run();
+    f.playback->playAt(0);
+    f.run();
+    CHECK(f.playing() == "a");
+    CHECK_FALSE(f.deliveriesOf("a").back().contains("sourcePlaybackFailed"));
+}
+
+TEST_CASE("a song without places goes on at its place in the version that the server makes")
+{
+    PlacelessFixture f(true);
+    f.start({song("a", 200)});
+    f.player.playTo(42);
+    f.encodedTracks = {"a"};
+    f.playback->seek(100);
+    f.player.end(PlayerEnd::NoPlaces);
+    f.advance(3s);
+    CHECK(f.deliveriesOf("a").back()["sourcePlaybackFailed"] == Json(true));
+    CHECK(f.player.current().buffer != 0);
+    CHECK(f.player.current().start == 100);
+}
+
+TEST_CASE("a book in whose file the player finds no places keeps its place and does not begin again")
+{
+    PlacelessFixture f(false);
+    f.playback->playFiles({Json::object({{"kind", "spoken"}, {"publicId", "part-1"}, {"length", 3600}})}, 0, 0, false);
+    f.run();
+    f.player.playTo(42);
+    f.playback->seek(1800);
+    f.player.end(PlayerEnd::NoPlaces);
+    // The first new address could have been that of a copy.
+    f.advance(3s);
+    if (!f.player.items.empty()) f.player.end(PlayerEnd::NoPlaces);
+    f.advance(3s);
+    CHECK(f.playback->state() == MusicState::Error);
+    CHECK(f.playback->position() == 1800);
+    for (const PlayerItem &opened : f.player.opens | std::views::drop(1)) CHECK(opened.start == 1800);
+}
+
+TEST_CASE("the bytes of an item that has been left count for nothing")
+{
+    Fixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.start({song("a", 200), song("b", 200)});
+    const ItemId left = f.player.currentId();
+    f.playback->next();
+    f.run();
+    for (int passed = 0; passed < 11; ++passed) {
+        f.advance(1s);
+        f.player.handlers().loading(left);
+    }
+    CHECK(f.playback->isRecovering());
+}
+
+TEST_CASE("a station that sends and never plays is given up")
+{
+    Fixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.playback->playRadio({.url = "https://radio.baander.app/one", .title = "One", .stationId = "station-1"});
+    for (int passed = 0; passed < 120 && f.playback->state() == MusicState::Loading; ++passed) {
+        f.advance(1s);
+        f.player.handlers().loading(f.player.currentId());
+    }
+    CHECK(f.playback->state() == MusicState::Error);
 }
 
 TEST_CASE("a server that does not say how a track plays is asked again")

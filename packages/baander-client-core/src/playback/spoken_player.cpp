@@ -49,10 +49,7 @@ SpokenPlayer::SpokenPlayer(Loop &loop, MusicPlayback &music, const PlaybackAutho
     })
 {
     scope_.connect(music_.changed, [this](const MusicChange &change) { follow(change); });
-    scope_.connect(progress_.reported, [this](const QueuedReport &) {
-        unreported_ = false;
-        reportedAt_ = loop_.wallNow();
-    });
+    scope_.connect(progress_.reported, [this](const QueuedReport &) { reportedAt_ = loop_.wallNow(); });
     scope_.connect(authority_.steered, [this] { dropStart(); });
 }
 
@@ -98,7 +95,7 @@ void SpokenPlayer::start(const std::string &publicId, double seconds, double rat
 void SpokenPlayer::dropStart()
 {
     starting_.restart();
-    endStart({});
+    endStart(overtaken());
 }
 
 void SpokenPlayer::endStart(const std::expected<void, Failure> &outcome)
@@ -208,14 +205,12 @@ void SpokenPlayer::followPosition()
 {
     const SpokenItem::File &file = item_->files[static_cast<std::size_t>(music_.fileIndex())];
     position_ = file.start + std::min(music_.position(), file.duration);
-    const bool isHeard = music_.state() == MusicState::Playing && !music_.isSettling();
-    if (isHeard) unreported_ = true;
-    progress_.tick(position_, isHeard, loop_.wallNow());
+    progress_.tick(position_, music_.state() == MusicState::Playing && !music_.isSettling(), loop_.wallNow());
 }
 
 void SpokenPlayer::leave()
 {
-    if (item_ && unreported_) progress_.report("pause", position_, loop_.wallNow());
+    progress_.leave(position_, loop_.wallNow());
 }
 
 } // namespace baander::client

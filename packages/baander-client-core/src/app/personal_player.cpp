@@ -15,6 +15,7 @@ PersonalPlayer::PersonalPlayer(DevicePlayer &player, AccountSession &account, Li
     scope_.connect(account_.signingOut, [this] {
         // These reports need the session that signing out revokes.
         player_.players().spoken.reportPlace();
+        player_.players().video.reportPlace();
         player_.session().leave();
         reports_.discard();
     });

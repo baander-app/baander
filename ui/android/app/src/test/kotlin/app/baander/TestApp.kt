@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.baander.client.KeyStoreState
 import app.baander.client.SigningKey
 import app.baander.client.SigningKeyStore
+import app.baander.library.pictureMemory
 import app.baander.platform.LocalNetwork
 import app.baander.platform.ServerSearch
 import app.baander.settings.AppearanceModel
@@ -67,11 +68,11 @@ class TestApp {
     private val dns = Dns { host -> listOf(InetAddress.getByAddress(host, bytesOf(hosts[host] ?: host))) }
     val start by lazy { StartModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns, saved) }
     private val appearance by lazy { AppearanceModel(core, LookStore(context)) }
-    private val personal by lazy { PersonalModels(core) }
+    private val personal by lazy { PersonalModels(core, context.pictureMemory) }
 
     /** The same device as the TV of a household. */
     val household by lazy { HouseholdModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns) }
-    private val members by lazy { PersonalModels(core, isShared = true) }
+    private val members by lazy { PersonalModels(core, context.pictureMemory, isShared = true) }
 
     /** What the pages of Mira use while she has the TV. */
     val miraOnTv get() = members.of("user_mira", "mira" to household.turn)

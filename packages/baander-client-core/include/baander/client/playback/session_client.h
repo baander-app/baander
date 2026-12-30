@@ -57,6 +57,8 @@ struct PlaybackDestination
     bool active = false;
     /** It can play the kind of media that the session holds. */
     bool compatible = false;
+    /** The kinds of media that it can play: `song`, `video` and `spoken`. */
+    std::vector<std::string> plays = {};
 
     friend bool operator==(const PlaybackDestination &, const PlaybackDestination &) = default;
 };
@@ -104,6 +106,13 @@ public:
     void localQueueChanged();
     void localPositionChanged();
     /**
+     * The listener has pressed play on a book or an episode, and it plays as soon as the server has said where they were.
+     * Until this is taken back, what stands here counts as started again. A move to another device or a start there ends
+     * it: the move takes the play along, from the place that is shown.
+     */
+    void setPlaybackAwaited(bool awaited) { awaitsPlayback_ = awaited; }
+    bool awaitsPlayback() const { return awaitsPlayback_; }
+    /**
      * For an app that nobody uses now and that closes its connection next. The session hears what stands here, and then
      * that this device goes, so that another one can start at once. The player keeps what it has, and the entry for the
      * recovery stays. Nothing says that the device goes while something plays here or a transfer is open. `done` follows
@@ -133,6 +142,8 @@ public:
     /** This installation's endpoint, the same in every run unless another process has it. */
     const std::string &endpointId() const { return endpoint_.endpointId(); }
     bool isThisDevice(std::string_view incarnationId) const { return !incarnationId.empty() && incarnationId == ownIncarnation(); }
+    /** This is a phone or tablet and another device has the session, but is not playing: what the listener chooses plays here. */
+    bool playsChoicesHere() const { return transfer().empty() && mayTakeOver(); }
     /** The session knows this device, so it can play elsewhere and be played on. */
     bool isConnected() const { return endpoint_.isRegistered(); }
     /** The devices that are there now, this one first. */
@@ -176,6 +187,8 @@ public:
     std::string recoveryMessage() const;
     /** The recovery of earlier local playback got no answer and can be tried again. */
     bool isRecoveryRetryable() const { return recovery_ == Recovery::Retryable; }
+    /** A book or an episode was here before the app ended and has yet to come back, so the queue is not what played last. */
+    bool awaitsSpoken() const { return awaitsSpoken_; }
 
     /** Any of the state above except the position. */
     Signal<> changed;
@@ -250,6 +263,8 @@ private:
      * When the session names it no longer, somebody has ended its hold elsewhere.
      */
     bool playsOnBySession() const;
+    /** The device that has the session has declared that it can play such media. */
+    bool activePlays(const Json &media) const;
     /** Whether the session names the same media, queue and queue position. */
     bool sessionHolds(const PlaybackContent &content) const;
 
@@ -320,9 +335,11 @@ private:
 
     void enqueue(Operation operation);
     /** An empty target is this device. */
-    void enqueueTransfer(const std::string &incarnationId, bool silent);
+    void enqueueTransfer(const std::string &incarnationId, bool silent, std::function<void(bool ok)> done = {});
     /** The same for a title that the session does not hold yet. */
     void enqueueStart(const std::string &incarnationId, const PlaybackIntent &title);
+    /** What is to begin as soon as the server has said where; nothing while no play waits for that. */
+    std::optional<PlaybackIntent> awaitedTitle() const;
     /** The title that the running transfer brings; null without one. */
     const Json &requestedTitle() const;
     void startNext();
@@ -338,6 +355,8 @@ private:
     /** Asks no more for what only tells the session of playback here. */
     void dropPublication();
 
+    /** The live connection stands. A book or an episode that is awaited gets all its attempts again. */
+    void recoverOverNewConnection();
     void startRecovery();
     void finishRecovery(Recovery outcome);
     void saveRecord();
@@ -390,6 +409,8 @@ private:
     bool wasSilent_ = true;
     /** Somebody has started it here again since the session last named this device. */
     bool startedAgain_ = false;
+    /** See setPlaybackAwaited(). */
+    bool awaitsPlayback_ = false;
     /** The session's queue while it is the one of this device, so that a change here is one of the session's; null otherwise. */
     Json sharedQueue_;
     /** The listeners have been asked to let go of what plays here. */
@@ -428,9 +449,12 @@ private:
     Recovery recovery_ = Recovery::None;
     Json recoveryRecord_;
     int recoveryAttempts_ = 0;
+    bool awaitsSpoken_ = false;
     /** The endpoint may register: no earlier playback waits for its recovery. */
     bool endpointAttached_ = false;
     Timer recoveryTimer_;
+    /** Ends with each connection that begins the recovery again. */
+    Scope recovering_;
     MonotonicTime savedAt_{};
     std::int64_t savedRevision_ = -1;
 

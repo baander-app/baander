@@ -394,6 +394,38 @@ TEST_CASE("an app that Android ended after it was put away has its song back, pa
     CHECK(phone.server.observed == "paused");
 }
 
+TEST_CASE("an app that starts without a connection says that a book played last, beside the queue that it has at once")
+{
+    Phone phone;
+    phone.data["/api/audiobooks/book-1"] = {.status = 200, .body = *Json::parse(R"({"data": {"title": "The Lighthouse Keeper",
+        "listening": {"position": null, "finishedAt": null, "speed": null, "updatedAt": null}}})")};
+    phone.data["/api/user/settings"] = {.status = 200, .body = Json::object({{"data", Json::array()}})};
+    phone.signIn();
+    phone.playSongs({"song-1", "song-2"});
+    phone.call("spoken.start", Json::object({{"item", "book-1"}}));
+    REQUIRE(phone.reaches("playback", "kind", "spoken"));
+    REQUIRE(phone.reaches("playback", "playing", true));
+    phone.player.playTo(510);
+    REQUIRE(phone.clock.advanceUntil([&] { return phone.server.media["kind"] == Json("spoken") && phone.server.clientIsActive(); }));
+    phone.call("playback.pause");
+    REQUIRE(phone.clock.advanceUntil([&] { return phone.server.observed == "paused" && phone.server.commands.empty(); }));
+    phone.call("live.pause");
+    phone.clock.advance(5s);
+    phone.close();
+
+    phone.lose();
+    phone.open();
+    phone.clock.advance(1min);
+    CHECK(phone.get("playback")["title"] == Json("The song-1"));
+    CHECK(phone.get("playback.devices")["awaitsSpoken"] == Json(true));
+    phone.findAgain();
+    phone.call("network.changed", Json::object({{"metered", false}}));
+    REQUIRE(phone.reaches("playback", "title", "The Lighthouse Keeper"));
+    CHECK(phone.get("playback.devices")["awaitsSpoken"] == Json(false));
+    CHECK(phone.get("playback")["playing"] == Json(false));
+    CHECK(phone.get("playback.position")["position"] == Json(510));
+}
+
 TEST_CASE("headphones that are unplugged while music waits for the network leave the loudspeaker silent")
 {
     Phone phone;

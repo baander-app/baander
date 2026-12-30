@@ -42,11 +42,11 @@ struct PlayingItem
     bool live = false;
     /** Also while it loads. */
     bool playing = false;
-    /** It should play and waits for data. This and the next one are about what plays on this device. */
+    /** It should play and waits for data, or play was pressed and asks first where the member was. */
     bool waiting = false;
-    /** It was interrupted and is being connected again. */
+    /** On this device: it was interrupted and is being connected again. */
     bool reconnecting = false;
-    /** The server copies or converts it before it can play, which can take minutes. */
+    /** On this device: the server copies or converts it before it can play, which can take minutes. */
     bool preparing = false;
     /** Why the music or the radio of this device stopped, or which songs before it were skipped and why. */
     std::string message;
@@ -93,13 +93,14 @@ public:
     /** Goes to a place in the controlsItem(). */
     void seekControls(double seconds);
 
+    /** These three are for the book or the episode that was chosen last, also while its start waits for the server. */
     void play();
     void pause();
     void togglePause();
     void next();
     void previous();
     void seek(double seconds);
-    void seekBy(double seconds) { seek(position() + seconds); }
+    void seekBy(double seconds);
     void setVolume(double volume);
 
     /** Empties the music queue on the device that plays it, which ends its music. */
@@ -130,6 +131,7 @@ private:
     /** The item is on the screen of this device's video player. */
     bool isVideoHere() const;
     bool isRemote() const;
+    void pausePresent();
     PlayingItem read() const;
     /** The song or the station of this device, and how it goes. */
     void readMusic(PlayingItem &item) const;

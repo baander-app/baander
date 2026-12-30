@@ -161,6 +161,18 @@ class PresentedPlayerTest {
     }
 
     @Test
+    fun `without chapters a book goes back to its beginning, and nothing follows it`() {
+        open(book().copy(canSkip = false))
+        player.seekToPrevious()
+        assertEquals("playback.previous", core.last("playback"))
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_MEDIA_ITEM))
+        core.playback.value = song().copy(canSkip = false)
+        pass(1.0)
+        assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+    }
+
+    @Test
     fun `of a book it shows the chapter that plays, in the book`() {
         core.queue.value = queue("a", "b")
         open(book())

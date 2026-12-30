@@ -323,6 +323,30 @@ private slots:
         QCOMPARE(home.lastingFocusProblem(), QString());
     }
 
+    void aSendThatIsDeclinedLeavesWhatPlays_data()
+    {
+        QTest::addColumn<QString>("kind");
+        for (const QString &kind : {u"song"_s, u"spoken"_s, u"video"_s}) QTest::newRow(qPrintable(kind)) << kind;
+    }
+
+    void aSendThatIsDeclinedLeavesWhatPlays()
+    {
+        QFETCH(QString, kind);
+        Household home;
+        QVERIFY(home.open());
+        home.server.sendTransferPrepare(u"member-a"_s, mediaOf(kind));
+        const auto plays = [&] { return home.controller->nowPlaying().value(u"kind"_s) == kind && home.controller->nowPlaying().value(u"playing"_s).toBool(); };
+        QTRY_VERIFY(plays());
+        home.server.sendTransferPrepare(u"member-b"_s, mediaOf(u"song"_s));
+        QTRY_VERIFY(home.controller->sendArbitrator().promptOpen());
+        QTRY_VERIFY(home.hasFocus(u"tvPromptOverlay"_s));
+        home.press(Qt::Key_Escape, 600);
+        QVERIFY(!home.controller->sendArbitrator().promptOpen());
+        QVERIFY(plays());
+        QCOMPARE(home.controller->activeMemberId(), u"member-a"_s);
+        QCOMPARE(home.lastingFocusProblem(), QString());
+    }
+
     void nowPlayingOpensABookOverTheFilmsAndBackLeadsThere()
     {
         Household home;

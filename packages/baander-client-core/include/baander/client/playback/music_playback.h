@@ -387,6 +387,7 @@ private:
     void sampleRateFound(ItemId id, int rate);
     void pausedByPlayer(ItemId id, bool paused);
     void waitingChanged(ItemId id, bool waiting);
+    void loading(ItemId id);
     void bufferWanted(BufferId id);
 
     void queueChanged(const QueueChange &change);
@@ -472,7 +473,9 @@ private:
     void retrySource(double position);
     void updateStall();
     void stalled();
-    void progressed(const std::string &track);
+    void progressed();
+    /** How long the present silence has lasted; 0 while it sounds, is paused or waits for the server's conversion. */
+    milliseconds silence() const { return silentSince_ ? loop_.now() - *silentSince_ : milliseconds(0); }
 
     bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem && !playsFiles(); }
     void maybeFade();
@@ -582,6 +585,10 @@ private:
     StreamRecovery recovery_;
     /** Runs while the track should play, gives no sound, and no recovery is at work, and until a radio stream starts. */
     Timer stall_;
+    /** Since when the track should sound and does not, through every attempt to open it. */
+    std::optional<MonotonicTime> silentSince_;
+    /** The player has found no places in the file of the current track, which it can still play from the beginning. */
+    bool isPlaceless_ = false;
     /** Where a new source was last asked for, so that the same failure does not ask for ever. */
     std::optional<double> retriedAt_;
     /** How often in a row that has been there. */

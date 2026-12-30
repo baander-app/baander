@@ -47,9 +47,10 @@ Item {
     /** Plays from a time in the item, in seconds. */
     function playFrom(position) { root.start({ position: position }); }
 
+    /** A start that something else has overtaken before the item opened says nothing. */
     function start(place) {
         playback.call("spoken.start", Object.assign({ item: root.item.publicId }, place), answer => {
-            if (!answer.ok) DesktopToasts.refused(answer);
+            if (!answer.ok && answer.code !== "overtaken") DesktopToasts.refused(answer);
         });
     }
 

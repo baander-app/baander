@@ -190,6 +190,30 @@ private slots:
         QTRY_COMPARE(places, QStringList{u"1512000"_s});
     }
 
+    void howFarAFilmWasWatchedGoesOutBeforeAMemberIsSignedOut()
+    {
+        QStringList places;
+        Desktop desktop(*server_, directory_->path());
+        server_->others = [&](const LocalHttpServer::Request &request) {
+            if (request.path != u"/api/activity/videos/video-movie-arrival/progress"_s) return mediaFixtureHandler(request);
+            const QJsonObject body = QJsonDocument::fromJson(request.body).object();
+            places.append(body.value(u"action"_s).toString() + u' ' + QString::number(body.value(u"positionSeconds"_s).toDouble()));
+            return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{}}});
+        };
+        desktop.controller->playViewingItem(film());
+        QTRY_COMPARE(desktop.controller->videoEngine().state(), u"playing"_s);
+        QTRY_VERIFY(FakeVideoBackend::latest != nullptr);
+        FakeVideoBackend::latest->emitPosition(312);
+        QVERIFY(places.isEmpty());
+        desktop.controller->handleDesktopSigningOut();
+        QTRY_COMPARE(places, QStringList{u"pause 312"_s});
+        // The film ends with the session, and that is no second report.
+        desktop.controller->setDesktopSession(nullptr, {}, nullptr, {});
+        QTRY_COMPARE(desktop.controller->videoEngine().state(), u"idle"_s);
+        QTest::qWait(50);
+        QCOMPARE(places.size(), 1);
+    }
+
     void onlyAJumpIsAnnounced()
     {
         Desktop desktop(*server_, directory_->path());

@@ -39,13 +39,14 @@ fun DevicesButton(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Mod
     IconButton(icon, stringResource(R.string.devices_play_on), onOpen, modifier, on = if (playing.playback.remote) true else null)
 }
 
-/** Moves playback to the device that a person chooses, or starts [start] there. */
+/** Moves playback to the device that a person chooses, or starts [start] there. Only the devices that can play it are named then. */
 @Composable
 fun DevicesSheet(playing: Playing, onClose: () -> Unit, start: Start? = null) {
     val devices = playing.devices
+    val choices = if (start == null) devices.devices else devices.choicesFor(start.kind)
     Sheet(stringResource(R.string.play_on), onClose) {
         if (start != null) Words(start.title)
-        for (device in devices.devices) {
+        for (device in choices) {
             RadioRow(
                 if (device.local) thisDevice() else device.name,
                 isChosen = start == null && device.active,
@@ -62,7 +63,7 @@ fun DevicesSheet(playing: Playing, onClose: () -> Unit, start: Start? = null) {
                 enabled = if (start != null) devices.connected else device.active || devices.mayMove && device.compatible,
             )
         }
-        if (devices.others.isEmpty()) Words(stringResource(R.string.devices_no_other))
+        if (choices.all(Device::local)) Words(stringResource(R.string.devices_no_other))
         if (start == null) Trouble(playing, onClose)
         if (devices.message.isNotEmpty()) Words(devices.message, BaanderTheme.colors.destructive)
     }

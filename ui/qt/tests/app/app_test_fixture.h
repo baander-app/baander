@@ -53,6 +53,12 @@ LocalHttpServer::Response notHandled()
 class FakeVideoBackend : public MediaBackend
 {
 public:
+    FakeVideoBackend() { latest = this; }
+    ~FakeVideoBackend() override
+    {
+        if (latest == this) latest = nullptr;
+    }
+
     bool isAvailable() const override { return true; }
     bool initialize(const QMap<QString, QString> &options, QString *error) override
     {
@@ -113,7 +119,14 @@ public:
     bool observeProperty(const QString &) override { return true; }
     QVariant property(const QString &name) const override { return strings.value(name); }
     double volume() const { return doubles.value(QStringLiteral("volume"), 100.0); }
+    void emitPosition(double position)
+    {
+        position_ = position;
+        emit positionChanged(position_);
+    }
 
+    /** The one that a program under test has made last. */
+    static inline FakeVideoBackend *latest = nullptr;
     QString loadedUrl;
     int loadCount = 0;
     int stopCount = 0;

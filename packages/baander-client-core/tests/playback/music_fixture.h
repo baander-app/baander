@@ -144,6 +144,8 @@ struct MusicFixture : ApiFixture
     std::string incompatibility;
     /** The tracks that these two are about; empty for all. */
     std::set<std::string> refusedTracks;
+    /** They are only about another version of a file that the player could not play. */
+    bool servesOriginals = false;
     /** For how long an address is signed. */
     seconds signedFor{3600};
     /** The answers by path, in place of the usual ones. */
@@ -222,7 +224,7 @@ private:
     {
         deliveries.push_back(body);
         const std::string id = body["id"].string();
-        const bool plays = !refusedTracks.empty() && !refusedTracks.contains(id);
+        const bool plays = (!refusedTracks.empty() && !refusedTracks.contains(id)) || (servesOriginals && !body["sourcePlaybackFailed"].boolean());
         if (!refusalReason.empty() && !plays) {
             exchange.answer(refusalStatus, refusal("Refused.", Json::object({{"reason", refusalReason}})));
         } else if (!incompatibility.empty() && !plays) {

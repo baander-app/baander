@@ -129,6 +129,7 @@ void PlaybackEndpointClient::detach()
     snapshot_ = {};
     revision_ = -1;
     named_ = false;
+    holdsPlayer_ = false;
     commandRevision_ = -1;
     effects_.clear();
 }
@@ -255,11 +256,14 @@ bool PlaybackEndpointClient::isNamed() const
 void PlaybackEndpointClient::letGoUnlessNamed()
 {
     if (!registered_) return;
+    if (ownsIncarnation(snapshot_["activeIncarnationId"].string())) holdsPlayer_ = true;
     const bool wasNamed = std::exchange(named_, isNamed());
-    if (!wasNamed || named_ || player_ == nullptr) return;
+    if (!wasNamed || named_) return;
+    const bool heldPlayer = std::exchange(holdsPlayer_, false);
+    if (player_ == nullptr) return;
     PlaybackAdapter &player = *player_;
     player.dropPreparation();
-    if (player.observe().state == "playing") player.silenceLostPlayback();
+    if (heldPlayer && player.observe().state == "playing") player.silenceLostPlayback();
 }
 
 // Carrying out commands
@@ -305,6 +309,7 @@ void PlaybackEndpointClient::run(const PlaybackCommand &command, Done done)
     }
     if (command.type == "prepare") return prepare(command, std::move(done));
     if (player_ == nullptr) return done(refusal());
+    if (command.type == "start") holdsPlayer_ = true;
     player_->execute(command, checked(command, std::move(done)));
 }
 
@@ -393,6 +398,7 @@ void PlaybackEndpointClient::sendObserve()
 
 void PlaybackEndpointClient::close(std::optional<double> position, std::function<void(bool)> done)
 {
+    holdsPlayer_ = false;
     if (api_ == nullptr || !endpoint_.isValid()) {
         scope_.post(loop_, [done = std::move(done)] { done(false); });
         return;

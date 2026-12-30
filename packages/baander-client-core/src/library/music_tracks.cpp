@@ -94,7 +94,7 @@ Connection MusicTracks::collect(MusicChoice choice, Report report)
     if (!choice.queued) {
         if (const auto before = std::exchange(playing_, {}).lock()) {
             before->request.disconnect();
-            before->end(std::unexpected(failure("overtaken", "Something else was played.")));
+            before->end(overtaken());
         }
     }
     if (choice.what == What::Song) {

@@ -9,39 +9,51 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 
 /**
- * The right to be heard, which Android gives to one app at a time. A short sound of another app, such as a direction, is
- * not reported: Android itself then plays this app more quietly.
+ * The right to be heard, which Android gives to one app at a time. Android itself plays music more quietly during a short
+ * sound of another app, such as a direction. What is spoken pauses for it, because nobody understands two voices at once.
  */
 internal class AudioFocus(context: Context, private val changed: (Change) -> Unit) {
     enum class Change { GONE, GONE_FOR_A_WHILE, BACK }
     enum class Answer { GRANTED, LATER, REFUSED }
 
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build(),
-        )
-        .setAcceptsDelayedFocusGain(true)
-        .setOnAudioFocusChangeListener { change ->
-            when (change) {
-                AudioManager.AUDIOFOCUS_GAIN -> changed(Change.BACK)
-                AudioManager.AUDIOFOCUS_LOSS -> changed(Change.GONE)
-                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> changed(Change.GONE_FOR_A_WHILE)
-            }
-        }
-        .build()
-    private var isRequested = false
 
-    fun request(): Answer = when (audio.requestAudioFocus(request)) {
-        AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> Answer.GRANTED
-        AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> Answer.LATER
-        else -> Answer.REFUSED
-    }.also { isRequested = it != Answer.REFUSED }
+    /** Android knows the app by it, so a request for speech takes the place of the one for music. */
+    private val listener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> changed(Change.BACK)
+            AudioManager.AUDIOFOCUS_LOSS -> changed(Change.GONE)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> changed(Change.GONE_FOR_A_WHILE)
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> if (current == speech) changed(Change.GONE_FOR_A_WHILE)
+        }
+    }
+    private val music: AudioFocusRequest = requestFor(AudioAttributes.CONTENT_TYPE_MUSIC)
+    private val speech: AudioFocusRequest = requestFor(AudioAttributes.CONTENT_TYPE_SPEECH)
+
+    /** The one that Android has granted or keeps for later. */
+    private var current: AudioFocusRequest? = null
+
+    private fun requestFor(content: Int): AudioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(content).build())
+        .setAcceptsDelayedFocusGain(true)
+        .setWillPauseWhenDucked(content == AudioAttributes.CONTENT_TYPE_SPEECH)
+        .setOnAudioFocusChangeListener(listener)
+        .build()
+
+    fun request(isSpoken: Boolean): Answer {
+        val request = if (isSpoken) speech else music
+        val answer = when (audio.requestAudioFocus(request)) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> Answer.GRANTED
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> Answer.LATER
+            else -> Answer.REFUSED
+        }
+        current = request.takeIf { answer != Answer.REFUSED }
+        return answer
+    }
 
     fun abandon() {
-        if (!isRequested) return
-        isRequested = false
-        audio.abandonAudioFocusRequest(request)
+        current?.let(audio::abandonAudioFocusRequest)
+        current = null
     }
 }
 

@@ -63,6 +63,7 @@ internal class Told : FilmReports {
     override fun ended(end: End) = tell("ended $end")
     override fun sampleRate(rate: Int) = tell("rate $rate")
     override fun waiting(waiting: Boolean) = tell(if (waiting) "waits" else "goes on")
+    override fun loading() {}
 
     override fun position(seconds: Double) {
         positions += seconds

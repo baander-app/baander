@@ -30,7 +30,8 @@ ClientActions {
             if (root.lastStart !== start) return;
             root.awaited = "";
             if (answer.ok) root.started();
-            else root.refusal = answer.error;
+            // Somebody has chosen something else meanwhile.
+            else if (answer.code !== "overtaken") root.refusal = answer.error;
         });
     }
 }
