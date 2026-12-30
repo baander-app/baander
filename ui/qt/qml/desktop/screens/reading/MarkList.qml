@@ -1,0 +1,105 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/** The bookmarks of the open issue in the order of its pages. */
+FocusScope {
+    id: root
+    property var client: null
+    property string issueId: ""
+
+    readonly property alias read: marksRead
+    readonly property alias list: list
+    readonly property alias message: message
+    readonly property alias stateView: stateView
+    readonly property alias menu: markMenu.menu
+
+    signal pageChosen(int page)
+
+    /** Whether the first bookmark gets the keys as soon as it is there. */
+    property bool awaited: false
+
+    /** Gives the keys to the first bookmark. */
+    function takeFocus() {
+        const first = list.itemAtIndex(0);
+        root.awaited = !first;
+        if (first) first.forceActiveFocus(Qt.TabFocusReason);
+        else root.forceActiveFocus();
+    }
+
+    ClientRead {
+        id: marksRead
+        client: root.client
+        name: root.issueId.length > 0 ? "reading.marks" : ""
+        parameters: ({ issueId: root.issueId })
+    }
+
+    MediaStateView {
+        id: stateView
+        width: parent.width
+        loading: marksRead.loading
+        errorMessage: marksRead.errorMessage
+        loadingText: "Loading the bookmarks…"
+        onRetryRequested: marksRead.retry()
+    }
+
+    DesktopText {
+        id: message
+        objectName: "readerMarksMessage"
+        x: 16
+        y: 16
+        width: parent.width - 32
+        visible: text.length > 0 && !stateView.active
+        text: marksRead.value ? marksRead.value.message || "" : ""
+        color: DesktopTheme.color.mutedForeground
+        fit: "wrap"
+
+        DesktopAnnouncement {
+            item: message
+            text: message.text
+            urgent: false
+        }
+    }
+
+    ListView {
+        id: list
+        anchors.fill: parent
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        visible: !stateView.active
+        topMargin: 8
+        bottomMargin: 8
+        clip: true
+        spacing: 2
+        boundsBehavior: Flickable.StopAtBounds
+        Accessible.role: Accessible.List
+        Accessible.name: "Bookmarks"
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        onCountChanged: if (root.awaited && list.count > 0 && root.activeFocus) Qt.callLater(root.takeFocus)
+
+        ArrowGroup {}
+
+        model: DesktopRowModel {
+            items: marksRead.rows
+            keyField: "key"
+        }
+        delegate: MarkRow {
+            width: ListView.view.width
+            mark: JSON.parse(model.json)
+            onOpened: root.pageChosen(mark.openPage)
+            onMenuRequested: (source, x, y) => markMenu.show(mark, source, x, y)
+        }
+    }
+
+    FocusReveal {
+        view: list
+        margin: 8
+    }
+
+    MarkMenu {
+        id: markMenu
+        onOpened: mark => root.pageChosen(mark.openPage)
+    }
+}

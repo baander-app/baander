@@ -1598,13 +1598,34 @@ its PDF, and an administrator corrects it. `IssueCorrections` holds the dialog f
 what a key, the wheel, a mouse or a finger does; `ReaderStage` places the pages and passes the input on. The core also
 holds the pictures of the pages around the shown one. `PagePictureProvider` takes them from it as
 `image://pages/{issue}/{page}/{width}` and decodes each for the size it is shown in, so that its letters are clear.
-Music goes on, and the player bar stays. While a control has the focus, or the pointer has moved in the last three seconds, the
-reader shows its two bars.
+Music goes on, and a button in the upper bar pauses it, because the player bar is away. While a control has the focus, or
+the pointer has moved in the last three seconds, the reader shows its two bars.
+
+The menu "View" (`ReaderViewMenu`) lists the choices that the core gives for the layout, the size and the paper, and the
+core keeps them for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the last
+part of a picture's address (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
+paper also shows with the software renderer, and the page before stays until the new one is made.
+
+`ReaderPanel` stands at the right with three tabs, or over the pages where the reader is less than 768 px wide. The width
+of the reader decides, because the window is never narrower than 800 px.
+
+- `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
+  the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.
+- `MarkList` has the bookmarks of the issue (`reading.marks`).
+- `ReaderSearch` finds words in the open issue (`reading.readerSearch`).
+
+`PageMarks` sets and removes bookmarks and shows the notices about them. It belongs to the shell, as `IssueDownloads`
+does, so that Undo in a notice still works after the reader has closed. `DesktopShell` holds the dialog for a note
+(`PageNote`). The page `ReadingMarksPage` below `/reading/bookmarks` lists the bookmarks of all issues.
+
+The next issue opens in the same `IssueReaderPage`, which stays loaded because its `takesParams` is true. Full screen
+would end otherwise.
 
 `F` or the button gives the reader the whole screen: the page sets `fillsWindow`, for which `DesktopShell` hides the
 sidebar, the panel and the player bar and makes the window full screen. Escape, F11 or another page takes that back. The
-shell offers the reader every key first, through its function `takesKey`, unless a text field or the panel has the
-focus. `IssueDownloads` belongs to the shell and not to the page, so that a large PDF goes on arriving after the reader has closed.
+shell offers the reader every key first, through its function `takesKey`, unless a text field has the focus. While the
+panel of the shell has it, the reader takes only `B` for a bookmark, `O` for its own panel and Backspace, which undoes a
+jump. `IssueDownloads` belongs to the shell and not to the page, so that a large PDF goes on arriving after the reader has closed.
 
 Three places search magazines and newspapers. They draw what the client core finds and the sentences it gives:
 
@@ -1614,8 +1635,7 @@ Three places search magazines and newspapers. They draw what the client core fin
   route, `/reading?q=`, so Back returns to the results from the reader. A result opens `/reading/issues/{id}?page=12`.
   When the member turns to another page, the reader takes the page out of its route, and Forward opens the issue where
   they stopped.
-- `ReaderSearch` finds words in the open issue (`reading.readerSearch`), beside the pages, or over them where the reader
-  is less than 768 px wide. The width of the reader decides, because the window is never narrower than 800 px.
+- The tab "Search" of the reader's panel finds words in the open issue.
 
 `MatchLine` sets the found words of a line in bold. The line comes from the file of an issue, so `MatchLine` escapes
 every piece of it before it adds markup of its own.

@@ -61,6 +61,12 @@ QtObject {
             { keys: ["Esc"], label: "Clear the selection" },
             { keys: ["Del"], label: "Remove from your playlist" }
         ] },
+        ...(root.mediaTypes.includes("ebooks") ? [{ title: "An open issue", entries: [
+            { keys: ["B"], label: "Set or remove a bookmark" },
+            { keys: ["O"], label: "Open or close pages and bookmarks" },
+            { keys: ["Backspace"], label: "Go back to the page before a jump" },
+            { keys: ["F"], label: "Full screen" }
+        ] }] : []),
         { title: "Search", entries: [
             { keys: ["Ctrl+K"], label: "Quick search" },
             { keys: ["/", "Ctrl+F"], label: "Focus the search field", text: "/", run: () => root.shell.focusSearch() }

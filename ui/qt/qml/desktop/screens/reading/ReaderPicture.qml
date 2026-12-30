@@ -10,6 +10,8 @@ Item {
     property var page: ({})
     /** Whether it is one of the shown pages, and not one that stands ready beside them. */
     property bool shown: false
+    /** The paper that the page is shown on. */
+    property alias paper: usual.paper
     property alias rests: usual.rests
     property alias pixelRatio: usual.pixelRatio
 
@@ -22,7 +24,7 @@ Item {
     signal retryRequested(int page)
 
     Accessible.role: Accessible.Graphic
-    Accessible.name: "Page " + root.number
+    Accessible.name: String(root.page.label || "")
     Accessible.ignored: !root.shown
 
     // The words of the page, which a picture cannot give to a screen reader.
@@ -36,7 +38,7 @@ Item {
 
     DesktopSkeleton {
         anchors.fill: parent
-        visible: usual.status !== Image.Ready && root.problemText.length === 0
+        visible: !usual.drawn && root.problemText.length === 0
         radius: 0
     }
 
@@ -54,6 +56,7 @@ Item {
         issueId: root.issueId
         page: root.number
         drawnWidth: root.page.sharpPicture || 0
+        paper: usual.paper
         rests: usual.rests
         pixelRatio: usual.pixelRatio
     }

@@ -2,16 +2,13 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Finds words on the pages of the open issue. The keys of the reader rest while the focus is in it. */
+/** Finds words on the pages of the open issue. */
 FocusScope {
     id: root
     /** The state `reading.readerSearch` of the client core. */
     required property var search
-    /** Whether it lies over the pages instead of beside them. */
-    property bool covers: false
 
     readonly property alias field: field
-    readonly property alias closeButton: closeButton
     readonly property alias submitButton: submitButton
     readonly property alias message: message
     readonly property alias retryButton: retryButton
@@ -19,70 +16,18 @@ FocusScope {
 
     signal submitted(string words)
     signal pageChosen(int page)
-    signal closeRequested()
 
-    Accessible.role: Accessible.Pane
-    Accessible.name: "Search this issue"
-
-    Component.onCompleted: {
-        field.text = root.search.words;
+    function takeFocus() {
         if (root.search.searchable) field.focusInput();
         else root.forceActiveFocus();
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: DesktopTheme.color.card
-
-        // The pages below take no part in what is done here.
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            onWheel: wheel => wheel.accepted = true
-        }
-    }
-
-    Item {
-        id: head
-        width: parent.width
-        height: Math.max(48, DesktopTheme.scaled(32) + 16)
-
-        DesktopText {
-            anchors.left: parent.left
-            anchors.leftMargin: 16
-            anchors.right: closeButton.left
-            anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
-            text: "Search this issue"
-            heading: true
-            fontWeight: DesktopTheme.font.weightSemiBold
-        }
-
-        DesktopIconButton {
-            id: closeButton
-            objectName: "readerSearchClose"
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            iconName: "close"
-            tooltip: "Close the search"
-            variant: "ghost"
-            onClicked: root.closeRequested()
-        }
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 1
-            color: DesktopTheme.color.border
-        }
-    }
+    Component.onCompleted: field.text = root.search.words
 
     Item {
         id: form
         x: 16
         width: parent.width - 32
-        anchors.top: head.bottom
         height: field.visible ? field.height + 16 : 0
 
         DesktopTextField {
@@ -180,12 +125,5 @@ FocusScope {
                 }
             }
         }
-    }
-
-    Rectangle {
-        visible: !root.covers
-        width: 1
-        height: parent.height
-        color: DesktopTheme.color.border
     }
 }

@@ -7,6 +7,9 @@ import Baander.DesktopTheme
  * Popup menu. `model` holds {id, label, icon, shortcut, enabled, danger, separator, submenu}
  * entries or plain strings; choosing a leaf entry emits `triggered(id)`. An entry with a
  * `submenu` array opens that list beside the main list and emits its leaf id when chosen.
+ * An entry with `checked`, true or false, is one of a choice or a switch; the one that is on has a check mark, and the
+ * menu stays open, so that the choice shows before the next one. `group` names what it belongs to for a screen reader.
+ * An entry with `heading` stands above such a group and cannot be chosen.
  * A menu taller than its window scrolls, with an arrow at each edge that hides entries.
  */
 DesktopPopup {
@@ -20,6 +23,8 @@ DesktopPopup {
     property real baseWidth: DesktopTheme.scaled(220)
     property real baseHeight: 0
     property int submenuIndex: -1
+    /** The entry that stays the current one when its choice changes the model, or -1. */
+    property int keptIndex: -1
     property var submenuModel: []
     property int submenuCurrentIndex: 0
     property real baseWindowX: 0
@@ -67,7 +72,7 @@ DesktopPopup {
 
     function entryEnabled(option) {
         const item = entry(option)
-        return item.enabled !== false && item.separator !== true
+        return item.enabled !== false && item.separator !== true && item.heading !== true
     }
 
     function entrySubmenu(option) {
@@ -228,7 +233,8 @@ DesktopPopup {
             return
         }
         const id = root.entryId(option, index)
-        root.close()
+        if (root.entry(option).checked === undefined) root.close()
+        else root.keptIndex = index
         root.triggered(id)
     }
 
@@ -250,6 +256,7 @@ DesktopPopup {
         for (let step = 0; step < count; ++step) {
             next = (next + delta + count) % count
             if (root.entryEnabled(entries[next])) {
+                root.keptIndex = -1
                 target.currentIndex = next
                 // The entry after it too, so the scroll arrow does not cover the current one.
                 target.positionViewAtIndex(Math.max(0, Math.min(count - 1, next + delta)), ListView.Contain)
@@ -311,6 +318,9 @@ DesktopPopup {
             id: entryItem
             readonly property var item: root.entry(modelData)
             readonly property bool isSeparator: item.separator === true
+            readonly property bool isHeading: item.heading === true
+            readonly property bool checkable: item.checked !== undefined
+            readonly property bool isChecked: item.checked === true
             readonly property bool isEnabled: root.entryEnabled(modelData)
             readonly property var submenuEntries: root.entrySubmenu(modelData)
             readonly property bool hasSubmenu: submenuEntries.length > 0
@@ -325,9 +335,11 @@ DesktopPopup {
             width: ListView.view ? ListView.view.width : root.width
             height: isSeparator ? root.separatorHeight : root.itemHeight
             enabled: isEnabled
-            Accessible.role: isSeparator ? Accessible.Separator : Accessible.MenuItem
+            Accessible.role: isSeparator ? Accessible.Separator : isHeading ? Accessible.StaticText : Accessible.MenuItem
             Accessible.name: root.entryLabel(modelData)
-            Accessible.description: item.shortcut !== undefined ? String(item.shortcut) : ""
+            Accessible.description: [item.group, item.shortcut].filter(part => part !== undefined).join(", ")
+            Accessible.checkable: checkable
+            Accessible.checked: isChecked
             Accessible.focusable: isEnabled
             Accessible.expandable: hasSubmenu
             Accessible.expanded: hasSubmenu && root.submenuOpen && root.submenuIndex === index
@@ -346,7 +358,7 @@ DesktopPopup {
                 visible: !parent.isSeparator
                 anchors.fill: parent
                 radius: DesktopTheme.radius.sm
-                color: parent.pointed ? DesktopTheme.color.hover : "transparent"
+                color: parent.isChecked ? DesktopTheme.color.selected : parent.pointed ? DesktopTheme.color.hover : "transparent"
 
                 DesktopFocusRing {
                     control: entryItem
@@ -370,12 +382,12 @@ DesktopPopup {
                 DesktopText {
                     anchors.left: menuIcon.visible ? menuIcon.right : parent.left
                     anchors.leftMargin: menuIcon.visible ? 8 : 10
-                    anchors.right: hasSubmenu ? submenuArrow.left : shortcutLabel.left
+                    anchors.right: hasSubmenu ? submenuArrow.left : entryItem.isChecked ? checkMark.left : shortcutLabel.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.entryLabel(modelData)
                     Accessible.ignored: true
-                    typeRole: DesktopTheme.text.bodySm
+                    typeRole: entryItem.isHeading ? DesktopTheme.text.label : DesktopTheme.text.bodySm
                     color: !parent.parent.isEnabled ? DesktopTheme.color.mutedForeground
                         : (parent.parent.item.danger === true ? parent.parent.dangerColor
                             : DesktopTheme.color.foreground)
@@ -391,6 +403,18 @@ DesktopPopup {
                     name: "chevron-right"
                     size: 14
                     color: parent.parent.secondaryColor
+                }
+
+                DesktopIcon {
+                    id: checkMark
+                    objectName: "menuCheckMark"
+                    visible: entryItem.isChecked
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "check"
+                    size: 14
+                    color: DesktopTheme.color.stateAccentText
                 }
 
                 DesktopText {
@@ -413,6 +437,8 @@ DesktopPopup {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onEntered: {
+                        // A new model has other entries below a pointer that rests.
+                        if (root.keptIndex !== index) root.keptIndex = -1
                         entryItem.ListView.view.currentIndex = index
                         if (entryItem.isSubmenuList) {
                             submenuPause.stop()
@@ -454,6 +480,12 @@ DesktopPopup {
                 model: root.model
                 boundsBehavior: Flickable.StopAtBounds
                 delegate: entryDelegate
+                onModelChanged: {
+                    if (root.keptIndex < 0) return
+                    list.currentIndex = root.keptIndex
+                    list.positionViewAtIndex(root.keptIndex, ListView.Contain)
+                    Qt.callLater(root.focusEntry)
+                }
             }
 
             Rectangle {
@@ -522,6 +554,7 @@ DesktopPopup {
     onOpened: {
         root.submenuIndex = -1
         root.submenuModel = []
+        root.keptIndex = -1
         submenuList.currentIndex = 0
         list.currentIndex = root.firstEnabledIndexFor(root.model)
         Qt.callLater(root.focusEntry)

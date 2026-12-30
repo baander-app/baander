@@ -7,15 +7,21 @@ Image {
     property int page: 0
     /** The width that is there, 0 for none. */
     property int drawnWidth: 0
+    /** The paper that the page is shown on, as the client core names it. */
+    property string paper: ""
     property real pixelRatio: 1
     /** Whether the page keeps its size, so that its picture may be made for that size. */
     property bool rests: true
     /** The size that the picture is made for: letters are clear only when a point of it is one of the screen. */
     property size madeFor: Qt.size(0, 0)
+    /** Whether there is a picture to see, which is the one before while another is made. */
+    property bool drawn: false
 
-    visible: status === Image.Ready
+    readonly property string colours: PagePaper.coloursOf(root.paper)
+
+    visible: root.drawn
     source: root.drawnWidth > 0 && root.madeFor.width > 0
-        ? "image://pages/" + encodeURIComponent(root.issueId) + "/" + root.page + "/" + root.drawnWidth : ""
+        ? "image://pages/" + [encodeURIComponent(root.issueId), root.page, root.drawnWidth].concat(root.colours || []).join("/") : ""
     sourceSize: root.madeFor
     asynchronous: true
     retainWhileLoading: true
@@ -31,6 +37,7 @@ Image {
         root.madeFor = Qt.size(Math.round(root.width * share), Math.round(root.height * share));
     }
 
+    onStatusChanged: if (root.status !== Image.Loading) root.drawn = root.status === Image.Ready
     onDrawnWidthChanged: root.make()
     onWidthChanged: Qt.callLater(root.make)
     onHeightChanged: Qt.callLater(root.make)

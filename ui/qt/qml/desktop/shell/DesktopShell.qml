@@ -61,6 +61,7 @@ FocusScope {
     readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
     readonly property bool isGuest: root.auth !== null && root.auth.guest === true
     readonly property alias tvModeDialog: tvModeDialog
+    readonly property alias pageNote: pageNote
     /** The page has the whole screen, as an open issue can. */
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
     /** The page has the room of the player bar as well, and steers what plays itself. */
@@ -88,6 +89,19 @@ FocusScope {
         property: "client"
         value: root.client
     }
+
+    Binding {
+        target: PageMarks
+        property: "client"
+        value: root.client
+    }
+
+    Connections {
+        target: PageMarks
+        function onNoteRequested(mark) { pageNote.write(mark); }
+    }
+
+    PageNote { id: pageNote }
 
     Binding {
         target: DesktopRadio
@@ -157,8 +171,8 @@ FocusScope {
         const focused = root.Window.activeFocusItem;
         const page = routeView.currentScreen;
         // An open issue keeps its keys when a press on the player has taken the focus out of it.
-        const isElsewhere = root.covered || root.panelHasFocus() || focused instanceof TextInput || focused instanceof TextEdit;
-        event.accepted = !isElsewhere && page !== null && typeof page.takesKey === "function" && page.takesKey(event);
+        const isElsewhere = root.covered || focused instanceof TextInput || focused instanceof TextEdit;
+        event.accepted = !isElsewhere && page !== null && typeof page.takesKey === "function" && page.takesKey(event, root.panelHasFocus());
         if (event.accepted) return;
         event.accepted = DesktopKeys.scrolls(event, root.scrolledArea());
         if (event.accepted || focused instanceof TextInput || focused instanceof TextEdit) return;
@@ -472,8 +486,9 @@ FocusScope {
         enabled: root.enabled
         onActivated: root.toggleContextPanel()
     }
+    // Qt's own sequences for it have Backspace on some desktops, which an open issue takes for itself.
     Shortcut {
-        sequences: [StandardKey.Back]
+        sequences: ["Alt+Left", "Back"]
         enabled: root.enabled && !root.covered
         onActivated: root.back()
     }
@@ -661,6 +676,8 @@ FocusScope {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: root.pageTakesPlayer ? parent.bottom : nowPlayingBar.top
+        // Above the controls that a page has at its lower edge.
+        anchors.bottomMargin: routeView.currentScreen !== null && routeView.currentScreen.noticeRoom || 0
         z: 1500
         onFocusLost: root.focusInitial()
     }

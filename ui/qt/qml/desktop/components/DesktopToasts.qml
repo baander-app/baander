@@ -21,6 +21,9 @@ QtObject {
         if (root.host) root.host.notify(text, "info", actionText, action);
     }
 
+    /** Takes a toast away whose words or whose button no longer hold. */
+    function dismiss(text) { if (root.host && root.host.toasts) root.host.toasts.dismiss(text); }
+
     function success(text) { root.show(text, "success"); }
     function error(text) { root.show(text, "error"); }
 

@@ -9,6 +9,7 @@
 #include "../desktop/desktop_test_helpers.h"
 
 #include <QBuffer>
+#include <QColor>
 #include <QImage>
 #include <QTest>
 #include <QThread>
@@ -22,10 +23,10 @@ using namespace desktop_test;
 
 namespace {
 
-QByteArray png(const QSize &size)
+QByteArray png(const QSize &size, const QColor &colour = Qt::red)
 {
     QImage image(size, QImage::Format_RGB32);
-    image.fill(Qt::red);
+    image.fill(colour);
     QByteArray bytes;
     QBuffer buffer(&bytes);
     buffer.open(QIODevice::WriteOnly);
@@ -44,18 +45,23 @@ struct Asked
         const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
         return texture ? texture->textureSize() : QSize();
     }
+    QColor colour() const
+    {
+        const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
+        return texture ? texture->image().pixelColor(0, 0) : QColor();
+    }
 };
 
-/** A client core whose open reader has the third page of the issue `spring` in the usual width. */
+/** A client core whose open reader has the third page of the issue `spring` in the usual width, in one colour. */
 class OpenReader : public desktop::ClientNames
 {
 public:
-    OpenReader()
+    explicit OpenReader(const QColor &colour = Qt::red)
     {
-        registry_.addAction("reading.picture", [](const client::NamedCall &call) -> client::NamedOutcome {
+        registry_.addAction("reading.picture", [colour](const client::NamedCall &call) -> client::NamedOutcome {
             const client::Json third = client::Json::object({{"issueId", "spring"}, {"page", 3}, {"width", 1600}});
             if (!(call.parameters == third)) return client::refused("not_possible", "The page has gone.");
-            return client::NamedReply{.body = png({1600, 2400}).toStdString(), .bodyType = "image/png"};
+            return client::NamedReply{.body = png({1600, 2400}, colour).toStdString(), .bodyType = "image/png"};
         });
     }
 };
@@ -243,6 +249,45 @@ private slots:
         const auto signedOut = askId(u"spring/3/1600"_s, {600, 900}, &pages);
         QTRY_COMPARE(signedOut->finished, 1);
         QCOMPARE(signedOut->size(), QSize());
+    }
+
+    void aPageOfTheReaderIsColouredForItsPaper_data()
+    {
+        const QString warm = u"0.964706,0,0,0,0,0.901961,0,0,0,0,0.784314,0"_s;
+        const QString inverted = u"0.574,-1.43,-0.144,1,-0.426,-0.43,-0.144,1,-0.426,-1.43,0.856,1"_s;
+        QTest::addColumn<QColor>("printed");
+        QTest::addColumn<QString>("colours");
+        QTest::addColumn<QColor>("shown");
+        QTest::newRow("white on warm paper") << QColor(255, 255, 255) << warm << QColor(246, 230, 200);
+        QTest::newRow("black on warm paper") << QColor(0, 0, 0) << warm << QColor(0, 0, 0);
+        QTest::newRow("white turned round") << QColor(255, 255, 255) << inverted << QColor(0, 0, 0);
+        QTest::newRow("black turned round") << QColor(0, 0, 0) << inverted << QColor(255, 255, 255);
+        // A dark red becomes a light one, and no green or blue.
+        QTest::newRow("dark red turned round") << QColor(128, 0, 0) << inverted << QColor(255, 200, 200);
+    }
+
+    void aPageOfTheReaderIsColouredForItsPaper()
+    {
+        QFETCH(const QColor, printed);
+        QFETCH(const QString, colours);
+        QFETCH(const QColor, shown);
+        const OpenReader reader(printed);
+        app::PagePictureProvider pages([&reader] { return &reader; });
+        const auto page = askId(u"spring/3/1600/"_s + colours, {60, 90}, &pages);
+        QTRY_COMPARE(page->finished, 1);
+        QCOMPARE(page->size(), QSize(60, 90));
+        QCOMPARE(page->colour(), shown);
+    }
+
+    void aPageIsNotShownInColoursThatTheAddressDoesNotSay()
+    {
+        const OpenReader reader;
+        app::PagePictureProvider pages([&reader] { return &reader; });
+        for (const QString &colours : {u"warm"_s, u"1,0,0"_s, u"1,0,0,0,0,1,0,0,0,0,1,1e9"_s}) {
+            const auto page = askId(u"spring/3/1600/"_s + colours, {60, 90}, &pages);
+            QTRY_COMPARE(page->finished, 1);
+            QCOMPARE(page->size(), QSize());
+        }
     }
 
 private:

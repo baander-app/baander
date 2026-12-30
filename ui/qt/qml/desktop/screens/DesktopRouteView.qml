@@ -6,7 +6,8 @@ import Baander.DesktopTheme
  * from Baander.Desktop.Screens. Screen contract: a root Item/FocusScope with `controller`,
  * `params`, `route` (and optionally `router`) properties and an optional `focusInitial()`.
  * A screen with a `selfNavigating` property reads the router's query itself: it stays loaded, with its
- * unsaved input, while only the query changes. The property is true while the screen itself navigates.
+ * unsaved input, while only the query changes. The property is true while the screen itself navigates. One whose
+ * `takesParams` is true also stays when the route goes to another of its kind, and gets the new `params`.
  * Later feature workers replace the placeholder files in this module.
  */
 FocusScope {
@@ -65,6 +66,7 @@ FocusScope {
         { name: "reading.home", title: "Reading", pattern: "/reading", source: "reading/ReadingHomePage.qml" },
         { name: "reading.publications", title: "All titles", pattern: "/reading/publications", source: "reading/ReadingTitlesPage.qml" },
         { name: "reading.publication", title: "Title", pattern: "/reading/publications/:publicId", source: "reading/ReadingTitlePage.qml" },
+        { name: "reading.bookmarks", title: "Bookmarks", pattern: "/reading/bookmarks", source: "reading/ReadingMarksPage.qml" },
         { name: "reading.issue", title: "Issue", pattern: "/reading/issues/:publicId", source: "reading/IssueReaderPage.qml" },
         { name: "people.list", title: "People", pattern: "/people", source: "PeoplePage.qml" },
         { name: "people.person", title: "Person", pattern: "/people/:publicId", source: "PersonDetailPage.qml" },
@@ -153,10 +155,12 @@ FocusScope {
             return;
         }
         const page = root.currentScreen;
+        const sameParams = JSON.stringify(root.currentMatch.params) === JSON.stringify(match.params);
         const stays = page && page.selfNavigating !== undefined && root.currentMatch.name === match.name
-            && JSON.stringify(root.currentMatch.params) === JSON.stringify(match.params);
+            && (sameParams || page.takesParams === true);
         root.currentMatch = match;
         if (stays) {
+            if (!sameParams) page.params = match.params;
             page.route = root.router.route;
             return;
         }

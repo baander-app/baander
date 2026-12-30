@@ -12,7 +12,7 @@ QtObject {
     readonly property var iconOptions: [
         "home", "browse", "albums", "artists", "songs", "genres", "playlists", "favorites",
         "radio", "recommended", "movies", "tv", "podcasts", "concerts", "ebooks", "clock",
-        "tag", "star", "play", "list-music", "mic-2", "book", "book-open", "layers",
+        "tag", "star", "play", "list-music", "mic-2", "book", "book-open", "bookmark", "layers",
         "sparkles", "trending-up", "users", "download", "settings", "equalizer"
     ]
     readonly property var typeOptions: [

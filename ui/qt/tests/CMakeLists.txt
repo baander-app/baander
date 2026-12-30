@@ -210,6 +210,10 @@ set_tests_properties(qml/late_frames PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=off
 # Covers keep their size on a screen with two device pixels per pixel.
 add_test(NAME qml/artwork_at_scale_2 COMMAND tst_qml -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_artwork_size.qml")
 set_tests_properties(qml/artwork_at_scale_2 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=2")
+# The papers of the reader are drawn without a graphics card, too.
+add_test(NAME qml/paper_without_graphics_card COMMAND tst_qml -input "${CMAKE_CURRENT_SOURCE_DIR}/qml/tst_desktop_reading.qml"
+    DesktopReading::test_the_paper_colours_the_page_and_moves_nothing)
+set_tests_properties(qml/paper_without_graphics_card PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 
 qt_add_executable(tst_now_playing_integration qml/tst_now_playing_integration.cpp)
 target_link_libraries(tst_now_playing_integration

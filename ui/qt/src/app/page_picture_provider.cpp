@@ -8,8 +8,13 @@
 #include <QStringList>
 #include <QUrl>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <memory>
+#include <optional>
+#include <span>
 #include <utility>
 
 namespace baander::app {
@@ -46,6 +51,43 @@ private:
     Cancelled cancelled_ = std::make_shared<std::atomic<bool>>(false);
 };
 
+/** The twelve numbers of the address in steps of 1/4096. */
+using ColourMatrix = std::array<int, 12>;
+constexpr int kColourShift = 12;
+
+std::optional<ColourMatrix> colourMatrixOf(const QString &address)
+{
+    const QStringList numbers = address.split(u',');
+    ColourMatrix matrix{};
+    if (numbers.size() != std::ssize(matrix)) return std::nullopt;
+    for (std::size_t at = 0; at < matrix.size(); ++at) {
+        bool isNumber = false;
+        const double share = numbers[static_cast<qsizetype>(at)].toDouble(&isNumber);
+        // Beyond this the sum of a row could leave the range of an int.
+        if (!isNumber || std::abs(share) > 16) return std::nullopt;
+        matrix[at] = static_cast<int>(std::lround(share * (1 << kColourShift)));
+    }
+    return matrix;
+}
+
+/** `image` has the format RGB32. */
+void colour(QImage &image, const ColourMatrix &matrix)
+{
+    const auto channel = [&matrix](std::size_t row, int red, int green, int blue) {
+        const int sum = matrix[row] * red + matrix[row + 1] * green + matrix[row + 2] * blue + matrix[row + 3] * 255;
+        return std::clamp((sum + (1 << (kColourShift - 1))) >> kColourShift, 0, 255);
+    };
+    for (int y = 0; y < image.height(); ++y) {
+        auto *const line = reinterpret_cast<QRgb *>(image.scanLine(y));
+        for (QRgb &pixel : std::span(line, static_cast<std::size_t>(image.width()))) {
+            const int red = qRed(pixel);
+            const int green = qGreen(pixel);
+            const int blue = qBlue(pixel);
+            pixel = qRgb(channel(0, red, green, blue), channel(4, red, green, blue), channel(8, red, green, blue));
+        }
+    }
+}
+
 /** The picture in exactly this size, whose shape is that of the page but for a part of a pixel. */
 QImage decoded(const QByteArray &bytes, const QSize &size)
 {
@@ -72,7 +114,9 @@ QQuickImageResponse *PagePictureProvider::requestImageResponse(const QString &id
         const QStringList parts = id.split(u'/');
         QByteArray bytes;
         const baander::desktop::ClientNames *const client = client_();
-        if (client != nullptr && parts.size() == 3 && !*response->cancelled()) {
+        const bool coloured = parts.size() == 4;
+        const std::optional<ColourMatrix> colours = coloured ? colourMatrixOf(parts[3]) : std::nullopt;
+        if (client != nullptr && (coloured ? colours.has_value() : parts.size() == 3) && !*response->cancelled()) {
             const client::Json picture = client::Json::object({
                 {"issueId", core::toCore(QUrl::fromPercentEncoding(parts[0].toUtf8()))},
                 {"page", parts[1].toInt()},
@@ -84,8 +128,9 @@ QQuickImageResponse *PagePictureProvider::requestImageResponse(const QString &id
             });
         }
         if (bytes.isEmpty()) return response->complete({}, QStringLiteral("The page has gone."));
-        decoders_.start([response, bytes, requestedSize] {
-            const QImage image = *response->cancelled() ? QImage() : decoded(bytes, requestedSize);
+        decoders_.start([response, bytes, requestedSize, colours] {
+            QImage image = *response->cancelled() ? QImage() : decoded(bytes, requestedSize);
+            if (colours && !image.isNull()) colour(image, *colours);
             response->complete(image, image.isNull() ? QStringLiteral("The picture of the page could not be decoded.") : QString());
         });
     }, Qt::QueuedConnection);

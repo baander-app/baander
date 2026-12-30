@@ -59,6 +59,9 @@ DesktopPopup {
      */
     function focusForm() { Qt.callLater(() => { if (root.opened && cancelButton.activeFocus) root.focusFirst(); }); }
 
+    // The form goes with the dialog, and its place would keep the focus from the next one.
+    onAboutToHide: formLoader.focus = false
+
     contentItem: Flickable {
         id: flick
         contentWidth: width

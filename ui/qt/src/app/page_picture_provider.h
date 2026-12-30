@@ -11,9 +11,12 @@
 namespace baander::app {
 
 /**
- * Serves `image://pages/{issue}/{page}/{width}` for the open reader. The client core holds the pictures of the pages
- * near the shown one as the server sent them, so nothing is asked of the server here and nothing is kept: a picture is
- * decoded, on a thread of the provider, for the size that it is shown in.
+ * Serves `image://pages/{issue}/{page}/{width}/{colours}` for the open reader. The client core holds the pictures of the
+ * pages near the shown one as the server sent them, so nothing is asked of the server here and nothing is kept: a picture
+ * is decoded, on a thread of the provider, for the size that it is shown in.
+ *
+ * `colours` is the paper that the page is shown on, as a matrix of three rows with the shares of red, green, blue and
+ * white, twelve numbers with commas between them. Without it the page stays as it is printed.
  */
 class PagePictureProvider : public QQuickAsyncImageProvider
 {

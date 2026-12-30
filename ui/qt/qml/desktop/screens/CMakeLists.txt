@@ -1,5 +1,5 @@
 set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml media/SystemDates.qml
-    reading/ReadingRoutes.qml audiobooks/AudiobookRoutes.qml podcasts/PodcastRoutes.qml
+    reading/ReadingRoutes.qml reading/PageMarks.qml reading/PagePaper.qml audiobooks/AudiobookRoutes.qml podcasts/PodcastRoutes.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_screens STATIC)
@@ -178,6 +178,7 @@ qt_add_qml_module(desktop_screens
         audiobooks/AudiobooksHomePage.qml
         audiobooks/AudiobooksPage.qml
         concerts/ConcertsHomePage.qml
+        reading/BookmarkSign.qml
         reading/FoundPage.qml
         reading/IssueActions.qml
         reading/IssueCard.qml
@@ -186,17 +187,27 @@ qt_add_qml_module(desktop_screens
         reading/IssueDetails.qml
         reading/IssueDownloads.qml
         reading/IssueReaderPage.qml
+        reading/MarkList.qml
+        reading/MarkMenu.qml
+        reading/MarkRow.qml
         reading/MatchLine.qml
+        reading/PageMarks.qml
+        reading/PageNote.qml
+        reading/PageOverview.qml
+        reading/PagePaper.qml
         reading/PageSearchResults.qml
         reading/PublicationCard.qml
         reading/ReaderChooser.qml
         reading/ReaderImage.qml
+        reading/ReaderPanel.qml
         reading/ReaderPicture.qml
         reading/ReaderSearch.qml
         reading/ReaderStage.qml
         reading/ReaderTouch.qml
+        reading/ReaderViewMenu.qml
         reading/ReadingCard.qml
         reading/ReadingHomePage.qml
+        reading/ReadingMarksPage.qml
         reading/ReadingRoutes.qml
         reading/ReadingSearchResults.qml
         reading/ReadingTitlePage.qml

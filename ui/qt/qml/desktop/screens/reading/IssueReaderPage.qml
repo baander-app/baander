@@ -6,9 +6,10 @@ import Baander.Desktop.Components
  * An open issue: its pages on the whole area, with a bar above and one below that go away while nobody uses them. The
  * client core turns, zooms and moves the pages, holds their pictures and reports where the member stands; this draws
  * what it says. The player bar is away meanwhile, and a button above the pages pauses what plays. In full screen the page
- * takes the whole window, without the navigation and the panel.
+ * takes the whole window, without the navigation and the panel of the shell.
  *
- * The route can ask for a `page`, as the result of a search does. The core opens the issue there.
+ * The route can ask for a `page`, as the result of a search does. The core opens the issue there. The page stays when the
+ * route goes to another issue, so that the next one opens in full screen as well.
  */
 FocusScope {
     id: root
@@ -19,6 +20,8 @@ FocusScope {
     property string route: ""
     property string routeName: "reading.issue"
     property bool selfNavigating: false
+    /** The page stays loaded while only its `params` change. */
+    readonly property bool takesParams: true
 
     readonly property string issueId: String(root.params.publicId || "")
     /** The page that the route asked for, or 0. */
@@ -37,13 +40,18 @@ FocusScope {
     /** Whether the controls are out of sight. */
     property bool resting: false
     property int tapsSeen: 0
-    /** Whether the search in the issue is open. */
-    property bool searching: false
-    /** What there is to draw of it. */
+    /** The tab of the open panel, `pages`, `bookmarks` or `search`, or empty while it is closed. */
+    property string panelTab: ""
+    /** The sheet that a screen reader has heard of last, and what it hears of the shown one. */
+    property string heardSheet: ""
+    property string heardText: ""
+    /** What there is to draw of the search in the issue. */
     readonly property var search: Object.assign({ searchable: false, words: "", loading: false, failed: false, message: "", pages: [] },
                                                 searchWatch.state)
-    /** Whether the search leaves too little room for the pages beside it. */
-    readonly property bool searchCovers: root.width < DesktopTheme.scaled(768)
+    /** Whether the panel would leave too little room for the pages beside it, and the toolbar has none for every button. */
+    readonly property bool narrow: root.width < DesktopTheme.scaled(768)
+    /** How much of the lower edge a notice leaves free. */
+    readonly property real noticeRoom: bottomBar.height + (issueButtons.visible ? issueButtons.height + 16 : 0)
 
     readonly property alias stage: stage
     readonly property alias topBar: topBar
@@ -51,17 +59,21 @@ FocusScope {
     readonly property alias chooser: chooser
     readonly property alias backButton: backButton
     readonly property alias playbackButton: playbackButton
-    readonly property alias shiftButton: shiftButton
-    readonly property alias fitButton: fitButton
+    readonly property alias bookmarkButton: bookmarkButton
     readonly property alias searchButton: searchButton
+    readonly property alias panelButton: panelButton
+    readonly property alias viewMenu: viewMenu
     readonly property alias downloadButton: downloadButton
     readonly property alias fullButton: fullButton
     readonly property alias previousButton: previousButton
     readonly property alias nextButton: nextButton
+    readonly property alias returnButton: returnButton
+    readonly property alias previousIssueButton: previousIssueButton
+    readonly property alias nextIssueButton: nextIssueButton
     readonly property alias notice: notice
     readonly property alias retryButton: retryButton
-    /** The open search, or null. */
-    readonly property ReaderSearch searchPanel: searchLoader.item as ReaderSearch
+    /** The open panel, or null. */
+    readonly property ReaderPanel panel: panelLoader.item as ReaderPanel
 
     focus: false
     anchors.fill: parent
@@ -69,7 +81,7 @@ FocusScope {
     /** Gives the keys to the pages. The scope would pass them on to the control that had them last. */
     function focusInitial() {
         controls.focus = false;
-        searchLoader.focus = false;
+        panelLoader.focus = false;
         root.forceActiveFocus();
     }
 
@@ -89,10 +101,51 @@ FocusScope {
         }
     }
 
-    function closeSearch() {
-        root.searching = false;
+    /** Opens the panel at `tab`, whose content gets the keys when a key asked for it or there are no pages beside it. */
+    function openPanel(tab) {
+        root.panelTab = tab;
+        if (tab !== "search") root.act("setView", { panel: tab });
+        if (tab === "search" || root.narrow || DesktopKeys.keyboard) panelLoader.item.takeFocus();
+    }
+
+    /** Shows another tab of the open panel. Its tab keeps the keys, but for the search, which goes on with the field. */
+    function changeTab(tab) {
+        root.panelTab = tab;
+        if (tab === "search") panelLoader.item.takeFocus();
+        else root.act("setView", { panel: tab });
+    }
+
+    function closePanel() {
+        root.panelTab = "";
         root.focusInitial();
     }
+
+    /** The tab of the pages or of the bookmarks, whichever this device has shown last. */
+    function switchPanel() {
+        if (root.panelTab === "pages" || root.panelTab === "bookmarks") root.closePanel();
+        else root.openPanel(root.reader.panel === "bookmarks" ? "bookmarks" : "pages");
+    }
+
+    function switchSearch() {
+        if (root.panelTab === "search") root.closePanel();
+        else root.openPanel("search");
+    }
+
+    function switchBookmark() {
+        const bookmark = root.reader.bookmark;
+        if (!bookmark) return;
+        if (bookmark.set) PageMarks.remove(root.issueId, bookmark.page, bookmark.note);
+        else PageMarks.set(root.issueId, bookmark.page);
+    }
+
+    /** Goes to a page that was chosen from the panel. */
+    function openPage(page) {
+        root.act("goTo", { page: page });
+        if (root.narrow) root.closePanel();
+    }
+
+    /** Opens the issue before or after this one in its place. */
+    function openIssue(issue) { root.router.replace(ReadingRoutes.issue(issue.issueId)); }
 
     function measure() {
         if (stage.width <= 0 || stage.height <= 0) return;
@@ -104,13 +157,18 @@ FocusScope {
         // Before the places of the pages change, which then move there or not.
         stage.settles = state.settles === true && !DesktopTheme.reducedMotion;
         const opened = root.reader.status !== "reading" && state.status === "reading";
+        const reachedEnd = state.after === false && root.reader.after !== false;
         root.reader = state;
         if (state.status === "opening") {
             // The words belonged to the reader before.
-            if (root.searching) root.closeSearch();
+            if (root.panelTab === "search") root.closePanel();
+            root.heardSheet = "";
+            root.heardText = "";
             root.measure();
         }
-        if (opened) root.wake();
+        root.hear(state);
+        // The last page offers the next issue.
+        if (opened || reachedEnd) root.wake();
         root.forgetAskedPage();
         if (state.taps !== root.tapsSeen) {
             root.tapsSeen = state.taps;
@@ -119,16 +177,24 @@ FocusScope {
         }
     }
 
+    /** A screen reader hears of another sheet, and not again of the same one when a bookmark has changed. */
+    function hear(state) {
+        const shown = (state.sheets || []).find(sheet => sheet.side === 0);
+        if (!shown || shown.key === root.heardSheet) return;
+        root.heardSheet = shown.key;
+        root.heardText = state.shownText;
+    }
+
     function leave() {
         if (!root.router) return;
         if (root.router.canGoBack) root.router.back();
         else root.router.navigate(root.issue ? ReadingRoutes.title({ publicId: root.issue.publication.publicId }) : ReadingRoutes.home);
     }
 
-    /** Shows the controls, which go away again unless one of them has the focus. */
+    /** Shows the controls, which go away again unless one of them has the focus or its menu is open. */
     function wake() {
         root.resting = false;
-        if (controls.activeFocus) rest.stop();
+        if (controls.activeFocus || viewMenu.menu.visible) rest.stop();
         else rest.restart();
     }
 
@@ -144,20 +210,38 @@ FocusScope {
 
     /**
      * Does what a key means in the reader and tells whether it means anything. The shell asks too, because a press on
-     * the sidebar takes the focus out of this page. Keys with a modifier belong to the shell.
+     * the sidebar takes the focus out of this page, and with `inDetails` while its own panel has the focus. Keys with a
+     * modifier belong to the shell.
      */
-    function takesKey(event) {
+    function takesKey(event, inDetails) {
         const typesPlus = event.key === Qt.Key_Plus && (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0;
         if (DesktopKeys.modified(event) && !typesPlus) return false;
+        const held = event.isAutoRepeat;
+        if (root.reading && !(root.Window.activeFocusItem instanceof TextInput)) {
+            if (event.key === Qt.Key_B) {
+                if (!held) root.switchBookmark();
+                return true;
+            }
+            if (event.key === Qt.Key_O) {
+                if (!held) root.switchPanel();
+                return true;
+            }
+            // Without a jump to undo it does nothing, instead of leaving the issue.
+            if (event.key === Qt.Key_Backspace) {
+                if (!held && root.reader.returnPage > 0) root.act("goBack");
+                return true;
+            }
+        }
+        if (inDetails) return false;
         if (event.key === Qt.Key_Escape) {
-            if (root.searching) root.closeSearch();
+            if (root.panelTab.length > 0) root.closePanel();
             else if (root.fillsWindow) root.fillsWindow = false;
             else root.leave();
             return true;
         }
-        if (!root.reading || searchLoader.activeFocus) return false;
+        if (!root.reading || panelLoader.activeFocus) return false;
         if (event.key === Qt.Key_F) {
-            if (!event.isAutoRepeat) root.fillsWindow = !root.fillsWindow;
+            if (!held) root.fillsWindow = !root.fillsWindow;
             return true;
         }
         const name = root.keyNames[event.key];
@@ -169,6 +253,11 @@ FocusScope {
     Keys.onPressed: event => { event.accepted = root.takesKey(event); }
 
     Component.onCompleted: root.readRoute()
+
+    onParamsChanged: {
+        root.readRoute();
+        if (root.reader.status !== "opening") root.focusInitial();
+    }
 
     Connections {
         target: root.router
@@ -250,12 +339,43 @@ FocusScope {
         }
     }
 
-    /** The pages with their controls, which make room for the search beside them. */
+    /** Words in a button that lies on the pages, above the lower bar. */
+    component LabelledButton: Rectangle {
+        id: labelledButton
+        property alias button: label
+        property string text: ""
+        property alias iconName: label.iconName
+        /** The widest that it gets. */
+        property real room: 0
+        signal clicked()
+        /** It has gone while it had the keys. */
+        signal vanished()
+
+        onVisibleChanged: if (!visible && label.activeFocus) labelledButton.vanished()
+
+        width: Math.min(label.implicitWidth, labelledButton.room)
+        height: label.height
+        radius: DesktopTheme.radius.md
+        color: DesktopTheme.color.card
+        border.width: 1
+        border.color: DesktopTheme.color.border
+
+        DesktopButton {
+            id: label
+            width: parent.width
+            text: labelledButton.text
+            size: "lg"
+            variant: "ghost"
+            onClicked: labelledButton.clicked()
+        }
+    }
+
+    /** The pages with their controls, which make room for the panel beside them. */
     Item {
         id: pages
-        width: root.width - (root.searching && !root.searchCovers ? searchLoader.width : 0)
+        width: root.width - (root.panelTab.length > 0 && !root.narrow ? panelLoader.width : 0)
         height: parent.height
-        visible: !root.searching || !root.searchCovers
+        visible: root.panelTab.length === 0 || !root.narrow
 
         ReaderStage {
             id: stage
@@ -264,14 +384,17 @@ FocusScope {
             visible: root.reading
             reader: root.reader
             issueId: root.issueId
+            covered: root.resting ? 0 : topBar.height
             onActed: (name, parameters) => root.act(name, parameters)
             onWidthChanged: root.measure()
             onHeightChanged: root.measure()
             onPixelRatioChanged: root.measure()
 
+            Behavior on covered { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 120; easing.type: Easing.OutQuad } }
+
             DesktopAnnouncement {
                 item: stage
-                text: root.reader.shownText || ""
+                text: root.heardText
                 urgent: false
             }
         }
@@ -301,6 +424,7 @@ FocusScope {
             Bar {
                 id: topBar
                 objectName: "readerTopBar"
+                readonly property int margin: root.narrow ? 8 : 16
                 anchors.top: parent.top
 
                 Edge { anchors.bottom: parent.bottom }
@@ -308,7 +432,7 @@ FocusScope {
                 DesktopIconButton {
                     id: backButton
                     objectName: "readerBack"
-                    x: 16
+                    x: topBar.margin
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "chevron-left"
                     tooltip: "Back"
@@ -344,9 +468,9 @@ FocusScope {
                 Row {
                     id: tools
                     anchors.right: parent.right
-                    anchors.rightMargin: 16
+                    anchors.rightMargin: topBar.margin
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 8
+                    spacing: root.narrow ? 4 : 8
 
                     DesktopIconButton {
                         id: playbackButton
@@ -363,34 +487,27 @@ FocusScope {
                         }
                     }
 
-                    DesktopButton {
-                        id: shiftButton
-                        objectName: "readerShiftPairs"
+                    DesktopIconButton {
+                        id: bookmarkButton
+                        objectName: "readerBookmark"
+                        readonly property var bookmark: root.reader.bookmark || ({ set: false, label: "" })
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.reader.twoPages === true
-                        text: "Shift pairs"
-                        size: "sm"
+                        iconName: "bookmark"
+                        tooltip: bookmarkButton.bookmark.label
+                        shortcut: "B"
                         variant: "ghost"
-                        twoState: true
-                        checked: root.reader.shifted === true
+                        checked: bookmarkButton.bookmark.set === true
+                        // Its name says what a press does, so it has no state beside that.
+                        Accessible.role: Accessible.Button
                         onClicked: {
-                            root.act("shiftPairs");
+                            root.switchBookmark();
                             root.giveKeysBack();
                         }
-                    }
 
-                    DesktopButton {
-                        id: fitButton
-                        objectName: "readerFitWidth"
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "Fit width"
-                        size: "sm"
-                        variant: "ghost"
-                        twoState: true
-                        checked: root.reader.fitsWidth === true
-                        onClicked: {
-                            root.act("switchFit");
-                            root.giveKeysBack();
+                        Binding {
+                            target: bookmarkButton.icon
+                            property: "filled"
+                            value: bookmarkButton.checked
                         }
                     }
 
@@ -402,10 +519,41 @@ FocusScope {
                         tooltip: "Search this issue"
                         variant: "ghost"
                         twoState: true
-                        checked: root.searching
+                        checked: root.panelTab === "search"
+                        onClicked: root.switchSearch()
+                    }
+
+                    DesktopIconButton {
+                        id: panelButton
+                        objectName: "readerPanel"
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "panel-right"
+                        tooltip: "Pages and bookmarks"
+                        shortcut: "O"
+                        variant: "ghost"
+                        twoState: true
+                        checked: root.panelTab === "pages" || root.panelTab === "bookmarks"
                         onClicked: {
-                            if (root.searching) root.closeSearch();
-                            else root.searching = true;
+                            root.giveKeysBack();
+                            root.switchPanel();
+                        }
+                    }
+
+                    ReaderViewMenu {
+                        id: viewMenu
+                        anchors.verticalCenter: parent.verticalCenter
+                        reader: root.reader
+                        narrow: root.narrow
+                        canDownload: root.issue !== null && root.issue.canDownload === true
+                        downloading: IssueDownloads.isRunning(root.issue)
+                        fillsWindow: root.fillsWindow
+                        onViewChosen: view => root.act("setView", view)
+                        onShiftRequested: root.act("shiftPairs")
+                        onDownloadRequested: IssueDownloads.ask(root.issue)
+                        onFullScreenRequested: root.fillsWindow = !root.fillsWindow
+                        onClosed: {
+                            root.giveKeysBack();
+                            root.wake();
                         }
                     }
 
@@ -414,7 +562,7 @@ FocusScope {
                         objectName: "readerDownload"
                         readonly property bool busy: IssueDownloads.isRunning(root.issue)
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: root.issue !== null && root.issue.canDownload === true
+                        visible: !root.narrow && root.issue !== null && root.issue.canDownload === true
                         iconName: "download"
                         tooltip: downloadButton.busy ? "Downloading the PDF…" : "Download the PDF"
                         variant: "ghost"
@@ -429,6 +577,7 @@ FocusScope {
                         id: fullButton
                         objectName: "readerFullScreen"
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: !root.narrow
                         iconName: root.fillsWindow ? "exit-fullscreen" : "fullscreen"
                         tooltip: root.fillsWindow ? "Leave full screen" : "Full screen"
                         shortcut: "F"
@@ -466,6 +615,57 @@ FocusScope {
                 onTurned: {
                     root.act("turn", { step: 1 });
                     root.giveKeysBack();
+                }
+            }
+
+            LabelledButton {
+                id: returnButton
+                objectName: "readerReturn"
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.bottom: bottomBar.top
+                anchors.bottomMargin: 16
+                visible: root.reader.returnPage > 0
+                room: parent.width - 32
+                iconName: "undo"
+                text: root.reader.returnLabel || ""
+                onClicked: {
+                    root.act("goBack");
+                    root.giveKeysBack();
+                }
+                onVanished: root.focusInitial()
+            }
+
+            Column {
+                id: issueButtons
+                readonly property bool fitsBeside: !returnButton.visible || width + returnButton.width + 48 <= parent.width
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                anchors.bottom: issueButtons.fitsBeside ? bottomBar.top : returnButton.top
+                anchors.bottomMargin: issueButtons.fitsBeside ? 16 : 8
+                visible: !!root.reader.previousIssue || !!root.reader.nextIssue
+                spacing: 8
+
+                LabelledButton {
+                    id: previousIssueButton
+                    objectName: "readerPreviousIssue"
+                    anchors.right: parent.right
+                    visible: !!root.reader.previousIssue
+                    room: controls.width - 32
+                    text: root.reader.previousIssue ? root.reader.previousIssue.label : ""
+                    onClicked: root.openIssue(root.reader.previousIssue)
+                    onVanished: root.focusInitial()
+                }
+
+                LabelledButton {
+                    id: nextIssueButton
+                    objectName: "readerNextIssue"
+                    anchors.right: parent.right
+                    visible: !!root.reader.nextIssue
+                    room: controls.width - 32
+                    text: root.reader.nextIssue ? root.reader.nextIssue.label : ""
+                    onClicked: root.openIssue(root.reader.nextIssue)
+                    onVanished: root.focusInitial()
                 }
             }
 
@@ -570,20 +770,23 @@ FocusScope {
     }
 
     Loader {
-        id: searchLoader
+        id: panelLoader
         anchors.right: parent.right
-        width: root.searchCovers ? parent.width : DesktopTheme.scaled(320)
+        width: root.narrow ? parent.width : DesktopTheme.scaled(320)
         height: parent.height
-        active: root.searching
-        sourceComponent: ReaderSearch {
+        active: root.panelTab.length > 0
+        sourceComponent: ReaderPanel {
+            client: root.client
+            issueId: root.issueId
+            tab: root.panelTab
             search: root.search
-            covers: root.searchCovers
+            paper: root.reader.paper || ""
+            pixelRatio: stage.pixelRatio
+            covers: root.narrow
+            onTabChosen: tab => root.changeTab(tab)
             onSubmitted: words => root.act("find", { q: words })
-            onPageChosen: page => {
-                root.act("goTo", { page: page });
-                if (root.searchCovers) root.closeSearch();
-            }
-            onCloseRequested: root.closeSearch()
+            onPageChosen: page => root.openPage(page)
+            onCloseRequested: root.closePanel()
         }
     }
 }
