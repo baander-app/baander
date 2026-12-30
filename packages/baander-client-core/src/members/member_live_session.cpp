@@ -20,6 +20,9 @@ MemberLiveSession::MemberLiveSession(Loop &loop, WebSocket &webSocket, std::uniq
     scope_.connect(endpoint_.registered, [this] { endpointRegistered(); });
     scope_.connect(endpoint_.snapshotChanged, [this] { followStop(); });
     scope_.connect(endpoint_.failed, [this](const std::string &message) { failed(message); });
+    scope_.connect(endpoint_.controlRefused, [this](const std::string &request) {
+        if (phase_ == Phase::Stopping && request == stopRequest_) release();
+    });
     scope_.connect(socket_.failed, [this](const std::string &message) { failed(message); });
     scope_.connect(api_->signInEnded, [this] {
         auto tell = scope_.callback([this] { failed("The member's sign-in ended; approve the box again."); });

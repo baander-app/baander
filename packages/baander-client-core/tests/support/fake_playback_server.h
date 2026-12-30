@@ -98,6 +98,8 @@ public:
     std::vector<Json> messages;
     /** The commands sent, the outcomes, registrations and recoveries, in order. */
     std::vector<std::string> log;
+    /** A control over the socket stays without an answer. */
+    bool ignoresControls = false;
     /** Answers a request instead of the session. */
     std::function<std::optional<Reply>(const Request &)> intercept;
     /** Answers what the session has no part in. */
@@ -600,8 +602,10 @@ private:
             }
             push();
         } else if (type == "session.control") {
+            if (ignoresControls) return;
             const Reply reply = coordinate("/api/session/control", message);
-            if (reply.status == 200) sendTo(socket, snapshotMessage(reply.body["data"]));
+            if (reply.status == 200) return sendTo(socket, snapshotMessage(reply.body["data"]));
+            sendTo(socket, Json::object({{"type", "session.error"}, {"message", reply.body["error"]["message"]}, {"requestId", message["requestId"]}}));
         }
     }
 

@@ -635,6 +635,13 @@ TEST_CASE("a stop asked over the socket")
     CHECK(f.said("session.control") == std::vector{Json::object({
         {"type", "session.control"}, {"requestId", id}, {"expectedRevision", 1}, {"action", "stop"},
         {"incarnationId", "incarnation-1"}})});
+
+    std::vector<std::string> refused;
+    f.listeners.push_back(f.endpoint->controlRefused.connect([&refused](const std::string &request) { refused.push_back(request); }));
+    f.webSocket.last().receive(Json::object({{"type", "session.error"}, {"message", "Playback revision conflict."}, {"requestId", id}}));
+    CHECK(refused == std::vector{id});
+    CHECK(f.failures.empty());
+    CHECK(f.endpoint->isRegistered());
 }
 
 TEST_CASE("a listener may detach or destroy the endpoint")

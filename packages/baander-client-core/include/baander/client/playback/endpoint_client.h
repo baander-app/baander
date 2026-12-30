@@ -112,7 +112,7 @@ public:
     void withdraw(std::optional<double> position, std::function<void(bool ok)> done);
     /** Registers anew after withdraw(), now or once the socket is open. Until then nothing does. */
     void registerAgain();
-    /** Asks the session to stop. Returns the ID of the request, or nothing when it could not be sent. */
+    /** Asks the session to stop. Returns the ID of the request, or nothing when it could not be sent. See `controlRefused`. */
     std::string sendControlStop();
 
     /** The last registration, also after its connection is gone. */
@@ -138,6 +138,8 @@ public:
     Signal<const std::string &, const Json &> commandAcknowledged;
     /** Why the server refused the endpoint, or could not be understood. */
     Signal<const std::string &> failed;
+    /** The session did not take the request with this ID, as when it had moved on before the request arrived. */
+    Signal<const std::string &> controlRefused;
 
 private:
     using Done = PlaybackAdapter::Done;

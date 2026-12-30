@@ -114,8 +114,7 @@ TEST_CASE_FIXTURE(Fixture, "a member who plays nothing here is released without 
 TEST_CASE_FIXTURE(Fixture, "a server that does not stop the session delays a release by five seconds")
 {
     play(10);
-    // The request arrives and nothing comes of it.
-    server.transfer = Json::object({{"state", "uncertain"}});
+    server.ignoresControls = true;
     leave();
     clock.advance(4999ms);
     CHECK(player.state.state == "playing");
@@ -123,6 +122,23 @@ TEST_CASE_FIXTURE(Fixture, "a server that does not stop the session delays a rel
     clock.advance(1ms);
     CHECK(player.state.state == "stopped");
     CHECK(answers == std::vector<std::string>{"released"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a refused stop does not delay a release")
+{
+    std::vector<std::string> told;
+    Scope scope;
+    scope.connect(session->failed, [&told](const std::string &message) { told.push_back(message); });
+    play(10);
+    SUBCASE("as the session has moved on and its news is still on the way") { ++server.revision; }
+    SUBCASE("as the session waits for a decision") { server.transfer = Json::object({{"state", "uncertain"}}); }
+    leave();
+    clock.settle();
+    CHECK(player.state.state == "stopped");
+    CHECK(answers == std::vector<std::string>{"released"});
+    REQUIRE(closed().size() == 1);
+    CHECK(closed().front()["checkpoint"]["position"].number() == 10);
+    CHECK(told.empty());
 }
 
 TEST_CASE_FIXTURE(Fixture, "a player that does not stop leaves the session at its last position")

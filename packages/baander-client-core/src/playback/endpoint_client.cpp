@@ -212,6 +212,8 @@ void PlaybackEndpointClient::receive(const Json &message)
     const std::string type = message["type"].string();
     if (type == "session.snapshot") return acceptSnapshot(message["data"]);
     if (type != "session.error") return;
+    // Of what this endpoint sends, only a control has an ID.
+    if (const std::string request = message["requestId"].string(); !request.empty()) return controlRefused(request);
     registrationPending_ = false;
     const std::string text = message["message"].string();
     if (text == kUnknownKind) {

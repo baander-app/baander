@@ -776,7 +776,8 @@ private:
             const int expectedRevision = message.value(QStringLiteral("expectedRevision")).toInt(-1);
             if (expectedRevision != state.revision || action != QStringLiteral("stop")) {
                 sendJson(socket, QJsonObject{{QStringLiteral("type"), QStringLiteral("session.error")},
-                                             {QStringLiteral("message"), QStringLiteral("Playback revision conflict.")}});
+                                             {QStringLiteral("message"), QStringLiteral("Playback revision conflict.")},
+                                             {QStringLiteral("requestId"), requestId}});
                 return;
             }
             controls.append(ControlRecord{memberId, action, requestId, nextSeq()});
