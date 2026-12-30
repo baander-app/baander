@@ -81,6 +81,8 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
       },
     },
   }),
+  useGetContinueWatching: () => ({ isPending: false }),
+  useGetUpNext: () => ({ isPending: false }),
   useTvSeriesEpisodes: () => ({
     data: { data: [pilot, stillless], meta: { current_page: 1, last_page: 1 } },
   }),

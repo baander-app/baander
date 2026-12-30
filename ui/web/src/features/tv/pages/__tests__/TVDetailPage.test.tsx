@@ -7,12 +7,15 @@ import type {
   PutActivityWatchedUpdateMutationVariables,
   TvEpisodeResource,
   TvSeriesEpisodesParams,
+  ViewingRowResource,
 } from '@/shared/api-client/gen/endpoints'
 import { render } from '../../../../../tests/test-utils'
 import { TVSeriesDetailPage } from '../TVDetailPage'
 
-const { readEpisodes, writeWatched, playVideo, failedToast, enterParty, hosting } = vi.hoisted(() => ({
+const { readEpisodes, readBegun, readUpNext, writeWatched, playVideo, failedToast, enterParty, hosting } = vi.hoisted(() => ({
   readEpisodes: vi.fn(),
+  readBegun: vi.fn(),
+  readUpNext: vi.fn(),
   writeWatched: vi.fn(),
   playVideo: vi.fn(),
   failedToast: vi.fn(),
@@ -69,6 +72,8 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => {
       },
     }),
     useTvSeriesEpisodes: readEpisodes,
+    useGetContinueWatching: readBegun,
+    useGetUpNext: readUpNext,
     usePutActivityWatchedUpdate: (options: {
       mutation: { onError: () => void; onSuccess: (data: unknown, variables: PutActivityWatchedUpdateMutationVariables) => Promise<void> }
     }) => useMutation({
@@ -92,8 +97,9 @@ vi.mock('@/features/party/services/party-entry', async importOriginal => ({
 }))
 
 function renderSeries() {
-  return render(
-    <QueryClientProvider client={new QueryClient()}>
+  const queries = new QueryClient()
+  const page = () => (
+    <QueryClientProvider client={queries}>
       <MemoryRouter initialEntries={['/tv/series/series']}>
         <Routes>
           <Route path="/tv/series/:publicId" element={<TVSeriesDetailPage />} />
@@ -101,10 +107,20 @@ function renderSeries() {
       </MemoryRouter>
     </QueryClientProvider>
   )
+  const { rerender, ...rendered } = render(page())
+  return { ...rendered, renderAgain: () => rerender(page()) }
 }
+
+const rowsOf = (...items: Partial<ViewingRowResource>[]) => ({
+  isPending: false,
+  data: { data: { items: items.map(item => ({ titleKind: 'episode', seriesTitle: 'Fixture series', ...item })), nextOffset: null } },
+})
+const openedSeason = () => screen.getByRole('tab', { selected: true }).textContent
 
 beforeEach(() => {
   hosting.mayHost = false
+  readBegun.mockReset().mockReturnValue(rowsOf())
+  readUpNext.mockReset().mockReturnValue(rowsOf())
   enterParty.mockReset().mockResolvedValue(undefined)
   writeWatched.mockReset()
   playVideo.mockReset().mockResolvedValue(undefined)
@@ -133,6 +149,49 @@ describe('series detail', () => {
         item: { type: 'episode', id: 'pilot', videoId: 'watched-version' },
       },
     }))
+  })
+
+  it('opens at the season of the episode that was begun, before the one that is up next', () => {
+    readBegun.mockReturnValue(rowsOf({ seriesTitle: 'Another series', seasonNumber: 1 }, { seasonNumber: 2 }))
+    readUpNext.mockReturnValue(rowsOf({ seasonNumber: 0 }))
+    renderSeries()
+
+    expect(openedSeason()).toBe('Season 2')
+  })
+
+  it('opens at the season of the episode that is up next, also at one without a season', () => {
+    readUpNext.mockReturnValue(rowsOf({ seasonNumber: 0 }))
+    const { unmount } = renderSeries()
+    expect(openedSeason()).toBe('Specials')
+    unmount()
+
+    readUpNext.mockReturnValue(rowsOf({ seasonNumber: null }))
+    renderSeries()
+    expect(openedSeason()).toBe('Unseasoned')
+  })
+
+  it('waits for the answer before it opens a season, and stays there afterwards', () => {
+    readUpNext.mockReturnValue({ isPending: true })
+    const { renderAgain } = renderSeries()
+    expect(screen.getByRole('status', { name: 'Loading episodes' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    expect(readEpisodes).not.toHaveBeenCalledWith('series', expect.anything(), { query: expect.objectContaining({ enabled: true }) })
+
+    readUpNext.mockReturnValue(rowsOf({ seasonNumber: 0 }))
+    renderAgain()
+    expect(openedSeason()).toBe('Specials')
+
+    readUpNext.mockReturnValue(rowsOf({ seasonNumber: 1 }))
+    renderAgain()
+    expect(openedSeason()).toBe('Specials')
+  })
+
+  it('opens at the first season when nothing is known of the series, or the server does not say', () => {
+    readBegun.mockReturnValue(rowsOf({ seasonNumber: 7 }))
+    readUpNext.mockReturnValue({ isPending: false, isError: true })
+    renderSeries()
+
+    expect(openedSeason()).toBe('Season 1')
   })
 
   it('lists regular seasons before Specials, shows counts and opens unseasoned rows', async () => {
