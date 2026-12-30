@@ -8,6 +8,7 @@ use App\Reading\Application\CommandHandler\MemberIssueWrite;
 use App\Reading\Application\Port\IssueCopyResolverInterface;
 use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Reading\Infrastructure\Doctrine\PageMarkStore;
 use App\Reading\Infrastructure\Doctrine\ReadingPositionStore;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\PublicId;
@@ -27,7 +28,7 @@ final readonly class ReadableIssueCopies implements IssueCopyResolverInterface
     /** @param Closure(): void|null $betweenLockAndWrite */
     public static function memberWrite(EntityManagerInterface $manager, TransactionPortInterface $transaction, ?Closure $betweenLockAndWrite = null): MemberIssueWrite
     {
-        return new MemberIssueWrite(new ReadingPositionStore($manager), new self($betweenLockAndWrite), $transaction);
+        return new MemberIssueWrite(new ReadingPositionStore($manager), new PageMarkStore($manager), new self($betweenLockAndWrite), $transaction);
     }
 
     #[\Override]

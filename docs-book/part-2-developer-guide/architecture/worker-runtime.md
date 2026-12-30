@@ -557,7 +557,7 @@ storage:
 | Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |
 | Messages | Redis streams `messages` and `scheduler_occurrences` | Producers in web and workers, the relay, the scheduler | Consumers in execution |
 | Page picture queue | PostgreSQL, `page_picture_batches` ([PagePictureBatches](../../../src/Transcode/Infrastructure/Doctrine/PagePictureBatches.php)) | Web admits; page job children claim, renew and remove | Media coordinator, web |
-| Page pictures | `CONVERT_STORAGE_PATH/page-pictures` ([PagePictureFiles](../../../src/Transcode/Infrastructure/Storage/PagePictureFiles.php)) | Page job children | Web |
+| Page pictures and words | `CONVERT_STORAGE_PATH/page-pictures` ([PagePictureFiles](../../../src/Transcode/Infrastructure/Storage/PagePictureFiles.php)) | Page job children | Web |
 | Media slot record | PostgreSQL, `media_slot_holders` ([DoctrineMediaSlotRecord](../../../src/Transcode/Infrastructure/Worker/DoctrineMediaSlotRecord.php)) | Media coordinator | Web, for the video slot counts of a start |
 | Video and audio execution authority | PostgreSQL ([TranscodeRuntimeState](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [AudioRenditionRuntime](../../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)) | Web admits; media job children claim, renew and observe | Media coordinator, web delivery |
 | Encoder profile | `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json` | Media coordinator | Web |

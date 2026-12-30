@@ -862,10 +862,11 @@ its first page again.
 
 ### Page mark
 
-What a member leaves on a page of an [issue](#issue): a bookmark, with a note if they
-wrote one. It belongs to the issue and the page number, not to a [copy](#issue-copy),
-and is only ever shown to its member. An issue has at most one bookmark of a member on
-each page.
+What a member leaves on a page of an [issue](#issue), with a note if they wrote one: a
+bookmark of the page, or a highlight, which marks a passage in one of four colors. It
+belongs to the issue and the page number, not to a [copy](#issue-copy), and is only ever
+shown to its member. An issue has at most one bookmark of a member on each page, and any
+number of highlights.
 
 ### Audiobook
 

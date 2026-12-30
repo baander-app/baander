@@ -4,6 +4,7 @@ errors:
     publication: 'Publication "{id}" not found.'
     issue: 'Issue "{id}" not found.'
     copy: 'The issue has no copy "{id}".'
+    mark: 'The mark "{id}" was not found.'
   invalid:
     date: 'The date must be a day such as 2026-12-17 or a month such as 2026-12.'
     week: 'The year of the issue does not have this week.'
@@ -19,4 +20,6 @@ errors:
   not_readable: 'The pages of this issue cannot be read.'
   page_not_ready: 'The page is not ready yet. Try again shortly.'
   page_not_drawn: 'The page could not be drawn.'
+  bookmark_has_no_color: 'Only a highlight has a color.'
+  words_not_read: 'The words of the page could not be read.'
   download_not_allowed: 'This account may not save the original files of issues.'

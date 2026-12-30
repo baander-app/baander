@@ -165,6 +165,35 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
         return $undrawn && $outcome === PdfOutcome::Done ? PdfOutcome::LimitReached : $outcome;
     }
 
+    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome
+    {
+        $stopped = false;
+        $continue = static function () use ($follow, &$stopped): bool {
+            $stopped = !$follow();
+
+            return !$stopped;
+        };
+        $range = ['-f', (string) $first, '-l', (string) $last];
+        $file = $directory . '/words';
+        $reports = [];
+        foreach ([
+            ['pdfinfo', ...$range, $path],
+            ['pdftotext', '-bbox-layout', '-cropbox', '-enc', 'UTF-8', '-eol', 'unix', ...$range, $path, $file],
+        ] as $command) {
+            $result = $this->run($path, $directory, $command, $continue);
+            if ($stopped) {
+                return null;
+            }
+            $outcome = self::outcome($result);
+            if ($outcome !== PdfOutcome::Done) {
+                return $outcome;
+            }
+            $reports[] = $result['output'];
+        }
+
+        return PlacedWords::each($file, $first, $last, self::sizes($reports[0]), $keep) ? PdfOutcome::Done : PdfOutcome::Damaged;
+    }
+
     /**
      * Stops the program when `$continue` says so or its scratch folder passes the limit.
      *

@@ -8,6 +8,7 @@ use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPageSize;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
+use GdImage;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -67,6 +68,68 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame([1600, 2129], array_slice((array) $cover, 0, 2));
     }
 
+    #[DataProvider('turns')]
+    public function testTheBoxesOfWordsLieOnThePageAsItIsDrawnColumnByColumn(string $pageEntries): void
+    {
+        $placed = [
+            ['Venstre', 60, 700, [1.0, 0.0, 0.0]], ['spalte', 140, 700, [0.0, 0.6, 0.0]], ['nederst', 60, 670, [0.0, 0.0, 1.0]],
+            ['Anden', 330, 700, [1.0, 0.0, 1.0]], ['kolonne', 400, 700, [0.0, 0.6, 0.6]], ['slut', 330, 670, [0.6, 0.5, 0.0]],
+        ];
+        $path = $this->pdf(SamplePdf::placed($placed, $pageEntries));
+        $words = $this->words($path, 1, 1)[1];
+        $picture = imagecreatefromstring(new PopplerDocument()->cover($path, 1600)->jpeg);
+        self::assertNotFalse($picture);
+
+        self::assertSame(array_column($placed, 0), array_column($words, 'text'));
+        self::assertSame([0, 0, 1, 2, 2, 3], array_column($words, 'line'));
+        self::assertSame([0, 0, 0, 1, 1, 1], array_column($words, 'block'));
+        foreach ($words as $index => $word) {
+            $ink = self::inkOf($picture, $placed[$index][3]);
+            // Thicker by a pixel where the edges of letters are smoothed.
+            $reach = max($word['box'][0] - $ink[0], $word['box'][1] - $ink[1], $ink[2] - $word['box'][2], $ink[3] - $word['box'][3]);
+            self::assertLessThan(25, $reach, sprintf('The ink of "%s" lies in its box.', $word['text']));
+        }
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function turns(): iterable
+    {
+        yield 'upright' => [''];
+        foreach ([90, 180, 270] as $turn) {
+            yield "turned by $turn degrees" => ["/Rotate $turn"];
+            yield "cropped and turned by $turn degrees" => ["/CropBox [40 600 500 800] /Rotate $turn"];
+        }
+        yield 'cropped' => ['/CropBox [40 600 500 800]'];
+    }
+
+    public function testWordsOutsideOfThePageAreLeftOutAndAPageWithoutWordsHasAnEmptyList(): void
+    {
+        $path = $this->pdf(SamplePdf::placed([['Margen', 10, 820, [0.0, 0.0, 0.0]], ['<b>&amp;', 60, 700, [0.0, 0.0, 0.0]]], '/CropBox [40 600 500 800]'));
+        self::assertSame(['<b>&amp;'], array_column($this->words($path, 1, 1)[1], 'text'));
+
+        $pages = $this->words($this->pdf(SamplePdf::document(['en', '', 'tre fire'])), 1, 3);
+
+        self::assertSame([1 => ['en'], 2 => [], 3 => ['tre', 'fire']], array_map(static fn (array $words): array => array_column($words, 'text'), $pages));
+    }
+
+    public function testAStopEndsTheReadingOfWords(): void
+    {
+        $kept = [];
+
+        $outcome = new PopplerDocument()->words(
+            $this->pages(3),
+            1,
+            3,
+            $this->folder . '/pages',
+            static fn (): bool => false,
+            static function (int $page) use (&$kept): void {
+                $kept[] = $page;
+            },
+        );
+
+        self::assertSame([null, []], [$outcome, $kept]);
+    }
+
     public function testAPageKeepsItsPlaceWhenAFontMapsAGlyphToAFormFeedOrNul(): void
     {
         $map = "1 begincodespacerange <00> <FF> endcodespacerange 2 beginbfchar <61> <0041000C0042> <62> <004300000044> endbfchar";
@@ -93,6 +156,7 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame($expected, $documents->text($path, 1)->outcome);
         self::assertSame($expected, $documents->cover($path, 1600)->outcome);
         self::assertSame($expected, $documents->draw($path, 1, 1, 1600, $this->folder . '/pages', static fn(array $pages): bool => $pages === []));
+        self::assertSame($expected, $documents->words($path, 1, 1, $this->folder . '/pages', static fn (): bool => true, static fn () => self::fail('No page has words.')));
     }
 
     /** @return iterable<string, array{PdfOutcome, string}> */
@@ -221,6 +285,49 @@ final class PopplerDocumentTest extends TestCase
         }
 
         self::assertSame("PATH=/usr/bin:/bin\0LANG=C\0LC_ALL=C\0", $environment);
+    }
+
+    /** @return array<int, list<array{text: string, box: array{int, int, int, int}, line: int, block: int}>> by page */
+    private function words(string $path, int $first, int $last): array
+    {
+        $pages = [];
+        $outcome = new PopplerDocument()->words($path, $first, $last, $this->folder . '/pages', static fn (): bool => true, static function (int $page, array $words) use (&$pages): void {
+            $pages[$page] = $words;
+        });
+        self::assertSame(PdfOutcome::Done, $outcome);
+
+        return $pages;
+    }
+
+    /**
+     * Where a color stands on a picture.
+     *
+     * @param array{float, float, float} $color
+     *
+     * @return array{int, int, int, int} left, top, right and bottom in ten-thousandths of the picture
+     */
+    private static function inkOf(GdImage $picture, array $color): array
+    {
+        [$width, $height] = [imagesx($picture), imagesy($picture)];
+        $edges = [$width, $height, 0, 0];
+        // Every second pixel is enough beside the tolerance of the comparison.
+        for ($y = 0; $y < $height; $y += 2) {
+            for ($x = 0; $x < $width; $x += 2) {
+                $pixel = imagecolorat($picture, $x, $y);
+                $distance = abs(($pixel >> 16 & 255) - 255 * $color[0]) + abs(($pixel >> 8 & 255) - 255 * $color[1]) + abs(($pixel & 255) - 255 * $color[2]);
+                if ($distance < 40) {
+                    $edges = [min($edges[0], $x), min($edges[1], $y), max($edges[2], $x), max($edges[3], $y)];
+                }
+            }
+        }
+        self::assertGreaterThan($edges[0], $edges[2], 'The color is on the picture.');
+
+        return [
+            (int) round($edges[0] / $width * 10_000),
+            (int) round($edges[1] / $height * 10_000),
+            (int) round($edges[2] / $width * 10_000),
+            (int) round($edges[3] / $height * 10_000),
+        ];
     }
 
     private static function environmentOfTheProgram(): ?string

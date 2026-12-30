@@ -14,9 +14,10 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * One JPEG per page below `page-pictures/` in the converted-media storage. The names hold a digest over
- * the library and the content of the PDF, so the pictures of any run are interchangeable and need no
- * record of who drew them.
+ * One JPEG per page and width, and one file with the words of a page, below `page-pictures/` in the
+ * converted-media storage. The names hold a digest over the library and the content of the PDF, so the
+ * results of any run are interchangeable and need no record of who made them. Below, a picture stands for
+ * both kinds.
  */
 #[AsAlias(PagePictureCacheInterface::class)]
 final readonly class PagePictureFiles implements PagePictureCacheInterface
@@ -132,7 +133,7 @@ final readonly class PagePictureFiles implements PagePictureCacheInterface
     private function sum(array $pictures): PagePictureCacheUsage
     {
         return new PagePictureCacheUsage(
-            pages: count($pictures),
+            pages: array_filter(array_keys($pictures), static fn (string $picture): bool => str_ends_with($picture, '.jpg')) |> count(...),
             bytes: array_column($pictures, 'bytes') |> array_sum(...),
             limitBytes: (int) $this->settings->get(TranscodeSettingDefinitions::PAGE_CACHE_GIB) * 1024 ** 3,
         );
@@ -143,7 +144,7 @@ final readonly class PagePictureFiles implements PagePictureCacheInterface
     {
         clearstatcache();
         $pictures = [];
-        foreach (glob($this->root() . '/??/*/*/*.jpg') ?: [] as $picture) {
+        foreach (glob($this->root() . '/??/*/*/*') ?: [] as $picture) {
             // Another process can delete the picture after it was listed.
             $stat = @stat($picture);
             if ($stat !== false) {
@@ -158,7 +159,7 @@ final readonly class PagePictureFiles implements PagePictureCacheInterface
     private static function delete(string $picture): void
     {
         @unlink($picture);
-        // The folders of the width and the file go with their last picture; one that is not empty stays.
+        // The folders of the kind and the file go with their last picture; one that is not empty stays.
         if (@rmdir(dirname($picture))) {
             @rmdir(dirname($picture, 2));
         }
@@ -166,7 +167,15 @@ final readonly class PagePictureFiles implements PagePictureCacheInterface
 
     private function path(PagePictureBatch $batch, int $page): string
     {
-        return sprintf('%s/%s/%s/%d/%d.jpg', $this->root(), substr($batch->source->key, 0, 2), $batch->source->key, $batch->width, $page);
+        return sprintf(
+            '%s/%s/%s/%s/%d.%s',
+            $this->root(),
+            substr($batch->source->key, 0, 2),
+            $batch->source->key,
+            $batch->kind(),
+            $page,
+            $batch->width === null ? 'json.gz' : 'jpg',
+        );
     }
 
     /** The resolved root: the picture is served from its real path only. */

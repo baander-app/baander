@@ -8,11 +8,14 @@ use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Reading\Application\Exception\IssueNotReadableException;
 use App\Reading\Application\Exception\IssuePageNotDrawnException;
 use App\Reading\Application\Exception\IssuePageNotReadyException;
+use App\Reading\Application\Exception\PageWordsNotReadException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
 use App\Reading\Application\Port\IssueCopyResolverInterface;
 use App\Reading\Application\Port\IssuePageTextInterface;
 use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Reading\Domain\ValueObject\PageWords;
+use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
@@ -21,15 +24,17 @@ use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Pdf\PageWordsInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 
-/** What a reader opens of an issue: its pages, their text and the original file. */
+/** What a reader opens of an issue: its pages, their text and words, and the original file. */
 final readonly class IssuePages
 {
     public function __construct(
         private IssueCopyResolverInterface $copies,
         private LibraryMediaFilesInterface $files,
         private PagePicturesInterface $pictures,
+        private PageWordsInterface $words,
         private IssuePageTextInterface $texts,
     ) {
     }
@@ -62,6 +67,33 @@ final readonly class IssuePages
                 ? new IssueNotReadableException(CopyCondition::Unsupported)
                 : new IssuePageNotDrawnException();
         }
+    }
+
+    /**
+     * Waits while the words are read.
+     *
+     * @param string $query as for a search in the issue; what it finds is marked
+     *
+     * @throws NotFoundException
+     * @throws IssueNotReadableException
+     * @throws IssuePageNotReadyException
+     * @throws PageWordsNotReadException
+     */
+    public function words(PublicId $issue, LibraryReadScope $scope, int $page, string $query): PageWords
+    {
+        $copy = $this->readable($issue, $scope, $page);
+        try {
+            // A page whose text is empty needs no job.
+            $placed = $this->texts->of($copy->id, $page) === '' ? [] : $this->words->words($this->source($copy, $issue), $copy->pageCount, $page);
+        } catch (PagePictureBusyException) {
+            throw new IssuePageNotReadyException();
+        } catch (PagePictureFailedException $failure) {
+            throw $failure->outcome === PdfOutcome::ConfinementUnavailable
+                ? new IssueNotReadableException(CopyCondition::Unsupported)
+                : new PageWordsNotReadException();
+        }
+
+        return PageWords::read($page, $placed, SearchedWords::in($query));
     }
 
     /**

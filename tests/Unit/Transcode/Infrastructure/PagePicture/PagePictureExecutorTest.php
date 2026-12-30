@@ -13,6 +13,7 @@ use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
+use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -189,15 +190,51 @@ final class PagePictureExecutorTest extends TestCase
         self::assertCount(4, $this->drawn());
     }
 
+    public function testWordsAreReadForTheRequestedPageFirstAndThenForAllOthersAtOnce(): void
+    {
+        $this->documents->empty = [11];
+
+        $this->execute($this->claim(12, words: true));
+
+        self::assertSame([[12, 12], [1, 11], [13, 50]], $this->documents->runs);
+        self::assertSame([], $this->batches->works);
+        self::assertSame('side 12', PageWordsFile::read((string) $this->files->read(self::words(), 12))[0]['text'] ?? null);
+        self::assertSame([], PageWordsFile::read((string) $this->files->read(self::words(), 11)), 'A page without words is read, too.');
+        self::assertDirectoryDoesNotExist($this->storage . '/page-pictures/scratch');
+    }
+
+    public function testAPageWhoseWordsCannotBeReadLeavesTheRequestedOneItsWords(): void
+    {
+        $this->documents->endings = [40 => PdfOutcome::LimitReached];
+
+        $this->execute($this->claim(12, words: true));
+
+        self::assertTrue($this->files->holds(self::words(), 12));
+        self::assertFalse($this->files->holds(self::words(), 13));
+        self::assertSame(PdfOutcome::LimitReached, $this->batches->works['0123456789abcdef-words-1']->outcome);
+    }
+
+    public function testWordsOfAFileThatChangedDuringARunAreNotPublished(): void
+    {
+        $this->documents->beforePage[30] = function (): void {
+            file_put_contents($this->storage . '/a.pdf', '%PDF of another issue');
+        };
+
+        $this->execute($this->claim(12, words: true));
+
+        self::assertFalse($this->files->holds(self::words(), 13));
+        self::assertTrue($this->batches->works['0123456789abcdef-words-1']->failed);
+    }
+
     /** @param (Closure(): bool)|null $stopRequested */
     private function execute(PagePictureClaim $claim, ?Closure $stopRequested = null): void
     {
         new PagePictureExecutor($this->batches, $this->files, $this->documents, new NullLogger())->run($claim, $stopRequested ?? static fn (): bool => false);
     }
 
-    private function claim(?int $requested): PagePictureClaim
+    private function claim(?int $requested, bool $words = false): PagePictureClaim
     {
-        $batch = self::batch($requested, $this->storage . '/a.pdf');
+        $batch = $words ? self::words($requested, $this->storage . '/a.pdf') : self::batch($requested, $this->storage . '/a.pdf');
         $failed = $this->batches->works[$batch->key()] ?? null;
         if ($failed !== null) {
             $this->batches->reopen($failed, $batch);
@@ -212,6 +249,11 @@ final class PagePictureExecutorTest extends TestCase
     private static function batch(?int $requested, string $path = '/media/a.pdf'): PagePictureBatch
     {
         return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, 9, 16, $requested);
+    }
+
+    private static function words(?int $requested = null, string $path = '/media/a.pdf'): PagePictureBatch
+    {
+        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), null, 1, 50, $requested);
     }
 
     private function writeScannedFile(): void

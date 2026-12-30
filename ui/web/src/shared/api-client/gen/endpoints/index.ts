@@ -2134,6 +2134,70 @@ export interface BookmarkRequest {
   note?: string | null;
 }
 
+export type HighlightRequestColor = typeof HighlightRequestColor[keyof typeof HighlightRequestColor];
+
+
+export const HighlightRequestColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
+} as const;
+
+export interface HighlightRequest {
+  /** @minimum 1 */
+  page: number;
+  /**
+     * The marked words
+     * @minLength 1
+     * @maxLength 4000
+     */
+  text: string;
+  color: HighlightRequestColor;
+  /**
+     * The box around the marked words of each line: left, top, right and bottom in ten-thousandths of the page as it is drawn
+     * @minItems 1
+     * @maxItems 200
+     * @items.minItems 4
+     * @items.maxItems 4
+     * @items.items.minimum 0
+     * @items.items.maximum 10000
+     */
+  lines: number[][];
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+}
+
+/**
+ * For a highlight only
+ */
+export type ChangeMarkRequestColor = typeof ChangeMarkRequestColor[keyof typeof ChangeMarkRequestColor];
+
+
+export const ChangeMarkRequestColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
+} as const;
+
+/**
+ * What is left out stays as it is.
+ */
+export interface ChangeMarkRequest {
+  /**
+     * An empty one or null removes the note
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+  /** For a highlight only */
+  color?: ChangeMarkRequestColor;
+}
+
 export interface RenamePublicationRequest {
   /** @minLength 1 */
   title: string;
@@ -9057,11 +9121,75 @@ export interface StarredStationResource {
   starredAt: string;
 }
 
+export type PageWordsResourceWordsItem = {
+  /** Without a hyphen that only divides the word at the end of a line */
+  text: string;
+  /**
+     * Left, top, right and bottom in ten-thousandths of the page as it is drawn
+     * @minItems 4
+     * @maxItems 4
+     * @items.minimum 0
+     * @items.maximum 10000
+     */
+  box: number[];
+  /**
+     * The same for the words of one line
+     * @minimum 0
+     */
+  line: number;
+  /**
+     * The same for the words of one paragraph
+     * @minimum 0
+     */
+  block: number;
+  /** Whether the next word belongs to the same word, without a space between */
+  continues: boolean;
+  /**
+     * The find that the word is a part of
+     * @minimum 1
+     * @nullable
+     */
+  match: number | null;
+};
+
+/**
+ * The words of a page where they are drawn. They come from the file and are plain: show them as text, never as markup
+ */
+export interface PageWordsResource {
+  /** @minimum 1 */
+  page: number;
+  /**
+     * How many finds of the query are on the page; a phrase and a divided word are one
+     * @minimum 0
+     */
+  matches: number;
+  /**
+     * In the order in which one reads them
+     * @maxItems 5000
+     */
+  words: PageWordsResourceWordsItem[];
+}
+
 export type PageMarkResourceKind = typeof PageMarkResourceKind[keyof typeof PageMarkResourceKind];
 
 
 export const PageMarkResourceKind = {
   bookmark: 'bookmark',
+  highlight: 'highlight',
+} as const;
+
+/**
+ * Null for a bookmark
+ * @nullable
+ */
+export type PageMarkResourceColor = typeof PageMarkResourceColor[keyof typeof PageMarkResourceColor] | null;
+
+
+export const PageMarkResourceColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
 } as const;
 
 /**
@@ -9081,6 +9209,25 @@ export interface PageMarkResource {
      * @nullable
      */
   note: string | null;
+  /**
+     * The passage of a highlight as plain text; null for a bookmark
+     * @nullable
+     */
+  text: string | null;
+  /**
+     * Null for a bookmark
+     * @nullable
+     */
+  color: PageMarkResourceColor;
+  /**
+     * The box of each line of a highlight: left, top, right and bottom in ten-thousandths of the page as it is drawn; null for a bookmark
+     * @nullable
+     * @items.minItems 4
+     * @items.maxItems 4
+     * @items.items.minimum 0
+     * @items.items.maximum 10000
+     */
+  lines: number[][] | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -15739,6 +15886,18 @@ export type ReadingIssuePageText200 = {
   data: ReadingIssuePageText200Data;
 };
 
+export type ReadingIssuePageWordsParams = {
+  /**
+   * Marks what a search in the issue finds with this query
+   * @maxLength 200
+   */
+  q?: string;
+};
+
+export type ReadingIssuePageWords200 = {
+  data: PageWordsResource;
+};
+
 export type ReadingIssueMarks200 = {
   data: PageMarkResource[];
 };
@@ -15747,9 +15906,17 @@ export type ReadingIssueBookmarkSet200 = {
   data: PageMarkResource;
 };
 
+export type ReadingIssueHighlightAdd201 = {
+  data: PageMarkResource;
+};
+
+export type ReadingMarkChange200 = {
+  data: PageMarkResource;
+};
+
 export type GetReadingMarksParams = {
   /**
-   * Words that the note has to hold, in any order and case
+   * Words that the note or the passage has to hold, in any order and case; those in quotation marks as they stand
    * @maxLength 200
    */
   q?: string;
@@ -53093,6 +53260,154 @@ export function useReadingIssuePageText<TData = Awaited<ReturnType<typeof readin
 
 
 
+export const getReadingIssuePageWordsUrl = (publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/reading/issues/${encodeURIComponent(String(publicId))}/pages/${encodeURIComponent(String(page))}/words?${stringifiedParams}` : `/api/reading/issues/${encodeURIComponent(String(publicId))}/pages/${encodeURIComponent(String(page))}/words`
+}
+
+/**
+ * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * @summary Get the words of a page with their places
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export const readingIssuePageWords = async (publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssuePageWords200> => {
+
+  return customInstance<ReadingIssuePageWords200>(getReadingIssuePageWordsUrl(publicId,page,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingIssuePageWordsQueryKey = (publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams,) => {
+    const queryKey = [
+    `/api/reading/issues/${publicId}/pages/${page}/words`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, ErrorType<ApiError>>;
+    }
+
+
+export const getReadingIssuePageWordsQueryOptions = <TData = Awaited<ReturnType<typeof readingIssuePageWords>>, TError = ErrorType<ApiError>>(publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getReadingIssuePageWordsQueryKey(publicId,page,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof readingIssuePageWords>>> = ({ signal }) => readingIssuePageWords(publicId,page,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && page !== null && page !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
+}
+
+export type ReadingIssuePageWordsQueryResult = NonNullable<Awaited<ReturnType<typeof readingIssuePageWords>>>
+export type ReadingIssuePageWordsQueryError = ErrorType<ApiError>
+
+
+/**
+ * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * @summary Get the words of a page with their places
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readingIssuePageWords>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params: undefined |  ReadingIssuePageWordsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePageWords>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePageWords>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
+/**
+ * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * @summary Get the words of a page with their places
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readingIssuePageWords>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof readingIssuePageWords>>,
+          TError,
+          Awaited<ReturnType<typeof readingIssuePageWords>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
+/**
+ * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * @summary Get the words of a page with their places
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readingIssuePageWords>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
+/**
+ * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * @summary Get the words of a page with their places
+ * @param publicId Issue public ID
+ * @param page Page number, from 1
+ */
+export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readingIssuePageWords>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    page: number,
+    params?: ReadingIssuePageWordsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssuePageWords>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> } {
+
+  const queryOptions = getReadingIssuePageWordsQueryOptions(publicId,page,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getReadingIssueMarksUrl = (publicId: string,) => {
 
 
@@ -53375,6 +53690,245 @@ export const useReadingIssueBookmarkRemove = <TError = ErrorType<ApiError>,
         TContext
       > => {
       return useMutation(getReadingIssueBookmarkRemoveMutationOptions(options), queryClient);
+    }
+
+export const getReadingIssueHighlightAddUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/issues/${encodeURIComponent(String(publicId))}/highlights`
+}
+
+/**
+ * Each request adds a highlight.
+ * @summary Highlight words of a page
+ * @param publicId Issue public ID
+ */
+export const readingIssueHighlightAdd = async (publicId: string,
+    highlightRequest: HighlightRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueHighlightAdd201> => {
+
+  return customInstance<ReadingIssueHighlightAdd201>(getReadingIssueHighlightAddUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(highlightRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingIssueHighlightAddMutationKey = () => ['readingIssueHighlightAdd'] as const;
+
+export const getReadingIssueHighlightAddMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueHighlightAdd>>, TError,ReadingIssueHighlightAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingIssueHighlightAdd>>, TError,ReadingIssueHighlightAddMutationVariables, TContext> => {
+
+const mutationKey = getReadingIssueHighlightAddMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingIssueHighlightAdd>>, ReadingIssueHighlightAddMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  readingIssueHighlightAdd(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingIssueHighlightAddMutationResult = NonNullable<Awaited<ReturnType<typeof readingIssueHighlightAdd>>>
+    export type ReadingIssueHighlightAddMutationBody = BodyType<HighlightRequest>
+    export type ReadingIssueHighlightAddMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingIssueHighlightAddMutationVariables = {
+/** Issue public ID */
+publicId: string;data: BodyType<HighlightRequest>}
+
+    /**
+ * Each request adds a highlight.
+ * @summary Highlight words of a page
+ */
+export const useReadingIssueHighlightAdd = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingIssueHighlightAdd>>, TError,ReadingIssueHighlightAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingIssueHighlightAdd>>,
+        TError,
+        ReadingIssueHighlightAddMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingIssueHighlightAddMutationOptions(options), queryClient);
+    }
+
+export const getReadingMarkChangeUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/marks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Repeating a request changes nothing.
+ * @summary Change the note of a mark, or the color of a highlight
+ * @param publicId Mark public ID
+ */
+export const readingMarkChange = async (publicId: string,
+    changeMarkRequest: ChangeMarkRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingMarkChange200> => {
+
+  return customInstance<ReadingMarkChange200>(getReadingMarkChangeUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeMarkRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingMarkChangeMutationKey = () => ['readingMarkChange'] as const;
+
+export const getReadingMarkChangeMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingMarkChange>>, TError,ReadingMarkChangeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingMarkChange>>, TError,ReadingMarkChangeMutationVariables, TContext> => {
+
+const mutationKey = getReadingMarkChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingMarkChange>>, ReadingMarkChangeMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  readingMarkChange(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingMarkChangeMutationResult = NonNullable<Awaited<ReturnType<typeof readingMarkChange>>>
+    export type ReadingMarkChangeMutationBody = BodyType<ChangeMarkRequest>
+    export type ReadingMarkChangeMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingMarkChangeMutationVariables = {
+/** Mark public ID */
+publicId: string;data: BodyType<ChangeMarkRequest>}
+
+    /**
+ * Repeating a request changes nothing.
+ * @summary Change the note of a mark, or the color of a highlight
+ */
+export const useReadingMarkChange = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingMarkChange>>, TError,ReadingMarkChangeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingMarkChange>>,
+        TError,
+        ReadingMarkChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingMarkChangeMutationOptions(options), queryClient);
+    }
+
+export const getReadingMarkRemoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/marks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Succeeds too when the member has no such mark.
+ * @summary Remove a mark
+ * @param publicId Mark public ID
+ */
+export const readingMarkRemove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getReadingMarkRemoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingMarkRemoveMutationKey = () => ['readingMarkRemove'] as const;
+
+export const getReadingMarkRemoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingMarkRemove>>, TError,ReadingMarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingMarkRemove>>, TError,ReadingMarkRemoveMutationVariables, TContext> => {
+
+const mutationKey = getReadingMarkRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingMarkRemove>>, ReadingMarkRemoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  readingMarkRemove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingMarkRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof readingMarkRemove>>>
+
+    export type ReadingMarkRemoveMutationError = ErrorType<ApiError>
+    export type ReadingMarkRemoveMutationVariables = {
+/** Mark public ID */
+publicId: string}
+
+    /**
+ * Succeeds too when the member has no such mark.
+ * @summary Remove a mark
+ */
+export const useReadingMarkRemove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingMarkRemove>>, TError,ReadingMarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingMarkRemove>>,
+        TError,
+        ReadingMarkRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingMarkRemoveMutationOptions(options), queryClient);
     }
 
 export const getGetReadingMarksUrl = (params?: GetReadingMarksParams,) => {
@@ -54783,7 +55337,7 @@ export const getReadingSearchUrl = (params?: ReadingSearchParams,) => {
 }
 
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
  * @summary Find words on the pages of all issues
  */
 export const readingSearch = async (params?: ReadingSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingSearch200> => {
@@ -54832,7 +55386,7 @@ export type ReadingSearchQueryError = ErrorType<ApiError>
 
 
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -54846,7 +55400,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -54860,7 +55414,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -54868,7 +55422,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(

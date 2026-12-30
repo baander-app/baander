@@ -132,7 +132,7 @@ final class ReadingSearchTest extends TestCase
         $this->issueWithText(
             $this->publication($this->library($member), 'Harbour Weekly'),
             'Harbour.Weekly.Week.52.2026.pdf',
-            ['Kaffemaskinen på Ærø koster 1500 kroner. Übergröße: Straße in Malmö. EU-idéer, o' . "\u{FB03}" . 'ce, or COVID-19 and covid19.'],
+            ['Kaffemaskinen på Ærø koster 1500 kroner. Übergröße: Straße in Malmö. EU-idéer, o' . "\u{FB03}" . "ce, or COVID-19 and covid19.\nGrøn\nenergi, sol og vind."],
         );
 
         self::assertSame($found ? 1 : 0, $this->read('/api/reading/search?q=' . rawurlencode($query), $member)['total']);
@@ -158,6 +158,31 @@ final class ReadingSearchTest extends TestCase
         yield 'letters and digits' => ['covid19', true];
         yield 'signs of the query language' => ['(kaffe) -"kroner" *~<>\\', true];
         yield 'signs alone' => ['"*(', false];
+        yield 'a phrase' => ['"koster 1500 kroner"', true];
+        yield 'a phrase over the end of a line' => ['"grøn energi"', true];
+        yield 'a phrase in another spelling' => ['“paa aeroe”', true];
+        yield 'a phrase in another order' => ['"1500 koster"', false];
+        yield 'a phrase with words between' => ['"koster kroner"', false];
+        yield 'a phrase without the comma of the page' => ['"energi sol"', false];
+        yield 'a phrase with the comma of the page' => ['"energi, sol"', true];
+        yield 'a phrase with a hyphen' => ['"covid-19"', true];
+        yield 'a word in quotation marks is whole' => ['"kaffe"', false];
+        yield 'a whole word in quotation marks' => ['"kaffemaskinen"', true];
+        yield 'a phrase and a word' => ['"grøn energi" kaffe', true];
+        yield 'a phrase and an absent word' => ['"grøn energi" absent', false];
+        yield 'a phrase that is still typed' => ['"grøn ener', true];
+        yield 'signs of the query language in a phrase' => ['"sol\\" og* vind"', false];
+    }
+
+    public function testAPhraseIsOnePieceOfTheLine(): void
+    {
+        $member = $this->createTestUser();
+        $issue = $this->issueWithText($this->publication($this->library($member), 'Harbour Weekly'), 'Harbour.Weekly.Week.52.2026.pdf', ["Energi er grøn.\nGrøn\nenergi, sagde Ghita."]);
+
+        $found = $this->read('/api/reading/issues/' . $issue->getPublicId()->toString() . '/search?q=' . rawurlencode('"grøn energi"'), $member);
+
+        $matches = array_filter($found['pages'][0]['line'], static fn (array $piece): bool => $piece['match']);
+        self::assertSame(['Grøn energi'], array_column($matches, 'text'));
     }
 
     public function testAnIssueWithTwoCopiesAnswersFromTheOneTheReaderShows(): void

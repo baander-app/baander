@@ -82,7 +82,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     }
 
     /**
-     * A page that somebody reads goes ahead of the small pictures of an overview. No index can give an
+     * A page that somebody reads, and its words, go ahead of the small pictures of an overview. No index can give an
      * order that depends on the time of the query, so this reads and sorts the whole table, which holds
      * a row per batch of the last hour that is not drawn.
      */
@@ -94,7 +94,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
         $rows = $this->connection->fetchAllAssociative(
             <<<SQL
                 SELECT * FROM page_picture_batches WHERE {$claimable}
-                ORDER BY {$waitedFor} DESC NULLS LAST, width = :overview, CASE WHEN {$waitedFor} THEN updated_at END,
+                ORDER BY {$waitedFor} DESC NULLS LAST, width IS NOT DISTINCT FROM :overview, CASE WHEN {$waitedFor} THEN updated_at END,
                     requested_at DESC NULLS LAST, updated_at, batch_key
                 LIMIT :limit
                 SQL,

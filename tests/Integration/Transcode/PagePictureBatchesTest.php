@@ -78,16 +78,19 @@ final class PagePictureBatchesTest extends TestCase
         foreach ([1, 25, 49, 73] as $page) {
             $this->web->admit($overview($page));
         }
+        $words = PagePictureBatch::around(new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 200, 5, null);
         $this->web->admit(self::batch(9));
         $this->web->admit(self::batch(1, 5));
+        $this->web->admit($words);
 
         $order = array_map(static fn (PagePictureWork $work): string => $work->batch->key(), $this->media->pending(10));
 
         self::assertSame(
-            [self::batch(1)->key(), $overview(1)->key(), $overview(25)->key(), $overview(49)->key(), $overview(73)->key(), self::batch(9)->key()],
+            [self::batch(1)->key(), '0123456789abcdef-words-1', $overview(1)->key(), $overview(25)->key(), $overview(49)->key(), $overview(73)->key(), self::batch(9)->key()],
             $order,
             'The batch ahead, for which nobody waits, stays the last.',
         );
+        self::assertEquals($words, $this->media->pending(2)[1]->batch);
         $next = $this->media->pending(1)[0]->batch;
         self::assertSame([1600, 5], [$next->width, $this->claim($next->key())->work->batch->requestedPage]);
     }

@@ -1,6 +1,6 @@
 # Reading
 
-The Reading context keeps magazines, newspapers and other PDF files: titles, their issues, the files that hold an issue, where each member stopped reading, and the pages they bookmarked. Library finds the files, Transcode opens and draws them, Media stores the covers. Nothing in Catalog refers to an issue.
+The Reading context keeps magazines, newspapers and other PDF files: titles, their issues, the files that hold an issue, where each member stopped reading, and the pages and passages they marked. Library finds the files, Transcode opens and draws them, Media stores the covers. Nothing in Catalog refers to an issue.
 
 ## Domain Models
 
@@ -9,7 +9,7 @@ The Reading context keeps magazines, newspapers and other PDF files: titles, the
 | `Publication` | A title of a library. Its `titleKey` says which file names belong to it. A rename locks the title and leaves the key alone |
 | `Issue` | One number of a publication, with its `IssueDesignation`. A correction locks the designation, a move locks the publication |
 | `IssueCopy` | A file that holds an issue, with what the import found in it (`IssueContents`) |
-| `PageMark` | A member's bookmark of a page, with an optional note |
+| `PageMark` | A member's bookmark of a page, or highlight of a `Passage` on it, with an optional note |
 
 An issue belongs to one library for good, that of its publication, so its row holds the library too: the live updates and the member reads use it.
 
@@ -62,13 +62,24 @@ These queries have no index of their own. With 10,000 issues they took 4 to 28 m
 
 `GET /api/reading/search?q=` searches all issues, and `GET /api/reading/issues/{publicId}/search?q=` one. [`IssueTextSearch`](../../../src/Reading/Application/Service/IssueTextSearch.php) answers at most 50 pages, those with the most matches, and the number of all pages found.
 
-- [`SearchedWords`](../../../src/Reading/Domain/ValueObject/SearchedWords.php) holds the words in all of their spellings. The index knows nothing of `ø` and `oe`; the query asks for both.
+- [`SearchedWords`](../../../src/Reading/Domain/ValueObject/SearchedWords.php) reads the query as terms, each a [`SearchedTerm`](../../../src/Reading/Domain/ValueObject/SearchedTerm.php) in all of its spellings. The index knows nothing of `ø` and `oe`; the query asks for both. A page has to hold every term.
+- Words in quotation marks are one term. They are whole words, stand next to each other in that order and are spelled in one way throughout: `"roedgroed med floede"` finds *rødgrød med fløde*, and not *rødgrød med floede*. A line break between them does not count, punctuation does. A mark that is not closed is ignored, so that the results stay while somebody types.
 - [`PageSearchQuery`](../../../src/Reading/Infrastructure/Doctrine/Query/PageSearchQuery.php) looks the words up in the PGroonga index of `issue_page_texts`, then keeps the pages of the copy that `IssueCopyResolver` picks for an issue in the member's libraries. Page numbers belong to a copy, so a page of another copy would open the wrong one.
 - [`PageLine`](../../../src/Reading/Domain/ValueObject/PageLine.php) cuts one line out of the page's text, where the most of the words stand together. The answer holds the line in pieces, each with a flag for a match, because the text of a PDF is untrusted and a client must not read markup from it. Characters that turn the direction of writing are left out.
 
 The query runs with `enable_seqscan` off and without Groonga's match escalation, both for its transaction only. On a table of a few pages the planner would otherwise compare each text by PGroonga's default rules, which differ from those of the index, and without a score. With its usual threshold Groonga falls back to the beginnings of words when no page holds a whole word, so a short word would find more in a small library than in a large one.
 
 On 5,980 generated pages of 700 words, a search took 2 to 17 ms, and 26 ms for a word on every page. On 65,780 pages its SQL took 2 to 51 ms, and 186 ms for a word on every page. Custom and generic plans use the same index. The first search of a database connection takes about 0.1 s longer, because PostgreSQL loads PGroonga then. For an issue of 150 pages, storing the text takes about 0.1 s longer with the index than without it.
+
+### Words where they are drawn
+
+`GET /api/reading/issues/{publicId}/pages/{page}/words` gives the words of a page with their boxes, so that a reader can mark, select and copy them on the picture. Transcode's [`PageWordsInterface`](transcode.md#page-words) reads them from the file. [`PageWords`](../../../src/Reading/Domain/ValueObject/PageWords.php) makes of them what a client shows:
+
+- Letters get one form and invisible characters go, as in a line of the search.
+- A word that the end of a line divides stays two words with a box each. The first loses its hyphen and says that it continues. The hyphen stays between numbers and in names, where both sides differ in case, and nothing continues before a conjunction, as in *nord- og sydsjællandske*.
+- With `q`, the words that a search finds carry the number of their find. A phrase and a divided word are one find. When the page lacks a term, nothing on it is a find, because the search does not answer the page either.
+
+A page without stored text answers an empty list without a look at the file. In 55 magazines that was every seventh page.
 
 ## Reading Positions
 
@@ -80,24 +91,28 @@ A report locks the member's row `FOR SHARE`, then the issue's row, then the posi
 
 ## Page Marks
 
-`page_marks` holds the bookmarks: a row per member, issue and page, with an optional note. A mark belongs to the issue and to a page number, not to a file, so it stays through a renamed file, another copy and a file that is away for a while. It goes with its issue. A shorter file can leave marks past the end; their page number stays as it is, and a client opens the last page for them.
+`page_marks` holds the marks of members, each with an optional note. A mark without a passage is a bookmark, and a partial unique key allows one for each member, issue and page. A highlight has its passage besides: the text, a color, and a box for each of its lines in ten-thousandths of the page as it is drawn. The boxes fit every picture width. A page can have many highlights. A mark belongs to the issue and to a page number, not to a file, so it stays through a renamed file, another copy and a file that is away for a while. It goes with its issue. A shorter file can leave marks past the end; their page number stays as it is, and a client opens the last page for them.
 
 | Route | Does |
 |-------|------|
 | `GET /api/reading/issues/{publicId}/marks` | Lists the member's marks of an issue by page |
 | `PUT /api/reading/issues/{publicId}/bookmarks/{page}` | Sets a bookmark. A body without `note` leaves a stored note alone, so a device that has not seen the note cannot erase it; an empty one or null removes it. A repeated request changes nothing, the time of the change included. A page that the issue does not have answers 422, unless a shorter file left a bookmark there |
 | `DELETE /api/reading/issues/{publicId}/bookmarks/{page}` | Removes it, and succeeds without one |
-| `GET /api/user/reading-marks` | Lists the marks of all issues that the member can open now, the last changed first. A note has to hold every word of `q` |
+| `POST /api/reading/issues/{publicId}/highlights` | Adds a highlight; a repeated request adds another |
+| `PUT /api/reading/marks/{publicId}` | Changes the note of a mark or the color of a highlight. What the body leaves out stays |
+| `DELETE /api/reading/marks/{publicId}` | Removes a mark of either kind, and succeeds without one |
+| `GET /api/user/reading-marks` | Lists the marks of all issues that the member can open now, the last changed first. The note and the passage together have to hold every word of `q`, and what stands in quotation marks as it stands |
 
 Nobody sees another member's marks, administrators included. Marks in a library that the member can no longer open stay in the table and are answered again once the access is back.
 
-A note has at most 2,000 characters, and a member at most 2,000 marks in one issue. `SetBookmarkHandler` and its request check that for what a member sends. The table has no such constraint, because a join keeps every mark and both notes. The limit of marks is not exact: the devices of one member share the lock on the account, so requests at the same moment can pass it by a few.
+A note has at most 2,000 characters, a passage 4,000 and 200 lines, and a member at most 2,000 marks in one issue. The requests and handlers check that for what a member sends. The text of a passage is what the client sends; the server does not compare it with the page, and a client shows it as text. The table has no such constraint, because a join keeps every mark and both notes. The limit of marks is not exact: the devices of one member share the lock on the account, so requests at the same moment can pass it by a few.
 
 ### Lock order
 
 A write locks the member's row `FOR SHARE`, the issue's row `FOR KEY SHARE`, and then the mark. Two devices that set one bookmark meet at the unique key on member, issue and page. Whatever removes or empties an issue locks more than one mark of a member and takes the same order as the account deletion: the issues, then their positions, then their marks by member, issue and ID. `IssueFiling` takes all of these locks before its first change, because a changed position can take `FOR KEY SHARE` on the member's row, and the deletion takes that row `FOR UPDATE` last.
 
-- A join locks both issues. Two bookmarks of one member on one page become one, with the older note first and a blank line between the two; equal notes stay one. The bookmark of the issue that stays keeps its ID.
+- A change or removal by the mark's ID looks its issue up first. When it waited for a join, the issue is gone and the mark in the other one, so `MemberIssueWrite::ofMark()` looks again.
+- A join locks both issues. Highlights move as they are. Two bookmarks of one member on one page become one, with the older note first and a blank line between the two; equal notes stay one. The bookmark of the issue that stays keeps its ID.
 - An import removes an issue when another known file takes the path of its last copy. The cascade of the `DELETE` alone would take the marks in the order of its scan.
 - `ReadingAccountDeletionLock` takes the marks of a deleted member after the positions, by issue and ID.
 
@@ -118,6 +133,6 @@ An issue stays in its library, because the members of another one may not open i
 
 ## Pages and Files
 
-`IssuePageController` serves page pictures and texts, `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, which names them by a digest of the library and the file's hash, so that no library shows a picture drawn from another one's file; the text of a page comes from `issue_page_texts`. Besides the two widths for reading there is one of 240 pixels for an overview of all pages. The original needs the permission to download, which the [Download context](download.md) answers for the account.
+`IssuePageController` serves page pictures, texts and [words](#words-where-they-are-drawn), `IssueFileController` the original. Pages come from Transcode's `PagePicturesInterface`, which names them by a digest of the library and the file's hash, so that no library shows a picture drawn from another one's file; the text of a page comes from `issue_page_texts`. Besides the two widths for reading there is one of 240 pixels for an overview of all pages. The original needs the permission to download, which the [Download context](download.md) answers for the account.
 
 An issue names the one before and the one after it (`previous`, `next`), in the order of its title's list and without those whose files are gone. An issue never leaves its library, so whoever can open one can open its neighbours.

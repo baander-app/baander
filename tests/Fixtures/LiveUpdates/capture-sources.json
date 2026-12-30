@@ -3160,7 +3160,7 @@
       "mapping": "src/Reading/Infrastructure/Doctrine/Entity/PageMarkEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "user_id", "issue_id", "page", "note", "created_at", "updated_at"],
+      "relevant_columns": ["id", "public_id", "user_id", "issue_id", "page", "note", "text", "color", "lines", "created_at", "updated_at"],
       "excluded_columns": [],
       "families": ["activity"],
       "scope_routes": ["user"],

@@ -6,11 +6,17 @@ namespace App\Reading\Interface\Controller;
 
 use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
+use App\Reading\Application\Command\AddHighlightCommand;
+use App\Reading\Application\Command\ChangeMarkCommand;
 use App\Reading\Application\Command\RemoveBookmarkCommand;
+use App\Reading\Application\Command\RemoveMarkCommand;
 use App\Reading\Application\Command\SetBookmarkCommand;
 use App\Reading\Application\Service\IssueTextSearch;
 use App\Reading\Application\Service\MemberMarks;
 use App\Reading\Interface\Request\BookmarkRequest;
+use App\Reading\Interface\Request\ChangeMarkRequest;
+use App\Reading\Interface\Request\HighlightRequest;
+use App\Reading\Interface\Request\SearchQuery;
 use App\Reading\Interface\Resource\MarkInIssueResource;
 use App\Reading\Interface\Resource\PageMarkResource;
 use App\Shared\Domain\Model\PublicId;
@@ -21,7 +27,6 @@ use App\Shared\Interface\Controller\DispatchesMessagesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\PaginatedResponse;
 use App\Shared\Interface\DTO\ValidationError;
-use App\Shared\Interface\Exception\InvalidQueryParameter;
 use App\Shared\Interface\Request\QueryParameters;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -180,12 +185,152 @@ final readonly class PageMarkController
         return $this->noContent();
     }
 
+    #[OA\Operation\Post(
+        path: '/api/reading/issues/{publicId}/highlights',
+        operationId: 'readingIssueHighlightAdd',
+        summary: 'Highlight words of a page',
+        description: 'Each request adds a highlight.',
+        parameters: [
+            new OA\Parameter(name: 'publicId', in: 'path', description: 'Issue public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(schema: new OA\Schema(ref: HighlightRequest::class)),
+        ),
+        responses: [
+            new OA\Response(
+                response: '201',
+                description: 'The stored highlight',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: PageMarkResource::class)], required: ['data']),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Authentication required',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'Issue not found',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '409',
+                description: 'The member has 2,000 marks in the issue (reason `too_many_marks`), or its pages cannot be read and the reason is its state',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'The issue has no such page, or a field is out of its bounds',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
+            ),
+        ],
+    )]
+    #[Route('/api/reading/issues/{publicId}/highlights', name: 'reading_issue_highlight_add', methods: ['POST'])]
+    public function addHighlight(#[MapRequestPayload] HighlightRequest $payload, string $publicId): JsonResponse
+    {
+        $mark = $this->dispatch(new AddHighlightCommand(
+            member: $this->member(),
+            issue: PublicId::fromString($publicId),
+            scope: $this->scopes->current(),
+            page: $payload->page,
+            text: $payload->text,
+            color: $payload->color,
+            lines: $payload->lines,
+            note: (string) $payload->note,
+        ));
+
+        return $this->json(['data' => PageMarkResource::from($mark)], JsonResponse::HTTP_CREATED, ['Cache-Control' => 'private, no-store']);
+    }
+
+    #[OA\Operation\Put(
+        path: '/api/reading/marks/{publicId}',
+        operationId: 'readingMarkChange',
+        summary: 'Change the note of a mark, or the color of a highlight',
+        description: 'Repeating a request changes nothing.',
+        parameters: [
+            new OA\Parameter(name: 'publicId', in: 'path', description: 'Mark public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+        ],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\MediaType\Json(schema: new OA\Schema(ref: ChangeMarkRequest::class)),
+        ),
+        responses: [
+            new OA\Response(
+                response: '200',
+                description: 'The stored mark',
+                content: new OA\MediaType\Json(
+                    schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: PageMarkResource::class)], required: ['data']),
+                ),
+            ),
+            new OA\Response(
+                response: '401',
+                description: 'Authentication required',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'The member has no such mark, or cannot open its issue',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '422',
+                description: 'The note is too long, the color unknown, or the mark a bookmark, which has no color',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
+            ),
+        ],
+    )]
+    #[Route('/api/reading/marks/{publicId}', name: 'reading_mark_change', methods: ['PUT'])]
+    public function change(#[MapRequestPayload] ChangeMarkRequest $payload, Request $request, string $publicId): JsonResponse
+    {
+        $mark = $this->dispatch(new ChangeMarkCommand(
+            member: $this->member(),
+            mark: PublicId::fromString($publicId),
+            scope: $this->scopes->current(),
+            note: $payload->newNote($request),
+            color: $payload->color,
+        ));
+
+        return $this->answer(['data' => PageMarkResource::from($mark)]);
+    }
+
+    #[OA\Operation\Delete(
+        path: '/api/reading/marks/{publicId}',
+        operationId: 'readingMarkRemove',
+        summary: 'Remove a mark',
+        description: 'Succeeds too when the member has no such mark.',
+        parameters: [
+            new OA\Parameter(name: 'publicId', in: 'path', description: 'Mark public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+        ],
+        responses: [
+            new OA\Response(response: '204', description: 'The member has no such mark any more'),
+            new OA\Response(
+                response: '401',
+                description: 'Authentication required',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+            new OA\Response(
+                response: '404',
+                description: 'The member cannot open the issue of the mark',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
+        ],
+    )]
+    #[Route('/api/reading/marks/{publicId}', name: 'reading_mark_remove', methods: ['DELETE'])]
+    public function remove(string $publicId): JsonResponse
+    {
+        $this->dispatch(new RemoveMarkCommand($this->member(), PublicId::fromString($publicId), $this->scopes->current()));
+
+        return $this->noContent();
+    }
+
     #[OA\Operation\Get(
         path: '/api/user/reading-marks',
         operationId: 'getReadingMarks',
         summary: 'List the member\'s marks in all issues, the last changed first',
         parameters: [
-            new OA\Parameter(name: 'q', in: 'query', description: 'Words that the note has to hold, in any order and case', schema: new OA\Schema(type: 'string', maxLength: IssueTextSearch::MAX_QUERY_LENGTH)),
+            new OA\Parameter(name: 'q', in: 'query', description: 'Words that the note or the passage has to hold, in any order and case; those in quotation marks as they stand', schema: new OA\Schema(type: 'string', maxLength: IssueTextSearch::MAX_QUERY_LENGTH)),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 50)),
         ],
@@ -222,13 +367,9 @@ final readonly class PageMarkController
     public function everywhere(Request $request): JsonResponse
     {
         $pagination = QueryParameters::page($request->query);
-        $query = $request->query->getString('q');
-        if (mb_strlen($query) > IssueTextSearch::MAX_QUERY_LENGTH) {
-            throw new InvalidQueryParameter('q', sprintf('q must have at most %d characters.', IssueTextSearch::MAX_QUERY_LENGTH));
-        }
         $marks = $this->marks->everywhere(
             $this->member(),
-            SearchOptions::create($query, $pagination->limit, $pagination->offset),
+            SearchOptions::create(SearchQuery::of($request), $pagination->limit, $pagination->offset),
             $this->scopes->current(),
         );
 

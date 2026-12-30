@@ -19,7 +19,7 @@ use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Throwable;
 
-/** Draws one claimed batch and publishes each page as soon as it is finished. */
+/** Draws one claimed batch, or reads its words, and publishes each page as soon as it is finished. */
 #[AsAlias('worker.media.page_executor', public: true)]
 final readonly class PagePictureExecutor
 {
@@ -62,7 +62,9 @@ final readonly class PagePictureExecutor
     /**
      * From the page that a reader waits for to the end of the batch, then the pages before it. A run
      * that ends early keeps the pages it finished, and the next one starts after them, so a slow server
-     * draws a batch in as many runs as it needs.
+     * draws a batch in as many runs as it needs. Words are ready only at the end of a run, so the page
+     * that a reader waits for has a run of its own, which also keeps it apart from a page that no program
+     * can read.
      *
      * @param callable(): bool $stopRequested
      *
@@ -72,17 +74,27 @@ final readonly class PagePictureExecutor
     {
         $batch = $claim->work->batch;
         $start = $batch->requestedPage ?? $batch->firstPage;
-        foreach ([[$start, $batch->lastPage], [$batch->firstPage, $start - 1]] as [$first, $last]) {
+        $publish = $this->publisher($claim, $stopRequested);
+        $runs = $batch->width === null
+            ? [[$start, $start], [$batch->firstPage, $batch->lastPage]]
+            : [[$start, $batch->lastPage], [$batch->firstPage, $start - 1]];
+        foreach ($runs as [$first, $last]) {
             while (($missing = $this->missing($batch, $first, $last)) !== []) {
                 self::assertUnchanged($batch->source);
-                $outcome = $this->documents->draw(
-                    $batch->source->path,
-                    $missing[0],
-                    array_last($missing),
-                    $batch->width,
-                    $this->files->scratch($batch->key()),
-                    $this->publisher($claim, $stopRequested),
-                );
+                $scratch = $this->files->scratch($batch->key());
+                $outcome = $batch->width === null
+                    ? $this->documents->words(
+                        $batch->source->path,
+                        $missing[0],
+                        array_last($missing),
+                        $scratch,
+                        static fn (): bool => $publish([]),
+                        static function (int $page, array $words) use ($scratch, $publish): void {
+                            PageWordsFile::write($scratch . '/' . $page, $words);
+                            $publish([$page => $scratch . '/' . $page]);
+                        },
+                    )
+                    : $this->documents->draw($batch->source->path, $missing[0], array_last($missing), $batch->width, $scratch, $publish);
                 if ($outcome === null) {
                     return null;
                 }

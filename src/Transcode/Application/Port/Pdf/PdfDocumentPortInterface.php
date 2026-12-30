@@ -47,4 +47,18 @@ interface PdfDocumentPortInterface
      * @throws RuntimeException
      */
     public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?PdfOutcome;
+
+    /**
+     * The words of the pages from `$first` to `$last`, as PageWordsInterface describes them. Two programs run
+     * one after the other, each within its own time limit.
+     *
+     * @param string                                                                                              $directory an empty folder for the run
+     * @param callable(): bool                                                                                    $follow    asked several times a second while a program runs; false stops the run
+     * @param callable(int, list<array{text: string, box: array{int, int, int, int}, line: int, block: int}>): void $keep      gets the words of each page, an empty list for a page without any, once all pages are read
+     *
+     * @return PdfOutcome|null null when `$follow` stopped the run
+     *
+     * @throws RuntimeException
+     */
+    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome;
 }

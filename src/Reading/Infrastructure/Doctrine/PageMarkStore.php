@@ -6,7 +6,11 @@ namespace App\Reading\Infrastructure\Doctrine;
 
 use App\Reading\Application\Port\PageMarkStoreInterface;
 use App\Reading\Domain\Model\PageMark;
+use App\Reading\Domain\ValueObject\MarkColor;
+use App\Reading\Domain\ValueObject\Passage;
 use App\Reading\Infrastructure\Doctrine\Entity\PageMarkEntity;
+use App\Reading\Infrastructure\Doctrine\Entity\PublicationIssueEntity;
+use App\Reading\Infrastructure\Doctrine\Query\PageMarkQuery;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -17,11 +21,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-/** SQL where DQL has no form: for the order of row locks, the upsert and UPDATE … FROM. */
+/** SQL where DQL has no form: for the order of row locks, the upsert, IS DISTINCT FROM and UPDATE … FROM. */
 #[AsAlias(PageMarkStoreInterface::class)]
 final readonly class PageMarkStore implements PageMarkStoreInterface
 {
-    private const string BOOKMARK = ' FROM ' . PageMarkEntity::class . ' m WHERE m.userId = :member AND m.issueId = :issue AND m.page = :page';
+    private const string BOOKMARK = ' FROM ' . PageMarkEntity::class . ' m WHERE m.userId = :member AND m.issueId = :issue AND m.page = :page AND m.color IS NULL';
+
+    private const string MARK = ' FROM ' . PageMarkEntity::class . ' m WHERE m.userId = :member AND m.publicId = :mark';
 
     public function __construct(private EntityManagerInterface $entityManager)
     {
@@ -57,22 +63,96 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
             <<<SQL
                 INSERT INTO page_marks AS stored (id, public_id, user_id, issue_id, page, note, created_at, updated_at)
                 VALUES (:id, :public_id, :member, :issue, :page, :note, :at, :at)
-                ON CONFLICT (user_id, issue_id, page) {$onStored}
+                ON CONFLICT (user_id, issue_id, page) WHERE color IS NULL {$onStored}
                 SQL,
             [
                 'id' => Uuid::v7()->toString(),
                 'public_id' => new PublicId()->toString(),
                 ...self::bookmark($member, $issue, $page),
-                'note' => $note === null ? null : PageMark::noteOf($note),
+                'note' => $note === null ? null : PageMark::plain($note),
                 'at' => $at,
             ],
             ['page' => Types::INTEGER, 'at' => Types::DATETIME_IMMUTABLE],
         );
-        $row = $this->entityManager
-            ->createQuery('SELECT m.publicId, m.page, m.note, m.createdAt, m.updatedAt' . self::BOOKMARK)
-            ->execute(self::bookmark($member, $issue, $page))[0];
 
-        return new PageMark(PublicId::fromString($row['publicId']), $row['page'], $row['note'], $row['createdAt'], $row['updatedAt']);
+        return $this->entityManager
+            ->createQuery('SELECT ' . PageMarkQuery::COLUMNS . self::BOOKMARK)
+            ->execute(self::bookmark($member, $issue, $page))[0]
+            |> PageMarkQuery::mark(...);
+    }
+
+    #[\Override]
+    public function addHighlight(Uuid $member, Uuid $issue, int $page, Passage $passage, string $note, DateTimeImmutable $at): PageMark
+    {
+        $mark = new PageMark(new PublicId(), $page, PageMark::plain($note), $passage, $at, $at);
+        $this->transaction();
+        $this->entityManager->persist(new PageMarkEntity(
+            id: Uuid::v7(),
+            publicId: $mark->publicId->toString(),
+            userId: $member,
+            issueId: $issue,
+            page: $page,
+            note: $mark->note,
+            text: $passage->text,
+            color: $passage->color->value,
+            lines: $passage->lines,
+            createdAt: $at,
+            updatedAt: $at,
+        ));
+        $this->entityManager->flush();
+
+        return $mark;
+    }
+
+    #[\Override]
+    public function issueOf(Uuid $member, PublicId $mark): ?PublicId
+    {
+        $issue = $this->entityManager
+            ->createQuery('SELECT i.publicId FROM ' . PublicationIssueEntity::class . ' i WHERE i.id IN (SELECT m.issueId' . self::MARK . ')')
+            ->execute(self::markOf($member, $mark))[0]['publicId'] ?? null;
+
+        return $issue === null ? null : PublicId::fromString($issue);
+    }
+
+    #[\Override]
+    public function find(Uuid $member, PublicId $mark): ?PageMark
+    {
+        $row = $this->entityManager
+            ->createQuery('SELECT ' . PageMarkQuery::COLUMNS . self::MARK)
+            ->execute(self::markOf($member, $mark))[0] ?? null;
+
+        return $row === null ? null : PageMarkQuery::mark($row);
+    }
+
+    #[\Override]
+    public function change(Uuid $member, PublicId $mark, ?string $note, ?MarkColor $color, DateTimeImmutable $at): ?PageMark
+    {
+        // Only what is given is set, so that two devices can change the note and the color at once.
+        $this->transaction()->executeStatement(
+            <<<'SQL'
+                UPDATE page_marks
+                SET note = CASE WHEN :keeps_note THEN note ELSE :note END, color = COALESCE(:color, color), updated_at = :at
+                WHERE user_id = :member AND public_id = :mark
+                    AND ((NOT :keeps_note AND note IS DISTINCT FROM :note) OR color <> :color)
+                SQL,
+            [
+                ...self::markOf($member, $mark),
+                'keeps_note' => $note === null,
+                'note' => PageMark::plain((string) $note),
+                'color' => $color?->value,
+                'at' => $at,
+            ],
+            ['keeps_note' => Types::BOOLEAN, 'at' => Types::DATETIME_IMMUTABLE],
+        );
+
+        return $this->find($member, $mark);
+    }
+
+    #[\Override]
+    public function remove(Uuid $member, PublicId $mark): void
+    {
+        $this->transaction();
+        $this->entityManager->createQuery('DELETE' . self::MARK)->execute(self::markOf($member, $mark));
     }
 
     #[\Override]
@@ -111,12 +191,13 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
                 FROM page_marks joined
                 WHERE stored.issue_id = :into AND joined.issue_id = :from
                     AND joined.user_id = stored.user_id AND joined.page = stored.page
+                    AND stored.color IS NULL AND joined.color IS NULL
                 SQL,
             $issues,
         );
         $marks = PageMarkEntity::class;
         $this->entityManager
-            ->createQuery("DELETE FROM {$marks} m WHERE m.issueId = :from AND EXISTS (SELECT 1 FROM {$marks} kept WHERE kept.issueId = :into AND kept.userId = m.userId AND kept.page = m.page)")
+            ->createQuery("DELETE FROM {$marks} m WHERE m.issueId = :from AND m.color IS NULL AND EXISTS (SELECT 1 FROM {$marks} kept WHERE kept.issueId = :into AND kept.userId = m.userId AND kept.page = m.page AND kept.color IS NULL)")
             ->execute($issues);
         $this->entityManager
             ->createQuery("UPDATE {$marks} m SET m.issueId = :into WHERE m.issueId = :from")
@@ -127,6 +208,12 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
     private static function bookmark(Uuid $member, Uuid $issue, int $page): array
     {
         return ['member' => $member->toString(), 'issue' => $issue->toString(), 'page' => $page];
+    }
+
+    /** @return array{member: string, mark: string} */
+    private static function markOf(Uuid $member, PublicId $mark): array
+    {
+        return ['member' => $member->toString(), 'mark' => $mark->toString()];
     }
 
     private function transaction(): Connection

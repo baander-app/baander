@@ -7685,6 +7685,9 @@
           "data.kind",
           "data.page",
           "data.note",
+          "data.text",
+          "data.color",
+          "data.lines",
           "data.createdAt",
           "data.updatedAt"
         ]
@@ -7702,6 +7705,9 @@
           "data.kind",
           "data.page",
           "data.note",
+          "data.text",
+          "data.color",
+          "data.lines",
           "data.createdAt",
           "data.updatedAt"
         ],
@@ -7722,6 +7728,71 @@
       }
     },
     {
+      "method": "post",
+      "path": "/api/reading/issues/{publicId}/highlights",
+      "request": [
+        "page",
+        "text",
+        "color",
+        "lines",
+        "note"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.kind",
+          "data.page",
+          "data.note",
+          "data.text",
+          "data.color",
+          "data.lines",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/reading/marks/{publicId}",
+      "request": [
+        "note",
+        "color"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.page",
+          "data.note",
+          "data.text",
+          "data.color",
+          "data.lines",
+          "data.createdAt",
+          "data.updatedAt"
+        ],
+        "404": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/reading/marks/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
       "method": "get",
       "path": "/api/user/reading-marks",
       "request": [],
@@ -7731,6 +7802,9 @@
           "data.kind",
           "data.page",
           "data.note",
+          "data.text",
+          "data.color",
+          "data.lines",
           "data.createdAt",
           "data.updatedAt",
           "data.issue.publicId",
@@ -7764,6 +7838,24 @@
         "200": [
           "data.text"
         ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/reading/issues/{publicId}/pages/{page}/words",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.page",
+          "data.matches",
+          "data.words.text",
+          "data.words.box",
+          "data.words.line",
+          "data.words.block",
+          "data.words.continues",
+          "data.words.match"
+        ],
+        "409": []
       }
     },
     {

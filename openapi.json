@@ -28828,6 +28828,137 @@
                 }
             }
         },
+        "/api/reading/issues/{publicId}/pages/{page}/words": {
+            "get": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Get the words of a page with their places",
+                "description": "The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.",
+                "operationId": "readingIssuePageWords",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "path",
+                        "description": "Page number, from 1",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Marks what a search in the issue finds with this query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The words",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PageWordsResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The query is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found, or it has no such page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The issue cannot be read; the error details carry its state as the reason: `damaged`, `encrypted` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The words could not be read (reason `words_not_read`); another request tries again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The words are not read yet (reason `page_not_ready`); the page stays in the queue",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 2
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/reading/issues/{publicId}/marks": {
             "get": {
                 "tags": [
@@ -29051,6 +29182,225 @@
                 }
             }
         },
+        "/api/reading/issues/{publicId}/highlights": {
+            "post": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Highlight words of a page",
+                "description": "Each request adds a highlight.",
+                "operationId": "readingIssueHighlightAdd",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Issue public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/HighlightRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The stored highlight",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PageMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Issue not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The member has 2,000 marks in the issue (reason `too_many_marks`), or its pages cannot be read and the reason is its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The issue has no such page, or a field is out of its bounds",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/reading/marks/{publicId}": {
+            "put": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Change the note of a mark, or the color of a highlight",
+                "description": "Repeating a request changes nothing.",
+                "operationId": "readingMarkChange",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Mark public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeMarkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PageMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The member has no such mark, or cannot open its issue",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The note is too long, the color unknown, or the mark a bookmark, which has no color",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Reading"
+                ],
+                "summary": "Remove a mark",
+                "description": "Succeeds too when the member has no such mark.",
+                "operationId": "readingMarkRemove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Mark public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The member has no such mark any more"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The member cannot open the issue of the mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/user/reading-marks": {
             "get": {
                 "tags": [
@@ -29062,7 +29412,7 @@
                     {
                         "name": "q",
                         "in": "query",
-                        "description": "Words that the note has to hold, in any order and case",
+                        "description": "Words that the note or the passage has to hold, in any order and case; those in quotation marks as they stand",
                         "schema": {
                             "type": "string",
                             "maxLength": 200
@@ -30275,7 +30625,7 @@
                     "Reading"
                 ],
                 "summary": "Find words on the pages of all issues",
-                "description": "A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `\u00f8` counts as `oe`, `\u00e5` as `aa` and so on. Issues without a text layer are never found.",
+                "description": "A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `\u00f8` counts as `oe`, `\u00e5` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.",
                 "operationId": "readingSearch",
                 "parameters": [
                     {
@@ -46337,6 +46687,79 @@
                     }
                 }
             },
+            "HighlightRequest": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "The marked words",
+                        "minLength": 1,
+                        "maxLength": 4000
+                    },
+                    "color": {
+                        "type": "string",
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    },
+                    "lines": {
+                        "type": "array",
+                        "description": "The box around the marked words of each line: left, top, right and bottom in ten-thousandths of the page as it is drawn",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 10000
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                        },
+                        "minItems": 1,
+                        "maxItems": 200
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "page",
+                    "text",
+                    "color",
+                    "lines"
+                ]
+            },
+            "ChangeMarkRequest": {
+                "type": "object",
+                "description": "What is left out stays as it is.",
+                "properties": {
+                    "note": {
+                        "type": "string",
+                        "description": "An empty one or null removes the note",
+                        "nullable": true,
+                        "maxLength": 2000
+                    },
+                    "color": {
+                        "type": "string",
+                        "description": "For a highlight only",
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    }
+                }
+            },
             "RenamePublicationRequest": {
                 "type": "object",
                 "properties": {
@@ -55740,6 +56163,79 @@
                     "starredAt"
                 ]
             },
+            "PageWordsResource": {
+                "type": "object",
+                "description": "The words of a page where they are drawn. They come from the file and are plain: show them as text, never as markup",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "matches": {
+                        "type": "integer",
+                        "description": "How many finds of the query are on the page; a phrase and a divided word are one",
+                        "minimum": 0
+                    },
+                    "words": {
+                        "type": "array",
+                        "description": "In the order in which one reads them",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {
+                                    "type": "string",
+                                    "description": "Without a hyphen that only divides the word at the end of a line"
+                                },
+                                "box": {
+                                    "type": "array",
+                                    "description": "Left, top, right and bottom in ten-thousandths of the page as it is drawn",
+                                    "items": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 10000
+                                    },
+                                    "minItems": 4,
+                                    "maxItems": 4
+                                },
+                                "line": {
+                                    "type": "integer",
+                                    "description": "The same for the words of one line",
+                                    "minimum": 0
+                                },
+                                "block": {
+                                    "type": "integer",
+                                    "description": "The same for the words of one paragraph",
+                                    "minimum": 0
+                                },
+                                "continues": {
+                                    "type": "boolean",
+                                    "description": "Whether the next word belongs to the same word, without a space between"
+                                },
+                                "match": {
+                                    "type": "integer",
+                                    "description": "The find that the word is a part of",
+                                    "nullable": true,
+                                    "minimum": 1
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "box",
+                                "line",
+                                "block",
+                                "continues",
+                                "match"
+                            ]
+                        },
+                        "maxItems": 5000
+                    }
+                },
+                "required": [
+                    "page",
+                    "matches",
+                    "words"
+                ]
+            },
             "PageMarkResource": {
                 "type": "object",
                 "description": "What a member marked on a page; nobody else sees it",
@@ -55751,7 +56247,8 @@
                     "kind": {
                         "type": "string",
                         "enum": [
-                            "bookmark"
+                            "bookmark",
+                            "highlight"
                         ]
                     },
                     "page": {
@@ -55763,6 +56260,37 @@
                         "type": "string",
                         "description": "Plain text with line breaks. The notes of joined issues can be longer than one that a member sends",
                         "nullable": true
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "The passage of a highlight as plain text; null for a bookmark",
+                        "nullable": true
+                    },
+                    "color": {
+                        "type": "string",
+                        "description": "Null for a bookmark",
+                        "nullable": true,
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    },
+                    "lines": {
+                        "type": "array",
+                        "description": "The box of each line of a highlight: left, top, right and bottom in ten-thousandths of the page as it is drawn; null for a bookmark",
+                        "nullable": true,
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 10000
+                            },
+                            "minItems": 4,
+                            "maxItems": 4
+                        }
                     },
                     "createdAt": {
                         "type": "string",
@@ -55778,6 +56306,9 @@
                     "kind",
                     "page",
                     "note",
+                    "text",
+                    "color",
+                    "lines",
                     "createdAt",
                     "updatedAt"
                 ]

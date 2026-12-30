@@ -87,6 +87,18 @@ final class PagePictureFilesTest extends TestCase
         fclose($sent);
     }
 
+    public function testWordsLieBesideThePicturesAndCountTowardTheSameLimit(): void
+    {
+        $words = new PagePictureBatch(self::batch()->source, null, 1, 50, 9);
+        $this->publish(self::batch(), 9, 'four');
+        $this->publish($words, 9, 'words!');
+
+        self::assertSame($this->storage . '/page-pictures/01/0123456789abcdef/words/9.json.gz', $this->files->read($words, 9));
+        self::assertSame([1, 10], [$this->files->usage()->pages, $this->files->usage()->bytes]);
+        $this->files->clear();
+        self::assertFalse($this->files->holds($words, 9));
+    }
+
     public function testClearingEmptiesTheFolderAndSaysWhatWasThere(): void
     {
         $this->publish(self::batch(), 9, 'four');

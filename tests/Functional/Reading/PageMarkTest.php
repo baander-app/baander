@@ -15,6 +15,7 @@ use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Functional\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 
 final class PageMarkTest extends TestCase
@@ -41,8 +42,8 @@ final class PageMarkTest extends TestCase
 
         $mark = $this->bookmark(40);
 
-        self::assertSame(['publicId', 'kind', 'page', 'note', 'createdAt', 'updatedAt'], array_keys($mark));
-        self::assertSame(['bookmark', 40, null], [$mark['kind'], $mark['page'], $mark['note']]);
+        self::assertSame(['publicId', 'kind', 'page', 'note', 'text', 'color', 'lines', 'createdAt', 'updatedAt'], array_keys($mark));
+        self::assertSame(['bookmark', 40, null, null, null, null], [$mark['kind'], $mark['page'], $mark['note'], $mark['text'], $mark['color'], $mark['lines']]);
         self::assertSame($mark['createdAt'], $mark['updatedAt']);
         self::assertSame([$mark], $this->marks());
         self::assertSame([], $this->read($this->path() . '/marks', $administrator));
@@ -272,6 +273,166 @@ final class PageMarkTest extends TestCase
         self::assertSame("$long\n\nnyere", $this->bookmark(10)['note'], 'A longer note stays until the member writes another one.');
     }
 
+    public function testAHighlightKeepsItsPassageBesideTheBookmarkOfThePage(): void
+    {
+        $administrator = $this->createAdminUser();
+        $bookmark = $this->bookmark(40);
+
+        $highlight = $this->highlight(['note' => " Til Ghita\r\n", 'text' => "grøn\0 energi "]);
+        $second = $this->highlight(['color' => 'pink']);
+
+        self::assertEquals(
+            ['kind' => 'highlight', 'page' => 40, 'note' => 'Til Ghita', 'text' => 'grøn energi', 'color' => 'yellow', 'lines' => [[1000, 2000, 5000, 2200], [1000, 2300, 3000, 2500]]],
+            array_diff_key($highlight, ['publicId' => 0, 'createdAt' => 0, 'updatedAt' => 0]),
+        );
+        self::assertEquals([$bookmark, $highlight, $second], $this->marks());
+        self::assertSame([], $this->read($this->path() . '/marks', $administrator));
+        self::assertSame(204, $this->remove(40));
+        self::assertEquals([$highlight, $second], $this->marks(), 'The route of bookmarks leaves highlights alone.');
+        self::assertNotSame($highlight['publicId'], $this->bookmark(40, ['note' => 'Ny'])['publicId']);
+        self::assertSame(['Ny', 'Til Ghita', null], array_column([$this->marks()[2], ...array_slice($this->marks(), 0, 2)], 'note'));
+    }
+
+    /** @param array<string, mixed> $change */
+    #[DataProvider('refusedHighlights')]
+    public function testAHighlightOutOfItsBoundsIsRefused(array $change): void
+    {
+        self::assertSame(422, $this->postHighlight($change)->getStatusCode());
+        self::assertSame([], $this->marks());
+    }
+
+    /** @return iterable<string, array{array<string, mixed>}> */
+    public static function refusedHighlights(): iterable
+    {
+        yield 'page 0' => [['page' => 0]];
+        yield 'a page past the end' => [['page' => 61]];
+        yield 'an unknown color' => [['color' => 'red']];
+        yield 'no text' => [['text' => " \n\0"]];
+        yield 'a text that is too long' => [['text' => str_repeat('å', 4001)]];
+        yield 'a note that is too long' => [['note' => str_repeat('å', 2001)]];
+        yield 'no line' => [['lines' => []]];
+        yield '201 lines' => [['lines' => array_fill(0, 201, [1, 2, 3, 4])]];
+        yield 'three edges' => [['lines' => [[1, 2, 3]]]];
+        yield 'an edge outside of the page' => [['lines' => [[1, 2, 10001, 4]]]];
+        yield 'an edge before the page' => [['lines' => [[-1, 2, 3, 4]]]];
+        yield 'edges in the wrong order' => [['lines' => [[3, 2, 1, 4]]]];
+        yield 'a box without height' => [['lines' => [[1, 2, 3, 2]]]];
+        yield 'an edge that is no whole number' => [['lines' => [[1, 2, 3.5, 4]]]];
+        yield 'an edge that is a text' => [['lines' => [[1, 2, '3', 4]]]];
+        yield 'a line that is a text' => [['lines' => ['1234']]];
+    }
+
+    public function testTheLimitsThemselvesAreAccepted(): void
+    {
+        $highlight = $this->highlight(['page' => 60, 'text' => str_repeat('å', 4000), 'lines' => array_fill(0, 200, [0, 0, 10000, 10000])]);
+
+        self::assertCount(200, $highlight['lines']);
+        self::assertSame(4000, mb_strlen($highlight['text']));
+    }
+
+    public function testAFullIssueTakesNoHighlight(): void
+    {
+        $this->highlight();
+        $this->connection()->executeStatement(
+            <<<'SQL'
+                INSERT INTO page_marks (id, public_id, user_id, issue_id, page, text, color, lines, created_at, updated_at)
+                SELECT gen_random_uuid(), lpad(CAST(number AS text), 21, '0'), user_id, issue_id, page, text, color, lines, created_at, updated_at
+                FROM page_marks, generate_series(1, CAST(:others AS integer)) AS number
+                SQL,
+            ['others' => PageMark::MAX_PER_ISSUE - 1],
+        );
+
+        foreach ([$this->postHighlight(), $this->put(2)] as $response) {
+            self::assertSame('too_many_marks', $this->assertJsonResponse($response, 409)['error']['details']['reason']);
+        }
+    }
+
+    public function testNoteAndColorOfAMarkChangeByThemselves(): void
+    {
+        $highlight = $this->highlight(['note' => 'Før']);
+        $this->connection()->executeStatement("UPDATE page_marks SET created_at = '2026-12-01 10:00:00+00', updated_at = '2026-12-01 10:00:00+00'");
+        $stored = $this->marks()[0];
+
+        self::assertSame($stored, $this->change($highlight['publicId'], []));
+        self::assertSame($stored, $this->change($highlight['publicId'], ['color' => 'yellow', 'note' => 'Før']), 'A repeated request changes nothing.');
+        $pink = $this->change($highlight['publicId'], ['color' => 'pink']);
+        self::assertSame(['Før', 'pink', $stored['createdAt']], [$pink['note'], $pink['color'], $pink['createdAt']]);
+        self::assertGreaterThan($stored['updatedAt'], $pink['updatedAt']);
+        self::assertSame(['Efter', 'pink'], array_values(array_intersect_key($this->change($highlight['publicId'], ['note' => 'Efter', 'color' => null]), ['note' => 0, 'color' => 0])));
+        self::assertNull($this->change($highlight['publicId'], ['note' => ''])['note']);
+        self::assertSame(422, $this->putMark($highlight['publicId'], ['color' => 'red'])->getStatusCode());
+        self::assertSame(422, $this->putMark($highlight['publicId'], ['note' => str_repeat('a', 2001)])->getStatusCode());
+    }
+
+    public function testABookmarkIsChangedAndRemovedByItsIdTooAndHasNoColor(): void
+    {
+        $bookmark = $this->bookmark(40);
+
+        self::assertSame('Krydsord', $this->change($bookmark['publicId'], ['note' => 'Krydsord'])['note']);
+        $refusal = $this->assertJsonResponse($this->putMark($bookmark['publicId'], ['color' => 'pink']), 422);
+        self::assertSame('Only a highlight has a color.', $refusal['error']['message']);
+        foreach ([1, 2] as $attempt) {
+            self::assertSame(204, $this->removeMark($bookmark['publicId']), "attempt $attempt");
+        }
+        self::assertSame([], $this->marks());
+        self::assertSame(404, $this->putMark($bookmark['publicId'], ['note' => 'Væk'])->getStatusCode());
+    }
+
+    public function testAMarkOfAnotherMemberIsNeitherChangedNorRemoved(): void
+    {
+        $other = $this->createTestUser();
+        static::getContainer()->get(LibraryAccessPortInterface::class)->grant(Uuid::fromString($other->getId()->toString()), $this->library->getId());
+        $highlight = $this->highlight();
+
+        self::assertSame(404, $this->putMark($highlight['publicId'], ['color' => 'pink'], $other)->getStatusCode());
+        self::assertSame(204, $this->removeMark($highlight['publicId'], $other));
+
+        self::assertEquals([$highlight], $this->marks());
+    }
+
+    public function testAHighlightInAClosedLibraryIsKeptAndCannotBeChanged(): void
+    {
+        $highlight = $this->highlight();
+        $this->library($this->member);
+        $access = static::getContainer()->get(LibraryAccessPortInterface::class);
+        $member = Uuid::fromString($this->member->getId()->toString());
+
+        $access->revoke($member, $this->library->getId());
+
+        self::assertSame(404, $this->postHighlight()->getStatusCode());
+        self::assertSame(404, $this->putMark($highlight['publicId'], ['color' => 'pink'])->getStatusCode());
+        self::assertSame(404, $this->removeMark($highlight['publicId']));
+        self::assertSame([], $this->everywhere()['data']);
+
+        $access->grant($member, $this->library->getId());
+
+        self::assertEquals([$highlight], $this->marks());
+    }
+
+    public function testTheFilterLooksInThePassageTooAndForPhrases(): void
+    {
+        $this->highlight(['page' => 1, 'text' => 'Grøn energi i Danmark', 'note' => 'til Ove']);
+        $this->highlight(['page' => 2, 'text' => 'Energi, grøn og billig']);
+        $this->bookmark(3, ['note' => 'grøn energi']);
+
+        foreach (['energi' => [3, 2, 1], 'danmark ove' => [1], '"grøn energi"' => [3, 1], '“GRØN ENERGI” ove' => [1], '"ove danmark"' => [], '"grøn ener' => [3, 2, 1]] as $query => $pages) {
+            self::assertSame($pages, array_column($this->everywhere('?q=' . rawurlencode($query))['data'], 'page'), $query);
+        }
+        self::assertSame('Grøn energi i Danmark', $this->everywhere('?q=danmark')['data'][0]['text']);
+    }
+
+    public function testJoinedIssuesKeepAllHighlightsAndTheirIds(): void
+    {
+        $administrator = $this->createAdminUser();
+        $joined = $this->issue($this->weekly, 'Sample.Weekly.19.December.2026.pdf', pages: 60);
+        $ids = [$this->highlight()['publicId'], $this->highlight(issue: $joined)['publicId'], $this->bookmark(40, [], $joined)['publicId']];
+
+        $this->send('POST', '/api/admin/reading/issues/' . $this->issue->getPublicId()->toString() . '/join', $administrator, ['issue' => $joined->getPublicId()->toString()]);
+
+        self::assertSame($ids, array_column($this->marks(), 'publicId'));
+        self::assertSame('blue', $this->change($ids[1], ['color' => 'blue'])['color']);
+    }
+
     public function testAChangeOfAMarkIsAnnouncedToItsMemberAlone(): void
     {
         $announced = fn (): array => $this->connection()->fetchAllNumeric('DELETE FROM query_change_inbox RETURNING family, scope_kind, scope_id');
@@ -286,11 +447,17 @@ final class PageMarkTest extends TestCase
         self::assertSame([], $announced(), 'Nothing changed.');
         $this->remove(40);
         self::assertSame($expected, $announced());
+        $highlight = $this->highlight();
+        self::assertSame($expected, $announced());
+        $this->change($highlight['publicId'], ['color' => 'pink']);
+        self::assertSame($expected, $announced());
+        $this->removeMark($highlight['publicId']);
+        self::assertSame($expected, $announced());
     }
 
     public function testNobodyMarksWithoutAnAccountOrInAnUnknownIssue(): void
     {
-        foreach ([['GET', $this->path() . '/marks'], ['PUT', $this->path() . '/bookmarks/1'], ['DELETE', $this->path() . '/bookmarks/1'], ['GET', '/api/user/reading-marks']] as [$method, $path]) {
+        foreach ([['GET', $this->path() . '/marks'], ['PUT', $this->path() . '/bookmarks/1'], ['DELETE', $this->path() . '/bookmarks/1'], ['GET', '/api/user/reading-marks'], ['POST', $this->path() . '/highlights'], ['PUT', '/api/reading/marks/' . new PublicId()->toString()], ['DELETE', '/api/reading/marks/' . new PublicId()->toString()]] as [$method, $path]) {
             self::assertSame(401, $this->anonymousRequest($method, $path)->getStatusCode(), "$method $path");
         }
         self::assertSame(404, $this->authenticatedRequest('GET', '/api/reading/issues/' . new PublicId()->toString() . '/marks', $this->member)->getStatusCode());
@@ -309,12 +476,65 @@ final class PageMarkTest extends TestCase
     /** @param array{note?: mixed} $body */
     private function put(int $page, array $body = [], ?Issue $issue = null, ?User $member = null): Response
     {
-        $this->client->request('PUT', $this->path($issue) . "/bookmarks/$page", [], [], [
+        return $this->object('PUT', $this->path($issue) . "/bookmarks/$page", $body, $member);
+    }
+
+    /**
+     * Sends an object also when it is empty, where authenticatedRequest() sends no body.
+     *
+     * @param array<string, mixed> $body
+     */
+    private function object(string $method, string $path, array $body, ?User $member = null): Response
+    {
+        $this->client->request($method, $path, [], [], [
             'CONTENT_TYPE' => 'application/json',
             BaanderHeader::TestUserId->serverKey() => ($member ?? $this->member)->getId()->toString(),
         ], json_encode((object) $body, JSON_THROW_ON_ERROR));
 
         return $this->client->getResponse();
+    }
+
+    /**
+     * @param array<string, mixed> $change
+     *
+     * @return array<string, mixed>
+     */
+    private function highlight(array $change = [], ?Issue $issue = null): array
+    {
+        return $this->assertJsonResponse($this->postHighlight($change, $issue), 201, 'data')['data'];
+    }
+
+    /** @param array<string, mixed> $change */
+    private function postHighlight(array $change = [], ?Issue $issue = null): Response
+    {
+        return $this->object('POST', $this->path($issue) . '/highlights', [
+            'page' => 40,
+            'text' => 'grøn energi',
+            'color' => 'yellow',
+            'lines' => [[1000, 2000, 5000, 2200], [1000, 2300, 3000, 2500]],
+            ...$change,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function change(string $mark, array $body): array
+    {
+        return $this->assertJsonResponse($this->putMark($mark, $body), 200, 'data')['data'];
+    }
+
+    /** @param array<string, mixed> $body */
+    private function putMark(string $mark, array $body, ?User $member = null): Response
+    {
+        return $this->object('PUT', '/api/reading/marks/' . $mark, $body, $member);
+    }
+
+    private function removeMark(string $mark, ?User $member = null): int
+    {
+        return $this->authenticatedRequest('DELETE', '/api/reading/marks/' . $mark, $member ?? $this->member)->getStatusCode();
     }
 
     private function remove(int $page): int

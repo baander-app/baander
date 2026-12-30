@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Reading\Domain\Model;
 
+use App\Reading\Domain\ValueObject\Passage;
 use App\Shared\Domain\Model\PublicId;
 use DateTimeImmutable;
 
 /**
- * A member's own bookmark of a page, with an optional note. It belongs to the issue and not to one of
- * its files. A shorter file can leave it on a page that the issue no longer has.
+ * What a member marked on a page, with an optional note: the page itself with a bookmark, or a passage of
+ * it with a highlight. It belongs to the issue and not to one of its files. A shorter file can leave it
+ * on a page that the issue no longer has.
  */
 final readonly class PageMark
 {
@@ -23,17 +25,18 @@ final readonly class PageMark
         public PublicId $publicId,
         public int $page,
         public ?string $note,
+        public ?Passage $passage,
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
     ) {
     }
 
-    /** The note without control characters other than tabs and line breaks; null when nothing is left to read. */
-    public static function noteOf(string $written): ?string
+    /** What a member sends, without control characters other than tabs and line breaks; null when nothing is left to read. */
+    public static function plain(string $written): ?string
     {
-        $note = str_replace(["\r\n", "\r"], "\n", $written);
-        $note = mb_trim((string) preg_replace('/[^\P{Cc}\t\n]+/u', '', $note));
+        $text = str_replace(["\r\n", "\r"], "\n", $written);
+        $text = mb_trim((string) preg_replace('/[^\P{Cc}\t\n]+/u', '', $text));
 
-        return $note === '' ? null : $note;
+        return $text === '' ? null : $text;
     }
 }

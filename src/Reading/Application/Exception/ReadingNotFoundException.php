@@ -9,7 +9,7 @@ use App\Shared\Domain\Model\PublicId;
 use Symfony\Contracts\Translation\TranslatableInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The publication, issue or copy does not exist, or lies in a library that the member cannot open. */
+/** The publication, issue, copy or mark does not exist, or lies in a library that the member cannot open. */
 final class ReadingNotFoundException extends NotFoundException implements TranslatableInterface
 {
     private function __construct(private readonly string $kind, private readonly PublicId $id, string $message)
@@ -30,6 +30,11 @@ final class ReadingNotFoundException extends NotFoundException implements Transl
     public static function copy(PublicId $id): self
     {
         return new self('copy', $id, 'The issue has no copy "%s".');
+    }
+
+    public static function mark(PublicId $id): self
+    {
+        return new self('mark', $id, 'The mark "%s" was not found.');
     }
 
     public function trans(TranslatorInterface $translator, ?string $locale = null): string

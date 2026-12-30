@@ -7,12 +7,14 @@ namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
+use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Doctrine\Common\EventManager;
 use Doctrine\DBAL\Connection;
@@ -62,6 +64,31 @@ final class PagePicturesTest extends TestCase
         $this->page(12);
 
         self::assertSame([], $this->batches->works);
+    }
+
+    public function testTheWordsOfAPageAreWaitedForAndReadLikeItsPicture(): void
+    {
+        $words = [['text' => 'klima-', 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0]];
+        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->keepWords(12, $words));
+
+        self::assertSame($words, $this->pictures()->words(self::source(), self::PAGES, 12));
+        self::assertSame([self::KEY . '-words-1'], array_keys($this->batches->works));
+
+        $this->batches->works = [];
+        $this->keepWords(13, []);
+        self::assertSame([], $this->pictures()->words(self::source(), self::PAGES, 13), 'A page without words is there, and nothing is queued for it.');
+        self::assertSame([], $this->batches->works);
+    }
+
+    public function testWordsThatCannotBeReadEndTheWait(): void
+    {
+        $this->batches->beforeWatch = $this->afterLooks(2, function (): void {
+            $batch = PagePictureBatch::around(self::source(), self::PAGES, 12, null);
+            $this->batches->works[$batch->key()] = new PagePictureWork($batch, 1, true, PdfOutcome::LimitReached);
+        });
+
+        $this->expectException(PagePictureFailedException::class);
+        $this->pictures()->words(self::source(), self::PAGES, 12);
     }
 
     /** @param list<string> $ahead */
@@ -195,6 +222,14 @@ final class PagePicturesTest extends TestCase
     private function page(int $page): string
     {
         return $this->pictures()->page(self::source(), self::PAGES, $page, 1600);
+    }
+
+    /** @param list<array{text: string, box: array{int, int, int, int}, line: int, block: int}> $words */
+    private function keepWords(int $page, array $words): void
+    {
+        $file = $this->files->scratch('words') . '/' . $page;
+        PageWordsFile::write($file, $words);
+        $this->files->publish(PagePictureBatch::around(self::source(), self::PAGES, $page, null), $page, $file);
     }
 
     private function draw(int ...$pages): void

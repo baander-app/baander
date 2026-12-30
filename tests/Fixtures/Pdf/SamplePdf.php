@@ -26,7 +26,25 @@ final class SamplePdf
      */
     public static function document(array $texts, ?string $cover = null, string $pageEntries = ''): string
     {
-        return self::write($texts, $cover, $pageEntries, null);
+        $contents = array_map(self::text(...), $texts);
+        $contents[0] = ($cover === null ? '' : self::pattern($cover) . '0 g ') . $contents[0];
+
+        return self::write($contents, $pageEntries, null);
+    }
+
+    /**
+     * One such page whose words stand where they are told to, each in a color of its own.
+     *
+     * @param list<array{string, int, int, array{float, float, float}}> $words       the text, the left end of its
+     *                                                                              base line in points from the lower
+     *                                                                              left corner, and the color
+     * @param string                                                    $pageEntries as for document()
+     */
+    public static function placed(array $words, string $pageEntries = ''): string
+    {
+        $content = array_map(static fn (array $word): string => vsprintf('%.3F %.3F %.3F rg ', $word[3]) . self::text($word[0], $word[1], $word[2], 20), $words);
+
+        return self::write([implode("\n", $content)], $pageEntries, null);
     }
 
     /**
@@ -37,7 +55,7 @@ final class SamplePdf
      */
     public static function encrypted(array $texts, string $password): string
     {
-        return self::write($texts, null, '', $password);
+        return self::write(array_map(self::text(...), $texts), '', $password);
     }
 
     /**
@@ -53,16 +71,15 @@ final class SamplePdf
         return substr($document, 0, $half);
     }
 
-    /** @param non-empty-list<string> $texts */
-    private static function write(array $texts, ?string $cover, string $pageEntries, ?string $password): string
+    /** @param non-empty-list<string> $contents what each page draws */
+    private static function write(array $contents, string $pageEntries, ?string $password): string
     {
         [$key, $encryption] = $password === null ? [null, ''] : self::encryption($password);
         $objects = [];
         $pages = [];
-        foreach ($texts as $index => $text) {
+        foreach ($contents as $index => $content) {
             $page = 4 + $index * 2;
             $pages[] = $page . ' 0 R';
-            $content = ($index === 0 && $cover !== null ? self::pattern($cover) : '') . self::text($text);
             if ($key !== null) {
                 $number = substr(pack('V', $page + 1), 0, 3);
                 $objectKey = substr(md5($key . $number . "\0\0", true), 0, 10);
@@ -102,11 +119,11 @@ final class SamplePdf
         );
     }
 
-    private static function text(string $text): string
+    private static function text(string $text, int $left = 60, int $base = 60, int $size = 24): string
     {
         $encoded = mb_convert_encoding($text, 'Windows-1252', 'UTF-8');
 
-        return sprintf('0 g BT /F1 24 Tf 60 60 Td (%s) Tj ET', addcslashes($encoded, '()\\'));
+        return sprintf('BT /F1 %d Tf %d %d Td (%s) Tj ET', $size, $left, $base, addcslashes($encoded, '()\\'));
     }
 
     private static function pattern(string $name): string

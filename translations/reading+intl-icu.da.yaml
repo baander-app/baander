@@ -3,6 +3,7 @@ errors:
     publication: 'Udgivelsen "{id}" blev ikke fundet.'
     issue: 'Nummeret "{id}" blev ikke fundet.'
     copy: 'Nummeret har ingen kopi "{id}".'
+    mark: 'Markeringen "{id}" blev ikke fundet.'
   invalid:
     date: 'Datoen skal være en dag som 2026-12-17 eller en måned som 2026-12.'
     week: 'Numrets år har ikke denne uge.'
@@ -18,4 +19,6 @@ errors:
   not_readable: 'Nummerets sider kan ikke læses.'
   page_not_ready: 'Siden er ikke klar endnu. Prøv igen om lidt.'
   page_not_drawn: 'Siden kunne ikke tegnes.'
+  bookmark_has_no_color: 'Kun en overstregning har en farve.'
+  words_not_read: 'Sidens ord kunne ikke læses.'
   download_not_allowed: 'Denne konto må ikke gemme de originale filer af numre.'

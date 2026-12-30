@@ -13,6 +13,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
+use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -95,6 +96,22 @@ final class PagePictureWorkerJobTest extends TestCase
             $picture = (string) $this->files->read($batch, $page);
             self::assertSame([240, 340, IMAGETYPE_JPEG], array_slice((array) getimagesize($picture), 0, 3));
         }
+    }
+
+    public function testAJobReadsTheWordsOfPages(): void
+    {
+        $texts = array_map(static fn (int $page): string => $page === 2 ? '' : 'side ' . $page, range(1, 60));
+        $pdf = SamplePdf::document($texts) |> $this->pdf(...);
+        $batch = PagePictureBatch::around($pdf, 60, 40, null);
+        $this->batches->admit($batch);
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        self::assertNull($this->batches->watch($batch->key()));
+        $words = array_map(fn (int $page): array => PageWordsFile::read((string) $this->files->read($batch, $page)) ?? [['text' => 'missing']], [1, 2, 40, 50]);
+        self::assertSame([['side', '1'], [], ['side', '40'], ['side', '50']], array_map(static fn (array $page): array => array_column($page, 'text'), $words));
+        self::assertFalse($this->files->holds($batch, 51));
     }
 
     public function testAFileThatCannotBeDrawnFailsItsBatchAndNotTheWorker(): void

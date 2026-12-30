@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  * Arguments: schema, application name, and
  *   join <public ID of the issue that stays> <that of the joined one>
+ *   change-mark <member's ID> <public ID of the mark> <color>
  *   bookmark <member's ID> <public ID of the issue> <page>, without a note
  *   take-path <library's ID> <hash of a known file> <its former path> <the path it took from another file>
  * Prints {"done": true}, or {"failed": the database error}.
@@ -16,8 +17,10 @@ declare(strict_types=1);
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
+use App\Reading\Application\Command\ChangeMarkCommand;
 use App\Reading\Application\Command\JoinIssuesCommand;
 use App\Reading\Application\Command\SetBookmarkCommand;
+use App\Reading\Application\CommandHandler\ChangeMarkHandler;
 use App\Reading\Application\CommandHandler\IssueCorrection;
 use App\Reading\Application\CommandHandler\JoinIssuesHandler;
 use App\Reading\Application\CommandHandler\SetBookmarkHandler;
@@ -62,6 +65,9 @@ $write = match ($command) {
     ),
     'bookmark' => static fn () => new SetBookmarkHandler(ReadableIssueCopies::memberWrite($manager, $transaction), $marks, new NativeClock())(
         new SetBookmarkCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted(), (int) $arguments[2], null),
+    ),
+    'change-mark' => static fn () => new ChangeMarkHandler(ReadableIssueCopies::memberWrite($manager, $transaction), $marks, new NativeClock())(
+        new ChangeMarkCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted(), null, $arguments[2]),
     ),
     'take-path' => static fn () => $transaction->run(static function () use ($publications, $filing, $arguments): void {
         [$library, $hash, $former, $path] = $arguments;

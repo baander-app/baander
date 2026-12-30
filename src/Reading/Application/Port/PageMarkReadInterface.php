@@ -16,8 +16,8 @@ interface PageMarkReadInterface
     public function inIssue(PublicId $issue, Uuid $member): array;
 
     /**
-     * The last changed first, from the issues in the scope whose file is there. The query's words all
-     * have to be in the note, in any order and case.
+     * The last changed first, from the issues in the scope whose file is there. The query's words, and
+     * what stands in quotation marks, all have to be in the note or the passage, in any order and case.
      *
      * @return array{total: int, marks: list<array{issue: string, mark: PageMark}>} the issue by its public ID
      */

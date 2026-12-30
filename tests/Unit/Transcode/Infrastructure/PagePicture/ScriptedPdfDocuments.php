@@ -25,6 +25,9 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
     /** @var array<int, Closure(): void> what happens to the file before a run draws the page */
     public array $beforePage = [];
 
+    /** @var list<int> the pages without words */
+    public array $empty = [];
+
     /** The pages a run finishes before it reaches the time limit. */
     public int $pagesPerRun = PHP_INT_MAX;
 
@@ -71,6 +74,27 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
             if (!$follow([$page => $file])) {
                 return null;
             }
+        }
+
+        return PdfOutcome::Done;
+    }
+
+    /** Every page has its number as its only word, except those of `$empty`. */
+    #[\Override]
+    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome
+    {
+        $this->runs[] = [$first, $last];
+        if (!$follow()) {
+            return null;
+        }
+        foreach (range($first, $last) as $page) {
+            if (isset($this->endings[$page])) {
+                return $this->endings[$page];
+            }
+            ($this->beforePage[$page] ?? null)?->__invoke();
+        }
+        foreach (range($first, $last) as $page) {
+            $keep($page, in_array($page, $this->empty, true) ? [] : [['text' => 'side ' . $page, 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0]]);
         }
 
         return PdfOutcome::Done;

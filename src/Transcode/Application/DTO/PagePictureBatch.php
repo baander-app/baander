@@ -9,7 +9,7 @@ use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Consecutive pages of one PDF at one width, which one job draws. */
+/** Consecutive pages of one PDF, which one job draws at one width or reads the words of. */
 #[Exclude]
 final readonly class PagePictureBatch
 {
@@ -18,30 +18,39 @@ final readonly class PagePictureBatch
     /** Small pictures cost less than the start of a job, and an overview needs many of them. */
     private const int OVERVIEW_PAGES = 24;
 
-    /** The shape of key(); the media job script admits a page job only under a key that matches it. */
-    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400)-[1-9][0-9]{0,8}\z/D';
+    /** The words of 50 pages of a magazine take 0.2 seconds, or 0.4 where there are many. */
+    private const int WORD_PAGES = 50;
 
-    /** @param int|null $requestedPage the page a reader waits for, drawn first; null while nobody waits */
+    /** Stands in a key where the width of pictures would. */
+    private const string WORDS = 'words';
+
+    /** The shape of key(); the media job script admits a page job only under a key that matches it. */
+    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400|words)-[1-9][0-9]{0,8}\z/D';
+
+    /**
+     * @param int|null $width         null for the words of the pages
+     * @param int|null $requestedPage the page a reader waits for, done first; null while nobody waits
+     */
     public function __construct(
         public PagePictureSource $source,
-        public int $width,
+        public ?int $width,
         public int $firstPage,
         public int $lastPage,
         public ?int $requestedPage,
     ) {
         if (!str_starts_with($source->path, '/')
-            || !in_array($width, PagePicturesInterface::WIDTHS, true)
+            || ($width !== null && !in_array($width, PagePicturesInterface::WIDTHS, true))
             || $firstPage % self::pagesAt($width) !== 1
             || $lastPage < $firstPage || $lastPage >= $firstPage + self::pagesAt($width)
             || ($requestedPage !== null && ($requestedPage < $firstPage || $requestedPage > $lastPage))
             || preg_match(self::KEY_PATTERN, $this->key()) !== 1
         ) {
-            throw new InvalidArgumentException('A batch of page pictures requires a file, a width that is offered and the pages of one batch.');
+            throw new InvalidArgumentException('A batch of page pictures requires a file, a width that is offered or none, and the pages of one batch.');
         }
     }
 
     /** The batch that holds a page which a reader waits for. */
-    public static function around(PagePictureSource $source, int $pageCount, int $page, int $width): self
+    public static function around(PagePictureSource $source, int $pageCount, int $page, ?int $width): self
     {
         $first = $page - ($page - 1) % self::pagesAt($width);
 
@@ -60,11 +69,21 @@ final readonly class PagePictureBatch
 
     public function key(): string
     {
-        return $this->source->key . '-' . $this->width . '-' . $this->firstPage;
+        return $this->source->key . '-' . $this->kind() . '-' . $this->firstPage;
     }
 
-    private static function pagesAt(int $width): int
+    /** The width of the pictures, or `words`; it names the folder of the results too. */
+    public function kind(): string
     {
-        return $width === PagePicturesInterface::OVERVIEW_WIDTH ? self::OVERVIEW_PAGES : self::PAGES;
+        return (string) ($this->width ?? self::WORDS);
+    }
+
+    private static function pagesAt(?int $width): int
+    {
+        return match ($width) {
+            null => self::WORD_PAGES,
+            PagePicturesInterface::OVERVIEW_WIDTH => self::OVERVIEW_PAGES,
+            default => self::PAGES,
+        };
     }
 }

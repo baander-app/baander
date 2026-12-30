@@ -37,12 +37,12 @@ final class PagePictureBatchTest extends TestCase
 
     /** @param list<array{int, int}> $batches */
     #[DataProvider('widths')]
-    public function testABatchHoldsAsManyPagesAsItsWidthAllows(int $width, array $batches): void
+    public function testABatchHoldsAsManyPagesAsItsKindAllows(?int $width, string $kind, array $batches): void
     {
         $found = [];
         for ($batch = PagePictureBatch::around(self::source(), 100, 1, $width); $batch !== null; $batch = $batch->following(100)) {
             $found[] = [$batch->firstPage, $batch->lastPage];
-            self::assertSame(self::KEY . "-$width-{$batch->firstPage}", $batch->key());
+            self::assertSame(self::KEY . "-$kind-{$batch->firstPage}", $batch->key());
             foreach (range($batch->firstPage, $batch->lastPage) as $page) {
                 self::assertSame($batch->key(), PagePictureBatch::around(self::source(), 100, $page, $width)->key());
             }
@@ -51,13 +51,14 @@ final class PagePictureBatchTest extends TestCase
         self::assertSame($batches, $found);
     }
 
-    /** @return iterable<string, array{int, list<array{int, int}>}> */
+    /** @return iterable<string, array{int|null, string, list<array{int, int}>}> */
     public static function widths(): iterable
     {
-        yield 'an overview' => [240, [[1, 24], [25, 48], [49, 72], [73, 96], [97, 100]]];
+        yield 'an overview' => [240, '240', [[1, 24], [25, 48], [49, 72], [73, 96], [97, 100]]];
         $eights = array_map(static fn (int $first): array => [$first, min($first + 7, 100)], range(1, 97, 8));
-        yield 'a page to read' => [1600, $eights];
-        yield 'an enlarged page' => [2400, $eights];
+        yield 'a page to read' => [1600, '1600', $eights];
+        yield 'an enlarged page' => [2400, '2400', $eights];
+        yield 'the words of pages' => [null, 'words', [[1, 50], [51, 100]]];
     }
 
     /** @param array<string, PagePictureSource|int|null> $change */

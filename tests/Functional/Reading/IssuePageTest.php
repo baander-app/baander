@@ -22,9 +22,12 @@ use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Pdf\PageWordsInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\Stub;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -84,7 +87,7 @@ final class IssuePageTest extends TestCase
     public function testPagesAreNamedByTheScannedContentWithinItsLibrary(): void
     {
         $sources = [];
-        $pictures = self::createStub(PagePicturesInterface::class);
+        $pictures = $this->pagesOfTheWorker();
         $pictures->method('page')->willReturnCallback(static function (PagePictureSource $source) use (&$sources): never {
             $sources[] = $source;
             throw new PagePictureBusyException();
@@ -107,7 +110,7 @@ final class IssuePageTest extends TestCase
 
     public function testOnlyPagesOfTheIssueAndTheOfferedWidthsAreThere(): void
     {
-        foreach (['/pages/0', '/pages/13', '/pages/13/text'] as $path) {
+        foreach (['/pages/0', '/pages/13', '/pages/13/text', '/pages/13/words'] as $path) {
             $this->assertJsonResponse($this->request($path), 404);
         }
         foreach (['800', '241', 'wide', ''] as $width) {
@@ -123,7 +126,7 @@ final class IssuePageTest extends TestCase
 
         self::getContainer()->get(LibraryAccessPortInterface::class)->revoke($this->member->getId(), $this->library->getId());
 
-        foreach (['/pages/9', '/pages/9/text', '/file'] as $path) {
+        foreach (['/pages/9', '/pages/9/text', '/pages/9/words', '/file'] as $path) {
             $this->assertJsonResponse($this->request($path), 404);
         }
         $this->assertJsonResponse($this->anonymousRequest('GET', $this->path('/pages/9')), 401);
@@ -136,7 +139,7 @@ final class IssuePageTest extends TestCase
             [$this->issue->getId()->toString()],
         );
 
-        foreach (['/pages/1', '/pages/1/text'] as $path) {
+        foreach (['/pages/1', '/pages/1/text', '/pages/1/words'] as $path) {
             $answer = $this->assertJsonResponse($this->request($path), 409, 'error');
             self::assertSame(CopyCondition::Encrypted->value, $answer['error']['details']['reason']);
         }
@@ -146,7 +149,7 @@ final class IssuePageTest extends TestCase
     #[DataProvider('missingPictures')]
     public function testAPageWithoutAPictureSaysWhetherToWaitOrToGiveUp(Throwable $cause, int $status, string $reason, ?string $retryAfter): void
     {
-        $pictures = self::createStub(PagePicturesInterface::class);
+        $pictures = $this->pagesOfTheWorker();
         $pictures->method('page')->willThrowException($cause);
         self::getContainer()->set(PagePicturesInterface::class, $pictures);
 
@@ -165,12 +168,59 @@ final class IssuePageTest extends TestCase
         yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(PdfOutcome::ConfinementUnavailable), 409, 'unsupported', null];
     }
 
+    public function testAPageAnswersItsWordsWithWhatASearchFindsOnIt(): void
+    {
+        $this->storeText(2, "Om klimaforandring og\ngrøn energi");
+        $this->keepWords(2, [
+            ['text' => 'Om', 'box' => [1000, 2000, 1300, 2200], 'line' => 0, 'block' => 0],
+            ['text' => 'klima-', 'box' => [1400, 2000, 2000, 2200], 'line' => 0, 'block' => 0],
+            ['text' => 'forandring', 'box' => [1000, 2300, 1900, 2500], 'line' => 1, 'block' => 0],
+            ['text' => 'grøn', 'box' => [1000, 3000, 1500, 3200], 'line' => 2, 'block' => 1],
+            ['text' => 'energi', 'box' => [1600, 3000, 2100, 3200], 'line' => 2, 'block' => 1],
+        ]);
+
+        $plain = $this->read($this->path('/pages/2/words'), $this->member);
+        $searched = $this->read($this->path('/pages/2/words?q=' . rawurlencode('klimaforandring "groen energi"')), $this->member);
+
+        self::assertSame([2, 0], [$plain['page'], $plain['matches']]);
+        self::assertSame(['text' => 'klima', 'box' => [1400, 2000, 2000, 2200], 'line' => 0, 'block' => 0, 'continues' => true, 'match' => null], $plain['words'][1]);
+        self::assertSame(['Om', 'klima', 'forandring', 'grøn', 'energi'], array_column($plain['words'], 'text'));
+        self::assertSame([2, [null, 1, 1, 2, 2]], [$searched['matches'], array_column($searched['words'], 'match')]);
+        self::assertSame(400, $this->request('/pages/2/words?q=' . str_repeat('a', 201))->getStatusCode());
+        self::assertSame('no-store, private', $this->request('/pages/2/words')->headers->get('Cache-Control'));
+    }
+
+    public function testAPageWithoutTextAnswersNoWordsAndQueuesNothing(): void
+    {
+        self::assertSame(['page' => 2, 'matches' => 0, 'words' => []], $this->read($this->path('/pages/2/words?q=energi'), $this->member));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM page_picture_batches'));
+    }
+
+    #[DataProvider('missingWords')]
+    public function testWordsThatAreNotThereSayWhetherToWaitOrToGiveUp(Throwable $cause, int $status, string $reason, ?string $retryAfter): void
+    {
+        $this->storeText(3, 'grøn energi');
+        $words = $this->pagesOfTheWorker();
+        $words->method('words')->willThrowException($cause);
+        self::getContainer()->set(PageWordsInterface::class, $words);
+
+        $response = $this->request('/pages/3/words');
+
+        self::assertSame($reason, $this->assertJsonResponse($response, $status, 'error')['error']['details']['reason']);
+        self::assertSame($retryAfter, $response->headers->get('Retry-After'));
+    }
+
+    /** @return iterable<string, array{Throwable, int, string, string|null}> */
+    public static function missingWords(): iterable
+    {
+        yield 'other pages come first' => [new PagePictureBusyException(), 503, 'page_not_ready', '2'];
+        yield 'the page passes the limits' => [new PagePictureFailedException(PdfOutcome::LimitReached), 502, 'words_not_read', null];
+        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(PdfOutcome::ConfinementUnavailable), 409, 'unsupported', null];
+    }
+
     public function testAPageAnswersItsText(): void
     {
-        $this->connection()->executeStatement(
-            "INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, 2, 'Lørdag' FROM issue_copies WHERE issue_id = ?",
-            [$this->issue->getId()->toString()],
-        );
+        $this->storeText(2, 'Lørdag');
 
         self::assertSame(['page' => 2, 'text' => 'Lørdag'], $this->read($this->path('/pages/2/text'), $this->member));
         self::assertSame(['page' => 3, 'text' => ''], $this->read($this->path('/pages/3/text'), $this->member));
@@ -208,6 +258,33 @@ final class IssuePageTest extends TestCase
         unlink($this->folder . '/' . self::FILE);
 
         $this->assertJsonResponse($this->request('/file'), 404);
+    }
+
+    /** One service answers both interfaces, so a stub that takes its place has to as well. */
+    private function pagesOfTheWorker(): PagePicturesInterface&PageWordsInterface&Stub
+    {
+        $pages = self::createStubForIntersectionOfInterfaces([PagePicturesInterface::class, PageWordsInterface::class]);
+        self::assertInstanceOf(PagePicturesInterface::class, $pages);
+        self::assertInstanceOf(PageWordsInterface::class, $pages);
+
+        return $pages;
+    }
+
+    private function storeText(int $page, string $text): void
+    {
+        $this->connection()->executeStatement(
+            'INSERT INTO issue_page_texts (copy_id, page, text) SELECT id, ?, ? FROM issue_copies WHERE issue_id = ?',
+            [$page, $text, $this->issue->getId()->toString()],
+        );
+    }
+
+    /** @param list<array{text: string, box: array{int, int, int, int}, line: int, block: int}> $words */
+    private function keepWords(int $page, array $words): void
+    {
+        $files = self::getContainer()->get(PagePictureFiles::class);
+        $file = $files->scratch('test') . '/words';
+        PageWordsFile::write($file, $words);
+        $files->publish(PagePictureBatch::around(new PagePictureSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, null), $page, $file);
     }
 
     private function draw(int $page, int $width, string $picture): void

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reading\Infrastructure\Doctrine\Query;
 
 use App\Reading\Application\Port\PageSearchInterface;
+use App\Reading\Domain\ValueObject\SearchedTerm;
 use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -103,18 +104,19 @@ final readonly class PageSearchQuery implements PageSearchInterface
     /**
      * In Groonga's query syntax words with a space between them all have to match. `*` finds what begins
      * with a word; the word itself stands beside it, which counts whole words twice and finds a word of
-     * letters and digits, whose parts the index keeps apart. Letters and digits need no escape, and the
-     * operator OR is in upper case.
+     * letters and digits, whose parts the index keeps apart. A quoted term is a phrase, whose words follow
+     * one another in the index. Letters and digits need no escape, and the operator OR is in upper case.
      */
     private static function groongaQuery(SearchedWords $words): string
     {
-        $anySpelling = static function (array $spellings): string {
-            $beginnings = array_filter($spellings, SearchedWords::findsBeginnings(...));
-            $terms = [...$spellings, ...array_map(static fn (string $spelling): string => $spelling . '*', $beginnings)];
+        $anySpelling = static function (SearchedTerm $term): string {
+            $terms = $term->isQuoted
+                ? array_map(static fn (string $spelling): string => '"' . addcslashes($spelling, '"\\') . '"', $term->spellings)
+                : [...$term->spellings, ...array_map(static fn (string $spelling): string => $spelling . '*', array_filter($term->spellings, $term->findsBeginnings(...)))];
 
             return '(' . implode(' OR ', $terms) . ')';
         };
 
-        return implode(' ', array_map($anySpelling, $words->spellings));
+        return implode(' ', array_map($anySpelling, $words->terms));
     }
 }

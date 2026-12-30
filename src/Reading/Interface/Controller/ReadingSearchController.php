@@ -8,6 +8,7 @@ use App\Auth\Application\Port\AuthenticatedUserIdentityInterface;
 use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
 use App\Reading\Application\Service\IssueTextSearch;
+use App\Reading\Interface\Request\SearchQuery;
 use App\Reading\Interface\Resource\IssueSummaryResource;
 use App\Reading\Interface\Resource\MatchingIssueResource;
 use App\Reading\Interface\Resource\MatchingPageResource;
@@ -17,7 +18,6 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Interface\Controller\ApiResponsesTrait;
 use App\Shared\Interface\DTO\ApiError;
 use App\Shared\Interface\DTO\PaginatedResponse;
-use App\Shared\Interface\Exception\InvalidQueryParameter;
 use App\Shared\Interface\Request\QueryParameters;
 use OpenApi\Spec as OA;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -83,7 +83,7 @@ final readonly class ReadingSearchController
     {
         $pagination = QueryParameters::page($request->query);
         $issues = $this->catalog->issuesNamed(
-            SearchOptions::create(self::query($request), $pagination->limit, $pagination->offset),
+            SearchOptions::create(SearchQuery::of($request), $pagination->limit, $pagination->offset),
             $this->scopes->current(),
             $this->member(),
         );
@@ -101,7 +101,7 @@ final readonly class ReadingSearchController
         path: '/api/reading/search',
         operationId: 'readingSearch',
         summary: 'Find words on the pages of all issues',
-        description: 'A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Issues without a text layer are never found.',
+        description: 'A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.',
         parameters: [
             new OA\Parameter(name: 'q', in: 'query', description: 'The words', schema: new OA\Schema(type: 'string', maxLength: IssueTextSearch::MAX_QUERY_LENGTH)),
         ],
@@ -141,7 +141,7 @@ final readonly class ReadingSearchController
     #[Route('/api/reading/search', name: 'reading_search', methods: ['GET'])]
     public function pages(Request $request): JsonResponse
     {
-        $found = $this->texts->inLibraries(self::query($request), $this->scopes->current(), $this->member());
+        $found = $this->texts->inLibraries(SearchQuery::of($request), $this->scopes->current(), $this->member());
 
         return $this->answer(['data' => ['total' => $found['total'], 'issues' => MatchingIssueResource::collection($found['issues'])]]);
     }
@@ -196,18 +196,9 @@ final readonly class ReadingSearchController
     #[Route('/api/reading/issues/{publicId}/search', name: 'reading_issue_search', requirements: ['publicId' => PublicId::PATTERN], methods: ['GET'])]
     public function pagesOfIssue(string $publicId, Request $request): JsonResponse
     {
-        $found = $this->texts->inIssue(PublicId::fromString($publicId), self::query($request), $this->scopes->current());
+        $found = $this->texts->inIssue(PublicId::fromString($publicId), SearchQuery::of($request), $this->scopes->current());
 
         return $this->answer(['data' => ['total' => $found['total'], 'pages' => MatchingPageResource::collection($found['pages'])]]);
-    }
-
-    private static function query(Request $request): string
-    {
-        $query = $request->query->getString('q');
-
-        return mb_strlen($query) <= IssueTextSearch::MAX_QUERY_LENGTH
-            ? $query
-            : throw new InvalidQueryParameter('q', sprintf('q must have at most %d characters.', IssueTextSearch::MAX_QUERY_LENGTH));
     }
 
     private function member(): Uuid

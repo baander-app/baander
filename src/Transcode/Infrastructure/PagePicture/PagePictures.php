@@ -12,14 +12,16 @@ use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
 use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
 use App\Transcode\Application\Port\Pdf\PagePictureSource;
 use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Pdf\PageWordsInterface;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
-/** The web server's side of the page pictures: it queues batches for the media worker and waits for its files. */
+/** The web server's side of the page pictures and words: it queues batches for the media worker and waits for its files. */
 #[AsAlias(PagePicturesInterface::class)]
-final readonly class PagePictures implements PagePicturesInterface
+#[AsAlias(PageWordsInterface::class)]
+final readonly class PagePictures implements PagePicturesInterface, PageWordsInterface
 {
     private const float POLL_SECONDS = 0.05;
 
@@ -38,6 +40,20 @@ final readonly class PagePictures implements PagePicturesInterface
 
     #[\Override]
     public function page(PagePictureSource $source, int $pageCount, int $page, int $width): string
+    {
+        return $this->result($source, $pageCount, $page, $width);
+    }
+
+    #[\Override]
+    public function words(PagePictureSource $source, int $pageCount, int $page): array
+    {
+        $file = $this->result($source, $pageCount, $page, null);
+
+        // Null when the file left the cache since; the next request has it made again.
+        return PageWordsFile::read($file) ?? throw new PagePictureBusyException();
+    }
+
+    private function result(PagePictureSource $source, int $pageCount, int $page, ?int $width): string
     {
         if ($page < 1 || $page > $pageCount) {
             throw new InvalidArgumentException('The file has no such page.');

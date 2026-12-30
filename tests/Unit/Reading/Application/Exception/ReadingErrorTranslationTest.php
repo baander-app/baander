@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Reading\Application\Exception;
 
+use App\Reading\Application\Exception\BookmarkHasNoColorException;
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
 use App\Reading\Application\Exception\IssueNotReadableException;
 use App\Reading\Application\Exception\LastIssueCopyException;
@@ -30,6 +31,8 @@ final class ReadingErrorTranslationTest extends TestCase
         yield 'unknown copy' => [ReadingNotFoundException::copy($id)];
         yield 'only copy' => [new LastIssueCopyException()];
         yield 'unreadable' => [new IssueNotReadableException(CopyCondition::Damaged)];
+        yield 'unknown mark' => [ReadingNotFoundException::mark($id)];
+        yield 'a color on a bookmark' => [new BookmarkHasNoColorException()];
         yield 'no such page' => [new PageOutsideIssueException(1234)];
         yield 'too many marks' => [new TooManyMarksException()];
         foreach (['date', 'week', 'number', 'year', 'title', 'two_titles', 'other_library', 'same_issue'] as $reason) {
