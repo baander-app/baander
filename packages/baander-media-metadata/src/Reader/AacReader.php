@@ -40,7 +40,7 @@ final class AacReader
                 if ($size > $budget || $size > fstat($handle)['size'] - ftell($handle)) {
                     return $metadata->setDuration(null);
                 }
-                $metadata = (new Id3Reader($this->logger))->readBytes($header . ($size > 0 ? fread($handle, $size) : ''));
+                $metadata = (new Id3Reader($this->logger))->readBytes($header . ($size > 0 ? stream_get_contents($handle, $size) : ''));
                 $budget -= $size;
                 if (ord($header[3]) === 4 && (ord($header[5]) & 0x10) !== 0) {
                     fseek($handle, 10, SEEK_CUR);

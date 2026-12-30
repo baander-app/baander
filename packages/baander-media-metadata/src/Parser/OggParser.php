@@ -107,7 +107,7 @@ final class OggParser
             $segmentTable = fread($handle, $pageSegments);
             $totalSize = array_sum(unpack('C*', $segmentTable));
 
-            $pageData = fread($handle, $totalSize);
+            $pageData = stream_get_contents($handle, $totalSize);
             if (strlen($pageData) < $totalSize) {
                 break;
             }

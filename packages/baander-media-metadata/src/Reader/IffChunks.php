@@ -42,7 +42,7 @@ final class IffChunks
                 }
                 $data = '';
                 if (isset($payloadLimits[$id]) && $size <= $payloadLimits[$id] && $size <= $budget) {
-                    $data = $size > 0 ? fread($handle, $size) : '';
+                    $data = $size > 0 ? stream_get_contents($handle, $size) : '';
                     $budget -= $size;
                 }
                 yield ['id' => $id, 'size' => $size, 'data' => $data, 'form' => substr($header, 8, 4)];

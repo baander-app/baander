@@ -216,7 +216,7 @@ final class AsfParser
             throw new \UnexpectedValueException('ASF metadata exceeds size limit');
         }
         $this->bytesRead += $length;
-        $data = $length === 0 ? '' : fread($handle, $length);
+        $data = $length === 0 ? '' : stream_get_contents($handle, $length);
         if ($data === false || strlen($data) !== $length) {
             throw new \UnexpectedValueException('Truncated ASF file');
         }

@@ -132,7 +132,7 @@ final class Id3Parser
         if ($size > 16 * 1024 * 1024) {
             return;
         }
-        $this->parseBytes($header . ($size > 0 ? fread($handle, $size) : ''));
+        $this->parseBytes($header . ($size > 0 ? stream_get_contents($handle, $size) : ''));
     }
 
     /** Parse a bounded ID3v2 tag already extracted from an audio container. */

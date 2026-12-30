@@ -381,7 +381,7 @@ final class Mp4Parser
         if ($length <= 0 || fseek($handle, $offset) !== 0) {
             return '';
         }
-        $data = fread($handle, $length);
+        $data = stream_get_contents($handle, $length);
 
         return $data === false ? '' : $data;
     }
