@@ -11,14 +11,9 @@ use App\SpokenAudio\Domain\Model\AudiobookFile;
 use App\SpokenAudio\Domain\ValueObject\Chapter;
 
 /** Keeps audiobooks with their files and the chapters of these. Lists of files begin with the oldest. */
-interface AudiobookRepositoryInterface
+/** @extends StoredAudioRepositoryInterface<AudiobookFile> */
+interface AudiobookRepositoryInterface extends StoredAudioRepositoryInterface
 {
-    /**
-     * Holds back every other writer of the library's audiobooks until the open transaction ends, so
-     * that two imports, or an import and a correction, never create one book twice.
-     */
-    public function lockLibrary(Uuid $libraryId): void;
-
     public function find(Uuid $id): ?Audiobook;
 
     public function findByPublicId(PublicId $publicId): ?Audiobook;
@@ -29,17 +24,6 @@ interface AudiobookRepositoryInterface
      * @return array<string, Audiobook> by ID
      */
     public function findByIds(array $ids): array;
-
-    /**
-     * The files at one of the paths, and those with one of the digests of a whole file or of its audio.
-     *
-     * @param list<string> $paths
-     * @param list<string> $hashes
-     * @param list<string> $audioHashes
-     *
-     * @return list<AudiobookFile>
-     */
-    public function findFilesLike(Uuid $libraryId, array $paths, array $hashes = [], array $audioHashes = []): array;
 
     /**
      * @param list<string> $importFolders

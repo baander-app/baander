@@ -8,6 +8,7 @@ use App\Library\Application\Port\LibraryMediaFilesInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Infrastructure\BookSidecars;
+use App\SpokenAudio\Infrastructure\SidecarFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -143,6 +144,6 @@ final class BookSidecarsTest extends TestCase
         $files = $this->createStub(LibraryMediaFilesInterface::class);
         $files->method('readSidecar')->willReturnCallback(static fn (Uuid $library, string $path): string => (string) file_get_contents($path));
 
-        return new BookSidecars($files);
+        return new BookSidecars(new SidecarFiles($files));
     }
 }

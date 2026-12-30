@@ -12,7 +12,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'listening_positions')]
 #[ORM\UniqueConstraint(name: 'uniq_listening_positions_user_id_audiobook_id', columns: ['user_id', 'audiobook_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_listening_positions_user_id_podcast_episode_id', columns: ['user_id', 'podcast_episode_id'])]
 #[ORM\Index(name: 'idx_listening_positions_audiobook_id', columns: ['audiobook_id'])]
+#[ORM\Index(name: 'idx_listening_positions_podcast_episode_id', columns: ['podcast_episode_id'])]
 #[ORM\Index(name: 'idx_listening_positions_audiobook_file_id', columns: ['audiobook_file_id'])]
 class ListeningPositionEntity
 {
@@ -25,17 +27,22 @@ class ListeningPositionEntity
         #[ORM\Column(type: 'uuid')]
         private Uuid $userId,
 
-        #[ORM\Column(type: 'uuid')]
-        private Uuid $audiobookId,
+        /** Null for a position in an episode. */
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $audiobookId,
 
-        /** Null when the book was not started or is finished, and when the file was deleted. */
+        /** Null for a position in a book. */
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $podcastEpisodeId,
+
+        /** Null for an episode, when the book was not started or is finished, and when the file was deleted. */
         #[ORM\Column(type: 'uuid', nullable: true)]
         private ?Uuid $audiobookFileId,
 
         #[ORM\Column(type: 'bigint', nullable: true)]
         private ?int $offsetMs,
 
-        /** The time in the book when the row was written. It serves when the file does not play. */
+        /** The time in the item when the row was written. It serves when the file does not play. */
         #[ORM\Column(type: 'bigint', nullable: true)]
         private ?int $timeMs,
 
@@ -46,7 +53,7 @@ class ListeningPositionEntity
         #[ORM\Column(type: 'datetime_immutable', nullable: true)]
         private ?DateTimeImmutable $finishedAt,
 
-        /** In hundredths; null follows the member's default. */
+        /** In hundredths; null follows the member's default, or the show for an episode. */
         #[ORM\Column(type: 'smallint', nullable: true)]
         private ?int $speed,
     ) {}

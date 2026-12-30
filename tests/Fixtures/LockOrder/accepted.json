@@ -109,12 +109,13 @@
             ["administrator_actions", "party_invitations"], ["administrator_actions", "party_items"],
             ["administrator_actions", "party_join_requests"], ["administrator_actions", "party_participants"],
             ["administrator_actions", "party_room_members"], ["administrator_actions", "party_rooms"],
-            ["administrator_actions", "party_sessions"], ["administrator_actions", "reading_positions"],
-            ["administrator_actions", "recommendations"], ["administrator_actions", "song_loves"],
-            ["administrator_actions", "song_ratings"], ["administrator_actions", "transcode_jobs"],
-            ["administrator_actions", "transcode_runtime_state"], ["administrator_actions", "transcode_sessions"],
-            ["album_loves", "party_sessions"], ["album_ratings", "party_sessions"], ["app_keys", "party_items"],
-            ["app_keys", "party_sessions"], ["artist_loves", "party_sessions"], ["artist_ratings", "party_sessions"],
+            ["administrator_actions", "party_sessions"], ["administrator_actions", "podcast_show_choices"],
+            ["administrator_actions", "reading_positions"], ["administrator_actions", "recommendations"],
+            ["administrator_actions", "song_loves"], ["administrator_actions", "song_ratings"],
+            ["administrator_actions", "transcode_jobs"], ["administrator_actions", "transcode_runtime_state"],
+            ["administrator_actions", "transcode_sessions"], ["album_loves", "party_sessions"],
+            ["album_ratings", "party_sessions"], ["app_keys", "party_items"], ["app_keys", "party_sessions"],
+            ["artist_loves", "party_sessions"], ["artist_ratings", "party_sessions"],
             ["audio_rendition_runtime", "album_loves"], ["audio_rendition_runtime", "album_ratings"],
             ["audio_rendition_runtime", "artist_loves"], ["audio_rendition_runtime", "artist_ratings"],
             ["audio_rendition_runtime", "download_estimates"], ["audio_rendition_runtime", "listening_positions"],
@@ -143,12 +144,13 @@
             ["images", "party_bars"], ["images", "party_events"], ["images", "party_invitations"],
             ["images", "party_items"], ["images", "party_join_requests"], ["images", "party_participants"],
             ["images", "party_room_members"], ["images", "party_rooms"], ["images", "party_sessions"],
-            ["images", "reading_positions"], ["images", "recommendations"], ["images", "song_loves"],
-            ["images", "song_ratings"], ["images", "transcode_jobs"], ["images", "transcode_runtime_state"],
-            ["images", "transcode_sessions"], ["listening_positions", "party_sessions"],
-            ["listening_sessions", "party_items"], ["listening_sessions", "party_sessions"],
-            ["media_activities", "party_sessions"], ["member_series_audio_preferences", "party_items"],
-            ["member_series_audio_preferences", "party_sessions"], ["member_series_subtitle_preferences", "party_items"],
+            ["images", "podcast_show_choices"], ["images", "reading_positions"], ["images", "recommendations"],
+            ["images", "song_loves"], ["images", "song_ratings"], ["images", "transcode_jobs"],
+            ["images", "transcode_runtime_state"], ["images", "transcode_sessions"],
+            ["listening_positions", "party_sessions"], ["listening_sessions", "party_items"],
+            ["listening_sessions", "party_sessions"], ["media_activities", "party_sessions"],
+            ["member_series_audio_preferences", "party_items"], ["member_series_audio_preferences", "party_sessions"],
+            ["member_series_subtitle_preferences", "party_items"],
             ["member_series_subtitle_preferences", "party_sessions"], ["movie_loves", "party_items"],
             ["movie_loves", "party_sessions"], ["notification_preferences", "party_items"],
             ["notification_preferences", "party_sessions"], ["notifications", "party_items"],
@@ -167,38 +169,40 @@
             ["party_items", "offline_downloads"], ["party_items", "party_bars"], ["party_items", "party_events"],
             ["party_items", "party_invitations"], ["party_items", "party_join_requests"],
             ["party_items", "party_participants"], ["party_items", "party_rooms"], ["party_items", "party_sessions"],
-            ["party_items", "reading_positions"], ["party_items", "recommendations"], ["party_items", "song_loves"],
-            ["party_items", "song_ratings"], ["party_items", "transcode_jobs"],
-            ["party_items", "transcode_runtime_state"], ["party_items", "transcode_sessions"],
-            ["party_join_requests", "party_items"], ["party_join_requests", "party_sessions"],
-            ["party_participants", "party_items"], ["party_participants", "party_sessions"],
-            ["party_room_members", "party_items"], ["party_room_members", "party_sessions"],
-            ["party_rooms", "party_items"], ["party_rooms", "party_sessions"], ["party_sessions", "download_estimates"],
-            ["party_sessions", "offline_downloads"], ["party_sessions", "party_rooms"], ["passkeys", "party_items"],
-            ["passkeys", "party_sessions"], ["password_reset_tokens", "party_items"],
-            ["password_reset_tokens", "party_sessions"], ["personal_movie_collection_items", "party_items"],
-            ["personal_movie_collection_items", "party_sessions"], ["personal_movie_collections", "party_items"],
-            ["personal_movie_collections", "party_sessions"], ["playback_commands", "party_items"],
-            ["playback_commands", "party_sessions"], ["playback_destination_incarnations", "party_items"],
+            ["party_items", "podcast_show_choices"], ["party_items", "reading_positions"],
+            ["party_items", "recommendations"], ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_runtime_state"],
+            ["party_items", "transcode_sessions"], ["party_join_requests", "party_items"],
+            ["party_join_requests", "party_sessions"], ["party_participants", "party_items"],
+            ["party_participants", "party_sessions"], ["party_room_members", "party_items"],
+            ["party_room_members", "party_sessions"], ["party_rooms", "party_items"], ["party_rooms", "party_sessions"],
+            ["party_sessions", "download_estimates"], ["party_sessions", "offline_downloads"],
+            ["party_sessions", "party_rooms"], ["passkeys", "party_items"], ["passkeys", "party_sessions"],
+            ["password_reset_tokens", "party_items"], ["password_reset_tokens", "party_sessions"],
+            ["personal_movie_collection_items", "party_items"], ["personal_movie_collection_items", "party_sessions"],
+            ["personal_movie_collections", "party_items"], ["personal_movie_collections", "party_sessions"],
+            ["playback_commands", "party_items"], ["playback_commands", "party_sessions"],
+            ["playback_destination_incarnations", "party_items"],
             ["playback_destination_incarnations", "party_sessions"], ["playback_destinations", "party_items"],
             ["playback_destinations", "party_sessions"], ["playback_transfers", "party_items"],
             ["playback_transfers", "party_sessions"], ["playlist_collaborators", "party_items"],
             ["playlist_collaborators", "party_sessions"], ["playlist_song", "party_items"],
             ["playlist_song", "party_sessions"], ["playlist_statistics", "party_items"],
             ["playlist_statistics", "party_sessions"], ["playlists", "party_items"], ["playlists", "party_sessions"],
-            ["preference_history", "party_items"], ["preference_history", "party_sessions"],
-            ["push_subscriptions", "party_items"], ["push_subscriptions", "party_sessions"],
-            ["radio_sessions", "party_items"], ["radio_sessions", "party_sessions"],
-            ["reading_positions", "party_sessions"], ["receiver_playback_grants", "party_items"],
-            ["receiver_playback_grants", "party_sessions"], ["recommendation_jobs", "album_loves"],
-            ["recommendation_jobs", "album_ratings"], ["recommendation_jobs", "artist_loves"],
-            ["recommendation_jobs", "artist_ratings"], ["recommendation_jobs", "download_estimates"],
-            ["recommendation_jobs", "listening_positions"], ["recommendation_jobs", "media_activities"],
-            ["recommendation_jobs", "offline_downloads"], ["recommendation_jobs", "party_bars"],
-            ["recommendation_jobs", "party_events"], ["recommendation_jobs", "party_invitations"],
-            ["recommendation_jobs", "party_items"], ["recommendation_jobs", "party_join_requests"],
-            ["recommendation_jobs", "party_participants"], ["recommendation_jobs", "party_room_members"],
-            ["recommendation_jobs", "party_rooms"], ["recommendation_jobs", "party_sessions"],
+            ["podcast_show_choices", "party_sessions"], ["preference_history", "party_items"],
+            ["preference_history", "party_sessions"], ["push_subscriptions", "party_items"],
+            ["push_subscriptions", "party_sessions"], ["radio_sessions", "party_items"],
+            ["radio_sessions", "party_sessions"], ["reading_positions", "party_sessions"],
+            ["receiver_playback_grants", "party_items"], ["receiver_playback_grants", "party_sessions"],
+            ["recommendation_jobs", "album_loves"], ["recommendation_jobs", "album_ratings"],
+            ["recommendation_jobs", "artist_loves"], ["recommendation_jobs", "artist_ratings"],
+            ["recommendation_jobs", "download_estimates"], ["recommendation_jobs", "listening_positions"],
+            ["recommendation_jobs", "media_activities"], ["recommendation_jobs", "offline_downloads"],
+            ["recommendation_jobs", "party_bars"], ["recommendation_jobs", "party_events"],
+            ["recommendation_jobs", "party_invitations"], ["recommendation_jobs", "party_items"],
+            ["recommendation_jobs", "party_join_requests"], ["recommendation_jobs", "party_participants"],
+            ["recommendation_jobs", "party_room_members"], ["recommendation_jobs", "party_rooms"],
+            ["recommendation_jobs", "party_sessions"], ["recommendation_jobs", "podcast_show_choices"],
             ["recommendation_jobs", "reading_positions"], ["recommendation_jobs", "recommendations"],
             ["recommendation_jobs", "song_loves"], ["recommendation_jobs", "song_ratings"],
             ["recommendation_jobs", "transcode_jobs"], ["recommendation_jobs", "transcode_runtime_state"],
@@ -265,20 +269,18 @@
             ["disc_menu_sessions", "transcode_sessions"], ["download_estimates", "offline_downloads"],
             ["media_activities", "download_estimates"], ["media_activities", "offline_downloads"],
             ["movie_loves", "disc_menu_sessions"], ["movie_loves", "download_estimates"],
-            ["movie_loves", "media_activities"], ["movie_loves", "offline_downloads"],
-            ["movie_loves", "party_items"], ["movie_loves", "personal_movie_collection_items"],
-            ["movie_loves", "resume_positions"], ["movie_loves", "transcode_control_receipts"],
-            ["movie_loves", "transcode_jobs"], ["movie_loves", "transcode_runtime_state"],
-            ["movie_loves", "transcode_sessions"], ["movie_loves", "watched_marks"],
-            ["party_items", "download_estimates"], ["party_items", "offline_downloads"],
-            ["party_items", "transcode_jobs"], ["party_items", "transcode_runtime_state"],
-            ["party_items", "transcode_sessions"], ["personal_movie_collection_items", "disc_menu_sessions"],
+            ["movie_loves", "media_activities"], ["movie_loves", "offline_downloads"], ["movie_loves", "party_items"],
+            ["movie_loves", "personal_movie_collection_items"], ["movie_loves", "resume_positions"],
+            ["movie_loves", "transcode_control_receipts"], ["movie_loves", "transcode_jobs"],
+            ["movie_loves", "transcode_runtime_state"], ["movie_loves", "transcode_sessions"],
+            ["movie_loves", "watched_marks"], ["party_items", "download_estimates"],
+            ["party_items", "offline_downloads"], ["party_items", "transcode_jobs"],
+            ["party_items", "transcode_runtime_state"], ["party_items", "transcode_sessions"],
+            ["personal_movie_collection_items", "disc_menu_sessions"],
             ["personal_movie_collection_items", "download_estimates"],
-            ["personal_movie_collection_items", "media_activities"],
-            ["personal_movie_collection_items", "movie_loves"],
+            ["personal_movie_collection_items", "media_activities"], ["personal_movie_collection_items", "movie_loves"],
             ["personal_movie_collection_items", "offline_downloads"],
-            ["personal_movie_collection_items", "party_items"],
-            ["personal_movie_collection_items", "resume_positions"],
+            ["personal_movie_collection_items", "party_items"], ["personal_movie_collection_items", "resume_positions"],
             ["personal_movie_collection_items", "transcode_control_receipts"],
             ["personal_movie_collection_items", "transcode_jobs"],
             ["personal_movie_collection_items", "transcode_runtime_state"],
@@ -290,18 +292,17 @@
             ["resume_positions", "transcode_control_receipts"], ["resume_positions", "transcode_jobs"],
             ["resume_positions", "transcode_runtime_state"], ["resume_positions", "transcode_sessions"],
             ["resume_positions", "watched_marks"], ["transcode_control_receipts", "disc_menu_sessions"],
-            ["transcode_control_receipts", "download_estimates"],
-            ["transcode_control_receipts", "offline_downloads"], ["transcode_control_receipts", "party_items"],
-            ["transcode_control_receipts", "transcode_jobs"], ["transcode_jobs", "download_estimates"],
-            ["transcode_jobs", "offline_downloads"], ["transcode_jobs", "transcode_runtime_state"],
-            ["transcode_jobs", "transcode_sessions"], ["transcode_runtime_state", "disc_menu_sessions"],
-            ["transcode_runtime_state", "download_estimates"], ["transcode_runtime_state", "offline_downloads"],
-            ["transcode_runtime_state", "party_items"], ["transcode_runtime_state", "transcode_jobs"],
-            ["transcode_runtime_state", "transcode_sessions"], ["transcode_sessions", "download_estimates"],
-            ["transcode_sessions", "offline_downloads"], ["transcode_sessions", "transcode_runtime_state"],
-            ["watched_marks", "disc_menu_sessions"], ["watched_marks", "download_estimates"],
-            ["watched_marks", "media_activities"], ["watched_marks", "movie_loves"],
-            ["watched_marks", "offline_downloads"], ["watched_marks", "party_items"],
+            ["transcode_control_receipts", "download_estimates"], ["transcode_control_receipts", "offline_downloads"],
+            ["transcode_control_receipts", "party_items"], ["transcode_control_receipts", "transcode_jobs"],
+            ["transcode_jobs", "download_estimates"], ["transcode_jobs", "offline_downloads"],
+            ["transcode_jobs", "transcode_runtime_state"], ["transcode_jobs", "transcode_sessions"],
+            ["transcode_runtime_state", "disc_menu_sessions"], ["transcode_runtime_state", "download_estimates"],
+            ["transcode_runtime_state", "offline_downloads"], ["transcode_runtime_state", "party_items"],
+            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"],
+            ["transcode_sessions", "download_estimates"], ["transcode_sessions", "offline_downloads"],
+            ["transcode_sessions", "transcode_runtime_state"], ["watched_marks", "disc_menu_sessions"],
+            ["watched_marks", "download_estimates"], ["watched_marks", "media_activities"],
+            ["watched_marks", "movie_loves"], ["watched_marks", "offline_downloads"], ["watched_marks", "party_items"],
             ["watched_marks", "personal_movie_collection_items"], ["watched_marks", "resume_positions"],
             ["watched_marks", "transcode_control_receipts"], ["watched_marks", "transcode_jobs"],
             ["watched_marks", "transcode_runtime_state"], ["watched_marks", "transcode_sessions"]
@@ -313,9 +314,7 @@
             "App\\Catalog\\Application\\CommandHandler\\Song\\DeleteSongHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_song", "party_items"]
-        ],
+        "tables": [["playlist_song", "party_items"]],
         "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },
     {
@@ -338,8 +337,7 @@
         "tables": [
             ["movie_loves", "media_activities"], ["movie_loves", "personal_movie_collection_items"],
             ["movie_loves", "resume_positions"], ["movie_loves", "watched_marks"],
-            ["personal_movie_collection_items", "media_activities"],
-            ["personal_movie_collection_items", "movie_loves"],
+            ["personal_movie_collection_items", "media_activities"], ["personal_movie_collection_items", "movie_loves"],
             ["personal_movie_collection_items", "resume_positions"],
             ["personal_movie_collection_items", "watched_marks"], ["resume_positions", "media_activities"],
             ["resume_positions", "movie_loves"], ["resume_positions", "personal_movie_collection_items"],
@@ -400,19 +398,21 @@
             ["images", "album_loves"], ["images", "album_ratings"], ["images", "listening_positions"],
             ["images", "media_activities"], ["images", "member_series_audio_preferences"],
             ["images", "member_series_subtitle_preferences"], ["images", "movie_loves"], ["images", "party_items"],
-            ["images", "personal_movie_collection_items"], ["images", "playlist_song"], ["images", "reading_positions"],
-            ["images", "resume_positions"], ["images", "series_viewing_progress"], ["images", "song_loves"],
-            ["images", "song_ratings"], ["images", "user_library_access"], ["images", "watched_marks"],
-            ["listening_positions", "album_loves"], ["listening_positions", "album_ratings"],
-            ["listening_positions", "media_activities"], ["listening_positions", "reading_positions"],
-            ["listening_positions", "song_loves"], ["listening_positions", "song_ratings"],
-            ["member_series_audio_preferences", "album_loves"], ["member_series_audio_preferences", "album_ratings"],
-            ["member_series_audio_preferences", "images"], ["member_series_audio_preferences", "listening_positions"],
+            ["images", "personal_movie_collection_items"], ["images", "playlist_song"],
+            ["images", "podcast_show_choices"], ["images", "reading_positions"], ["images", "resume_positions"],
+            ["images", "series_viewing_progress"], ["images", "song_loves"], ["images", "song_ratings"],
+            ["images", "user_library_access"], ["images", "watched_marks"], ["listening_positions", "album_loves"],
+            ["listening_positions", "album_ratings"], ["listening_positions", "media_activities"],
+            ["listening_positions", "reading_positions"], ["listening_positions", "song_loves"],
+            ["listening_positions", "song_ratings"], ["member_series_audio_preferences", "album_loves"],
+            ["member_series_audio_preferences", "album_ratings"], ["member_series_audio_preferences", "images"],
+            ["member_series_audio_preferences", "listening_positions"],
             ["member_series_audio_preferences", "media_activities"],
             ["member_series_audio_preferences", "member_series_subtitle_preferences"],
             ["member_series_audio_preferences", "movie_loves"], ["member_series_audio_preferences", "party_items"],
             ["member_series_audio_preferences", "personal_movie_collection_items"],
             ["member_series_audio_preferences", "playlist_song"],
+            ["member_series_audio_preferences", "podcast_show_choices"],
             ["member_series_audio_preferences", "reading_positions"],
             ["member_series_audio_preferences", "resume_positions"],
             ["member_series_audio_preferences", "series_viewing_progress"],
@@ -423,32 +423,37 @@
             ["member_series_subtitle_preferences", "listening_positions"],
             ["member_series_subtitle_preferences", "media_activities"],
             ["member_series_subtitle_preferences", "member_series_audio_preferences"],
-            ["member_series_subtitle_preferences", "movie_loves"], ["member_series_subtitle_preferences", "party_items"],
+            ["member_series_subtitle_preferences", "movie_loves"],
+            ["member_series_subtitle_preferences", "party_items"],
             ["member_series_subtitle_preferences", "personal_movie_collection_items"],
             ["member_series_subtitle_preferences", "playlist_song"],
+            ["member_series_subtitle_preferences", "podcast_show_choices"],
             ["member_series_subtitle_preferences", "reading_positions"],
             ["member_series_subtitle_preferences", "resume_positions"],
             ["member_series_subtitle_preferences", "series_viewing_progress"],
-            ["member_series_subtitle_preferences", "song_loves"], ["member_series_subtitle_preferences", "song_ratings"],
+            ["member_series_subtitle_preferences", "song_loves"],
+            ["member_series_subtitle_preferences", "song_ratings"],
             ["member_series_subtitle_preferences", "user_library_access"],
             ["member_series_subtitle_preferences", "watched_marks"], ["movie_loves", "album_loves"],
             ["movie_loves", "album_ratings"], ["movie_loves", "images"], ["movie_loves", "listening_positions"],
             ["movie_loves", "media_activities"], ["movie_loves", "member_series_audio_preferences"],
             ["movie_loves", "member_series_subtitle_preferences"], ["movie_loves", "party_items"],
             ["movie_loves", "personal_movie_collection_items"], ["movie_loves", "playlist_song"],
-            ["movie_loves", "reading_positions"], ["movie_loves", "resume_positions"],
-            ["movie_loves", "series_viewing_progress"], ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"],
-            ["movie_loves", "user_library_access"], ["movie_loves", "watched_marks"], ["party_items", "album_loves"],
-            ["party_items", "album_ratings"], ["party_items", "listening_positions"],
-            ["party_items", "media_activities"], ["party_items", "reading_positions"], ["party_items", "song_loves"],
-            ["party_items", "song_ratings"], ["personal_movie_collection_items", "album_loves"],
-            ["personal_movie_collection_items", "album_ratings"], ["personal_movie_collection_items", "images"],
-            ["personal_movie_collection_items", "listening_positions"],
+            ["movie_loves", "podcast_show_choices"], ["movie_loves", "reading_positions"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "series_viewing_progress"],
+            ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"], ["movie_loves", "user_library_access"],
+            ["movie_loves", "watched_marks"], ["party_items", "album_loves"], ["party_items", "album_ratings"],
+            ["party_items", "listening_positions"], ["party_items", "media_activities"],
+            ["party_items", "podcast_show_choices"], ["party_items", "reading_positions"],
+            ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["personal_movie_collection_items", "album_loves"], ["personal_movie_collection_items", "album_ratings"],
+            ["personal_movie_collection_items", "images"], ["personal_movie_collection_items", "listening_positions"],
             ["personal_movie_collection_items", "media_activities"],
             ["personal_movie_collection_items", "member_series_audio_preferences"],
             ["personal_movie_collection_items", "member_series_subtitle_preferences"],
             ["personal_movie_collection_items", "movie_loves"], ["personal_movie_collection_items", "party_items"],
             ["personal_movie_collection_items", "playlist_song"],
+            ["personal_movie_collection_items", "podcast_show_choices"],
             ["personal_movie_collection_items", "reading_positions"],
             ["personal_movie_collection_items", "resume_positions"],
             ["personal_movie_collection_items", "series_viewing_progress"],
@@ -459,10 +464,14 @@
             ["playlist_song", "media_activities"], ["playlist_song", "member_series_audio_preferences"],
             ["playlist_song", "member_series_subtitle_preferences"], ["playlist_song", "movie_loves"],
             ["playlist_song", "party_items"], ["playlist_song", "personal_movie_collection_items"],
-            ["playlist_song", "reading_positions"], ["playlist_song", "resume_positions"],
-            ["playlist_song", "series_viewing_progress"], ["playlist_song", "song_loves"],
-            ["playlist_song", "song_ratings"], ["playlist_song", "user_library_access"],
-            ["playlist_song", "watched_marks"], ["reading_positions", "album_loves"],
+            ["playlist_song", "podcast_show_choices"], ["playlist_song", "reading_positions"],
+            ["playlist_song", "resume_positions"], ["playlist_song", "series_viewing_progress"],
+            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"],
+            ["playlist_song", "user_library_access"], ["playlist_song", "watched_marks"],
+            ["podcast_show_choices", "album_loves"], ["podcast_show_choices", "album_ratings"],
+            ["podcast_show_choices", "listening_positions"], ["podcast_show_choices", "media_activities"],
+            ["podcast_show_choices", "reading_positions"], ["podcast_show_choices", "song_loves"],
+            ["podcast_show_choices", "song_ratings"], ["reading_positions", "album_loves"],
             ["reading_positions", "album_ratings"], ["reading_positions", "media_activities"],
             ["reading_positions", "song_loves"], ["reading_positions", "song_ratings"],
             ["resume_positions", "album_loves"], ["resume_positions", "album_ratings"], ["resume_positions", "images"],
@@ -470,16 +479,18 @@
             ["resume_positions", "member_series_audio_preferences"],
             ["resume_positions", "member_series_subtitle_preferences"], ["resume_positions", "movie_loves"],
             ["resume_positions", "party_items"], ["resume_positions", "personal_movie_collection_items"],
-            ["resume_positions", "playlist_song"], ["resume_positions", "reading_positions"],
-            ["resume_positions", "series_viewing_progress"], ["resume_positions", "song_loves"],
-            ["resume_positions", "song_ratings"], ["resume_positions", "user_library_access"],
-            ["resume_positions", "watched_marks"], ["series_viewing_progress", "album_loves"],
-            ["series_viewing_progress", "album_ratings"], ["series_viewing_progress", "images"],
-            ["series_viewing_progress", "listening_positions"], ["series_viewing_progress", "media_activities"],
+            ["resume_positions", "playlist_song"], ["resume_positions", "podcast_show_choices"],
+            ["resume_positions", "reading_positions"], ["resume_positions", "series_viewing_progress"],
+            ["resume_positions", "song_loves"], ["resume_positions", "song_ratings"],
+            ["resume_positions", "user_library_access"], ["resume_positions", "watched_marks"],
+            ["series_viewing_progress", "album_loves"], ["series_viewing_progress", "album_ratings"],
+            ["series_viewing_progress", "images"], ["series_viewing_progress", "listening_positions"],
+            ["series_viewing_progress", "media_activities"],
             ["series_viewing_progress", "member_series_audio_preferences"],
             ["series_viewing_progress", "member_series_subtitle_preferences"],
             ["series_viewing_progress", "movie_loves"], ["series_viewing_progress", "party_items"],
-            ["series_viewing_progress", "personal_movie_collection_items"], ["series_viewing_progress", "playlist_song"],
+            ["series_viewing_progress", "personal_movie_collection_items"],
+            ["series_viewing_progress", "playlist_song"], ["series_viewing_progress", "podcast_show_choices"],
             ["series_viewing_progress", "reading_positions"], ["series_viewing_progress", "resume_positions"],
             ["series_viewing_progress", "song_loves"], ["series_viewing_progress", "song_ratings"],
             ["series_viewing_progress", "user_library_access"], ["series_viewing_progress", "watched_marks"],
@@ -490,17 +501,19 @@
             ["user_library_access", "member_series_audio_preferences"],
             ["user_library_access", "member_series_subtitle_preferences"], ["user_library_access", "movie_loves"],
             ["user_library_access", "party_items"], ["user_library_access", "personal_movie_collection_items"],
-            ["user_library_access", "playlist_song"], ["user_library_access", "reading_positions"],
-            ["user_library_access", "resume_positions"], ["user_library_access", "series_viewing_progress"],
-            ["user_library_access", "song_loves"], ["user_library_access", "song_ratings"],
-            ["user_library_access", "watched_marks"], ["watched_marks", "album_loves"],
-            ["watched_marks", "album_ratings"], ["watched_marks", "images"], ["watched_marks", "listening_positions"],
-            ["watched_marks", "media_activities"], ["watched_marks", "member_series_audio_preferences"],
+            ["user_library_access", "playlist_song"], ["user_library_access", "podcast_show_choices"],
+            ["user_library_access", "reading_positions"], ["user_library_access", "resume_positions"],
+            ["user_library_access", "series_viewing_progress"], ["user_library_access", "song_loves"],
+            ["user_library_access", "song_ratings"], ["user_library_access", "watched_marks"],
+            ["watched_marks", "album_loves"], ["watched_marks", "album_ratings"], ["watched_marks", "images"],
+            ["watched_marks", "listening_positions"], ["watched_marks", "media_activities"],
+            ["watched_marks", "member_series_audio_preferences"],
             ["watched_marks", "member_series_subtitle_preferences"], ["watched_marks", "movie_loves"],
             ["watched_marks", "party_items"], ["watched_marks", "personal_movie_collection_items"],
-            ["watched_marks", "playlist_song"], ["watched_marks", "reading_positions"],
-            ["watched_marks", "resume_positions"], ["watched_marks", "series_viewing_progress"],
-            ["watched_marks", "song_loves"], ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
+            ["watched_marks", "playlist_song"], ["watched_marks", "podcast_show_choices"],
+            ["watched_marks", "reading_positions"], ["watched_marks", "resume_positions"],
+            ["watched_marks", "series_viewing_progress"], ["watched_marks", "song_loves"],
+            ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
         ],
         "reason": "Nothing is lost: both run their transaction again after a deadlock."
     },
@@ -523,19 +536,21 @@
             ["images", "album_loves"], ["images", "album_ratings"], ["images", "listening_positions"],
             ["images", "media_activities"], ["images", "member_series_audio_preferences"],
             ["images", "member_series_subtitle_preferences"], ["images", "movie_loves"], ["images", "party_items"],
-            ["images", "personal_movie_collection_items"], ["images", "playlist_song"], ["images", "reading_positions"],
-            ["images", "resume_positions"], ["images", "series_viewing_progress"], ["images", "song_loves"],
-            ["images", "song_ratings"], ["images", "user_library_access"], ["images", "watched_marks"],
-            ["listening_positions", "album_loves"], ["listening_positions", "album_ratings"],
-            ["listening_positions", "media_activities"], ["listening_positions", "reading_positions"],
-            ["listening_positions", "song_loves"], ["listening_positions", "song_ratings"],
-            ["member_series_audio_preferences", "album_loves"], ["member_series_audio_preferences", "album_ratings"],
-            ["member_series_audio_preferences", "images"], ["member_series_audio_preferences", "listening_positions"],
+            ["images", "personal_movie_collection_items"], ["images", "playlist_song"],
+            ["images", "podcast_show_choices"], ["images", "reading_positions"], ["images", "resume_positions"],
+            ["images", "series_viewing_progress"], ["images", "song_loves"], ["images", "song_ratings"],
+            ["images", "user_library_access"], ["images", "watched_marks"], ["listening_positions", "album_loves"],
+            ["listening_positions", "album_ratings"], ["listening_positions", "media_activities"],
+            ["listening_positions", "reading_positions"], ["listening_positions", "song_loves"],
+            ["listening_positions", "song_ratings"], ["member_series_audio_preferences", "album_loves"],
+            ["member_series_audio_preferences", "album_ratings"], ["member_series_audio_preferences", "images"],
+            ["member_series_audio_preferences", "listening_positions"],
             ["member_series_audio_preferences", "media_activities"],
             ["member_series_audio_preferences", "member_series_subtitle_preferences"],
             ["member_series_audio_preferences", "movie_loves"], ["member_series_audio_preferences", "party_items"],
             ["member_series_audio_preferences", "personal_movie_collection_items"],
             ["member_series_audio_preferences", "playlist_song"],
+            ["member_series_audio_preferences", "podcast_show_choices"],
             ["member_series_audio_preferences", "reading_positions"],
             ["member_series_audio_preferences", "resume_positions"],
             ["member_series_audio_preferences", "series_viewing_progress"],
@@ -546,32 +561,37 @@
             ["member_series_subtitle_preferences", "listening_positions"],
             ["member_series_subtitle_preferences", "media_activities"],
             ["member_series_subtitle_preferences", "member_series_audio_preferences"],
-            ["member_series_subtitle_preferences", "movie_loves"], ["member_series_subtitle_preferences", "party_items"],
+            ["member_series_subtitle_preferences", "movie_loves"],
+            ["member_series_subtitle_preferences", "party_items"],
             ["member_series_subtitle_preferences", "personal_movie_collection_items"],
             ["member_series_subtitle_preferences", "playlist_song"],
+            ["member_series_subtitle_preferences", "podcast_show_choices"],
             ["member_series_subtitle_preferences", "reading_positions"],
             ["member_series_subtitle_preferences", "resume_positions"],
             ["member_series_subtitle_preferences", "series_viewing_progress"],
-            ["member_series_subtitle_preferences", "song_loves"], ["member_series_subtitle_preferences", "song_ratings"],
+            ["member_series_subtitle_preferences", "song_loves"],
+            ["member_series_subtitle_preferences", "song_ratings"],
             ["member_series_subtitle_preferences", "user_library_access"],
             ["member_series_subtitle_preferences", "watched_marks"], ["movie_loves", "album_loves"],
             ["movie_loves", "album_ratings"], ["movie_loves", "images"], ["movie_loves", "listening_positions"],
             ["movie_loves", "media_activities"], ["movie_loves", "member_series_audio_preferences"],
             ["movie_loves", "member_series_subtitle_preferences"], ["movie_loves", "party_items"],
             ["movie_loves", "personal_movie_collection_items"], ["movie_loves", "playlist_song"],
-            ["movie_loves", "reading_positions"], ["movie_loves", "resume_positions"],
-            ["movie_loves", "series_viewing_progress"], ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"],
-            ["movie_loves", "user_library_access"], ["movie_loves", "watched_marks"], ["party_items", "album_loves"],
-            ["party_items", "album_ratings"], ["party_items", "listening_positions"],
-            ["party_items", "media_activities"], ["party_items", "reading_positions"], ["party_items", "song_loves"],
-            ["party_items", "song_ratings"], ["personal_movie_collection_items", "album_loves"],
-            ["personal_movie_collection_items", "album_ratings"], ["personal_movie_collection_items", "images"],
-            ["personal_movie_collection_items", "listening_positions"],
+            ["movie_loves", "podcast_show_choices"], ["movie_loves", "reading_positions"],
+            ["movie_loves", "resume_positions"], ["movie_loves", "series_viewing_progress"],
+            ["movie_loves", "song_loves"], ["movie_loves", "song_ratings"], ["movie_loves", "user_library_access"],
+            ["movie_loves", "watched_marks"], ["party_items", "album_loves"], ["party_items", "album_ratings"],
+            ["party_items", "listening_positions"], ["party_items", "media_activities"],
+            ["party_items", "podcast_show_choices"], ["party_items", "reading_positions"],
+            ["party_items", "song_loves"], ["party_items", "song_ratings"],
+            ["personal_movie_collection_items", "album_loves"], ["personal_movie_collection_items", "album_ratings"],
+            ["personal_movie_collection_items", "images"], ["personal_movie_collection_items", "listening_positions"],
             ["personal_movie_collection_items", "media_activities"],
             ["personal_movie_collection_items", "member_series_audio_preferences"],
             ["personal_movie_collection_items", "member_series_subtitle_preferences"],
             ["personal_movie_collection_items", "movie_loves"], ["personal_movie_collection_items", "party_items"],
             ["personal_movie_collection_items", "playlist_song"],
+            ["personal_movie_collection_items", "podcast_show_choices"],
             ["personal_movie_collection_items", "reading_positions"],
             ["personal_movie_collection_items", "resume_positions"],
             ["personal_movie_collection_items", "series_viewing_progress"],
@@ -582,10 +602,14 @@
             ["playlist_song", "media_activities"], ["playlist_song", "member_series_audio_preferences"],
             ["playlist_song", "member_series_subtitle_preferences"], ["playlist_song", "movie_loves"],
             ["playlist_song", "party_items"], ["playlist_song", "personal_movie_collection_items"],
-            ["playlist_song", "reading_positions"], ["playlist_song", "resume_positions"],
-            ["playlist_song", "series_viewing_progress"], ["playlist_song", "song_loves"],
-            ["playlist_song", "song_ratings"], ["playlist_song", "user_library_access"],
-            ["playlist_song", "watched_marks"], ["reading_positions", "album_loves"],
+            ["playlist_song", "podcast_show_choices"], ["playlist_song", "reading_positions"],
+            ["playlist_song", "resume_positions"], ["playlist_song", "series_viewing_progress"],
+            ["playlist_song", "song_loves"], ["playlist_song", "song_ratings"],
+            ["playlist_song", "user_library_access"], ["playlist_song", "watched_marks"],
+            ["podcast_show_choices", "album_loves"], ["podcast_show_choices", "album_ratings"],
+            ["podcast_show_choices", "listening_positions"], ["podcast_show_choices", "media_activities"],
+            ["podcast_show_choices", "reading_positions"], ["podcast_show_choices", "song_loves"],
+            ["podcast_show_choices", "song_ratings"], ["reading_positions", "album_loves"],
             ["reading_positions", "album_ratings"], ["reading_positions", "media_activities"],
             ["reading_positions", "song_loves"], ["reading_positions", "song_ratings"],
             ["resume_positions", "album_loves"], ["resume_positions", "album_ratings"], ["resume_positions", "images"],
@@ -593,16 +617,18 @@
             ["resume_positions", "member_series_audio_preferences"],
             ["resume_positions", "member_series_subtitle_preferences"], ["resume_positions", "movie_loves"],
             ["resume_positions", "party_items"], ["resume_positions", "personal_movie_collection_items"],
-            ["resume_positions", "playlist_song"], ["resume_positions", "reading_positions"],
-            ["resume_positions", "series_viewing_progress"], ["resume_positions", "song_loves"],
-            ["resume_positions", "song_ratings"], ["resume_positions", "user_library_access"],
-            ["resume_positions", "watched_marks"], ["series_viewing_progress", "album_loves"],
-            ["series_viewing_progress", "album_ratings"], ["series_viewing_progress", "images"],
-            ["series_viewing_progress", "listening_positions"], ["series_viewing_progress", "media_activities"],
+            ["resume_positions", "playlist_song"], ["resume_positions", "podcast_show_choices"],
+            ["resume_positions", "reading_positions"], ["resume_positions", "series_viewing_progress"],
+            ["resume_positions", "song_loves"], ["resume_positions", "song_ratings"],
+            ["resume_positions", "user_library_access"], ["resume_positions", "watched_marks"],
+            ["series_viewing_progress", "album_loves"], ["series_viewing_progress", "album_ratings"],
+            ["series_viewing_progress", "images"], ["series_viewing_progress", "listening_positions"],
+            ["series_viewing_progress", "media_activities"],
             ["series_viewing_progress", "member_series_audio_preferences"],
             ["series_viewing_progress", "member_series_subtitle_preferences"],
             ["series_viewing_progress", "movie_loves"], ["series_viewing_progress", "party_items"],
-            ["series_viewing_progress", "personal_movie_collection_items"], ["series_viewing_progress", "playlist_song"],
+            ["series_viewing_progress", "personal_movie_collection_items"],
+            ["series_viewing_progress", "playlist_song"], ["series_viewing_progress", "podcast_show_choices"],
             ["series_viewing_progress", "reading_positions"], ["series_viewing_progress", "resume_positions"],
             ["series_viewing_progress", "song_loves"], ["series_viewing_progress", "song_ratings"],
             ["series_viewing_progress", "user_library_access"], ["series_viewing_progress", "watched_marks"],
@@ -613,17 +639,19 @@
             ["user_library_access", "member_series_audio_preferences"],
             ["user_library_access", "member_series_subtitle_preferences"], ["user_library_access", "movie_loves"],
             ["user_library_access", "party_items"], ["user_library_access", "personal_movie_collection_items"],
-            ["user_library_access", "playlist_song"], ["user_library_access", "reading_positions"],
-            ["user_library_access", "resume_positions"], ["user_library_access", "series_viewing_progress"],
-            ["user_library_access", "song_loves"], ["user_library_access", "song_ratings"],
-            ["user_library_access", "watched_marks"], ["watched_marks", "album_loves"],
-            ["watched_marks", "album_ratings"], ["watched_marks", "images"], ["watched_marks", "listening_positions"],
-            ["watched_marks", "media_activities"], ["watched_marks", "member_series_audio_preferences"],
+            ["user_library_access", "playlist_song"], ["user_library_access", "podcast_show_choices"],
+            ["user_library_access", "reading_positions"], ["user_library_access", "resume_positions"],
+            ["user_library_access", "series_viewing_progress"], ["user_library_access", "song_loves"],
+            ["user_library_access", "song_ratings"], ["user_library_access", "watched_marks"],
+            ["watched_marks", "album_loves"], ["watched_marks", "album_ratings"], ["watched_marks", "images"],
+            ["watched_marks", "listening_positions"], ["watched_marks", "media_activities"],
+            ["watched_marks", "member_series_audio_preferences"],
             ["watched_marks", "member_series_subtitle_preferences"], ["watched_marks", "movie_loves"],
             ["watched_marks", "party_items"], ["watched_marks", "personal_movie_collection_items"],
-            ["watched_marks", "playlist_song"], ["watched_marks", "reading_positions"],
-            ["watched_marks", "resume_positions"], ["watched_marks", "series_viewing_progress"],
-            ["watched_marks", "song_loves"], ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
+            ["watched_marks", "playlist_song"], ["watched_marks", "podcast_show_choices"],
+            ["watched_marks", "reading_positions"], ["watched_marks", "resume_positions"],
+            ["watched_marks", "series_viewing_progress"], ["watched_marks", "song_loves"],
+            ["watched_marks", "song_ratings"], ["watched_marks", "user_library_access"]
         ],
         "reason": "Only tests call this alone: DeleteLibraryHandler runs it again after a deadlock."
     },
@@ -636,18 +664,17 @@
             ["party_bars", "party_room_members"], ["party_bars", "party_rooms"], ["party_bars", "transcode_jobs"],
             ["party_bars", "transcode_sessions"], ["party_command_receipts", "transcode_jobs"],
             ["party_command_receipts", "transcode_sessions"], ["party_events", "party_room_members"],
-            ["party_events", "party_rooms"], ["party_events", "transcode_jobs"],
-            ["party_events", "transcode_sessions"], ["party_invitations", "party_room_members"],
-            ["party_invitations", "party_rooms"], ["party_invitations", "transcode_jobs"],
-            ["party_invitations", "transcode_sessions"], ["party_items", "transcode_jobs"],
-            ["party_items", "transcode_sessions"], ["party_join_requests", "party_room_members"],
-            ["party_join_requests", "party_rooms"], ["party_join_requests", "transcode_jobs"],
-            ["party_join_requests", "transcode_sessions"], ["party_participants", "party_room_members"],
-            ["party_participants", "transcode_jobs"], ["party_participants", "transcode_sessions"],
-            ["party_rooms", "party_bars"], ["party_rooms", "party_events"], ["party_rooms", "party_invitations"],
-            ["party_rooms", "party_items"], ["party_rooms", "party_join_requests"],
-            ["party_rooms", "party_participants"], ["party_rooms", "party_room_members"],
-            ["party_rooms", "party_sessions"], ["party_rooms", "transcode_jobs"],
+            ["party_events", "party_rooms"], ["party_events", "transcode_jobs"], ["party_events", "transcode_sessions"],
+            ["party_invitations", "party_room_members"], ["party_invitations", "party_rooms"],
+            ["party_invitations", "transcode_jobs"], ["party_invitations", "transcode_sessions"],
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"],
+            ["party_join_requests", "party_room_members"], ["party_join_requests", "party_rooms"],
+            ["party_join_requests", "transcode_jobs"], ["party_join_requests", "transcode_sessions"],
+            ["party_participants", "party_room_members"], ["party_participants", "transcode_jobs"],
+            ["party_participants", "transcode_sessions"], ["party_rooms", "party_bars"],
+            ["party_rooms", "party_events"], ["party_rooms", "party_invitations"], ["party_rooms", "party_items"],
+            ["party_rooms", "party_join_requests"], ["party_rooms", "party_participants"],
+            ["party_rooms", "party_room_members"], ["party_rooms", "party_sessions"], ["party_rooms", "transcode_jobs"],
             ["party_rooms", "transcode_sessions"], ["transcode_jobs", "transcode_sessions"]
         ],
         "reason": "They cannot meet: both lock the room's parties FOR UPDATE in ID order (PartyRoomRepository::delete, SyncedPartySessionRepository::lockPartiesOf) before a row of a party or of a transcode, and the deletion of the room's owner waits at the room's row before that."
@@ -658,9 +685,9 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["party_rooms", "party_items"], ["party_command_receipts", "transcode_jobs"],
-            ["party_command_receipts", "transcode_sessions"], ["party_items", "transcode_jobs"],
-            ["party_items", "transcode_sessions"], ["party_rooms", "party_sessions"]
+            ["party_command_receipts", "transcode_jobs"], ["party_command_receipts", "transcode_sessions"],
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"], ["party_rooms", "party_items"],
+            ["party_rooms", "party_sessions"]
         ],
         "reason": "They cannot meet: both lock the room's parties FOR UPDATE in ID order (PartyRoomRepository::delete, SyncedPartySessionRepository::lockPartiesOf) before a row of a party or of a transcode, and AdministratorActionStore::holdAccounts locks the administrator's and the owner's users rows first."
     },
@@ -669,9 +696,7 @@
             "App\\Party\\Application\\Service\\PartyTimelines::take",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["party_room_members", "party_participants"], ["users", "party_room_members"]
-        ],
+        "tables": [["party_room_members", "party_participants"], ["users", "party_room_members"]],
         "reason": "They cannot meet: the turn holds the named member's users row FOR KEY SHARE, which the DELETE waits for before it cascades to the member's room rows, and the deletion of the room's owner waits at the party's row."
     },
     {
@@ -680,10 +705,10 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["users", "party_bars"], ["users", "party_invitations"], ["users", "party_items"],
-            ["users", "party_join_requests"], ["users", "party_participants"], ["users", "party_rooms"],
-            ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"],
-            ["party_join_requests", "users"], ["transcode_jobs", "transcode_sessions"]
+            ["party_items", "transcode_jobs"], ["party_items", "transcode_sessions"], ["party_join_requests", "users"],
+            ["transcode_jobs", "transcode_sessions"], ["users", "party_bars"], ["users", "party_invitations"],
+            ["users", "party_items"], ["users", "party_join_requests"], ["users", "party_participants"],
+            ["users", "party_rooms"]
         ],
         "reason": "They cannot meet: a turn locks the party's row FOR UPDATE before the rows below it, and the deletion locks every party that refers to the member (SyncedPartySessionRepository::lockPartiesOf) before a row of the party or of a transcode."
     },
@@ -724,9 +749,7 @@
             "App\\Party\\Infrastructure\\Doctrine\\Repository\\SyncedPartySessionRepository::save",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["users", "party_rooms"], ["party_rooms", "users"]
-        ],
+        "tables": [["party_rooms", "users"], ["users", "party_rooms"]],
         "reason": "Only tests call this outside a use case: CreatePartySessionHandler locks the users row of the host, who owns the room, FOR SHARE before the insert, so the host's deletion waits there or comes first."
     },
     {
@@ -750,9 +773,7 @@
             "App\\Playlist\\Application\\CommandHandler\\AddCollaboratorHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
-        ],
+        "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
     },
     {
@@ -768,9 +789,7 @@
             "App\\Playlist\\Application\\CommandHandler\\AddSongHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
-        ],
+        "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
     },
     {
@@ -786,9 +805,7 @@
             "App\\Playlist\\Application\\CommandHandler\\ChangePlaylistHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
-        ],
+        "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
     },
     {
@@ -805,9 +822,8 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["images", "playlist_collaborators"], ["images", "playlist_song"],
-            ["images", "playlist_statistics"], ["playlist_collaborators", "images"],
-            ["playlist_song", "images"], ["playlist_statistics", "images"],
+            ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
+            ["playlist_collaborators", "images"], ["playlist_song", "images"], ["playlist_statistics", "images"],
             ["playlists", "playlist_collaborators"]
         ],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
@@ -817,9 +833,7 @@
             "App\\Playlist\\Application\\CommandHandler\\UpdatePlaylistHandler::__invoke",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
-        ],
+        "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
     },
     {
@@ -836,9 +850,9 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
+            ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
             ["playlist_collaborators", "images"], ["playlist_song", "images"], ["playlist_statistics", "images"],
-            ["playlists", "playlist_collaborators"], ["images", "playlist_collaborators"],
-            ["images", "playlist_song"], ["images", "playlist_statistics"]
+            ["playlists", "playlist_collaborators"]
         ],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
     },
@@ -847,9 +861,7 @@
             "App\\Playlist\\Infrastructure\\Doctrine\\Repository\\PlaylistRepository::save",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]
-        ],
+        "tables": [["playlist_collaborators", "users"], ["playlist_song", "users"], ["playlists", "users"]],
         "reason": "The playlist goes with its owner: the deletion runs again, or the save answers with a write conflict and the playlist is gone."
     },
     {
@@ -866,9 +878,9 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
+            ["images", "playlist_collaborators"], ["images", "playlist_song"], ["images", "playlist_statistics"],
             ["playlist_collaborators", "images"], ["playlist_song", "images"], ["playlist_statistics", "images"],
-            ["playlists", "playlist_collaborators"], ["images", "playlist_collaborators"],
-            ["images", "playlist_song"], ["images", "playlist_statistics"]
+            ["playlists", "playlist_collaborators"]
         ],
         "reason": "They cannot meet: the writer locks the playlist before the rows below it, the deletion reaches those rows only through the playlist of a leaving owner, and of another member's playlist it takes just the leaving collaborator's row."
     },
@@ -886,13 +898,12 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["devices", "companion_associations"], ["download_presets", "companion_associations"],
-            ["eq_output_assignments", "companion_associations"], ["eq_output_assignments", "download_presets"],
             ["companion_associations", "download_presets"], ["companion_associations", "eq_output_assignments"],
-            ["companion_associations", "offline_downloads"], ["devices", "download_presets"],
-            ["devices", "eq_output_assignments"], ["devices", "offline_downloads"],
-            ["download_presets", "eq_output_assignments"], ["download_presets", "offline_downloads"],
-            ["eq_output_assignments", "offline_downloads"]
+            ["companion_associations", "offline_downloads"], ["devices", "companion_associations"],
+            ["devices", "download_presets"], ["devices", "eq_output_assignments"], ["devices", "offline_downloads"],
+            ["download_presets", "companion_associations"], ["download_presets", "eq_output_assignments"],
+            ["download_presets", "offline_downloads"], ["eq_output_assignments", "companion_associations"],
+            ["eq_output_assignments", "download_presets"], ["eq_output_assignments", "offline_downloads"]
         ],
         "reason": "Only the member's own rows: the deletion tries again, or the write of the account that goes fails."
     },
@@ -910,10 +921,18 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["playback_destination_incarnations", "listening_sessions"],
-            ["listening_sessions", "playback_destination_incarnations"]
+            ["listening_sessions", "playback_destination_incarnations"],
+            ["playback_destination_incarnations", "listening_sessions"]
         ],
         "reason": "Only tests call this alone: the playback coordinator first locks the users row FOR KEY SHARE in PlaybackStore::lockSession, which the DELETE waits for before it cascades to these rows."
+    },
+    {
+        "openers": [
+            "App\\SpokenAudio\\Application\\Service\\PodcastIngest::file",
+            "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
+        ],
+        "tables": [["podcast_show_choices", "listening_positions"]],
+        "reason": "They cannot meet: an import removes only shows without episodes, so its cascade reaches no position."
     },
     {
         "openers": [
@@ -949,9 +968,7 @@
             "App\\Transcode\\Application\\Service\\TranscodePlaybackControl::apply",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
-        ],
+        "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
     },
     {
@@ -959,9 +976,7 @@
             "App\\Transcode\\Application\\Service\\TranscodeSessionControl::end",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
-        ],
+        "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
     },
     {
@@ -1001,9 +1016,7 @@
             "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::expireAdmission",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
-        ],
+        "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
     },
     {
@@ -1011,9 +1024,7 @@
             "App\\Transcode\\Infrastructure\\Doctrine\\TranscodeRuntimeState::withOwnership",
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
-        "tables": [
-            ["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]
-        ],
+        "tables": [["transcode_runtime_state", "transcode_jobs"], ["transcode_runtime_state", "transcode_sessions"]],
         "reason": "The writer locks the runtime row before the session and the job, as TranscodeAccountDeletionLock does, and all of them are the leaving member's own; the recorded deletion found no runtime row."
     },
     {
@@ -1022,8 +1033,8 @@
             "App\\Auth\\Application\\CommandHandler\\User\\DeleteUserHandler::__invoke"
         ],
         "tables": [
-            ["transcode_sessions", "transcode_runtime_state"], ["transcode_jobs", "transcode_runtime_state"],
-            ["transcode_jobs", "transcode_sessions"]
+            ["transcode_jobs", "transcode_runtime_state"], ["transcode_jobs", "transcode_sessions"],
+            ["transcode_sessions", "transcode_runtime_state"]
         ],
         "reason": "Nothing is lost: the cleanup removes each job in a transaction of its own, logs one that fails and goes on, and the next run removes it unless the deletion has."
     },

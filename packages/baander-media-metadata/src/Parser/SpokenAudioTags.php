@@ -32,6 +32,7 @@ final class SpokenAudioTags
     /** The forms of a date in tags, and what comes out of each: a time without a zone is UTC, as in ID3v2.4. */
     private const array DATES = [
         '!Y-m-d' => 'Y-m-d',
+        '!Ymd' => 'Y-m-d',
         '!Y-m-d\TH:i' => DATE_ATOM,
         '!Y-m-d\TH:i:s' => DATE_ATOM,
         '!Y-m-d\TH:i:sP' => DATE_ATOM,

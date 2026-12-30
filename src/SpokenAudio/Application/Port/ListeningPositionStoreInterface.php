@@ -9,12 +9,13 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\Query\ListeningState;
 use App\SpokenAudio\Domain\ValueObject\BookTimeline;
+use App\SpokenAudio\Domain\ValueObject\ListenedItem;
 use App\SpokenAudio\Domain\ValueObject\ListeningPlace;
 use App\SpokenAudio\Domain\ValueObject\ListeningSpeed;
 use App\SpokenAudio\Domain\ValueObject\MemberPosition;
 use DateTimeImmutable;
 
-/** Every method that locks or writes needs the open transaction, in the order member, book, position. */
+/** Every method that locks or writes needs the open transaction, in the order member, book or episode, position. */
 interface ListeningPositionStoreInterface
 {
     /**
@@ -32,26 +33,34 @@ interface ListeningPositionStoreInterface
     public function holdBook(PublicId $book, LibraryReadScope $scope): ?Uuid;
 
     /**
-     * Stores the place, unless a newer report is stored. A finished book is a started one again.
+     * Holds back a deletion of the episode, and an import that gives it another file.
      *
-     * @param ListeningPlace $place  with the public ID of the file
-     * @param bool           $starts whether a book without a place gets this one; otherwise only a stored place changes
+     * @return ?Uuid null when the scope does not have the episode
      */
-    public function record(Uuid $member, Uuid $book, ListeningPlace $place, DateTimeImmutable $observedAt, bool $starts): void;
+    public function holdEpisode(PublicId $episode, LibraryReadScope $scope): ?Uuid;
 
-    /** Marks the book as finished and forgets the place, unless a newer report is stored. */
-    public function finish(Uuid $member, Uuid $book, DateTimeImmutable $at): void;
+    /**
+     * Stores the place, unless a newer report is stored. A finished item is a started one again.
+     *
+     * @param ListeningPlace $place  with the public ID of the file, which for an episode is its own
+     * @param bool           $starts whether an item without a place gets this one; otherwise only a stored place changes
+     */
+    public function record(Uuid $member, ListenedItem $item, ListeningPlace $place, DateTimeImmutable $observedAt, bool $starts): void;
+
+    /** Marks the item as finished and forgets the place, unless a newer report is stored. */
+    public function finish(Uuid $member, ListenedItem $item, DateTimeImmutable $at): void;
 
     /**
      * Forgets the place and the mark, unless a newer report is stored. The time stays, so that a
      * report from before, which arrives late, does not bring them back.
      */
-    public function reset(Uuid $member, Uuid $book, DateTimeImmutable $at): void;
+    public function reset(Uuid $member, ListenedItem $item, DateTimeImmutable $at): void;
 
     /** Null lets the book follow the member's default speed again. */
     public function setSpeed(Uuid $member, Uuid $book, ?ListeningSpeed $speed): void;
 
-    public function find(Uuid $member, Uuid $book, BookTimeline $timeline): ListeningState;
+    /** The speed for an episode is that of its show. */
+    public function find(Uuid $member, ListenedItem $item, BookTimeline $timeline): ListeningState;
 
     /**
      * Holds the books and then all positions in them, for a filing that changes which files they have.

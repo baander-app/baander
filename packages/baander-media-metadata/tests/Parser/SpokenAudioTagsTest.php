@@ -100,6 +100,7 @@ final class SpokenAudioTagsTest extends TestCase
     public static function dates(): iterable
     {
         yield ['2026-03-03', '2026-03-03'];
+        yield ['20260303', '2026-03-03'];
         yield ['Tue, 03 Mar 2026 06:00:00 GMT', '2026-03-03T06:00:00+00:00'];
         yield ['3 Mar 2026 06:00:00 +0100', '2026-03-03T06:00:00+01:00'];
         // A wrong day of the week does not move the date.
@@ -110,6 +111,7 @@ final class SpokenAudioTagsTest extends TestCase
         yield ['2026', null];
         yield ['2026-03', null];
         yield ['2026-02-30', null];
+        yield ['20260230', null];
         yield ['0000-00-00', null];
         yield ['soon', null];
     }

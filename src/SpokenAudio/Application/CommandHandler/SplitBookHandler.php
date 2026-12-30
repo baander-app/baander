@@ -8,7 +8,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\SpokenAudio\Application\Command\SplitBookCommand;
 use App\SpokenAudio\Application\DTO\FiledBooks;
 use App\SpokenAudio\Application\Exception\AudiobookNotFoundException;
-use App\SpokenAudio\Application\Exception\InvalidBookCorrectionException;
+use App\SpokenAudio\Application\Exception\InvalidCorrectionException;
 use App\SpokenAudio\Application\Exception\NoFileLeftException;
 use App\SpokenAudio\Application\Service\BookFiling;
 use App\SpokenAudio\Domain\Model\Audiobook;
@@ -41,7 +41,7 @@ final readonly class SplitBookHandler
             }
 
             return match (true) {
-                $leaving === [] => throw InvalidBookCorrectionException::because('no_files'),
+                $leaving === [] => throw InvalidCorrectionException::because('no_files'),
                 // A file that is gone keeps no book alive.
                 !array_any($staying, static fn (AudiobookFile $file): bool => $file->getState()->position !== null) => throw new NoFileLeftException(),
                 default => $this->filing->split($book, array_values($leaving), array_values($staying)),

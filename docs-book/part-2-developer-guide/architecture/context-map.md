@@ -253,11 +253,11 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | Audiobooks: which files are one book, their details, files and chapters, and members' listening positions |
+| **Responsibility** | Audiobooks and podcasts: which files are one book or show, their details, files and chapters, and what members hear of them |
 | **Namespace** | `App\SpokenAudio` |
-| **Aggregates** | `Audiobook`, `AudiobookFile` (state objects) |
-| **Repositories** | `AudiobookRepositoryInterface` |
-| **Ports** | `AudioFileReaderInterface`, `BookSidecarsInterface`, `AudiobookCatalogReadInterface`, `MemberAudiobooksInterface`, `BookTimelinesInterface`, `ListeningPositionStoreInterface` |
+| **Aggregates** | `Audiobook`, `AudiobookFile`, `PodcastShow`, `PodcastEpisode` (state objects) |
+| **Repositories** | `AudiobookRepositoryInterface`, `PodcastRepositoryInterface` |
+| **Ports** | `AudioFileReaderInterface`, `BookSidecarsInterface`, `AudiobookCatalogReadInterface`, `MemberAudiobooksInterface`, `BookTimelinesInterface`, `ListeningPositionStoreInterface`, `PodcastSidecarsInterface`, `PodcastCoverStoreInterface`, `PodcastCatalogReadInterface`, `MemberPodcastsInterface`, `EpisodeTimelinesInterface`, `ShowChoiceStoreInterface` |
 | **Events** | None |
 | **Tech** | FFprobe and FFmpeg through Transcode's contracts, the tag readers of `baander-media-metadata` |
 
@@ -478,7 +478,7 @@ graph TD
 
 ### Catalog -> Library (Application layer)
 
-- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest` and SpokenAudio's `AudiobookIngest`. Library imports no class of these; all depend on the `Library Files Discovered Contract` Deptrac layer.
+- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest` and SpokenAudio's `AudiobookIngest` and `PodcastIngest`. Library imports no class of these; all depend on the `Library Files Discovered Contract` Deptrac layer.
 - **Why:** Library scans discover media files and Catalog owns the entities. The outbox records the event in the transaction that commits the index rows.
 
 ### Lyrics -> Catalog (Application + Interface layer)

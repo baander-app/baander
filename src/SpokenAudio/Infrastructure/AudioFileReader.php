@@ -9,6 +9,7 @@ use App\Shared\Infrastructure\Filesystem\OpenedFileStream;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
+use App\SpokenAudio\Application\Service\CoverPicture;
 use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\AudioTags;
@@ -54,6 +55,7 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
 
         // Without a length the lists stay whole: some programs write that of the book into each of its files.
         $chapters = $metadata?->getChapters(INF) ?: ($cueSheet === null ? [] : CueSheet::chapters($cueSheet, INF));
+        $cover = $metadata?->getFrontCover()?->getImageData();
 
         return new ReadAudioFile(
             new AudioFileContents(
@@ -63,10 +65,11 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
                 codec: $probe->codec,
                 streamIndex: $probe->streamIndex,
                 channels: $probe->channels,
-                hasCover: $metadata?->getFrontCover() !== null,
+                hasCover: $cover !== null,
                 tags: $tags,
             ),
             array_map(self::chapter(...), $chapters),
+            CoverPicture::of($cover)?->hash(),
         );
     }
 
@@ -112,6 +115,7 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
     private static function tags(ExtractedMetadata $metadata): AudioTags
     {
         $year = $metadata->getYear();
+        $description = OutsideText::clean($metadata->getLongDescription());
 
         return new AudioTags(
             album: OutsideText::clean($metadata->getAlbum()),
@@ -126,9 +130,14 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
             part: OutsideText::clean($metadata->getSeriesPlace()),
             date: $metadata->getReleasedAt() ?? ($year === null ? null : sprintf('%04d', $year)),
             publisher: OutsideText::clean($metadata->getPublisher()),
-            description: OutsideText::clean($metadata->getLongDescription()),
+            description: $description,
             asin: OutsideText::clean($metadata->getAsin()),
             isbn: OutsideText::clean($metadata->getIsbn()),
+            comment: $description === null ? OutsideText::clean($metadata->getComment()) : null,
+            season: $metadata->getSeason(),
+            episode: $metadata->getEpisode(),
+            feedUrl: OutsideText::clean($metadata->getFeedUrl()),
+            episodeId: OutsideText::clean($metadata->getEpisodeId()),
         );
     }
 

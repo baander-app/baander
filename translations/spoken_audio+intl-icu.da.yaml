@@ -2,6 +2,8 @@ errors:
   not_found:
     book: 'Lydbogen "{id}" blev ikke fundet.'
     file: 'Lydbogen har ingen fil "{id}".'
+    show: 'Podcasten "{id}" blev ikke fundet.'
+    episode: 'Podcastafsnittet "{id}" blev ikke fundet.'
   invalid:
     nothing: 'Angiv mindst ét felt, der skal rettes.'
     title: 'En titel må ikke være tom.'
@@ -10,6 +12,8 @@ errors:
     place: 'Et nummer i en serie kræver en serie.'
     same_book: 'En bog kan ikke lægges sammen med sig selv.'
     other_library: 'En bog bliver i sit bibliotek, og den anden bog hører til et andet.'
+    date: 'Datoen skal være en dag, for eksempel 2026-03-01.'
+    number: 'En sæson og et nummer går fra 0 til 99.999.'
     no_files: 'Vælg de filer, der skal blive til en bog for sig.'
     cover: 'Omslaget skal være et JPEG-, PNG- eller WebP-billede på højst 10 MB.'
   no_file_left: 'Mindst én fil skal blive i bogen.'

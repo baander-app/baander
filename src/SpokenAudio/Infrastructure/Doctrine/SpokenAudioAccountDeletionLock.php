@@ -10,9 +10,11 @@ use Doctrine\DBAL\Connection;
 use LogicException;
 
 /**
- * Locks the listening positions that a user's deletion cascades to in the order of their books, as an
- * import or a join of books locks the positions of each member. The cascade alone reaches them in the
- * order of its scan: it could hold the position in one book while the join holds the one in the other.
+ * Locks the rows of a member that a user's deletion cascades to in the order in which others lock those
+ * of several members or titles: the listening positions by book and episode, as an import or a join of
+ * books does, and then the choices by show, as an import does that removes emptied shows. The cascade
+ * alone reaches them in the order of its scan: it could hold the position in one book while the join
+ * holds the one in the other.
  *
  * SQL because the mode is that of the cascade's DELETE and the sort runs below the locking.
  */
@@ -24,12 +26,14 @@ final readonly class SpokenAudioAccountDeletionLock implements AccountDeletionCa
     public function lockFor(Uuid $userId): void
     {
         if (!$this->connection->isTransactionActive()) {
-            throw new LogicException('Lock a user\'s listening positions inside the transaction that deletes the user.');
+            throw new LogicException('Lock what a user listens to inside the transaction that deletes the user.');
         }
 
-        $this->connection->executeQuery(
-            'SELECT audiobook_id FROM listening_positions WHERE user_id = :user ORDER BY audiobook_id FOR UPDATE',
-            ['user' => $userId->toString()],
-        )->free();
+        foreach ([
+            'SELECT 1 FROM listening_positions WHERE user_id = :user ORDER BY audiobook_id, podcast_episode_id FOR UPDATE',
+            'SELECT 1 FROM podcast_show_choices WHERE user_id = :user ORDER BY show_id FOR UPDATE',
+        ] as $locking) {
+            $this->connection->executeQuery($locking, ['user' => $userId->toString()])->free();
+        }
     }
 }

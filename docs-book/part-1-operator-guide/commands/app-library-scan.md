@@ -42,8 +42,7 @@ dc exec web php bin/console app:library:scan my-music --release
 
 ## Details
 
-Discovery supports `music`, `movie`, `tv_show`, `publication` and `audiobook`. Scans of other registered library
-types fail as unsupported. A successful scan confirms discovery and committed ingestion
+A successful scan confirms discovery and committed ingestion
 intents, while catalog import continues in the worker pair. See
 [Library management](../media/library-management.md) for the stages and their observable
 results.

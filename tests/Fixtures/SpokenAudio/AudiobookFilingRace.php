@@ -13,6 +13,7 @@ use App\SpokenAudio\Application\DTO\PreparedBooks;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\SpokenAudio\Application\Service\BookFiling;
 use App\SpokenAudio\Application\Service\BookShelves;
+use App\SpokenAudio\Application\Service\FileRecognition;
 use App\SpokenAudio\Application\Service\PositionsOfBooks;
 use App\SpokenAudio\Domain\Service\BookDescriber;
 use App\SpokenAudio\Domain\Service\BookGrouping;
@@ -95,6 +96,6 @@ final class AudiobookFilingRace
         new ReflectionClass(LibraryMediaFiles::class)->getProperty('fileIndex')->setValue($files, new LibraryFileIndexRepository($manager));
         $positions = new PositionsOfBooks(new ListeningPositionStore($manager->getConnection()), new PositionTransfer());
 
-        return new BookFiling($books, $files, new FileMatching(), new BookShelves($books, $files, new BookGrouping(), new PlayingOrder(), new BookDescriber(), $positions));
+        return new BookFiling($books, new FileRecognition($files, new FileMatching()), new BookShelves($books, $files, new BookGrouping(), new PlayingOrder(), new BookDescriber(), $positions));
     }
 }

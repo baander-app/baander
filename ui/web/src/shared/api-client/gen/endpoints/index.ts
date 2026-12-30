@@ -2818,7 +2818,7 @@ export interface SplitAudiobookRequest {
 
 export interface ListeningPositionRequest {
   /**
-     * The file that plays, one of those of the book
+     * The file that plays, one of those of the book, or the ID of the episode
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   file: string;
@@ -2844,6 +2844,76 @@ export interface SetAudiobookSpeedRequest {
      * @nullable
      */
   speed: number | null;
+}
+
+/**
+ * At least one field. One left out stays as it is, and null empties it; only the title cannot be empty.
+ */
+export interface CorrectPodcastShowRequest {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  title?: string;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  author?: string | null;
+  /**
+     * @maxLength 20000
+     * @nullable
+     */
+  description?: string | null;
+}
+
+/**
+ * At least one field. One left out stays as it is, and null empties it; the title and the date cannot be empty.
+ */
+export interface CorrectPodcastEpisodeRequest {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  title?: string;
+  date?: string;
+  /**
+     * @minimum 0
+     * @maximum 99999
+     * @nullable
+     */
+  season?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 99999
+     * @nullable
+     */
+  number?: number | null;
+  /**
+     * @maxLength 20000
+     * @nullable
+     */
+  description?: string | null;
+}
+
+export interface SetPodcastShowOrderRequest {
+  /** Also decides whether Continue Listening offers the next episode of the show */
+  oldestFirst: boolean;
+}
+
+export interface SetPodcastShowSpeedRequest {
+  /**
+     * In steps of 0.05. Null lets the show follow the default speed again
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  speed: number | null;
+}
+
+export interface SetPodcastEpisodeFinishedRequest {
+  /** False removes the mark and the position */
+  finished: boolean;
 }
 
 export interface CreateDiscMenuRequest {
@@ -10032,12 +10102,12 @@ export interface AudiobookReviewResource {
 }
 
 /**
- * Where to continue; null opens the book at its beginning
+ * Where to continue; null opens the item at its beginning
  * @nullable
  */
 export type ListeningStateResourcePosition = {
   /**
-     * One of the files that play now
+     * One of the files that play now; for an episode its own ID
      * @pattern ^[0-9a-zA-Z_-]{21}$
      */
   file: string;
@@ -10047,28 +10117,28 @@ export type ListeningStateResourcePosition = {
      */
   offsetMs: number;
   /**
-     * From the beginning of the book
+     * From the beginning of the item
      * @minimum 0
      */
   timeMs: number;
 } | null;
 
 /**
- * Where the member stands in the book. A started book has a position, a finished one has finishedAt, and a new one neither
+ * Where the member stands in a book or an episode. A started one has a position, a finished one has finishedAt, and a new one neither
  */
 export interface ListeningStateResource {
   /**
-     * Where to continue; null opens the book at its beginning
+     * Where to continue; null opens the item at its beginning
      * @nullable
      */
   position: ListeningStateResourcePosition;
   /**
-     * When the last minute was reached or the member marked the book as finished
+     * When the last minute was reached or the member marked the item as finished
      * @nullable
      */
   finishedAt: string | null;
   /**
-     * Null while the setting spoken_audio.speed_percent of the member holds
+     * That of the show for an episode. Null while the setting spoken_audio.speed_percent of the member holds
      * @minimum 0.5
      * @maximum 3
      * @nullable
@@ -10129,6 +10199,233 @@ export type AudiobookDetailResource = AudiobookResource & ({
   /** @minItems 1 */
   files: AudiobookDetailResourceFilesItem[];
 });
+
+export type AdministeredPodcastShowResourceCorrectedItem = typeof AdministeredPodcastShowResourceCorrectedItem[keyof typeof AdministeredPodcastShowResourceCorrectedItem];
+
+
+export const AdministeredPodcastShowResourceCorrectedItem = {
+  title: 'title',
+  author: 'author',
+  description: 'description',
+  cover: 'cover',
+} as const;
+
+/**
+ * A podcast show, which is a folder of the library
+ */
+export interface PodcastShowResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+  /** @nullable */
+  author: string | null;
+  /**
+     * The episodes that are there
+     * @minimum 0
+     */
+  episodeCount: number;
+  /**
+     * The day of the newest episode
+     * @nullable
+     */
+  latestOn: string | null;
+  /** @nullable */
+  coverUrl: string | null;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+}
+
+/**
+ * A podcast show with what administrators corrected
+ */
+export type AdministeredPodcastShowResource = PodcastShowResource & ({
+  /** @nullable */
+  description: string | null;
+  /**
+     * The address of the feed that the files name. It can hold a key of the subscriber
+     * @nullable
+     */
+  feedUrl: string | null;
+  /**
+     * Below the folder of the library; null while another show has it
+     * @nullable
+     */
+  folder: string | null;
+  /** The fields that no scan changes any more */
+  corrected: AdministeredPodcastShowResourceCorrectedItem[];
+});
+
+/**
+ * What tells the date. That of a `file` is the time at which it was written, which is uncertain
+ */
+export type AdministeredPodcastEpisodeResourceDateSource = typeof AdministeredPodcastEpisodeResourceDateSource[keyof typeof AdministeredPodcastEpisodeResourceDateSource];
+
+
+export const AdministeredPodcastEpisodeResourceDateSource = {
+  corrected: 'corrected',
+  tag: 'tag',
+  sidecar: 'sidecar',
+  name: 'name',
+  year: 'year',
+  file: 'file',
+} as const;
+
+/**
+ * Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format
+ */
+export type AdministeredPodcastEpisodeResourceCondition = typeof AdministeredPodcastEpisodeResourceCondition[keyof typeof AdministeredPodcastEpisodeResourceCondition];
+
+
+export const AdministeredPodcastEpisodeResourceCondition = {
+  readable: 'readable',
+  damaged: 'damaged',
+  unsupported: 'unsupported',
+} as const;
+
+export type AdministeredPodcastEpisodeResourceCorrectedItem = typeof AdministeredPodcastEpisodeResourceCorrectedItem[keyof typeof AdministeredPodcastEpisodeResourceCorrectedItem];
+
+
+export const AdministeredPodcastEpisodeResourceCorrectedItem = {
+  title: 'title',
+  date: 'date',
+  season: 'season',
+  number: 'number',
+  description: 'description',
+} as const;
+
+export type PodcastEpisodeSummaryResourceShow = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+};
+
+/**
+ * A podcast episode, which is one audio file
+ */
+export interface PodcastEpisodeSummaryResource {
+  /**
+     * Names the episode and also its one file
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  publicId: string;
+  title: string;
+  show: PodcastEpisodeSummaryResourceShow;
+  /**
+     * The day on which it came out; null when only the year is known
+     * @nullable
+     */
+  publishedOn: string | null;
+  year: number;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  season: number | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  number: number | null;
+  /** @minimum 0 */
+  durationMs: number;
+  /**
+     * That of the show when the episode has none
+     * @nullable
+     */
+  coverUrl: string | null;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+}
+
+/**
+ * A podcast episode with its file and with what administrators corrected
+ */
+export type AdministeredPodcastEpisodeResource = PodcastEpisodeSummaryResource & ({
+  /** @nullable */
+  description: string | null;
+  /** What tells the date. That of a `file` is the time at which it was written, which is uncertain */
+  dateSource: AdministeredPodcastEpisodeResourceDateSource;
+  /**
+     * The ID that the feed gives the episode
+     * @nullable
+     */
+  guid: string | null;
+  /** Below the folder of the library */
+  path: string;
+  /** @minimum 0 */
+  size: number;
+  /** Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format */
+  condition: AdministeredPodcastEpisodeResourceCondition;
+  /** Whether the last scan found the file */
+  available: boolean;
+  /** The fields that no scan changes any more */
+  corrected: AdministeredPodcastEpisodeResourceCorrectedItem[];
+});
+
+export type PodcastEpisodeReviewResourceReason = typeof PodcastEpisodeReviewResourceReason[keyof typeof PodcastEpisodeReviewResourceReason];
+
+
+export const PodcastEpisodeReviewResourceReason = {
+  damaged: 'damaged',
+  unsupported: 'unsupported',
+  uncertain_date: 'uncertain_date',
+} as const;
+
+/**
+ * An episode that cannot be played, or whose date only the time of its file tells
+ */
+export interface PodcastEpisodeReviewResource {
+  episode: AdministeredPodcastEpisodeResource;
+  reason: PodcastEpisodeReviewResourceReason;
+}
+
+/**
+ * How the member hears a show
+ */
+export interface PodcastShowChoiceResource {
+  /** False lists the newest episode first */
+  oldestFirst: boolean;
+  /**
+     * Null while the setting spoken_audio.speed_percent of the member holds
+     * @minimum 0.5
+     * @maximum 3
+     * @nullable
+     */
+  speed: number | null;
+}
+
+/**
+ * A podcast show as a member sees it
+ */
+export type PodcastShowDetailResource = PodcastShowResource & ({
+  /** @nullable */
+  description: string | null;
+  choice: PodcastShowChoiceResource;
+});
+
+/**
+ * A podcast episode as a member sees it
+ */
+export type PodcastEpisodeResource = PodcastEpisodeSummaryResource & {
+  listening: ListeningStateResource;
+};
+
+/**
+ * A podcast episode with its description and chapters
+ */
+export type PodcastEpisodeDetailResource = PodcastEpisodeResource & ({
+  /** @nullable */
+  description: string | null;
+  chapters: AudiobookChapterResource[];
+});
+
+/**
+ * An episode to continue with
+ */
+export type ContinuedPodcastEpisodeResource = PodcastEpisodeResource & {
+  /** Whether it was not started, and follows the episode that the member finished last in a show with the oldest episode first */
+  isNext: boolean;
+};
 
 /**
  * `preparing` until a media worker shows the menu, `menu` while it takes input, `content` while the player plays the title it started (the session stays open, takes a menu call or the end of the title, and returns to `menu` when the disc shows one), or `failed` or `closed`
@@ -11591,7 +11888,7 @@ export type GetUserRecentParams = {
    * @maximum 20
    */
   limit?: number;
-  /** Filter by media type */
+  /** Filter by media type. Only music and movies are recorded; where the member is in podcast episodes answers /api/user/continue-listening/episodes */
   mediaType?: GetUserRecentMediaType;
 };
 
@@ -16759,6 +17056,168 @@ export type AudiobookFinished200 = {
 };
 
 export type AudiobookSpeed200 = {
+  data: ListeningStateResource;
+};
+
+export type AdminPodcastShowShow200 = {
+  data: AdministeredPodcastShowResource;
+};
+
+export type AdminPodcastShowCorrect200 = {
+  data: AdministeredPodcastShowResource;
+};
+
+export type AdminPodcastShowCoverSetBody = {
+  /** Image file (jpeg, png, or webp, max 10 MB) */
+  cover: Blob | File;
+};
+
+export type AdminPodcastShowCoverSet200 = {
+  data: AdministeredPodcastShowResource;
+};
+
+export type AdminPodcastShowEpisodesParams = {
+  /** Words of the title */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AdminPodcastShowEpisodes200 = PaginatedResponse & {
+  data: AdministeredPodcastEpisodeResource[];
+};
+
+export type AdminPodcastEpisodeShow200 = {
+  data: AdministeredPodcastEpisodeResource;
+};
+
+export type AdminPodcastEpisodeCorrect200 = {
+  data: AdministeredPodcastEpisodeResource;
+};
+
+export type AdminPodcastReviewParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AdminPodcastReview200 = PaginatedResponse & {
+  data: PodcastEpisodeReviewResource[];
+};
+
+export type PodcastShowIndexParams = {
+  /** Words of the title or the author */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** Without it by title */
+  sort?: PodcastShowIndexSort;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type PodcastShowIndexSort = typeof PodcastShowIndexSort[keyof typeof PodcastShowIndexSort];
+
+
+export const PodcastShowIndexSort = {
+  title_asc: 'title_asc',
+  title_desc: 'title_desc',
+  latest_desc: 'latest_desc',
+} as const;
+
+export type PodcastShowIndex200 = PaginatedResponse & {
+  data: PodcastShowResource[];
+};
+
+export type PodcastShowShow200 = {
+  data: PodcastShowDetailResource;
+};
+
+export type PodcastShowEpisodesParams = {
+  /** Words of the title */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type PodcastShowEpisodes200 = PaginatedResponse & {
+  data: PodcastEpisodeResource[];
+};
+
+export type PodcastShowOrder200 = {
+  data: PodcastShowChoiceResource;
+};
+
+export type PodcastShowSpeed200 = {
+  data: PodcastShowChoiceResource;
+};
+
+export type PodcastEpisodeIndexParams = {
+  /** Words of the title, or of the title or the author of the show */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type PodcastEpisodeIndex200 = PaginatedResponse & {
+  data: PodcastEpisodeResource[];
+};
+
+export type PodcastEpisodeShow200 = {
+  data: PodcastEpisodeDetailResource;
+};
+
+export type GetContinueListeningEpisodesParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetContinueListeningEpisodes200 = PaginatedResponse & {
+  data: ContinuedPodcastEpisodeResource[];
+};
+
+export type PodcastEpisodePosition200 = {
+  data: ListeningStateResource;
+};
+
+export type PodcastEpisodeFinished200 = {
   data: ListeningStateResource;
 };
 
@@ -61587,6 +62046,1663 @@ export const useAudiobookSpeed = <TError = ErrorType<ApiError | ValidationError>
         TContext
       > => {
       return useMutation(getAudiobookSpeedMutationOptions(options), queryClient);
+    }
+
+export const getAdminPodcastShowShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/podcasts/shows/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Also answers a show none of whose episodes is there.
+ * @summary Show a podcast show with what was corrected
+ */
+export const adminPodcastShowShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastShowShow200> => {
+
+  return customInstance<AdminPodcastShowShow200>(getAdminPodcastShowShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastShowShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/admin/podcasts/shows/${publicId}`
+    ] as const;
+    }
+
+
+export const getAdminPodcastShowShowQueryOptions = <TData = Awaited<ReturnType<typeof adminPodcastShowShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminPodcastShowShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminPodcastShowShow>>> = ({ signal }) => adminPodcastShowShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminPodcastShowShowQueryResult = NonNullable<Awaited<ReturnType<typeof adminPodcastShowShow>>>
+export type AdminPodcastShowShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Also answers a show none of whose episodes is there.
+ * @summary Show a podcast show with what was corrected
+ */
+export function useAdminPodcastShowShow<TData = Awaited<ReturnType<typeof adminPodcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastShowShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastShowShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a show none of whose episodes is there.
+ * @summary Show a podcast show with what was corrected
+ */
+export function useAdminPodcastShowShow<TData = Awaited<ReturnType<typeof adminPodcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastShowShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastShowShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a show none of whose episodes is there.
+ * @summary Show a podcast show with what was corrected
+ */
+export function useAdminPodcastShowShow<TData = Awaited<ReturnType<typeof adminPodcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers a show none of whose episodes is there.
+ * @summary Show a podcast show with what was corrected
+ */
+export function useAdminPodcastShowShow<TData = Awaited<ReturnType<typeof adminPodcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminPodcastShowShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminPodcastShowCorrectUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/podcasts/shows/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Corrected fields survive a rescan, whatever tags, folders and other files say.
+ * @summary Correct what a podcast show is
+ */
+export const adminPodcastShowCorrect = async (publicId: string,
+    correctPodcastShowRequest: CorrectPodcastShowRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastShowCorrect200> => {
+
+  return customInstance<AdminPodcastShowCorrect200>(getAdminPodcastShowCorrectUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctPodcastShowRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastShowCorrectMutationKey = () => ['adminPodcastShowCorrect'] as const;
+
+export const getAdminPodcastShowCorrectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCorrect>>, TError,AdminPodcastShowCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCorrect>>, TError,AdminPodcastShowCorrectMutationVariables, TContext> => {
+
+const mutationKey = getAdminPodcastShowCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminPodcastShowCorrect>>, AdminPodcastShowCorrectMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminPodcastShowCorrect(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminPodcastShowCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof adminPodcastShowCorrect>>>
+    export type AdminPodcastShowCorrectMutationBody = BodyType<CorrectPodcastShowRequest>
+    export type AdminPodcastShowCorrectMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminPodcastShowCorrectMutationVariables = {publicId: string;data: BodyType<CorrectPodcastShowRequest>}
+
+    /**
+ * Corrected fields survive a rescan, whatever tags, folders and other files say.
+ * @summary Correct what a podcast show is
+ */
+export const useAdminPodcastShowCorrect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCorrect>>, TError,AdminPodcastShowCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminPodcastShowCorrect>>,
+        TError,
+        AdminPodcastShowCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminPodcastShowCorrectMutationOptions(options), queryClient);
+    }
+
+export const getAdminPodcastShowCoverSetUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/podcasts/shows/${encodeURIComponent(String(publicId))}/cover`
+}
+
+/**
+ * The picture survives a rescan, whatever pictures the folder and the episodes hold.
+ * @summary Choose the cover of a podcast show
+ */
+export const adminPodcastShowCoverSet = async (publicId: string,
+    adminPodcastShowCoverSetBody: AdminPodcastShowCoverSetBody, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastShowCoverSet200> => {
+    const formData = new FormData();
+formData.append(`cover`, adminPodcastShowCoverSetBody.cover);
+
+  return customInstance<AdminPodcastShowCoverSet200>(getAdminPodcastShowCoverSetUrl(publicId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastShowCoverSetMutationKey = () => ['adminPodcastShowCoverSet'] as const;
+
+export const getAdminPodcastShowCoverSetMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCoverSet>>, TError,AdminPodcastShowCoverSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCoverSet>>, TError,AdminPodcastShowCoverSetMutationVariables, TContext> => {
+
+const mutationKey = getAdminPodcastShowCoverSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminPodcastShowCoverSet>>, AdminPodcastShowCoverSetMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminPodcastShowCoverSet(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminPodcastShowCoverSetMutationResult = NonNullable<Awaited<ReturnType<typeof adminPodcastShowCoverSet>>>
+    export type AdminPodcastShowCoverSetMutationBody = BodyType<AdminPodcastShowCoverSetBody>
+    export type AdminPodcastShowCoverSetMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminPodcastShowCoverSetMutationVariables = {publicId: string;data: BodyType<AdminPodcastShowCoverSetBody>}
+
+    /**
+ * The picture survives a rescan, whatever pictures the folder and the episodes hold.
+ * @summary Choose the cover of a podcast show
+ */
+export const useAdminPodcastShowCoverSet = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastShowCoverSet>>, TError,AdminPodcastShowCoverSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminPodcastShowCoverSet>>,
+        TError,
+        AdminPodcastShowCoverSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminPodcastShowCoverSetMutationOptions(options), queryClient);
+    }
+
+export const getAdminPodcastShowEpisodesUrl = (publicId: string,
+    params?: AdminPodcastShowEpisodesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/podcasts/shows/${encodeURIComponent(String(publicId))}/episodes?${stringifiedParams}` : `/api/admin/podcasts/shows/${encodeURIComponent(String(publicId))}/episodes`
+}
+
+/**
+ * @summary List all episodes of a podcast show, the newest first
+ */
+export const adminPodcastShowEpisodes = async (publicId: string,
+    params?: AdminPodcastShowEpisodesParams, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastShowEpisodes200> => {
+
+  return customInstance<AdminPodcastShowEpisodes200>(getAdminPodcastShowEpisodesUrl(publicId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastShowEpisodesQueryKey = (publicId: string,
+    params?: AdminPodcastShowEpisodesParams,) => {
+    return [
+    `/api/admin/podcasts/shows/${publicId}/episodes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAdminPodcastShowEpisodesQueryOptions = <TData = Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: AdminPodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminPodcastShowEpisodesQueryKey(publicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>> = ({ signal }) => adminPodcastShowEpisodes(publicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminPodcastShowEpisodesQueryResult = NonNullable<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>>
+export type AdminPodcastShowEpisodesQueryError = ErrorType<ApiError>
+
+
+/** @summary List all episodes of a podcast show, the newest first */
+export function useAdminPodcastShowEpisodes<TData = Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  AdminPodcastShowEpisodesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastShowEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastShowEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List all episodes of a podcast show, the newest first */
+export function useAdminPodcastShowEpisodes<TData = Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: AdminPodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastShowEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastShowEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List all episodes of a podcast show, the newest first */
+export function useAdminPodcastShowEpisodes<TData = Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: AdminPodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List all episodes of a podcast show, the newest first */
+export function useAdminPodcastShowEpisodes<TData = Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: AdminPodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminPodcastShowEpisodesQueryOptions(publicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminPodcastEpisodeShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/podcasts/episodes/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Also answers an episode whose file is gone.
+ * @summary Show an episode with its file and what was corrected
+ */
+export const adminPodcastEpisodeShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastEpisodeShow200> => {
+
+  return customInstance<AdminPodcastEpisodeShow200>(getAdminPodcastEpisodeShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastEpisodeShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/admin/podcasts/episodes/${publicId}`
+    ] as const;
+    }
+
+
+export const getAdminPodcastEpisodeShowQueryOptions = <TData = Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminPodcastEpisodeShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>> = ({ signal }) => adminPodcastEpisodeShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminPodcastEpisodeShowQueryResult = NonNullable<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>>
+export type AdminPodcastEpisodeShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Also answers an episode whose file is gone.
+ * @summary Show an episode with its file and what was corrected
+ */
+export function useAdminPodcastEpisodeShow<TData = Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastEpisodeShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastEpisodeShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers an episode whose file is gone.
+ * @summary Show an episode with its file and what was corrected
+ */
+export function useAdminPodcastEpisodeShow<TData = Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastEpisodeShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastEpisodeShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers an episode whose file is gone.
+ * @summary Show an episode with its file and what was corrected
+ */
+export function useAdminPodcastEpisodeShow<TData = Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * Also answers an episode whose file is gone.
+ * @summary Show an episode with its file and what was corrected
+ */
+export function useAdminPodcastEpisodeShow<TData = Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminPodcastEpisodeShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminPodcastEpisodeCorrectUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/podcasts/episodes/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Corrected fields survive a rescan, whatever tags, names and other files say.
+ * @summary Correct what an episode is
+ */
+export const adminPodcastEpisodeCorrect = async (publicId: string,
+    correctPodcastEpisodeRequest: CorrectPodcastEpisodeRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastEpisodeCorrect200> => {
+
+  return customInstance<AdminPodcastEpisodeCorrect200>(getAdminPodcastEpisodeCorrectUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctPodcastEpisodeRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastEpisodeCorrectMutationKey = () => ['adminPodcastEpisodeCorrect'] as const;
+
+export const getAdminPodcastEpisodeCorrectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>, TError,AdminPodcastEpisodeCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>, TError,AdminPodcastEpisodeCorrectMutationVariables, TContext> => {
+
+const mutationKey = getAdminPodcastEpisodeCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>, AdminPodcastEpisodeCorrectMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminPodcastEpisodeCorrect(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminPodcastEpisodeCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>>
+    export type AdminPodcastEpisodeCorrectMutationBody = BodyType<CorrectPodcastEpisodeRequest>
+    export type AdminPodcastEpisodeCorrectMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminPodcastEpisodeCorrectMutationVariables = {publicId: string;data: BodyType<CorrectPodcastEpisodeRequest>}
+
+    /**
+ * Corrected fields survive a rescan, whatever tags, names and other files say.
+ * @summary Correct what an episode is
+ */
+export const useAdminPodcastEpisodeCorrect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>, TError,AdminPodcastEpisodeCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminPodcastEpisodeCorrect>>,
+        TError,
+        AdminPodcastEpisodeCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminPodcastEpisodeCorrectMutationOptions(options), queryClient);
+    }
+
+export const getAdminPodcastReviewUrl = (params?: AdminPodcastReviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/podcasts/review?${stringifiedParams}` : `/api/admin/podcasts/review`
+}
+
+/**
+ * @summary List episodes that cannot be played, and those whose date only the time of their file tells
+ */
+export const adminPodcastReview = async (params?: AdminPodcastReviewParams, options?: Parameters<typeof customInstance>[1]): Promise<AdminPodcastReview200> => {
+
+  return customInstance<AdminPodcastReview200>(getAdminPodcastReviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminPodcastReviewQueryKey = (params?: AdminPodcastReviewParams,) => {
+    return [
+    `/api/admin/podcasts/review`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAdminPodcastReviewQueryOptions = <TData = Awaited<ReturnType<typeof adminPodcastReview>>, TError = ErrorType<ApiError>>(params?: AdminPodcastReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminPodcastReviewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminPodcastReview>>> = ({ signal }) => adminPodcastReview(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminPodcastReviewQueryResult = NonNullable<Awaited<ReturnType<typeof adminPodcastReview>>>
+export type AdminPodcastReviewQueryError = ErrorType<ApiError>
+
+
+/** @summary List episodes that cannot be played, and those whose date only the time of their file tells */
+export function useAdminPodcastReview<TData = Awaited<ReturnType<typeof adminPodcastReview>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AdminPodcastReviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List episodes that cannot be played, and those whose date only the time of their file tells */
+export function useAdminPodcastReview<TData = Awaited<ReturnType<typeof adminPodcastReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminPodcastReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminPodcastReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminPodcastReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List episodes that cannot be played, and those whose date only the time of their file tells */
+export function useAdminPodcastReview<TData = Awaited<ReturnType<typeof adminPodcastReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminPodcastReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List episodes that cannot be played, and those whose date only the time of their file tells */
+export function useAdminPodcastReview<TData = Awaited<ReturnType<typeof adminPodcastReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminPodcastReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminPodcastReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminPodcastReviewQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastShowIndexUrl = (params?: PodcastShowIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/podcasts/shows?${stringifiedParams}` : `/api/podcasts/shows`
+}
+
+/**
+ * @summary List podcast shows
+ */
+export const podcastShowIndex = async (params?: PodcastShowIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowIndex200> => {
+
+  return customInstance<PodcastShowIndex200>(getPodcastShowIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastShowIndexQueryKey = (params?: PodcastShowIndexParams,) => {
+    return [
+    `/api/podcasts/shows`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPodcastShowIndexQueryOptions = <TData = Awaited<ReturnType<typeof podcastShowIndex>>, TError = ErrorType<ApiError>>(params?: PodcastShowIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastShowIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastShowIndex>>> = ({ signal }) => podcastShowIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PodcastShowIndexQueryResult = NonNullable<Awaited<ReturnType<typeof podcastShowIndex>>>
+export type PodcastShowIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List podcast shows */
+export function usePodcastShowIndex<TData = Awaited<ReturnType<typeof podcastShowIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  PodcastShowIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List podcast shows */
+export function usePodcastShowIndex<TData = Awaited<ReturnType<typeof podcastShowIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastShowIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List podcast shows */
+export function usePodcastShowIndex<TData = Awaited<ReturnType<typeof podcastShowIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastShowIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List podcast shows */
+export function usePodcastShowIndex<TData = Awaited<ReturnType<typeof podcastShowIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastShowIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPodcastShowIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastShowShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/shows/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get a podcast show
+ */
+export const podcastShowShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowShow200> => {
+
+  return customInstance<PodcastShowShow200>(getPodcastShowShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastShowShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/podcasts/shows/${publicId}`
+    ] as const;
+    }
+
+
+export const getPodcastShowShowQueryOptions = <TData = Awaited<ReturnType<typeof podcastShowShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastShowShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastShowShow>>> = ({ signal }) => podcastShowShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PodcastShowShowQueryResult = NonNullable<Awaited<ReturnType<typeof podcastShowShow>>>
+export type PodcastShowShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get a podcast show */
+export function usePodcastShowShow<TData = Awaited<ReturnType<typeof podcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a podcast show */
+export function usePodcastShowShow<TData = Awaited<ReturnType<typeof podcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a podcast show */
+export function usePodcastShowShow<TData = Awaited<ReturnType<typeof podcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get a podcast show */
+export function usePodcastShowShow<TData = Awaited<ReturnType<typeof podcastShowShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPodcastShowShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastShowEpisodesUrl = (publicId: string,
+    params?: PodcastShowEpisodesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/episodes?${stringifiedParams}` : `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/episodes`
+}
+
+/**
+ * In the order that the member chose for the show, the newest first without a choice.
+ * @summary List the episodes of a show
+ */
+export const podcastShowEpisodes = async (publicId: string,
+    params?: PodcastShowEpisodesParams, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowEpisodes200> => {
+
+  return customInstance<PodcastShowEpisodes200>(getPodcastShowEpisodesUrl(publicId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastShowEpisodesQueryKey = (publicId: string,
+    params?: PodcastShowEpisodesParams,) => {
+    return [
+    `/api/podcasts/shows/${publicId}/episodes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPodcastShowEpisodesQueryOptions = <TData = Awaited<ReturnType<typeof podcastShowEpisodes>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: PodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastShowEpisodesQueryKey(publicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastShowEpisodes>>> = ({ signal }) => podcastShowEpisodes(publicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PodcastShowEpisodesQueryResult = NonNullable<Awaited<ReturnType<typeof podcastShowEpisodes>>>
+export type PodcastShowEpisodesQueryError = ErrorType<ApiError>
+
+
+/**
+ * In the order that the member chose for the show, the newest first without a choice.
+ * @summary List the episodes of a show
+ */
+export function usePodcastShowEpisodes<TData = Awaited<ReturnType<typeof podcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  PodcastShowEpisodesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * In the order that the member chose for the show, the newest first without a choice.
+ * @summary List the episodes of a show
+ */
+export function usePodcastShowEpisodes<TData = Awaited<ReturnType<typeof podcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: PodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastShowEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof podcastShowEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * In the order that the member chose for the show, the newest first without a choice.
+ * @summary List the episodes of a show
+ */
+export function usePodcastShowEpisodes<TData = Awaited<ReturnType<typeof podcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: PodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * In the order that the member chose for the show, the newest first without a choice.
+ * @summary List the episodes of a show
+ */
+export function usePodcastShowEpisodes<TData = Awaited<ReturnType<typeof podcastShowEpisodes>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: PodcastShowEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastShowEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPodcastShowEpisodesQueryOptions(publicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastShowOrderUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/order`
+}
+
+/**
+ * With the oldest first, Continue Listening offers the episode that follows the last finished one.
+ * @summary Choose whether a show lists its oldest or its newest episode first
+ */
+export const podcastShowOrder = async (publicId: string,
+    setPodcastShowOrderRequest: SetPodcastShowOrderRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowOrder200> => {
+
+  return customInstance<PodcastShowOrder200>(getPodcastShowOrderUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setPodcastShowOrderRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastShowOrderMutationKey = () => ['podcastShowOrder'] as const;
+
+export const getPodcastShowOrderMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowOrder>>, TError,PodcastShowOrderMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastShowOrder>>, TError,PodcastShowOrderMutationVariables, TContext> => {
+
+const mutationKey = getPodcastShowOrderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastShowOrder>>, PodcastShowOrderMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  podcastShowOrder(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastShowOrderMutationResult = NonNullable<Awaited<ReturnType<typeof podcastShowOrder>>>
+    export type PodcastShowOrderMutationBody = BodyType<SetPodcastShowOrderRequest>
+    export type PodcastShowOrderMutationError = ErrorType<ApiError | ValidationError>
+    export type PodcastShowOrderMutationVariables = {publicId: string;data: BodyType<SetPodcastShowOrderRequest>}
+
+    /**
+ * With the oldest first, Continue Listening offers the episode that follows the last finished one.
+ * @summary Choose whether a show lists its oldest or its newest episode first
+ */
+export const usePodcastShowOrder = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowOrder>>, TError,PodcastShowOrderMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastShowOrder>>,
+        TError,
+        PodcastShowOrderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastShowOrderMutationOptions(options), queryClient);
+    }
+
+export const getPodcastShowSpeedUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/shows/${encodeURIComponent(String(publicId))}/speed`
+}
+
+/**
+ * The default speed is the setting spoken_audio.speed_percent at /api/user/settings.
+ * @summary Set how fast the episodes of a show play for the member
+ */
+export const podcastShowSpeed = async (publicId: string,
+    setPodcastShowSpeedRequest: SetPodcastShowSpeedRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastShowSpeed200> => {
+
+  return customInstance<PodcastShowSpeed200>(getPodcastShowSpeedUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setPodcastShowSpeedRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastShowSpeedMutationKey = () => ['podcastShowSpeed'] as const;
+
+export const getPodcastShowSpeedMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowSpeed>>, TError,PodcastShowSpeedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastShowSpeed>>, TError,PodcastShowSpeedMutationVariables, TContext> => {
+
+const mutationKey = getPodcastShowSpeedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastShowSpeed>>, PodcastShowSpeedMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  podcastShowSpeed(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastShowSpeedMutationResult = NonNullable<Awaited<ReturnType<typeof podcastShowSpeed>>>
+    export type PodcastShowSpeedMutationBody = BodyType<SetPodcastShowSpeedRequest>
+    export type PodcastShowSpeedMutationError = ErrorType<ApiError | ValidationError>
+    export type PodcastShowSpeedMutationVariables = {publicId: string;data: BodyType<SetPodcastShowSpeedRequest>}
+
+    /**
+ * The default speed is the setting spoken_audio.speed_percent at /api/user/settings.
+ * @summary Set how fast the episodes of a show play for the member
+ */
+export const usePodcastShowSpeed = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastShowSpeed>>, TError,PodcastShowSpeedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastShowSpeed>>,
+        TError,
+        PodcastShowSpeedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastShowSpeedMutationOptions(options), queryClient);
+    }
+
+export const getPodcastEpisodeIndexUrl = (params?: PodcastEpisodeIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/podcasts/episodes?${stringifiedParams}` : `/api/podcasts/episodes`
+}
+
+/**
+ * @summary List the episodes of all shows, the newest first
+ */
+export const podcastEpisodeIndex = async (params?: PodcastEpisodeIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodeIndex200> => {
+
+  return customInstance<PodcastEpisodeIndex200>(getPodcastEpisodeIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodeIndexQueryKey = (params?: PodcastEpisodeIndexParams,) => {
+    return [
+    `/api/podcasts/episodes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPodcastEpisodeIndexQueryOptions = <TData = Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError = ErrorType<ApiError>>(params?: PodcastEpisodeIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastEpisodeIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastEpisodeIndex>>> = ({ signal }) => podcastEpisodeIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PodcastEpisodeIndexQueryResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodeIndex>>>
+export type PodcastEpisodeIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List the episodes of all shows, the newest first */
+export function usePodcastEpisodeIndex<TData = Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  PodcastEpisodeIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the episodes of all shows, the newest first */
+export function usePodcastEpisodeIndex<TData = Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastEpisodeIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeIndex>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the episodes of all shows, the newest first */
+export function usePodcastEpisodeIndex<TData = Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastEpisodeIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary List the episodes of all shows, the newest first */
+export function usePodcastEpisodeIndex<TData = Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError = ErrorType<ApiError>>(
+ params?: PodcastEpisodeIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPodcastEpisodeIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastEpisodeShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/episodes/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get an episode with its description and chapters
+ */
+export const podcastEpisodeShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodeShow200> => {
+
+  return customInstance<PodcastEpisodeShow200>(getPodcastEpisodeShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodeShowQueryKey = (publicId: string,) => {
+    return [
+    `/api/podcasts/episodes/${publicId}`
+    ] as const;
+    }
+
+
+export const getPodcastEpisodeShowQueryOptions = <TData = Awaited<ReturnType<typeof podcastEpisodeShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPodcastEpisodeShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof podcastEpisodeShow>>> = ({ signal }) => podcastEpisodeShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PodcastEpisodeShowQueryResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodeShow>>>
+export type PodcastEpisodeShowQueryError = ErrorType<ApiError>
+
+
+/** @summary Get an episode with its description and chapters */
+export function usePodcastEpisodeShow<TData = Awaited<ReturnType<typeof podcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an episode with its description and chapters */
+export function usePodcastEpisodeShow<TData = Awaited<ReturnType<typeof podcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof podcastEpisodeShow>>,
+          TError,
+          Awaited<ReturnType<typeof podcastEpisodeShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an episode with its description and chapters */
+export function usePodcastEpisodeShow<TData = Awaited<ReturnType<typeof podcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Get an episode with its description and chapters */
+export function usePodcastEpisodeShow<TData = Awaited<ReturnType<typeof podcastEpisodeShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof podcastEpisodeShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPodcastEpisodeShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetContinueListeningEpisodesUrl = (params?: GetContinueListeningEpisodesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/continue-listening/episodes?${stringifiedParams}` : `/api/user/continue-listening/episodes`
+}
+
+/**
+ * These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.
+ * @summary List the podcast episodes to continue with, the last played first
+ */
+export const getContinueListeningEpisodes = async (params?: GetContinueListeningEpisodesParams, options?: Parameters<typeof customInstance>[1]): Promise<GetContinueListeningEpisodes200> => {
+
+  return customInstance<GetContinueListeningEpisodes200>(getGetContinueListeningEpisodesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContinueListeningEpisodesQueryKey = (params?: GetContinueListeningEpisodesParams,) => {
+    return [
+    `/api/user/continue-listening/episodes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetContinueListeningEpisodesQueryOptions = <TData = Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError = ErrorType<ApiError>>(params?: GetContinueListeningEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContinueListeningEpisodesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContinueListeningEpisodes>>> = ({ signal }) => getContinueListeningEpisodes(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetContinueListeningEpisodesQueryResult = NonNullable<Awaited<ReturnType<typeof getContinueListeningEpisodes>>>
+export type GetContinueListeningEpisodesQueryError = ErrorType<ApiError>
+
+
+/**
+ * These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.
+ * @summary List the podcast episodes to continue with, the last played first
+ */
+export function useGetContinueListeningEpisodes<TData = Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetContinueListeningEpisodesParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueListeningEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueListeningEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.
+ * @summary List the podcast episodes to continue with, the last played first
+ */
+export function useGetContinueListeningEpisodes<TData = Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueListeningEpisodes>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueListeningEpisodes>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.
+ * @summary List the podcast episodes to continue with, the last played first
+ */
+export function useGetContinueListeningEpisodes<TData = Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.
+ * @summary List the podcast episodes to continue with, the last played first
+ */
+export function useGetContinueListeningEpisodes<TData = Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueListeningEpisodesParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueListeningEpisodes>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetContinueListeningEpisodesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPodcastEpisodePositionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/episodes/${encodeURIComponent(String(publicId))}/position`
+}
+
+/**
+ * The file has the ID of the episode. The last minute finishes the episode, and the first 30 seconds of one that was not started store nothing.
+ * @summary Report where the member is in an episode
+ */
+export const podcastEpisodePosition = async (publicId: string,
+    listeningPositionRequest: ListeningPositionRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodePosition200> => {
+
+  return customInstance<PodcastEpisodePosition200>(getPodcastEpisodePositionUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(listeningPositionRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodePositionMutationKey = () => ['podcastEpisodePosition'] as const;
+
+export const getPodcastEpisodePositionMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodePosition>>, TError,PodcastEpisodePositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodePosition>>, TError,PodcastEpisodePositionMutationVariables, TContext> => {
+
+const mutationKey = getPodcastEpisodePositionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastEpisodePosition>>, PodcastEpisodePositionMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  podcastEpisodePosition(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastEpisodePositionMutationResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodePosition>>>
+    export type PodcastEpisodePositionMutationBody = BodyType<ListeningPositionRequest>
+    export type PodcastEpisodePositionMutationError = ErrorType<ApiError | ValidationError>
+    export type PodcastEpisodePositionMutationVariables = {publicId: string;data: BodyType<ListeningPositionRequest>}
+
+    /**
+ * The file has the ID of the episode. The last minute finishes the episode, and the first 30 seconds of one that was not started store nothing.
+ * @summary Report where the member is in an episode
+ */
+export const usePodcastEpisodePosition = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodePosition>>, TError,PodcastEpisodePositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastEpisodePosition>>,
+        TError,
+        PodcastEpisodePositionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastEpisodePositionMutationOptions(options), queryClient);
+    }
+
+export const getPodcastEpisodeFinishedUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/podcasts/episodes/${encodeURIComponent(String(publicId))}/finished`
+}
+
+/**
+ * @summary Mark an episode as finished, or as not started
+ */
+export const podcastEpisodeFinished = async (publicId: string,
+    setPodcastEpisodeFinishedRequest: SetPodcastEpisodeFinishedRequest, options?: Parameters<typeof customInstance>[1]): Promise<PodcastEpisodeFinished200> => {
+
+  return customInstance<PodcastEpisodeFinished200>(getPodcastEpisodeFinishedUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setPodcastEpisodeFinishedRequest)
+  }
+);}
+
+
+
+
+
+export const getPodcastEpisodeFinishedMutationKey = () => ['podcastEpisodeFinished'] as const;
+
+export const getPodcastEpisodeFinishedMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFinished>>, TError,PodcastEpisodeFinishedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFinished>>, TError,PodcastEpisodeFinishedMutationVariables, TContext> => {
+
+const mutationKey = getPodcastEpisodeFinishedMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof podcastEpisodeFinished>>, PodcastEpisodeFinishedMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  podcastEpisodeFinished(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PodcastEpisodeFinishedMutationResult = NonNullable<Awaited<ReturnType<typeof podcastEpisodeFinished>>>
+    export type PodcastEpisodeFinishedMutationBody = BodyType<SetPodcastEpisodeFinishedRequest>
+    export type PodcastEpisodeFinishedMutationError = ErrorType<ApiError | ValidationError>
+    export type PodcastEpisodeFinishedMutationVariables = {publicId: string;data: BodyType<SetPodcastEpisodeFinishedRequest>}
+
+    /** @summary Mark an episode as finished, or as not started */
+export const usePodcastEpisodeFinished = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof podcastEpisodeFinished>>, TError,PodcastEpisodeFinishedMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof podcastEpisodeFinished>>,
+        TError,
+        PodcastEpisodeFinishedMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPodcastEpisodeFinishedMutationOptions(options), queryClient);
     }
 
 export const getGetStreamArtifactMasterUrl = (jobPublicId: string,

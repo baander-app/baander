@@ -10,10 +10,12 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\Port\ListeningPositionStoreInterface;
 use App\SpokenAudio\Application\Query\ListeningState;
 use App\SpokenAudio\Domain\ValueObject\BookTimeline;
+use App\SpokenAudio\Domain\ValueObject\ListenedItem;
 use App\SpokenAudio\Domain\ValueObject\ListeningPlace;
 use App\SpokenAudio\Domain\ValueObject\ListeningSpeed;
 use App\SpokenAudio\Domain\ValueObject\MemberPosition;
 use App\SpokenAudio\Infrastructure\Doctrine\Query\AudiobookRows;
+use App\SpokenAudio\Infrastructure\Doctrine\Query\PodcastRows;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -46,28 +48,35 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
     #[\Override]
     public function holdBook(PublicId $book, LibraryReadScope $scope): ?Uuid
     {
-        $row = $this->transaction()->fetchAssociative(
-            'SELECT id, library_id FROM audiobooks WHERE public_id = :book FOR KEY SHARE',
-            ['book' => $book->toString()],
-        );
+        return $this->hold('audiobooks', $book, $scope);
+    }
+
+    #[\Override]
+    public function holdEpisode(PublicId $episode, LibraryReadScope $scope): ?Uuid
+    {
+        return $this->hold('podcast_episodes', $episode, $scope);
+    }
+
+    private function hold(string $table, PublicId $id, LibraryReadScope $scope): ?Uuid
+    {
+        $row = $this->transaction()->fetchAssociative("SELECT id, library_id FROM {$table} WHERE public_id = :id FOR KEY SHARE", ['id' => $id->toString()]);
 
         return $row === false || !$scope->allows(Uuid::fromString($row['library_id'])) ? null : Uuid::fromString($row['id']);
     }
 
     #[\Override]
-    public function record(Uuid $member, Uuid $book, ListeningPlace $place, DateTimeImmutable $observedAt, bool $starts): void
+    public function record(Uuid $member, ListenedItem $item, ListeningPlace $place, DateTimeImmutable $observedAt, bool $starts): void
     {
+        $column = self::column($item);
         $this->transaction()->executeStatement(
-            <<<'SQL'
-                INSERT INTO listening_positions AS stored (id, user_id, audiobook_id, audiobook_file_id, offset_ms, time_ms, observed_at)
-                SELECT :id, :member, :book, file.id, :offset, :time, :observed
-                FROM audiobook_files file
-                WHERE file.public_id = :file
-                    AND (:starts OR EXISTS (
-                        SELECT 1 FROM listening_positions started
-                        WHERE started.user_id = :member AND started.audiobook_id = :book AND started.time_ms IS NOT NULL
-                    ))
-                ON CONFLICT (user_id, audiobook_id) DO UPDATE
+            <<<SQL
+                INSERT INTO listening_positions AS stored (id, user_id, {$column}, audiobook_file_id, offset_ms, time_ms, observed_at)
+                SELECT :id, :member, :item, (SELECT file.id FROM audiobook_files file WHERE file.public_id = :file), :offset, :time, :observed
+                WHERE :starts OR EXISTS (
+                    SELECT 1 FROM listening_positions started
+                    WHERE started.user_id = :member AND started.{$column} = :item AND started.time_ms IS NOT NULL
+                )
+                ON CONFLICT (user_id, {$column}) DO UPDATE
                 SET audiobook_file_id = EXCLUDED.audiobook_file_id,
                     offset_ms = EXCLUDED.offset_ms,
                     time_ms = EXCLUDED.time_ms,
@@ -78,8 +87,8 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
             [
                 'id' => Uuid::v7()->toString(),
                 'member' => $member->toString(),
-                'book' => $book->toString(),
-                'file' => $place->file,
+                'item' => $item->id->toString(),
+                'file' => $item->isEpisode ? null : $place->file,
                 'offset' => $place->offset,
                 'time' => $place->time,
                 'observed' => $observedAt,
@@ -90,24 +99,25 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
     }
 
     #[\Override]
-    public function finish(Uuid $member, Uuid $book, DateTimeImmutable $at): void
+    public function finish(Uuid $member, ListenedItem $item, DateTimeImmutable $at): void
     {
-        $this->clear($member, $book, $at, $at);
+        $this->clear($member, $item, $at, $at);
     }
 
     #[\Override]
-    public function reset(Uuid $member, Uuid $book, DateTimeImmutable $at): void
+    public function reset(Uuid $member, ListenedItem $item, DateTimeImmutable $at): void
     {
-        $this->clear($member, $book, $at, null);
+        $this->clear($member, $item, $at, null);
     }
 
-    private function clear(Uuid $member, Uuid $book, DateTimeImmutable $observedAt, ?DateTimeImmutable $finishedAt): void
+    private function clear(Uuid $member, ListenedItem $item, DateTimeImmutable $observedAt, ?DateTimeImmutable $finishedAt): void
     {
+        $column = self::column($item);
         $this->transaction()->executeStatement(
-            <<<'SQL'
-                INSERT INTO listening_positions AS stored (id, user_id, audiobook_id, observed_at, finished_at)
-                VALUES (:id, :member, :book, :observed, :finished)
-                ON CONFLICT (user_id, audiobook_id) DO UPDATE
+            <<<SQL
+                INSERT INTO listening_positions AS stored (id, user_id, {$column}, observed_at, finished_at)
+                VALUES (:id, :member, :item, :observed, :finished)
+                ON CONFLICT (user_id, {$column}) DO UPDATE
                 SET audiobook_file_id = NULL, offset_ms = NULL, time_ms = NULL,
                     observed_at = EXCLUDED.observed_at,
                     finished_at = EXCLUDED.finished_at
@@ -116,7 +126,7 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
             [
                 'id' => Uuid::v7()->toString(),
                 'member' => $member->toString(),
-                'book' => $book->toString(),
+                'item' => $item->id->toString(),
                 'observed' => $observedAt,
                 'finished' => $finishedAt,
             ],
@@ -139,14 +149,16 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
     }
 
     #[\Override]
-    public function find(Uuid $member, Uuid $book, BookTimeline $timeline): ListeningState
+    public function find(Uuid $member, ListenedItem $item, BookTimeline $timeline): ListeningState
     {
         /** @var ListeningRow|false $row */
         $row = $this->connection->fetchAssociative(
-            'SELECT ' . AudiobookRows::LISTENING_COLUMNS . ' FROM listening_positions listening'
-            . ' LEFT JOIN audiobook_files place_file ON place_file.id = listening.audiobook_file_id'
-            . ' WHERE listening.user_id = :member AND listening.audiobook_id = :book',
-            ['member' => $member->toString(), 'book' => $book->toString()],
+            $item->isEpisode
+                ? 'SELECT ' . PodcastRows::LISTENING_COLUMNS . ' FROM podcast_episodes episode ' . PodcastRows::LISTENING . ' WHERE episode.id = :item'
+                : 'SELECT ' . AudiobookRows::LISTENING_COLUMNS . ' FROM listening_positions listening'
+                    . ' LEFT JOIN audiobook_files place_file ON place_file.id = listening.audiobook_file_id'
+                    . ' WHERE listening.user_id = :member AND listening.audiobook_id = :item',
+            ['member' => $member->toString(), 'item' => $item->id->toString()],
         );
 
         return $row === false ? new ListeningState() : AudiobookRows::listening($row, $timeline);
@@ -228,10 +240,15 @@ final readonly class ListeningPositionStore implements ListeningPositionStoreInt
         }
     }
 
+    private static function column(ListenedItem $item): string
+    {
+        return $item->isEpisode ? 'podcast_episode_id' : 'audiobook_id';
+    }
+
     private function transaction(): Connection
     {
         return $this->connection->isTransactionActive()
             ? $this->connection
-            : throw new LogicException('Listening positions are written inside the transaction that holds their member and book.');
+            : throw new LogicException('Listening positions are written inside the transaction that holds their member and their book or episode.');
     }
 }

@@ -18,7 +18,7 @@ use App\SpokenAudio\Application\Command\JoinBooksCommand;
 use App\SpokenAudio\Application\Command\SetBookCoverCommand;
 use App\SpokenAudio\Application\Command\SplitBookCommand;
 use App\SpokenAudio\Application\Exception\AudiobookNotFoundException;
-use App\SpokenAudio\Application\Exception\InvalidBookCorrectionException;
+use App\SpokenAudio\Application\Exception\InvalidCorrectionException;
 use App\SpokenAudio\Application\Port\AudiobookCatalogReadInterface;
 use App\SpokenAudio\Interface\Request\CorrectAudiobookRequest;
 use App\SpokenAudio\Interface\Request\JoinAudiobooksRequest;
@@ -307,7 +307,7 @@ final readonly class AudiobookAdministrationController
         $id = PublicId::fromString($publicId);
         $file = $request->files->get('cover');
         if (!$file instanceof UploadedFile || !$file->isValid()) {
-            throw InvalidBookCorrectionException::because('cover');
+            throw InvalidCorrectionException::because('cover');
         }
         $this->dispatch(new SetBookCoverCommand($id, $file->getPathname()));
 

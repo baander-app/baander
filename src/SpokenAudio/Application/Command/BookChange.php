@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Application\Command;
 
-use App\SpokenAudio\Application\Exception\InvalidBookCorrectionException;
+use App\SpokenAudio\Application\Exception\InvalidCorrectionException;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\BookField;
 
@@ -32,11 +32,11 @@ final readonly class BookChange
         return array_map(BookField::from(...), array_unique($names)) |> array_values(...);
     }
 
-    /** @throws InvalidBookCorrectionException when nothing is changed or a value is not possible */
+    /** @throws InvalidCorrectionException when nothing is changed or a value is not possible */
     public function applyTo(BookFacts $current): BookFacts
     {
         if ($this->fields === []) {
-            throw InvalidBookCorrectionException::because('nothing');
+            throw InvalidCorrectionException::because('nothing');
         }
         $facts = new BookFacts(
             title: $this->text('title', $current->title),
@@ -53,10 +53,10 @@ final readonly class BookChange
         );
 
         return match (true) {
-            $facts->title === null => throw InvalidBookCorrectionException::because('title'),
-            $facts->cut() != $facts => throw InvalidBookCorrectionException::because('length'),
-            $facts->year !== null && ($facts->year < 1000 || $facts->year > 9999) => throw InvalidBookCorrectionException::because('year'),
-            $facts->series === null && ($this->fields['seriesPlace'] ?? null) !== null => throw InvalidBookCorrectionException::because('place'),
+            $facts->title === null => throw InvalidCorrectionException::because('title'),
+            $facts->cut() != $facts => throw InvalidCorrectionException::because('length'),
+            $facts->year !== null && ($facts->year < 1000 || $facts->year > 9999) => throw InvalidCorrectionException::because('year'),
+            $facts->series === null && ($this->fields['seriesPlace'] ?? null) !== null => throw InvalidCorrectionException::because('place'),
             // Without its series a place means nothing.
             $facts->series === null => $facts->replacedBy(new BookFacts(), [BookField::Series]),
             default => $facts,
@@ -65,7 +65,7 @@ final readonly class BookChange
 
     private function text(string $field, ?string $current): ?string
     {
-        return array_key_exists($field, $this->fields) ? self::filled($this->fields[$field]) : $current;
+        return array_key_exists($field, $this->fields) ? CorrectedText::filled($this->fields[$field]) : $current;
     }
 
     /**
@@ -77,16 +77,9 @@ final readonly class BookChange
     {
         return !array_key_exists($field, $this->fields)
             ? $current
-            : array_map(self::filled(...), $this->fields[$field] ?? [])
+            : array_map(CorrectedText::filled(...), $this->fields[$field] ?? [])
                 |> (static fn (array $names): array => array_filter($names, is_string(...)))
                 |> array_unique(...)
                 |> array_values(...);
-    }
-
-    private static function filled(?string $text): ?string
-    {
-        $text = mb_trim($text ?? '');
-
-        return $text === '' ? null : $text;
     }
 }

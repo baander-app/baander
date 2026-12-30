@@ -23,6 +23,9 @@ final readonly class NameReading
     /** A number that names a year and counts nothing. */
     public const string YEAR = '(?:1[89]|20)\d\d(?!\d)';
 
+    /** A name in lower case that underscores separate is that of a file, which some programs write into tags. */
+    public const string FILE_NAME = '~^[^\p{Lu}\s]*_[^\p{Lu}\s]*$~u';
+
     /** The name in valid UTF-8 and composed form, which the words above need; macOS writes names decomposed. */
     public static function readable(string $name): string
     {

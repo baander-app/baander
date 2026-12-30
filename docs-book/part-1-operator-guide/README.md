@@ -53,6 +53,7 @@ before carrying a command from one environment to another.
 | Add media, scan again or inspect file-watcher limits | [Library Management](media/library-management.md) |
 | Add magazines and newspapers, or correct their titles and issues | [Reading](media/reading.md) |
 | Add audiobooks, correct them or move them out of a music library | [Audiobooks](media/audiobooks.md) |
+| Add podcasts that were downloaded, and correct shows and episodes | [Podcasts](media/podcasts.md) |
 | Add users or change access, passkeys and OAuth clients | [User Management](administration/user-management.md) |
 | Configure metadata, artwork or lyrics enrichment | [External APIs](media/external-apis.md) |
 | Understand original playback or converted audio/video | [Transcoding](media/transcoding.md) |

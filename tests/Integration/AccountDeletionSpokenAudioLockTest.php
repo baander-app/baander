@@ -8,8 +8,10 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\SpokenAudio\Application\Command\ReportListeningPositionCommand;
 use App\SpokenAudio\Application\CommandHandler\ListeningChange;
+use App\SpokenAudio\Application\CommandHandler\ListeningProgress;
 use App\SpokenAudio\Application\CommandHandler\ReportListeningPositionHandler;
 use App\SpokenAudio\Application\Port\BookTimelinesInterface;
+use App\SpokenAudio\Application\Port\EpisodeTimelinesInterface;
 use App\SpokenAudio\Application\Query\ListeningState;
 use App\SpokenAudio\Domain\Model\Audiobook;
 use App\SpokenAudio\Domain\Model\AudiobookFile;
@@ -186,9 +188,13 @@ final class AccountDeletionSpokenAudioLockTest extends TestCase
         });
 
         return new ReportListeningPositionHandler(
-            new ListeningChange($positions, $timelines, PartyCreationRace::transaction(ArtistImportIdentityRace::entityManager($this->writer), null)),
-            $positions,
-            new NativeClock(),
+            new ListeningChange(
+                $positions,
+                $timelines,
+                $this->createStub(EpisodeTimelinesInterface::class),
+                PartyCreationRace::transaction(ArtistImportIdentityRace::entityManager($this->writer), null),
+            ),
+            new ListeningProgress($positions, new NativeClock()),
         )(new ReportListeningPositionCommand(
             $this->member['id'],
             $this->books[$book]->getPublicId(),

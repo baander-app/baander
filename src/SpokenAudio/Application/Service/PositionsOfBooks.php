@@ -22,11 +22,13 @@ final readonly class PositionsOfBooks
      * Holds the books whose files change, and the positions in them. Runs before the first row of a file
      * is written: a report holds its book while it waits for a file.
      *
+     * @param FilesAtWork<AudiobookFile> $files
+     *
      * @return list<MemberPosition>
      */
     public function hold(FilesAtWork $files): array
     {
-        $formerBooks = $files->formerBooks();
+        $formerBooks = $files->formerOwners();
         $touched = [];
         foreach ([...$files->added(), ...$files->changed()] as $file) {
             $touched[] = $file->getBookId()->toString();
@@ -40,6 +42,7 @@ final readonly class PositionsOfBooks
     /**
      * Runs once the files are in their books, and before the emptied books are deleted.
      *
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<MemberPosition> $positions held before
      */
     public function follow(FilesAtWork $files, array $positions): void
@@ -65,7 +68,7 @@ final readonly class PositionsOfBooks
             ));
         }, $playing);
 
-        [$changed, $dropped] = $this->transfer->of($positions, $files->formerBooks(), $books, $timelines);
+        [$changed, $dropped] = $this->transfer->of($positions, $files->formerOwners(), $books, $timelines);
         $this->positions->rewrite($changed, $dropped);
     }
 }

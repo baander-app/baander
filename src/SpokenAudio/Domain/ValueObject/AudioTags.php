@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Domain\ValueObject;
 
-/** What the tags of an audio file say of the book and of the file's place in it. */
+/** What the tags of an audio file say of the book and of the file's place in it, or of the episode and its show. */
 final readonly class AudioTags
 {
     /**
@@ -12,6 +12,9 @@ final readonly class AudioTags
      * @param list<string> $albumArtists
      * @param list<string> $narrators    or the composers, where many programs keep them
      * @param ?string      $date         as the tag writes it, beginning with the year
+     * @param ?string      $comment      of a file without a description
+     * @param ?string      $feedUrl      of the podcast that the file is an episode of
+     * @param ?string      $episodeId    the ID that the feed gives the episode
      */
     public function __construct(
         public ?string $album = null,
@@ -29,6 +32,11 @@ final readonly class AudioTags
         public ?string $description = null,
         public ?string $asin = null,
         public ?string $isbn = null,
+        public ?string $comment = null,
+        public ?int $season = null,
+        public ?int $episode = null,
+        public ?string $feedUrl = null,
+        public ?string $episodeId = null,
     ) {}
 
     /** @return array<string, int|string|list<string>> the tags that the file has */

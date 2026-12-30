@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\SpokenAudio\Application\Command;
 
 use App\SpokenAudio\Application\Command\BookChange;
-use App\SpokenAudio\Application\Exception\InvalidBookCorrectionException;
+use App\SpokenAudio\Application\Exception\InvalidCorrectionException;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\BookField;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -36,7 +36,7 @@ final class BookChangeTest extends TestCase
     #[DataProvider('impossible')]
     public function testRefusesWhatIsNotPossible(array $fields, string $message): void
     {
-        $this->expectException(InvalidBookCorrectionException::class);
+        $this->expectException(InvalidCorrectionException::class);
         $this->expectExceptionMessage($message);
 
         new BookChange($fields)->applyTo(self::current());

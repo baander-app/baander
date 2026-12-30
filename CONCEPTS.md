@@ -830,10 +830,6 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 ## Reading and spoken audio
 
-Podcast show is planned; the
-[audiobook and podcast plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md)
-introduces it.
-
 ### Publication
 
 A titled magazine, newspaper or other PDF in a library of the type `publication`. It
@@ -883,20 +879,28 @@ scan moves it to another book, and a new file beside it joins the same one.
 
 ### Podcast show
 
-A folder of podcast episodes in a podcast library. It is not a series, which holds
-videos.
+A folder of [podcast episodes](#podcast-episode) in a podcast library, with those in its season
+folders. It is not a series, which holds videos. A member can turn its order around and give it a
+speed.
+
+### Podcast episode
+
+One audio file of a [podcast show](#podcast-show), known by its [audio digest](#audio-digest). It
+has the date on which it came out, and what told that date. The date is uncertain when only the
+time of the file tells it.
 
 ### Listening position
 
-The file and offset at which a member stopped in an [audiobook](#audiobook) or a podcast
-episode, with the time in the whole item. The time serves only while the file does not
+The file and offset at which a member stopped in an [audiobook](#audiobook) or a
+[podcast episode](#podcast-episode), with the time in the whole item. The time serves only while the file does not
 play. A [resume position](#resume-position) is the counterpart for videos.
 
 ### Finished mark
 
-The time at which a member reached the last minute of an [audiobook](#audiobook) or marked it
-as finished. It takes the place of the [listening position](#listening-position), so the book
-opens at its beginning, and playing it again takes the mark away.
+The time at which a member reached the last minute of an [audiobook](#audiobook) or a
+[podcast episode](#podcast-episode), or marked it as finished. It takes the place of the
+[listening position](#listening-position), so the item opens at its beginning, and playing it again
+takes the mark away.
 
 ## Recommendations
 

@@ -1,0 +1,432 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\SpokenAudio;
+
+use App\Library\Domain\ValueObject\LibraryType;
+use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
+use App\SpokenAudio\Application\DTO\ReadAudioFile;
+use App\Transcode\Application\Exception\MediaProbeTimeoutException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Filesystem\Filesystem;
+
+final class PodcastImportTest extends KernelTestCase
+{
+    use ScansSpokenAudio;
+
+    protected function setUp(): void
+    {
+        self::bootKernel();
+        $this->scanFolderOf(LibraryType::Podcast);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeFolders();
+        parent::tearDown();
+    }
+
+    public function testAFolderIsAShowWithTheEpisodesOfItsSeasonsAndNothingOfItIsMusic(): void
+    {
+        $show = ['album' => 'Harbour Talk', 'artist' => 'Nora Ellis', 'feed' => 'https://baander.app/feeds/harbour'];
+        $this->mp3('Harbour/Trailer.mp3', 'trailer', [...$show, 'title' => 'Trailer', 'released' => '2025-12-24']);
+        $this->mp3('Harbour/Season 1/01.mp3', 'one', [...$show, 'title' => 'The Old Pier', 'released' => '2026-01-07', 'guid' => 'harbour-1', 'description' => 'How it was built.']);
+        // One episode was released as part of another podcast too.
+        $this->mp3('Harbour/Season 2/01.mp3', 'two', ['album' => 'Sea Notes', 'title' => 'The New Pier', 'released' => '2026-02-04']);
+
+        self::assertCount(1, $this->scanAndImport());
+
+        self::assertSame([['Harbour Talk', 'Nora Ellis', 'https://baander.app/feeds/harbour', 'Harbour']], $this->shows());
+        self::assertSame(
+            [
+                ['Trailer', '2025-12-24', 'tag', null, null, null, null],
+                ['The Old Pier', '2026-01-07', 'tag', 1, 1, 'How it was built.', 'harbour-1'],
+                ['The New Pier', '2026-02-04', 'tag', 2, 1, null, null],
+            ],
+            $this->episodes('title, published_on, date_source, season, number, description, guid'),
+        );
+        foreach (['albums', 'artists', 'genres', 'songs'] as $table) {
+            self::assertSame(0, $this->connection()->fetchOne("SELECT count(*) FROM {$table}"), "The import adds nothing to {$table}.");
+        }
+    }
+
+    public function testDatesOfTagsSidecarsAndNamesSortTogetherAndThatOfAFileIsMarked(): void
+    {
+        $this->mp3('Harbour/Rfc.mp3', 'a', ['released' => 'Sun, 01 Mar 2026 06:00:00 +0200']);
+        $this->mp3('Harbour/Iso.mp3', 'b', ['released' => '2026-02-20T10:00:00Z']);
+        $this->mp3('Harbour/2026-02-25 - Named.mp3', 'c');
+        $this->mp3('Harbour/Saved.mp3', 'd');
+        $this->file('Harbour/Saved.info.json', (string) json_encode(['title' => 'Saved', 'upload_date' => '20260227']));
+        $this->mp3('Harbour/Compact.mp3', 'e', ['released' => '20260222']);
+        $this->mp3('Harbour/Year.mp3', 'f', ['date' => '2026']);
+        $this->mp3('Harbour/Unknown.mp3', 'g');
+        touch($this->root . '/Harbour/Unknown.mp3', (int) strtotime('2026-02-23T12:00:00Z'));
+
+        $this->scanAndImport();
+
+        self::assertSame(
+            [
+                ['Year', '2026-01-01', 'year'],
+                ['Iso', '2026-02-20', 'tag'],
+                ['Compact', '2026-02-22', 'tag'],
+                ['Unknown', '2026-02-23', 'file'],
+                ['Named', '2026-02-25', 'name'],
+                ['Saved', '2026-02-27', 'sidecar'],
+                ['Rfc', '2026-03-01', 'tag'],
+            ],
+            $this->episodes('title, published_on, date_source'),
+        );
+    }
+
+    public function testTheTimeOfAFileThatNothingElseDatesStaysWhenItsTagsChange(): void
+    {
+        $this->mp3('Harbour/Unknown.mp3', 'a');
+        touch($this->root . '/Harbour/Unknown.mp3', (int) strtotime('2026-02-23T12:00:00Z'));
+        $this->scanAndImport();
+
+        $this->mp3('Harbour/Unknown.mp3', 'a', ['title' => 'The Old Pier']);
+        $this->scanAndImport();
+
+        self::assertSame([['The Old Pier', '2026-02-23', 'file']], $this->episodes('title, published_on, date_source'));
+    }
+
+    public function testFilesBesideAnEpisodeAndInTheFolderDescribeThemAlsoWhenTheyArriveLater(): void
+    {
+        $this->mp3('Harbour/one.mp3', 'one', ['album' => 'harbour_talk']);
+        $this->mp3('Harbour/two.mp3', 'two', ['album' => 'harbour_talk']);
+        $this->scanAndImport();
+        self::assertSame(['one', 'two'], array_column($this->episodes('title', 'sort_key'), 0));
+
+        $this->file('Harbour/tvshow.nfo', '<tvshow><title>Harbour Talk</title><studio>Coast Radio</studio><plot>Boats.</plot></tvshow>');
+        $this->file('Harbour/one.info.json', "\xEF\xBB\xBF" . json_encode(['title' => 'The Old Pier', 'timestamp' => 1772323200, 'season_number' => 3, 'episode_number' => 4, 'description' => '<p>First.</p><p>Then.</p>', 'id' => 'h-1']));
+        // Without a declaration, and in the encoding of Windows.
+        $this->file('Harbour/two.nfo', iconv('UTF-8', 'Windows-1252', '<episodedetails><title>Bådehavnen</title><aired>2026-03-08</aired><season>-1</season><plot>Både.</plot></episodedetails>') ?: '');
+        $this->file('Harbour/._two.nfo', "\0\5\x16\7");
+        $this->scanAndImport();
+
+        self::assertSame([['Harbour Talk', 'Coast Radio', null, 'Harbour']], $this->shows());
+        self::assertSame(
+            [['The Old Pier', '2026-03-01', 'sidecar', 3, 4, "First.\nThen.", 'h-1'], ['Bådehavnen', '2026-03-08', 'sidecar', null, null, 'Både.', null]],
+            $this->episodes('title, published_on, date_source, season, number, description, guid'),
+        );
+    }
+
+    /**
+     * @param array<string, string> $files    the audio by path
+     * @param list<string>          $expected the titles of the shows
+     */
+    #[DataProvider('foldersNamedByNumbers')]
+    public function testAFolderThatIsNamedByANumberAloneIsAShowInTheLibraryAndASeasonBelowOne(array $files, array $expected): void
+    {
+        foreach ($files as $name => $audio) {
+            $this->mp3($name, $audio);
+        }
+
+        $this->scanAndImport();
+
+        self::assertSame($expected, array_column($this->shows(), 0));
+        self::assertCount(count($files), $this->episodes('title'));
+    }
+
+    /** @return iterable<string, array{array<string, string>, list<string>}> */
+    public static function foldersNamedByNumbers(): iterable
+    {
+        yield 'a show named by a year' => [['1984/The Old Pier.mp3' => 'a'], ['1984']];
+        yield 'a show named by a short number' => [['5/The Old Pier.mp3' => 'a'], ['5']];
+        yield 'a folder for each year' => [['Harbour/2025/Pier.mp3' => 'a', 'Harbour/2026/Boats.mp3' => 'b'], ['Harbour']];
+    }
+
+    public function testLooseFilesAreTheEpisodesOfAShowWithTheNameOfTheLibrarysFolder(): void
+    {
+        $this->mp3('The Old Pier.mp3', 'a');
+
+        $this->scanAndImport();
+
+        self::assertSame([[basename($this->root), null, null, '']], $this->shows());
+    }
+
+    public function testAScanOfUnchangedFilesWritesNothing(): void
+    {
+        $this->mp3('Harbour/01.mp3', 'a', ['album' => 'Harbour Talk'], picture: self::picture());
+        $this->mp3('Harbour/02.mp3', 'b', ['album' => 'Harbour Talk']);
+        $this->file('Harbour/02.info.json', '{"title": "Boats", "upload_date": "20260301"}');
+        $this->file('Harbour/02.jpg', self::picture(90));
+        $this->scanAndImport();
+        $before = $this->rows();
+
+        self::assertSame([], $this->scan());
+        $this->scanAndImport(rescan: true);
+
+        self::assertSame($before, $this->rows());
+    }
+
+    public function testARenamedFolderKeepsTheShowAndItsEpisodesAlsoWhenTheyWereRetagged(): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        foreach ([1, 2, 3] as $number) {
+            $this->mp3("Harbor/0{$number}.mp3", "part {$number}", ['title' => "Part {$number}"]);
+        }
+        $this->scanAndImport();
+        $before = $this->ids();
+
+        new Filesystem()->remove($this->root . '/Harbor');
+        foreach ([1, 2, 3] as $number) {
+            $this->mp3("Harbour Talk/Season 1/Episode {$number}.mp3", "part {$number}", ['title' => "Pier {$number}", 'album' => 'Harbour Talk']);
+        }
+        $this->scanAndImport();
+
+        self::assertSame($before, $this->ids());
+        self::assertSame(['Harbour Talk', 'Other'], array_column($this->shows(), 0));
+    }
+
+    /** The first message of a folder holds a part of its episodes only. */
+    public function testARenamedFolderWithMoreEpisodesThanAMessageHoldsStaysOneShow(): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        for ($number = 1; $number <= 130; $number++) {
+            $this->mp3("Harbor/{$number}.mp3", "part {$number}", milliseconds: 240);
+        }
+        self::assertCount(3, $this->scanAndImport());
+        $before = $this->ids();
+        self::assertCount(131, $before);
+
+        new Filesystem()->rename($this->root . '/Harbor', $this->root . '/Harbour');
+        $this->scanAndImportAtOnce();
+
+        self::assertSame($before, $this->ids());
+    }
+
+    public function testShowsThatSwapTheirFoldersStayWhatTheyAreAlsoWhenTheImportFollowsTheScanClosely(): void
+    {
+        foreach (['Harbour' => 'a', 'Sea' => 'b', 'Tower' => 'c'] as $folder => $audio) {
+            $this->mp3("{$folder}/1.mp3", "{$audio}1");
+            $this->mp3("{$folder}/2.mp3", "{$audio}2");
+        }
+        $this->scanAndImport();
+        $before = $this->ids();
+
+        foreach (['Harbour' => 'x', 'Sea' => 'Harbour', 'Tower' => 'Sea', 'x' => 'Tower'] as $from => $to) {
+            new Filesystem()->rename("{$this->root}/{$from}", "{$this->root}/{$to}");
+        }
+        $this->scanAndImportAtOnce();
+
+        self::assertSame($before, $this->ids());
+        self::assertSame(['Harbour', 'Sea', 'Tower'], array_column($this->shows(), 3));
+    }
+
+    public function testFilesWhoseNamesWereSwappedStayWhatTheyAre(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Harbour/2.mp3', 'b');
+        $this->scanAndImport();
+        $before = $this->ids();
+
+        foreach (['1' => 'x', '2' => '1', 'x' => '2'] as $from => $to) {
+            new Filesystem()->rename("{$this->root}/Harbour/{$from}.mp3", "{$this->root}/Harbour/{$to}.mp3");
+        }
+        $this->scanAndImport();
+
+        self::assertSame($before, $this->ids());
+    }
+
+    public function testAnotherEpisodeUnderAKnownNameIsNewAndABetterRecordingIsNot(): void
+    {
+        $this->mp3('Harbour/latest.mp3', 'a', ['title' => 'The Old Pier', 'guid' => 'h-1']);
+        $this->mp3('Harbour/pilot.mp3', 'b', ['title' => 'Pilot']);
+        $this->scanAndImport();
+        [$pier, $pilot] = [$this->idOf('The Old Pier'), $this->idOf('Pilot')];
+
+        $this->mp3('Harbour/latest.mp3', 'c', ['title' => 'The Old Pier', 'guid' => 'h-2']);
+        $this->mp3('Harbour/pilot.mp3', 'd', ['title' => 'pilot']);
+        $this->scanAndImport();
+
+        self::assertSame($pilot, $this->idOf('pilot'));
+        self::assertSame(
+            [[null, 'h-1', $pier], ['Harbour/latest.mp3', 'h-2', $this->connection()->fetchOne("SELECT id FROM podcast_episodes WHERE guid = 'h-2'")]],
+            $this->connection()->fetchAllNumeric("SELECT substring(path FROM 'Harbour/.*'), guid, id FROM podcast_episodes WHERE title = 'The Old Pier' ORDER BY guid"),
+        );
+    }
+
+    public function testACopiedFolderIsAnotherShowAndLeavesTheFirstAlone(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Harbour/2.mp3', 'b');
+        $this->scanAndImport();
+        $before = $this->ids();
+
+        new Filesystem()->mirror($this->root . '/Harbour', $this->root . '/Backup');
+        $this->scanAndImport();
+
+        self::assertCount(4, $this->ids());
+        self::assertSame($before, array_intersect_key($this->ids(), $before));
+        self::assertSame(['Backup', 'Harbour'], array_column($this->shows(), 0));
+    }
+
+    public function testEpisodesThatMoveIntoAnotherShowEmptyTheirOwn(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Sea/1.mp3', 'b');
+        $this->scanAndImport();
+        $episodes = array_column($this->ids(), 0);
+
+        new Filesystem()->rename($this->root . '/Sea/1.mp3', $this->root . '/Harbour/2.mp3');
+        new Filesystem()->remove($this->root . '/Sea');
+        $this->scanAndImport();
+
+        self::assertSame($episodes, array_column($this->ids(), 0));
+        self::assertSame(['Harbour'], array_column($this->shows(), 0));
+    }
+
+    public function testAnEpisodeWhoseFileWentAndCameBackIsTheSame(): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        $this->mp3('Harbour/1.mp3', 'a', ['album' => 'Harbour Talk']);
+        $this->scanAndImport();
+        $before = $this->rows();
+
+        new Filesystem()->rename($this->root . '/Harbour', $this->root . '.away');
+        $this->scanAndImport();
+        self::assertSame($before['episodes'], $this->rows()['episodes']);
+        new Filesystem()->rename($this->root . '.away', $this->root . '/Harbour');
+        $this->scanAndImport();
+
+        self::assertSame($before['shows'], $this->rows()['shows']);
+    }
+
+    public function testEpisodesThatAreGoneNoLongerNameTheShow(): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        foreach ([1, 2, 3] as $number) {
+            $this->mp3("Harbour/{$number}.mp3", "a{$number}", ['album' => 'Harbour Talk']);
+        }
+        $this->scanAndImport();
+
+        new Filesystem()->remove($this->root . '/Harbour');
+        $this->mp3('Harbour/New.mp3', 'b', ['album' => 'Sea Notes']);
+        $this->scanAndImport();
+
+        self::assertSame(['Other', 'Sea Notes'], array_column($this->shows(), 0));
+        self::assertCount(5, $this->episodes('title'));
+    }
+
+    public function testTheEpisodesOfAShowShareOneImageOfTheirPictureAndTheFolderSetsThatOfTheShow(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a', picture: self::picture(100));
+        $this->mp3('Harbour/2.mp3', 'b', picture: self::picture(100));
+        $this->mp3('Harbour/3.mp3', 'c');
+        $this->file('Harbour/3.png', self::picture(200));
+        $this->scanAndImport();
+
+        self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM images'));
+        [$one, $two, $three] = array_column($this->episodes('cover_image_id', 'sort_key'), 0);
+        self::assertSame($one, $two);
+        self::assertNotSame($one, $three);
+        self::assertSame($one, $this->connection()->fetchOne('SELECT cover_image_id FROM podcast_shows'));
+
+        $this->file('Harbour/folder.jpg', self::picture(250));
+        $this->scanAndImport();
+        self::assertNotContains($this->connection()->fetchOne('SELECT cover_image_id FROM podcast_shows'), [null, $one, $three]);
+        self::assertSame(3, $this->connection()->fetchOne('SELECT count(*) FROM images'));
+
+        foreach ([1, 2] as $number) {
+            $this->mp3("Harbour/{$number}.mp3", $number === 1 ? 'a' : 'b');
+        }
+        $this->scanAndImport();
+        self::assertSame([null, null, $three], array_column($this->episodes('cover_image_id', 'sort_key'), 0));
+        self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM images'));
+    }
+
+    public function testAFileThatCannotBePlayedIsKeptWithAReason(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->file('Harbour/2.mp3', self::picture());
+        $this->scanAndImport();
+
+        self::assertSame([['1', 'readable'], ['2', 'unsupported']], $this->episodes('title, condition', 'sort_key'));
+    }
+
+    public function testEndlessTextsAndImpossibleTimesAreCutSoThatTheEpisodesBesideThemAreImported(): void
+    {
+        $long = str_repeat('Endless title ', 80_000);
+        $this->mp3('Harbour/1.mp3', 'a', ['title' => $long, 'album' => $long, 'artist' => $long, 'description' => $long, 'guid' => $long, 'released' => '9999-99-99', 'feed' => 'https://baander.app/' . $long]);
+        $this->mp3('Harbour/2.mp3', 'b', ['title' => 'The Old Pier']);
+        $this->file('Harbour/podcast.nfo', '<podcast><title>' . substr($long, 0, 100_000) . '</title></podcast>');
+        $this->file('Harbour/2.info.json', (string) json_encode([
+            'timestamp' => 1e300, 'episode_number' => 99_999_999_999, 'season_number' => -4, 'upload_date' => '20269999', 'description' => "Broken\0 text",
+        ]));
+
+        $this->scanAndImport();
+
+        self::assertSame([[500, 500, 20_000, 500, 'file']], $this->connection()->fetchAllNumeric(
+            'SELECT length(show.title), length(episode.title), length(episode.description), length(guid), date_source FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id WHERE episode.title LIKE \'Endless%\'',
+        ));
+        self::assertNull($this->connection()->fetchOne('SELECT feed_url FROM podcast_shows'));
+        self::assertSame([['The Old Pier', null, 2, 'Broken text', 'file']], $this->connection()->fetchAllNumeric(
+            'SELECT title, season, number, description, date_source FROM podcast_episodes WHERE title = \'The Old Pier\'',
+        ));
+    }
+
+    public function testAFileThatCannotBeReadInTimeFailsAlone(): void
+    {
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Harbour/2.mp3', 'b');
+        $reader = self::getContainer()->get(AudioFileReaderInterface::class);
+        $slow = $this->createStub(AudioFileReaderInterface::class);
+        $slow->method('read')->willReturnCallback(static fn (string $path): ReadAudioFile => str_ends_with($path, '1.mp3')
+            ? throw new MediaProbeTimeoutException('too slow')
+            : $reader->read($path));
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        self::getContainer()->set(AudioFileReaderInterface::class, $slow);
+
+        try {
+            $this->scanAndImport();
+            self::fail('The message has to be tried again.');
+        } catch (RuntimeException $failure) {
+            self::assertStringContainsString('Harbour/1.mp3', $failure->getMessage());
+        }
+
+        self::assertSame(['2'], array_column($this->episodes('title'), 0));
+    }
+
+    /** @return list<array{string, ?string, ?string, ?string}> title, author, feed and folder, by title */
+    private function shows(): array
+    {
+        return $this->connection()->fetchAllNumeric('SELECT title, author, feed_url, folder FROM podcast_shows ORDER BY title');
+    }
+
+    /** @return list<list<mixed>> */
+    private function episodes(string $columns, string $order = 'published_at'): array
+    {
+        return $this->connection()->fetchAllNumeric("SELECT {$columns} FROM podcast_episodes ORDER BY {$order}, sort_key");
+    }
+
+    private function idOf(string $title): string
+    {
+        return (string) $this->connection()->fetchOne('SELECT id FROM podcast_episodes WHERE title = ? AND path IS NOT NULL', [$title]);
+    }
+
+    /** @return array<string, array{string, string}> the episode and its show by the digest of the audio, or by the episode for a copy */
+    private function ids(): array
+    {
+        $ids = [];
+        foreach ($this->connection()->fetchAllAssociative('SELECT audio_hash, id, show_id FROM podcast_episodes ORDER BY audio_hash, created_at, id') as $row) {
+            $key = isset($ids[$row['audio_hash']]) ? $row['id'] : $row['audio_hash'];
+            $ids[$key] = [$row['id'], $row['show_id']];
+        }
+
+        return $ids;
+    }
+
+    /** @return array<string, array<string, array<string, mixed>>> every row an import writes, by ID, with its system version */
+    private function rows(): array
+    {
+        return array_map(
+            fn (string $table): array => $this->connection()->fetchAllAssociativeIndexed("SELECT id AS key, xmin::text AS version, * FROM $table ORDER BY id"),
+            ['shows' => 'podcast_shows', 'episodes' => 'podcast_episodes', 'images' => 'images'],
+        );
+    }
+}

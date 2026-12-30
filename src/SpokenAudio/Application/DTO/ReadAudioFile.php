@@ -10,9 +10,13 @@ use App\SpokenAudio\Domain\ValueObject\Chapter;
 /** What was read from an audio file and the cue sheet beside it, before any of it is stored. */
 final readonly class ReadAudioFile
 {
-    /** @param list<Chapter> $chapters as the file lists them, in the order of time, also past its end */
+    /**
+     * @param list<Chapter> $chapters  as the file lists them, in the order of time, also past its end
+     * @param ?string       $coverHash digest of the picture in the file, when it can be a cover
+     */
     public function __construct(
         public AudioFileContents $contents,
         public array $chapters = [],
+        public ?string $coverHash = null,
     ) {}
 }

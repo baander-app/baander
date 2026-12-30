@@ -1005,7 +1005,7 @@ services:
         alias: App\Media\Application\Service\DeliveryDecisionService
 
     App\Media\Application\Port\SpokenItemsInterface:
-        alias: App\SpokenAudio\Infrastructure\PlayableBooks
+        alias: App\SpokenAudio\Infrastructure\PlayableItems
 
     App\Media\Application\Port\SpokenSourcePortInterface:
         alias: App\Media\Infrastructure\Service\SpokenSourceService

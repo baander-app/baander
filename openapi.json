@@ -3340,7 +3340,7 @@
                     {
                         "name": "mediaType",
                         "in": "query",
-                        "description": "Filter by media type",
+                        "description": "Filter by media type. Only music and movies are recorded; where the member is in podcast episodes answers /api/user/continue-listening/episodes",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -36679,6 +36679,1476 @@
                 }
             }
         },
+        "/api/admin/podcasts/shows/{publicId}": {
+            "get": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "Show a podcast show with what was corrected",
+                "description": "Also answers a show none of whose episodes is there.",
+                "operationId": "adminPodcastShowShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredPodcastShowResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "Correct what a podcast show is",
+                "description": "Corrected fields survive a rescan, whatever tags, folders and other files say.",
+                "operationId": "adminPodcastShowCorrect",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectPodcastShowRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The corrected show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredPodcastShowResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No field, an empty title, or a text that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/podcasts/shows/{publicId}/cover": {
+            "post": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "Choose the cover of a podcast show",
+                "description": "The picture survives a rescan, whatever pictures the folder and the episodes hold.",
+                "operationId": "adminPodcastShowCoverSet",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "cover": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "description": "Image file (jpeg, png, or webp, max 10 MB)"
+                                    }
+                                },
+                                "required": [
+                                    "cover"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The show with its new cover",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredPodcastShowResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No file, one that is too large, or no picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/podcasts/shows/{publicId}/episodes": {
+            "get": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "List all episodes of a podcast show, the newest first",
+                "operationId": "adminPodcastShowEpisodes",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The episodes, also those that cannot be played or are gone",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/AdministeredPodcastEpisodeResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/podcasts/episodes/{publicId}": {
+            "get": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "Show an episode with its file and what was corrected",
+                "description": "Also answers an episode whose file is gone.",
+                "operationId": "adminPodcastEpisodeShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The episode",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredPodcastEpisodeResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "Correct what an episode is",
+                "description": "Corrected fields survive a rescan, whatever tags, names and other files say.",
+                "operationId": "adminPodcastEpisodeCorrect",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectPodcastEpisodeRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The corrected episode",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredPodcastEpisodeResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No field, an empty title, an impossible date or number, or a text that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/podcasts/review": {
+            "get": {
+                "tags": [
+                    "Admin - Podcasts"
+                ],
+                "summary": "List episodes that cannot be played, and those whose date only the time of their file tells",
+                "operationId": "adminPodcastReview",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What to look at, by show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PodcastEpisodeReviewResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "List podcast shows",
+                "operationId": "podcastShowIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title or the author",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Without it by title",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "title_asc",
+                                "title_desc",
+                                "latest_desc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Shows of which an episode is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PodcastShowResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit, library or order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows/{publicId}": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Get a podcast show",
+                "operationId": "podcastShowShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastShowDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found, or no episode of it can be played",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows/{publicId}/episodes": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "List the episodes of a show",
+                "description": "In the order that the member chose for the show, the newest first without a choice.",
+                "operationId": "podcastShowEpisodes",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The episodes that can be played",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PodcastEpisodeResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows/{publicId}/order": {
+            "put": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Choose whether a show lists its oldest or its newest episode first",
+                "description": "With the oldest first, Continue Listening offers the episode that follows the last finished one.",
+                "operationId": "podcastShowOrder",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetPodcastShowOrderRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "How the member hears the show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastShowChoiceResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid order",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/shows/{publicId}/speed": {
+            "put": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Set how fast the episodes of a show play for the member",
+                "description": "The default speed is the setting spoken_audio.speed_percent at /api/user/settings.",
+                "operationId": "podcastShowSpeed",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Show public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetPodcastShowSpeedRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "How the member hears the show",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastShowChoiceResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid speed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/episodes": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "List the episodes of all shows, the newest first",
+                "operationId": "podcastEpisodeIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title, or of the title or the author of the show",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The episodes that can be played",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/PodcastEpisodeResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/episodes/{publicId}": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Get an episode with its description and chapters",
+                "operationId": "podcastEpisodeShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The episode",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PodcastEpisodeDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found, or it cannot be played",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/continue-listening/episodes": {
+            "get": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "List the podcast episodes to continue with, the last played first",
+                "description": "These are the episodes that the member started and did not finish. A show with the oldest episode first of which none is started adds the one that follows the last finished one.",
+                "operationId": "getContinueListeningEpisodes",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Started episodes, and the next ones of shows with the oldest episode first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/ContinuedPodcastEpisodeResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/episodes/{publicId}/position": {
+            "put": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Report where the member is in an episode",
+                "description": "The file has the ID of the episode. The last minute finishes the episode, and the first 30 seconds of one that was not started store nothing.",
+                "operationId": "podcastEpisodePosition",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ListeningPositionRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state, which is that of a newer report if there is one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ListeningStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found, or the file is not its own",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid file, offset or time",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/podcasts/episodes/{publicId}/finished": {
+            "put": {
+                "tags": [
+                    "Podcasts"
+                ],
+                "summary": "Mark an episode as finished, or as not started",
+                "operationId": "podcastEpisodeFinished",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Episode public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetPodcastEpisodeFinishedRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ListeningStateResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Episode not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/transcode/artifacts/{jobPublicId}/{generation}/master.m3u8": {
             "get": {
                 "tags": [
@@ -45554,7 +47024,7 @@
                 "properties": {
                     "file": {
                         "type": "string",
-                        "description": "The file that plays, one of those of the book",
+                        "description": "The file that plays, one of those of the book, or the ID of the episode",
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
                     "offsetMs": {
@@ -45600,6 +47070,98 @@
                 },
                 "required": [
                     "speed"
+                ]
+            },
+            "CorrectPodcastShowRequest": {
+                "type": "object",
+                "description": "At least one field. One left out stays as it is, and null empties it; only the title cannot be empty.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                    },
+                    "author": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 500
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 20000
+                    }
+                }
+            },
+            "CorrectPodcastEpisodeRequest": {
+                "type": "object",
+                "description": "At least one field. One left out stays as it is, and null empties it; the title and the date cannot be empty.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date"
+                    },
+                    "season": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 99999
+                    },
+                    "number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 99999
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 20000
+                    }
+                }
+            },
+            "SetPodcastShowOrderRequest": {
+                "type": "object",
+                "properties": {
+                    "oldestFirst": {
+                        "type": "boolean",
+                        "description": "Also decides whether Continue Listening offers the next episode of the show"
+                    }
+                },
+                "required": [
+                    "oldestFirst"
+                ]
+            },
+            "SetPodcastShowSpeedRequest": {
+                "type": "object",
+                "properties": {
+                    "speed": {
+                        "type": "number",
+                        "description": "In steps of 0.05. Null lets the show follow the default speed again",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3
+                    }
+                },
+                "required": [
+                    "speed"
+                ]
+            },
+            "SetPodcastEpisodeFinishedRequest": {
+                "type": "object",
+                "properties": {
+                    "finished": {
+                        "type": "boolean",
+                        "description": "False removes the mark and the position"
+                    }
+                },
+                "required": [
+                    "finished"
                 ]
             },
             "CreateDiscMenuRequest": {
@@ -55250,16 +56812,16 @@
             },
             "ListeningStateResource": {
                 "type": "object",
-                "description": "Where the member stands in the book. A started book has a position, a finished one has finishedAt, and a new one neither",
+                "description": "Where the member stands in a book or an episode. A started one has a position, a finished one has finishedAt, and a new one neither",
                 "properties": {
                     "position": {
                         "type": "object",
-                        "description": "Where to continue; null opens the book at its beginning",
+                        "description": "Where to continue; null opens the item at its beginning",
                         "nullable": true,
                         "properties": {
                             "file": {
                                 "type": "string",
-                                "description": "One of the files that play now",
+                                "description": "One of the files that play now; for an episode its own ID",
                                 "pattern": "^[0-9a-zA-Z_-]{21}$"
                             },
                             "offsetMs": {
@@ -55271,7 +56833,7 @@
                             "timeMs": {
                                 "type": "integer",
                                 "format": "int64",
-                                "description": "From the beginning of the book",
+                                "description": "From the beginning of the item",
                                 "minimum": 0
                             }
                         },
@@ -55284,12 +56846,12 @@
                     "finishedAt": {
                         "type": "string",
                         "format": "date-time",
-                        "description": "When the last minute was reached or the member marked the book as finished",
+                        "description": "When the last minute was reached or the member marked the item as finished",
                         "nullable": true
                     },
                     "speed": {
                         "type": "number",
-                        "description": "Null while the setting spoken_audio.speed_percent of the member holds",
+                        "description": "That of the show for an episode. Null while the setting spoken_audio.speed_percent of the member holds",
                         "nullable": true,
                         "minimum": 0.5,
                         "maximum": 3
@@ -55306,6 +56868,309 @@
                     "finishedAt",
                     "speed",
                     "updatedAt"
+                ]
+            },
+            "AdministeredPodcastShowResource": {
+                "description": "A podcast show with what administrators corrected",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastShowResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "feedUrl": {
+                                "type": "string",
+                                "description": "The address of the feed that the files name. It can hold a key of the subscriber",
+                                "nullable": true
+                            },
+                            "folder": {
+                                "type": "string",
+                                "description": "Below the folder of the library; null while another show has it",
+                                "nullable": true
+                            },
+                            "corrected": {
+                                "type": "array",
+                                "description": "The fields that no scan changes any more",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "title",
+                                        "author",
+                                        "description",
+                                        "cover"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "feedUrl",
+                            "folder",
+                            "corrected"
+                        ]
+                    }
+                ]
+            },
+            "AdministeredPodcastEpisodeResource": {
+                "description": "A podcast episode with its file and with what administrators corrected",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastEpisodeSummaryResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "dateSource": {
+                                "type": "string",
+                                "description": "What tells the date. That of a `file` is the time at which it was written, which is uncertain",
+                                "enum": [
+                                    "corrected",
+                                    "tag",
+                                    "sidecar",
+                                    "name",
+                                    "year",
+                                    "file"
+                                ]
+                            },
+                            "guid": {
+                                "type": "string",
+                                "description": "The ID that the feed gives the episode",
+                                "nullable": true
+                            },
+                            "path": {
+                                "type": "string",
+                                "description": "Below the folder of the library"
+                            },
+                            "size": {
+                                "type": "integer",
+                                "format": "int64",
+                                "minimum": 0
+                            },
+                            "condition": {
+                                "type": "string",
+                                "description": "Why the file cannot be played: a `damaged` one holds no audio of a known length, an `unsupported` one another format",
+                                "enum": [
+                                    "readable",
+                                    "damaged",
+                                    "unsupported"
+                                ]
+                            },
+                            "available": {
+                                "type": "boolean",
+                                "description": "Whether the last scan found the file"
+                            },
+                            "corrected": {
+                                "type": "array",
+                                "description": "The fields that no scan changes any more",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "title",
+                                        "date",
+                                        "season",
+                                        "number",
+                                        "description"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "dateSource",
+                            "guid",
+                            "path",
+                            "size",
+                            "condition",
+                            "available",
+                            "corrected"
+                        ]
+                    }
+                ]
+            },
+            "PodcastEpisodeReviewResource": {
+                "type": "object",
+                "description": "An episode that cannot be played, or whose date only the time of its file tells",
+                "properties": {
+                    "episode": {
+                        "$ref": "#/components/schemas/AdministeredPodcastEpisodeResource"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "damaged",
+                            "unsupported",
+                            "uncertain_date"
+                        ]
+                    }
+                },
+                "required": [
+                    "episode",
+                    "reason"
+                ]
+            },
+            "PodcastShowResource": {
+                "type": "object",
+                "description": "A podcast show, which is a folder of the library",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "author": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "episodeCount": {
+                        "type": "integer",
+                        "description": "The episodes that are there",
+                        "minimum": 0
+                    },
+                    "latestOn": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The day of the newest episode",
+                        "nullable": true
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "author",
+                    "episodeCount",
+                    "latestOn",
+                    "coverUrl",
+                    "libraryPublicId"
+                ]
+            },
+            "PodcastShowDetailResource": {
+                "description": "A podcast show as a member sees it",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastShowResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "choice": {
+                                "$ref": "#/components/schemas/PodcastShowChoiceResource"
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "choice"
+                        ]
+                    }
+                ]
+            },
+            "PodcastEpisodeResource": {
+                "description": "A podcast episode as a member sees it",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastEpisodeSummaryResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "listening": {
+                                "$ref": "#/components/schemas/ListeningStateResource"
+                            }
+                        },
+                        "required": [
+                            "listening"
+                        ]
+                    }
+                ]
+            },
+            "PodcastShowChoiceResource": {
+                "type": "object",
+                "description": "How the member hears a show",
+                "properties": {
+                    "oldestFirst": {
+                        "type": "boolean",
+                        "description": "False lists the newest episode first"
+                    },
+                    "speed": {
+                        "type": "number",
+                        "description": "Null while the setting spoken_audio.speed_percent of the member holds",
+                        "nullable": true,
+                        "minimum": 0.5,
+                        "maximum": 3
+                    }
+                },
+                "required": [
+                    "oldestFirst",
+                    "speed"
+                ]
+            },
+            "PodcastEpisodeDetailResource": {
+                "description": "A podcast episode with its description and chapters",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastEpisodeResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "chapters": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/AudiobookChapterResource"
+                                }
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "chapters"
+                        ]
+                    }
+                ]
+            },
+            "ContinuedPodcastEpisodeResource": {
+                "description": "An episode to continue with",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/PodcastEpisodeResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "isNext": {
+                                "type": "boolean",
+                                "description": "Whether it was not started, and follows the episode that the member finished last in a show with the oldest episode first"
+                            }
+                        },
+                        "required": [
+                            "isNext"
+                        ]
+                    }
                 ]
             },
             "DiscMenuSession": {
@@ -59011,6 +60876,81 @@
                     "available"
                 ]
             },
+            "PodcastEpisodeSummaryResource": {
+                "type": "object",
+                "description": "A podcast episode, which is one audio file",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "description": "Names the episode and also its one file",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "show": {
+                        "type": "object",
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "title": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "title"
+                        ]
+                    },
+                    "publishedOn": {
+                        "type": "string",
+                        "format": "date",
+                        "description": "The day on which it came out; null when only the year is known",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer"
+                    },
+                    "season": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "number": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "durationMs": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "description": "That of the show when the episode has none",
+                        "nullable": true
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "show",
+                    "publishedOn",
+                    "year",
+                    "season",
+                    "number",
+                    "durationMs",
+                    "coverUrl",
+                    "libraryPublicId"
+                ]
+            },
             "PlaybackViewingContextResource": {
                 "type": "object",
                 "properties": {
@@ -59280,6 +61220,14 @@
         {
             "name": "Audiobooks",
             "description": "Audiobooks, and where the member stands in them"
+        },
+        {
+            "name": "Admin - Podcasts",
+            "description": "Corrections of podcast shows and episodes"
+        },
+        {
+            "name": "Podcasts",
+            "description": "Podcast shows and episodes, and where the member stands in them"
         },
         {
             "name": "Streaming",

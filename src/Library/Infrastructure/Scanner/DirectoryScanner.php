@@ -122,6 +122,7 @@ final class DirectoryScanner implements DirectoryScannerPortInterface
                 && !MediaFile::isVideoSidecarExtension($extension)
                 && !MediaFile::isPublicationExtension($extension)
                 && !MediaFile::isAudiobookSidecarPath($file->getFilename())
+                && !MediaFile::isPodcastSidecarPath($file->getFilename())
                 && !($includeDiscs && $extension === 'iso')) {
                 continue;
             }

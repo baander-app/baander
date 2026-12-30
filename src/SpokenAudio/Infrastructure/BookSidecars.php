@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Infrastructure;
 
-use App\Library\Application\Port\LibraryMediaFilesInterface;
-use App\Shared\Application\Service\TextFileDecoder;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\Port\BookSidecarsInterface;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
-use DOMDocument;
 use DOMElement;
 use DOMXPath;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -18,28 +15,23 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(BookSidecarsInterface::class)]
 final readonly class BookSidecars implements BookSidecarsInterface
 {
-    private const int TEXT_BYTES = 1_048_576;
-    private const int PICTURE_BYTES = 10_485_760;
-
     private const string DUBLIN_CORE = 'http://purl.org/dc/elements/1.1/';
 
     /** Audiobookshelf writes the place of a book behind the name of its series. */
     private const string SERIES_AND_PLACE = '~^(?<series>.+?)\s+#(?<place>\S+)$~uD';
 
-    public function __construct(private LibraryMediaFilesInterface $files) {}
+    public function __construct(private SidecarFiles $files) {}
 
     #[\Override]
     public function describe(Uuid $libraryId, string $folder): BookFacts
     {
-        $names = self::names($folder);
-        $contents = fn (?string $name): ?string => $name === null ? null : $this->files->readSidecar($libraryId, "{$folder}/{$name}", self::TEXT_BYTES);
-        $text = static fn (?string $name): string => self::decoded($contents($name) ?? '');
+        $names = SidecarFiles::names($folder);
+        $text = fn (?string $name): string => $this->files->contents($libraryId, $folder, $name) |> SidecarFiles::decoded(...);
         $package = array_find($names, static fn (string $name): bool => str_ends_with(strtolower($name), '.opf'));
         $readers = preg_split('/[\r\n,;]+/', $text($names['reader.txt'] ?? null));
 
         return self::fromJson($text($names['metadata.json'] ?? null))
-            // XML names its own encoding.
-            ->completedFrom($contents($package) |> self::fromPackage(...))
+            ->completedFrom($this->files->contents($libraryId, $folder, $package) |> self::fromPackage(...))
             ->completedFrom(new BookFacts(
                 narrators: OutsideText::cleanAll((array) $readers),
                 description: $text($names['desc.txt'] ?? null) |> OutsideText::clean(...),
@@ -47,51 +39,18 @@ final readonly class BookSidecars implements BookSidecarsInterface
             ->cut();
     }
 
-    /** Empty when nothing but signs of damage would be left. */
-    private static function decoded(string $contents): string
-    {
-        $text = TextFileDecoder::utf8($contents);
-
-        return preg_match('/[^\x{FFFD}\s]/u', $text) === 1 ? $text : '';
-    }
-
     #[\Override]
     public function picture(Uuid $libraryId, string $folder): ?string
     {
-        $names = self::names($folder);
-        foreach (['cover', 'folder'] as $stem) {
-            foreach (['jpg', 'jpeg', 'png', 'webp'] as $extension) {
-                $name = $names["{$stem}.{$extension}"] ?? null;
-                $picture = $name === null ? null : $this->files->readSidecar($libraryId, "{$folder}/{$name}", self::PICTURE_BYTES);
-                if ($picture !== null) {
-                    return $picture;
-                }
-            }
-        }
-
-        return null;
+        return $this->files->picture($libraryId, $folder, SidecarFiles::names($folder), ['cover', 'folder']);
     }
 
     #[\Override]
     public function cueSheet(Uuid $libraryId, string $audioPath): ?string
     {
-        $name = self::names(dirname($audioPath))[strtolower(pathinfo($audioPath, PATHINFO_FILENAME) . '.cue')] ?? null;
+        $folder = dirname($audioPath);
 
-        return $name === null ? null : $this->files->readSidecar($libraryId, dirname($audioPath) . '/' . $name, self::TEXT_BYTES);
-    }
-
-    /**
-     * macOS writes `._metadata.opf` beside `metadata.opf`, which holds no package.
-     *
-     * @return array<string, string> the names of the files in a folder that are not hidden, by their lower-case forms and in the order of these
-     */
-    private static function names(string $folder): array
-    {
-        $names = array_filter(@scandir($folder) ?: [], static fn (string $name): bool => !str_starts_with($name, '.'));
-        $byLowerCase = array_combine(array_map(strtolower(...), $names), $names);
-        ksort($byLowerCase, SORT_STRING);
-
-        return $byLowerCase;
+        return $this->files->contents($libraryId, $folder, SidecarFiles::names($folder)[strtolower(pathinfo($audioPath, PATHINFO_FILENAME) . '.cue')] ?? null);
     }
 
     /** The `metadata.json` of Audiobookshelf. */
@@ -115,7 +74,7 @@ final readonly class BookSidecars implements BookSidecarsInterface
             place: $isPlaced ? $match['place'] : null,
             year: self::year($text('publishedYear')),
             publisher: $text('publisher'),
-            description: self::plain($text('description')),
+            description: SidecarFiles::plain($text('description')),
             asin: $text('asin'),
             isbn: $text('isbn'),
         );
@@ -124,9 +83,8 @@ final readonly class BookSidecars implements BookSidecarsInterface
     /** The OPF package that Calibre and others write. */
     private static function fromPackage(?string $xml): BookFacts
     {
-        $document = new DOMDocument();
-        // Without LIBXML_NOENT and LIBXML_DTDLOAD no entity is replaced and nothing outside the text is read.
-        if ($xml === null || !@$document->loadXML($xml, LIBXML_NONET)) {
+        $document = SidecarFiles::xml($xml);
+        if ($document === null) {
             return new BookFacts();
         }
         $path = new DOMXPath($document);
@@ -158,7 +116,7 @@ final readonly class BookSidecars implements BookSidecarsInterface
             place: $series === null || !is_numeric($place) ? null : (string) (float) $place,
             year: self::year($first('date')),
             publisher: $first('publisher'),
-            description: self::plain($first('description')),
+            description: SidecarFiles::plain($first('description')),
             asin: $identifier('asin', 'mobi-asin', 'amazon', 'audible'),
             isbn: $identifier('isbn'),
         );
@@ -190,19 +148,5 @@ final readonly class BookSidecars implements BookSidecarsInterface
     private static function year(?string $date): ?int
     {
         return preg_match('/^[1-9]\d{3}(?!\d)/', $date ?? '', $match) === 1 ? (int) $match[0] : null;
-    }
-
-    /** The text of a description in HTML. */
-    private static function plain(?string $description): ?string
-    {
-        if ($description === null || preg_match('~</?[a-z][^>]*>~i', $description) !== 1) {
-            return $description;
-        }
-
-        return preg_replace('~<br\s*/?>|</(?:p|div|li|h\d)>~i', "\n", $description)
-            |> strval(...)
-            |> strip_tags(...)
-            |> (static fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_HTML5))
-            |> OutsideText::clean(...);
     }
 }

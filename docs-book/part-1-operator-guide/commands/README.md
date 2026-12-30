@@ -107,6 +107,11 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:audiobook:list](app-audiobook-list.md) | List audiobooks, or show one with its files |
 | [app:audiobook:review](app-audiobook-review.md) | List audio files that cannot be played, and audiobooks whose author nothing names |
 | [app:audiobook:split](app-audiobook-split.md) | Make some files of an audiobook a book of their own |
+| [app:podcast:cover:set](app-podcast-cover-set.md) | Choose the cover of a podcast show from an image file in the container |
+| [app:podcast:episode:correct](app-podcast-episode-correct.md) | Correct the title, date, season, number or description of a podcast episode for good |
+| [app:podcast:list](app-podcast-list.md) | List podcast shows, the episodes of one show, or show one episode |
+| [app:podcast:review](app-podcast-review.md) | List podcast episodes that cannot be played, and those whose date only the time of their file tells |
+| [app:podcast:show:correct](app-podcast-show-correct.md) | Correct the title, author or description of a podcast show for good |
 | [app:genre:album:add](app-genre-album-add.md) | Assign a genre to an album |
 | [app:genre:album:remove](app-genre-album-remove.md) | Remove a genre from an album |
 | [app:genre:create](app-genre-create.md) | Create a genre, optionally below a parent genre |

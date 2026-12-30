@@ -55,7 +55,7 @@ final class UserRecentController
             new OA\Parameter(
                 name: 'mediaType',
                 in: 'query',
-                description: 'Filter by media type',
+                description: 'Filter by media type. Only music and movies are recorded; where the member is in podcast episodes answers /api/user/continue-listening/episodes',
                 required: false,
                 schema: new OA\Schema(
                     type: 'string',
@@ -131,7 +131,7 @@ final class UserRecentController
             return match ($mediaType) {
                 'music' => ($activity->getSongId() !== null || $activity->getAlbumId() !== null) && $activity->getMovieId() === null,
                 'movies' => $activity->getMovieId() !== null,
-                default => false, // tv, podcasts, concerts, ebooks not tracked yet
+                default => false, // tv, concerts, ebooks not tracked yet; podcast episodes have positions in SpokenAudio
             };
         }));
     }

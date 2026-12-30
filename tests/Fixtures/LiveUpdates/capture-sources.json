@@ -223,6 +223,69 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "podcast_episodes",
+      "child": "listening_positions",
+      "foreign_key": "podcast_episode_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "podcast_shows",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "images",
+      "child": "podcast_shows",
+      "foreign_key": "cover_image_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "podcast_shows",
+      "child": "podcast_episodes",
+      "foreign_key": "show_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "podcast_episodes",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "images",
+      "child": "podcast_episodes",
+      "foreign_key": "cover_image_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "podcast_episodes",
+      "child": "podcast_chapters",
+      "foreign_key": "episode_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "podcast_show_choices",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "podcast_shows",
+      "child": "podcast_show_choices",
+      "foreign_key": "show_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
       "parent": "libraries",
       "child": "publications",
       "foreign_key": "library_id",
@@ -2975,11 +3038,53 @@
       "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/ListeningPositionEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["user_id", "audiobook_id", "audiobook_file_id", "offset_ms", "time_ms", "finished_at", "speed"],
+      "relevant_columns": ["user_id", "audiobook_id", "podcast_episode_id", "audiobook_file_id", "offset_ms", "time_ms", "finished_at", "speed"],
       "excluded_columns": ["id", "observed_at"],
       "families": ["activity"],
       "scope_routes": ["user"],
-      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php", "src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "podcast_shows",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastShowEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "library_id", "folder", "title", "author", "description", "feed_url", "locked_fields", "ordered_by_number", "cover_image_id", "created_at"],
+      "excluded_columns": ["described", "cover_hash", "search_key", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/PodcastCatalogQuery.php", "src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "podcast_episodes",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastEpisodeEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "show_id", "library_id", "path", "relative_path", "hash", "size", "condition", "length_ms", "codec", "stream_index", "channels", "title", "published_at", "published_on", "date_source", "season", "number", "description", "guid", "locked_fields", "cover_image_id", "created_at"],
+      "excluded_columns": ["audio_hash", "embedded_cover_hash", "tags", "described", "cover_hash", "search_key", "sort_key", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/PodcastCatalogQuery.php", "src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "podcast_chapters",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastChapterEntity.php",
+      "classification": "excluded",
+      "reason": "The chapters of an episode change with its file, whose digest is captured."
+    },
+    {
+      "table": "podcast_show_choices",
+      "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastShowChoiceEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["user_id", "show_id", "oldest_first", "speed"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php"],
       "response_cache": "authoritative-read"
     },
     {

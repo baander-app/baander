@@ -128,6 +128,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
 
     /**
      * Picks the books of the page before it builds their rows, and looks for the files only of those with a place.
+     * The total comes from the same pass over the books, because their files are what costs the time.
      *
      * @param string               $from       up to the conditions, with the row `book`
      * @param array<string, mixed> $parameters
@@ -137,8 +138,8 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
         $parameters += ['member' => $member->toString(), 'libraries' => $scope->getLibraryIds()];
         /** @var list<BookRow&ListeningRow> $rows */
         $rows = $this->rows(
-            'SELECT ' . AudiobookRows::COLUMNS . ', TRUE AS available, ' . AudiobookRows::LISTENING_COLUMNS . ' ' . AudiobookRows::BOOKS . ' ' . self::LISTENING
-            . " WHERE book.id IN (SELECT book.id {$from} ORDER BY {$order} LIMIT :limit OFFSET :offset) ORDER BY {$order}",
+            'SELECT ' . AudiobookRows::COLUMNS . ', TRUE AS available, picked.total, ' . AudiobookRows::LISTENING_COLUMNS . ' ' . AudiobookRows::BOOKS . ' ' . self::LISTENING
+            . " JOIN (SELECT book.id, count(*) OVER () AS total {$from} ORDER BY {$order} LIMIT :limit OFFSET :offset) picked ON picked.id = book.id ORDER BY {$order}",
             $parameters + ['limit' => $options->getLimit(), 'offset' => $options->getOffset()],
         );
         $started = array_filter($rows, static fn (array $row): bool => $row['time_ms'] !== null);
@@ -149,7 +150,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
                 AudiobookRows::summary($row),
                 AudiobookRows::listening($row, $timelines[$row['id']] ?? new BookTimeline([])),
             ), $rows),
-            $this->rows('SELECT count(*) AS total ' . $from, $parameters)[0]['total'],
+            $this->total($rows, $options, 'SELECT count(*) AS total ' . $from, $parameters),
         );
     }
 
@@ -176,9 +177,9 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
         /** @var list<array{name: string, books: int, authors: string, cover_public_id: ?string}> $rows */
         $rows = $this->rows(
             <<<SQL
-                SELECT grouped.name, grouped.books, grouped.authors, cover.public_id AS cover_public_id
+                SELECT grouped.name, grouped.books, grouped.authors, grouped.total, cover.public_id AS cover_public_id
                 FROM (
-                    SELECT {$key} AS key, mode() WITHIN GROUP (ORDER BY {$name}) AS name, count(DISTINCT book.id) AS books,
+                    SELECT {$key} AS key, count(*) OVER () AS total, mode() WITHIN GROUP (ORDER BY {$name}) AS name, count(DISTINCT book.id) AS books,
                         (array_agg({$authors} ORDER BY {$order}))[1] AS authors,
                         (array_agg(book.cover_image_id ORDER BY {$order}) FILTER (WHERE book.cover_image_id IS NOT NULL))[1] AS cover_image_id
                     {$from}
@@ -199,8 +200,18 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
                 $row['cover_public_id'],
                 json_decode($row['authors'], true, flags: JSON_THROW_ON_ERROR),
             ), $rows),
-            $this->rows("SELECT count(DISTINCT {$key}) AS total {$from}", $parameters)[0]['total'],
+            $this->total($rows, $options, "SELECT count(DISTINCT {$key}) AS total {$from}", $parameters),
         );
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows       of a page, each with the total
+     * @param string                     $counting   the query for a page behind the last one, which has no row to tell it
+     * @param array<string, mixed>       $parameters
+     */
+    private function total(array $rows, SearchOptions $options, string $counting, array $parameters): int
+    {
+        return $rows[0]['total'] ?? ($options->getOffset() === 0 ? 0 : $this->rows($counting, $parameters)[0]['total']);
     }
 
     /** A condition with the parameter `libraries`, a list of strings. */

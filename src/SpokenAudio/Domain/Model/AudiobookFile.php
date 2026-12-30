@@ -12,8 +12,10 @@ use App\SpokenAudio\Domain\ValueObject\SpokenAudioFile;
 use DateTimeImmutable;
 
 /** An audio file of the library that holds a book or a part of one. */
-final class AudiobookFile
+final class AudiobookFile implements StoredAudio
 {
+    use KeepsAudioFile;
+
     private function __construct(private AudiobookFileState $state) {}
 
     public static function create(
@@ -47,51 +49,6 @@ final class AudiobookFile
     public static function reconstitute(AudiobookFileState $state): self
     {
         return new self($state);
-    }
-
-    /**
-     * The file got another name or folder.
-     *
-     * @return bool whether the file changed
-     */
-    public function relocate(string $path, string $relativePath): bool
-    {
-        if ($path === $this->state->path) {
-            return false;
-        }
-        $this->state->path = $path;
-        $this->state->relativePath = $relativePath;
-        $this->state->updatedAt = new DateTimeImmutable();
-
-        return true;
-    }
-
-    /**
-     * Another file is at the path now, and nothing tells where this one went. It stays in its book as a
-     * file that is gone, until an import finds its audio again.
-     */
-    public function losePath(): void
-    {
-        $this->state->path = null;
-        $this->state->updatedAt = new DateTimeImmutable();
-    }
-
-    /**
-     * The file at the path has other contents or tags, or was read again.
-     *
-     * @return bool whether the file changed
-     */
-    public function replaceContents(string $hash, int $size, AudioFileContents $contents): bool
-    {
-        if ($hash === $this->state->hash && $contents == $this->state->contents) {
-            return false;
-        }
-        $this->state->hash = $hash;
-        $this->state->size = $size;
-        $this->state->contents = $contents;
-        $this->state->updatedAt = new DateTimeImmutable();
-
-        return true;
     }
 
     /** @return bool whether the file changed */
@@ -142,7 +99,6 @@ final class AudiobookFile
             disc: $tags->disc,
             series: $tags->series,
             part: $tags->part,
-            date: $tags->date,
         );
     }
 
@@ -152,40 +108,15 @@ final class AudiobookFile
         return $this->state->path === null ? null : BookGrouping::importFolder(SpokenAudioFile::folderAbove($this->state->relativePath));
     }
 
-    public function getId(): Uuid
-    {
-        return $this->state->id;
-    }
-
-    public function getPublicId(): PublicId
-    {
-        return $this->state->publicId;
-    }
-
     public function getBookId(): Uuid
     {
         return $this->state->bookId;
     }
 
-    /** Null when another file took it, and where this one went is not known. */
-    public function getPath(): ?string
+    #[\Override]
+    public function getOwnerId(): Uuid
     {
-        return $this->state->path;
-    }
-
-    public function getRelativePath(): string
-    {
-        return $this->state->relativePath;
-    }
-
-    public function getHash(): string
-    {
-        return $this->state->hash;
-    }
-
-    public function getContents(): AudioFileContents
-    {
-        return $this->state->contents;
+        return $this->state->bookId;
     }
 
     public function isPlaced(): bool

@@ -16,7 +16,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[OA\Schema(
     type: 'object',
     properties: [
-        'file' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN, description: 'The file that plays, one of those of the book'),
+        'file' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN, description: 'The file that plays, one of those of the book, or the ID of the episode'),
         'offsetMs' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0, description: 'From the beginning of the file. An offset past its end counts as the end'),
         'observedAt' => new OA\Schema(type: 'string', format: 'date-time', description: 'When the device was there, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now.'),
     ],

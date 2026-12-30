@@ -1,8 +1,8 @@
 # Spoken Audio
 
-The SpokenAudio context keeps audiobooks: the books, the audio files that hold them, the chapters of these, and where each member is in them. Library finds the files, Transcode measures and digests their audio, the `baander-media-metadata` package reads their tags, and Media stores the covers. Nothing in Catalog refers to a book, so books appear in no list, count or recommendation of music.
+The SpokenAudio context keeps audiobooks and podcasts: the books and shows, the audio files that hold them, the chapters of these, and where each member is in them. Library finds the files, Transcode measures and digests their audio, the `baander-media-metadata` package reads their tags, and Media stores the covers. Nothing in Catalog refers to a book or an episode, so they appear in no list, count or recommendation of music.
 
-The rules that tell shows and episodes of a podcast library apart are here too (`ShowGrouping`, `EpisodeNameParser`), but nothing imports podcasts yet.
+This page describes audiobooks first. [Podcasts](#podcasts) says what is different for them.
 
 ## Domain Models
 
@@ -14,6 +14,8 @@ The rules that tell shows and episodes of a podcast library apart are here too (
 The chapters are rows of `audiobook_chapters`, as the file or its cue sheet lists them, with times from the beginning of the file. `BookChapters` makes the list of the book when it is read: it clips the chapters to their file, drops those shorter than 0.1 seconds, uses a list that every file repeats once, and makes a chapter of a file without one when the book has several files.
 
 A book loads at most 10,000 chapters, because the tags of a crafted file of a few kilobytes can hold as many. `BookTimelineQuery` counts them before it loads any: it takes the lists of the files in playing order until the next one would pass the limit. Each file from there on is one chapter, so all of them can be reached. A list that every file repeats counts once.
+
+An import has the same limit in mind. A message brings up to 100 files, and `AudioPreparation` hands them on in portions: as soon as the files of one hold 20,000 chapters, they are filed in a transaction of their own. A crafted cue sheet of 1 MiB states 10,000 chapters: a message with 50 such books took 124 MiB of memory in one portion, and takes 25 MiB in this way. A worker has 256 MiB.
 
 Texts from outside are cut: a description to 20,000 characters, every other text of a book to 500. The index on the title needs a limit, and corrections that are longer are refused.
 
@@ -33,19 +35,19 @@ Texts from outside are cut: a description to 20,000 characters, every other text
 
 ## Import
 
-The scan publishes one message for each book folder together with its subfolders for discs and parts. `AudiobookScanner` asks `SpokenAudioFoldersInterface` for that folder, because the words are this context's. A subfolder that is named by a number alone is among them: only the tags tell whether it is a part. A folder with more than 100 files gives several messages.
+The scan publishes one message for each book folder together with its subfolders for discs and parts. `SpokenAudioScanner` asks `SpokenAudioFoldersInterface` for that folder, because the words are this context's. A subfolder that is named by a number alone is among them: only the tags tell whether it is a part. A folder with more than 100 files gives several messages.
 
-The first message goes out when every folder is in the file index ([Library](library.md#publications-and-audiobooks)). An import that finds a file can then ask where the one went that was there before.
+The first message goes out when every folder is in the file index ([Library](library.md#titles-that-are-known-by-their-contents)). An import that finds a file can then ask where the one went that was there before.
 
 [`AudiobookIngest`](../../../src/SpokenAudio/Application/Service/AudiobookIngest.php) implements Library's `LibraryFilesIngestInterface` for the type `audiobook`. For each message it
 
-1. reads the files beside the audio, and each audio file whose contents no stored file has: length and codec through FFprobe, tags, chapters, and the digest of the audio;
+1. reads the files beside the audio, and through `AudioPreparation` each audio file whose contents no stored file has: length and codec through FFprobe, tags, chapters, and the digest of the audio;
 2. finds out which stored files with the same audio left their paths;
 3. opens the transaction, returns when a delete with files holds the library, takes the library's lock and checks the digests in the file index again;
 4. files everything through [`BookFiling`](../../../src/SpokenAudio/Application/Service/BookFiling.php);
 5. after the commit, looks for the cover of each book whose files changed. The picture is read then, because only then is it known which files are the book, and is stored in a transaction of its own.
 
-`AudiobookRepositoryInterface::lockLibrary()` holds back every other writer of the library's books: the row of the library `FOR KEY SHARE`, then a transaction-scoped advisory lock. Two workers with parts of one book therefore take turns, and the second completes the book of the first.
+`lockLibrary()` of the repository holds back every other writer of the library's titles: the row of the library `FOR KEY SHARE`, then a transaction-scoped advisory lock. Two workers with parts of one book therefore take turns, and the second completes the book of the first.
 
 ### Which file is it?
 
@@ -54,6 +56,8 @@ A file is known by its digest, then by the digest of its audio, and last by its 
 The digest of the audio covers the packets of the stream without tags, pictures and chapters. It is needed because a tag program that also renames changes the file's digest and its path at once, and a new first part moves the names of all others on. Transcode's `AudioDigestPort` computes it with FFmpeg's `streamhash` over copied packets, once for each file. On 86 recordings of 31.6 hours that took 0.8 seconds for an hour of audio, and 1.2 seconds of processor time.
 
 A stored file with the same audio is the found one only when its audio left its old path: nothing is there, other audio is, or a drive that ignores letter case answers to both names. Otherwise the found file is a copy, and a new file. While a folder may only be disconnected, its files stay where they are.
+
+[`FileRecognition`](../../../src/SpokenAudio/Application/Service/FileRecognition.php) decides this for books and episodes alike. It asks the caller one question: whether a new recording at a known path is of another title.
 
 A stored file at whose path another one was found goes to where the file index has its contents now, and a file that it finds there gives way in turn. The unique key on library and path is deferred for that.
 
@@ -96,11 +100,11 @@ A book stays in its library, because the members of another one may not open its
 
 ## Listening Positions
 
-`listening_positions` holds one row per member and book: the file, the offset in it, the time in the whole book, the time of the report, the time the book was finished, and the member's speed for it in hundredths. For a member, each book is new, started or finished: a started one has a place, a finished one a finished time, and no row has both.
+`listening_positions` holds one row per member and book or episode: the file, the offset in it, the time in the whole item, the time of the report, the time the item was finished, and the member's speed for a book in hundredths. For a member, each book is new, started or finished: a started one has a place, a finished one a finished time, and no row has both.
 
 The file and the offset are the place. The time serves only while the file does not play, because it was deleted, is gone or is damaged. [`BookTimeline`](../../../src/SpokenAudio/Domain/ValueObject/BookTimeline.php) is the files that play now, one after the other, and `locate()` finds a stored place in it. Every answer to a member holds the place that this gives, so a client does not have to know the rule.
 
-[`ReportListeningPositionHandler`](../../../src/SpokenAudio/Application/CommandHandler/ReportListeningPositionHandler.php) decides what a report means:
+[`ListeningProgress`](../../../src/SpokenAudio/Application/CommandHandler/ListeningProgress.php) decides what a report means, for a book and an episode:
 
 - The newest report wins, and one from the future counts as now.
 - In the last minute the book is finished. The place is cleared, so the book opens at its beginning.
@@ -120,9 +124,49 @@ The member's default speed is the user setting `spoken_audio.speed_percent`, whi
 
 A new file is no part in this sense: a finished book to which a file is added stays finished.
 
+## Podcasts
+
+| Model | Purpose |
+|-------|---------|
+| `PodcastShow` | The folder of its episodes: its `ShowFacts`, its cover, and whether season and number order it (`ordered_by_number`) |
+| `PodcastEpisode` | One audio file with what the import read from it, its `EpisodeFacts` with the source of the date, and its cover. Its public ID also names its file |
+
+| Service | Decides |
+|---------|---------|
+| `ShowFolders` | Which folder is the show, and what the name of an episode says, with the season of its folder |
+| `EpisodeNameParser` | Date, season, number and title in the name of a file |
+| `EpisodeDescriber` | What an episode is, from the files beside it, then its tags, then its name; of the dates, the full one of the tag comes first |
+| `ShowDescriber` | What a show is, from the files in its folder, then from what more than half of the episodes carry, then from the folder's name |
+
+[`PodcastIngest`](../../../src/SpokenAudio/Application/Service/PodcastIngest.php) and [`EpisodeFiling`](../../../src/SpokenAudio/Application/Service/EpisodeFiling.php) follow the steps of an audiobook import. What a show is comes from one query over all of its episodes that are there (`survey()`), so a message loads only its own files, whatever size the show has.
+
+### Which show is it?
+
+A show keeps its row, and with it its corrections and the members' choices, while one of its episodes is still in its folder. Otherwise the folder belongs to the show from which most of the files came, if that has nothing left in its own folder: the folder was renamed. When neither is so, the files go to the show that had the folder, or to a new one.
+
+The first message of a renamed folder brings 100 episodes of perhaps 3,000, and the scan records the absence of the others only after it has published everything. The import therefore looks at the paths of all episodes of the shows in question before its transaction. In normal imports no episode comes from another show, and no path is looked at.
+
+A show whose folder another one took has no folder (`folder` is null) until an import finds its episodes. A show that lost all episodes to another one is removed. The row of an episode is never deleted by an import.
+
+### Order and dates
+
+`published_at` orders the episodes of all shows. Within a show the day comes first (`published_on`, as the source states it, whatever its time zone), then season, number and time. When the date of one episode is a year alone or the time of its file, the days are left out of the order of the whole show. The time of a file is taken once and stays when the file changes.
+
+### Covers
+
+Most programs write the picture of the show into every episode. [`PodcastCovers`](../../../src/SpokenAudio/Application/Service/PodcastCovers.php) keeps one image for each different picture of a show: an episode stores the digest of its picture (`cover_hash`), and episodes with the same digest share the image. An image is removed when no episode and no show shows it any more.
+
+### What members choose
+
+`podcast_show_choices` holds one row per member and show with the order and the speed. The speed in the answer about an episode is that of its show.
+
+Continue Listening for episodes is a route of its own, because an item of it can be an episode that was not started: a show with the oldest episode first, of which no episode is started, offers the one behind the episode that the member finished last (`isNext`).
+
+The address of a feed is kept (`feed_url`) for a later import of feeds. Only administrators' routes answer it, because the address of a paid feed can hold the subscriber's key.
+
 ## Members' Reads
 
-[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) answers members. Each query takes the member's `LibraryReadScope`, leaves out books of which no file is there and plays, and answers no path. Administrators see a book also when all of its files are damaged. Lists do not load the descriptions.
+[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) and [`MemberPodcastQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberPodcastQuery.php) answer members. Each query takes the member's `LibraryReadScope`, leaves out books of which no file is there and plays, and answers no path. Administrators see a book also when all of its files are damaged. Lists do not load the descriptions.
 
 | Route | Answer |
 |-------|--------|
@@ -131,30 +175,42 @@ A new file is no part in this sense: a finished book to which a file is added st
 | `GET /api/audiobooks/{publicId}` | One book with its chapters and the files that play |
 | `GET /api/user/continue-listening` | Started books, the last played first |
 | `PUT /api/audiobooks/{publicId}/position`, `/finished`, `/speed` | The member's state in the book |
+| `GET /api/podcasts/shows` | Shows by title, or with the newest episode first; `q` and `library` narrow the list |
+| `GET /api/podcasts/shows/{publicId}`, `/episodes` | One show with the member's choices, and its episodes in the member's order |
+| `PUT /api/podcasts/shows/{publicId}/order`, `/speed` | The member's choices for the show |
+| `GET /api/podcasts/episodes` | The episodes of all shows, the newest first; `q` and `library` narrow the list |
+| `GET /api/podcasts/episodes/{publicId}` | One episode with its description and chapters |
+| `PUT /api/podcasts/episodes/{publicId}/position`, `/finished` | The member's state in the episode |
+| `GET /api/user/continue-listening/episodes` | Started episodes, and the next ones of shows with the oldest episode first |
 
 An author or a series has no ID. Its name in any spelling is the filter, because both sides are folded by `NameKey`. The repository stores the keys with the book (`search_key`, `author_keys`, `series_key`), so no query folds a row. The general search of an app can ask the first three routes with `q`.
 
 ### Query plans
 
-Measured with 5,000 books of 20 files each, 20 members with up to 300 started books, and pages of 50, on a machine that ran other tests too. Custom and generic plans pick the books of a page in the same way and differ only in how they join the rows of these.
+Measured with 20,000 books of 10 files each and 50,000 episodes in 480 shows, one of which has 3,000. Each of 20 members has 300 started books and has heard 40 shows with the oldest episode first. Pages have 50 rows, and other tests ran on the machine.
 
-| Query | Time with its count |
-|-------|---------------------|
-| By title, first page | 98 ms |
-| By title, last page | 102 ms |
-| By author, or the last added | 99 to 112 ms |
-| Two words | 24 ms |
-| The books of one author or series | 5 ms |
-| Authors | 103 ms |
-| Series | 58 to 63 ms |
-| Continue Listening | 28 ms |
-| One book | 2 ms |
+| Books | Time | Episodes | Time |
+|-------|------|----------|------|
+| By title, first or last page | 220 to 260 ms | Shows by title | 34 ms |
+| By author, or the last added | 220 to 240 ms | Shows with the newest episode first | 69 ms |
+| Two words | 40 ms | The newest episodes of all shows | 85 ms |
+| The books of one author or series | 6 ms | Episodes of all shows with three words | 100 ms |
+| Authors | 590 ms | The episodes of the largest show | 82 ms |
+| Series | 120 ms | That show itself | 19 ms |
+| Continue Listening | 15 ms | Continue Listening | 43 ms |
+| One book | 1 ms | One episode | 2 ms |
 
-The page by title reads `idx_audiobooks_title_id` and takes 3 ms; the count takes the rest, because it looks up a file of each book in `library_file_index`, 14 µs a book. A search without words adds no condition: with an empty list of patterns the planner expected few rows, sorted all books, and took 118 ms for the page alone.
+Custom and generic plans pick the rows of a page in the same way and differ only in how they join these.
+
+Almost all of the time goes into the question whether a file of each title is there: `library_file_index` knows that, and a book costs about 10 µs. Each list therefore answers its rows and its total from one pass over the titles (`count(*) OVER ()`). Two queries took up to 470 ms for the books by title or author, and 830 ms for the authors. Only a page behind the last one, which has no row, asks for the total again.
+
+The list of shows by their newest episode reads the newest one of each show from `idx_podcast_episodes_show_id_published_at`. That takes 12 ms. `max()` over the episodes of each show took 640 ms.
+
+A search without words adds no condition: with an empty list of patterns the planner expects few rows.
 
 ## Queries
 
-`AudiobookCatalogQuery` answers the administrators' list, one book and the review list. With the 5,000 books of the [query plans](#query-plans) above, the review list took 41 ms, one book 2 ms, and the list by title about the time of a member's. The queries of an import use the indexes on book, digest, audio digest and import folder. The index on the import folder is ordered by bytes (`text_pattern_ops`), so that the question whether books lie below a folder is a range.
+`AudiobookCatalogQuery` answers the administrators' list, one book and the review list. `PodcastCatalogQuery` answers the same for podcasts. With the data of the [query plans](#query-plans) above, the list of books took 204 ms, that of shows 55 ms, the episodes of the largest show 24 ms and the review list of podcasts 36 ms. The queries of an import use the indexes on book, digest, audio digest and import folder. The index on the import folder is ordered by bytes (`text_pattern_ops`), so that the question whether books lie below a folder is a range.
 
 ## Lock Order
 
@@ -163,12 +219,15 @@ The page by title reads `idx_audiobooks_title_id` and takes 3 ms; the count take
 | Import | Shared advisory lock of the library's imports; the library's row `FOR KEY SHARE`; the advisory lock of its audiobooks; the file-index rows of the message `FOR SHARE`, in the order of their paths; the books whose files change `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of books and members; books; files; positions; emptied books; chapters |
 | Cover | The library's row `FOR KEY SHARE`; the advisory lock; the new image; the book |
 | Correction | The library's row `FOR KEY SHARE`; the advisory lock; the book; a join or a split as an import from the changed books on |
-| Position, finished mark, speed | The member's row `FOR SHARE`; the book `FOR KEY SHARE`; the position |
-| Account deletion | The member's row; the member's positions, in the order of their books |
+| Import of podcasts | The same up to the file-index rows; then the shows; the episodes; the chapters; the emptied shows, in the order of their IDs, each with the choices for it |
+| Position, finished mark, speed | The member's row `FOR SHARE`; the book or the episode `FOR KEY SHARE`; the position |
+| Choice for a show | The member's row `FOR SHARE`; the show `FOR KEY SHARE`; the choice |
+| Account deletion | The member's row; the member's positions, in the order of their books and then of their episodes; the member's choices, in the order of the shows |
 
 - `FOR KEY SHARE` on the member would pass the lock that an account deletion holds, and the deletion would then hold positions that the report waits for.
 - An import takes the changed books `FOR UPDATE` before their files and positions. A report holds its book while it waits for a position, and for the row of a file when its foreign key is checked. The import locks that row against the check when it gives the file another path, because the path is part of a unique key.
 - An import adds no position. An insert checks the foreign key to the member and would wait for a deletion that waits for the positions.
-- [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions before the cascade does, whose order no plan promises.
+- An import of podcasts locks no position, because an episode takes its positions with it. A report holds one episode and then waits for nothing that the import holds.
+- [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions and choices before the cascade does, whose order no plan promises.
 
-`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder.
+`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder. `AccountDeletionPodcastLockTest` does the same for reports in episodes, choices, and imports that rename or remove a show.

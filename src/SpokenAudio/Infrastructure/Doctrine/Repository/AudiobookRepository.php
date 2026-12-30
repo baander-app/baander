@@ -20,36 +20,21 @@ use App\SpokenAudio\Domain\ValueObject\Chapter;
 use App\SpokenAudio\Infrastructure\Doctrine\Entity\AudiobookChapterEntity;
 use App\SpokenAudio\Infrastructure\Doctrine\Entity\AudiobookEntity;
 use App\SpokenAudio\Infrastructure\Doctrine\Entity\AudiobookFileEntity;
+use App\SpokenAudio\Infrastructure\Doctrine\LibraryLock;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
-use LogicException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /** Rows are inserted through the unit of work and detached; every update is one DQL statement on its ID. */
 #[AsAlias(AudiobookRepositoryInterface::class)]
 final readonly class AudiobookRepository implements AudiobookRepositoryInterface
 {
-    /** Keeps the lock of a library's audiobooks apart from the other advisory locks. */
-    private const int LIBRARY_LOCK_SEED = 20261230000000;
-
     public function __construct(private EntityManagerInterface $entityManager) {}
 
     #[\Override]
     public function lockLibrary(Uuid $libraryId): void
     {
-        $connection = $this->entityManager->getConnection();
-        if (!$connection->isTransactionActive()) {
-            throw new LogicException('Lock a library\'s audiobooks inside the transaction that writes them.');
-        }
-        // Before any row below the library: a deletion of the library holds its row while the cascades
-        // wait for them, and this writer's foreign-key checks would then wait for the deletion.
-        $connection->executeQuery('SELECT 1 FROM libraries WHERE id = :library FOR KEY SHARE', ['library' => $libraryId->toString()])->free();
-        // SQL because DQL has no advisory lock. A book that does not exist yet has no row to lock, and
-        // what makes files one book is no key a unique index could hold.
-        $connection->executeQuery(
-            'SELECT pg_advisory_xact_lock(hashtextextended(:library, ' . self::LIBRARY_LOCK_SEED . '))',
-            ['library' => $libraryId->toString()],
-        )->free();
+        LibraryLock::hold($this->entityManager->getConnection(), $libraryId);
     }
 
     #[\Override]
@@ -231,16 +216,7 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
         $this->entityManager->createQuery('DELETE FROM ' . AudiobookChapterEntity::class . ' c WHERE c.fileId = :file')
             ->setParameter('file', $file->getId()->toString())
             ->execute();
-        // SQL because the unit of work would insert the chapters of a file one statement each.
-        $this->entityManager->getConnection()->executeStatement(
-            <<<'SQL'
-                INSERT INTO audiobook_chapters (file_id, position, title, start_ms, end_ms)
-                SELECT :file, chapter.number, chapter.value ->> 'title', CAST(chapter.value ->> 'start' AS bigint), CAST(chapter.value ->> 'end' AS bigint)
-                FROM jsonb_array_elements(CAST(:chapters AS jsonb)) WITH ORDINALITY AS chapter (value, number)
-                SQL,
-            ['file' => $file->getId()->toString(), 'chapters' => $chapters],
-            ['chapters' => Types::JSON],
-        );
+        ChapterRows::insert($this->entityManager->getConnection(), 'audiobook_chapters', 'file_id', $file->getId(), $chapters);
     }
 
     private function insert(object $row): void

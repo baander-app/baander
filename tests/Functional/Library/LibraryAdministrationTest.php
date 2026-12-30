@@ -173,12 +173,13 @@ final class LibraryAdministrationTest extends TestCase
     public function testAFailedConsoleScanReleasesItsClaimForTheWeb(): void
     {
         $admin = $this->createAdminUser();
-        // Discovery does not support podcast libraries, so the inline scan fails after claiming.
-        $library = $this->createThroughApi('failing-' . bin2hex(random_bytes(3)), $admin, 'podcast');
+        // The inline scan fails after claiming, because the library's folder is gone.
+        $library = $this->createThroughApi('failing-' . bin2hex(random_bytes(3)), $admin);
+        (new Filesystem())->remove($library['path']);
 
         $scan = $this->command('app:library:scan');
         self::assertSame(Command::FAILURE, $scan->execute(['library' => $library['publicId']]));
-        self::assertStringContainsString('Unsupported library type', self::flat($scan->getDisplay()));
+        self::assertStringContainsString('is empty or cannot be read', self::flat($scan->getDisplay()));
 
         self::assertSame('failed', $this->library($library['slug'])->getDiscoveryStatus());
         $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/libraries/' . $library['publicId'] . '/scan', $admin), 202);
@@ -446,13 +447,13 @@ final class LibraryAdministrationTest extends TestCase
     }
 
     /** @return array<string, mixed> the created LibraryResource */
-    private function createThroughApi(string $slug, ?User $admin = null, string $type = 'music'): array
+    private function createThroughApi(string $slug, ?User $admin = null): array
     {
         return $this->assertJsonResponse($this->authenticatedRequest('POST', '/api/libraries', $admin ?? $this->createAdminUser(), [
             'name' => 'Library ' . $slug,
             'slug' => $slug,
             'path' => $this->root(),
-            'type' => $type,
+            'type' => 'music',
         ]), 201, 'data')['data'];
     }
 

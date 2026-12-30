@@ -14,33 +14,28 @@ use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\DTO\FiledBooks;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
 use App\SpokenAudio\Application\DTO\PreparedBooks;
-use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
 use App\SpokenAudio\Application\Port\BookSidecarsInterface;
-use App\SpokenAudio\Domain\Model\AudiobookFile;
 use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
 use App\SpokenAudio\Domain\Service\BookGrouping;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\SpokenAudioFile;
-use Psr\Log\LoggerInterface;
-use RuntimeException;
-use Throwable;
 
 /**
  * Imports the files of an audiobook library. All files of a message are read first, because the
  * digest of an hour of audio takes about a second; one transaction then files them, since the books
- * of a folder depend on all of its files. The covers follow, each in a transaction of its own.
+ * of a folder depend on all of its files, or a few when their chapters are too many for one. The covers
+ * follow, each in a transaction of its own.
  */
 final readonly class AudiobookIngest implements LibraryFilesIngestInterface
 {
     public function __construct(
         private AudiobookRepositoryInterface $books,
-        private AudioFileReaderInterface $reader,
+        private AudioPreparation $preparation,
         private BookSidecarsInterface $sidecars,
         private BookFiling $filing,
         private BookCovers $covers,
         private LibraryMediaFilesInterface $mediaFiles,
         private TransactionPortInterface $transaction,
-        private LoggerInterface $logger,
     ) {}
 
     #[\Override]
@@ -52,15 +47,7 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
     #[\Override]
     public function titled(Uuid $libraryId, array $files): array
     {
-        $byPath = array_column($files, null, 'absolutePath');
-        $known = $this->books->findFilesLike($libraryId, array_keys($byPath), array_column($files, 'hash'));
-        $paths = array_map(static fn (AudiobookFile $file): string => $file->getPath(), $known);
-        $hashes = array_map(static fn (AudiobookFile $file): string => $file->getHash(), $known);
-
-        return array_filter(
-            $byPath,
-            static fn (DiscoveredFile $file): bool => in_array($file->absolutePath, $paths, true) || in_array($file->hash, $hashes, true),
-        );
+        return AudioPreparation::titled($libraryId, $this->books, $files);
     }
 
     #[\Override]
@@ -74,30 +61,51 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
             ...array_column(array_filter($files, static fn (DiscoveredFile $file): bool => $file->isAudio()), null, 'absolutePath'),
         ] |> array_values(...);
 
-        $known = $this->hashesOfReadableFiles($libraryId, $audio);
-        $prepared = $failures = [];
-        foreach ($audio as $file) {
-            // A sheet that is new says other chapters of a file that is not.
-            $isRead = !isset($known[$file->hash]) || isset($sheets[self::withoutExtension($file->relativePath)]);
-            try {
-                $prepared[] = $isRead ? $this->read($libraryId, $file) : new PreparedAudioFile($file);
-            } catch (Throwable $failure) {
-                $this->logger->warning('Failed to read an audiobook file', ['path' => $file->absolutePath, 'exception' => $failure]);
-                $failures[] = ['path' => $file->absolutePath, 'error' => $failure->getMessage()];
+        $known = $this->preparation->hashesOfReadableFiles($libraryId, $this->books, $audio);
+        // A sheet that is new says other chapters of a file that is not.
+        $isRead = static fn (DiscoveredFile $file): bool => !isset($known[$file->hash]) || isset($sheets[self::withoutExtension($file->relativePath)]);
+        $cueSheet = fn (DiscoveredFile $file): ?string => $this->sidecars->cueSheet($libraryId, $file->absolutePath);
+        $failures = $imported = [];
+        $hasAudio = false;
+        foreach ($this->preparation->portions($libraryId, $audio, $isRead, $cueSheet, $failures) as $prepared) {
+            $hasAudio = true;
+            if (!$this->filePortion($libraryId, $prepared, $described)) {
+                return new LibraryFilesImport($imported, $failures, held: true);
             }
+            array_push($imported, ...array_map(static fn (PreparedAudioFile $entry): string => $entry->file->absolutePath, $prepared));
+        }
+        // What lies beside the audio describes books also when the message brings nothing else.
+        if (!$hasAudio && !$this->filePortion($libraryId, [], $described)) {
+            return new LibraryFilesImport([], $failures, held: true);
         }
 
+        return new LibraryFilesImport(
+            array_diff(array_column($files, 'absolutePath'), array_column($failures, 'path')) |> array_values(...),
+            $failures,
+        );
+    }
+
+    /**
+     * @param list<PreparedAudioFile>  $prepared
+     * @param array<string, BookFacts> $described
+     *
+     * @return bool false when a delete with files holds the library
+     */
+    private function filePortion(Uuid $libraryId, array $prepared, array $described): bool
+    {
         $filed = $this->file($libraryId, $prepared, $described);
         if ($filed->unread !== []) {
-            // Another import removed the stored files whose contents these were to take.
+            // Another import gave the stored files other contents whose contents these were to take.
             $prepared = array_map(
-                fn (PreparedAudioFile $entry): PreparedAudioFile => $entry->read === null ? $this->read($libraryId, $entry->file) : $entry,
+                fn (PreparedAudioFile $entry): PreparedAudioFile => $entry->read === null
+                    ? $this->preparation->read($libraryId, $entry->file, $this->sidecars->cueSheet($libraryId, $entry->file->absolutePath))
+                    : $entry,
                 $prepared,
             );
             $filed = $this->file($libraryId, $prepared, $described);
         }
         if ($filed->held) {
-            return new LibraryFilesImport([], $failures, held: true);
+            return false;
         }
         // First, because only this attempt knows them: a cover that cannot be read makes the import start again.
         $this->covers->remove(...$filed->formerCovers);
@@ -105,10 +113,7 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
             $this->covers->refresh($libraryId, $source);
         }
 
-        return new LibraryFilesImport(
-            array_diff(array_column($files, 'absolutePath'), array_column($failures, 'path')) |> array_values(...),
-            $failures,
-        );
+        return true;
     }
 
     /**
@@ -186,38 +191,13 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
     }
 
     /**
-     * @param list<DiscoveredFile> $files
-     *
-     * @return array<string, true> A file that could not be read is not among them: the server may have learned to since.
-     */
-    private function hashesOfReadableFiles(Uuid $libraryId, array $files): array
-    {
-        $hashes = [];
-        foreach ($this->books->findFilesLike($libraryId, [], array_column($files, 'hash')) as $file) {
-            if ($file->getContents()->isReadable()) {
-                $hashes[$file->getHash()] = true;
-            }
-        }
-
-        return $hashes;
-    }
-
-    /** @throws RuntimeException */
-    private function read(Uuid $libraryId, DiscoveredFile $file): PreparedAudioFile
-    {
-        $path = $this->mediaFiles->realPath($libraryId, $file->absolutePath) ?? throw new RuntimeException('The file left the folder of its library.');
-
-        return new PreparedAudioFile($file, $this->reader->read($path, $this->sidecars->cueSheet($libraryId, $file->absolutePath)));
-    }
-
-    /**
      * @param list<PreparedAudioFile>  $prepared
      * @param array<string, BookFacts> $described
      */
     private function file(Uuid $libraryId, array $prepared, array $described): FiledBooks
     {
         $folders = array_keys($described) |> (static fn (array $folders): array => array_map(strval(...), $folders));
-        $leftPaths = $this->leftPaths($libraryId, $prepared, $folders);
+        $leftPaths = $this->preparation->leftPaths($libraryId, $this->books, $prepared, $this->books->findFilesInFolders($libraryId, $folders));
 
         return $this->transaction->run(function () use ($libraryId, $prepared, $described, $leftPaths): FiledBooks {
             if ($this->mediaFiles->isHeldByDeleteForImport($libraryId)) {
@@ -233,79 +213,5 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
 
             return $this->filing->import($libraryId, new PreparedBooks(array_values($current), $leftPaths, $described));
         });
-    }
-
-    /**
-     * The paths of stored files with the audio of a found one at which this audio is no longer:
-     * nothing is there any more, other audio is, or the file answers to both names. While a folder may
-     * only be disconnected, its files stay where they are and the found one is another copy.
-     *
-     * @param list<PreparedAudioFile> $prepared
-     * @param list<string>            $folders  below the library's, whose missing files are recorded as such
-     *
-     * @return list<string>
-     */
-    private function leftPaths(Uuid $libraryId, array $prepared, array $folders): array
-    {
-        $paths = array_map(static fn (PreparedAudioFile $entry): string => $entry->file->absolutePath, $prepared);
-        $hashes = array_map(static fn (PreparedAudioFile $entry): string => $entry->file->hash, $prepared);
-        $sameContents = $this->books->findFilesLike($libraryId, [], $hashes);
-        $audioByHash = [];
-        foreach ($sameContents as $file) {
-            $audioByHash[$file->getHash()] = $file->getContents()->audioHash;
-        }
-        /** @var array<string, string> $audio by path */
-        $audio = array_combine($paths, array_map(
-            static fn (PreparedAudioFile $entry): ?string => $entry->read === null ? $audioByHash[$entry->file->hash] ?? null : $entry->read->contents->audioHash,
-            $prepared,
-        )) |> array_filter(...);
-
-        $sameAudio = $this->books->findFilesLike($libraryId, [], $hashes, array_values($audio));
-        $candidates = array_diff_key(self::byPath($sameAudio), array_fill_keys($paths, true));
-        $beside = $this->books->findFilesInFolders($libraryId, $folders);
-        $missing = $this->mediaFiles->markMissingUnavailable($libraryId, array_keys($candidates + self::byPath($beside)));
-        $current = $this->mediaFiles->findAvailableHashesByPaths($libraryId, array_keys($candidates));
-
-        $left = array_filter($candidates, function (AudiobookFile $file, string $path) use ($libraryId, $missing, $current, $audio): bool {
-            if (array_key_exists($path, $missing)) {
-                return $missing[$path] === null;
-            }
-            if (($current[$path] ?? $file->getHash()) !== $file->getHash()) {
-                return $this->audioAt($libraryId, $path, $current[$path]) !== $file->getContents()->audioHash;
-            }
-
-            return array_any(
-                array_keys($audio, $file->getContents()->audioHash, true),
-                fn (string $newPath): bool => $this->mediaFiles->answersToOldName($libraryId, $path, $newPath),
-            );
-        }, ARRAY_FILTER_USE_BOTH);
-
-        return array_keys($left);
-    }
-
-    /**
-     * @param list<AudiobookFile> $files
-     *
-     * @return array<string, AudiobookFile> without those that have no path
-     */
-    private static function byPath(array $files): array
-    {
-        $byPath = [];
-        foreach ($files as $file) {
-            if ($file->getPath() !== null) {
-                $byPath[$file->getPath()] = $file;
-            }
-        }
-
-        return $byPath;
-    }
-
-    /** The digest of the audio of a file that the message does not bring. */
-    private function audioAt(Uuid $libraryId, string $path, string $hash): ?string
-    {
-        $stored = $this->books->findFilesLike($libraryId, [], [$hash])[0] ?? null;
-        $realPath = $stored === null ? $this->mediaFiles->realPath($libraryId, $path) : null;
-
-        return $stored !== null ? $stored->getContents()->audioHash : ($realPath === null ? null : $this->reader->audioHash($realPath));
     }
 }

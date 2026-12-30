@@ -20,7 +20,6 @@ final readonly class SpokenAudioFile
         public ?int $disc = null,
         public ?string $series = null,
         public ?string $part = null,
-        public ?string $date = null,
     ) {}
 
     /** The folder of the file, empty in the library's own folder. */

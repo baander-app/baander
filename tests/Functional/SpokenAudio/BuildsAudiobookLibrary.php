@@ -15,6 +15,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\SpokenAudio\Domain\Model\Audiobook;
 use App\SpokenAudio\Domain\Model\AudiobookFile;
+use App\SpokenAudio\Domain\Model\StoredAudio;
 use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
 use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
@@ -28,8 +29,13 @@ trait BuildsAudiobookLibrary
 {
     private function library(User ...$members): Library
     {
-        $slug = 'audiobooks-' . (random_bytes(4) |> bin2hex(...));
-        $library = Library::create('Audiobooks', new LibrarySlug($slug), new LibraryPath('/media/' . $slug), LibraryType::Audiobook, FilesystemType::Local);
+        return $this->libraryOf(LibraryType::Audiobook, ...$members);
+    }
+
+    private function libraryOf(LibraryType $type, User ...$members): Library
+    {
+        $slug = $type->value . '-' . (random_bytes(4) |> bin2hex(...));
+        $library = Library::create('Spoken Audio', new LibrarySlug($slug), new LibraryPath('/media/' . $slug), $type, FilesystemType::Local);
         static::getContainer()->get(LibraryRepositoryInterface::class)->save($library);
         foreach ($members as $member) {
             $this->grant($member, $library);
@@ -79,6 +85,14 @@ trait BuildsAudiobookLibrary
         ));
         $file->playAt($position);
         $this->audiobooks()->addFile($file);
+        $this->index($library, $path, $hash, $available);
+
+        return $file;
+    }
+
+    /** Stores that the last scan found a file, or found it gone. */
+    private function index(Library $library, string $path, string $hash, bool $available = true): void
+    {
         $this->connection()->insert('library_file_index', [
             'id' => Uuid::v7()->toString(),
             'library_id' => $library->getId()->toString(),
@@ -90,11 +104,9 @@ trait BuildsAudiobookLibrary
             'discovered_at' => '2026-12-29 12:00:00+00',
             'available' => $available,
         ], ['available' => ParameterType::BOOLEAN]);
-
-        return $file;
     }
 
-    private function removeFromDisk(AudiobookFile ...$files): void
+    private function removeFromDisk(StoredAudio ...$files): void
     {
         foreach ($files as $file) {
             $this->connection()->update('library_file_index', ['available' => false], ['path' => $file->getPath()], ['available' => ParameterType::BOOLEAN]);

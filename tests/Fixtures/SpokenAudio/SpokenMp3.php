@@ -15,7 +15,7 @@ final class SpokenMp3
     /** The ID3v2 frames of the tags. */
     private const array FRAMES = [
         'album' => 'TALB', 'title' => 'TIT2', 'artist' => 'TPE1', 'albumArtist' => 'TPE2', 'composer' => 'TCOM',
-        'track' => 'TRCK', 'disc' => 'TPOS', 'date' => 'TDRC',
+        'track' => 'TRCK', 'disc' => 'TPOS', 'date' => 'TDRC', 'released' => 'TDRL', 'guid' => 'TGID', 'description' => 'TDES', 'feed' => 'WFED',
     ];
 
     /**
@@ -37,7 +37,8 @@ final class SpokenMp3
     {
         $frames = '';
         foreach ($tags as $name => $value) {
-            $frames .= self::frame(self::FRAMES[$name], "\x03" . $value);
+            // A frame that holds an address has no byte for the encoding.
+            $frames .= self::frame(self::FRAMES[$name], ($name === 'feed' ? '' : "\x03") . $value);
         }
         if ($picture !== null) {
             $frames .= self::frame('APIC', "\x03image/jpeg\0\x03\0" . $picture);

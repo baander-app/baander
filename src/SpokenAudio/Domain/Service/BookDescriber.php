@@ -14,9 +14,6 @@ use App\SpokenAudio\Domain\ValueObject\BookName;
  */
 final readonly class BookDescriber
 {
-    /** A name in lower case that underscores separate is that of a file, which some programs write into tags. */
-    private const string FILE_NAME = '~^[^\p{Lu}\s]*_[^\p{Lu}\s]*$~u';
-
     /** LibriVox numbers its recordings of one title. */
     private const string RECORDING_NUMBER = '~\s*\(version \d+\)\s*$~iu';
 
@@ -95,7 +92,7 @@ final readonly class BookDescriber
     {
         $tag = mb_trim($tag ?? '');
 
-        return $tag === '' || preg_match(self::FILE_NAME, $tag) === 1 ? null : $tag;
+        return $tag === '' || preg_match(NameReading::FILE_NAME, $tag) === 1 ? null : $tag;
     }
 
     /**

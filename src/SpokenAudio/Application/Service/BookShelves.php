@@ -39,6 +39,7 @@ final readonly class BookShelves
     ) {}
 
     /**
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<string>             $folders     import folders that a file left; those of the files at work are added
      * @param list<string>             $formerBooks IDs of books that lost a file
      * @param array<string, BookFacts> $described   what the files beside the audio say, by folder; where a folder is missing, a book keeps what they said last
@@ -118,6 +119,7 @@ final readonly class BookShelves
      * Completes the files at work until they are all files of their folders and of their books. Books
      * that lie loose above another one are among them, because they are named otherwise beside it.
      *
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<string> $folders
      * @param list<string> $bookIds
      *
@@ -211,6 +213,7 @@ final readonly class BookShelves
     /**
      * Decides to which book each file belongs.
      *
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<Group>              $groups
      * @param array<string, Audiobook> $books
      * @param array<string, string>    $present by path
@@ -248,13 +251,14 @@ final readonly class BookShelves
      * A file without a path belongs to no group. It stays in its book, or goes where most of the other
      * files of the book went.
      *
+     * @param FilesAtWork<AudiobookFile> $files
      * @param array<string, non-empty-array<int, non-empty-list<AudiobookFile>>> $parts
      *
      * @return array<string, non-empty-array<int, non-empty-list<AudiobookFile>>>
      */
     private static function withLostFiles(array $parts, int $index, FilesAtWork $files): array
     {
-        $formerBooks = $files->formerBooks();
+        $formerBooks = $files->formerOwners();
         $heirs = [];
         foreach ($parts as $book => $ofGroups) {
             foreach (array_merge(...$ofGroups) as $file) {
@@ -281,6 +285,7 @@ final readonly class BookShelves
      * with the most of them, and of equals the oldest. Files that are gone count only between equals, so
      * that one new file in place of all others still belongs to their book.
      *
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<Group>              $groups
      * @param array<string, Audiobook> $books
      * @param array<string, string>    $present by path
@@ -355,6 +360,7 @@ final readonly class BookShelves
     }
 
     /**
+     * @param FilesAtWork<AudiobookFile> $files
      * @param list<AudiobookFile> $members
      * @param list<AudiobookFile> $playing
      */

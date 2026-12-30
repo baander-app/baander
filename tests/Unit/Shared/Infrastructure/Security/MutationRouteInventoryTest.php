@@ -48,10 +48,13 @@ final class MutationRouteInventoryTest extends TestCase
         'audiobook corrections, AudiobookCorrectionTest' => [
             'admin_audiobook_correct', 'admin_audiobook_join', 'admin_audiobook_split', 'admin_audiobook_cover_set',
         ],
+        'podcast corrections, PodcastCorrectionTest' => ['admin_podcast_show_correct', 'admin_podcast_show_cover_set', 'admin_podcast_episode_correct'],
         'reading corrections, ReadingCorrectionTest' => [
             'admin_reading_publication_rename', 'admin_reading_issue_correct', 'admin_reading_issue_join', 'admin_reading_issue_separate',
         ],
         'listening positions, ListeningPositionTest' => ['audiobook_position', 'audiobook_finished', 'audiobook_speed'],
+        'podcast positions, EpisodePositionTest' => ['podcast_episode_position', 'podcast_episode_finished'],
+        'podcast choices, MemberPodcastTest' => ['podcast_show_order', 'podcast_show_speed'],
         'reading positions, ReadingPositionTest' => ['reading_issue_position', 'reading_issue_read'],
         'video provider order, LibraryProviderOrderTest' => ['admin_video_matches_provider_order_update'],
         'video match administration, VideoMatchControllerTest' => [

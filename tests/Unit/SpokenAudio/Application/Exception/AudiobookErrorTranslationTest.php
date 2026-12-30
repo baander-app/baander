@@ -6,7 +6,7 @@ namespace App\Tests\Unit\SpokenAudio\Application\Exception;
 
 use App\Shared\Domain\Model\PublicId;
 use App\SpokenAudio\Application\Exception\AudiobookNotFoundException;
-use App\SpokenAudio\Application\Exception\InvalidBookCorrectionException;
+use App\SpokenAudio\Application\Exception\InvalidCorrectionException;
 use App\SpokenAudio\Application\Exception\NoFileLeftException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -25,7 +25,7 @@ final class AudiobookErrorTranslationTest extends TestCase
         yield 'unknown file' => [AudiobookNotFoundException::file($id)];
         yield 'no file left' => [new NoFileLeftException()];
         foreach (['nothing', 'title', 'year', 'place', 'same_book', 'other_library', 'no_files', 'cover'] as $reason) {
-            yield $reason => [InvalidBookCorrectionException::because($reason)];
+            yield $reason => [InvalidCorrectionException::because($reason)];
         }
     }
 

@@ -15,7 +15,6 @@ use App\Library\Domain\ValueObject\LibraryType;
 use App\Shared\Application\JobCancelledException;
 use Closure;
 use Psr\Log\LoggerInterface;
-use RuntimeException;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Throwable;
 
@@ -35,7 +34,7 @@ final class LibraryDiscovery
         private readonly MovieScanner $movieScanner,
         private readonly TvScanner $tvScanner,
         private readonly PublicationScanner $publicationScanner,
-        private readonly AudiobookScanner $audiobookScanner,
+        private readonly SpokenAudioScanner $spokenAudioScanner,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LoggerInterface $logger,
     ) {
@@ -64,8 +63,7 @@ final class LibraryDiscovery
                 LibraryType::Movie => $this->movieScanner->scan($library, $rescan, $publishDirectory, $lease, $publishDiscBackup),
                 LibraryType::TvShow => $this->tvScanner->scan($library, $rescan, $publishDirectory, $lease),
                 LibraryType::Publication => $this->publicationScanner->scan($library, $rescan, $publishDirectory, $lease),
-                LibraryType::Audiobook => $this->audiobookScanner->scan($library, $rescan, $publishDirectory, $lease),
-                default => throw new RuntimeException(sprintf('Unsupported library type: %s', $library->getType()->value)),
+                LibraryType::Audiobook, LibraryType::Podcast => $this->spokenAudioScanner->scan($library, $rescan, $publishDirectory, $lease),
             };
 
             $lease->complete();
