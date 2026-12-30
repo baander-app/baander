@@ -255,10 +255,20 @@ TEST_CASE("a client of a television leaves volume, order and reconnecting to its
     f.playback->setLocalPlayback(false, "tv");
     f.playback->toggleShuffle();
     f.playback->toggleRepeat();
-    f.playback->setMuted(true);
     CHECK_FALSE(f.playback->isShuffled());
     CHECK(f.playback->repeat() == RepeatMode::Off);
+
+    // The mute is the television's own.
+    f.playback->setMuted(true);
+    CHECK(f.playback->isMuted());
+    CHECK(f.player.muted);
+    CHECK_FALSE(f.playback->playerPreferences().muted);
+    f.playback->setVolume(0.5);
     CHECK_FALSE(f.playback->isMuted());
+    CHECK_FALSE(f.player.muted);
+    f.playback->setMuted(true);
+    f.playback->setMuted(false);
+    CHECK_FALSE(f.player.muted);
     f.start(songs({"a", "b"}));
     CHECK(f.plays.at(0)["platform"].string() == "tv");
     f.playback->previous();

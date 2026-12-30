@@ -249,6 +249,7 @@ void MusicPlayback::setLocalPlayback(bool local, std::string platform)
     if (local_ == local) return;
     const Update update(*this);
     local_ = local;
+    sharedMuted_ = false;
     if (local) {
         applyVolume(playerPreferences_.volume);
     } else {
@@ -739,6 +740,11 @@ void MusicPlayback::applyVolume(double volume)
     const double clamped = std::clamp(volume, 0.0, 1.0);
     if (std::abs(volume_ - clamped) < 1e-9) return;
     volume_ = clamped;
+    // Whoever turns the volume of a television wants to hear it.
+    if (std::exchange(sharedMuted_, false)) {
+        applyMute();
+        change_.modes = true;
+    }
     if (local_ && playerPreferences_.volume != clamped) {
         playerPreferences_.volume = clamped;
         if (preferencesSync_) preferencesSync_->change(playerPreferences_.toPayload());
@@ -757,7 +763,14 @@ void MusicPlayback::applyMute()
 
 void MusicPlayback::setMuted(bool muted)
 {
-    if (!local_ || deviceSetsVolume()) return;
+    if (deviceSetsVolume()) return;
+    if (!local_) {
+        const Update update(*this);
+        sharedMuted_ = muted;
+        applyMute();
+        change_.modes = true;
+        return;
+    }
     PlayerPreferences preferences = playerPreferences_;
     preferences.muted = muted;
     changePlayerPreferences(preferences);

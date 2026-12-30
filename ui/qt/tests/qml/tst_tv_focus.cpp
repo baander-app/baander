@@ -360,6 +360,19 @@ private slots:
         home.openEntry(u"nowPlaying"_s);
         QVERIFY(workspace->property("nowPlayingOpen").toBool());
         QCOMPARE(home.lastingFocusProblem(), QString());
+
+        // The page is open below the music too, where the book began.
+        const QList<QQuickItem *> buttons = home.loaded.root->findChildren<QQuickItem *>(u"spokenVolume"_s);
+        const auto shown = std::ranges::find_if(buttons, &QQuickItem::isVisible);
+        QVERIFY(shown != buttons.end());
+        QQuickItem *mute = *shown;
+        mute->forceActiveFocus();
+        home.press(Qt::Key_Return);
+        QVERIFY(home.controller->musicEngine().muted());
+        QCOMPARE(mute->property("valueText").toString(), u"Sound off"_s);
+        home.press(Qt::Key_Return);
+        QVERIFY(!home.controller->musicEngine().muted());
+
         home.press(Qt::Key_Escape, 100);
         QCOMPARE(workspace->property("section").toString(), u"viewing"_s);
         QCOMPARE(place(home.loaded), film);

@@ -803,7 +803,8 @@ stays open for its hardware checks. Open:
   with a screen reader. Skipping an intro, the countdown to the next episode, disc menus,
   removing a forgotten PIN and changing the server have run in tests only. Search finds no
   stations, books or podcasts there, an episode of a podcast cannot be marked as finished, and
-  subtitles lie under the player's controls while these show.
+  subtitles lie under the player's controls while these show. A show's episodes and a
+  country's stations are read in parts, and nothing says when a later part could not be read.
 - Box qualification (U26): run `baander-qualify` on the TV box with the TV and receiver
   attached, as the [TV box guide](docs-book/part-1-operator-guide/tv-box/README.md)
   describes. HDR output, hardware decoding, passthrough, bit-perfect audio, CEC,
@@ -979,7 +980,9 @@ plays music, radio, films and series online. Open:
   Android app has played them on emulators only, never on a real phone or tablet or with a
   screen reader. Safari has not been tried; WebKit plays at normal speed while the server
   still converts a file. A new show is made when a folder is renamed, all of its files are
-  retagged and new ones come first in one scan. The analyser on the
+  retagged and new ones come first in one scan. A book that is moved to another device in the
+  moment after Play begins there at this device's place, also when another app had got further.
+  The analyser on the
   Equalizer page stands still while a book plays. The media controls of macOS and Windows
   were changed without a build.
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch

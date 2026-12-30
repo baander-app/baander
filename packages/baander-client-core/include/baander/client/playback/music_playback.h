@@ -284,7 +284,8 @@ public:
     bool deviceSetsVolume() const { return platform_ == "mobile"; }
     /** From 0 to 1. */
     double volume() const { return volume_; }
-    bool isMuted() const { return local_ && !deviceSetsVolume() && playerPreferences_.muted; }
+    /** On a television the mute belongs to the device, and to nobody's preferences. */
+    bool isMuted() const { return !deviceSetsVolume() && (local_ ? playerPreferences_.muted : sharedMuted_); }
     bool isShuffled() const { return local_ && playerPreferences_.shuffle; }
     RepeatMode repeat() const { return local_ ? playerPreferences_.repeat : RepeatMode::Off; }
     const AudioPreferences &audioPreferences() const { return audioPreferences_; }
@@ -526,6 +527,7 @@ private:
     bool audioPreferencesLoaded_ = false;
     bool playerPreferencesLoaded_ = false;
     double volume_ = 1;
+    bool sharedMuted_ = false;
     double speed_ = 1;
 
     MusicState state_ = MusicState::Idle;
