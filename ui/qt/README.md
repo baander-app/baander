@@ -775,8 +775,9 @@ has prepared it.
 ### The frame
 
 `AppShell` has the `Rail` and the open page beside it. The rail shows a kind of media only when the member has something
-of it (`AppController::mediaKinds`), "Now playing" while something plays, and marks the open entry. "Who's listening"
-opens the picker over the whole screen. Back leads through the pages to the open entry; Left from the first element of a
+of it (`AppController::mediaKinds`), "Now playing" while something plays, and marks the open entry. When
+there is nothing of the open kind any more, the first kind that is there opens, and an entry that goes hands its focus on.
+"Who's listening" opens the picker over the whole screen. Back leads through the pages to the open entry; Left from the first element of a
 page leads there too, unless the key is held. `BackControl` is the way back for a mouse, in the margin above the page
 while the pointer moves.
 
