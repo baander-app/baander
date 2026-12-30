@@ -29,13 +29,26 @@ struct LoadState
 };
 
 /**
- * The movies and series that an app for a remote control shows: the two home pages, the two grids, and the
- * movie and the series that are open. Every row and title is the server's with what describeMovie() and its
- * like add. What was read stays until the next answer, also when that is a failure.
+ * The movies and series that an app for a remote control shows: the two start pages, the two grids, the movies
+ * of one genre or the favorite ones, and the movie and the series that are open. Every row and title is the
+ * server's with what describeMovie() and its like add. What was read stays until the next answer, also when
+ * that is a failure.
  */
 class TitlePages
 {
 public:
+    /** Rows of titles below each other. */
+    struct Home
+    {
+        /**
+         * Objects with `id`, `title`, `kind` and `items`; one without items is left out. The items of the kind
+         * `begun` are what the member goes on with, movies with their `backdropUrl` and their `progress` from 0 to
+         * 1 as far as they are known. The others are of the kind `movie` or `series`.
+         */
+        Json rows = Json::array();
+        LoadState load;
+    };
+
     struct Rows
     {
         /** An array. */
@@ -62,8 +75,7 @@ public:
         LoadState load;
     };
 
-    /** The rows to watch next are a part of both home pages. */
-    enum class Part { Everything, MoviesHome, SeriesHome, Movies, Series, OpenMovie, OpenSeries };
+    enum class Part { Everything, MoviesHome, SeriesHome, Movies, Series, SomeMovies, OpenMovie, OpenSeries };
 
     explicit TitlePages(Loop &loop) : loop_(loop) {}
 
@@ -77,20 +89,29 @@ public:
     /** Forgets everything that was read or asked for. */
     void clear();
 
-    /** Reads both home pages and both grids. */
+    /** Reads both start pages and both grids. */
     void loadPages();
-    /** The movies that were begun, and the episodes to watch next. */
+    /** Reads what a member changes by watching: both start pages and the open titles. All of it stays until the answers. */
+    void loadWatched();
+    /** The movies that were begun, the newest ones, and the newest of the two largest genres. */
     void loadMoviesHome();
-    /** The episodes that were begun, and those to watch next. */
+    /** The episodes that were begun, those to watch next, and some of the series. */
     void loadSeriesHome();
     void loadMovies();
     void loadSeries();
+    void openGenre(std::string slug);
+    void openFavoriteMovies();
+    /** Reads the genre or the favorite movies that are open again. */
+    void loadSomeMovies();
     void openMovie(std::string movieId);
     void openSeries(std::string seriesId);
 
-    const Rows &moviesHome() const { return moviesHome_; }
-    const Rows &seriesHome() const { return seriesHome_; }
-    const Json &upNext() const { return upNext_; }
+    const Home &moviesHome() const { return moviesHome_; }
+    const Home &seriesHome() const { return seriesHome_; }
+    /** The genres that have movies, read with the start page: `slug`, `name`, `count` and `countText`. */
+    const Json &genres() const { return genres_; }
+    /** The movies of the open genre, or the favorite ones. */
+    const Rows &someMovies() const { return someMovies_; }
     const Rows &movies() const { return movies_; }
     const Rows &series() const { return series_; }
     const OpenMovie &openMovie() const { return openMovie_; }
@@ -106,22 +127,48 @@ public:
     Signal<Part> changed;
 
 private:
-    void loadHome(Part part, Rows &home, std::string_view titleKind);
+    /** Some movies of a genre. */
+    struct GenreRow
+    {
+        std::string slug;
+        std::string name;
+        Json movies = Json::array();
+    };
+
+    /** Begins to read a start page and returns what takes each of its answers. The last one shows the page. */
+    auto homeReader(Part part, Home &home, int answers);
+    void takeDiscovery(const MovieDiscovery &discovery);
+    void arrange(Part home);
+    /** What is known of a movie, null of one that has not been read. */
+    const Json &movieOf(const std::string &movieId) const;
+    void readMovie();
+    void readSeries();
+    /** Adds to the open series the episode to go on with, which its start page has read. */
+    void describeOpenSeries();
     template<class Title>
-    void loadGrid(Part part, Rows &grid, void (ViewingClient::*fetch)(ViewingClient::Done<std::vector<Title>>), void (*describe)(Json &));
+    void loadGrid(Part part, Rows &grid, auto fetch, void (*describe)(Json &));
     /** The answers that a part waits for. */
     Scope &waiting(Part part) { return waiting_[static_cast<std::size_t>(part)]; }
 
     Loop &loop_;
     std::optional<ViewingClient> viewing_;
-    Rows moviesHome_;
-    Rows seriesHome_;
+    Home moviesHome_;
+    Json begunMovies_ = Json::array();
+    Json newMovies_ = Json::array();
+    Json genres_ = Json::array();
+    std::vector<GenreRow> genreRows_;
+    Home seriesHome_;
+    Json begunEpisodes_ = Json::array();
     Json upNext_ = Json::array();
+    Json firstSeries_ = Json::array();
     Rows movies_;
     Rows series_;
+    /** Nothing while the favorite movies are open. */
+    std::optional<std::string> openGenre_;
+    Rows someMovies_;
     OpenMovie openMovie_;
     OpenSeries openSeries_;
-    std::array<Scope, 7> waiting_;
+    std::array<Scope, 8> waiting_;
 };
 
 } // namespace baander::client

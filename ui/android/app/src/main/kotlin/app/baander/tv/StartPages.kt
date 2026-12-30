@@ -136,7 +136,9 @@ fun MoviesStart(ways: TvWays) {
 @Composable
 fun SeriesStart(ways: TvWays) {
     val library = ways.library
-    RowsPage(stringResource(R.string.kind_tv), ways.toSections(Kind.Tv), listOf(library.upNext, library.someShows), stringResource(R.string.shows_empty)) {
+    val readings = listOf(library.begunEpisodes, library.upNext, library.someShows)
+    RowsPage(stringResource(R.string.kind_tv), ways.toSections(Kind.Tv), readings, stringResource(R.string.shows_empty)) {
+        row("begun", library.begunEpisodes.rows, { stringResource(R.string.shelf_continue) }) { item, place -> BegunTile(item, ways, place) }
         row("next", library.upNext.rows, { stringResource(R.string.shelf_up_next) }) { item, place -> BegunTile(item, ways, place) }
         row("shows", library.someShows.rows, { stringResource(R.string.section_shows) }) { item, place -> SeriesTile(item, ways, place) }
     }

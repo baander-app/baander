@@ -178,7 +178,7 @@ class TvLibraryTest {
     @Test
     fun aPageThatCannotBeReadOffersToTryAgainAndHandsTheFocusOnWhenItIsThere() {
         val down = """{"rows":[],"value":null,"loading":false,"failure":{"message":"The server cannot be reached.","code":"server_unreachable"}}"""
-        for (name in listOf("viewing.upNext", "series.list")) tv.core.serve(name) { down }
+        for (name in listOf("viewing.continueWatching", "viewing.upNext", "series.list")) tv.core.serve(name) { down }
         open()
         remote.go(Entry.Tv)
         compose.await("The server cannot be reached.")
@@ -189,6 +189,18 @@ class TvLibraryTest {
         tv.core.show("members", household(member("Mira", isActive = true)))
         tv.core.changed()
         remote.awaitFocus("Harbour Watch")
+    }
+
+    @Test
+    fun anEpisodeInProgressStandsAboveTheNextOnes() {
+        val begun = """{"titleKind":"episode","titleId":"signal-1","videoId":"video-signal","title":"Static","seriesTitle":"Signal Hill","label":"S01 E01","positionSeconds":60,"resumes":true}"""
+        tv.core.serve("viewing.continueWatching") { asked -> SampleLibrary.list(if (asked["kind"]?.jsonPrimitive?.content == "episode") listOf(begun) else emptyList()) }
+        open()
+        remote.go(Entry.Tv)
+        compose.await("Continue watching")
+        remote.awaitFocus("Signal Hill")
+        remote.down()
+        assertTrue(remote.focused.startsWith("Harbour Watch"))
     }
 
     @Test

@@ -667,6 +667,7 @@ void AppController::connectPlayback()
         const bool newTitle = std::exchange(playerTitle_, title) != title;
         const bool newError = std::exchange(videoError_, error) != error;
         if (newTitle) emit playerTitleChanged();
+        if (newOpen && !isOpen && !desktopMode_) readWatchedTitles();
         if (newOpen) emit playerOpenChanged();
         if (newError) emit videoErrorChanged();
         followShownTitle();
@@ -841,9 +842,15 @@ void AppController::showPages(client::TitlePages::Part part)
     using Part = client::TitlePages::Part;
     const auto has = [part](Part one) { return part == one || part == Part::Everything; };
     const client::TitlePages &pages = titlePages_;
-    if (has(Part::MoviesHome)) movieContinueWatching_ = rowsToQt(pages.moviesHome().items);
-    if (has(Part::SeriesHome)) tvContinueWatching_ = rowsToQt(pages.seriesHome().items);
-    if (has(Part::MoviesHome) || has(Part::SeriesHome)) upNext_ = rowsToQt(pages.upNext());
+    // QML makes the tiles of a row anew with every signal, so only other rows send one.
+    if (has(Part::MoviesHome)) {
+        movieGenres_ = rowsToQt(pages.genres());
+        if (const QVariantList before = std::exchange(movieRows_, rowsToQt(pages.moviesHome().rows)); movieRows_ != before) emit movieRowsChanged();
+    }
+    if (has(Part::SeriesHome)) {
+        if (const QVariantList before = std::exchange(tvRows_, rowsToQt(pages.seriesHome().rows)); tvRows_ != before) emit tvRowsChanged();
+    }
+    if (has(Part::SomeMovies)) someMovies_ = rowsToQt(pages.someMovies().items);
     if (has(Part::Movies)) movies_ = rowsToQt(pages.movies().items);
     if (has(Part::Series)) series_ = rowsToQt(pages.series().items);
     if (has(Part::OpenMovie)) {
@@ -860,10 +867,26 @@ void AppController::showPages(client::TitlePages::Part part)
     else if (part == Part::OpenSeries && !pages.openSeries().series.isNull()) household_->look("series", pages.openSeries().id);
 }
 
+void AppController::readWatchedTitles()
+{
+    core::MemberLiveSession *session = liveSessions_.session(activeMember_.memberId());
+    if (session == nullptr) return;
+    // The pages would show the place from before when the server has not heard of the last one.
+    watched_.restart();
+    if (session->reports().reports().empty()) return titlePages_.loadWatched();
+    watched_.connect(session->reports().settled, [this] {
+        watched_.restart();
+        titlePages_.loadWatched();
+    });
+}
+
 void AppController::refreshMoviesHome() { titlePages_.loadMoviesHome(); }
 void AppController::refreshTvHome() { titlePages_.loadSeriesHome(); }
 void AppController::refreshMovies() { titlePages_.loadMovies(); }
 void AppController::refreshSeries() { titlePages_.loadSeries(); }
+void AppController::openMovieGenre(const QString &slug) { titlePages_.openGenre(core::toCore(slug)); }
+void AppController::openFavoriteMovies() { titlePages_.openFavoriteMovies(); }
+void AppController::refreshSomeMovies() { titlePages_.loadSomeMovies(); }
 void AppController::openMovieDetail(const QString &publicId) { titlePages_.openMovie(core::toCore(publicId)); }
 void AppController::openSeriesDetail(const QString &publicId) { titlePages_.openSeries(core::toCore(publicId)); }
 

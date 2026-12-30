@@ -817,9 +817,27 @@ rows in a list. An item that scrolls away cancels its picture.
 end at once, so that the item which gets the focus exists; `Glide` then moves its drawing there. Tests that measure
 places set `Motion.reduced`.
 
+### Start pages, films and series
+
+`StartPage` is every start page: the title with its `ways` to the whole library, and `rows` of tiles, each with an `id`, a
+`title`, a `shape` (a kind of `TileSize`) and `items`. The ways stand at the right of the title, or below it where they do
+not fit. A row that is read again keeps its place and the focus. A read that failed is said once, above the rows that are
+there. Without rows the page shows `ListState`: that it loads, why it cannot be read, or whom to ask for a library.
+
+The core's `TitlePages` reads the pages for films and series for the member who watches. It decides which rows a start
+page has and in which order, gives a film to go on with its backdrop and its progress from the list of all films, and says
+which episode a series goes on with. The server leaves a series with an episode in progress out of those to watch next, so
+the core asks for both. When a video closes, `AppController` waits until the server has the last report and has
+`TitlePages` read again what watching changes; until the answers come, the pages stay as they are.
+
+`MovieDetailScreen` and `SeriesDetailScreen` share `TitlePicture` (the poster, or the backdrop, or the initial) and
+`PlayActions` (Play, or Resume and Start over, or why the title cannot play). `TabRow` has the seasons of a series and the
+tab "About" with the whole text and the cast.
+
 `tst_grid_and_row.qml` covers the kinds of tiles with, without and with a failing picture, that focus moves nothing else,
 which tiles exist while a row or a grid scrolls, and that other contents keep the place. `tst_panel_and_shell.qml` covers
-the rail, the frame and the ways back.
+the rail, the frame and the ways back. `tst_start_page.qml` covers the start page, and `tst_movies_and_tv.qml` the pages for
+films and series, at the widths that screens of 4:3, 16:9 and 21:9 leave beside the rail.
 
 ### Radio, podcasts and audiobooks in the TV mode
 
@@ -1789,8 +1807,7 @@ core's `HouseholdPlayback` keeps in step with the players; otherwise the group e
 credits only `starterId()`.
 
 `AppController` tells `HouseholdPlayback` which movie or series is open, and starts a title through it. The movie and
-series screens and the player show its warning through `creditExcludedMembers`, `creditWarning` and
-`playbackCreditWarning`.
+series screens and the player show its warning through `creditWarning` and `playbackCreditWarning`.
 
 The core's reporter owns the reports that the starter's player does not send. It mirrors each progress report of the
 starter to every other member whose access passed, dropping `sourceGeneration`, and sends the credits report to each

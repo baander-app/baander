@@ -163,7 +163,7 @@ layout and the theme, so those names fail there with its answer.
 | `movies.director`, `movies.directorMovies` | The person `personId`, and a list of the movies the person directed |
 | `series.list` | A list, with `q`, `library` |
 | `series.libraries` | The libraries with series |
-| `series.series` | The series `seriesId` with the member's `nextEpisode` of it, a row of `viewing.upNext`, and `opensAt`, the key of the tab a page opens at; that is null until both are read |
+| `series.series` | The series `seriesId` with `nextEpisode`, the member's episode in progress of it, a row of `viewing.continueWatching`, or else the one to watch next, a row of `viewing.upNext`, and `opensAt`, the key of the tab a page opens at; that is null until all of it is read |
 | `series.episodes` | A list of the episodes of `seriesId` in the tab `season` |
 | `series.episode`, `series.credits`, `series.episodeCredits` | The episode `episodeId`, and lists of the cast and crew of a series or an episode |
 | `series.introSegments` | Where the intro of the video `videoId` of `episodeId` is |
@@ -268,7 +268,7 @@ season 0 is `Specials`.
 
 | Row | Members |
 |---|---|
-| A movie or an episode | `playsVideoId`, the version it plays, with that one's `positionSeconds`, `positionText` and `resumes`. Each of its `videos` has `label`, `lengthText`, `positionText`, `resumes` and `unavailableText`, a sentence for one that cannot play. Those of a movie also have `discMenus`: the `name`, `format` and `videoId` of each disc whose menu the page offers, the version's own first |
+| A movie or an episode | `playsVideoId`, the version it plays, with that one's `lengthText`, `positionSeconds`, `positionText`, `resumes` and `unavailableText`. Each of its `videos` has `label`, `lengthText`, `positionText`, `resumes` and `unavailableText`, a sentence for one that cannot play. Those of a movie also have `discMenus`: the `name`, `format` and `videoId` of each disc whose menu the page offers, the version's own first |
 | A movie | `runtimeText`, `cardLine`, `listLine`, `detailLine`, `minutesLine`, `genreLine`, `gridLine` |
 | An episode | `displayName`, `label`, `numberText`, `placeLine`, `stateText`, `seasonKey`, `fileName` |
 | A series | `tabs` in their order, each with `key`, `label`, `number`, `ownedCount` and `countText`; `episodeCountText`, `seasonCountText` |

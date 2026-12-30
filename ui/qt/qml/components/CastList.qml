@@ -16,7 +16,9 @@ Column {
     readonly property QtObject partRole: root.compact ? Theme.text.caption : Theme.text.bodySm
     readonly property int rowHeight: Math.ceil(root.nameRole.size * root.nameRole.lineHeight)
     readonly property int lines: Math.max(0, Math.floor((root.room - heading.implicitHeight) / (root.rowHeight + root.spacing)))
-
+    readonly property bool hasCredits: Array.from(root.credits ?? []).length > 0
+    /** What it takes to show the first two names. */
+    readonly property int leastHeight: root.hasCredits ? Math.ceil(heading.implicitHeight) + 2 * (root.rowHeight + root.spacing) : 0
     readonly property bool hasNames: names.count > 0
 
     visible: root.hasNames
@@ -27,11 +29,13 @@ Column {
         width: root.width
         text: "Cast"
         typeRole: Theme.text.subtitle
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
     }
 
     Repeater {
         id: names
-        model: (root.credits || []).slice(0, root.lines)
+        model: Array.from(root.credits ?? []).slice(0, root.lines)
 
         Item {
             id: line

@@ -432,6 +432,37 @@ private slots:
         QCOMPARE(opened.size(), 2);
     }
 
+    void thePageOfAMovieSaysWhereItWasLeft()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        double reported = 0;
+        server.extraHandler = [&reported](const LocalHttpServer::Request &request) {
+            if (request.path == "/api/activity/videos/video-movie-arrival/progress") {
+                reported = QJsonDocument::fromJson(request.body).object().value(u"positionSeconds"_s).toDouble();
+            }
+            if (request.path == "/api/movies/movie-arrival") return jsonResponse(200, QJsonObject{{u"data"_s, movieJson(u"movie-arrival"_s, u"Arrival"_s, reported)}});
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+        controller.openMovieDetail(u"movie-arrival"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieDetail().isEmpty(), 5000);
+        QCOMPARE(controller.movieDetail().value(u"positionText"_s).toString(), QString());
+
+        controller.playMovieVideo(u"video-movie-arrival"_s, 0.0);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        controller.videoEngine().seek(60);
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+        QVERIFY(!controller.movieDetail().isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(controller.movieDetail().value(u"positionText"_s).toString(), u"1:00"_s, 5000);
+    }
+
     void aFilmHasItsPlaceAndTheEpisodesBesideItOnlyInTvMode()
     {
         QTemporaryDir directory;
@@ -1223,12 +1254,12 @@ private slots:
         };
         AppController controller(fixtureOptions(directory.path(), server));
         controller.activateMember(u"member-a"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieContinueWatching().isEmpty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieRows().isEmpty(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.movies().isEmpty(), 5000);
         controller.activateMember(u"member-b"_s);
         QTRY_COMPARE_WITH_TIMEOUT(controller.activeMemberId(), u"member-b"_s, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.moviesLoading(), 5000);
-        QCOMPARE(controller.movieContinueWatching(), QVariantList());
+        QCOMPARE(controller.movieRows(), QVariantList());
         QCOMPARE(controller.movies(), QVariantList());
     }
 

@@ -1,6 +1,5 @@
-import QtQuick
-
 ViewingHomeScreen {
     title: "Movies"
-    browseLabel: "Browse all movies A–Z"
+    ways: [{ id: "movies", label: "All movies" }, { id: "genres", label: "Genres" }, { id: "favorites", label: "Favorites" }]
+    emptyHeading: "There are no movies yet"
 }

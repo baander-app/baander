@@ -141,6 +141,8 @@ void describeVideos(Json &title)
     const std::string byDefault = title["defaultVideoPublicId"].string();
     const VideoFile *plays = defaultVideo(byDefault, videos);
     title.set("playsVideoId", plays == nullptr ? std::string() : plays->publicId);
+    title.set("lengthText", plays == nullptr ? std::string() : knownLength(plays->duration.value_or(0)));
+    title.set("unavailableText", plays == nullptr ? std::string() : unavailableText(*plays));
     const double position = resumePosition(byDefault, videos);
     title.set("positionSeconds", position);
     title.set("positionText", position > 0 ? lengthText(position) : std::string());

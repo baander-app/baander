@@ -278,7 +278,7 @@ TestCase {
             { route: "/tv", catalog: ["/api/tv/series"], activity: row, libraries: ["/api/libraries"] },
             { route: "/tv/series/series-1", catalog: ["/api/tv/series/series-1", "/api/tv/series/series-1/credits",
                                                       "/api/tv/series/series-1/episodes"],
-              activity: ["/api/tv/series/series-1/episodes", "/api/user/up-next"] },
+              activity: ["/api/tv/series/series-1/episodes"].concat(row) },
             { route: "/tv/episodes/episode-1", catalog: ["/api/tv/episodes/episode-1", "/api/tv/episodes/episode-1/credits",
                                                          "/api/tv/episodes/episode-1/videos/video-1/intro-segments"],
               activity: ["/api/tv/episodes/episode-1"] },

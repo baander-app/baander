@@ -80,7 +80,6 @@ TestCase {
             property string playerTitle: ""
             property string videoError: ""
             property string playbackCreditWarning: ""
-            property var tvContinueWatching: []
             property var upNext: []
             property var seriesNextEpisode: ({})
             property var openSeriesCalls: []

@@ -68,21 +68,134 @@ struct Fixture : test::ApiFixture
 
 using Part = TitlePages::Part;
 
+/** `begun: Arrival, added: Dune, Heat` */
+std::string rowsOf(const TitlePages::Home &home)
+{
+    std::string text;
+    for (const Json &row : home.rows.items()) {
+        text += (text.empty() ? "" : ", ") + row["id"].string() + ":";
+        for (const Json &item : row["items"].items()) text += ' ' + item["title"].string("") + item["name"].string("");
+    }
+    return text;
+}
+
+std::string textsIn(const Json &rows, const char *member)
+{
+    std::string text;
+    for (const Json &row : rows.items()) text += (text.empty() ? "" : ", ") + row[member].string();
+    return text;
+}
+
 } // namespace
 
-TEST_CASE("a home page loads until both of its rows are there")
+TEST_CASE("the start page of the movies has what was begun, the newest and the two largest genres")
 {
     Fixture f;
     f.titles.loadMoviesHome();
     CHECK(f.titles.moviesHome().load.loading);
-    f.answer("/api/user/up-next", R"({"items": [{"titleKind": "episode", "titleId": "e1", "videoId": "v1", "title": "Good News"}]})");
+    f.answer("/api/movies/discovery", R"({"recentlyAdded": [{"publicId": "dune", "title": "Dune", "year": 2021}],
+        "genres": [{"slug": "drama", "name": "Drama", "count": 2}, {"slug": "war", "name": "War", "count": 1}, {"slug": "crime", "name": "Crime", "count": 5}]})");
+    // The row above it has not come, and would push it away.
     CHECK(f.titles.moviesHome().load.loading);
-    CHECK(f.titles.upNext().at(0)["title"].string() == "Good News");
-    f.answer("/api/user/continue-watching?limit=20&kind=movie", R"({"items": [{"titleKind": "movie", "titleId": "arrival", "videoId": "v", "title": "Arrival"}]})");
+    CHECK(rowsOf(f.titles.moviesHome()).empty());
+    f.answer("/api/user/continue-watching?limit=20&kind=movie", R"({"items": [{"titleKind": "movie", "titleId": "arrival", "videoId": "v", "title": "Arrival", "positionSeconds": 60}]})");
     CHECK(f.titles.moviesHome().load == LoadState{});
-    CHECK(f.titles.moviesHome().items.at(0)["title"].string() == "Arrival");
-    CHECK(f.titles.seriesHome().items.empty());
-    CHECK(f.told == std::vector{Part::MoviesHome, Part::MoviesHome, Part::MoviesHome});
+    CHECK(rowsOf(f.titles.moviesHome()) == "begun: Arrival, added: Dune");
+    f.answer("/api/movies/?limit=20&sort=added_desc&genre=drama", R"([{"publicId": "arrival", "title": "Arrival"}])");
+    f.answer("/api/movies/?limit=20&sort=added_desc&genre=crime", R"([{"publicId": "heat", "title": "Heat", "year": 1995}])");
+    CHECK(rowsOf(f.titles.moviesHome()) == "begun: Arrival, added: Dune, genre crime: Heat, genre drama: Arrival");
+    CHECK(f.http.count() == 4);
+
+    const Json &rows = f.titles.moviesHome().rows;
+    CHECK(textsIn(rows, "title") == "Continue watching, Recently added, Crime, Drama");
+    CHECK(textsIn(rows, "kind") == "begun, movie, movie, movie");
+    CHECK(rows.at(0)["items"].at(0)["resumeText"].string() == "Resume at 1:00");
+    CHECK(textsIn(f.titles.genres(), "countText") == "2 movies, 1 movie, 5 movies");
+}
+
+TEST_CASE("the start page of the series has the episodes in progress, the next ones and the series")
+{
+    Fixture f;
+    f.titles.loadSeriesHome();
+    f.answer("/api/tv/series?limit=20", R"([{"publicId": "silo", "name": "Silo"}])");
+    f.answer("/api/user/continue-watching?limit=20&kind=episode", R"({"items": [{"titleKind": "episode", "titleId": "e2", "videoId": "v2", "title": "Half Loop"}]})");
+    f.answer("/api/user/up-next?limit=20", R"({"items": [{"titleKind": "episode", "titleId": "e9", "videoId": "v9", "title": "Pilot"}]})");
+    CHECK(rowsOf(f.titles.seriesHome()) == "begun: Half Loop, next: Pilot, series: Silo");
+    CHECK(textsIn(f.titles.seriesHome().rows, "title") == "Continue watching, Up next, Shows");
+    CHECK(f.titles.moviesHome().rows.empty());
+}
+
+TEST_CASE("a library without titles leaves the start pages without rows, and nothing has failed")
+{
+    Fixture f;
+    f.titles.loadMoviesHome();
+    f.answer("/api/user/continue-watching", R"({"items": []})");
+    f.answer("/api/movies/discovery", R"({"featured": null, "recentlyAdded": [], "genres": [], "franchises": []})");
+    CHECK(f.titles.moviesHome().rows.empty());
+    CHECK(f.titles.moviesHome().load == LoadState{});
+}
+
+TEST_CASE("the rows of a start page stay while it is read again and when that fails")
+{
+    Fixture f;
+    f.titles.loadMoviesHome();
+    f.answer("/api/user/continue-watching", R"({"items": []})");
+    f.answer("/api/movies/discovery", R"({"recentlyAdded": [{"publicId": "dune", "title": "Dune"}], "genres": [{"slug": "crime", "name": "Crime", "count": 5}]})");
+    f.answer("/api/movies/?limit=20", R"([{"publicId": "heat", "title": "Heat"}])");
+    f.titles.loadMoviesHome();
+    CHECK(rowsOf(f.titles.moviesHome()) == "added: Dune, genre crime: Heat");
+    f.answer("/api/user/continue-watching", R"({"items": [{"titleKind": "movie", "titleId": "dune", "videoId": "v", "title": "Dune"}]})");
+    f.refuse("/api/movies/discovery", 500, "Later.");
+    CHECK(rowsOf(f.titles.moviesHome()) == "begun: Dune, added: Dune, genre crime: Heat");
+    CHECK(f.titles.moviesHome().load.error == "Later.");
+
+    f.titles.loadMoviesHome();
+    f.answer("/api/user/continue-watching", R"({"items": []})");
+    f.answer("/api/movies/discovery", R"({"recentlyAdded": [{"publicId": "dune", "title": "Dune"}], "genres": [{"slug": "crime", "name": "Crime", "count": 5}]})");
+    CHECK(rowsOf(f.titles.moviesHome()) == "added: Dune, genre crime: Heat");
+    f.lose("/api/movies/?limit=20", HttpError::Unreachable);
+    CHECK(rowsOf(f.titles.moviesHome()) == "added: Dune, genre crime: Heat");
+    CHECK(f.titles.moviesHome().load.unreachable);
+}
+
+TEST_CASE("a begun movie has the backdrop and the progress of the movie, whichever is read first")
+{
+    Fixture f;
+    const auto begun = [&f] { return f.titles.moviesHome().rows.at(0)["items"].at(0); };
+    f.titles.loadMoviesHome();
+    f.answer("/api/user/continue-watching", R"({"items": [{"titleKind": "movie", "titleId": "arrival", "videoId": "v", "title": "Arrival", "posterUrl": "/poster", "positionSeconds": 60}]})");
+    f.answer("/api/movies/discovery", R"({"recentlyAdded": [], "genres": []})");
+    CHECK(begun()["backdropUrl"].string().empty());
+    CHECK(begun()["progress"].number() == 0);
+    f.titles.loadMovies();
+    f.told.clear();
+    f.answer("/api/movies/?limit=100", R"([{"publicId": "arrival", "title": "Arrival", "backdropUrl": "/backdrop", "progress": 0.1, "videos": [{"publicId": "v", "duration": 240}]}])");
+    CHECK(begun()["backdropUrl"].string() == "/backdrop");
+    CHECK(begun()["posterUrl"].string() == "/poster");
+    CHECK(begun()["progress"].number() == 0.25);
+    CHECK(f.told == std::vector{Part::Movies, Part::MoviesHome});
+
+    f.titles.loadMovies();
+    f.told.clear();
+    f.answer("/api/movies/?limit=100", R"([{"publicId": "arrival", "title": "Arrival", "backdropUrl": "/backdrop", "progress": 0.1, "videos": [{"publicId": "v", "duration": 240}]}])");
+    CHECK(f.told == std::vector{Part::Movies});
+}
+
+TEST_CASE("the movies of a genre and the favorite ones are read when they are opened")
+{
+    Fixture f;
+    f.titles.openGenre("crime");
+    CHECK(f.titles.someMovies().load.loading);
+    f.titles.openFavoriteMovies();
+    f.answer("/api/movies/?limit=100&sort=title_asc&genre=crime", R"([{"publicId": "heat", "title": "Heat"}])");
+    CHECK(f.titles.someMovies().items.empty());
+    f.lose("/api/user/movies/loved?limit=100", HttpError::Unreachable);
+    CHECK(f.titles.someMovies().load.unreachable);
+    f.titles.loadSomeMovies();
+    f.answer("/api/user/movies/loved?limit=100", R"([{"publicId": "dune", "title": "Dune"}])");
+    CHECK(f.titles.someMovies().items.at(0)["title"].string() == "Dune");
+    f.titles.openGenre("crime");
+    CHECK(f.titles.someMovies().items.empty());
 }
 
 TEST_CASE("another member sees nothing of the member before, and the open title as they may see it")
@@ -140,6 +253,7 @@ TEST_CASE("the first failure of a home page is the one it shows")
     f.refuse("/api/user/continue-watching?limit=20&kind=episode", 403, "Children do not see this.");
     CHECK(f.titles.seriesHome().load == LoadState{.loading = true, .unreachable = false, .error = "Children do not see this."});
     f.lose("/api/user/up-next", HttpError::Unreachable);
+    f.answer("/api/tv/series?limit=20", "[]");
     CHECK(f.titles.seriesHome().load == LoadState{.loading = false, .unreachable = true, .error = "Children do not see this."});
 }
 
@@ -234,6 +348,44 @@ TEST_CASE("a video of the open series plays as its episode")
     const VideoRequest other = f.titles.episodeVideo("other", 0);
     CHECK(other.titleId == "other");
     CHECK(other.title == "Severance");
+}
+
+TEST_CASE("a series opens at the episode in progress, which the server leaves out of those to watch next")
+{
+    Fixture f;
+    f.titles.loadSeriesHome();
+    f.answer("/api/user/continue-watching?limit=20&kind=episode",
+             R"({"items": [{"titleKind": "episode", "titleId": "e2", "videoId": "v2", "title": "Half Loop", "seasonNumber": 1, "episodeNumber": 2, "positionSeconds": 60}]})");
+    f.answer("/api/user/up-next?limit=20", R"({"items": [{"titleKind": "episode", "titleId": "of-another", "videoId": "v9", "title": "Pilot"}]})");
+    f.answer("/api/tv/series?limit=20", "[]");
+    f.openSeason();
+    CHECK(f.titles.openSeries().series["nextEpisode"]["titleId"].string() == "e2");
+    CHECK(f.titles.openSeries().series["playsEpisodeId"].string() == "e2");
+}
+
+TEST_CASE("what was watched is read again, and stays until the answers are there")
+{
+    Fixture f;
+    f.titles.openMovie("arrival");
+    f.answer("/api/movies/arrival/credits", "[]");
+    f.answer("/api/movies/arrival", R"({"publicId": "arrival", "title": "Arrival", "videos": [{"publicId": "v"}]})");
+    f.openSeason();
+    f.titles.loadWatched();
+    CHECK(f.titles.openMovie().load.loading);
+    CHECK(f.titles.openMovie().movie["title"].string() == "Arrival");
+    CHECK(f.titles.openSeries().episodes.size() == 2);
+
+    f.answer("/api/movies/arrival/credits", "[]");
+    f.answer("/api/movies/arrival", R"({"publicId": "arrival", "title": "Arrival", "videos": [{"publicId": "v", "positionSeconds": 60}]})");
+    CHECK(f.titles.openMovie().movie["positionText"].string() == "1:00");
+
+    // The series learns the episode to go on with from its start page, whichever is read first.
+    CHECK(f.titles.openSeries().series["nextEpisode"].isNull());
+    f.answer("/api/user/up-next", R"({"items": []})");
+    f.answer("/api/tv/series?limit=20", "[]");
+    f.answer("/api/user/continue-watching?limit=20&kind=episode",
+             R"({"items": [{"titleKind": "episode", "titleId": "e2", "videoId": "v2", "title": "Half Loop", "seasonNumber": 1, "episodeNumber": 2, "positionSeconds": 60}]})");
+    CHECK(f.titles.openSeries().series["playsEpisodeId"].string() == "e2");
 }
 
 TEST_CASE("without a client nothing is asked for")

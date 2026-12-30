@@ -144,7 +144,7 @@ void describeEpisode(Json &json)
     json.set("fileName", dotted({episode->seriesName, episode->seasonNumber && episode->episodeNumber ? label : std::string(), name}));
 }
 
-void describeEpisodesOf(Json &json, const Json::Array &episodeRows, const Json::Array &upNext)
+void describeEpisodesOf(Json &json, const Json::Array &episodeRows, const Json::Array &goOn)
 {
     const auto series = readSeries(json);
     if (!series) return;
@@ -153,23 +153,30 @@ void describeEpisodesOf(Json &json, const Json::Array &episodeRows, const Json::
         if (auto episode = readEpisode(row)) episodes.push_back(*std::move(episode));
     }
     const auto inSeries = [&](const Json &row) { return std::ranges::contains(episodes, row["titleId"].string(), &Episode::publicId); };
-    const auto row = std::ranges::find_if(upNext, inSeries);
-    const auto next = row == upNext.end() ? std::nullopt : readViewingItem(*row);
-    json.set("nextEpisode", row == upNext.end() ? Json() : *row);
-    json.set("opensAt", openingSeason(*series, next));
-    for (Json &tab : json.member("tabs").mutableItems()) {
-        const Episode *plays = episodeToPlay(episodes, tab["key"].string(), next);
-        tab.set("playsEpisodeId", plays == nullptr ? std::string() : plays->publicId);
-    }
+    const auto row = std::ranges::find_if(goOn, inSeries);
+    const auto next = row == goOn.end() ? std::nullopt : readViewingItem(*row);
+    const auto offeredBy = [&](const std::string &tab) {
+        const Episode *plays = episodeToPlay(episodes, tab, next);
+        return plays == nullptr ? std::string() : plays->publicId;
+    };
+    const std::string opensAt = openingSeason(*series, next);
+    json.set("nextEpisode", row == goOn.end() ? Json() : *row);
+    json.set("opensAt", opensAt);
+    json.set("playsEpisodeId", offeredBy(opensAt));
+    for (Json &tab : json.member("tabs").mutableItems()) tab.set("playsEpisodeId", offeredBy(tab["key"].string()));
 }
 
-SeriesPage::SeriesPage(Loop &loop, ApiClient &api, LiveUpdates &live) : series_(loop, api, live), upNext_(loop, api, live)
+SeriesPage::SeriesPage(Loop &loop, ApiClient &api, LiveUpdates &live)
+    : series_(loop, api, live), begun_(loop, api, live), upNext_(loop, api, live)
 {
-    for (Resource *part : {&series_, &upNext_}) scope_.connect(part->changed, [this] { changed(); });
+    for (Resource *part : {&series_, &begun_, &upNext_}) scope_.connect(part->changed, [this] { changed(); });
 }
 
 void SeriesPage::open(const std::string &seriesId)
 {
+    ResourceRequest begun = continueWatchingRequest();
+    begun.parameters = Json::object({{"kind", "episode"}});
+    begun_.open(std::move(begun));
     upNext_.open(upNextRequest());
     series_.open({
         .path = seriesId.empty() ? std::string() : "/api/tv/series/" + percentEncoded(seriesId),
@@ -182,7 +189,22 @@ void SeriesPage::open(const std::string &seriesId)
 
 void SeriesPage::tell(WatchCommand command)
 {
-    for (Resource *part : {&series_, &upNext_}) client::tell(*part, command);
+    for (Resource *part : {&series_, &begun_, &upNext_}) client::tell(*part, command);
+}
+
+std::optional<Json> SeriesPage::rowToGoOnWith(const std::string &name) const
+{
+    // The row names its series, but not by an id.
+    const auto isOfSeries = [&name](const Json &row) {
+        const auto item = readViewingItem(row);
+        return item && item->titleKind == "episode" && item->seriesTitle == name;
+    };
+    for (const Resource *part : {&begun_, &upNext_}) {
+        const Json::Array &rows = part->state().rows;
+        const auto row = std::ranges::find_if(rows, isOfSeries);
+        if (row != rows.end()) return *row;
+    }
+    return std::nullopt;
 }
 
 ResourceState SeriesPage::state() const
@@ -190,15 +212,10 @@ ResourceState SeriesPage::state() const
     ResourceState state = series_.state();
     const auto series = readSeries(state.value);
     if (!series) return state;
-    std::optional<ViewingItem> next;
-    for (const Json &row : upNext_.state().rows) {
-        const auto item = readViewingItem(row);
-        // The row names its series, but not by an id.
-        if (next || !item || item->titleKind != "episode" || item->seriesTitle != series->name) continue;
-        next = item;
-        state.value.set("nextEpisode", row);
-    }
-    state.value.set("opensAt", upNext_.state().loading ? Json() : Json(openingSeason(*series, next)));
+    const bool isKnown = !begun_.state().loading && !upNext_.state().loading;
+    const std::optional<Json> row = isKnown ? rowToGoOnWith(series->name) : std::nullopt;
+    if (row) state.value.set("nextEpisode", *row);
+    state.value.set("opensAt", isKnown ? Json(openingSeason(*series, row ? readViewingItem(*row) : std::nullopt)) : Json());
     return state;
 }
 

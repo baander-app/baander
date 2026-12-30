@@ -71,28 +71,42 @@ TestCase {
         verify(!view.actionButton.visible);
     }
 
-    function test_empty_home_offers_the_a_z_grids() {
+    function test_an_empty_library_says_whom_to_ask_and_checks_again() {
         const view = create(stateComponent, { state: "emptyHome" });
-        verify(view !== null);
-        wait(0);
-        let actions = 0;
-        view.actionTriggered.connect(function() { actions += 1; });
+        let checks = 0;
+        view.retryRequested.connect(() => checks += 1);
 
-        verify(!view.loading);
-        verify(view.stateContent.visible);
-        compare(view.headingText.text, "Your library is empty");
-        compare(view.messageText.text, "Open the A–Z grids to browse the whole library.");
-        verify(view.actionButton.visible);
-        compare(view.actionButton.text, "Browse A–Z grids");
-        verify(!view.retryButton.visible);
+        verify(!view.loading && view.stateContent.visible);
+        verify(view.messageText.text.includes("Ask the person who runs it"));
+        compare(view.retryButton.text, "Check again");
+        verify(!view.actionButton.visible);
 
         view.focusInitial();
-        wait(0);
-        verify(view.actionButton.activeFocus);
-        compare(activeFocusLeaves(view), 1);
+        verify(view.retryButton.activeFocus);
         compare(visibleFocusRings(view), 1);
         pressKey(Qt.Key_Return);
+        compare(checks, 1);
+        wait(50);
+        compare(checks, 1, "it does not ask by itself");
+    }
+
+    function test_a_page_can_offer_an_action_of_its_own() {
+        const view = create(stateComponent, { state: "noResults", actionText: "Countries" });
+        let actions = 0;
+        view.actionTriggered.connect(() => actions += 1);
+        view.focusInitial();
+        verify(view.actionButton.activeFocus);
+        pressKey(Qt.Key_Return);
         compare(actions, 1);
+    }
+
+    function test_a_page_of_tiles_loads_with_tiles_in_their_size() {
+        const view = create(stateComponent, { state: "loading", tileKind: "poster" });
+        const first = view.placeholderRepeater.itemAt(0), second = view.placeholderRepeater.itemAt(1);
+        compare(first.width, Theme.tile.posterWidth);
+        compare(first.height, Theme.tile.posterHeight);
+        compare(second.x - first.x, Theme.tile.posterWidth + Theme.tile.gap);
+        compare(second.y, first.y);
     }
 
     function test_server_unreachable_retries_automatically_and_by_button() {
@@ -106,9 +120,9 @@ TestCase {
         wait(0);
 
         compare(view.headingText.text, "The server cannot be reached");
-        compare(view.messageText.text, "Check the connection and try again. Retrying…");
+        compare(view.messageText.text, "Check the connection. This page tries again by itself.");
         verify(view.retryButton.visible);
-        compare(view.retryButton.text, "Retry");
+        compare(view.retryButton.text, "Try again");
         verify(!view.actionButton.visible);
 
         wait(130);
@@ -131,7 +145,7 @@ TestCase {
         wait(0);
 
         verify(!view.loading);
-        compare(view.messageText.text, "This row could not be loaded. Try again.");
+        compare(view.messageText.text, "This could not be loaded.");
         verify(view.retryButton.visible);
         verify(!view.actionButton.visible);
 

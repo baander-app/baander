@@ -33,11 +33,14 @@ qt_add_qml_module(components
         NavigationStack.qml
         OnScreenKeyboard.qml
         Panel.qml
-        PosterHeader.qml
+        PlayActions.qml
         Prompt.qml
         Rail.qml
+        StartPage.qml
         StationTile.qml
+        TabRow.qml
         TileSize.qml
+        TitlePicture.qml
         TypeText.qml
         TypedText.qml
         "${server_picture}"

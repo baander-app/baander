@@ -2,241 +2,125 @@ import QtQuick
 import Baander.Theme
 import Baander.Components
 
+/**
+ * The page of a series: at the left its poster, its title and the episode to go on with, at the right the episodes of a
+ * season. The last tab has the whole text about the series and its cast.
+ */
 FocusScope {
     id: root
+    /** The core's series with what describeEpisodesOf() adds. */
     property var series: null
     property var episodes: []
     property var credits: []
     property bool loading: false
     property bool serverUnreachable: false
     property string errorMessage: ""
-    property var creditExcludedMembers: []
+    /** About those of a group who cannot see the series. */
     property string creditWarning: ""
-    property string selectedSeasonId: ""
-    property int currentSeasonIndex: 0
+
+    /** The key of the open tab: of a season, or `about`. */
+    property string openTab: ""
     property int currentEpisodeIndex: 0
-    property bool seasonChosenByUser: false
+    property bool tabChosen: false
     property string openSeriesId: ""
 
-    readonly property bool hasSeries: series !== null && series !== undefined
-        && series.name !== undefined && series.name !== null
-    readonly property bool showsState: loading || serverUnreachable || !hasSeries
-    readonly property string stateName: loading ? "loading"
-        : serverUnreachable ? "serverUnreachable" : "noResults"
-    readonly property string titleText: hasSeries && series.name ? series.name : ""
-    readonly property string overviewText: hasSeries
-        ? (series.overview || "") : ""
-    readonly property string creditWarningText: {
-        if (root.creditWarning.length > 0) return root.creditWarning;
-        const list = root.creditExcludedMembers || [];
-        const names = [];
-        for (let i = 0; i < list.length; ++i) {
-            const member = list[i];
-            if (!member) continue;
-            const name = member.displayName || member.name || member.id || "";
-            if (String(name).length > 0) names.push(String(name));
-        }
-        if (names.length === 0) return "";
-        let subject = names[0];
-        if (names.length === 2) subject = names[0] + " and " + names[1];
-        else if (names.length > 2) {
-            subject = names.slice(0, names.length - 1).join(", ") + " and " + names[names.length - 1];
-        }
-        return subject + (names.length === 1
-            ? " cannot see this title in their library and will get no credit."
-            : " cannot see this title in their libraries and will get no credit.");
-    }
-    readonly property var seasons: hasSeries ? series.tabs : []
-    readonly property var selectedSeason: seasons.find(season => season.key === selectedSeasonId) || null
-    readonly property var visibleEpisodes: (episodes || []).filter(episode => episode.seasonKey === selectedSeasonId)
-    readonly property string selectedSeasonLabel: selectedSeason ? selectedSeason.label : ""
+    readonly property bool hasSeries: (root.series?.name ?? null) !== null
+    readonly property bool showsState: !root.hasSeries
+    readonly property bool hasAbout: root.hasSeries && ((root.series.overview ?? "").length > 0 || Array.from(root.credits ?? []).length > 0)
+    readonly property var tabs: Array.from(root.series?.tabs ?? []).concat(root.hasAbout ? [{ key: "about", label: "About" }] : [])
+    readonly property var visibleEpisodes: Array.from(root.episodes ?? []).filter(episode => episode.seasonKey === root.openTab)
+    /** The one that Play plays, whichever season is open. */
+    readonly property var nextEpisode: Array.from(root.episodes ?? []).find(episode => episode.publicId === root.series?.playsEpisodeId) ?? null
 
-    readonly property var headerEpisode: selectedSeason
-        ? visibleEpisodes.find(episode => episode.publicId === selectedSeason.playsEpisodeId) || null : null
-    readonly property string headerVideoId: headerEpisode ? headerEpisode.playsVideoId : ""
-    readonly property real headerResumeSeconds: headerEpisode ? headerEpisode.positionSeconds : 0
-    readonly property bool headerResumable: headerResumeSeconds > 0
-    readonly property string headerResumeNotice: headerResumable
-        ? "Resume from " + headerEpisode.positionText : ""
-
-    property alias header: header
-    property alias stateView: stateView
-    property alias posterImage: posterImage
-    property alias backdropImage: backdropImage
-    property alias seasonRow: seasonRow
-    property alias seasonRepeater: seasonRepeater
+    readonly property alias stateView: stateView
+    readonly property alias picture: picture
+    readonly property alias titleText: titleLabel
+    readonly property alias actions: actions
+    readonly property alias creditWarningLabel: warningLabel
+    readonly property alias tabRow: tabRow
     readonly property alias episodeList: episodeList
+    readonly property alias aboutText: aboutText
     readonly property alias castList: castList
-    property alias headerResumeLabel: headerResumeLabel
-    property alias creditWarningLabel: creditWarningLabel
 
-    signal backRequested()
     signal playRequested(string videoId, real startSeconds)
-    signal episodeActivated(var episode, string videoId, real startSeconds)
-    signal startOverRequested(string videoId)
-    signal seasonSelected(string seasonPublicId)
     signal refreshRequested()
 
-    Component.onCompleted: root.initializeSeason()
-
-    onSeriesChanged: root.initializeSeason()
-
-    function seasonIndex(publicId) {
-        return root.seasons.findIndex(season => season.key === publicId);
-    }
+    Component.onCompleted: root.takeSeries()
+    onSeriesChanged: root.takeSeries()
 
     /** A season that the member has chosen stays while this series has it, also when the series is read again. */
-    function initializeSeason() {
+    function takeSeries() {
         // Not through the properties that follow the series: they change after this.
         const series = root.series;
         if (!series || !series.tabs) return;
-        if (root.seasonChosenByUser && series.publicId === root.openSeriesId
-                && series.tabs.some(season => season.key === root.selectedSeasonId)) return;
+        if (root.tabChosen && series.publicId === root.openSeriesId
+                && (root.openTab === "about" || series.tabs.some(tab => tab.key === root.openTab))) return;
+        const isNew = series.publicId !== root.openSeriesId || root.openTab !== series.opensAt;
         root.openSeriesId = series.publicId;
-        root.seasonChosenByUser = false;
-        root.selectedSeasonId = series.opensAt;
-        root.currentSeasonIndex = Math.max(0, series.tabs.findIndex(season => season.key === series.opensAt));
+        root.tabChosen = false;
+        root.openTab = series.opensAt;
+        if (isNew) Qt.callLater(root.showNextEpisode);
+    }
+
+    /** A long season opens where the member is, with the episode before it in view. */
+    function showNextEpisode() {
+        root.currentEpisodeIndex = Math.max(0, root.visibleEpisodes.findIndex(episode => episode.publicId === root.nextEpisode?.publicId));
+        const isInView = (root.currentEpisodeIndex + 1) * episodeList.step <= episodeList.height;
+        episodeList.scrollTo(isInView ? -Infinity : (root.currentEpisodeIndex - 1) * episodeList.step - episodeList.ringSpace);
+    }
+
+    function chooseTab(key) {
+        if (root.openTab === key) return;
+        root.openTab = key;
+        root.tabChosen = true;
         root.currentEpisodeIndex = 0;
+        episodeList.scrollTo(-Infinity);
     }
 
-    function isDescendant(item, ancestor) {
-        if (!item || !ancestor) return false;
-        let node = item;
-        while (node) {
-            if (node === ancestor) return true;
-            node = node.parent;
-        }
-        return false;
+    function play(episode, fromStart) {
+        if (episode.playsVideoId.length > 0) root.playRequested(episode.playsVideoId, fromStart ? 0 : episode.positionSeconds);
     }
 
-    function headerButtons() {
-        const buttons = [];
-        if (root.header.backButton.visible) buttons.push(root.header.backButton);
-        if (root.header.secondaryButton.visible) buttons.push(root.header.secondaryButton);
-        if (root.header.primaryButton.visible) buttons.push(root.header.primaryButton);
-        return buttons;
-    }
-
-    function focusedHeaderIndex() {
-        const focused = root.Window.activeFocusItem;
-        const buttons = root.headerButtons();
-        for (let i = 0; i < buttons.length; i++) {
-            if (root.isDescendant(focused, buttons[i])) return i;
-        }
-        return -1;
-    }
-
-    function focusSeason(index) {
-        if (root.seasonRepeater.count === 0) return false;
-        const clamped = Math.max(0, Math.min(root.seasonRepeater.count - 1, index));
-        const item = root.seasonRepeater.itemAt(clamped);
-        if (!item) return false;
-        root.currentSeasonIndex = clamped;
-        item.forceActiveFocus();
-        return true;
-    }
-
-    function selectSeason(publicId) {
-        if (publicId.length === 0) return;
-        if (root.selectedSeasonId === publicId) return;
-        root.selectedSeasonId = publicId;
-        root.seasonChosenByUser = true;
-        root.currentSeasonIndex = Math.max(0, root.seasonIndex(publicId));
-        root.currentEpisodeIndex = 0;
-        root.episodeList.scrollTo(-Infinity);
-        root.seasonSelected(publicId);
-    }
-
-    function focusEpisode(index) {
+    function focusEpisode(index): bool {
         if (root.visibleEpisodes.length === 0) return false;
         root.currentEpisodeIndex = Math.max(0, Math.min(root.visibleEpisodes.length - 1, index));
-        return root.episodeList.focusRow(root.currentEpisodeIndex);
+        return episodeList.focusRow(root.currentEpisodeIndex);
     }
 
-    function playEpisode(episode, startSeconds) {
-        if (episode.playsVideoId.length === 0) return;
-        root.episodeActivated(episode, episode.playsVideoId, startSeconds);
-        root.playRequested(episode.playsVideoId, startSeconds);
-    }
-
-    function activatePrimary() {
-        if (root.headerEpisode) root.playEpisode(root.headerEpisode, root.headerResumeSeconds);
-    }
-
-    function activateStartOver() {
-        if (root.headerVideoId.length === 0) return;
-        root.startOverRequested(root.headerVideoId);
-        root.playEpisode(root.headerEpisode, 0);
-    }
-
-    function activateEpisode(index) {
-        const episode = root.visibleEpisodes[index];
-        if (!episode) return;
-        root.currentEpisodeIndex = index;
-        root.playEpisode(episode, episode.positionSeconds);
-    }
-
-    onShowsStateChanged: {
-        if (!root.visible) return;
-        Qt.callLater(function() {
-            if (root.visible) root.focusInitial();
-        });
+    /** False when there is one season alone, which needs no tab. */
+    function focusTabs(): bool {
+        if (tabRow.visible) tabRow.focusInitial();
+        return tabRow.visible;
     }
 
     function focusInitial() {
-        if (root.showsState) {
-            root.stateView.focusInitial();
-            if (!root.isDescendant(root.Window.activeFocusItem, root.stateView)) {
-                root.stateView.forceActiveFocus();
-            }
-            return;
-        }
-        root.header.focusInitial();
+        if (root.showsState) return stateView.focusInitial();
+        if (!actions.focusInitial() && !root.focusEpisode(root.currentEpisodeIndex) && !root.focusTabs()) root.forceActiveFocus();
     }
 
-    function focusedArea() {
-        const focused = root.Window.activeFocusItem;
-        if (root.isDescendant(focused, root.header)) return "header";
-        for (let i = 0; i < root.seasonRepeater.count; i++) {
-            if (root.isDescendant(focused, root.seasonRepeater.itemAt(i))) return "season";
-        }
-        return root.isDescendant(focused, root.episodeList) ? "episode" : "";
-    }
+    onShowsStateChanged: Qt.callLater(() => { if (root.visible && root.activeFocus) root.focusInitial(); })
 
     function saveState() {
         return {
-            selectedSeasonId: root.selectedSeasonId,
-            seasonChosenByUser: root.seasonChosenByUser,
-            currentSeasonIndex: root.currentSeasonIndex,
-            currentEpisodeIndex: root.currentEpisodeIndex,
-            contentY: root.episodeList.flickable.contentY,
-            focusArea: root.focusedArea()
+            openTab: root.openTab,
+            tabChosen: root.tabChosen,
+            episode: root.currentEpisodeIndex,
+            contentY: episodeList.flickable.contentY,
+            place: episodeList.hasFocus ? "episodes" : tabRow.activeFocus ? "tabs" : "actions"
         };
     }
 
     function restoreState(state) {
-        if (!state) return;
-        if (typeof state.selectedSeasonId === "string"
-                && root.seasonIndex(state.selectedSeasonId) >= 0) {
-            root.selectedSeasonId = state.selectedSeasonId;
-            root.seasonChosenByUser = state.seasonChosenByUser === true;
-            root.currentSeasonIndex = Math.max(0, root.seasonIndex(state.selectedSeasonId));
+        if (!state || root.showsState) return root.focusInitial();
+        if (root.tabs.some(tab => tab.key === state.openTab)) {
+            root.openTab = state.openTab;
+            root.tabChosen = state.tabChosen;
         }
-        root.episodeList.scrollTo(state.contentY ?? -Infinity);
-        if (state.focusArea === "season") {
-            root.focusSeason(state.currentSeasonIndex || 0);
-        } else if (state.focusArea === "episode" && root.visibleEpisodes.length > 0) {
-            root.focusEpisode(state.currentEpisodeIndex || 0);
-        } else if (state.focusArea === "header") {
-            root.header.focusInitial();
-        } else {
-            root.focusInitial();
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.color.background
+        episodeList.scrollTo(state.contentY);
+        root.currentEpisodeIndex = state.episode;
+        if (state.place === "episodes" && root.focusEpisode(state.episode)) return;
+        if (state.place === "tabs" && root.focusTabs()) return;
+        root.focusInitial();
     }
 
     ListState {
@@ -244,285 +128,195 @@ FocusScope {
         objectName: "seriesDetailState"
         anchors.fill: parent
         visible: root.showsState
-        state: root.stateName
-        heading: root.stateName === "noResults" ? "TV show unavailable" : ""
-        message: root.stateName === "noResults"
-            ? "This series is no longer in your library." : ""
-        autoRetry: root.serverUnreachable
+        state: root.loading ? "loading" : root.serverUnreachable ? "serverUnreachable" : "rowError"
+        heading: state === "rowError" ? "This show cannot be shown" : ""
+        message: state === "rowError" ? root.errorMessage || "It is no longer in your library." : ""
         onRetryRequested: root.refreshRequested()
     }
 
-    DetailHeader {
-        id: header
-        objectName: "seriesDetailHeader"
-        visible: !root.showsState
+    Column {
+        id: about
+        readonly property int textLine: Math.ceil(Theme.text.bodySm.size * Theme.text.bodySm.lineHeight)
+        /** Everything below the picture, with three lines of the text, for which the picture makes room. */
+        readonly property real rest: titleLabel.height + (factsLabel.visible ? factsLabel.height : 0) + gap.height + actions.height
+            + (warningLabel.visible ? warningLabel.height : 0) + (overviewLabel.text.length > 0 ? overviewLabel.topPadding + 3 * about.textLine : 0)
         x: Theme.space.md
-        width: root.width - 2 * Theme.space.md
-        title: root.titleText
-        subtitle: root.headerResumeNotice
-        showsArtwork: false
-        primaryActionText: root.headerResumable ? "Resume" : "Play"
-        secondaryActionText: "Start over"
-        showSecondaryAction: root.headerResumable && root.headerEpisode !== null
-        onBackRequested: root.backRequested()
-        onPrimaryActionTriggered: root.activatePrimary()
-        onSecondaryActionTriggered: root.activateStartOver()
+        width: Math.min(420, Math.round((root.width - 2 * Theme.space.md) * 0.42))
+        visible: !root.showsState
+
+        TitlePicture {
+            id: picture
+            objectName: "seriesPicture"
+            title: titleLabel.text
+            posterUrl: root.series?.posterUrl ?? ""
+            backdropUrl: root.series?.backdropUrl ?? ""
+            posterWidth: Math.max(0, Math.min(300, about.width, Math.floor((root.height - about.rest) * 2 / 3)))
+            backdropWidth: about.width
+        }
+
+        TypeText {
+            id: titleLabel
+            objectName: "seriesTitle"
+            width: about.width
+            topPadding: 20
+            text: root.series?.name ?? ""
+            typeRole: wholeTitle.lineCount > 3 || wholeTitle.contentWidth > about.width ? Theme.text.title : Theme.text.titleLg
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+
+            /** Long titles, and words that are wider than the column, get a smaller size. */
+            TypeText {
+                id: wholeTitle
+                visible: false
+                width: about.width
+                text: titleLabel.text
+                typeRole: Theme.text.titleLg
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        TypeText {
+            id: factsLabel
+            objectName: "seriesFacts"
+            width: about.width
+            topPadding: 4
+            visible: text.length > 0
+            text: [root.series?.seasonCountText, root.series?.episodeCountText].filter(part => part).join(" · ")
+            typeRole: Theme.text.body
+            color: Theme.color.mutedForeground
+            wrapMode: Text.Wrap
+        }
+
+        Item {
+            id: gap
+            width: 1
+            height: 24
+        }
+
+        PlayActions {
+            id: actions
+            objectName: "seriesActions"
+            width: about.width
+            playable: (root.nextEpisode?.playsVideoId ?? "").length > 0
+            refusal: root.nextEpisode?.unavailableText ?? ""
+            positionText: root.nextEpisode?.positionText ?? ""
+            label: root.nextEpisode?.label ?? ""
+            onPlayed: function(fromStart) { root.play(root.nextEpisode, fromStart); }
+        }
+
+        TypeText {
+            id: warningLabel
+            objectName: "seriesCreditWarning"
+            width: about.width
+            topPadding: 24
+            visible: text.length > 0
+            text: root.creditWarning
+            typeRole: Theme.text.bodySm
+            color: Theme.color.mutedForeground
+            wrapMode: Text.Wrap
+        }
+
+        TypeText {
+            id: overviewLabel
+            objectName: "seriesOverview"
+            readonly property real room: root.height - y - topPadding
+            width: about.width
+            topPadding: 24
+            visible: text.length > 0 && overviewLabel.room >= about.textLine
+            text: root.series?.overview ?? ""
+            typeRole: Theme.text.bodySm
+            wrapMode: Text.Wrap
+            maximumLineCount: Math.max(1, Math.floor(overviewLabel.room / about.textLine))
+        }
     }
 
     Item {
-        id: bodyArea
+        id: content
+        x: about.x + about.width + Theme.space.xl
+        width: root.width - x - Theme.space.md
+        height: root.height
         visible: !root.showsState
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: header.bottom
-        anchors.bottom: parent.bottom
-        anchors.topMargin: Theme.space.sm
+
+        TabRow {
+            id: tabRow
+            objectName: "seriesTabs"
+            width: parent.width
+            visible: root.tabs.length > 1
+            tabs: root.tabs
+            current: root.openTab
+            onChosen: function(key) { root.chooseTab(key); }
+        }
+
+        FocusList {
+            id: episodeList
+            objectName: "seriesEpisodeList"
+            x: -ringSpace
+            y: (tabRow.visible ? tabRow.height + Theme.space.sm : 0) - ringSpace
+            width: parent.width + 2 * ringSpace
+            height: parent.height + ringSpace - y
+            visible: root.openTab !== "about"
+            rowHeight: 132
+            model: root.visibleEpisodes
+
+            delegate: EpisodeRow {
+                required property int index
+                required property var modelData
+                objectName: "episodeRow-" + index
+                width: ListView.view.width
+                height: episodeList.rowHeight
+                episode: modelData
+                onActivated: {
+                    root.currentEpisodeIndex = index;
+                    root.play(modelData, false);
+                }
+                onActiveFocusChanged: if (activeFocus) root.currentEpisodeIndex = index
+            }
+        }
 
         Column {
-            id: leftColumn
-            x: Theme.space.md
-            y: Theme.space.sm
-            width: 320
-            spacing: Theme.space.sm
-
-            ArtworkImage {
-                id: posterImage
-                objectName: "seriesPoster"
-                width: 180
-                height: 270
-                visible: posterImage.hasSource
-                source: root.hasSeries && root.series.posterUrl ? root.series.posterUrl : ""
-                standIn: NameLetters.initialOf(root.titleText)
-            }
-
-            ArtworkImage {
-                id: backdropImage
-                objectName: "seriesBackdrop"
-                width: parent.width
-                height: 180
-                // On a low screen the text goes before it.
-                visible: backdropImage.hasSource && bodyArea.height >= posterImage.height + 2 * height
-                source: root.hasSeries && root.series.backdropUrl ? root.series.backdropUrl : ""
-            }
+            id: aboutText
+            readonly property int textLine: Math.ceil(Theme.text.body.size * Theme.text.body.lineHeight)
+            x: Theme.space.sm
+            y: tabRow.height + Theme.space.md
+            width: Math.min(parent.width - x, 1100)
+            visible: root.openTab === "about"
+            spacing: Theme.space.md
 
             TypeText {
-                id: headerResumeLabel
-                objectName: "seriesResumePosition"
+                objectName: "seriesWholeOverview"
                 width: parent.width
                 visible: text.length > 0
-                text: root.headerResumeNotice
-                typeRole: Theme.text.bodySm
-                color: Theme.color.accentText
-                wrapMode: Text.WordWrap
-            }
-
-            TypeText {
-                id: creditWarningLabel
-                objectName: "seriesCreditWarning"
-                width: parent.width
-                visible: text.length > 0
-                text: root.creditWarningText
-                typeRole: Theme.text.bodySm
-                color: Theme.color.warning
-                wrapMode: Text.WordWrap
-            }
-
-            TypeText {
-                id: overviewLabel
-                width: parent.width
-                visible: text.length > 0
-                text: root.overviewText
-                typeRole: Theme.text.bodySm
-                color: Theme.color.foreground
-                wrapMode: Text.WordWrap
-                maximumLineCount: 5
-                elide: Text.ElideRight
+                text: root.series?.overview ?? ""
+                typeRole: Theme.text.body
+                wrapMode: Text.Wrap
+                maximumLineCount: Math.max(1, Math.floor((content.height - aboutText.y - castList.leastHeight - aboutText.spacing) / aboutText.textLine))
             }
 
             CastList {
                 id: castList
                 width: parent.width
-                compact: true
-                room: bodyArea.height - leftColumn.y - y
+                room: content.height - aboutText.y - y
                 credits: root.credits
-            }
-        }
-
-        Item {
-            id: rightArea
-            x: leftColumn.x + leftColumn.width + Theme.space.md
-            y: Theme.space.sm
-            width: Math.max(0, bodyArea.width - x - Theme.space.md)
-            height: Math.max(0, bodyArea.height - y - Theme.space.sm)
-
-            Row {
-                id: seasonRow
-                objectName: "seriesSeasonRow"
-                visible: root.seasonRepeater.count > 0
-                width: parent.width
-                height: Theme.row.listHeight
-                spacing: Theme.space.sm
-
-                Repeater {
-                    id: seasonRepeater
-                    model: root.seasons
-
-                    delegate: FocusButton {
-                        objectName: "seasonButton-" + modelData.number
-                        text: modelData.label
-                        variant: root.selectedSeasonId === modelData.key ? "primary" : "secondary"
-                        onActivated: root.selectSeason(modelData.key)
-                        onActiveFocusChanged: {
-                            if (activeFocus) root.currentSeasonIndex = index;
-                        }
-                    }
-                }
-            }
-
-            FocusList {
-                id: episodeList
-                objectName: "seriesEpisodeList"
-                x: -ringSpace
-                y: root.seasons.length > 0 ? seasonRow.height + Theme.space.sm - ringSpace : -ringSpace
-                width: parent.width + 2 * ringSpace
-                height: Math.max(0, parent.height + ringSpace - y)
-                model: root.visibleEpisodes
-
-                delegate: Focusable {
-                    id: episodeRow
-                    required property int index
-                    required property var modelData
-                    objectName: "episodeRow-" + index
-                    width: ListView.view.width
-                    height: episodeList.rowHeight
-                    radius: Theme.radius.md
-                    grows: false
-
-                    onActivated: root.activateEpisode(index)
-                    onActiveFocusChanged: if (activeFocus) root.currentEpisodeIndex = index
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radius.md
-                        color: Theme.color.card
-                        border.color: Theme.color.border
-                        border.width: 2
-                    }
-
-                    ArtworkImage {
-                        id: still
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: Theme.space.sm
-                        width: 128
-                        height: 72
-                        radius: Theme.radius.sm
-                        source: episodeRow.modelData.stillUrl || ""
-                        standIn: String(episodeRow.modelData.episodeNumber ?? episodeRow.modelData.absoluteNumber ?? "")
-                    }
-
-                    Column {
-                        anchors.left: still.right
-                        anchors.leftMargin: Theme.space.sm
-                        anchors.right: resumeText.left
-                        anchors.rightMargin: Theme.space.sm
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 0
-
-                        TypeText {
-                            width: parent.width
-                            text: episodeRow.modelData.displayName
-                            typeRole: Theme.text.body
-                            color: Theme.color.foreground
-                            elide: Text.ElideRight
-                        }
-
-                        TypeText {
-                            width: parent.width
-                            visible: text.length > 0
-                            text: episodeRow.modelData.label
-                            typeRole: Theme.text.caption
-                            color: Theme.color.mutedForeground
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    TypeText {
-                        id: resumeText
-                        anchors.right: parent.right
-                        anchors.rightMargin: Theme.space.md
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width * 0.28)
-                        text: episodeRow.modelData.stateText
-                        typeRole: Theme.text.bodySm
-                        color: Theme.color.mutedForeground
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                    }
-                }
             }
         }
     }
 
     Keys.onPressed: function(event) {
         if (root.showsState) return;
-        const key = event.key;
-        const focused = root.Window.activeFocusItem;
-        const area = root.focusedArea();
-
-        if (area === "header") {
-            if (key === Qt.Key_Left || key === Qt.Key_Right) {
-                const buttons = root.headerButtons();
-                let index = root.focusedHeaderIndex();
-                if (buttons.length > 0 && index >= 0) {
-                    index += key === Qt.Key_Right ? 1 : -1;
-                    if (index < 0) index = buttons.length - 1;
-                    else if (index >= buttons.length) index = 0;
-                    buttons[index].forceActiveFocus();
-                }
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                if (!root.focusSeason(Math.max(0, root.seasonIndex(root.selectedSeasonId)))) {
-                    root.focusEpisode(0);
-                }
-                event.accepted = true;
-            }
+        const isInList = episodeList.hasFocus, isInTabs = tabRow.activeFocus;
+        if (event.key === Qt.Key_Down) {
+            if (isInList) root.focusEpisode(root.currentEpisodeIndex + 1);
+            else if (isInTabs) root.focusEpisode(root.currentEpisodeIndex);
+        } else if (event.key === Qt.Key_Up) {
+            if (isInList && root.currentEpisodeIndex > 0) root.focusEpisode(root.currentEpisodeIndex - 1);
+            else if (isInList) root.focusTabs();
+        } else if (event.key === Qt.Key_Right && !isInList && !isInTabs) {
+            if (!root.focusEpisode(root.currentEpisodeIndex)) root.focusTabs();
+        } else if (event.key !== Qt.Key_Left || !(isInList || isInTabs) || !actions.focusInitial()) {
             return;
         }
-
-        if (area === "season") {
-            if (key === Qt.Key_Left) {
-                if (root.focusSeason(root.currentSeasonIndex - 1)) {
-                    root.selectSeason(root.seasons[root.currentSeasonIndex].key);
-                }
-                event.accepted = true;
-            } else if (key === Qt.Key_Right) {
-                if (root.focusSeason(root.currentSeasonIndex + 1)) {
-                    root.selectSeason(root.seasons[root.currentSeasonIndex].key);
-                }
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                if (!root.focusEpisode(root.currentEpisodeIndex)) root.focusEpisode(0);
-                event.accepted = true;
-            } else if (key === Qt.Key_Up) {
-                root.header.focusInitial();
-                event.accepted = true;
-            }
-            return;
-        }
-
-        if (area === "episode") {
-            if (key === Qt.Key_Up) {
-                if (root.currentEpisodeIndex > 0) root.focusEpisode(root.currentEpisodeIndex - 1);
-                else root.focusSeason(root.currentSeasonIndex);
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                root.focusEpisode(root.currentEpisodeIndex + 1);
-                event.accepted = true;
-            } else if (key === Qt.Key_Left) {
-                root.focusSeason(root.currentSeasonIndex);
-                event.accepted = true;
-            }
-        }
+        event.accepted = true;
     }
 }

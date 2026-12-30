@@ -362,15 +362,16 @@ FocusScope {
     Component {
         id: movieHomeComponent
         MoviesHome {
-            title: "Movies"
-            continueWatching: workspace.controller ? workspace.controller.movieContinueWatching : []
-            upNext: workspace.controller ? workspace.controller.upNext : []
+            titleRows: workspace.controller ? workspace.controller.movieRows : []
             loading: workspace.controller ? workspace.controller.moviesLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.moviesUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.moviesError : ""
-            onContinueWatchingActivated: function(index, item) { workspace.activateViewingItem(item); }
-            onUpNextActivated: function(index, item) { workspace.activateViewingItem(item); }
-            onBrowseRequested: viewingStack.push(movieGridComponent)
+            onBegunActivated: function(item) { workspace.activateViewingItem(item); }
+            onTitleActivated: function(kind, publicId) { workspace.openMovieDetail(publicId, false); }
+            onWayOpened: function(id) {
+                if (id === "favorites") workspace.controller.openFavoriteMovies();
+                viewingStack.push(id === "movies" ? movieGridComponent : id === "genres" ? movieGenresComponent : someMoviesComponent);
+            }
             onRefreshRequested: if (workspace.controller) workspace.controller.refreshMoviesHome()
         }
     }
@@ -378,13 +379,42 @@ FocusScope {
     Component {
         id: movieGridComponent
         MovieGrid {
-            title: "Movies"
-            movies: workspace.controller ? workspace.controller.movies : []
+            titles: workspace.controller ? workspace.controller.movies : []
             loading: workspace.controller ? workspace.controller.moviesGridLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.moviesGridUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.moviesGridError : ""
-            onMovieActivated: function(index, movie) { workspace.openMovieDetail(movie.publicId, false); }
+            onActivated: function(movie) { workspace.openMovieDetail(movie.publicId, false); }
             onRefreshRequested: if (workspace.controller) workspace.controller.refreshMovies()
+        }
+    }
+
+    Component {
+        id: movieGenresComponent
+        MovieGenres {
+            genres: workspace.controller ? workspace.controller.movieGenres : []
+            loading: workspace.controller ? workspace.controller.moviesLoading : false
+            serverUnreachable: workspace.controller ? workspace.controller.moviesUnreachable : false
+            errorMessage: workspace.controller ? workspace.controller.moviesError : ""
+            onActivated: function(genre) {
+                workspace.controller.openMovieGenre(genre.slug);
+                viewingStack.push(someMoviesComponent, { title: genre.name, emptyHeading: "There is nothing in this genre", emptyMessage: "" });
+            }
+            onRefreshRequested: if (workspace.controller) workspace.controller.refreshMoviesHome()
+        }
+    }
+
+    Component {
+        id: someMoviesComponent
+        TitleGrid {
+            title: "Favorites"
+            emptyHeading: "You have no favorite movies yet"
+            emptyMessage: "A movie that you mark as a favorite in the web app, on your phone or in the desktop mode appears here."
+            titles: workspace.controller ? workspace.controller.someMovies : []
+            loading: workspace.controller ? workspace.controller.someMoviesLoading : false
+            serverUnreachable: workspace.controller ? workspace.controller.someMoviesUnreachable : false
+            errorMessage: workspace.controller ? workspace.controller.someMoviesError : ""
+            onActivated: function(movie) { workspace.openMovieDetail(movie.publicId, false); }
+            onRefreshRequested: if (workspace.controller) workspace.controller.refreshSomeMovies()
         }
     }
 
@@ -396,9 +426,7 @@ FocusScope {
             loading: workspace.controller ? workspace.controller.movieDetailLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.movieDetailUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.movieDetailError : ""
-            creditExcludedMembers: workspace.controller ? workspace.controller.creditExcludedMembers : []
             creditWarning: workspace.controller ? workspace.controller.creditWarning : ""
-            onBackRequested: workspace.detailBack()
             onPlayRequested: function(videoId, startSeconds) {
                 if (workspace.controller) workspace.controller.playMovieVideo(videoId, startSeconds);
             }
@@ -409,15 +437,13 @@ FocusScope {
     Component {
         id: tvHomeComponent
         TvHome {
-            title: "TV"
-            continueWatching: workspace.controller ? workspace.controller.tvContinueWatching : []
-            upNext: workspace.controller ? workspace.controller.upNext : []
+            titleRows: workspace.controller ? workspace.controller.tvRows : []
             loading: workspace.controller ? workspace.controller.tvLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.tvUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.tvError : ""
-            onContinueWatchingActivated: function(index, item) { workspace.activateViewingItem(item); }
-            onUpNextActivated: function(index, item) { workspace.activateViewingItem(item); }
-            onBrowseRequested: viewingStack.push(seriesGridComponent)
+            onBegunActivated: function(item) { workspace.activateViewingItem(item); }
+            onTitleActivated: function(kind, publicId) { workspace.openSeriesDetail(publicId, false); }
+            onWayOpened: viewingStack.push(seriesGridComponent)
             onRefreshRequested: if (workspace.controller) workspace.controller.refreshTvHome()
         }
     }
@@ -425,12 +451,11 @@ FocusScope {
     Component {
         id: seriesGridComponent
         SeriesGrid {
-            title: "TV"
-            series: workspace.controller ? workspace.controller.series : []
+            titles: workspace.controller ? workspace.controller.series : []
             loading: workspace.controller ? workspace.controller.seriesGridLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.seriesGridUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.seriesGridError : ""
-            onSeriesActivated: function(index, item) { workspace.openSeriesDetail(item.publicId, false); }
+            onActivated: function(item) { workspace.openSeriesDetail(item.publicId, false); }
             onRefreshRequested: if (workspace.controller) workspace.controller.refreshSeries()
         }
     }
@@ -444,9 +469,7 @@ FocusScope {
             loading: workspace.controller ? workspace.controller.seriesDetailLoading : false
             serverUnreachable: workspace.controller ? workspace.controller.seriesDetailUnreachable : false
             errorMessage: workspace.controller ? workspace.controller.seriesDetailError : ""
-            creditExcludedMembers: workspace.controller ? workspace.controller.creditExcludedMembers : []
             creditWarning: workspace.controller ? workspace.controller.creditWarning : ""
-            onBackRequested: workspace.detailBack()
             onPlayRequested: function(videoId, startSeconds) {
                 if (workspace.controller) workspace.controller.playEpisodeVideo(videoId, startSeconds);
             }

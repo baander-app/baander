@@ -242,7 +242,7 @@ TestCase {
         const movie = create(movieDetailComponent, {
             movie: facts.movie(sampleMovie()),
             credits: [],
-            creditExcludedMembers: [{ id: "member-b", displayName: "Ben" }]
+            creditWarning: "Ben cannot see this title in their library and will get no credit."
         });
         verify(movie !== null);
         wait(0);
@@ -262,10 +262,7 @@ TestCase {
             series: facts.series(sampleSeries(), sampleEpisodes()),
             episodes: sampleEpisodes().map(episode => facts.episode(episode)),
             credits: [],
-            creditExcludedMembers: [
-                { id: "member-b", displayName: "Ben" },
-                { id: "member-c", displayName: "Cara" }
-            ]
+            creditWarning: "Ben and Cara cannot see this title in their libraries and will get no credit."
         });
         verify(series !== null);
         wait(0);

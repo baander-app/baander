@@ -62,6 +62,7 @@ void OfflineReportQueue::flush()
         reports_.pop_front();
         changed();
         flush();
+        if (reports_.empty()) settled();
     }));
 }
 

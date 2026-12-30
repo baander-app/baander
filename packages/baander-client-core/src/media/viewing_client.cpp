@@ -23,6 +23,12 @@ auto listReader(Read read, const char *member = nullptr)
     };
 }
 
+std::optional<GenreOfMovies> readGenreOfMovies(const Json &json)
+{
+    GenreOfMovies genre{.genre = {.slug = json["slug"].string(), .name = json["name"].string()}, .count = static_cast<int>(json["count"].integer())};
+    return genre.genre.slug.empty() ? std::nullopt : std::optional(std::move(genre));
+}
+
 /** Reads a list of the server part by part, and calls `done` once with all of it or with the first failure. */
 template<class Read, class Value>
 void fetchAll(Loop &loop, ApiClient &api, std::string path, Query query, Read read, ViewingClient::Done<std::vector<Value>> done,
@@ -108,6 +114,33 @@ void ViewingClient::fetchMovies(Done<std::vector<Movie>> done)
     fetchAll(loop_, api_, "/api/movies/", {{"limit", "100"}, {"sort", "title_asc"}}, readMovie, std::move(done));
 }
 
+void ViewingClient::fetchDiscovery(Done<MovieDiscovery> done)
+{
+    const auto read = [](const Json &answer) {
+        const Json &discovery = answer["data"];
+        return discovery.isObject() ? std::optional(MovieDiscovery{.recentlyAdded = readItems(discovery["recentlyAdded"], readMovie),
+                                                                   .genres = readItems(discovery["genres"], readGenreOfMovies)})
+                                    : std::nullopt;
+    };
+    fetch(loop_, api_, getRequest("/api/movies/discovery"), read, std::move(done));
+}
+
+void ViewingClient::fetchNewestOfGenre(std::string_view slug, Done<std::vector<Movie>> done)
+{
+    const Query query = Query{{"limit", "20"}, {"sort", "added_desc"}}.addPresent("genre", slug);
+    fetch(loop_, api_, getRequest(query.appendedTo("/api/movies/")), listReader(readMovie), std::move(done));
+}
+
+void ViewingClient::fetchMoviesOfGenre(std::string_view slug, Done<std::vector<Movie>> done)
+{
+    fetchAll(loop_, api_, "/api/movies/", Query{{"limit", "100"}, {"sort", "title_asc"}}.addPresent("genre", slug), readMovie, std::move(done));
+}
+
+void ViewingClient::fetchFavoriteMovies(Done<std::vector<Movie>> done)
+{
+    fetchAll(loop_, api_, "/api/user/movies/loved", {{"limit", "100"}}, readMovie, std::move(done));
+}
+
 void ViewingClient::fetchMovieDetail(std::string_view publicId, Done<MovieDetail> done)
 {
     const std::string path = "/api/movies/" + percentEncoded(publicId);
@@ -119,6 +152,11 @@ void ViewingClient::fetchMovieDetail(std::string_view publicId, Done<MovieDetail
 void ViewingClient::fetchSeries(Done<std::vector<Series>> done)
 {
     fetchAll(loop_, api_, "/api/tv/series", {{"limit", "100"}}, readSeries, std::move(done));
+}
+
+void ViewingClient::fetchSomeSeries(Done<std::vector<Series>> done)
+{
+    fetch(loop_, api_, getRequest("/api/tv/series?limit=20"), listReader(readSeries), std::move(done));
 }
 
 void ViewingClient::fetchSeriesDetail(std::string_view publicId, std::optional<ViewingItem> nextEpisode, Done<SeriesDetail> done)

@@ -16,11 +16,13 @@ qt_add_qml_module(screens
         ChapterList.qml
         ControlHint.qml
         DiscMenuOverlay.qml
+        EpisodeRow.qml
         FilmChoices.qml
         FilmFailure.qml
         LibraryRoot.qml
         ListeningTiles.qml
         MovieDetailScreen.qml
+        MovieGenres.qml
         MovieGrid.qml
         MoviesHome.qml
         MusicHomeScreen.qml
@@ -51,11 +53,13 @@ qt_add_qml_module(screens
         SpokenGridScreen.qml
         SpokenNowPlayingScreen.qml
         SpokenStart.qml
+        TitleGrid.qml
         TechnicalDetailsScreen.qml
         TvHome.qml
         TvPromptOverlay.qml
         TvSendFailureOverlay.qml
         ViewingHomeScreen.qml
+        titles.js
         VolumeButton.qml
 )
 target_include_directories(screens PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../src" "${CMAKE_CURRENT_SOURCE_DIR}/../../src/app")

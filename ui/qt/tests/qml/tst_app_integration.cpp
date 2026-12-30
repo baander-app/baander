@@ -345,7 +345,7 @@ private slots:
                                  && controller.liveSessions().session(u"member-b"_s) != nullptr, 5000);
         QTRY_VERIFY_WITH_TIMEOUT(controller.liveSessions().session(u"member-a"_s)->isRegistered()
                                  && controller.liveSessions().session(u"member-b"_s)->isRegistered(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieContinueWatching().isEmpty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieRows().isEmpty(), 5000);
 
         QQmlEngine engine;
         OverlayStub overlay;
@@ -363,7 +363,7 @@ private slots:
         QTest::keyClick(loaded.window, Qt::Key_Return);
         QTRY_COMPARE_WITH_TIMEOUT(
             QQmlProperty::read(workspace, QStringLiteral("section")).toString(), u"viewing"_s, 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieContinueWatching().isEmpty()
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.movieRows().isEmpty()
                                  && !controller.moviesLoading(), 5000);
         QTest::qWait(50);
 

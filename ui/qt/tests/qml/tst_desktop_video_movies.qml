@@ -101,8 +101,6 @@ TestCase {
             property string videoError: ""
             property string playbackCreditWarning: ""
             property var movieDetail: ({ publicId: "" })
-            property var movieContinueWatching: []
-            property var tvContinueWatching: []
             property var upNext: []
             property var seriesNextEpisode: ({})
             property var calls: []

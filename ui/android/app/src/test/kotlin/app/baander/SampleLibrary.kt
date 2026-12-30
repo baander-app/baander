@@ -145,7 +145,8 @@ object SampleLibrary {
     }
 
     private fun serveViewing(core: FakeCore) = with(core) {
-        serve("viewing.continueWatching") {
+        serve("viewing.continueWatching") { asked ->
+            if (asked.text("kind") != "movie") return@serve list(emptyList())
             list(listOf("""{"titleKind":"movie","titleId":"lamp","videoId":"video-lamp","title":"The Lamp Keeper","posterUrl":"/posters/lamp",
                 "positionSeconds":2830,"resumes":true,"resumeLine":"Resume at 47:10","fileName":"The Lamp Keeper"}"""))
         }
