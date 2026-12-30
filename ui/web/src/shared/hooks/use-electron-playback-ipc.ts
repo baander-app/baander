@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
-import { usePlayerStore } from '@/features/player/stores/player-store'
-import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
+import { shownPlayer } from '@/features/player/services/shown-player'
 
 declare global {
   interface Window {
@@ -17,7 +16,7 @@ declare global {
 }
 
 /**
- * Listens for Electron playback IPC events and dispatches to the player store.
+ * Listens for Electron playback IPC events and dispatches to the player that is shown.
  * Gracefully no-ops when not running in Electron (no `window.electron`).
  */
 export function useElectronPlaybackIpc() {
@@ -26,24 +25,23 @@ export function useElectronPlaybackIpc() {
     if (!electron?.playback) return
 
     const unsubToggle = electron.playback.onToggle(() => {
-      const { isPlaying } = usePlayerStore.getState()
-      usePlayerStore.getState().setIsPlaying(!isPlaying)
+      shownPlayer.setPlaying(!shownPlayer.isPlaying())
     })
 
     const unsubNext = electron.playback.onNext(() => {
-      usePlayerStore.getState().playNext()
+      shownPlayer.next()
     })
 
     const unsubPrevious = electron.playback.onPrevious(() => {
-      usePlayerStore.getState().playPrevious()
+      shownPlayer.previous()
     })
 
     const unsubSeekFwd = electron.playback.onSeekForward(() => {
-      usePlayerStore.getState().seekTo(getCurrentTime() + 10)
+      shownPlayer.seekTo(shownPlayer.time() + 10)
     })
 
     const unsubSeekBack = electron.playback.onSeekBackward(() => {
-      usePlayerStore.getState().seekTo(Math.max(0, getCurrentTime() - 10))
+      shownPlayer.seekTo(Math.max(0, shownPlayer.time() - 10))
     })
 
     return () => {

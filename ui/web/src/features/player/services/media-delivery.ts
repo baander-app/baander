@@ -43,7 +43,8 @@ export type NegotiatedDelivery = DeliveryIdentity &
       }
     | {
       kind: 'encoded'
-      url: null
+      /** Null for a track and a video, whose player builds it, and for a spoken file whose conversion waits for others. */
+      url: string | null
       reason: string | null
     }
     | {
@@ -224,7 +225,7 @@ function readSelection(value: unknown): MediaDeliverySelection | null {
 
 export async function negotiateMediaDelivery(
   input: {
-    kind: 'track' | 'video'
+    kind: 'track' | 'video' | 'spoken'
     id: string
     capabilities: DestinationCapabilities
     requestId?: string
@@ -308,7 +309,8 @@ export async function negotiateMediaDelivery(
         url: null
       }
     case 'encoded':
-      return { ...identity, kind: response.kind, reason, url: null }
+      if (input.kind !== 'spoken') return { ...identity, kind: response.kind, reason, url: null }
+      return { ...identity, kind: response.kind, reason, url: response.url || null }
     case 'original':
     case 'cached':
     case 'copy':

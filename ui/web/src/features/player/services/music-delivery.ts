@@ -46,7 +46,7 @@ export async function resolveMusicSource(
   const decision = await negotiateMediaDelivery({ kind: 'track', id, capabilities }, signal)
   signal.throwIfAborted()
   if (decision.kind === 'incompatible') throw new MediaCompatibilityError(decision.reason)
-  const url = decision.kind === 'encoded'
+  const url = decision.url === null
     ? withParty(buildStreamUrl(id, format ?? chooseTranscodeFormat(element)), party)
     : decision.url
   if (failedSource && sourceIdentity(url) === sourceIdentity(failedSource)) {
@@ -69,7 +69,7 @@ export function isAssignedMusicSource(element: HTMLAudioElement, id: string): bo
   return source?.id === id && source.url === element.src
 }
 
-function sourceIdentity(source: string): string {
+export function sourceIdentity(source: string): string {
   const url = new URL(source, document.baseURI)
   return JSON.stringify([url.origin, url.pathname, url.searchParams.get('id'), url.searchParams.get('format'), url.searchParams.get('mode')])
 }

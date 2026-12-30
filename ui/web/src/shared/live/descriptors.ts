@@ -9,6 +9,7 @@ import { partyLiveDescriptors } from '@/features/party/live-descriptors'
 import { playlistLiveDescriptors } from '@/features/playlist/live-descriptors'
 import { radioLiveDescriptors } from '@/features/radio/live-descriptors'
 import { readingLiveDescriptors } from '@/features/reading/live-descriptors'
+import { playerLiveDescriptors } from '@/features/player/live-descriptors'
 import { sessionLiveDescriptors } from '@/features/session/live-descriptors'
 import { settingsLiveDescriptors } from '@/features/settings/live-descriptors'
 import type { LiveQueryDescriptor } from './descriptor-types'
@@ -26,6 +27,7 @@ export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...playlistLiveDescriptors,
   ...radioLiveDescriptors,
   ...readingLiveDescriptors,
+  ...playerLiveDescriptors,
   ...sessionLiveDescriptors,
   ...settingsLiveDescriptors,
 ]

@@ -1,13 +1,8 @@
 import { VisuallyHidden } from 'radix-ui'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { useCurrentTime } from '@/features/player/stores/player-time-tracker'
-import type { PlaybackRecovery } from '@/features/player/stores/player-types'
 import { Button } from '@/shared/components/ui/button'
-
-const RECOVERY_TEXT: Record<Exclude<PlaybackRecovery, 'none'>, string> = {
-  reconnecting: 'Reconnecting…',
-  'tap-to-resume': 'Tap to resume',
-}
+import { RECOVERY_TEXT } from './recovery-text'
 
 /**
  * The playback position, or the state of an interrupted track in its place. Each player bar

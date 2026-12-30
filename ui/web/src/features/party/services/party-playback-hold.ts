@@ -15,11 +15,11 @@ export interface PartyPlaybackHold {
   /** The followed party's public ID. */
   partyId: string
   /**
-   * The players the party's media plays in: the music players for a jam, the video player for a
-   * watch party. Personal playback commands leave them alone and report the personal playback
+   * The players the party's media plays in: the music players for a jam, which books and episodes
+   * play in too, and the video player for a watch party. Personal playback commands leave them alone and report the personal playback
    * as it was set aside.
    */
-  takes: PlaybackExecutionAdapter['kind']
+  takes: Exclude<PlaybackExecutionAdapter['kind'], 'spoken'>
 }
 
 /** A personal playback intent the party takes over while it holds this tab; true when it took it. */
@@ -35,9 +35,12 @@ export function partyPlaybackHold(): PartyPlaybackHold | null {
   return hold
 }
 
+const isTaken = (takes: PartyPlaybackHold['takes'], kind: PlaybackExecutionAdapter['kind']) =>
+  takes === (kind === 'spoken' ? 'song' : kind)
+
 /** Whether the party has taken this tab's players of the kind. */
 export function partyHoldsPlayers(kind: PlaybackExecutionAdapter['kind']): boolean {
-  return hold?.takes === kind
+  return hold !== null && isTaken(hold.takes, kind)
 }
 
 /** Whether this tab plays the party now. */
@@ -57,7 +60,7 @@ export function setPartyPlaybackHold(next: PartyPlaybackHold | null): void {
   const taken = next?.takes ?? null
   if (taken !== null && hold?.takes !== taken) {
     for (const adapter of getPlaybackAdapters()) {
-      if (adapter.kind === taken) {
+      if (isTaken(taken, adapter.kind)) {
         parkers.get(adapter)?.()
       }
     }

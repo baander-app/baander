@@ -22,8 +22,7 @@ const TRACK = Buffer.concat([FIXTURE, FIXTURE, FIXTURE])
 const TRACK_SECONDS = 3 * FIXTURE_SECONDS
 // WebKit starts a response with a Content-Length only after more than about
 // four seconds of it have arrived; Chromium and Firefox wait for 32 KiB.
-// Playback stays at normal speed: a raised rate makes WebKit end an MP3
-// without a Xing header at once.
+// Playback stays at normal speed, at which a second of the stream lasts a second.
 const CUT_SECONDS = 6.5
 const CUT_BYTES = Math.floor(TRACK.length * CUT_SECONDS / TRACK_SECONDS)
 // The cut arrives while the element plays, with buffered audio ahead of it.

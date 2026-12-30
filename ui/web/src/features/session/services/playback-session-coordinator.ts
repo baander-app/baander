@@ -10,7 +10,7 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { authenticatedTransport, type SharedLiveTransport } from '@/shared/live/transport'
 import { captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { getDeviceId, getDeviceName } from '../utils/device-id'
-import { isBesideQueue, MEDIA_KINDS, parsePlaybackSnapshot } from './playback-protocol'
+import { isBesideQueue, MEDIA_KINDS, parsePlaybackSnapshot, type PlaybackMediaKind } from './playback-protocol'
 import { isStoppedRemoteForVideoResume, matchesEpisodeAdvance, matchesVideoEndPause } from './video-playback-guards'
 import { EpisodeAdvanceSuperseded, getPlaybackAdapter, getPlaybackAdapters, PlaybackIntentRefused, PlaybackPreparationAbandoned, playsOutsideSession, registerPlaybackIntentHandler, RESTART_AFTER_SECONDS, type EpisodeAdvanceIntent, type EpisodeCancellationIntent, type PlaybackIntent, type PlaybackQueueOperation } from './playback-execution'
 import { PlaybackLocalRecovery, type LocalRecoveryState, type RecoveryEndpoint } from './playback-local-recovery'
@@ -38,8 +38,13 @@ interface PendingRequest {
   reading: boolean
 }
 
+type LoadIntent = Extract<PlaybackIntent, { action: 'load' }>
+
+/** What the target of a transfer starts in place of what the session holds. */
+type TransferredMedia = Pick<LoadIntent, 'media' | 'position' | 'rate' | 'desiredState'>
+
 interface PendingTransfer {
-  payload: { requestId: string; expectedRevision: number; targetIncarnationId: string }
+  payload: { requestId: string; expectedRevision: number; targetIncarnationId: string } & Partial<TransferredMedia>
   attemptId: string | null
   resolve: () => void
   reject: (error: Error) => void
@@ -918,6 +923,12 @@ export class PlaybackSessionCoordinator {
         this.refused = wantsPlaying ? new RefusedRequest(intent, Date.now()) : null
         throw new Error(UNCONFIRMED_PLAYBACK_REFUSAL)
       }
+      if (intent.action === 'load' && intent.media.kind === 'spoken' && this.isActiveDeviceWithout('spoken')) {
+        const { media, position, rate, desiredState } = intent
+        await this.performTransfer((await this.ensureLocalEndpoint()).incarnationId, abandon, { media, position, rate, desiredState })
+        this.refused = null
+        return
+      }
       if (intent.action === 'queue' && 'operation' in intent) {
         intent = this.editQueue(intent.operation)
         // What stands beside the queue goes on without it.
@@ -1118,11 +1129,23 @@ export class PlaybackSessionCoordinator {
     return { action: 'load', media: { kind: 'song', publicId: tracks[currentTrackIndex] }, queue: tracks, currentTrackIndex, ...playback }
   }
 
-  /** The session still names the last film or book when no device has it open any more, and a plain play would start that one. */
+  /** Whether another device plays, and cannot play this kind of media. */
+  private isActiveDeviceWithout(kind: PlaybackMediaKind): boolean {
+    const { activeIncarnationId, destinations } = this.snapshot!
+    const active = destinations.find(({ incarnationId }) => incarnationId !== null && incarnationId === activeIncarnationId)
+
+    return active !== undefined && activeIncarnationId !== this.endpoint?.incarnationId && !active.capabilities.includes(kind)
+  }
+
+  /**
+   * The music player shows the song beside a film, and beside a book that has a player of its own.
+   * The session still names the last film when no device has it open any more, and a plain play would
+   * start that one.
+   */
   private playSong(song: { publicId: string; position: number }): PlaybackIntent {
     const { media, desiredState, activeIncarnationId, transfer } = this.snapshot!
-    const isOtherOpen = isBesideQueue(media) && desiredState !== 'stopped' && (activeIncarnationId !== null || transfer !== null)
-    if (media?.kind === 'song' || isOtherOpen) return { action: 'play' }
+    const isFilmOpen = media?.kind === 'video' && desiredState !== 'stopped' && (activeIncarnationId !== null || transfer !== null)
+    if (media?.kind === 'song' || isFilmOpen) return { action: 'play' }
     return { action: 'load', media: { kind: 'song', publicId: song.publicId }, position: song.position, desiredState: 'playing' }
   }
 
@@ -1201,10 +1224,10 @@ export class PlaybackSessionCoordinator {
     return result
   }
 
-  private async performTransfer(incarnationId: string, abandon?: AbortSignal): Promise<void> {
+  private async performTransfer(incarnationId: string, abandon?: AbortSignal, media?: TransferredMedia): Promise<void> {
     if (!this.current() || !this.ready || !this.snapshot) throw new Error('Playback connection is unavailable.')
     try {
-      const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, targetIncarnationId: incarnationId }
+      const payload = { requestId: crypto.randomUUID(), expectedRevision: this.snapshot.revision, targetIncarnationId: incarnationId, ...media }
       await new Promise<void>((resolve, reject) => {
         const transfer: PendingTransfer = { payload, attemptId: null, resolve, reject, reading: false, lastRevision: -1, unansweredSince: null, abandon }
         this.transfers.add(transfer)

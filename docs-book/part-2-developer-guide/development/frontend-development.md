@@ -227,8 +227,34 @@ Feature stores live in `features/<name>/stores/`. Create a store when many compo
 
 - Wrap store creators with outermost `withStoreDebug` from `@/shared/stores/` for opt-in development tracing.
 - For persisted stores, use `withNoopGuard` inside `persist` and `createSelectiveJSONStorage` from `@/shared/stores/` with an explicit `partialize` projection that excludes DOM references and transient state.
-- Keep the high-frequency playback clock in `player-time-tracker` outside durable Zustand state.
+- Keep the high-frequency playback clocks in `player-time-tracker` outside durable Zustand state: one for songs, and one for the time in a book or an episode.
 - Authentication credentials and non-exportable DPoP keys use their own IndexedDB lifecycle (`features/auth/stores/auth-store.ts` and `src/shared/auth/`) rather than `localStorage`.
+
+## Books and episodes in the player
+
+The player bar shows a book or an episode while the playback session holds one ([Session](../contexts/session.md)). A page starts it with one call and needs no player state of its own:
+
+```ts
+import { playSpokenItem } from '@/features/player/services/spoken-controls'
+
+playSpokenItem(book.publicId)        // where the member stopped, moved back by the length of the pause
+playSpokenItem(book.publicId, 1200)  // at a time in the book, such as the start of a chapter
+```
+
+| Module of `features/player` | What it does |
+|---|---|
+| `services/spoken-controls.ts` | What a listener does: play, pause, skip, chapters, speed, sleep timer, back to the music. Each becomes a request to the session, so it also steers another device |
+| `services/spoken-player.ts` | Plays the item in this tab, through the two audio elements of the music player: the next file loads in one while the other plays |
+| `services/spoken-playback-adapter.ts` | Carries out the session's commands with it. Registering it is what gives the browser the capability `spoken` |
+| `hooks/use-spoken-session.ts` | Shows what the session holds, and counts the time of another device on at its rate |
+| `services/listening-reporter.ts` | Reports the position after 30 seconds of play, on pause and seek and at the end, later when the server was out of reach, and from a request signed ahead when the page goes away |
+| `services/audiobook-positions.ts` | Reads and writes positions and speeds of audiobooks, behind the interface `ListeningPositions` |
+| `stores/spoken-store.ts` | The open item, whether it plays, its rate and the sleep timer. `useSpokenTime()` has the time |
+
+- `shownPlayer` is what the keyboard shortcuts control: the open book, or else the songs.
+- An element reports a refusal of the server, such as an address that has expired after a day or a copy that failed, like a format that the browser does not know. The player therefore negotiates once more, and tells the server that the browser refused a source only when the same one is refused twice within a minute.
+- The server needs longer than a command lives to copy or convert a long file. The player then answers the command as carried out, shows "Preparing…", stays silent and reports nothing until it can play at the member's position.
+- Play starts in this tab when the active device cannot play books. The session moves here with the book in one transfer, so nothing else is heard.
 
 ## Icons
 

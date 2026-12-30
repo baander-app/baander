@@ -11,6 +11,7 @@ import { LyricsTab } from './LyricsTab'
 import { DetailsTab } from './DetailsTab'
 import { PlayerBar } from './PlayerBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { useSpokenStore } from '@/features/player/stores/spoken-store'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { PartyPanel } from '@/features/party/components/PartyPanel'
 import { usePartyViewAvailable } from '@/features/party/hooks/use-party-view'
@@ -206,6 +207,7 @@ export function ContextPanel() {
   const panelRef = useRef<HTMLElement>(null)
   const hasCurrentTrack = usePlayerStore((s) => Boolean(s.currentTrack))
   const hasRadioStation = useRadioStore((s) => Boolean(s.activeStation))
+  const hasBook = useSpokenStore((s) => s.item !== null)
   const mode = useContextPanelStore((s) => s.mode)
   const activeTab = useContextPanelStore((s) => s.activeTab)
   const isOpen = useContextPanelStore((s) => s.isOpen)
@@ -338,7 +340,7 @@ export function ContextPanel() {
         </TabContentZone>
       </ExpandedTabs>
 
-      {mode !== 'compact' && !hasCurrentTrack && !hasRadioStation && (
+      {mode !== 'compact' && !hasCurrentTrack && !hasRadioStation && !hasBook && (
         <>
           <Separator />
           <PlayerBar />

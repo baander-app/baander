@@ -1,24 +1,31 @@
-import type { ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
-import { DropdownMenuItem } from '@/shared/components/ui/dropdown-menu'
-import { Slider } from '@/shared/components/ui/slider'
 import styled from 'styled-components'
-import { useNavigate } from 'react-router-dom'
-import { Play, Pause, SkipBack, SkipForward, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
-import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { RadioPlayerBar } from '@/features/radio/components/RadioPlayerBar'
+import { useSpokenStore } from '@/features/player/stores/spoken-store'
 import { ProgressBar } from './ProgressBar'
 import { PlaybackRecoveryAnnouncer } from './PlaybackRecoveryStatus'
 import { RepeatButton, ShuffleButton } from './QueueModeButtons'
+import { SpokenPlayerBar } from './SpokenPlayerBar'
 import { TrackCredits } from './TrackCredits'
-import { textRole, wellColors, wellHandoffTransition, wellShading, wellYielded } from '@/shared/theme'
-import { ContentText } from '@/shared/typography'
+import { VolumeControls } from './VolumeControls'
+import { textRole } from '@/shared/theme'
 import { CoverArt } from '@/shared/components/cover-art'
-import { PlaybackDestinationSelector } from '@/features/session/components/PlaybackDestinationSelector'
+import {
+  CoverThumbnail,
+  PlayButton,
+  PlayerContainer,
+  PlayerContent,
+  TrackDisplay,
+  TrackInfo,
+  TrackSubtitle,
+  TrackTitle,
+  TransportControls,
+} from './player-bar-styles'
 import {
   Dialog,
   DialogContent,
@@ -37,6 +44,7 @@ import type { PartyPlayback } from '@/features/party/services/party-entry'
 
 export function NowPlayingBar() {
   const activeRadioStation = useRadioStore((s) => s.activeStation)
+  const spokenItem = useSpokenStore((s) => s.item)
   const { mode } = usePartyPlayback()
 
   return (
@@ -47,162 +55,12 @@ export function NowPlayingBar() {
         ? <PartyPlayerBar mode={mode} />
         : activeRadioStation
           ? <RadioPlayerBar />
-          : <MusicPlayerBar />}
+          : spokenItem
+            ? <SpokenPlayerBar item={spokenItem} />
+            : <MusicPlayerBar />}
     </>
   )
 }
-
-const PlayerContainer = styled.section`
-  border-top: 1px solid var(--color-border);
-  background-color: var(--color-card);
-  color: var(--color-card-foreground);
-`
-
-const PlayerContent = styled.div`
-  display: grid;
-  grid-template-columns: minmax(12.5rem, 1fr) minmax(0, 40rem) minmax(12.5rem, 1fr);
-  align-items: center;
-  gap: var(--space-lg);
-  max-width: 76rem;
-  margin: 0 auto;
-  padding: 6px var(--space-lg) 8px;
-
-  @media (max-width: 1023px) {
-    grid-template-columns: minmax(11.5rem, 1fr) minmax(0, 40rem) minmax(11.5rem, 1fr);
-    gap: var(--space-md);
-  }
-
-  @media (max-width: 767px) {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-sm);
-    padding: 6px var(--space-md) 8px;
-  }
-
-  /* The controls do not fit side by side. */
-  @media (max-width: 359px) {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-  }
-`
-
-const TrackDisplay = styled.div`
-  ${wellColors('var(--color-muted)')}
-
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-md);
-  min-width: 0;
-  padding: var(--space-sm) var(--space-md);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-muted);
-  ${wellShading}
-  ${wellHandoffTransition}
-  color: var(--color-foreground);
-
-  &[data-well='yielded'] {
-    ${wellYielded}
-  }
-
-  [data-slot='slider-track'] {
-    background-color: color-mix(in srgb, var(--color-input-boundary) 90%, var(--color-foreground));
-  }
-
-  @media (max-width: 767px) {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    justify-self: stretch;
-  }
-`
-
-const CoverThumbnail = styled.div`
-  width: 3rem;
-  height: 3rem;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-`
-
-const TrackInfo = styled.div`
-  min-width: 0;
-  text-align: center;
-`
-
-const TrackTitle = styled(ContentText)`
-  display: block;
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 500;
-`
-
-const TrackSubtitle = styled.p`
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  ${textRole('caption')}
-  color: var(--well-secondary-text);
-`
-
-const TransportControls = styled.div`
-  display: flex;
-  align-items: center;
-  justify-self: end;
-  gap: var(--space-sm);
-
-  @media (max-width: 1023px) {
-    gap: var(--space-xs);
-  }
-
-  @media (max-width: 767px) {
-    justify-self: start;
-  }
-
-  @media (max-width: 359px) {
-    justify-self: center;
-  }
-`
-
-const PlayButton = styled(Button)`
-  width: 2.5rem;
-  height: 2.5rem;
-`
-
-const VolumeGroup = styled.div`
-  display: flex;
-  align-items: center;
-  justify-self: start;
-  gap: var(--space-sm);
-
-  @media (max-width: 1023px) {
-    gap: var(--space-xs);
-  }
-
-  @media (max-width: 767px) {
-    justify-self: stretch;
-    justify-content: flex-end;
-    min-width: 0;
-  }
-
-  @media (max-width: 359px) {
-    justify-self: center;
-  }
-`
-
-const VolumeSliderWrap = styled.div`
-  display: flex;
-  width: 5rem;
-  min-width: 2rem;
-  align-items: center;
-`
-
-/** A button the bar has room for only in a wide window. */
-const WideBarButton = styled(Button)`
-  @media (max-width: 1199px) {
-    display: none;
-  }
-`
 
 function MusicPlayerBar() {
   const currentTrack = usePlayerStore((s) => s.currentTrack)
@@ -256,9 +114,9 @@ function MusicPlayerBar() {
           </TrackInfo>
         </TrackDisplay>
 
-        <VolumeSlider>
+        <VolumeControls>
           <PartyInviteButton kind="jam" playback={musicPlayback} />
-        </VolumeSlider>
+        </VolumeControls>
       </PlayerContent>
     </PlayerContainer>
   )
@@ -286,51 +144,6 @@ function musicPlayback(): PartyPlayback | null {
         id: track.publicId,
       })),
   }
-}
-
-function EqualizerButton() {
-  const navigate = useNavigate()
-
-  return (
-    <WideBarButton variant="ghost" size="icon" onClick={() => { navigate('/equalizer') }} aria-label="Equalizer">
-      <SlidersHorizontal size={16} />
-    </WideBarButton>
-  )
-}
-
-function EqualizerEntry() {
-  const navigate = useNavigate()
-
-  return (
-    <DropdownMenuItem onSelect={() => { navigate('/equalizer') }}>
-      Equalizer
-    </DropdownMenuItem>
-  )
-}
-
-function VolumeSlider({ children }: { children?: ReactNode }) {
-  const { silent, toggleMute, slider } = usePlayerVolume()
-
-  return (
-    <VolumeGroup>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={toggleMute}
-        aria-label={silent ? 'Unmute' : 'Mute'}
-      >
-        {silent ? <VolumeX size={16} /> : <Volume2 size={16} />}
-      </Button>
-      <VolumeSliderWrap>
-        <Slider {...slider} aria-label="Volume" />
-      </VolumeSliderWrap>
-      <EqualizerButton />
-      <PlaybackDestinationSelector compact>
-        <EqualizerEntry />
-      </PlaybackDestinationSelector>
-      {children}
-    </VolumeGroup>
-  )
 }
 
 const PartyStatus = styled.div`
@@ -426,9 +239,9 @@ function PartyPlayerBar({ mode }: { mode: Exclude<PartyPlaybackMode, 'idle'> }) 
           </TrackInfo>
         </TrackDisplay>
 
-        <VolumeSlider>
+        <VolumeControls>
           <PartyChip kind="jam" />
-        </VolumeSlider>
+        </VolumeControls>
       </PlayerContent>
     </PlayerContainer>
   )

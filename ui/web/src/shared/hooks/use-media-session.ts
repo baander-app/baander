@@ -2,7 +2,10 @@ import { useEffect, useRef } from 'react'
 import i18n from 'i18next'
 import { usePlayerStore, resolveNextIndex } from '@/features/player/stores/player-store'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
-import { getCurrentTime, subscribe as subscribeToTime } from '@/features/player/stores/player-time-tracker'
+import { SECONDS_AHEAD, SECONDS_BACK, shownTime as shownBookTime, spokenControls } from '@/features/player/services/spoken-controls'
+import { getCurrentTime, spokenTime, subscribe as subscribeToTime } from '@/features/player/stores/player-time-tracker'
+import { shownRate, useSpokenStore } from '@/features/player/stores/spoken-store'
+import { chapterAt } from '@/features/session/services/spoken-item'
 import { shownVideoPosition, skipVideo } from '@/features/catalog/services/video-skip'
 import { useVideoPresentation, type VideoPresentation } from '@/features/catalog/stores/video-presentation-store'
 import { currentQueueItem } from '@/features/party/party-state'
@@ -25,7 +28,7 @@ type MediaSource = 'player' | 'radio' | null
 
 /**
  * What the operating system's media controls show instead of the radio or the personal track: the
- * party's item while the party plays in this tab, or the video the member watches here.
+ * party's item while the party plays in this tab, the video the member watches here, or the book.
  */
 interface MediaView {
   /** Changes when the view names something else. */
@@ -36,10 +39,12 @@ interface MediaView {
   album: string
   /** The picture's address, which may be a first-party `/api` one. */
   artwork: string | null
-  /** The party that plays; null for the member's own video. */
+  /** The party that plays; null for the member's own video or book. */
   partyId: string | null
   /** Whether the video player plays it, whose clock and state then count. */
   video: boolean
+  /** Whether it is a book or an episode, which has a clock and commands of its own. */
+  spoken: boolean
 }
 
 /** The party's state while it is the party that holds this tab's players. */
@@ -66,6 +71,7 @@ function playedPartyItem(): MediaView | null {
     album: label,
     artwork: item === null ? null : getGetPartyItemArtworkUrl(hold.partyId, item.publicId),
     video: hold.takes === 'video',
+    spoken: false,
   }
 }
 
@@ -76,24 +82,43 @@ function watchedVideo(): MediaView | null {
   if (presented === null || party !== null || videoId !== presented.videoId) return null
   if (radio.activeStation && radio.isPlaying) return null
   const { title, artwork } = presented
-  return { key: `${videoId}:${artwork}:${title}`, partyId: null, title, artist: '', album: '', artwork, video: true }
+  return { key: `${videoId}:${artwork}:${title}`, partyId: null, title, artist: '', album: '', artwork, video: true, spoken: false }
+}
+
+/** The chapter that the player stands in; null without a book or an episode, or while the radio plays. */
+function openBook(): MediaView | null {
+  const { item } = useSpokenStore.getState()
+  const radio = useRadioStore.getState()
+  if (item === null || (radio.activeStation && radio.isPlaying)) return null
+  const { index, title } = chapterAt(item, spokenTime.current())
+  return {
+    key: `${item.publicId}:${index}`,
+    partyId: null,
+    title: title ?? item.title,
+    artist: item.byline ?? '',
+    album: title === null ? '' : item.title,
+    artwork: item.coverUrl,
+    video: false,
+    spoken: true,
+  }
 }
 
 const isFirstParty = (artwork: string) => artwork.startsWith('/api/')
 
 /**
  * The first-party artwork route of the current party item, or else of the video the cinema
- * presents. The route needs the signed-in client, which the operating system's fetch lacks, so the
+ * presents, or of the book that is open. The route needs the signed-in client, which the operating system's fetch lacks, so the
  * controls get the image as an object URL that the shared authenticated image reader owns.
  */
 function useViewArtworkSource(): string | null {
   const presented = useVideoPresentation(state => state.presented?.artwork ?? null)
+  const cover = useSpokenStore(state => state.item?.coverUrl ?? null)
   const hold = usePartyPlaybackHold()
   const party = usePartyStore(state => state.party)
   const shown = heldParty(hold, party)
   const item = shown === null ? null : currentQueueItem(shown)
   if (shown !== null) return item === null ? null : getGetPartyItemArtworkUrl(shown.publicId, item.publicId)
-  return presented !== null && isFirstParty(presented) ? presented : null
+  return presented !== null && isFirstParty(presented) ? presented : cover
 }
 
 function setViewMetadata(view: MediaView, artwork: string | null) {
@@ -181,7 +206,23 @@ export function useMediaSession() {
       }
     }
 
+    function updateBookPositionState() {
+      const { item, ...rates } = useSpokenStore.getState()
+      if (item === null) return
+      const time = spokenTime.current()
+      const { start, end } = chapterAt(item, time)
+      try {
+        ms.setPositionState({ duration: end - start, playbackRate: shownRate(rates), position: Math.min(time, end) - start })
+      } catch {
+        // setPositionState can throw on some browsers with invalid values
+      }
+    }
+
     function updatePositionState() {
+      if (view?.spoken) {
+        updateBookPositionState()
+        return
+      }
       // A jam plays in the personal player's elements and keeps its clock; a video does not.
       if (view?.video) {
         updateVideoPositionState(useVideoPresentation.getState())
@@ -199,11 +240,12 @@ export function useMediaSession() {
     }
 
     /** The member's own video takes their controls itself; a party takes them through the player's. */
-    const watching = () => view !== null && view.partyId === null
+    const watching = () => view !== null && view.partyId === null && !view.spoken
     const reportVideoError = useVideoPresentation.getState().reportError
 
     function setPlaying(playing: boolean) {
       if (sourceRef.current === 'radio') useRadioStore.getState().setIsPlaying(playing)
+      else if (view?.spoken) spokenControls.setPlaying(playing)
       else if (watching()) requestPlayback({ action: playing ? 'play' : 'pause' }).catch(reportVideoError)
       else usePlayerStore.getState().setIsPlaying(playing)
     }
@@ -217,6 +259,19 @@ export function useMediaSession() {
 
     const shownPosition = () => view?.video ? shownVideoPosition(useVideoPresentation.getState()) : getCurrentTime()
 
+    /** The controls show the chapter, so a place on them is one in the chapter. */
+    function setBookHandlers() {
+      const { item } = useSpokenStore.getState()
+      ms.setActionHandler('nexttrack', item !== null && item.chapters.length > 1 ? () => spokenControls.nextChapter() : null)
+      ms.setActionHandler('previoustrack', () => spokenControls.previousChapter())
+      ms.setActionHandler('seekforward', ({ seekOffset }) => spokenControls.skip(seekOffset ?? SECONDS_AHEAD))
+      ms.setActionHandler('seekbackward', ({ seekOffset }) => spokenControls.skip(-(seekOffset ?? SECONDS_BACK)))
+      ms.setActionHandler('seekto', ({ seekTime }) => {
+        const { item: open } = useSpokenStore.getState()
+        if (open !== null && seekTime != null) spokenControls.seek(chapterAt(open, shownBookTime()).start + seekTime)
+      })
+    }
+
     // --- Dynamic handler swap ---
     function updateHandlerSet(source: MediaSource) {
       if (source === 'radio') {
@@ -226,6 +281,8 @@ export function useMediaSession() {
         ms.setActionHandler('seekto', null)
         ms.setActionHandler('seekforward', null)
         ms.setActionHandler('seekbackward', null)
+      } else if (view?.spoken) {
+        setBookHandlers()
       } else if (source === 'player') {
         // Full handler set for player. A video has no track after it: Next would end it for a song
         // of the queue, and Previous starts it over.
@@ -287,8 +344,8 @@ export function useMediaSession() {
         }
       }
 
-      // Playback state. A jam's song shows in the player's playing flag; a video does not.
-      if (state.isPlaying !== prevState.isPlaying && !view?.video) {
+      // Playback state. A jam's song shows in the player's playing flag; a video and a book do not.
+      if (state.isPlaying !== prevState.isPlaying && !view?.video && !view?.spoken) {
         if (!state.isPlaying && view === null && isEndOfQueue()) {
           ms.playbackState = 'none'
         } else {
@@ -389,8 +446,13 @@ export function useMediaSession() {
       updateVideoPositionState(video)
     }
 
+    function showBookPlayback() {
+      ms.playbackState = useSpokenStore.getState().isPlaying ? 'playing' : 'paused'
+      updateBookPositionState()
+    }
+
     function refreshView() {
-      const next = playedPartyItem() ?? watchedVideo()
+      const next = playedPartyItem() ?? watchedVideo() ?? openBook()
       if (next?.key === view?.key) return
       view = next
       if (next === null) {
@@ -401,7 +463,8 @@ export function useMediaSession() {
       sourceRef.current = 'player'
       updateHandlerSet('player')
       setViewMetadata(next, viewArtwork(next))
-      showVideoPlayback(next)
+      if (next.spoken) showBookPlayback()
+      else showVideoPlayback(next)
     }
 
     const unsubParty = usePartyStore.subscribe(refreshView)
@@ -418,6 +481,15 @@ export function useMediaSession() {
       }
     })
 
+    const unsubBook = useSpokenStore.subscribe(() => {
+      refreshView()
+      if (view?.spoken) showBookPlayback()
+    })
+    const unsubBookTime = spokenTime.subscribe(() => {
+      refreshView()
+      if (view?.spoken) updateBookPositionState()
+    })
+
     // --- Initialize from current state on mount ---
     showPersonal(true)
     refreshView()
@@ -430,6 +502,8 @@ export function useMediaSession() {
       unsubHold()
       unsubRadioView()
       unsubVideo()
+      unsubBook()
+      unsubBookTime()
       showArtworkRef.current = () => undefined
       ms.setActionHandler('play', null)
       ms.setActionHandler('pause', null)

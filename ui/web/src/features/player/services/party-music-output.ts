@@ -3,6 +3,7 @@ import { usePlayerStore } from '../stores/player-store'
 import { canSeekStream } from '../stores/player-playback-runtime'
 import { getCurrentTime, updateTime } from '../stores/player-time-tracker'
 import { audioService } from './audio-service'
+import { elementReady, seekElement } from './media-element'
 import { assignMusicSource } from './music-delivery'
 import { createLogger } from '@/shared/lib/logger'
 
@@ -30,69 +31,6 @@ interface DisplacedSource {
   src: string
   position: number
   duration: number
-}
-
-const aborted = () => new DOMException('The party media request was cancelled.', 'AbortError')
-
-/** Resolves once the element can play its new source; rejects when the source fails. */
-function sourceReady(audio: HTMLAudioElement, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      audio.removeEventListener('canplay', ready)
-      audio.removeEventListener('error', failed)
-      signal.removeEventListener('abort', cancel)
-    }
-    const ready = () => {
-      cleanup()
-      resolve()
-    }
-    const failed = () => {
-      cleanup()
-      reject(new Error('The party song could not be loaded.'))
-    }
-    const cancel = () => {
-      cleanup()
-      reject(aborted())
-    }
-    audio.addEventListener('canplay', ready)
-    audio.addEventListener('error', failed)
-    signal.addEventListener('abort', cancel, { once: true })
-    if (audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) ready()
-  })
-}
-
-/** Resolves once the element stands at the position. */
-function seekTo(audio: HTMLAudioElement, position: number, signal: AbortSignal): Promise<void> {
-  if (Math.abs(audio.currentTime - position) < 0.01) return Promise.resolve()
-  if (!canSeekStream(audio)) return Promise.reject(new Error('This stream cannot seek before it is fully converted.'))
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      audio.removeEventListener('seeked', done)
-      audio.removeEventListener('error', failed)
-      signal.removeEventListener('abort', cancel)
-    }
-    const done = () => {
-      cleanup()
-      resolve()
-    }
-    const failed = () => {
-      cleanup()
-      reject(new Error('The party seek failed.'))
-    }
-    const cancel = () => {
-      cleanup()
-      reject(aborted())
-    }
-    audio.addEventListener('seeked', done, { once: true })
-    audio.addEventListener('error', failed, { once: true })
-    signal.addEventListener('abort', cancel, { once: true })
-    try {
-      audio.currentTime = position
-    } catch (error) {
-      cleanup()
-      reject(error)
-    }
-  })
 }
 
 /** Puts the personal source back in its element, paused where the party found it. */
@@ -159,6 +97,11 @@ export function createPartyMusicOutput(runtime: PartyMusicRuntime): DisposablePa
       for (const [name, listener] of Object.entries(listeners)) audio.removeEventListener(name, listener)
     }
   })
+  const seekTo = async (audio: HTMLAudioElement, position: number, signal: AbortSignal) => {
+    if (Math.abs(audio.currentTime - position) < 0.01) return
+    if (!canSeekStream(audio)) throw new Error('This stream cannot seek before it is fully converted.')
+    await seekElement(audio, position, signal)
+  }
   const observe = (): PartyMediaObservation => {
     const audio = element()
     return {
@@ -203,7 +146,7 @@ export function createPartyMusicOutput(runtime: PartyMusicRuntime): DisposablePa
       audio.playbackRate = 1
       assignMusicSource(audio, trackId, url)
       audio.load()
-      await sourceReady(audio, signal)
+      await elementReady(audio, signal)
       audioService.getProcessor()?.resetProgramme()
       await seekTo(audio, position, signal)
       signal.throwIfAborted()

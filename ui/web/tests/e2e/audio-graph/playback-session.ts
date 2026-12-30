@@ -3,7 +3,7 @@ import { PlaybackCommandRunner, type PlaybackAcknowledgement } from '@/features/
 import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { MediaCompatibilityError } from '@/features/player/services/media-delivery'
 
-type Control = Extract<PlaybackIntent, { action: 'load' | 'play' | 'pause' | 'stop' | 'seek' | 'volume' }>
+type Control = Extract<PlaybackIntent, { action: 'load' | 'play' | 'pause' | 'stop' | 'seek' | 'volume' | 'rate' }>
 
 /** The server keeps a runner command this long before the runner must give it up. */
 const COMMAND_LIFETIME_MS = 20_000
@@ -21,6 +21,7 @@ export function startPlaybackSession(): () => void {
     currentTrackIndex: 0,
     position: 0,
     desiredState: 'stopped',
+    rate: 1,
   }
   let revision = 0
   const acknowledgements = new Map<string, PlaybackAcknowledgement>()
@@ -77,7 +78,7 @@ export function startPlaybackSession(): () => void {
 
   const control = async (requested: PlaybackIntent) => {
     let intent = toControl(requested)
-    if (intent.action === 'load' && intent.queue === undefined) {
+    if (intent.action === 'load' && intent.media.kind === 'song' && intent.queue === undefined) {
       const queue = [...session.queue]
       let index = queue[session.currentTrackIndex] === intent.media.publicId ? session.currentTrackIndex : queue.indexOf(intent.media.publicId)
       if (index < 0) {
@@ -90,7 +91,9 @@ export function startPlaybackSession(): () => void {
     if (intent.action === 'volume') {
       extra = { volume: intent.volume }
     } else {
+      if (intent.action === 'rate') session.rate = intent.rate
       if (intent.action === 'load') {
+        if (intent.media.publicId !== session.media?.publicId || intent.rate !== undefined) session.rate = intent.rate ?? 1
         session.media = intent.media
         session.queue = intent.queue ?? session.queue
         session.currentTrackIndex = intent.currentTrackIndex ?? session.currentTrackIndex

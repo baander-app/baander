@@ -7,12 +7,14 @@ import { getSongIndex } from '@/shared/api-client/gen/endpoints'
 import { readTrackResource } from '../stores/player-availability'
 import type { Track } from '../stores/player-types'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
-import { registerPlaybackAdapter, requestPlayback } from '@/features/session/services/playback-execution'
-import { projectedPosition } from '@/features/session/services/playback-protocol'
+import { registerPlaybackAdapter, requestPlayback, type PlaybackIntent } from '@/features/session/services/playback-execution'
+import { isBesideQueue, projectedPosition } from '@/features/session/services/playback-protocol'
 import { createMusicPlaybackAdapter } from '../services/music-playback-adapter'
 import { audioService } from '@/features/player/services/audio-service'
 import { usePlayerStore, resolveNextIndex, syncPlaybackVolume, getPlaybackSelectionGeneration } from '@/features/player/stores/player-store'
 import { updateTime } from '@/features/player/stores/player-time-tracker'
+import { useSpokenStore } from '../stores/spoken-store'
+import { MediaCompatibilityError } from '../services/media-delivery'
 import { leaveSong, leftPosition, ownLeftSong } from '../stores/left-song'
 import {
   isTrackStream,
@@ -27,6 +29,12 @@ import { registerPartyMusicOutput } from '@/features/party/services/party-media-
 import { registerNativeReceiver } from '@/features/session/services/native-receiver'
 import { holdablePlaybackAdapter, usePartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { createPartyMusicOutput } from '../services/party-music-output'
+import { ListeningReporter } from '../services/listening-reporter'
+import { fallAsleep, listeningPositions } from '../services/spoken-controls'
+import { resolveSpokenSource } from '../services/spoken-delivery'
+import { createSpokenPlaybackAdapter } from '../services/spoken-playback-adapter'
+import { SpokenPlayer } from '../services/spoken-player'
+import { loadSpokenItem, useSpokenSession } from './use-spoken-session'
 
 const logger = createLogger('AudioPlayback')
 
@@ -36,9 +44,17 @@ const logger = createLogger('AudioPlayback')
  */
 const STALL_TIMEOUT_MS = 10_000
 
+/** Tells the session what the player has already done by itself. */
+function settleSession(intent: PlaybackIntent): void {
+  requestPlayback(intent).catch((error: unknown) => {
+    logger.warn('The playback session did not follow the player:', error)
+  })
+}
+
 /** Owns persistent dual audio elements, including transition and teardown work. */
 export function useAudioPlayback() {
   const queryClient = useQueryClient()
+  useSpokenSession()
   const { snapshot, endpoint, connected } = usePlaybackSession()
   // While the party plays in this tab, the player bar shows the party's song, and of the personal
   // session's snapshot only the queue; once the party lets go, the rest is shown again.
@@ -46,8 +62,8 @@ export function useAudioPlayback() {
   useEffect(() => {
     if (!snapshot) return
     const runsHere = snapshot.activeIncarnationId === endpoint?.incarnationId
-    // The music player carries out no queue command beside a film or a party.
-    const showsOnlyQueue = partyPlaysHere || (runsHere && snapshot.media?.kind === 'video')
+    // The music player carries out no queue command beside a film, a book or a party.
+    const showsOnlyQueue = partyPlaysHere || (runsHere && isBesideQueue(snapshot.media))
     const state = usePlayerStore.getState()
     const leftSong = snapshot.media?.kind === 'song' ? null : ownLeftSong(state.leftSong) ?? leaveSong(state.currentTrack)
     state.runtimeActions.observePlaybackState({ leftSong })
@@ -451,7 +467,48 @@ export function useAudioPlayback() {
         for (const [name, listener] of Object.entries(listeners)) audio.removeEventListener(name, listener)
       }
     })
-    const unregisterAdapter = registerPlaybackAdapter(holdablePlaybackAdapter(createMusicPlaybackAdapter({
+    const disownSongs = () => {
+      lifetime.executionOwned = false
+      usePlayerStore.getState().runtimeActions.setPlaybackExecutionActive(false)
+    }
+    const spokenPlayer = new SpokenPlayer({
+      output: {
+        elements: [audioA, audioB],
+        active: () => active() === audioB ? audioB : audioA,
+        switchTo: (audio) => {
+          if (active() === audio) return
+          usePlayerStore.getState().runtimeActions.setAudioElement(audio)
+          audioService.getProcessor()?.instantSwap()
+        },
+        take: () => {
+          invalidate()
+          disownSongs()
+          usePlayerStore.getState().runtimeActions.setIsPlaying(false)
+          audioService.getProcessor()?.suspendNormalization(true)
+        },
+        release: () => audioService.getProcessor()?.suspendNormalization(false),
+        connect: async () => {
+          await connect()
+          await audioService.resumeContextIfNeeded()
+        },
+        setPlaying: playing => audioService.setPlayingState(playing),
+      },
+      source: resolveSpokenSource,
+      reporter: itemId => new ListeningReporter(itemId, listeningPositions()),
+      ended: (reason) => {
+        if (reason === 'sleep') {
+          fallAsleep()
+          return
+        }
+        useSpokenStore.getState().setSleep(null)
+        settleSession({ action: 'stop' })
+      },
+      failed: (error) => {
+        toast.error(error instanceof MediaCompatibilityError ? error.message : 'The book could not be played.', { id: 'player-playback-failure' })
+        settleSession({ action: 'pause' })
+      },
+    })
+    const musicAdapter = createMusicPlaybackAdapter({
       elements: [audioA, audioB], invalidate, connect,
       preparedAudio: id => candidate?.ready && candidate.nextId === id && valid(candidate) ? candidate.audio : undefined,
       transition: async (id, signal) => {
@@ -478,10 +535,19 @@ export function useAudioPlayback() {
       },
       isAlive: () => lifetime.active,
       setExecutionOwned: owned => {
+        if (owned) spokenPlayer.yield()
         lifetime.executionOwned = owned
         usePlayerStore.getState().runtimeActions.setPlaybackExecutionActive(owned)
       },
-    })))
+    })
+    const unregisterAdapters = [
+      musicAdapter,
+      createSpokenPlaybackAdapter({
+        player: spokenPlayer,
+        item: (itemId, signal) => loadSpokenItem(queryClient, itemId, signal),
+        recoversLocally: musicAdapter.localRecovery?.eligible === true,
+      }),
+    ].map(adapter => registerPlaybackAdapter(holdablePlaybackAdapter(adapter)))
     const partyOutput = createPartyMusicOutput({
       elements: [audioA, audioB],
       active: () => {
@@ -491,8 +557,8 @@ export function useAudioPlayback() {
       connect,
       invalidate,
       disown: () => {
-        lifetime.executionOwned = false
-        usePlayerStore.getState().runtimeActions.setPlaybackExecutionActive(false)
+        spokenPlayer.yield()
+        disownSongs()
       },
     })
     const unregisterPartyOutput = registerPartyMusicOutput(partyOutput)
@@ -506,7 +572,8 @@ export function useAudioPlayback() {
     })
     return () => {
       lifetime.active = false
-      unregisterAdapter()
+      unregisterAdapters.forEach(unregister => unregister())
+      spokenPlayer.dispose()
       unregisterPartyOutput()
       partyOutput.dispose()
       lifetimeRef.current = null
@@ -521,7 +588,7 @@ export function useAudioPlayback() {
       for (const audio of [audioA, audioB]) { audio.pause(); audio.src = '' }
       audioService.destroy()
     }
-  }, [setAudioElement])
+  }, [queryClient, setAudioElement])
 
   const isPlaying = usePlayerStore((s) => s.isPlaying)
   useEffect(() => {

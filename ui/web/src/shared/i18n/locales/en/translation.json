@@ -271,6 +271,40 @@
       "media_unavailable": "This item’s file is no longer inside its library on the server, so it cannot play.",
       "declined_at_destination": "The destination declined.",
       "destination_busy": "The destination is busy."
+    },
+    "spoken": {
+      "previousChapter": "Previous chapter",
+      "nextChapter": "Next chapter",
+      "back": "Back {{seconds}} seconds",
+      "ahead": "Forward {{seconds}} seconds",
+      "backToMusic": "Back to music",
+      "more": "More",
+      "chapter": "Chapter {{number}}",
+      "seekInChapter": "Seek in the chapter",
+      "seek": "Seek",
+      "timeOf": "{{time}} of {{length}}",
+      "wholeTime": "Time in the whole book",
+      "preparing": "Preparing…",
+      "speed": {
+        "title": "Speed",
+        "value": "{{rate}}×",
+        "hint": "Speed: {{rate}}×",
+        "slower": "Slower",
+        "faster": "Faster"
+      },
+      "chapters": {
+        "title": "Chapters",
+        "none": "No chapters"
+      },
+      "sleep": {
+        "title": "Sleep timer",
+        "off": "Off",
+        "minutes": "{{minutes}} minutes",
+        "chapter": "End of chapter",
+        "minutesLeft_one": "Sleep timer: {{count}} minute left",
+        "minutesLeft_other": "Sleep timer: {{count}} minutes left",
+        "untilChapterEnd": "Sleep timer: end of chapter"
+      }
     }
   },
   "catalog": {
@@ -896,6 +930,14 @@
       "historyDescription": "Movies, episodes and songs that play to their end while you follow the party count as watched or played. Items outside your libraries are not recorded. On by default.",
       "resetToDefault": "Reset to default",
       "loadFailed": "Your party history setting could not be loaded.",
+      "saveFailed": "Your change was not saved. Try again."
+    },
+    "listeningSpeed": {
+      "label": "Speed of audiobooks and episodes",
+      "description": "How fast they play until you choose another speed for a book or a show.",
+      "reset": "Reset to default",
+      "loadFailed": "Your speed could not be loaded.",
+      "retry": "Retry",
       "saveFailed": "Your change was not saved. Try again."
     }
   }

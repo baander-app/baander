@@ -99,6 +99,7 @@ export class AudioProcessor {
   private normalizationGain!: GainNode
   private normalizationEnabled = false
   private normalizationTargetLufs = -14
+  private normalizationSuspended = false
   private normalizationGainDb = 0
   private volume = 1
   private muted = false
@@ -1003,6 +1004,12 @@ export class AudioProcessor {
     this.updateNormalization()
   }
 
+  /** Keeps the level of what plays as it is, whatever the listener chose for songs. */
+  suspendNormalization(suspended: boolean): void {
+    this.normalizationSuspended = suspended
+    this.updateNormalization()
+  }
+
   getNormalizationGainDb(): number {
     return this.normalizationGainDb
   }
@@ -1010,7 +1017,7 @@ export class AudioProcessor {
   private updateNormalization(): void {
     const frame = this.latestMeterFrame
     const age = frame ? this.audioContext.currentTime - frame.receivedAt : Infinity
-    if (!this.normalizationEnabled || this.destroyed || this.passiveMode || !this.isConnected || !this.isPlaying
+    if (!this.normalizationEnabled || this.normalizationSuspended || this.destroyed || this.passiveMode || !this.isConnected || !this.isPlaying
       || !frame?.loudnessReady || age < 0 || age > this.METER_FRAME_MAX_AGE
       || frame.rms <= 1e-6 || frame.lufs <= -60) {
       this.commandNormalizationGain(0)

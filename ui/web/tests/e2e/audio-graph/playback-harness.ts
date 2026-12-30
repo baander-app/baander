@@ -1,24 +1,12 @@
 import { test as base, expect } from '@playwright/test'
-import { build } from 'esbuild'
 import { createServer } from 'node:https'
 import type { ServerResponse } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createRequire } from 'node:module'
+import { analysisModule, bundleFixture, wave } from './fixture-bundle'
 
-function wave(seconds: number, frequency: number) {
-  const rate = 8000, samples = seconds * rate
-  const result = Buffer.alloc(44 + samples * 2)
-  result.write('RIFF', 0); result.writeUInt32LE(result.length - 8, 4); result.write('WAVEfmt ', 8)
-  result.writeUInt32LE(16, 16); result.writeUInt16LE(1, 20); result.writeUInt16LE(1, 22)
-  result.writeUInt32LE(rate, 24); result.writeUInt32LE(rate * 2, 28); result.writeUInt16LE(2, 32); result.writeUInt16LE(16, 34)
-  result.write('data', 36); result.writeUInt32LE(samples * 2, 40)
-  for (let i = 0; i < samples; i++) result.writeInt16LE(Math.round(6000 * Math.sin(2 * Math.PI * frequency * i / rate)), 44 + i * 2)
-  return result
-}
 export const test = base.extend<Record<never, never>, { origin: string }>({
   origin: [async ({ browserName }, provide) => {
     if (browserName !== 'chromium') throw new Error('Native media regression requires Chromium')
@@ -27,32 +15,7 @@ export const test = base.extend<Record<never, never>, { origin: string }>({
     try {
       const key = resolve(temporary, 'key.pem'), cert = resolve(temporary, 'cert.pem')
       execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=audio.baander.app'], { stdio: 'ignore' })
-      const webRoot = fileURLToPath(new URL('../../../', import.meta.url))
-      let sourceRoot = resolve(webRoot, 'src')
-      if (process.env.AUDIO_GRAPH_SOURCE_REF) {
-        const archive = execFileSync('git', ['archive', process.env.AUDIO_GRAPH_SOURCE_REF, 'ui/web/src'], { cwd: resolve(webRoot, '../..'), maxBuffer: 32 * 1024 * 1024 })
-        execFileSync('tar', ['-x', '-C', temporary], { input: archive })
-        sourceRoot = resolve(temporary, 'ui/web/src')
-      }
-      const require = createRequire(import.meta.url)
-      const bundle = await build({ bundle: true, write: false, platform: 'browser', format: 'iife',
-        entryPoints: [fileURLToPath(new URL('./playback-fixture.tsx', import.meta.url))], absWorkingDir: webRoot,
-        alias: { '@': sourceRoot }, nodePaths: [resolve(webRoot, 'node_modules')],
-        // Vite replaces import.meta.env at build time; the IIFE bundle gets the production values.
-        define: { 'import.meta.env': JSON.stringify({ MODE: 'production', BASE_URL: '/', DEV: false, PROD: true, SSR: false }) },
-        plugins: [{ name: 'external-services', setup(plugin) {
-          plugin.onResolve({ filter: /^(?:react(?:-dom)?|zustand|scheduler|sonner|axios|@tanstack\/(?:react-query|query-core))(?:\/.*)?$/ }, args => ({
-            path: require.resolve(args.path === 'axios' ? 'axios/dist/browser/axios.cjs' : args.path),
-          }))
-          plugin.onResolve({ filter: /(?:activity-service|eq-reapply|wasm-loader|server-liveness)$/ }, args => ({ path: args.path, namespace: 'fixture' }))
-          plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: args.path.endsWith('activity-service')
-            ? 'export const activityService={recordPlay(payload){(globalThis.playbackActivity??=[]).push(payload.songId)}}'
-            : args.path.endsWith('eq-reapply') ? 'export function reapplyAllEqState(){}'
-            // The app probes through its shared API client; the fixture asks the same endpoint with the same rule.
-            : args.path.endsWith('server-liveness') ? "export async function probeServerLiveness(){try{const response=await fetch('/live',{cache:'no-store'});if(!response.ok)return 'down';const body=await response.json().catch(()=>null);return body?.draining===true?'down':'up'}catch{return 'down'}}"
-            : `const api=new Proxy({}, {get:()=>()=>{}}); export const getLoudness=async()=>api,getDynamics=async()=>api,getSpectralFeatures=async()=>api; export const getWasmUrl=()=>'/analysis.wasm',getAudioWorkletUrl=file=>'/'+file;` }))
-        } }],
-      })
+      const script = await bundleFixture(new URL('./playback-fixture.tsx', import.meta.url), temporary)
       const waves = [wave(4, 440), wave(5, 660), wave(6, 880)]
       // A longer track: its first three seconds at once, so playback starts promptly, then the rest
       // at 1.25x real time, so a cut finds much of it unbuffered.
@@ -121,7 +84,7 @@ export const test = base.extend<Record<never, never>, { origin: string }>({
           })
         } else if (url.pathname === '/fixture.js') {
           response.setHeader('Content-Type', 'application/javascript')
-          response.end('window.Worker=class {postMessage(){} terminate(){}};\n' + bundle.outputFiles[0].text)
+          response.end(script)
         } else if (url.pathname === '/api/stream/track') {
           const data = waves[['first', 'second', 'third'].indexOf(url.searchParams.get('id')!)]
           if (!data) { response.writeHead(404); response.end(); return }
@@ -134,7 +97,7 @@ export const test = base.extend<Record<never, never>, { origin: string }>({
           } else { response.setHeader('Content-Length', data.length); response.end(data) }
         } else if (url.pathname.endsWith('.js')) {
           response.setHeader('Content-Type', 'application/javascript')
-          response.end(`class Analysis extends AudioWorkletProcessor {constructor(){super();this.port.onmessage=()=>this.port.postMessage({type:'ready'})}process(){return true}}registerProcessor('${url.pathname.includes('spectrum') ? 'wasm-spectrum' : 'magic-soup-processor'}',Analysis)`)
+          response.end(analysisModule(url.pathname))
         } else if (url.pathname.endsWith('.wasm')) response.end('')
         else response.end('<!doctype html><title>Native playback regression</title><div id="root"></div><script src="/fixture.js"></script>')
       })

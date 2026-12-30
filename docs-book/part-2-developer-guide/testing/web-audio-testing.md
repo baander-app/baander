@@ -51,6 +51,14 @@ media stack, so Safari's resume is a [manual check](runtime-drills.md#safari-res
 These verify element ownership and timing, not sample-accurate gaplessness or
 authenticated streaming.
 
+`spoken-playback.spec.ts` plays a book of three files in Chromium, Firefox and WebKit
+with the real player hook. It records what the two audio elements give to the graph and
+checks that the silence between two files is shorter than 0.15 seconds and that the tone
+keeps its pitch at 1.5 times. It also starts in the middle of a file, stops at the end of
+a chapter while the rate changes, and plays an MP3 file without a length header to its end.
+Firefox needs an audio device for it, so its cases are skipped on a machine without one,
+such as a CI runner.
+
 Rebuild timing and worklet graph attachment also have unit regressions in
 `audio-processor-rebuild.test.ts`. Deferred module and WASM loading, connection
 replacement, and React StrictMode cleanup have processor, service, and playback-hook

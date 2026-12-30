@@ -414,6 +414,7 @@ it('bounds initial re-signing even if another rotation invalidates the second pr
 it.each([
   ['an encoded rendition', `${api}/api/stream/track?id=t0&format=opus`],
   ['a stream copy', `${api}/api/stream/original/track?id=t0&format=aac&mode=copy&container=mp4&index=0`],
+  ['the copy of a file of a book', `${api}/api/stream/original/spoken?id=f0&mode=copy`],
 ])('tells the requesting tab how long busy audio slots ask it to wait for %s', async (_case, url) => {
   const client = configure('a', 'token-a');
   fetchMock.mockResolvedValueOnce(new Response('busy', { status: 503, headers: { 'Retry-After': '5' } }));

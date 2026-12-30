@@ -7,7 +7,10 @@ import { useVideoPresentation } from '@/features/catalog/stores/video-presentati
 import { setPartyPlaybackHold } from '@/features/party/services/party-playback-hold'
 import { usePartyStore } from '@/features/party/stores/party-store'
 import { usePlayerStore } from '@/features/player/stores/player-store'
+import { spokenTime } from '@/features/player/stores/player-time-tracker'
+import { useSpokenStore } from '@/features/player/stores/spoken-store'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
+import { spokenItem } from '@/features/session/__tests__/spoken-item-fixture'
 // The app's entry loads the translation catalogue before any playback starts.
 import '@/shared/i18n'
 import { useMediaSession } from '../use-media-session'
@@ -116,9 +119,67 @@ afterEach(() => {
   usePlayerStore.setState(initialPlayer, true)
   useRadioStore.setState(initialRadio, true)
   useVideoPresentation.setState(initialVideo, true)
+  useSpokenStore.getState().close()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   Reflect.deleteProperty(navigator, 'mediaSession')
+})
+
+describe('the media controls for a book', () => {
+  const book = spokenItem([600, 600], [
+    { title: 'The harbour', start: 0, end: 400 },
+    { title: 'Low tide', start: 400, end: 1200 },
+  ])
+
+  function openBook(time: number, isPlaying = true) {
+    act(() => {
+      useSpokenStore.getState().show(book)
+      useSpokenStore.getState().observe({ isPlaying, rate: 1.5, heardAt: Date.now() })
+      spokenTime.update(time)
+    })
+  }
+
+  it('show the chapter with its time, and the song again after the book', () => {
+    renderMediaSession()
+    openBook(100)
+    expect(controls.metadata).toMatchObject({ title: 'The harbour', artist: 'Ada Winter', album: 'The Lighthouse Keeper' })
+    expect(controls.playbackState).toBe('playing')
+    expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 400, playbackRate: 1.5, position: 100 })
+
+    act(() => { spokenTime.update(450) })
+    expect(controls.metadata).toMatchObject({ title: 'Low tide' })
+    expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 800, playbackRate: 1.5, position: 50 })
+
+    act(() => { useSpokenStore.getState().close() })
+    expect(controls.metadata).toMatchObject({ title: 'Personal song' })
+    expect(controls.playbackState).toBe('paused')
+  })
+
+  it('move by chapter and skip 30 seconds ahead and 15 back, and leave the songs alone', () => {
+    const playNext = vi.fn()
+    usePlayerStore.setState({ playNext, playPrevious: playNext })
+    renderMediaSession()
+    openBook(100)
+
+    press('nexttrack')
+    press('previoustrack')
+    press('seekforward')
+    press('seekbackward')
+    press('seekto', { seekTime: 200 })
+    expect(request.mock.calls.map(([intent]) => intent)).toEqual([400, 0, 30, 15, 200].map(position => ({ action: 'seek', position })))
+    expect(playNext).not.toHaveBeenCalled()
+
+    press('pause')
+    expect(request).toHaveBeenLastCalledWith({ action: 'pause' })
+  })
+
+  it('give a headset no next button in an item without chapters', () => {
+    renderMediaSession()
+    act(() => { useSpokenStore.getState().show(spokenItem([600])) })
+
+    expect(controls.metadata).toMatchObject({ title: 'The Lighthouse Keeper', album: '' })
+    expect(press('nexttrack')).toBe(false)
+  })
 })
 
 describe('the media controls during a party', () => {

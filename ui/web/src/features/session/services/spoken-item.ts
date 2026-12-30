@@ -1,4 +1,5 @@
 import type { SpokenItemResource, SpokenItemResourceFilesItem } from '@/shared/api-client/gen/endpoints'
+import { RESTART_AFTER_SECONDS } from './playback-execution'
 
 export interface SpokenPlace {
   index: number
@@ -21,4 +22,52 @@ export function placeAt(item: SpokenItemResource, time: number): SpokenPlace {
 export function timeAt(item: SpokenItemResource, fileId: string, offset: number): number | null {
   const file = item.files.find(({ publicId }) => publicId === fileId)
   return file ? file.start + offset : null
+}
+
+export interface ChapterSpan {
+  index: number
+  title: string | null
+  start: number
+  end: number
+}
+
+/**
+ * The chapter that a time lies in, or the whole item when it has no chapters. A chapter lasts until
+ * the next one begins, and the first one begins with the item, so that every time lies in one.
+ */
+export function chapterAt({ chapters, duration }: SpokenItemResource, time: number): ChapterSpan {
+  const index = Math.max(0, chapters.findLastIndex(chapter => chapter.start <= time))
+
+  return {
+    index,
+    title: chapters[index]?.title ?? null,
+    start: index === 0 ? 0 : chapters[index].start,
+    end: chapters[index + 1]?.start ?? duration,
+  }
+}
+
+/** The beginning of the chapter, or of the one before while it has hardly begun. */
+export function previousChapterStart(item: SpokenItemResource, time: number): number {
+  const { index, start } = chapterAt(item, time)
+
+  return time - start > RESTART_AFTER_SECONDS || index === 0 ? start : chapterAt(item, item.chapters[index - 1].start).start
+}
+
+/** Null in the last chapter. */
+export function nextChapterStart(item: SpokenItemResource, time: number): number | null {
+  return item.chapters[chapterAt(item, time).index + 1]?.start ?? null
+}
+
+/** How many seconds play goes back after a pause of at least so many milliseconds. */
+const SECONDS_BACK = [
+  { pausedMs: 24 * 3_600_000, seconds: 20 },
+  { pausedMs: 3_600_000, seconds: 10 },
+  { pausedMs: 60_000, seconds: 3 },
+]
+
+/** Where play goes on after a pause. */
+export function timeAfterPause(time: number, pausedMs: number): number {
+  const back = SECONDS_BACK.find(step => pausedMs >= step.pausedMs)
+
+  return Math.max(0, time - (back?.seconds ?? 0))
 }

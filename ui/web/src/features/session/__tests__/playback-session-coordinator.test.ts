@@ -2096,6 +2096,7 @@ describe('browser playback coordination', () => {
     it.each([
       ['was stopped', { desiredState: 'stopped', observedState: 'stopped' }],
       ['ended with the page that showed it', { desiredState: 'paused', observedState: 'paused', activeIncarnationId: null, activeDestinationId: null }],
+      ['is a book, which has a player of its own', { media: { kind: 'spoken', publicId: 'book' }, desiredState: 'paused', observedState: 'paused' }],
     ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with the song once the film %s', async (_, state) => {
       const h = controlledServer({ ...film, ...state })
       requestPlayback(play).catch(() => undefined)
@@ -2106,7 +2107,6 @@ describe('browser playback coordination', () => {
 
     it.each([
       ['a film that is open', { ...film, desiredState: 'paused', observedState: 'paused' }],
-      ['a book that is open', { ...film, media: { kind: 'spoken', publicId: 'book' }, desiredState: 'paused', observedState: 'paused' }],
       ['the song', { position: 40, desiredState: 'paused', observedState: 'paused' }],
     ] satisfies [string, Partial<PlaybackSnapshotResource>][])('goes on with %s', async (_, state) => {
       const h = controlledServer(state)
@@ -2116,6 +2116,45 @@ describe('browser playback coordination', () => {
       expect(h.requests[0].payload).not.toHaveProperty('song')
       h.settle(0, 'playing')
       await playing
+    })
+  })
+
+  describe('a book that is started while another device plays', () => {
+    const load = { action: 'load', media: { kind: 'spoken', publicId: 'book' }, position: 700, rate: 1.5, desiredState: 'playing' } satisfies PlaybackIntent
+
+    /** A television plays a song, and takes over or gives up what this tab asks for. */
+    function television(capabilities: PlaybackSnapshotResource['destinations'][number]['capabilities']) {
+      const h = harness()
+      cleanup.push(h.stop)
+      const state = snapshot({ endpoint, revision: 3, activeIncarnationId: 'television', activeDestinationId: 'living-room',
+        media: song, queue: ['song'], position: 42, desiredState: 'playing', observedState: 'playing' })
+      state.destinations = state.destinations.map(destination =>
+        destination.incarnationId === 'television' ? { ...destination, kind: 'tv', capabilities } : destination)
+      vi.mocked(AXIOS_INSTANCE.post).mockImplementation(async (path, input) => {
+        const { requestId } = input as { requestId: string }
+        return { data: { data: { ...state,
+          ...(path === '/api/session/control' ? { requestResult: { requestId, commandId: 'command', outcome: 'applied' } } : {}),
+          ...(path === '/api/session/transfer' ? { revision: 4, transferResult: { requestId, attemptId: 'attempt', state: 'committed' } } : {}) } } }
+      })
+      h.receive(state)
+    }
+
+    it('comes to this tab when that device plays no books', async () => {
+      television(['song', 'video'])
+      await requestPlayback(load)
+
+      expect(posts('/api/session/control')).toHaveLength(0)
+      expect(posts('/api/session/transfer')).toHaveLength(1)
+      expect(posts('/api/session/transfer')[0][1]).toEqual({ requestId: expect.any(String), expectedRevision: 3,
+        targetIncarnationId: endpoint.incarnationId, media: load.media, position: 700, rate: 1.5, desiredState: 'playing' })
+    })
+
+    it('starts on that device when it plays books', async () => {
+      television(['song', 'spoken'])
+      await requestPlayback(load)
+
+      expect(posts('/api/session/transfer')).toHaveLength(0)
+      expect(posts('/api/session/control')[0][1]).toMatchObject({ action: 'load', media: load.media, rate: 1.5 })
     })
   })
 

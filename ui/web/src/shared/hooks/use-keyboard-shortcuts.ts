@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { shownVolume, usePlayerStore } from '@/features/player/stores/player-store'
-import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
+import { shownPlayer } from '@/features/player/services/shown-player'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useLyricsFullscreenStore } from '@/features/layout/stores/lyrics-fullscreen-store'
 import type { MediaType } from '@/features/layout/stores/media-mode-store'
@@ -55,13 +55,14 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     clearRegistry()
 
     const definitions = createShortcutDefinitions({
+      setIsPlaying: shownPlayer.setPlaying,
+      isPlaying: shownPlayer.isPlaying,
+      playNext: shownPlayer.next,
+      playPrevious: shownPlayer.previous,
+      seekTo: shownPlayer.seekTo,
+      getCurrentTime: shownPlayer.time,
+
       // Player store (using getState for stable references)
-      setIsPlaying: (p) => usePlayerStore.getState().setIsPlaying(p),
-      isPlaying: () => usePlayerStore.getState().isPlaying,
-      playNext: () => usePlayerStore.getState().playNext(),
-      playPrevious: () => usePlayerStore.getState().playPrevious(),
-      seekTo: (t) => usePlayerStore.getState().seekTo(t),
-      getCurrentTime,
       setVolume: (v) => usePlayerStore.getState().setVolume(v),
       getVolume: () => shownVolume(usePlayerStore.getState()),
       toggleShuffle: () => usePlayerStore.getState().toggleShuffle(),

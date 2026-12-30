@@ -138,6 +138,16 @@ once `/live` answers, and records one play. The app probes `/live` through its
 shared API client; the fixture substitutes a `fetch` of the same endpoint with the
 same rule, because the bundle leaves out the authenticated client.
 
+`spoken-playback.spec.ts` plays books through the real player hook in all three
+engines. `spoken-harness.ts` serves the page, the books and the server's answers
+about them, and reaches the browsers through a loopback proxy as the interruption
+tests do. WebKit gets the page over plain HTTP, because its media stack accepts no
+certificate of a test. A script processor behind the two elements records what they
+play, from which the test takes the longest silence between two files and the pitch.
+Firefox starts no audio context on a machine without an audio device, so its cases
+are skipped there, as in the Playwright image and on CI runners.
+Playwright's WebKit reports a time that is about a second ahead of that sound.
+
 The suite needs Playwright's Firefox and WebKit as well as Chromium. WebKit needs
 the host libraries Playwright's Ubuntu images provide; on other hosts run the
 spec in `mcr.microsoft.com/playwright` at the installed Playwright version, with

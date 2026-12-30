@@ -198,6 +198,34 @@ on `--color-muted` with no inset edge or lip. Keep surrounding panels and contro
 flat so the well remains the focal surface. Focus indicators and the separation of
 transient menus and overlays retain their existing rules.
 
+#### Books and episodes
+
+A book or an episode has the console while it is open, and the queue of songs waits. The five
+places of the transport stay, with other buttons:
+
+| Place | Button |
+|---|---|
+| Ends | Previous and next chapter |
+| Beside play | Back 15 and forward 30 seconds, each a round arrow with its number inside |
+| Middle | Play or pause |
+
+- The central display names the title, then the chapter and the author or the show. The slider
+  spans the chapter, with the time in it at the left and its length at the right. The time in
+  the whole item and its length stand beside them. Where the display is narrower than that needs,
+  the time in the whole item alone stands at the end of the line above. An item without chapters
+  has the slider over all of it and no second time.
+- Times from one hour on show hours.
+- Speed, chapters and the sleep timer are three icon buttons between the volume and the equalizer.
+  Each opens a panel above it. Speed is on when it is not 1×, and the sleep timer while it runs;
+  their tooltips say the speed and the time that is left.
+- Below 768px the three stand in one More menu, which opens each panel as a sheet from below.
+  Between 768px and 959px the display has no artwork, and the volume slider is short, so that the
+  slider and the times keep their room.
+- Shuffle, repeat and the party invitation are not there.
+- "Back to music" leads to the queue, paused at the song where it was left. It is an icon at the end
+  of the central display, or an entry of the More menu, and is there only while the player has a song.
+- While the server prepares the file for the browser, "Preparing…" stands in place of the time.
+
 ### Media types
 
 The switcher in the sidebar shows Podcasts, Audiobooks and Reading only to a member who can open a library
@@ -473,7 +501,8 @@ towards the text color. The state text roles reach 4.5:1 on all three fills.
   focus ring after a key, because no state fill reaches 3:1 against the surface below it.
 
 The Qt desktop client uses the state fills. The web app uses `selected` and the dot for
-the footer player's shuffle and repeat buttons, and still uses `highlight` elsewhere.
+the footer player's shuffle, repeat, speed and sleep timer buttons and for the chosen entry of their
+panels, and still uses `highlight` elsewhere.
 
 ### Text over moving pictures
 Text on a film, a disc menu or the visualizer keeps 4.5:1 against the least favorable

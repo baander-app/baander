@@ -138,6 +138,26 @@ files started within 0.4 seconds of the place.
 - **WebKit** is the GStreamer build of Playwright in its Linux image. Safari has a player of its own and was not tried.
 - **Media3** was measured with the app's own `Media3Player` on an emulator with Android 16.
 
+## What the web player makes of them
+
+Measured on 2026-12-30 with the player itself: Chromium and Firefox of Playwright 1.64.1 on the host, WebKit in its
+image. The sound was recorded behind the two audio elements.
+
+| | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Sound at 50:00 in the stream copy of the first file of the table above | 3000.0 s | 3000.1 s | 3000.0 s |
+| The same for the second file | 3000.0 s | 3000.0 s | 3000.0 s |
+| Longest silence between two files of a book, at 1.5 times | 31 to 34 ms | 12 ms | 9 to 17 ms |
+| An MP3 file without a length header, at 1.5 times | Plays to its end | Plays to its end | Plays to its end; a minute took 40 s |
+
+The silence was measured between WAV files, which have none of their own. An encoder of MP3 or AAC adds some.
+
+- **WebKit plays a file at normal speed while the server still converts it,** although its element names the raised rate.
+  Chromium and Firefox keep the rate. A complete file plays at the raised rate in WebKit too.
+- **WebKit shows a time about one second ahead of the sound** when the sound goes through Web Audio.
+
+Safari was not tried.
+
 ## How long a conversion takes
 
 A file that a browser cannot decode is converted as a whole, and the worker breaks a conversion off after an hour. These
