@@ -38,6 +38,14 @@ FocusScope {
     /** What stands below the buttons: `chapters`, `speed`, `sleep`, or nothing. */
     property string part: ""
 
+    /** Where that begins, and where it ends. */
+    readonly property real partTop: column.height + Theme.space.xs
+    readonly property real partEnd: root.partTop + (root.part === "chapters" ? chapterList.height : root.part === "speed" ? speeds.height
+        : root.part === "sleep" ? sleepTimes.height : 0)
+    readonly property bool isInPart: chapterList.hasFocus || [...speeds.controls(), ...sleepTimes.controls()].some(control => control?.activeFocus)
+    /** How far the page has moved up so that all of it is seen. */
+    readonly property real scrolled: root.isInPart ? Math.max(0, root.partEnd - root.height) : 0
+
     readonly property alias artwork: artwork
     readonly property alias seekBar: seekBar
     readonly property alias playButton: playButton
@@ -135,266 +143,287 @@ FocusScope {
         id: artwork
         objectName: "spokenArtwork"
         x: Theme.space.md
-        width: Math.min(600, Math.round((root.width - 2 * Theme.space.md) * 0.45))
+        // On a narrow screen the five buttons beside it need their line first.
+        width: Math.min(600, Math.round((root.width - 2 * Theme.space.md) * 0.45),
+                        root.width - 2 * Theme.space.md - Theme.space.xl - 5 * Theme.row.listHeight - 4 * Theme.space.sm)
         height: width
         whole: true
         source: root.item.artworkUrl || ""
         icon: root.isStation ? "radio" : root.item.episode ? ListeningTiles.podcastIcon : ListeningTiles.bookIcon
     }
 
-    Column {
-        id: column
-        anchors.left: artwork.right
-        anchors.leftMargin: Theme.space.xl
-        anchors.right: parent.right
-        anchors.rightMargin: Theme.space.md
+    /** What stands beside the picture. It makes room for what opens below its buttons while that has the focus. */
+    Item {
+        id: view
+        /** The rings of the focus reach out of the column. */
+        readonly property int margin: Theme.space.sm
+        x: artwork.x + artwork.width + Theme.space.xl - view.margin
+        y: -Theme.safeArea.vertical
+        width: root.width - x - Theme.space.md + view.margin
+        height: root.height + 2 * Theme.safeArea.vertical
+        clip: true
 
-        TypeText {
-            id: titleLabel
-            objectName: "spokenTitle"
-            width: parent.width
-            text: root.item.title || ""
-            typeRole: Theme.text.titleLg
-            wrapMode: Text.Wrap
-            maximumLineCount: 2
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
+        Item {
+            id: side
+            y: Theme.safeArea.vertical - root.scrolled
+            width: view.width
+            Behavior on y { NumberAnimation { duration: Motion.move; easing.type: Easing.OutCubic } }
 
-        TypeText {
-            id: subtitleLabel
-            objectName: "spokenSubtitle"
-            width: parent.width - (volumeLabel.visible ? volumeLabel.width + Theme.space.sm : 0)
-            text: root.status || root.item.subtitle || ""
-            color: Theme.color.mutedForeground
-        }
+            Column {
+                id: column
+                x: view.margin
+                width: side.width - 2 * view.margin
 
-        TypeText {
-            id: chapterLabel
-            objectName: "spokenChapter"
-            width: parent.width
-            visible: root.isStation || root.hasChapters
-            topPadding: Theme.space.xs
-            text: root.isStation ? "Live" : root.item.chapter || ""
-            typeRole: root.isStation ? Theme.text.bodySm : Theme.text.subtitle
-            color: root.isStation ? Theme.color.mutedForeground : Theme.color.foreground
-        }
+                TypeText {
+                    id: titleLabel
+                    objectName: "spokenTitle"
+                    width: parent.width
+                    text: root.item.title || ""
+                    typeRole: Theme.text.titleLg
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                }
 
-        Item { width: 1; height: Theme.space.sm }
+                TypeText {
+                    id: subtitleLabel
+                    objectName: "spokenSubtitle"
+                    width: parent.width - (volumeLabel.visible ? volumeLabel.width + Theme.space.sm : 0)
+                    text: root.status || root.item.subtitle || ""
+                    color: Theme.color.mutedForeground
+                }
 
-        SeekBar {
-            id: seekBar
-            objectName: "spokenSeekBar"
-            width: parent.width
-            visible: !root.isStation
-            label: root.hasChapters ? "Position in the chapter" : "Position"
-            position: Math.max(0, root.position - (root.item.chapterStart || 0))
-            duration: root.item.chapterLength || root.item.duration || 0
-            onSeekRequested: seconds => root.controller.seekPlaying((root.item.chapterStart || 0) + seconds)
-        }
+                TypeText {
+                    id: chapterLabel
+                    objectName: "spokenChapter"
+                    width: parent.width
+                    visible: root.isStation || root.hasChapters
+                    topPadding: Theme.space.xs
+                    text: root.isStation ? "Live" : root.item.chapter || ""
+                    typeRole: root.isStation ? Theme.text.bodySm : Theme.text.subtitle
+                    color: root.isStation ? Theme.color.mutedForeground : Theme.color.foreground
+                }
 
-        TypeText {
-            id: wholeLabel
-            objectName: "spokenWhole"
-            width: parent.width
-            visible: root.hasChapters && root.item.duration > 0
-            topPadding: Theme.space.xs
-            text: seekBar.clock(root.position) + " of " + seekBar.clock(root.item.duration || 0)
-            typeRole: Theme.text.monoSm
-            color: Theme.color.mutedForeground
-            horizontalAlignment: Text.AlignRight
-        }
+                Item { width: 1; height: Theme.space.sm }
 
-        Item { width: 1; height: Theme.space.sm }
+                SeekBar {
+                    id: seekBar
+                    objectName: "spokenSeekBar"
+                    width: parent.width
+                    visible: !root.isStation
+                    label: root.hasChapters ? "Position in the chapter" : "Position"
+                    position: Math.max(0, root.position - (root.item.chapterStart || 0))
+                    duration: root.item.chapterLength || root.item.duration || 0
+                    onSeekRequested: seconds => root.controller.seekPlaying((root.item.chapterStart || 0) + seconds)
+                }
 
-        Row {
-            spacing: Theme.space.sm
+                TypeText {
+                    id: wholeLabel
+                    objectName: "spokenWhole"
+                    width: parent.width
+                    visible: root.hasChapters && root.item.duration > 0
+                    topPadding: Theme.space.xs
+                    text: seekBar.clock(root.position) + " of " + seekBar.clock(root.item.duration || 0)
+                    typeRole: Theme.text.monoSm
+                    color: Theme.color.mutedForeground
+                    horizontalAlignment: Text.AlignRight
+                }
 
-            Transport {
-                id: previousButton
-                objectName: "spokenPrevious"
-                visible: root.item.canSkip === true
-                text: "Previous chapter"
-                icon: "previous"
-                onActivated: root.controller.playPrevious()
+                Item { width: 1; height: Theme.space.sm }
+
+                Row {
+                    spacing: Theme.space.sm
+
+                    Transport {
+                        id: previousButton
+                        objectName: "spokenPrevious"
+                        visible: root.item.canSkip === true
+                        text: "Previous chapter"
+                        icon: "previous"
+                        onActivated: root.controller.playPrevious()
+                    }
+
+                    SkipButton {
+                        id: backButton
+                        objectName: "spokenBack"
+                        seconds: root.spoken.skipBack || 0
+                        arrow: "rotate-ccw"
+                        text: "Back " + seconds + " seconds"
+                        onActivated: root.call("spoken.skipBack")
+                    }
+
+                    FocusButton {
+                        id: playButton
+                        objectName: "spokenPlayPause"
+                        text: root.item.playing ? "Pause" : "Play"
+                        icon: root.item.playing ? "pause" : "play"
+                        variant: "primary"
+                        spaceActivates: false
+                        iconOnly: column.width < 200 + 4 * (Theme.row.listHeight + Theme.space.sm)
+                        width: iconOnly ? Theme.row.listHeight : 200
+                        onActivated: root.controller.togglePlaying()
+                    }
+
+                    SkipButton {
+                        id: forwardButton
+                        objectName: "spokenForward"
+                        seconds: root.spoken.skipForward || 0
+                        arrow: "rotate-cw"
+                        text: "Forward " + seconds + " seconds"
+                        onActivated: root.call("spoken.skipForward")
+                    }
+
+                    Transport {
+                        id: nextButton
+                        objectName: "spokenNext"
+                        visible: root.item.canSkip === true
+                        text: "Next chapter"
+                        icon: "next"
+                        onActivated: root.controller.playNext()
+                    }
+                }
+
+                Item { width: 1; height: Theme.space.sm }
+
+                Flow {
+                    id: tools
+                    width: parent.width
+                    spacing: 12
+
+                    FocusButton {
+                        id: starButton
+                        objectName: "stationStar"
+                        visible: root.isStation
+                        text: root.starred ? "Remove from starred" : "Add to starred"
+                        icon: "star"
+                        onActivated: root.call(root.starred ? "radio.unstar" : "radio.star", { stationId: root.stationId })
+                    }
+
+                    Tool {
+                        id: chaptersButton
+                        part: "chapters"
+                        visible: root.hasChapters
+                        text: "Chapters"
+                        icon: "chapters"
+                        iconOnly: true
+                        width: Theme.row.listHeight
+                    }
+
+                    Tool {
+                        id: speedButton
+                        part: "speed"
+                        visible: !root.isStation
+                        text: root.rateText
+                        icon: "speed"
+                        Accessible.name: "Speed: " + root.rateText
+                    }
+
+                    Tool {
+                        id: sleepButton
+                        part: "sleep"
+                        visible: !root.isStation
+                        text: root.sleep === null ? "Off" : root.sleep.minutes === null ? "Chapter" : root.sleep.minutesLeft + " min"
+                        icon: "sleep"
+                        variant: root.sleep === null ? "secondary" : "primary"
+                        Accessible.name: root.sleepText
+                    }
+
+                    Transport {
+                        id: musicButton
+                        objectName: "spokenBackToMusic"
+                        visible: !root.isStation && root.spoken.canReturnToMusic === true
+                        text: "Back to music"
+                        icon: "list-music"
+                        onActivated: root.call("spoken.returnToMusic")
+                    }
+
+                    VolumeButton {
+                        id: volumeButton
+                        objectName: "spokenVolume"
+                        engine: root.engine
+                    }
+                }
+
+                ControlHint {
+                    controls: root.activeFocus ? [previousButton, backButton, forwardButton, nextButton, chaptersButton, speedButton, sleepButton, musicButton, volumeButton] : []
+                }
+
+                TypeText {
+                    id: problemLabel
+                    objectName: "spokenProblem"
+                    width: parent.width
+                    visible: text.length > 0
+                    topPadding: Theme.space.xs
+                    text: root.problem
+                    typeRole: Theme.text.bodySm
+                    color: Theme.color.stateDestructive
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                }
             }
 
-            SkipButton {
-                id: backButton
-                objectName: "spokenBack"
-                seconds: root.spoken.skipBack || 0
-                arrow: "rotate-ccw"
-                text: "Back " + seconds + " seconds"
-                onActivated: root.call("spoken.skipBack")
+            TypeText {
+                id: volumeLabel
+                objectName: "spokenVolumeValue"
+                anchors.right: column.right
+                y: subtitleLabel.y
+                visible: volumeButton.showsValue
+                text: volumeButton.valueText
             }
 
-            FocusButton {
-                id: playButton
-                objectName: "spokenPlayPause"
-                text: root.item.playing ? "Pause" : "Play"
-                icon: root.item.playing ? "pause" : "play"
-                variant: "primary"
-                spaceActivates: false
-                width: 200
-                onActivated: root.controller.togglePlaying()
+            ChapterList {
+                id: chapterList
+                objectName: "spokenChapters"
+                x: column.x - ringSpace
+                y: root.partTop
+                width: column.width + 2 * ringSpace
+                // Without much room below the buttons it still shows five chapters, and the page scrolls.
+                height: Math.max(root.height - y, Math.min(5, chapters.length) * step + 2 * ringSpace)
+                visible: root.part === "chapters"
+                chapters: (root.spoken.chapters || []).map((chapter, index) => ({
+                    number: index + 1, name: chapter.name, start: chapter.start, startText: seekBar.clock(chapter.start)
+                }))
+                current: root.item.chapterIndex ?? -1
+                playing: true
+                onChapterPressed: chapter => root.call("spoken.playChapter", { chapter: chapter.number - 1 })
+                onExited: key => { if (key === Qt.Key_Up) chaptersButton.forceActiveFocus(); }
             }
 
-            SkipButton {
-                id: forwardButton
-                objectName: "spokenForward"
-                seconds: root.spoken.skipForward || 0
-                arrow: "rotate-cw"
-                text: "Forward " + seconds + " seconds"
-                onActivated: root.call("spoken.skipForward")
+            SpeechSpeeds {
+                id: speeds
+                x: column.x
+                y: root.partTop
+                width: column.width
+                visible: root.part === "speed"
+                rate: root.spoken.rate || 1
+                slowest: root.spoken.slowest || 0.5
+                fastest: root.spoken.fastest || 3
+                textOf: root.textOf
+                onChosen: rate => root.call("spoken.setRate", { rate: rate })
             }
 
-            Transport {
-                id: nextButton
-                objectName: "spokenNext"
-                visible: root.item.canSkip === true
-                text: "Next chapter"
-                icon: "next"
-                onActivated: root.controller.playNext()
+            SleepTimes {
+                id: sleepTimes
+                x: column.x
+                y: root.partTop
+                width: column.width
+                visible: root.part === "sleep"
+                minutes: root.spoken.sleepMinutes || []
+                chosen: root.sleep === null ? 0 : root.sleep.minutes ?? -1
+                hasChapters: root.hasChapters
+                onSelected: minutes => {
+                    if (minutes === 0) root.call("spoken.stayAwake");
+                    else if (minutes < 0) root.call("spoken.sleepAtChapterEnd");
+                    else root.call("spoken.sleepAfter", { minutes: minutes });
+                    root.closePart();
+                }
             }
-        }
-
-        Item { width: 1; height: Theme.space.sm }
-
-        Flow {
-            id: tools
-            width: parent.width
-            spacing: 12
-
-            FocusButton {
-                id: starButton
-                objectName: "stationStar"
-                visible: root.isStation
-                text: root.starred ? "Remove from starred" : "Add to starred"
-                icon: "star"
-                onActivated: root.call(root.starred ? "radio.unstar" : "radio.star", { stationId: root.stationId })
-            }
-
-            Tool {
-                id: chaptersButton
-                part: "chapters"
-                visible: root.hasChapters
-                text: "Chapters"
-                icon: "chapters"
-                iconOnly: true
-                width: Theme.row.listHeight
-            }
-
-            Tool {
-                id: speedButton
-                part: "speed"
-                visible: !root.isStation
-                text: root.rateText
-                icon: "speed"
-                Accessible.name: "Speed: " + root.rateText
-            }
-
-            Tool {
-                id: sleepButton
-                part: "sleep"
-                visible: !root.isStation
-                text: root.sleep === null ? "Off" : root.sleep.minutes === null ? "Chapter" : root.sleep.minutesLeft + " min"
-                icon: "sleep"
-                variant: root.sleep === null ? "secondary" : "primary"
-                Accessible.name: root.sleepText
-            }
-
-            Transport {
-                id: musicButton
-                objectName: "spokenBackToMusic"
-                visible: !root.isStation && root.spoken.canReturnToMusic === true
-                text: "Back to music"
-                icon: "list-music"
-                onActivated: root.call("spoken.returnToMusic")
-            }
-
-            VolumeButton {
-                id: volumeButton
-                objectName: "spokenVolume"
-                engine: root.engine
-            }
-        }
-
-        ControlHint {
-            controls: root.activeFocus ? [previousButton, backButton, forwardButton, nextButton, chaptersButton, speedButton, sleepButton, musicButton, volumeButton] : []
-        }
-
-        TypeText {
-            id: problemLabel
-            objectName: "spokenProblem"
-            width: parent.width
-            visible: text.length > 0
-            topPadding: Theme.space.xs
-            text: root.problem
-            typeRole: Theme.text.bodySm
-            color: Theme.color.stateDestructive
-            wrapMode: Text.Wrap
-            maximumLineCount: 3
-        }
-    }
-
-    TypeText {
-        id: volumeLabel
-        objectName: "spokenVolumeValue"
-        anchors.right: column.right
-        y: subtitleLabel.y
-        visible: volumeButton.showsValue
-        text: volumeButton.valueText
-    }
-
-    ChapterList {
-        id: chapterList
-        objectName: "spokenChapters"
-        x: column.x - ringSpace
-        y: column.height + Theme.space.xs
-        width: column.width + 2 * ringSpace
-        height: Math.max(0, root.height - y)
-        visible: root.part === "chapters"
-        chapters: (root.spoken.chapters || []).map((chapter, index) => ({
-            number: index + 1, name: chapter.name, start: chapter.start, startText: seekBar.clock(chapter.start)
-        }))
-        current: root.item.chapterIndex ?? -1
-        playing: true
-        onChapterPressed: chapter => root.call("spoken.playChapter", { chapter: chapter.number - 1 })
-        onExited: key => { if (key === Qt.Key_Up) chaptersButton.forceActiveFocus(); }
-    }
-
-    SpeechSpeeds {
-        id: speeds
-        x: column.x
-        y: chapterList.y
-        width: column.width
-        visible: root.part === "speed"
-        rate: root.spoken.rate || 1
-        slowest: root.spoken.slowest || 0.5
-        fastest: root.spoken.fastest || 3
-        textOf: root.textOf
-        onChosen: rate => root.call("spoken.setRate", { rate: rate })
-    }
-
-    SleepTimes {
-        id: sleepTimes
-        x: column.x
-        y: chapterList.y
-        width: column.width
-        visible: root.part === "sleep"
-        minutes: root.spoken.sleepMinutes || []
-        chosen: root.sleep === null ? 0 : root.sleep.minutes ?? -1
-        hasChapters: root.hasChapters
-        onSelected: minutes => {
-            if (minutes === 0) root.call("spoken.stayAwake");
-            else if (minutes < 0) root.call("spoken.sleepAtChapterEnd");
-            else root.call("spoken.sleepAfter", { minutes: minutes });
-            root.closePart();
         }
     }
 
     Keys.onPressed: event => {
-        if ((event.key === Qt.Key_Escape || event.key === Qt.Key_Back) && root.part.length > 0) {
+        if ([Qt.Key_Escape, Qt.Key_Back, Qt.Key_Backspace].includes(event.key) && root.part.length > 0) {
             root.closePart();
             event.accepted = true;
             return;

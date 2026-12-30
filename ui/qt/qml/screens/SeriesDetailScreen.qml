@@ -39,6 +39,7 @@ FocusScope {
     readonly property alias creditWarningLabel: warningLabel
     readonly property alias tabRow: tabRow
     readonly property alias episodeList: episodeList
+    readonly property alias emptyState: emptyState
     readonly property alias aboutText: aboutText
     readonly property alias castList: castList
 
@@ -95,13 +96,18 @@ FocusScope {
 
     function focusInitial() {
         if (root.showsState) return stateView.focusInitial();
-        if (!actions.focusInitial() && !root.focusEpisode(root.currentEpisodeIndex) && !root.focusTabs()) root.forceActiveFocus();
+        if (!actions.focusInitial() && !root.focusEpisode(root.currentEpisodeIndex) && !root.focusTabs()) emptyState.focusInitial();
     }
 
+    /** What had the focus may have gone with the news. A list that has become empty still has it. */
     function keepFocus() {
-        if (root.visible && root.activeFocus) root.focusInitial();
+        if (!root.visible || !root.activeFocus) return;
+        const isInPlace = !root.showsState && (actions.activeFocus || tabRow.activeFocus
+            || (root.visibleEpisodes.length > 0 ? episodeList.hasFocus : emptyState.activeFocus));
+        if (!isInPlace) root.focusInitial();
     }
 
+    onVisibleEpisodesChanged: Qt.callLater(root.keepFocus)
     onShowsStateChanged: Qt.callLater(root.keepFocus)
 
     function saveState() {
@@ -279,6 +285,19 @@ FocusScope {
             }
         }
 
+        ListState {
+            id: emptyState
+            objectName: "seriesEmptyState"
+            y: tabRow.visible ? tabRow.height + Theme.space.sm : 0
+            width: parent.width
+            height: parent.height - y
+            visible: root.openTab !== "about" && root.visibleEpisodes.length === 0
+            state: "emptyHome"
+            heading: "This show has no episodes yet"
+            message: "They appear here after a library scan."
+            onRetryRequested: root.refreshRequested()
+        }
+
         Column {
             id: aboutText
             readonly property int textLine: Math.ceil(Theme.text.body.size * Theme.text.body.lineHeight)
@@ -309,16 +328,16 @@ FocusScope {
 
     Keys.onPressed: function(event) {
         if (root.showsState) return;
-        const isInList = episodeList.hasFocus, isInTabs = tabRow.activeFocus;
+        const isInEmpty = emptyState.activeFocus, isInList = episodeList.hasFocus && !isInEmpty, isInTabs = tabRow.activeFocus;
         if (event.key === Qt.Key_Down) {
             if (isInList) root.focusEpisode(root.currentEpisodeIndex + 1);
-            else if (isInTabs) root.focusEpisode(root.currentEpisodeIndex);
+            else if (isInTabs && !root.focusEpisode(root.currentEpisodeIndex) && emptyState.visible) emptyState.focusInitial();
         } else if (event.key === Qt.Key_Up) {
             if (isInList && root.currentEpisodeIndex > 0) root.focusEpisode(root.currentEpisodeIndex - 1);
-            else if (isInList) root.focusTabs();
-        } else if (event.key === Qt.Key_Right && !isInList && !isInTabs) {
-            if (!root.focusEpisode(root.currentEpisodeIndex)) root.focusTabs();
-        } else if (event.key !== Qt.Key_Left || !(isInList || isInTabs) || !actions.focusInitial()) {
+            else if (isInList || isInEmpty) root.focusTabs();
+        } else if (event.key === Qt.Key_Right && !isInList && !isInTabs && !isInEmpty) {
+            if (!root.focusEpisode(root.currentEpisodeIndex) && !root.focusTabs() && emptyState.visible) emptyState.focusInitial();
+        } else if (event.key !== Qt.Key_Left || !(isInList || isInTabs || isInEmpty) || !actions.focusInitial()) {
             return;
         }
         event.accepted = true;

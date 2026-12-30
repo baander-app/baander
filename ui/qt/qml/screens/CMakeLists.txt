@@ -42,6 +42,7 @@ qt_add_qml_module(screens
         QrCodeView.qml
         RadioCountriesScreen.qml
         RadioHomeScreen.qml
+        ReadOn.qml
         ReadState.qml
         SearchScreen.qml
         ServerSetupScreen.qml

@@ -33,6 +33,7 @@ FocusScope {
     readonly property alias playButton: playButton
     readonly property alias shuffleButton: shuffleButton
     readonly property alias music: music
+    readonly property alias emptyState: emptyState
 
     signal playRequested(var wanted)
     signal itemActivated(string kind, string publicId, var item)
@@ -66,13 +67,15 @@ FocusScope {
     function focusInitial() {
         if (!root.ready) return stateView.focusInitial();
         if (root.wasAtRight && music.focusInitial()) return;
-        if (!root.focusButton() && !music.focusInitial()) root.forceActiveFocus();
+        if (!root.focusButton() && !music.focusInitial()) emptyState.focusInitial();
     }
 
     /** The page is there, or a part of it that had the focus has gone. */
     function keepFocus() {
         if (!root.visible || !root.activeFocus) return;
-        if (!root.ready || !(playButton.activeFocus || shuffleButton.activeFocus || music.activeFocus)) root.focusInitial();
+        // A list that has become empty still has the focus, and so has the button that stood in its place.
+        const isAtRight = music.isEmpty ? emptyState.activeFocus : music.activeFocus && !emptyState.activeFocus;
+        if (!root.ready || !(playButton.activeFocus || shuffleButton.activeFocus || isAtRight)) root.focusInitial();
     }
 
     onReadyChanged: Qt.callLater(root.keepFocus)
@@ -97,6 +100,8 @@ FocusScope {
         client: root.client
         name: root.isArtist ? "library.songs" : ""
         parameters: ({ artistId: root.publicId, sort: "title", order: "asc" })
+        // After an error the core reads again what is there, and the end may still be near.
+        onProgressChanged: if (!songsRead.loadingMore && songsRead.moreError.length === 0) music.list.askForMore()
     }
 
     Item {
@@ -195,6 +200,7 @@ FocusScope {
         visible: root.ready
         rows: root.isArtist && albumsRead.rows.length > 0 ? [{ id: "albums", title: "Albums", items: albumsRead.rows.map(Tiles.album) }] : []
         listTitle: root.isArtist ? "Songs" : ""
+        reads: root.isArtist ? [albumsRead, songsRead] : []
         list.items: root.songs
         list.numbered: root.kind === "album"
         list.albumArtist: root.item.artistName || ""
@@ -202,16 +208,18 @@ FocusScope {
         list.onItemActivated: index => root.playFrom(index)
         list.onEndNear: if (root.isArtist) songsRead.more()
         onTileActivated: (kind, publicId) => root.itemActivated(kind, publicId, null)
-        onActiveFocusChanged: if (music.activeFocus) root.wasAtRight = true
+        onActiveFocusChanged: if (music.activeFocus && !music.isEmpty) root.wasAtRight = true
+        onIsEmptyChanged: Qt.callLater(root.keepFocus)
 
-        TypeText {
-            x: Theme.space.md
-            width: parent.width - 2 * Theme.space.md
-            height: Theme.row.listHeight
+        ListState {
+            id: emptyState
+            objectName: "detailEmptyState"
+            anchors.fill: parent
             visible: music.isEmpty
-            text: root.kind === "album" ? "This album has no songs." : root.isArtist ? "There is no music by this artist." : "This playlist has no songs yet."
-            typeRole: Theme.text.body
-            color: Theme.color.mutedForeground
+            state: "emptyHome"
+            heading: root.kind === "album" ? "This album has no songs" : root.isArtist ? "There is no music by this artist" : "This playlist has no songs yet"
+            message: root.kind === "playlist" ? "Songs that are added to it on another device stand here." : "They appear here after a library scan."
+            onRetryRequested: itemRead.retry()
         }
     }
 

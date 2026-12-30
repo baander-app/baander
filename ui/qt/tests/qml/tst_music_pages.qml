@@ -18,6 +18,9 @@ TestCase {
 
     readonly property string longName: "The complete recordings of a very long evening beside the harbour, with everything that was said between the songs"
 
+    /** From this part on the server cannot read a list. */
+    property real failsFrom: Infinity
+
     property var library: ({})
     property var client: null
     property var root: null
@@ -47,6 +50,7 @@ TestCase {
             lowTide: [song("one", "Antenna Hill", { track: 4 }), song("two", "Breakwater", { artistName: "Sable Avenue", length: 3726 }),
                       song("gone", "Contour Lines", { available: false })]
         };
+        testCase.failsFrom = Infinity;
         fake.requests = [];
         fake.hold = false;
         fake.held = [];
@@ -56,6 +60,7 @@ TestCase {
     }
 
     function numbered(rows, query) {
+        if ((query.page || 1) >= testCase.failsFrom) return fake.refusal(500, "The library is being repaired.");
         const first = ((query.page || 1) - 1) * query.limit;
         return fake.page(rows.slice(first, first + query.limit), { last_page: Math.max(1, Math.ceil(rows.length / query.limit)), total: rows.length });
     }
@@ -66,6 +71,7 @@ TestCase {
         function songs(query) {
             const wanted = testCase.library.songs.filter(song => !query.artistId || song.artistName === "Mira Solberg");
             const first = Number(query.cursor || 0), next = first + query.limit;
+            if (1 + first / query.limit >= testCase.failsFrom) return fake.refusal(500, "The library is being repaired.");
             return fake.page(wanted.slice(first, next), { has_next_page: next < wanted.length, next_cursor: next < wanted.length ? "c" + next : null });
         }
 
@@ -82,7 +88,6 @@ TestCase {
                 artists: [{ name: "The Municipal Orchestra of a Town by the Sea and Its Many Friends" }],
                 songs: [testCase.song("one", testCase.longName, { artistName: testCase.longName })]
             }),
-            "/api/albums/empty": () => testCase.album("empty", "Nothing Yet", { songs: [] }),
             "/api/artists/": query => testCase.numbered(testCase.library.artists, query),
             "/api/artists/mira": () => ({ publicId: "mira", name: "Mira Solberg", coverImage: null }),
             "/api/playlists/": query => fake.page(testCase.library.playlists, { total: testCase.library.playlists.length, limit: query.limit, offset: 0 }),
@@ -209,6 +214,69 @@ TestCase {
         press(Qt.Key_Down, 25);
         press(Qt.Key_Return);
         compare(screen.grid.tileAt(screen.grid.currentIndex).title.charAt(0), "Z");
+    }
+
+    function test_an_album_that_is_added_before_leaves_the_focus_on_its_own() {
+        testCase.library.albums = many(50, (i, name) => album("album-" + i, name));
+        const screen = openList("albums");
+        tryCompare(screen.grid, "count", 50);
+        screen.grid.focusIndex(7);
+        const title = screen.grid.tileAt(7).title;
+        testCase.library.albums = [album("new", "A 00")].concat(testCase.library.albums);
+        testCase.client.change(["catalog"]);
+        tryCompare(screen.grid, "count", 51, 5000);
+        verify(screen.grid.tileAt(8).activeFocus);
+        compare(screen.grid.tileAt(8).title, title);
+        press(Qt.Key_Return);
+        compare(testCase.root.currentScreen.publicId, "album-7");
+    }
+
+    function test_a_list_that_breaks_off_says_so_and_reads_on_data() {
+        return [
+            { tag: "albums, by a press", kind: "albums", presses: true },
+            { tag: "albums, by itself", kind: "albums", presses: false },
+            { tag: "songs, by a press", kind: "songs", presses: true },
+            { tag: "songs, by itself", kind: "songs", presses: false }
+        ];
+    }
+
+    function test_a_list_that_breaks_off_says_so_and_reads_on(data) {
+        testCase.library[data.kind] = many(230, (i, name) => (data.kind === "songs" ? song : album)(data.kind + "-" + i, name));
+        testCase.failsFrom = 2;
+        const screen = openList(data.kind);
+        const isGrid = data.kind === "albums";
+        const list = isGrid ? screen.grid : screen.page.list, rest = isGrid ? screen.rest : screen.page.rest;
+        tryCompare(list, "count", 100);
+        tryVerify(() => isGrid || list.rowAt(0)?.activeFocus);
+        if (isGrid) list.focusIndex(99);
+        else list.focusRow(99);
+        tryVerify(() => rest.visible);
+        compare(rest.label.text, "This is not all of it. The library is being repaired.");
+        const last = isGrid ? list.tileAt(99) : list.rowAt(99);
+        tryVerify(() => last.mapToItem(screen, 0, last.height).y <= rest.y + (isGrid ? 0 : 1), 1000, "it does not lie over the list");
+
+        // It stays, with the focus, while the core asks a server that still refuses.
+        let changes = 0;
+        rest.visibleChanged.connect(() => ++changes);
+        if (data.presses) press(Qt.Key_Down);
+        const asked = fake.requests.length;
+        tryVerify(() => fake.requests.length >= asked + 4, 15000);
+        wait(50);
+        compare(changes, 0);
+        compare(rest.button.activeFocus, data.presses);
+        compare(rings(screen), 1);
+
+        testCase.failsFrom = Infinity;
+        if (data.presses) {
+            press(Qt.Key_Up);
+            verify(last.activeFocus);
+            press(Qt.Key_Down);
+            press(Qt.Key_Return);
+        }
+        tryVerify(() => list.count >= (isGrid ? 230 : 200), 20000);
+        tryVerify(() => !rest.visible);
+        tryVerify(() => (isGrid ? list.tileAt(99) : list.rowAt(99))?.activeFocus);
+        compare(rings(screen), 1);
     }
 
     function test_the_other_lists_have_their_names_and_lead_to_their_pages_data() {
@@ -393,7 +461,7 @@ TestCase {
         compare(testCase.root.currentScreen.objectName, "nowPlayingScreen");
         compare(testCase.root.currentScreen.screen.artistText.text, "Mira Solberg");
         compare(testCase.root.currentScreen.screen.albumText.text, "Low Tide");
-        press(Qt.Key_Escape);
+        press(Qt.Key_Backspace);
         compare(testCase.root.currentScreen, screen);
         verify(screen.playButton.activeFocus);
         verify(screen.music.list.rowAt(0).playing);
@@ -414,14 +482,18 @@ TestCase {
         tryCompare(testCase.root.notice, "visible", false, 6000);
     }
 
-    function test_an_album_without_songs_has_nothing_to_play() {
-        const screen = openItem("album", "empty");
+    function test_an_album_without_songs_can_be_asked_again() {
+        testCase.library.lowTide = [];
+        const screen = openItem("album", "low-tide");
         tryCompare(screen, "ready", true);
-        verify(!screen.playButton.visible);
-        verify(screen.music.isEmpty);
-        press(Qt.Key_Escape);
+        verify(!screen.playButton.visible && screen.emptyState.visible);
+        compare(screen.emptyState.headingText.text, "This album has no songs");
+        tryVerify(() => screen.emptyState.retryButton.activeFocus);
+        compare(rings(screen), 1);
+        testCase.library.lowTide = [song("one", "Antenna Hill")];
         press(Qt.Key_Return);
-        compare(device.queue.length, 0);
+        tryVerify(() => screen.playButton.activeFocus);
+        compare(rings(screen), 1);
     }
 
     function test_a_playlist_has_the_covers_of_its_songs() {
@@ -552,8 +624,8 @@ TestCase {
         testCase.library.lowTide = [];
         testCase.client.change(["catalog"]);
         tryCompare(screen.music.list, "count", 0, 5000);
-        tryVerify(() => rings(screen) === 0);
-        verify(screen.activeFocus);
+        tryVerify(() => screen.emptyState.retryButton.activeFocus);
+        compare(rings(screen), 1);
     }
 
     // The start page

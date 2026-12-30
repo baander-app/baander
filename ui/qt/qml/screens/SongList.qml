@@ -51,8 +51,19 @@ FocusList {
         if (!root.focusCurrent()) root.emptied();
     }
 
-    onCurrentIndexChanged: if (root.count - root.currentIndex < 30) root.endNear()
-    onItemsChanged: Qt.callLater(root.keepFocus)
+    function askForMore() {
+        if (root.count - root.currentIndex < 30) root.endNear();
+    }
+
+    onCurrentIndexChanged: root.askForMore()
+    /** The items before the last change. */
+    property var earlier: []
+    onItemsChanged: {
+        // The row that has the focus says itself where it has gone.
+        if (!root.hasFocus) root.currentIndex = SameItem.placeOf(root.earlier, root.currentIndex, root.items);
+        root.earlier = root.items;
+        Qt.callLater(root.keepFocus);
+    }
 
     delegate: ListRow {
         id: row

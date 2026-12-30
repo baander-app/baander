@@ -29,8 +29,8 @@ FocusScope {
         return letters[0] === "#" ? letters.slice(1).concat("#") : letters;
     }
 
-    /** The tiles run on to the edge of the screen, and the one with the focus stays inside the safe area. */
-    readonly property int below: Theme.safeArea.vertical
+    /** The tiles run on to the edge of the screen, and the one with the focus stays inside the safe area. 0 where something follows below. */
+    property int below: Theme.safeArea.vertical
 
     readonly property alias flickable: tiles
     /** What is seen of the tiles, with room for the ring of the focused one. */
@@ -105,29 +105,43 @@ FocusScope {
     }
 
     function saveState() {
-        return { currentIndex: root.currentIndex, contentY: tiles.contentY };
+        return { currentIndex: root.currentIndex, contentY: tiles.contentY, shown: root.shown };
     }
 
     function restoreState(state) {
         if (!state || root.count === 0) return;
-        root.currentIndex = Math.max(0, Math.min(root.count - 1, state.currentIndex || 0));
+        root.currentIndex = Math.max(0, Math.min(root.count - 1, SameItem.placeOf(state.shown, state.currentIndex || 0, root.model)));
         root.scrollTo(state.contentY || 0);
         root.ensureVisible(root.currentIndex);
         glide.settle();
         root.focusTile();
     }
 
+    /** The grid has become shorter, because something stands below it. */
+    function keepInView() {
+        if (tiles.activeFocus && root.count > 0) root.ensureVisible(root.currentIndex);
+    }
+
     onModelChanged: root.takeModel()
     Component.onCompleted: root.takeModel()
 
-    /** Keeps the place and the focus. A view starts at its first item with every new list, and gives that the focus. */
+    /** The items that the tiles show. */
+    property var shown: []
+
+    /**
+     * Keeps the item, or when that has gone the place, with the focus. A view starts at its first item with every new list,
+     * and gives that the focus.
+     */
     function takeModel() {
-        const index = root.currentIndex, y = tiles.contentY, focused = tiles.activeFocus;
+        const before = root.currentIndex, index = SameItem.placeOf(root.shown, before, root.model);
+        const y = tiles.contentY, focused = tiles.activeFocus, isAtStart = y <= -tiles.topMargin;
+        root.shown = root.model;
         tiles.model = root.model;
         tiles.currentIndex = -1;
         if (root.count === 0) return;
         root.currentIndex = Math.min(root.count - 1, index);
-        root.scrollTo(y);
+        const rows = Math.floor(index / root.effectiveColumns) - Math.floor(before / root.effectiveColumns);
+        root.scrollTo(isAtStart ? y : y + rows * tiles.cellHeight);
         root.ensureVisible(root.currentIndex);
         glide.settle();
         if (focused) root.focusTile();
@@ -188,6 +202,8 @@ FocusScope {
             interactive: false
             currentIndex: -1
             cacheBuffer: tiles.cellHeight
+            onHeightChanged: root.keepInView()
+            onBottomMarginChanged: root.keepInView()
 
             delegate: MediaTile {
                 required property int index
@@ -231,6 +247,7 @@ FocusScope {
             // Above a last row that is shorter, the way down leads to its end.
             const last = root.count - 1;
             if (Math.floor(index / cols) < Math.floor(last / cols)) root.focusIndex(Math.min(index + cols, last));
+            else if (!event.isAutoRepeat) return;
             event.accepted = true;
         }
     }

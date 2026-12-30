@@ -1,7 +1,7 @@
 # The desktop's components contain the same files.
 set(server_picture "${CMAKE_CURRENT_SOURCE_DIR}/../pictures/ServerPicture.qml")
 set_source_files_properties("${server_picture}" PROPERTIES QT_RESOURCE_ALIAS ServerPicture.qml)
-set_source_files_properties(Arrows.qml Motion.qml TvCanvas.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(SameItem.qml Arrows.qml Motion.qml TvCanvas.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(lucide_icons "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/components/LucideIcons.qml")
 set_source_files_properties("${lucide_icons}" PROPERTIES QT_RESOURCE_ALIAS LucideIcons.qml QT_QML_SINGLETON_TYPE TRUE)
 
@@ -35,6 +35,7 @@ qt_add_qml_module(components
         PlayActions.qml
         Prompt.qml
         Rail.qml
+        SameItem.qml
         SeekBar.qml
         Slide.qml
         StartPage.qml

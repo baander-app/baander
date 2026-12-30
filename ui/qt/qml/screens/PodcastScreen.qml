@@ -157,7 +157,7 @@ FocusScope {
         width: list.width
         height: root.height
         visible: root.ready && root.entries.length === 0
-        state: episodesRead.errorMessage.length > 0 ? "rowError" : episodesRead.loading ? "loading" : "noResults"
+        state: episodesRead.errorMessage.length > 0 ? "rowError" : episodesRead.loading ? "loading" : "emptyHome"
         heading: episodesRead.errorMessage.length > 0 ? "" : "This podcast has no episodes"
         message: episodesRead.errorMessage || "They appear here after a library scan."
         onStateChanged: if (activeFocus && root.entries.length === 0) Qt.callLater(focusInitial)
@@ -228,7 +228,8 @@ FocusScope {
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Right && orderButton.activeFocus) {
-            if (!root.focusEpisodes()) episodesState.focusInitial();
+            // While they load, there is nothing to go to.
+            if (!root.focusEpisodes() && episodesState.showsRetry) episodesState.focusInitial();
         } else if (event.key === Qt.Key_Left && episodesState.activeFocus) {
             orderButton.forceActiveFocus();
         } else {
