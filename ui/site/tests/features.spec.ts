@@ -68,7 +68,7 @@ test('the overview opens on the way to its five groups, and each opens with a pi
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/features/');
   const jumps = page.getByRole('navigation', { name: 'Groups of features' }).getByRole('link');
-  await expect(jumps).toHaveText(['Listening', 'Watching', 'Together', 'On your devices', 'Running it']);
+  await expect(jumps).toHaveText(['Listening', 'Watching and reading', 'Together', 'On your devices', 'Running it']);
   const pictures = new Set<string>();
   for (const jump of await jumps.all()) {
     const title = await jump.innerText();

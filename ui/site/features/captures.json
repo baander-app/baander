@@ -727,6 +727,100 @@
       "playlists-window-tablet-light.webp": "8eda5cd544591e455985a69376a458ebab6fd5fe35629d96adedf67473e858ae"
     }
   },
+  "reading-bookmarks": {
+    "scene": "reading",
+    "commit": "ac3d57fcb52cc627839be3c96f20358129cdf689",
+    "date": "2026-12-30",
+    "text": {
+      "full": 13
+    },
+    "files": {
+      "reading-bookmarks.webp": "460ef9148129a2d2b9ea51d5eb3a21c45238fcaa80398ead2472e293c896d1bf",
+      "reading-bookmarks-half.webp": "be538997e39b48535903b29a97b70fe83dceb7b5d2aa4b85ffa1de2a72fc54f8",
+      "reading-bookmarks-light.webp": "45eb0db8006405e83ebaa036f0dfffff5a5694f583cce7d7ff60be4e28ed7aaa",
+      "reading-bookmarks-light-half.webp": "f1693d3c1002c86d03472d8a58752a31c70656090fa4ce868bcfb01188aae6b7"
+    }
+  },
+  "reading-paper": {
+    "scene": "reading",
+    "commit": "ac3d57fcb52cc627839be3c96f20358129cdf689",
+    "date": "2026-12-30",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "reading-paper.webp": "f1ed1278e35714648e738de62e5eb7dc9340c86e946ef4b293cda397740afdd3",
+      "reading-paper-half.webp": "31d73aeda964844592f90ede250d0faed964453722e8d21ae8547191c0a83df0",
+      "reading-paper-light.webp": "202b3cec057b78db044b203499b94921948df8e1e9117dbb5ccd353ed5b7fa84",
+      "reading-paper-light-half.webp": "eb1ec40d51cd1ffd9c3aabe9283fc1971ccd699c9a1f7e02ea4432e277e667eb",
+      "reading-paper-phone.webp": "60594edc5ef1688550fb882773bb0591b064e9cf805a334e0e76a358a85a1aa5",
+      "reading-paper-phone-light.webp": "8331633b0d45462c9066009a2345bfd73a42fc33c24c028df34f96a4805bc28c",
+      "reading-paper-tablet.webp": "829175304fa6e4b6bdc88a74a204240618a6288ea43b8545e55f31f0c12dd270",
+      "reading-paper-tablet-light.webp": "4ea2cf42ca0dd47175d2984e2f381bbe890e66c54099d6847a72afa748d71e37"
+    }
+  },
+  "reading-search": {
+    "scene": "reading",
+    "commit": "ac3d57fcb52cc627839be3c96f20358129cdf689",
+    "date": "2026-12-30",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "reading-search.webp": "38729a07bf433b4a8233c53023d5719e9b376eaa42ccea0225232156aa8ac6c2",
+      "reading-search-half.webp": "060a10d6cc754f8aaef4aa741ab84797abd66ef1dee1538258312d7866fcca35",
+      "reading-search-light.webp": "bcb44107557f3c85ec822ced64258ae5cfdade67cb96d110e399d9bb81c4234d",
+      "reading-search-light-half.webp": "e3aa14340a59ca1bca3efeb8a51205725da5c0278dc7cbb65fee380681fd94c8",
+      "reading-search-phone.webp": "22473e7605f5b1602d493d2f97cc7cad948dc6c095bfd48eb8ac25b0a4df17ca",
+      "reading-search-phone-light.webp": "c8e86e5758ef9e9fffd6675b2ab71ccbcd957db58a7af445f107811df59a76fa",
+      "reading-search-tablet.webp": "0120e1fb283d041a335c04cd6e8c13b1ed3a059783d967751aac46af9e805c27",
+      "reading-search-tablet-light.webp": "0ea0120193aabf31a9c6db06b69b2939f0b12fee0f54071f329a29a37d327f6e"
+    }
+  },
+  "reading-titles": {
+    "scene": "reading",
+    "commit": "ac3d57fcb52cc627839be3c96f20358129cdf689",
+    "date": "2026-12-30",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "reading-titles.webp": "9802d3807b884deb9f428010d49258fd394d062e86c064025811507b3fe584ee",
+      "reading-titles-half.webp": "68414a729aa560b6709e2ee4cbddf43fd9a2e3d69f2d8cbeb36a3d0a098104a0",
+      "reading-titles-light.webp": "ee410b1e87ac686098b781afe884d9f6fb3db4de4d2365f4282480b49e1450f0",
+      "reading-titles-light-half.webp": "e35910cc2146c9e8b87639f8a69d9c1f902b54eb349a275db6024a7174a4dfb9",
+      "reading-titles-phone.webp": "b76549906bec9f9dd5b9b6bd95f979c0e6cd434768f5c681e7a8089c2a518b0b",
+      "reading-titles-phone-light.webp": "6b5adf94f921b66cec3a2e3ed752b39542fc1f111809a17985ce00f4149a17e6",
+      "reading-titles-tablet.webp": "0f8dfe2fb172ba389cd15bdc67a5397e82e633ed4a467531170aaf8acb44b676",
+      "reading-titles-tablet-light.webp": "bf6c9647feb044dbef5f44458ecea662140c177a2b70f9b361d99114be01cc8b"
+    }
+  },
+  "reading-window": {
+    "scene": "reading",
+    "commit": "ac3d57fcb52cc627839be3c96f20358129cdf689",
+    "date": "2026-12-30",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "reading-window.webp": "591b2d65563a4e03c311f5cd488fcb5a68ec180887d16b8458fa9d0b5efcde5a",
+      "reading-window-half.webp": "bf75170800ecdada6d85a109c3cce773117fcb46422064df1bb2c55899487d22",
+      "reading-window-light.webp": "db0c63d85682380868467c050a881439f4967daeadca89096ad1c3ee23425ef7",
+      "reading-window-light-half.webp": "b4c20174a7024b24e3d50caeb54717544d4c50c11519fbf42f3e9fbc9dac5469",
+      "reading-window-phone.webp": "6ed0a921a7a41b976681aa427631472ebea97ee41c6b9b6311274a98debefbf6",
+      "reading-window-phone-light.webp": "fc9e141b586a007ff7cb43e1e0edb0a026dc03b75ed154bb5aff05c24b80932a",
+      "reading-window-tablet.webp": "a5dbfd2255fdc3ad3f2c552bb51d56d27f158d2f66d482f8b49680542a647f1f",
+      "reading-window-tablet-light.webp": "e36026025ab06e4c49baa0a675bd87e4e31148fd1efc8113d7de103d905cb0dd"
+    }
+  },
   "tv-mode": {
     "scene": "tv",
     "commit": "00d7354b582c6435a63f8d5eaf793b3fb5585249",

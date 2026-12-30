@@ -1,0 +1,20 @@
+# Magazines page claim sources
+
+This ledger covers `reading.php`. `RD` stands for the operator guide's page
+[Reading](../../../docs-book/part-1-operator-guide/media/reading.md).
+
+| Page copy | Source and corroboration |
+| --- | --- |
+| Name, summary, headline and lead: PDF files sorted into titles and issues, newest first; reading on from the same page on another device | `RD`, opening, "File names" and "Reading positions"; [README](../../../README.md), "Read magazines and newspapers" |
+| Opening observation that magazines pile up | Reader framing; no claim about application behavior |
+| Title and issue from the file name; date, month, week or number; five languages | `RD`, "File names" |
+| Two files of one issue become one entry, and the better copy opens | `RD`, "Copies of an issue" |
+| Continue Reading; the last page marks an issue as read; marking by hand | `RD`, "Reading positions" |
+| Bookmarks with a note, listed beside the pages and for all issues; the overview of all pages; "Back to page 12" | `RD`, "Bookmarks" and "The reader" |
+| Search over the pages of all issues with a text layer; each result shows its line and opens the page | `RD`, "Search" |
+| One page or two, page or width, zoom up to four times, paper as printed, warm, dimmed or inverted, kept on each device | `RD`, "The reader"; [design contract](../../DESIGN.md), "Reader" |
+| Guide: library type, scan in batches, access, turning pages, corrections | `RD`, "Set up a library" and "Corrections"; [app:library:member:grant](../../../docs-book/part-1-operator-guide/commands/app-library-member-grant.md) |
+| Limits: no EPUB or comics; no words without a text layer; no reader in the TV mode and on Android TV; files stay closed on a server that cannot confine the PDF programs | [PRODUCT](../../../PRODUCT.md); `RD`, "Search" and "Files that cannot be read"; [Native Client](../../../docs-book/part-2-developer-guide/development/native-client.md), "What the two modes offer" |
+| Pictures: pages of magazines from a private library, shown with permission | The owner, 2026-12-30 |
+
+The page adds no computed figure. "Up to four times" is the zoom limit of 400 %.

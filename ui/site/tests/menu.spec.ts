@@ -431,7 +431,7 @@ test.describe('the phone menu', () => {
     await expect(body.locator('.menu-more')).toBeHidden();
     const rows = body.locator('.menu-section-title, .menu-fold > summary, .menu-entry a, button').filter({ visible: true });
     await expect(rows).toHaveText([
-      'Features', 'Listening', 'Watching', 'Together', 'On your devices', 'Running it', 'All features',
+      'Features', 'Listening', 'Watching and reading', 'Together', 'On your devices', 'Running it', 'All features',
       'Invited to a server', 'Get started', 'Set up', 'Manuals and code', 'Switch to light mode',
     ]);
     for (const row of await rows.all()) await expect(row).toBeInViewport({ ratio: 1 });
@@ -451,7 +451,7 @@ test.describe('the phone menu', () => {
 
   test('the fold with the current page is open, its entry is in view, and the title carries no mark', async ({ page }) => {
     for (const [height, path, fold, entry] of [
-      [844, '/features/movies/', 'Watching', 'Movies'],
+      [844, '/features/movies/', 'Watching and reading', 'Movies'],
       [500, '/features/console/', 'Running it', 'Command line'],
       [500, '/docs/developer-guide/contributing/contributing/', 'Manuals and code', 'Contribute'],
       [844, '/design-system/color/', 'Manuals and code', 'Developer guide'],
