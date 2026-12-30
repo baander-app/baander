@@ -57054,7 +57054,7 @@
                     "latestOn": {
                         "type": "string",
                         "format": "date",
-                        "description": "The day of the newest episode; null when only its year is known",
+                        "description": "The day of the newest episode; null when only its year is known, or when only the time of its file tells the day",
                         "nullable": true
                     },
                     "latestYear": {

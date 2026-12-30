@@ -95,9 +95,11 @@ final class MemberPodcastTest extends TestCase
 
     public function testTheTimeOfAFileIsNoDayForMembers(): void
     {
-        $episode = $this->episode($this->show($this->library, 'Harbour Talk'), 'The Old Pier', '2026-12-01', source: DateSource::File);
+        $show = $this->show($this->library, 'Harbour Talk');
+        $episode = $this->episode($show, 'The Old Pier', '2026-12-01', source: DateSource::File);
 
         self::assertSame([null, 2026], [$this->read($this->path($episode))['publishedOn'], $this->read(self::EPISODES)[0]['year']]);
+        self::assertSame([null, 2026], [$this->read($this->path($show))['latestOn'], $this->read($this->path($show))['latestYear']]);
         self::assertNull($this->read(self::EPISODES)[0]['publishedOn']);
     }
 

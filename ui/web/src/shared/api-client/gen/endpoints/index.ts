@@ -10231,7 +10231,7 @@ export interface PodcastShowResource {
      */
   episodeCount: number;
   /**
-     * The day of the newest episode; null when only its year is known
+     * The day of the newest episode; null when only its year is known, or when only the time of its file tells the day
      * @nullable
      */
   latestOn: string | null;
