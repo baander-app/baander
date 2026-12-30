@@ -63,18 +63,25 @@ import app.baander.library.isWaiting
 import app.baander.library.itemOf
 import app.baander.library.Ways
 import app.baander.library.rowPadding
+import app.baander.listening.AuthorRow
+import app.baander.listening.BookRow
+import app.baander.listening.BookSeriesRow
+import app.baander.listening.EpisodeRow
+import app.baander.listening.ListeningModel
+import app.baander.listening.ShowRow
 import app.baander.reading.IssueRow
 import app.baander.reading.PublicationRow
 import app.baander.reading.ReadingModel
 import app.baander.start.outdented
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 
 /**
  * What was found for some words. Each part comes when it is there, and one that fails leaves the others. The server
  * refuses the search for movies to a device that [isShared], which looks through their list instead.
  */
-class Found(core: ClientCore, reading: ReadingModel, val words: String, kinds: List<Kind>, isShared: Boolean = false) {
+class Found(core: ClientCore, reading: ReadingModel, listening: ListeningModel, val words: String, kinds: List<Kind>, isShared: Boolean = false) {
     val music = core.shown("search.music", "q" to words, "artists" to 3, "albums" to 4, "songs" to 5).takeIf { Kind.Music in kinds }
     val movies = (if (isShared) core.shown("movies.list", "q" to words, "limit" to MOST) else core.shown("search.movies", "q" to words))
         .takeIf { Kind.Movies in kinds }
@@ -83,14 +90,18 @@ class Found(core: ClientCore, reading: ReadingModel, val words: String, kinds: L
 
     /** Titles and issues of magazines, by name. */
     val named = reading.namedLike(words, MOST).takeIf { Kind.Reading in kinds }
-    val parts = listOfNotNull(music, movies, series, stations, named)
+    val podcasts = listening.podcastsLike(words, MOST).takeIf { Kind.Podcasts in kinds }
+    val books = listening.booksLike(words, MOST).takeIf { Kind.Audiobooks in kinds }
+    val parts = listOfNotNull(music, movies, series, stations, podcasts, books, named)
 
     val isEmpty
         get() = parts.all { it.reading.isAnswered && it.rows.isEmpty() } &&
-            listOf("artists", "albums", "songs").all { music?.value?.items(it).isNullOrEmpty() } &&
-            listOf("titles", "issues").all { named?.value?.items(it).isNullOrEmpty() } &&
+            hasNone(music, "artists", "albums", "songs") && hasNone(podcasts, "shows", "episodes") &&
+            hasNone(books, "books", "authors", "series") && hasNone(named, "titles", "issues") &&
             movieRows.isEmpty()
     val movieRows get() = movies?.run { rows.ifEmpty { value?.items("movies").orEmpty() } }.orEmpty()
+
+    private fun hasNone(part: Shown?, vararg lists: String) = lists.all { part?.value?.items(it).isNullOrEmpty() }
 
     companion object {
         const val MOST = 4
@@ -102,6 +113,7 @@ class SearchModel(
     private val core: ClientCore,
     private val library: LibraryModel,
     private val reading: ReadingModel,
+    private val listening: ListeningModel,
     private val isShared: Boolean = false,
 ) {
     /** Before anything is typed. */
@@ -113,16 +125,14 @@ class SearchModel(
     var found by mutableStateOf<Found?>(null)
         private set
 
-    /** Searches when somebody pauses, and not for each letter. */
-    @OptIn(FlowPreview::class)
-    suspend fun follow() = snapshotFlow { field.text.trim().toString() }.debounce { if (it.isEmpty()) 0 else PAUSE }.collect { words ->
-        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, reading, words, library.kinds.orEmpty(), isShared)
-    }
-
-    private companion object {
-        const val PAUSE = 250L
+    suspend fun follow() = field.wordsAtPauses().collect { words ->
+        if (words != found?.words.orEmpty()) found = if (words.isEmpty()) null else Found(core, reading, listening, words, library.kinds.orEmpty(), isShared)
     }
 }
+
+/** What is typed each time that somebody pauses, and not each letter. */
+@OptIn(FlowPreview::class)
+internal fun TextFieldState.wordsAtPauses(): Flow<String> = snapshotFlow { text.trim().toString() }.debounce { if (it.isEmpty()) 0 else 250 }
 
 @Composable
 fun SearchPage(model: SearchModel, ways: Ways) {
@@ -193,10 +203,32 @@ private fun Results(found: Found, ways: Ways) {
         missing("tv", found.series, R.string.kind_tv)
         group("radio", R.string.kind_radio, found.stations.rows) { _, station -> StationRow(station, ways, starred.rows.any { it.id == station.id }) }
         missing("radio", found.stations, R.string.kind_radio)
+        podcasts(found, ways)
+        audiobooks(found, ways)
         magazines(found, ways)
         if (found.parts.any { it.reading.loading }) item("loading") { Skeleton(Modifier.padding(Space.Sm)) }
         if (found.isEmpty) item("nothing") { Nothing(stringResource(R.string.search_nothing, found.words)) }
     }
+}
+
+private fun LazyListScope.podcasts(found: Found, ways: Ways) {
+    val value = found.podcasts?.value
+    group("shows", R.string.search_shows, value?.items("shows").orEmpty()) { _, show -> ShowRow(show, ways) }
+    group("episodes", R.string.search_episodes, value?.items("episodes").orEmpty()) { _, episode -> EpisodeRow(episode, ways, namesShow = true) }
+    // It says that there are more.
+    val message = value?.text("message").orEmpty()
+    if (message.isNotEmpty()) {
+        item("episodes message") { Text(message, TextRole.BodySm, Modifier.padding(horizontal = Space.Sm, vertical = 4.dp), BaanderTheme.colors.mutedForeground) }
+    }
+    missing("podcasts", found.podcasts, R.string.kind_podcasts)
+}
+
+private fun LazyListScope.audiobooks(found: Found, ways: Ways) {
+    val value = found.books?.value
+    group("books", R.string.kind_audiobooks, value?.items("books").orEmpty()) { _, book -> BookRow(book, ways) }
+    group("authors", R.string.section_authors, value?.items("authors").orEmpty()) { _, author -> AuthorRow(author, ways) }
+    group("series", R.string.section_series, value?.items("series").orEmpty()) { _, series -> BookSeriesRow(series, ways) }
+    missing("audiobooks", found.books, R.string.kind_audiobooks)
 }
 
 /** Titles and issues that have the words in their names, what the core says of missing ones, and the way to the pages that have the words. */

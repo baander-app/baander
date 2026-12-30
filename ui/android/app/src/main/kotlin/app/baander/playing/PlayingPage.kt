@@ -226,6 +226,7 @@ private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizont
                 if (playback.message.isNotEmpty()) Text(playback.message, TextRole.Caption, Modifier.padding(top = 4.dp), quiet)
             }
             if (playback.isSong) Favorite(playback, ways)
+            if (playback.isSpoken) ToPage(playback, ways)
         }
         when {
             playback.live -> Text(

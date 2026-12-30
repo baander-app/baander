@@ -114,6 +114,7 @@ internal class PresentedPlayer(private val context: Context, private val keeper:
 
     private fun typeOf(music: Playback) = when {
         music.live -> MediaMetadata.MEDIA_TYPE_RADIO_STATION
+        music.episode -> MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE
         music.isSpoken && music.chapter.isNotEmpty() -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
         music.isSpoken -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK
         else -> MediaMetadata.MEDIA_TYPE_MUSIC

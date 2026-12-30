@@ -102,13 +102,13 @@ names it understands.
 ### Listen to audiobooks
 
 Give a library a folder of audiobooks, one file each or many. Bånder finds out which files
-are one book, with its author, narrator, series and chapters. In the web app and the
-desktop app you choose the speed, jump between chapters and set a sleep timer, and a book
-continues where you stopped, on whichever device you go on.
+are one book, with its author, narrator, series and chapters. In the web app, the
+desktop app and the Android app you choose the speed, jump between chapters and set a sleep
+timer, and a book continues where you stopped, on whichever device you go on.
 The [audiobook guide](docs-book/part-1-operator-guide/media/audiobooks.md) lists the
 folders it understands.
 
-Podcast episodes that lie on the disk become shows, with the same player. A
+Podcast episodes that lie on the disk become shows in the same apps, with the same player. A
 show runs from its newest or its oldest episode and keeps its own speed. Bånder does not
 subscribe to feeds: a download tool beside it fills the folder. The
 [podcast guide](docs-book/part-1-operator-guide/media/podcasts.md) lists the names and

@@ -175,6 +175,16 @@ class PresentedPlayerTest {
     }
 
     @Test
+    fun `an episode of a podcast is one, with its chapters and without`() {
+        open(book().copy(episode = true))
+        assertEquals("Low Tide", player.mediaMetadata.title)
+        assertEquals(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE, player.mediaMetadata.mediaType)
+        core.playback.value = book().copy(episode = true, id = "episode-1", chapter = "", album = "")
+        pass()
+        assertEquals(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE, player.mediaMetadata.mediaType)
+    }
+
+    @Test
     fun `the position in a chapter counts on at the speed of the book`() {
         open(book())
         assertEquals(1.5f, player.playbackParameters.speed)

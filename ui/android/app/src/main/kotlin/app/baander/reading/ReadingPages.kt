@@ -11,17 +11,15 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
-import app.baander.core.Following
+import app.baander.core.FollowingGroups
 import app.baander.core.Item
 import app.baander.core.Shown
-import app.baander.core.WhileSeen
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
@@ -171,21 +169,14 @@ fun issueMenu(ways: Ways, issue: Item): List<MenuItem> =
             ways.entry(R.string.menu_all_issues, Page.Publication(issue.publication.id)),
         )
 
-/** How many cards before the end of what is there the next part of a list is asked for. */
-private const val AHEAD = 24
-
 /** A magazine or a newspaper with its issues by year. */
 @Composable
 fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = DetailPage(model.publication, onBack) { publication ->
     val years = model.years
-    Following(years)
     val state = rememberLazyGridState()
-    if (isWaiting(years.reading.loading) { state.firstVisibleItemIndex > 0 }) {
+    FollowingGroups(years, state)
+    if (isWaiting(years.isLoading) { state.firstVisibleItemIndex > 0 }) {
         return@DetailPage Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
-    }
-    WhileSeen(model) {
-        snapshotFlow { ((state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) + AHEAD >= model.count) to years.reading }
-            .collect { (isNearEnd) -> if (isNearEnd) model.more() }
     }
     Box(Modifier.fillMaxSize()) {
         CardGrid(ArtworkShape.FrontPage, Modifier.fillMaxSize(), state) {
@@ -195,21 +186,21 @@ fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = D
                     Quiet(publication.text("countsText"))
                 }
             }
-            val failure = years.reading.failure
+            val failure = years.failure
             when {
-                failure != null -> wide { ErrorState(failure.message, stringResource(R.string.try_again), model::retry, Modifier.padding(vertical = Space.Xl)) }
-                years.reading.loading -> item { CardSkeleton(shape = ArtworkShape.FrontPage) }
-                model.count == 0 -> wide { Nothing(stringResource(R.string.title_empty)) }
+                failure != null -> wide { ErrorState(failure.message, stringResource(R.string.try_again), years::retry, Modifier.padding(vertical = Space.Xl)) }
+                years.isLoading -> item { CardSkeleton(shape = ArtworkShape.FrontPage) }
+                years.count == 0 -> wide { Nothing(stringResource(R.string.title_empty)) }
             }
-            for (year in years.rows) {
+            for (year in years.groups) {
                 val label = year.text("label")
                 if (label.isNotEmpty()) wide { SectionTitle(label) }
-                val issues = year.items("issues")
+                val issues = years.membersOf(year)
                 items(issues.size) { IssueCard(issues[it], ways) }
             }
-            items(model.awaited) { CardSkeleton(shape = ArtworkShape.FrontPage) }
+            items(years.awaited) { CardSkeleton(shape = ArtworkShape.FrontPage) }
         }
-        ProblemOver(model.problem.takeIf { years.reading.failure == null }, model::retry)
+        ProblemOver(years.problem.takeIf { years.failure == null }, years::retry)
     }
 }
 

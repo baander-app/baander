@@ -2,14 +2,19 @@ package app.baander.design
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
@@ -19,7 +24,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -72,6 +79,32 @@ internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Mod
     }
     val rules = remember(text) { scriptRules(text.text) }
     BasicText(text, modifier, role.style(rules).copy(color = color))
+}
+
+/** A part of a text. One with an [address] is a link that leads there. */
+@Immutable
+data class LinkPiece(val text: String, val address: String? = null)
+
+/** A text in pieces, of which some are links. No ring fits around a part of a text, so a link with the focus stands on the ring's color. */
+@Composable
+fun LinkedText(pieces: List<LinkPiece>, role: TextRole, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = BaanderTheme.colors
+    val currentOnOpen by rememberUpdatedState(onOpen)
+    val text = remember(pieces, colors) {
+        val styles = TextLinkStyles(
+            SpanStyle(colors.accentText, textDecoration = TextDecoration.Underline),
+            focusedStyle = SpanStyle(colors.background, background = colors.ring),
+            pressedStyle = SpanStyle(background = colors.pressed),
+        )
+        buildAnnotatedString {
+            for (piece in pieces) {
+                val address = piece.address
+                if (address == null) append(piece.text) else withLink(LinkAnnotation.Url(address, styles) { currentOnOpen(address) }) { append(piece.text) }
+            }
+        }
+    }
+    val rules = remember(text) { scriptRules(text.text) }
+    BasicText(text, modifier, role.style(rules).copy(color = colors.foreground))
 }
 
 /** A code that a person types on another device. */

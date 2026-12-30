@@ -2,6 +2,7 @@ package app.baander
 
 import android.content.Context
 import android.os.Looper
+import android.view.inspector.WindowInspector
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
@@ -34,9 +35,14 @@ fun ComposeTestRule.awaitGone(text: String) =
     waitUntil("no $text", 10_000) { onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
 
 /** Waits until every picture in sight is there. Decoded ones come through Android's main queue, which a rule leaves alone. */
-fun ComposeTestRule.awaitPictures(covers: Covers) = waitUntil("the pictures", 10_000) {
+fun ComposeTestRule.awaitPictures(covers: Covers) {
+    waitUntil("the pictures", 10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        covers.awaited == 0
+    }
+    // The last one is drawn with the next frame of its window, which comes through the same queue.
+    runOnIdle { for (window in WindowInspector.getGlobalWindowViews()) window.invalidate() }
     shadowOf(Looper.getMainLooper()).idle()
-    covers.awaited == 0
 }
 
 /** With a screen reader the controls over a page that fills the window stay, however long a slow computer takes to look at them. */

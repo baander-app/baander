@@ -1,12 +1,11 @@
-package app.baander.reading
+package app.baander.core
 
 import android.icu.text.DateFormatSymbols
 import android.icu.text.DateTimePatternGenerator
 import android.icu.util.ULocale
-import app.baander.core.parametersOf
 import kotlinx.serialization.json.JsonObject
 
-/** How this device writes the day or the month of an issue, as the client core takes it. The dates are those of the Gregorian calendar everywhere. */
+/** How this device writes the days and months of issues and episodes, as the client core takes it. The dates are those of the Gregorian calendar everywhere. */
 internal fun dateWords(device: ULocale = ULocale.getDefault(ULocale.Category.FORMAT)): JsonObject {
     val locale = device.setKeywordValue("calendar", "gregorian")
     val patterns = DateTimePatternGenerator.getInstance(locale)
@@ -15,6 +14,7 @@ internal fun dateWords(device: ULocale = ULocale.getDefault(ULocale.Category.FOR
         "day" to patterns.getBestPattern("yMMMMd"),
         "month" to patterns.getBestPattern("yMMMM"),
         "months" to names.getMonths(DateFormatSymbols.FORMAT, DateFormatSymbols.WIDE).toList(),
+        "shortMonths" to names.getMonths(DateFormatSymbols.FORMAT, DateFormatSymbols.ABBREVIATED).toList(),
         "monthsAlone" to names.getMonths(DateFormatSymbols.STANDALONE, DateFormatSymbols.WIDE).toList(),
     )
 }

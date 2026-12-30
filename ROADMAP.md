@@ -972,7 +972,8 @@ plays music, radio, films and series online. Open:
   `use-movie-browse-origin.ts` restores on back navigation while the narrow panel is
   open would move focus to the close button (unreproduced). `PartyAnnouncer` opens the
   modal `PartySheet` by itself when a party ends, which takes focus on a narrow screen.
-- **Audiobooks and podcasts.** The Android app has neither yet. The
+- **Audiobooks and podcasts.** The Android app has played them on emulators only, never on a
+  real phone or tablet or with a screen reader. The
   [plan](docs/plans/2026-12-29-1712-feat-audiobooks-podcasts-plan.md) covers files on the
   disk; subscriptions to feeds need a plan of their own. Safari has not been tried; WebKit
   plays at normal speed while the server still converts a file. The analyser on the

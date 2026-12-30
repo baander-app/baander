@@ -1,7 +1,6 @@
-package app.baander.reading
+package app.baander.core
 
 import android.icu.util.ULocale
-import app.baander.core.Item
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +32,7 @@ class DateWordsTest {
     @Test
     fun aMonthAloneCanHaveAnotherFormThanAfterADay() {
         val words = Item(dateWords(ULocale.forLanguageTag("pl-PL")))
+        assertEquals("sty", words.texts("shortMonths").first())
         assertEquals("stycznia" to "styczeń", words.texts("months").first() to words.texts("monthsAlone").first())
     }
 }

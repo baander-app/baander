@@ -64,8 +64,8 @@ fun Tabs(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: 
 }
 
 /**
- * The kinds of media along the bottom of a phone, as words. They share one row while every word fits, and take two
- * rows at a large text size, so that none is cut.
+ * The kinds of media along the bottom of a phone, as words. They share one row while every word fits. With many kinds or
+ * at a large text size they take as many rows as it needs, so that none is cut.
  */
 @Composable
 fun BottomWords(words: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -82,8 +82,7 @@ fun BottomWords(words: List<String>, current: Int, onSelect: (Int) -> Unit, modi
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val needs = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
-        val perRow = if (needs.sum() <= width) needs.size else (needs.size + 1) / 2
-        val rows = needs.indices.chunked(perRow).map { row ->
+        val rows = rowsOf(needs, width).map { row ->
             // Columns of one width, unless a long word needs some of what the others leave.
             val equal = width / row.size
             val spare = (width - row.sumOf { needs[it] }).coerceAtLeast(0) / row.size
@@ -106,6 +105,17 @@ fun BottomWords(words: List<String>, current: Int, onSelect: (Int) -> Unit, modi
             }
         }
     }
+}
+
+/** Which words stand in each row: in as few rows as possible, with the same number in each while that fits. */
+private fun rowsOf(needs: List<Int>, width: Int): List<List<Int>> {
+    val filled = mutableListOf(mutableListOf<Int>())
+    for (index in needs.indices) {
+        val row = filled.last()
+        if (row.isEmpty() || row.sumOf { needs[it] } + needs[index] <= width) row += index else filled += mutableListOf(index)
+    }
+    val even = needs.indices.chunked((needs.size + filled.size - 1) / filled.size)
+    return if (even.all { row -> row.sumOf { needs[it] } <= width }) even else filled
 }
 
 /** What stays along the lower edge of a phone under every page: the [BottomWords], and above them what plays. */

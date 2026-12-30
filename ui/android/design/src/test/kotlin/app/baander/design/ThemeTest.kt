@@ -71,8 +71,7 @@ class ThemeTest {
         assertEquals(Form.Tv to background(Mood.Dark), shown())
     }
 
-    private fun showWords(width: Dp): List<Dp> {
-        val words = listOf("Music", "Movies", "TV", "Radio", "Search")
+    private fun showWords(width: Dp, words: List<String> = listOf("Music", "Movies", "TV", "Radio", "Search")): List<Dp> {
         compose.setContent { BaanderTheme(form = Form.Phone) { Box(Modifier.width(width)) { BottomWords(words, 0, {}, Modifier.fillMaxWidth()) } } }
         return words.map { word ->
             val node = compose.onNodeWithText(word)
@@ -88,7 +87,26 @@ class ThemeTest {
     @Test
     fun theBottomWordsTakeTwoRowsWhenOneCutsThem() {
         RuntimeEnvironment.setFontScale(2f)
-        assertEquals(listOf(0, 0, 0, 1, 1), showWords(360.dp).let { tops -> tops.map { tops.distinct().sorted().indexOf(it) } })
+        assertEquals(listOf(0, 0, 0, 1, 1), rowsOf(showWords(360.dp)))
+    }
+
+    private val everyWord = listOf("Music", "Movies", "TV", "Radio", "Podcasts", "Audiobooks", "Reading", "Search")
+    private fun rowsOf(tops: List<Dp>) = tops.map { tops.distinct().sorted().indexOf(it) }
+
+    @Test
+    fun eightBottomWordsStandInTwoEvenRows() = assertEquals(listOf(0, 0, 0, 0, 1, 1, 1, 1), rowsOf(showWords(360.dp, everyWord)))
+
+    @Test
+    fun theBottomWordsTakeAsManyRowsAsALargeTextNeeds() {
+        RuntimeEnvironment.setFontScale(2f)
+        // Three of the long words have no room beside each other here.
+        assertEquals(listOf(0, 0, 0, 0, 1, 1, 2, 2), rowsOf(showWords(360.dp, everyWord)))
+    }
+
+    @Test
+    fun theRowsAreEvenWhereEveryWordFitsSo() {
+        RuntimeEnvironment.setFontScale(2f)
+        assertEquals(listOf(0, 0, 0, 1, 1, 1, 2, 2), rowsOf(showWords(412.dp, everyWord)))
     }
 
     @Test

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.baander.Page
 import app.baander.R
 import app.baander.design.IconButton
 import app.baander.design.ListRow
@@ -35,7 +36,9 @@ import app.baander.design.TextRole
 import app.baander.design.ToggleButton
 import app.baander.design.clock
 import app.baander.design.rememberStepChoice
+import app.baander.library.Ways
 import app.baander.library.rowPadding
+import app.baander.playback.service.Playback
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.time.Duration.Companion.seconds
@@ -72,6 +75,14 @@ internal fun SpokenTools(playing: Playing, showsChapters: Boolean, onChapters: (
     }
 }
 
+/** Leads to the page of the book or the episode that plays, with everything that is known of it. */
+@Composable
+internal fun ToPage(playback: Playback, ways: Ways) = if (playback.episode) {
+    IconButton(Lucide.Podcast, stringResource(R.string.open_episode), { ways.open(Page.PodcastEpisode(playback.id)) })
+} else {
+    IconButton(Lucide.BookHeadphones, stringResource(R.string.open_audiobook), { ways.open(Page.Audiobook(playback.id)) })
+}
+
 @Composable
 internal fun BackToMusic(playing: Playing) = IconButton(Lucide.ListMusic, stringResource(R.string.back_to_music), playing::returnToMusic)
 
@@ -89,7 +100,7 @@ private fun sleepText(sleep: Spoken.Sleep?): String {
 }
 
 @Composable
-private fun ColumnScope.Speeds(spoken: Spoken, onChoose: (Double) -> Unit) {
+internal fun ColumnScope.Speeds(spoken: Spoken, onChoose: (Double) -> Unit) {
     val choice = rememberStepChoice(spoken.stepOf(spoken.rate), spoken.rateSteps) { onChoose(spoken.rateOf(it)) }
     val shown = rateText(spoken.rateOf(choice.shown))
     val step = spoken.stepOf(spoken.rate)

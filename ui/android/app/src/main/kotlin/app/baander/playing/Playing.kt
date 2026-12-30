@@ -85,8 +85,8 @@ data class Queue(
     }
 }
 
-/** Something to play for which a person chooses the device. [parameters] reads what the core's `queue.start` or `video.open` takes. */
-class Start(val title: String, val parameters: suspend () -> JsonObject)
+/** Something to play for which a person chooses the device. [parameters] reads what the core's [operation] takes besides that. */
+class Start(val title: String, val operation: String = "playback.startOn", val parameters: suspend () -> JsonObject)
 
 /**
  * What plays, here or on another device of the person, and what they can do with it. It is nothing while the app has no
@@ -139,6 +139,9 @@ class Playing(private val core: ClientCore, private val news: News) {
 
     fun isSong(id: String) = isCurrent("song", id)
     fun isStation(id: String) = isCurrent("station", "radio:$id")
+
+    /** Whether the player has this book or episode open. */
+    fun isOpen(item: Item) = isCurrent("spoken", item.id)
 
     private fun isCurrent(kind: String, id: String) = playback.kind == kind && playback.id == id
 
@@ -223,7 +226,7 @@ class Playing(private val core: ClientCore, private val news: News) {
     fun startOn(device: Device, start: Start) = news.work {
         val title = start.parameters()
         news.tell(Item(title).text("notice"))
-        ask(device, "playback.startOn", title)
+        ask(device, start.operation, title)
     }
 
     private suspend fun ask(device: Device, name: String, parameters: JsonObject) {

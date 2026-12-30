@@ -56,7 +56,7 @@ object SamplePlaying {
     }
 
     private const val BOOK_LENGTH = 49_854
-    private val CHAPTERS = listOf(
+    val CHAPTERS = listOf(
         "Low Tide" to 0, "The Second Keeper" to 4_300, "What the Storm Left on the Rocks below the Lighthouse" to 9_120,
         "The Keeper Takes Over the Lamp" to 17_805, "Chapter 5" to 18_992, "A Letter from the Mainland" to 25_400, "Fog" to 33_010, "The Long Night" to 41_777,
     )

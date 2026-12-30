@@ -32,6 +32,8 @@ interface PlaybackCore {
 @Serializable
 data class Playback(
     val kind: String = "",
+    /** With the kind `spoken`: a podcast episode, and not a book. */
+    val episode: Boolean = false,
     val id: String = "",
     val title: String = "",
     val subtitle: String = "",

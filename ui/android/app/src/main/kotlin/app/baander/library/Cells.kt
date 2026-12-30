@@ -42,6 +42,7 @@ import app.baander.design.ErrorState
 import app.baander.design.Notice
 import app.baander.design.Skeleton
 import app.baander.design.Space
+import app.baander.start.outdented
 
 /** Rows reach over the margin of the page, so that their text stands in line with it while their fill does not. */
 val rowPadding: PaddingValues
@@ -141,7 +142,8 @@ fun LongCards(
             CardGrid(shape, Modifier.fillMaxSize(), state) {
                 if (head != null) wide(head)
                 if (total == null) item { CardSkeleton(shape = shape) }
-                if (total == 0) wide { empty() }
+                // What says that has a margin of its own.
+                if (total == 0) wide { Box(Modifier.outdented(BaanderTheme.pageMargin)) { empty() } }
                 items(total ?: 0, ::keyOf) { index -> list[index]?.let { card(it) } ?: CardSkeleton(shape = shape) }
             }
             ProblemOver(list.problem, list::retry)

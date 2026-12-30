@@ -44,7 +44,7 @@ class HomeTest {
 
     @Test
     fun anAccountWithoutALibraryHearsWhomToAsk() {
-        core.show("library.mediaTypes", """{"value":{"types":["music","movies","tv"],"filled":["podcasts"]}}""")
+        core.show("library.mediaTypes", """{"value":{"types":["music","movies","tv"],"filled":["concerts"]}}""")
         open()
         await("Nothing to play yet")
         compose.onNodeWithText("Check again").performClick()

@@ -20,6 +20,10 @@ enum class Section(@param:StringRes val title: Int) {
     Playlists(R.string.section_playlists),
     AllMovies(R.string.section_all_movies),
     AllTitles(R.string.section_all_titles),
+    AllAudiobooks(R.string.section_all_audiobooks),
+    Authors(R.string.section_authors),
+    BookSeries(R.string.section_series),
+    AllShows(R.string.section_all_shows),
     Shows(R.string.section_shows),
     Genres(R.string.section_genres),
     Favorites(R.string.section_favorites),
@@ -39,10 +43,16 @@ enum class Kind(@param:StringRes val title: Int, val key: String?, vararg val se
     Movies(R.string.kind_movies, "movies", Section.Home, Section.AllMovies, Section.Genres, Section.Favorites),
     Tv(R.string.kind_tv, "tv", Section.Home, Section.Shows),
     Radio(R.string.kind_radio, null, Section.Starred, Section.Stations),
+    Podcasts(R.string.kind_podcasts, "podcasts", Section.Home, Section.AllShows),
+    Audiobooks(R.string.kind_audiobooks, "audiobooks", Section.Home, Section.AllAudiobooks, Section.Authors, Section.BookSeries),
 
-    /** Magazines and newspapers, which a TV does not offer. The core calls them by the name of a library for books. */
+    /** Magazines and newspapers. The core calls them by the name of a library for books. */
     Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles),
     Search(R.string.kind_search, null),
+    ;
+
+    /** Nobody reads or listens to books and podcasts on a TV. */
+    val isOnTv get() = this !in listOf(Podcasts, Audiobooks, Reading)
 }
 
 /** Where in the library a person is: the open kind, and in each kind the section that was shown last. */

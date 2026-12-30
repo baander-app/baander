@@ -98,11 +98,11 @@ fun Card(
     }
 }
 
-/** Issues have from none to three lines under their title. The room for two is always there, so that the cards of a row end in line. */
+/** Issues and books have from none to three lines under their title. The room for two is always there, so that the cards of a row end in line. */
 @Composable
 private fun CardTexts(shape: ArtworkShape, modifier: Modifier = Modifier, texts: @Composable ColumnScope.() -> Unit) {
     val sides = if (shape == ArtworkShape.Poster) 10.dp else 12.dp
-    val least = if (shape == ArtworkShape.FrontPage) TextRole.BodySm.lineRoom + TextRole.Caption.lineRoom * 2 else 0.dp
+    val least = if (shape == ArtworkShape.FrontPage || shape == ArtworkShape.Book) TextRole.BodySm.lineRoom + TextRole.Caption.lineRoom * 2 else 0.dp
     Column(modifier.padding(start = sides, top = 8.dp, end = sides, bottom = sides).heightIn(min = least), content = texts)
 }
 
@@ -152,16 +152,22 @@ fun BoxScope.InitialMark(name: String, text: String = initialOf(name)) {
     }
 }
 
+/** Stands for a book or a podcast without a cover. */
+@Composable
+fun BoxScope.IconMark(icon: Lucide) = BoxWithConstraints(Modifier.matchParentSize().background(BaanderTheme.colors.muted), Alignment.Center) {
+    Icon(icon, size = maxWidth * 0.36f, color = BaanderTheme.colors.mutedForeground, line = 1.5f)
+}
+
 /** How wide a card of this shape is in a [Shelf]. */
 val ArtworkShape.shelfWidth: Dp
     @Composable get() = when (BaanderTheme.form) {
         Form.Phone -> when (this) {
-            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 148.dp
+            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage, ArtworkShape.Book -> 148.dp
             ArtworkShape.Poster -> 116.dp
             ArtworkShape.Wide -> 248.dp
         }
         Form.Tablet -> when (this) {
-            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 168.dp
+            ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage, ArtworkShape.Book -> 168.dp
             ArtworkShape.Poster -> 132.dp
             ArtworkShape.Wide -> 272.dp
         }
@@ -227,7 +233,7 @@ fun CardGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     val leastWidth = when (shape) {
-        ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage -> 156.dp
+        ArtworkShape.Square, ArtworkShape.Round, ArtworkShape.FrontPage, ArtworkShape.Book -> 156.dp
         ArtworkShape.Poster -> if (BaanderTheme.form == Form.Phone) 108.dp else 132.dp
         ArtworkShape.Wide -> 248.dp
     }

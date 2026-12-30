@@ -11,6 +11,7 @@
     <string name="edit">Edit</string>
     <string name="not_now">Not now</string>
     <string name="off">Off</string>
+    <string name="pause">Pause</string>
     <string name="play">Play</string>
     <string name="shuffle">Shuffle</string>
     <string name="sign_out">Sign out</string>
@@ -18,8 +19,10 @@
     <string name="undo">Undo</string>
 
     <!-- The words along the lower edge of a phone. -->
+    <string name="kind_audiobooks">Audiobooks</string>
     <string name="kind_movies">Movies</string>
     <string name="kind_music">Music</string>
+    <string name="kind_podcasts">Podcasts</string>
     <string name="kind_radio">Radio</string>
     <string name="kind_reading">Reading</string>
     <string name="kind_search">Search</string>
@@ -27,13 +30,17 @@
 
     <!-- The sections of a kind, as tabs under its title. -->
     <string name="section_albums">Albums</string>
+    <string name="section_all_audiobooks">All audiobooks</string>
     <string name="section_all_movies">All movies</string>
+    <string name="section_all_shows">All shows</string>
     <string name="section_all_titles">All titles</string>
     <string name="section_artists">Artists</string>
+    <string name="section_authors">Authors</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_genres">Genres</string>
     <string name="section_home">Home</string>
     <string name="section_playlists">Playlists</string>
+    <string name="section_series">Series</string>
     <string name="section_shows">Shows</string>
     <string name="section_songs">Songs</string>
     <string name="section_starred">Starred</string>
@@ -41,8 +48,10 @@
 
     <!-- The shelves of the start pages. -->
     <string name="shelf_continue">Continue watching</string>
+    <string name="shelf_continue_listening">Continue listening</string>
     <string name="shelf_continue_reading">Continue reading</string>
     <string name="shelf_issues">Issues</string>
+    <string name="shelf_newest_episodes">Newest episodes</string>
     <string name="shelf_not_played">Not played in a while</string>
     <string name="shelf_recently_added">Recently added</string>
     <string name="shelf_recently_played">Recently played</string>
@@ -53,12 +62,23 @@
     <!-- Lists without anything in them. -->
     <string name="albums_empty">There are no albums yet.</string>
     <string name="artists_empty">There are no artists yet.</string>
+    <string name="audiobooks_empty">There are no audiobooks yet. They appear here after a library scan.</string>
+    <string name="audiobooks_not_found">No audiobook has these words in its title, its series or the names of its authors and narrators.</string>
+    <string name="authors_empty">There are no authors yet. They appear here with their audiobooks.</string>
+    <string name="authors_not_found">No author has this name.</string>
+    <string name="books_none">There are no audiobooks here.</string>
+    <string name="episodes_empty">This podcast has no episodes.</string>
+    <string name="episodes_not_found">No episode has these words in its title.</string>
     <string name="favorite_movies_empty">You have no favorite movies yet. Hold a poster to add one.</string>
     <string name="favorites_empty">You have no favorites yet. Hold a song or a cover to add one.</string>
     <string name="genre_empty">There is nothing in this genre.</string>
     <string name="genres_empty">There are no genres yet.</string>
     <string name="movies_empty">There are no movies yet.</string>
     <string name="playlists_empty">You have no playlists yet.</string>
+    <string name="podcasts_empty">There are no podcasts yet. Bånder does not subscribe to podcasts itself. Episodes appear here when somebody puts them into the folder of a podcast library, by hand or with a download program, and the library is scanned.</string>
+    <string name="podcasts_not_found">No podcast has these words in its title or the name of its author.</string>
+    <string name="series_empty">There are no series yet. A book belongs to one when its files or folders name it.</string>
+    <string name="series_not_found">No series has this name.</string>
     <string name="shows_empty">There are no shows yet.</string>
     <string name="songs_empty">There are no songs yet.</string>
     <string name="title_empty">This title has no issues.</string>
@@ -74,6 +94,7 @@
     <string name="menu_details">Details</string>
     <string name="menu_play_next">Play next</string>
     <string name="menu_play_on">Play on…</string>
+    <string name="menu_podcast">Go to podcast</string>
     <string name="menu_remove_favorite">Remove from favorites</string>
     <string name="menu_remove_song">Remove from this playlist</string>
     <string name="menu_star">Add to starred</string>
@@ -96,6 +117,41 @@
     <string name="play_episode">Play %1$s</string>
     <string name="resume_episode">Resume %1$s</string>
     <string name="shelf_similar">More like this</string>
+
+    <!-- The pages of audiobooks and podcasts. -->
+    <string name="audiobook_no_chapters">This audiobook has no chapters.</string>
+    <string name="audiobooks_hint">Search audiobooks</string>
+    <string name="authors_hint">Search authors</string>
+    <string name="episodes_hint">Words of a title</string>
+    <string name="podcasts_hint">Search podcasts</string>
+    <string name="series_hint">Search series</string>
+    <!-- What stands under a name that leads to its page. -->
+    <string name="author">Author</string>
+    <string name="book_series">Series</string>
+    <string name="podcast">Podcast</string>
+    <string name="read_by">Read by %1$s</string>
+    <plurals name="books">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
+    <!-- The button beside an episode, for a screen reader: Play The old pier -->
+    <string name="continue_named">Continue %1$s</string>
+    <string name="pause_named">Pause %1$s</string>
+    <string name="play_named">Play %1$s</string>
+    <string name="notes">Notes</string>
+    <string name="notes_empty">This episode has no notes.</string>
+    <string name="link_no_app">No app on this device can open the link.</string>
+    <!-- How a list is sorted. -->
+    <string name="order">Order</string>
+    <!-- Order: Title -->
+    <string name="order_of">Order: %1$s</string>
+    <string name="order_author">Author</string>
+    <string name="order_newest_episode">Newest episode</string>
+    <string name="order_newest_first">Newest first</string>
+    <string name="order_oldest_first">Oldest first</string>
+    <string name="order_title">Title</string>
+    <string name="speed_of_show">Speed of this podcast</string>
+    <string name="speed_default">Use the default speed, %1$s</string>
 
     <!-- Magazines and newspapers. -->
     <string name="all_issues">All issues of this title</string>
@@ -181,9 +237,11 @@
     <!-- Search. -->
     <!-- Leads from titles and issues that were found by name to the pages that have the words. -->
     <string name="search_pages">Search inside the issues</string>
+    <string name="search_episodes">Podcast episodes</string>
     <string name="search_hint">Search your library</string>
     <string name="search_recent">Recent</string>
     <string name="search_nothing">Nothing in your library matches “%1$s”.</string>
+    <string name="search_shows">Podcasts</string>
     <!-- The name of a queue that somebody has started from the results of a search. -->
     <string name="search_queue">Search: %1$s</string>
 
@@ -220,6 +278,9 @@
     <string name="devices_play_on">Play on another device</string>
 
     <!-- Books and podcast episodes. -->
+    <!-- Lead from what plays to its page. -->
+    <string name="open_audiobook">Show the audiobook</string>
+    <string name="open_episode">Show the episode</string>
     <string name="back_to_music">Back to music</string>
     <string name="chapters">Chapters</string>
     <string name="next_chapter">Next chapter</string>
@@ -317,7 +378,9 @@
 
     <!-- An account that can see no library. -->
     <string name="no_library_title">Nothing to play yet</string>
-    <string name="no_library_text">Your account can see no music, films or series on this server. Ask the person who runs it to give you a library.</string>
+    <string name="no_library_text">Your account can see no music, films, series, podcasts, audiobooks or magazines on this server. Ask the person who runs it to give you a library.</string>
+    <!-- A TV offers only these. -->
+    <string name="no_library_tv_text">Your account can see no music, films or series on this server. Ask the person who runs it to give you a library.</string>
     <string name="no_library_check">Check again</string>
 
     <string name="settings">Settings</string>

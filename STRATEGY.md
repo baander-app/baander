@@ -85,10 +85,10 @@ Music and movies are the main browser workflows; other media categories have inc
 | Media Type | Status |
 |------------|--------|
 | Magazines and newspapers | PDF files as titles and issues, with a reader in the web app, the desktop app and the Android app on phones and tablets |
-| Audiobooks | Files on the disk as books with chapters, in the web app and the desktop app; the Android app does not show them yet |
+| Audiobooks | Files on the disk as books with chapters, in the web app, the desktop app and the Android app on phones and tablets |
 | eBooks/Comics | None; EPUB and comic files are not read |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
-| Podcasts | Episodes on the disk as shows, in the web app and the desktop app; no subscriptions to feeds |
+| Podcasts | Episodes on the disk as shows, in the web app, the desktop app and the Android app on phones and tablets; no subscriptions to feeds |
 
 ## Work Tracks & Bounded Context Mapping
 
@@ -172,7 +172,7 @@ Music and movies are the main browser workflows; other media categories have inc
 - **Backend:** 22 bounded contexts under `src/`.
 - **Video:** Movies, TV episodes and DVD/Blu-ray disc backups play in the browser through copy or encode delivery; disc backups also offer their authored menus (since 2026-12-02).
 - **Native client:** The Qt client is the desktop app, with a TV mode beside it, and runs on Linux. Its macOS and Windows packages and the TV box have not run on real hardware.
-- **Mobile:** A native Android app for phones, tablets and Android TV plays music, radio, films and series online (`ui/android`). It has run on emulators only and is not released yet. A native HarmonyOS app is planned after it, and a native iOS app is planned.
+- **Mobile:** A native Android app for phones, tablets and Android TV plays music, radio, films, series, audiobooks and podcasts online (`ui/android`). It has run on emulators only and is not released yet. A native HarmonyOS app is planned after it, and a native iOS app is planned.
 - **Status:** Internal daily use on the developer's own instance. Not yet released.
 
 ## Near-Term Goals

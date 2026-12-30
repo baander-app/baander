@@ -57,10 +57,10 @@ enum class HomeShelf(@param:StringRes val title: Int, val section: Section?) {
 
 /**
  * A start page: shelves under each other. One that has nothing leaves no gap, and one that cannot be read is named once
- * for all of them.
+ * for all of them. [empty] says that all have nothing.
  */
 @Composable
-fun StartPage(readings: List<Shown>, shelves: LazyListScope.() -> Unit) {
+fun StartPage(readings: List<Shown>, empty: String = stringResource(R.string.home_empty), shelves: LazyListScope.() -> Unit) {
     Following(*readings.toTypedArray())
     val failed = readings.filter { it.reading.failure != null }
     val retry = { for (reading in failed) reading.retry() }
@@ -93,7 +93,7 @@ fun StartPage(readings: List<Shown>, shelves: LazyListScope.() -> Unit) {
             ErrorState(failed.first().reading.failure?.message.orEmpty(), stringResource(R.string.try_again), retry)
         }
         readings.any { it.reading.loading } -> Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
-        else -> Nothing(stringResource(R.string.home_empty))
+        else -> Nothing(empty)
     }
 }
 

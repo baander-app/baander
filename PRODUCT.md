@@ -64,7 +64,7 @@ Mechanisms that support the claim:
 | Web app, including administration | `ui/web` | The most complete client. Runs in desktop and phone browsers. |
 | Public website and manuals | `ui/site`, `docs-book` | Live at baander.app. Static pages that work without an account or a server. |
 | Native client, desktop window and TV mode | `ui/qt` | Runs on Linux. The macOS and Windows packages have not run on those systems, and the TV box checks on real hardware are open. |
-| Android app for phones, tablets and Android TV | `ui/android` | Plays music, radio, films and series online. It has run on emulators only and is not released yet. |
+| Android app for phones, tablets and Android TV | `ui/android` | Plays music, radio, films, series, audiobooks and podcasts online. It has run on emulators only and is not released yet. |
 | iOS, Apple TV and HarmonyOS apps | none yet | Planned. |
 
 The platform is `adaptive` because one product spans these systems. The web app and the
@@ -87,10 +87,10 @@ found; catalog work may still be running.
   complete. EPUB books, comics and concerts do not work yet.
 - **Magazines and newspapers** in PDF files are read in the web app, the desktop app and the
   Android app on phones and tablets.
-- **Audiobooks** play in the web app and the desktop app, with chapters, speed and a sleep
-  timer. The Android app does not show them yet.
-- **Podcasts** play from episodes on the disk, in the web app and the desktop app. Bånder does
-  not subscribe to feeds.
+- **Audiobooks** play in the web app, the desktop app and the Android app on phones and
+  tablets, with chapters, speed and a sleep timer.
+- **Podcasts** play from episodes on the disk, in the same apps. Bånder does not subscribe
+  to feeds.
 - **Smart playlists** store their rules but do not evaluate them, so they select no music.
 - **Casting.** Safari offers AirPlay through the system's own picker; it has not been
   tried on a physical receiver. Chromecast and DLNA are in development, and the published

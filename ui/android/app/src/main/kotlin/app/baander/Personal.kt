@@ -17,6 +17,7 @@ import app.baander.library.PlaylistPicker
 import app.baander.library.SeriesModel
 import app.baander.library.Viewing
 import app.baander.playing.Playing
+import app.baander.listening.ListeningModel
 import app.baander.reading.LeftPage
 import app.baander.reading.ReadingModel
 import app.baander.search.SearchModel
@@ -37,10 +38,11 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     val viewing = Viewing(core, news)
     val film = FilmModel(core, news)
     val reading = ReadingModel(core, news)
+    val listening = ListeningModel(core, news, playing)
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account, isShared)
-    val search = SearchModel(core, library, reading, isShared)
+    val search = SearchModel(core, library, reading, listening, isShared)
     val settings = SettingsModel(core, scope)
 
     private val details = mutableMapOf<Page, Any>()
@@ -55,6 +57,12 @@ class Personal(private val core: ClientCore, private val account: String, val sc
     fun series(page: Page.Series) = detail(page) { SeriesModel(core, page.id) }
     fun publication(page: Page.Publication) = detail(page) { reading.publication(page.id) }
     fun issue(page: Page.Issue) = detail(page) { reading.issue(page.id) }
+
+    fun audiobook(page: Page.Audiobook) = detail(page) { listening.book(page.id) }
+    fun author(page: Page.Author) = detail(page) { listening.booksBy(page.name) }
+    fun bookSeries(page: Page.BookSeries) = detail(page) { listening.booksOf(page.name) }
+    fun podcastShow(page: Page.PodcastShow) = detail(page) { listening.show(page.id) }
+    fun podcastEpisode(page: Page.PodcastEpisode) = detail(page) { listening.episode(page.id) }
 
     fun pageSearch(page: Page.PageSearch) = detail(page) { reading.pagesWith(page.words) }
 

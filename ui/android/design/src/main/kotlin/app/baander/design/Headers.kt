@@ -44,15 +44,21 @@ fun PageHead(title: String, modifier: Modifier = Modifier, end: @Composable RowS
 
 /** The top of a page that lies over another one, with the way back to it. A page whose content names it has no [title]. */
 @Composable
-fun BackBar(title: String?, onBack: () -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) {
+fun BackBar(title: String?, onBack: () -> Unit, modifier: Modifier = Modifier, end: @Composable RowScope.() -> Unit = {}) = BackBar(onBack, modifier) {
+    if (title == null) Spacer(Modifier.weight(1f)) else Text(title, TextRole.Subtitle, Modifier.weight(1f), cut = true, heading = true)
+    end()
+}
+
+/** The same with everything beside the way back in [content]. */
+@Composable
+fun BackBar(onBack: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
         modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(start = 4.dp, end = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(Lucide.ChevronLeft, stringResource(R.string.design_back), onBack)
-        if (title == null) Spacer(Modifier.weight(1f)) else Text(title, TextRole.Subtitle, Modifier.weight(1f), cut = true, heading = true)
-        end()
+        content()
     }
 }
 

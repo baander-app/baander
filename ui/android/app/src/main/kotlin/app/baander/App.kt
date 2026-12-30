@@ -29,6 +29,10 @@ import app.baander.library.Place
 import app.baander.library.PlaylistPage
 import app.baander.library.SeriesPage
 import app.baander.library.Ways
+import app.baander.listening.AudiobookPage
+import app.baander.listening.BooksPage
+import app.baander.listening.PodcastEpisodePage
+import app.baander.listening.PodcastShowPage
 import app.baander.reading.IssuePage
 import app.baander.reading.PageSearchPage
 import app.baander.reading.PublicationPage
@@ -65,6 +69,14 @@ sealed interface Page : NavKey {
     /** A magazine or a newspaper with its issues. */
     @Serializable data class Publication(val id: String) : Page
     @Serializable data class Issue(val id: String) : Page
+
+    @Serializable data class Audiobook(val id: String) : Page
+
+    /** The books of an author or a series, which the server knows by their names. */
+    @Serializable data class Author(val name: String) : Page
+    @Serializable data class BookSeries(val name: String) : Page
+    @Serializable data class PodcastShow(val id: String) : Page
+    @Serializable data class PodcastEpisode(val id: String) : Page
 
     /** The pages of all issues that have these words. */
     @Serializable data class PageSearch(val words: String) : Page
@@ -166,6 +178,11 @@ private fun PersonalPage(
         is Page.Series -> Inside { SeriesPage(remember(page) { personal.series(page) }, ways, onBack) }
         is Page.Publication -> Inside { PublicationPage(remember(page) { personal.publication(page) }, ways, onBack) }
         is Page.Issue -> Inside { IssuePage(remember(page) { personal.issue(page) }, ways, onBack) }
+        is Page.Audiobook -> Inside { AudiobookPage(remember(page) { personal.audiobook(page) }, ways, onBack) }
+        is Page.Author -> Inside { BooksPage(remember(page) { personal.author(page) }, page.name, isSeries = false, ways, onBack) }
+        is Page.BookSeries -> Inside { BooksPage(remember(page) { personal.bookSeries(page) }, page.name, isSeries = true, ways, onBack) }
+        is Page.PodcastShow -> Inside { PodcastShowPage(remember(page) { personal.podcastShow(page) }, ways, onBack) }
+        is Page.PodcastEpisode -> Inside { PodcastEpisodePage(remember(page) { personal.podcastEpisode(page) }, ways, onBack) }
         is Page.PageSearch -> Inside { PageSearchPage(page.words, remember(page) { personal.pageSearch(page) }, ways, onBack) }
         is Page.Reader -> ReaderPage(page, personal, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }

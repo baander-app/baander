@@ -83,7 +83,7 @@ fun TroublePage(text: String, onRetry: () -> Unit, onAnotherServer: (() -> Unit)
 @Composable
 fun NoLibraryPage(onCheck: () -> Unit) = Column(Modifier.padding(PageSpace).widthIn(max = 480.dp), Arrangement.spacedBy(12.dp)) {
     Text(stringResource(R.string.no_library_title), TextRole.TitleLg, heading = true)
-    Quiet(stringResource(R.string.no_library_text))
+    Quiet(stringResource(R.string.no_library_tv_text))
     Button(stringResource(R.string.no_library_check), onCheck, Modifier.padding(top = 8.dp).spot("check", Rank.First), ButtonKind.Primary)
 }
 

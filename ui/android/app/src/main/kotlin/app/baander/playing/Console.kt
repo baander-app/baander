@@ -120,6 +120,7 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
         Artwork(playback, Radius.Md, Modifier.size(48.dp))
         if (playback.isSpoken) {
             BookLines(playing, Modifier.weight(1f))
+            ToPage(playback, ways)
             if (playing.spoken.canReturnToMusic) BackToMusic(playing)
             return@Row
         }
@@ -170,7 +171,7 @@ private fun BookLines(playing: Playing, modifier: Modifier) = BoxWithConstraints
 }
 
 /** Lets what a finger presses reach 10 dp beyond its line above and below, where the padding and the texts are. */
-private fun Modifier.overlapping(): Modifier = layout { measurable, constraints ->
+internal fun Modifier.overlapping(): Modifier = layout { measurable, constraints ->
     val control = measurable.measure(constraints)
     val over = 10.dp.roundToPx()
     layout(control.width, control.height - 2 * over) { control.place(0, -over) }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Library(Form.Phone, { WithoutAndWithFocus { LibrarySample() } }),
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
     Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
+    Listening(Form.Phone, { WithoutAndWithFocus { ListeningSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
     PressedAndHovered(Form.Phone, { PressedAndHoveredSample() }),
@@ -288,6 +290,33 @@ private fun ReadingSample() = Stack {
         PassageRow("Page 12", passage, {}, isSelected = true)
         PassageRow("Page 100", passage, {}, isWide = true)
     }
+}
+
+/** What the pages of audiobooks and podcasts add: covers of another form, episodes with a Play button, and notes with links. */
+@Composable
+private fun ListeningSample() = Stack {
+    BackBar({}) {
+        Text("Ropes", TextRole.Subtitle, Modifier.weight(1f))
+        Button("Details", {})
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val width = Modifier.width(ArtworkShape.Book.shelfWidth)
+        Card("The Lamp on Hollow Point", {}, width, shape = ArtworkShape.Book, lines = listOf(CardLine("Ada Winter"), CardLine("8 h 38 min left"))) {
+            Box(Modifier.align(Alignment.Center).fillMaxHeight().aspectRatio(0.65f)) { Cover() }
+        }
+        Card("Tide Tables for Beginners", {}, width, shape = ArtworkShape.Book, lines = listOf(CardLine("Finished", isDone = true))) { IconMark(Lucide.BookHeadphones) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val play = @Composable { IconButton(Lucide.Play, "Play", {}, solid = true) }
+        val length = @Composable { Text("18 min", TextRole.BodySm, color = BaanderTheme.colors.mutedForeground) }
+        ListRow("The winter that the bay froze", {}, subtitle = "28 Dec 2026 · Episode 7", start = { play() }, end = { length() })
+        ListRow(
+            "The winter that the bay froze", {}, subtitle = "Atlas of Small Inventions", subtitleEnd = " · 28 Dec 2026", isPlaying = true,
+            shape = ArtworkShape.Book, start = { play() }, end = { length() },
+        ) { IconMark(Lucide.Podcast) }
+    }
+    val notes = listOf(LinkPiece("Pictures and a <b>map</b>: "), LinkPiece("https://harbour-talk.baander.app/ropes", "https://harbour-talk.baander.app/ropes"), LinkPiece(" and more."))
+    LinkedText(notes, TextRole.Body, {})
 }
 
 /** A page that is not as high as its place. */

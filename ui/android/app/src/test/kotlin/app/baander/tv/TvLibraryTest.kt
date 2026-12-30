@@ -499,8 +499,9 @@ class TvLibraryTest {
     }
 
     @Test
-    fun aTvNeverOffersMagazines() {
-        tv.core.show("library.mediaTypes", """{"value":{"types":["music","ebooks"],"filled":["music","ebooks"]}}""")
+    fun aTvNeverOffersMagazinesPodcastsOrAudiobooks() {
+        val others = """"ebooks","podcasts","audiobooks""""
+        tv.core.show("library.mediaTypes", """{"value":{"types":["music",$others],"filled":["music",$others]}}""")
         open()
         remote.left()
         remote.down()
@@ -508,12 +509,13 @@ class TvLibraryTest {
         remote.down()
         assertEquals("Search", remote.focused)
         // For a TV an account that sees nothing else has no library.
-        tv.core.show("library.mediaTypes", """{"value":{"types":["music","ebooks"],"filled":["ebooks"]}}""")
+        tv.core.show("library.mediaTypes", """{"value":{"types":["music",$others],"filled":[$others]}}""")
         compose.await("Nothing to play yet")
+        compose.await("no music, films or series")
         remote.go(Entry.Search)
         tv.miraOnTv.search.field.edit { append("harb") }
         compose.await("Harbour 88")
-        assertTrue("search.reading" !in tv.core.followed)
+        for (search in listOf("search.reading", "search.podcasts", "search.audiobooks")) assertTrue(search, search !in tv.core.followed)
     }
 
     @Test

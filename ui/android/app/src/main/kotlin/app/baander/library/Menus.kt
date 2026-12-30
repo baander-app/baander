@@ -113,10 +113,10 @@ fun stationMenu(ways: Ways, station: Item, isStarred: Boolean): List<MenuItem> =
 
 /** Starts it on another device, where there is one. */
 @Composable
-private fun playOn(ways: Ways, title: String, parameters: suspend () -> JsonObject): MenuItem? {
+internal fun playOn(ways: Ways, title: String, operation: String = "playback.startOn", parameters: suspend () -> JsonObject): MenuItem? {
     val playing = ways.personal.playing
     if (playing.devices.others.isEmpty()) return null
-    return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, parameters) }
+    return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, operation, parameters) }
 }
 
 @Composable

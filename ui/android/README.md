@@ -1,9 +1,10 @@
 # Bånder Android client
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
-or tablet it finds a server, signs in, shows the library, searches it, plays music, radio and films, opens magazines and
-newspapers, controls the person's other devices and has its settings. On a TV it does the same, but for the magazines,
-for the members of a household, whose phones can send films and music to it.
+or tablet it finds a server, signs in, shows the library, searches it, plays music, radio, films, audiobooks and
+podcasts, opens magazines and newspapers, controls the person's other devices and has its settings. On a TV it does the
+same, but for the magazines, the audiobooks and the podcasts, for the members of a household, whose phones can send
+films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -333,9 +334,9 @@ It plays tones of 60 seconds in a circle.
 ## The library
 
 `Shell` lays the kinds of media along the lower edge of a phone, under every page of an account, or into the sidebar of a
-tablet. `LibraryPage` is the page at the
-bottom of the stack: it shows the section that `Place` names, and album, artist, playlist, movie and series pages lie
-over it.
+tablet. A phone writes them in as few rows as every word needs, so eight kinds take two rows, and three at 200 percent
+text. `LibraryPage` is the page at the bottom of the stack: it shows the section that `Place` names, and album, artist,
+playlist, movie and series pages lie over it. `Kind.isOnTv` says which kinds a TV offers.
 
 - **Models.** `Personal` holds everything that an account has loaded, and goes when the person signs out. The models of
   detail pages live as long as their page is in the stack, so Back finds them filled.
@@ -361,7 +362,7 @@ No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses
 `Kind.Reading` is there while the account can see a library of publications, and never on a TV. Its pages and the reader
 are in `app/src/main/kotlin/app/baander/reading`.
 
-- **Issues of a title.** The core puts them under their years, over all parts that were read. A long list therefore has
+- **Issues of a title.** The core puts them under their years, over all parts that were read. `GroupedList` therefore has
   one watch that asks for `more`, and not a watch for each part as `LongList` has. Each issue that is still to come has a
   placeholder.
 - **Open issue.** `ReaderModel` watches `reading.reader` until its page leaves the stack, also while nobody sees the app:
@@ -386,6 +387,23 @@ are in `app/src/main/kotlin/app/baander/reading`.
   look for them again after a restart.
 - **Text of a page.** It comes from a file and is untrusted. `PassageText` joins its pieces and reads no markup.
 
+## Audiobooks and podcasts
+
+`Kind.Audiobooks` and `Kind.Podcasts` are there while the account can see a library of their type, and never on a TV.
+Their pages are in `app/src/main/kotlin/app/baander/listening`. An item is an episode when it names a `show`.
+
+- **Lists with a search and an order.** `Browsed` holds the words and the order of all audiobooks, authors, series and
+  shows. It asks for a new list 250 ms after somebody has stopped typing. `Browsing` keeps both for a restart.
+- **Head of a page.** `HeadedPage` keeps the way back, the cover, the name and the buttons above the list of chapters or
+  episodes. Where the page is lower than 480 dp at the person's text size, only the way back stays, and the head scrolls.
+- **Chapters.** The list opens at the chapter that plays, or otherwise at `chapterIndex`. A press calls `spoken.start`
+  with the `start` of the chapter.
+- **Episodes of a show.** `GroupedList` reads them, as it does the issues of a title. The order and the speed are the
+  member's, and the server keeps them.
+- **Notes.** They come from outside and are untrusted. `LinkedText` reads no markup, and only the parts to which the core
+  has given an `address` are links. Android opens them in the person's browser.
+- **Corrections.** The web app and the desktop app have them, and the review list. The Android app has neither.
+
 ## What plays
 
 `Playing` holds the states `playback`, `playback.position`, `queue` and `playback.devices` of the client core. They are
@@ -398,12 +416,13 @@ the same whether this device or another one of the person plays, so the strip, t
 - **Page.** `PlayingPage` lies over the whole window and not in the stack of pages. A finger that lets go beyond the middle
   or flings it down closes it. `adb shell input swipe` cannot fling: it waits for the app before it lifts the finger, so
   the speed is 0.
-- **Books and episodes.** No page starts one yet, so they come from another device. While `playback` has the kind
-  `spoken`, the state `spoken` has the chapters, the speed and the sleep timer, which `SpokenTools` offers. `ChapterList`
-  takes the place of the queue and the lyrics. The slider spans the chapter, and `playback.seek` counts in the whole book.
+- **Books and episodes.** While `playback` has the kind `spoken`, the state `spoken` has the chapters, the speed and the
+  sleep timer, which `SpokenTools` offers. `ChapterList` takes the place of the queue and the lyrics. The slider spans the
+  chapter, and `playback.seek` counts in the whole book. `ToPage` leads to the page of the book or the episode, which
+  `playback.episode` tells apart.
 - **Devices.** `DevicesButton` opens the list and works on any page. "Play on…" in the menu of an item starts it there
-  with `playback.startOn`, and this device never loads it. Until the other device plays or refuses, a notice names it,
-  because a TV can ask its people for half a minute.
+  with `playback.startOn`, or `spoken.startOn` for a book or an episode, and this device never loads it. Until the other
+  device plays or refuses, a notice names it, because a TV can ask its people for half a minute.
 - **Refusals.** The core's sentence appears as a notice, with "Play here anyway" when a lost device still holds the
   playback. `failures` counts them, since the second one has the same words as the first.
 - **Volume.** `MainActivity` gives the volume keys to another device while that one plays. Otherwise Android changes the
@@ -471,11 +490,11 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines on tablets in
-both looks, and those of a TV. The library with a song that plays is there on a tablet and an open foldable in both
-directions and on a phone held sideways, and the page of a film on an upright and a turned phone and on a tablet.
-`check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old and the new one
-side by side.
+on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, audiobooks and
+podcasts on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
+open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
+and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old
+and the new one side by side.
 
 After an intended change, record the pictures on Linux on x86-64 and look at each one that changed before you commit it:
 

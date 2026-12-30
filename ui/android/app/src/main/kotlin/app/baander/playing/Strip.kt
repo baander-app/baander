@@ -46,6 +46,7 @@ import app.baander.design.Well
 import app.baander.design.clock
 import app.baander.design.returnsHere
 import app.baander.library.Cover
+import app.baander.listening.SpokenCover
 import app.baander.playback.service.Playback
 import kotlinx.coroutines.delay
 import kotlin.time.Duration
@@ -141,7 +142,11 @@ internal fun WholeTime(playing: Playing, isWide: Boolean, modifier: Modifier = M
 @Composable
 internal fun Artwork(playback: Playback, radius: Dp, modifier: Modifier) =
     Box(modifier.clip(RoundedCornerShape(radius)).background(BaanderTheme.colors.muted)) {
-        if (playback.isStation) InitialMark(playback.title) else Cover(playback.artworkUrl, playback.title)
+        when {
+            playback.isStation -> InitialMark(playback.title)
+            playback.isSpoken -> SpokenCover(playback.artworkUrl, playback.title, if (playback.episode) Lucide.Podcast else Lucide.BookHeadphones)
+            else -> Cover(playback.artworkUrl, playback.title)
+        }
     }
 
 /** What keeps it from playing, or null. */

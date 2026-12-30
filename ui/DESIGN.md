@@ -830,7 +830,9 @@ console. A device that the system calls a TV has the TV's.
 - A press changes the shade of the surface through the state fills. Focus draws a ring
   of 2 dp that leaves 2 dp free. Nothing ripples, glows or bounces, and a list stops at
   its end without stretching.
-- Everything that a finger presses takes presses on at least 48 dp in both directions.
+- Everything that a finger presses takes presses on at least 48 dp in both directions. A link
+  inside a text is as high as its line, and stands on the color of the ring while it has the
+  focus.
 - Every control works by touch, by keyboard, by remote and with a screen reader. An
   icon-only control has a name, and a state that shows as a color is also spoken.
 - Pressing and holding a song, a cover or a poster opens its menu under the finger. The
@@ -858,11 +860,12 @@ console. A device that the system calls a TV has the TV's.
 
 ### Phone
 
-- Music, Movies, TV, Radio, Reading and Search stand along the bottom of every page as
-  words without icons. A line under the word marks the open one. A kind of media that the
-  app does not offer to the account has no entry.
-- The words share one row while all of them fit. When a large text size leaves too little
-  room they take two rows. No word is cut, shrunk or replaced by an icon.
+- Music, Movies, TV, Radio, Podcasts, Audiobooks, Reading and Search stand along the bottom
+  of every page as words without icons. A line under the word marks the open one. A kind of
+  media that the app does not offer to the account has no entry.
+- The words share one row while all of them fit. Otherwise they take as few rows as they
+  need, with the same number in each where that fits: eight kinds take two rows, and three at
+  200 % text. No word is cut, shrunk or replaced by an icon.
 - A kind's sections, such as Albums and Artists, are tabs under its title. A kind opens
   at the section last shown in it. An open detail page is not remembered.
 - While music or a station is loaded, a slim player strip lies above the words on every
@@ -878,6 +881,8 @@ console. A device that the system calls a TV has the TV's.
   place of the words: speed, chapters, sleep timer and "Back to music". Speed and the time that is left of
   the sleep timer stand beside their icons. The chapters take the place of the artwork. The well has a line
   for the chapter, with the time in the whole item at its end, and one for the author or the show.
+- A button in the well leads to the page of the book or the episode, where a song has its
+  star.
 - The strip of a book or an episode names the chapter in place of the artist and has "Forward 30 seconds"
   in place of next.
 - On a phone held sideways the artwork, the queue or the lyrics stand beside the controls.
@@ -888,7 +893,11 @@ console. A device that the system calls a TV has the TV's.
 - A press on the word of the open kind leads back to its section, and a second one to the
   first section.
 - A page that is about one item has only the way back in its bar, and the item's name in the
-  page. A line of 2 dp in the strongest color of the cover lies under the head of an album.
+  page. The page of an [audiobook](#audiobook) or a [podcast](#podcast) has its header there,
+  and a press on Details opens a sheet, on a tablet too. Where the page is lower than 480 dp
+  at the person's text size, only the way back stays in the bar and the header scrolls with
+  the page. A line of 2 dp in the strongest color of the cover lies under the head of an
+  album.
 - A start page has a shelf for each thing worth going on with. A shelf that has nothing is
   not there.
 - In a long list every row that is not loaded yet holds its place with a placeholder of its
@@ -897,7 +906,8 @@ console. A device that the system calls a TV has the TV's.
   that moves it. The arrow keys and the screen reader's "Move up" and "Move down" do the same
   as the handle.
 - An item without artwork has the first letter of its name on a color of its own. A station
-  always does, because the app loads pictures from the person's server only.
+  always does, because the app loads pictures from the person's server only. An audiobook or a
+  podcast has its icon instead.
 - The strip also shows what plays on another device of the person, with that device's name
   in place of the artist.
 - A swipe from either edge goes back.
