@@ -11,6 +11,8 @@ FocusScope {
     /** `{ text, address }` of each part, as the client core gives them. */
     property var parts: []
     property QtObject typeRole: DesktopTheme.text.bodySm
+    /** Opens an address outside the app; false when nothing does. */
+    property var opener: address => Qt.openUrlExternally(address)
 
     readonly property var addresses: root.parts.filter(part => part.address).map(part => part.address)
     readonly property alias label: label
@@ -28,8 +30,14 @@ FocusScope {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/\r?\n/g, "<br>");
     }
 
+    /** The links are its only markup. Each has the number of its address, because Qt hands on an address as it was escaped. */
+    function markup() {
+        let links = 0;
+        return root.parts.map(part => part.address ? '<a href="' + links++ + '">' + root.escaped(part.text) + "</a>" : root.escaped(part.text)).join("");
+    }
+
     function open(address) {
-        if (!Qt.openUrlExternally(address)) DesktopToasts.error("Could not open " + address + ".");
+        if (!root.opener(address)) DesktopToasts.error("Could not open " + address + ".");
     }
 
     function openMenu(x, y) { menu.showAt(x, y); }
@@ -44,14 +52,13 @@ FocusScope {
         id: label
         // Longer lines are hard to read.
         width: Math.min(root.width, DesktopTheme.scaled(704))
-        // The links are its only markup.
         textFormat: Text.StyledText
-        text: root.parts.map(part => part.address ? '<a href="' + root.escaped(part.address) + '">' + root.escaped(part.text) + "</a>" : root.escaped(part.text)).join("")
+        text: root.markup()
         typeRole: root.typeRole
         linkColor: DesktopTheme.color.accentText
         fit: "wrap"
         Accessible.ignored: true
-        onLinkActivated: link => root.open(link)
+        onLinkActivated: link => root.open(root.addresses[Number(link)])
 
         HoverHandler {
             enabled: label.hoveredLink.length > 0

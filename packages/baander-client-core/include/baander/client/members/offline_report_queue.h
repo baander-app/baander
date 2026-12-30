@@ -34,6 +34,8 @@ class OfflineReportQueue
 public:
     /** As many wait at most, and the oldest go first. One that the server never takes cannot hold back the others for ever. */
     static constexpr std::size_t kMost = 500;
+    /** As many go out with discard(). A longer line had no connection. */
+    static constexpr std::size_t kLast = 10;
 
     /** The API client has to outlive the queue. `ready` says whether reports may be sent now. */
     OfflineReportQueue(ApiClient &api, std::function<bool()> ready) : api_(api), ready_(std::move(ready)) {}
@@ -50,7 +52,10 @@ public:
     void networkChanged();
     /** Leaves the report on its way to the account's next queue, which sends it again. */
     void leaveSending();
-    /** Forgets what waits and takes nothing more, because the account has left this device. Its owner removes what was kept. */
+    /**
+     * Sends the last reports without waiting for an answer, forgets what waits and takes nothing more, because the
+     * account leaves this device. Its owner removes what was kept.
+     */
     void discard();
     const std::deque<QueuedReport> &reports() const { return reports_; }
 

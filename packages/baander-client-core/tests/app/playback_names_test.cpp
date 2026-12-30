@@ -303,6 +303,27 @@ TEST_CASE("a book is started and steered by its names")
     CHECK(app.call("spoken.start", Json::object({{"item", "book-1"}})).empty());
 }
 
+TEST_CASE("signing out tells the server first what was heard of a book")
+{
+    App app(true, "jam", "mobile");
+    app.data["/api/audiobooks/book-1"] = {.status = 200, .body = *Json::parse(R"({"data": {"title": "The Lighthouse Keeper",
+        "listening": {"position": null, "finishedAt": null, "speed": null, "updatedAt": null}}})")};
+    app.data["/api/user/settings"] = {.status = 200, .body = Json::object({{"data", Json::array()}})};
+    CHECK(app.call("spoken.start", Json::object({{"item", "book-1"}})).empty());
+    REQUIRE(app.plays("The Lighthouse Keeper"));
+    app.player.playTo(1);
+    app.player.playTo(12);
+    const std::string path = "/api/audiobooks/book-1/position";
+    const auto asked = [&app](const std::string &of) { return std::ranges::count(app.server.requests, of, &FakePlaybackServer::Request::path); };
+    REQUIRE(asked(path) == 0);
+    app.call("session.logout");
+    CHECK(app.clock.advanceUntil([&] { return asked(path) == 1; }));
+    const auto told = std::ranges::find(app.server.requests, path, &FakePlaybackServer::Request::path);
+    REQUIRE(told != app.server.requests.end());
+    CHECK(told->body["offsetMs"] == Json(12'000));
+    CHECK(asked("/api/auth/logout") == 1);
+}
+
 TEST_CASE("a telephone keeps music on a metered connection within the limit that its person sets")
 {
     App app(true, "jam", "mobile");

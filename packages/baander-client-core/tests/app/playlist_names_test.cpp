@@ -70,6 +70,7 @@ TEST_CASE_FIXTURE(Fixture, "the rules to choose from are there without a request
 
 TEST_CASE_FIXTURE(Fixture, "a change is made when its name is called")
 {
+    // Nothing answers, and a second change with the same path would wait for the first.
     const auto expect = [this](const char *name, const char *parameters, const char *request, const char *body) {
         CAPTURE(name);
         call(name, parameters);
@@ -81,16 +82,16 @@ TEST_CASE_FIXTURE(Fixture, "a change is made when its name is called")
     expect("playlists.create", R"({"name": "a", "songIds": ["s"]})", "POST /api/playlists/",
            R"({"name": "a", "description": null, "isPublic": false, "isCollaborative": false, "isSmart": false, "smartRules": []})");
     expect("playlists.update", R"({"publicId": "p", "name": "a"})", "PATCH /api/playlists/p", R"({"name": "a"})");
-    expect("playlists.addSongs", R"({"publicId": "p", "songIds": ["s"]})", "GET /api/playlists/p", "null");
+    expect("playlists.addSongs", R"({"publicId": "q", "songIds": ["s"]})", "GET /api/playlists/q", "null");
     expect("playlists.reorder", R"({"publicId": "p", "songIds": ["s"], "expectedRevision": "r"})", "POST /api/playlists/p/reorder",
            R"({"expectedRevision": "r", "songIds": ["s"]})");
-    expect("playlists.delete", R"({"publicId": "p"})", "DELETE /api/playlists/p", "null");
-    expect("playlists.moveSongs", R"({"publicId": "p", "order": ["a", "b", "c"], "songIds": ["c"], "gap": 0, "expectedRevision": "r"})",
-           "POST /api/playlists/p/reorder", R"({"expectedRevision": "r", "songIds": ["c", "a", "b"]})");
+    expect("playlists.delete", R"({"publicId": "r"})", "DELETE /api/playlists/r", "null");
+    expect("playlists.moveSongs", R"({"publicId": "q", "order": ["a", "b", "c"], "songIds": ["c"], "gap": 0, "expectedRevision": "r"})",
+           "POST /api/playlists/q/reorder", R"({"expectedRevision": "r", "songIds": ["c", "a", "b"]})");
     expect("playlists.removeSongs", R"({"publicId": "p", "songIds": ["s"]})", "DELETE /api/playlists/p/songs/s", "null");
     expect("playlists.restoreSongs", R"({"publicId": "p", "songIds": ["s"], "order": ["s"]})", "POST /api/playlists/p/songs", R"({"songId": "s"})");
     expect("playlists.addCollaborator", R"({"publicId": "p", "userPublicId": "you"})", "PUT /api/playlists/p/collaborators/you", "{}");
-    expect("playlists.removeCollaborator", R"({"publicId": "p", "userPublicId": "you"})", "DELETE /api/playlists/p/collaborators/you", "null");
+    expect("playlists.removeCollaborator", R"({"publicId": "q", "userPublicId": "you"})", "DELETE /api/playlists/q/collaborators/you", "null");
     expect("playlists.leave", R"({"publicId": "p", "viewer": "me"})", "DELETE /api/playlists/p/collaborators/me", "null");
 }
 

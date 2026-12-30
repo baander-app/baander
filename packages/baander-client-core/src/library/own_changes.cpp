@@ -34,11 +34,24 @@ Connection OwnChanges::hold()
     return Connection(scope_.callback([this] { end(); }));
 }
 
+void OwnChanges::sendNext(const std::string &path)
+{
+    const auto line = waiting_.find(path);
+    if (line->second.empty()) {
+        waiting_.erase(line);
+        return;
+    }
+    const std::function<void()> next = std::move(line->second.front());
+    line->second.pop_front();
+    next();
+}
+
 void OwnChanges::send(ApiRequest request, std::string sentence, Report report, Show show)
 {
     begin();
-    api_.send(std::move(request), scope_.callback([this, sentence = std::move(sentence), report = std::move(report),
-                                                   show = std::move(show)](const ApiAnswer &answer) {
+    const auto [line, isFree] = waiting_.try_emplace(request.path);
+    auto answered = scope_.callback([this, path = request.path, sentence = std::move(sentence), report = std::move(report),
+                                     show = std::move(show)](const ApiAnswer &answer) {
         std::expected<Json, Failure> outcome;
         if (answer.ok()) {
             const Json &body = answer.json();
@@ -50,10 +63,13 @@ void OwnChanges::send(ApiRequest request, std::string sentence, Report report, S
             if (refused.status == 404 || refused.status == 409) outcome_.reads = true;
             outcome = std::unexpected(std::move(refused));
         }
+        sendNext(path);
         // What is shown is settled before the one who asked hears of it.
         end();
         report(std::move(outcome));
-    }));
+    });
+    if (isFree) api_.send(std::move(request), std::move(answered));
+    else line->second.push_back([this, request = std::move(request), answered = std::move(answered)] { api_.send(request, answered); });
 }
 
 } // namespace baander::client

@@ -475,14 +475,14 @@ again after a failure.
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
 | `playback.startOn` | `device`, an `id` of `playback.devices`, and a title: what `queue.start` or `video.open` is given | nothing. The title starts on that device and is never loaded on this one, also while this one or a third one plays, which then stops. When the device refuses, everything goes on as it was, and `message` in `playback.devices` says why. With this device's own `id` the title plays here, also while another one is playing |
 | `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
-| `spoken.start` | `item`, the ID of a book or an episode, and `position` in seconds, or none for where the person stopped | nothing, once it is open here or the device that has the account's playback was asked. Without a `position` one that is open goes on |
+| `spoken.start` | `item`, the ID of a book or an episode, and `position` in seconds, or none for where the person stopped | nothing, once it is open here or the device that has the account's playback was asked. One that is open goes on where it is, at the `position` if there is one. What the person does next ends a start that still waits for the server, which then answers without a failure |
 | `spoken.startOn` | the same, and `device`, an `id` of `playback.devices` | as for `playback.startOn` |
 | `spoken.skipBack`, `spoken.skipForward` | | nothing |
 | `spoken.playChapter` | `chapter`, its place in `chapters` | nothing. It plays from there, also when the book is paused |
 | `spoken.setRate` | `rate`, which is rounded to a twentieth | nothing. The book keeps the speed, or the show of the episode |
 | `spoken.followShow` | `show`, the ID of one whose speed was changed | nothing. An episode of it that is open takes the speed. `podcasts.setSpeed` calls it |
 | `spoken.sleepAfter`, `spoken.sleepAtChapterEnd`, `spoken.stayAwake` | `minutes`, one of `sleepMinutes`; nothing for the others | nothing |
-| `spoken.returnToMusic` | | nothing. The queue stands paused where the book took its place |
+| `spoken.returnToMusic` | | nothing. The queue stands paused where the book took its place. It does nothing while no book is open |
 | `playback.setQualityLimit` | what changes of `on`, `video` and `music`, each one of the choices | nothing |
 | `queue.start` | what `music.tracks` answers | nothing |
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
@@ -697,16 +697,18 @@ another chapter of it, and to the beginning of the present one after three secon
 
 - **Where it goes on.** `spoken.start` and `playback.play` begin where the person heard last, in whatever app that was.
   After a pause of a minute, an hour or a day they begin 3, 10 or 20 seconds earlier. When the server cannot tell where the
-  person is, `spoken.start` fails, because playing from the beginning would overwrite the place.
+  person is, `spoken.start` fails, because playing from the beginning would overwrite the place. The server takes an item
+  as finished in its last minute: one that stands open there goes on where it stood, and starts again from its page.
 - **What it reports.** The place goes to the server after every 30 seconds of play, on a pause, after a seek and at the
   end. Without a connection the last one waits in `reports.json` and is sent later, also after the app has ended.
 - **Speed.** A book has its own, and one without has the person's setting `spoken_audio.speed_percent`. The pitch stays.
 - **What does not touch it.** Shuffle, repeat, crossfade, the measurement of loudness, the play history and the
   quality limit. The equalizer and the volume do.
 - **Preparing.** A file that the player cannot play is converted by the server. Until that is complete it plays from its
-  beginning only: at another place `preparing` is true, `playing` too, and no place is reported. A file that needs a copy
-  waits in the same way. In `music` of the device, `findsPlacesInMp3` says that the player goes to any place of
-  an MP3 file with a variable bit rate; without it the server sends such a file as a copy in MP4.
+  beginning only: at another place `preparing` is true, `playing` too, and no place is reported. The position stands
+  still, so a media panel that counts on by itself needs a rate of 0 meanwhile. A file that needs a copy waits in the
+  same way. In `music` of the device, `findsPlacesInMp3` says that the player goes to any place of an MP3 file with a
+  variable bit rate; without it the server sends such a file as a copy in MP4.
 - **Its end.** It stands paused at its end, and `playback.play` begins it again.
 
 On a metered connection a telephone or a tablet streams within `playback.qualityLimit`, which begins with 720 lines

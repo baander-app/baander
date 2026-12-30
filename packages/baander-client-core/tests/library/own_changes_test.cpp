@@ -123,6 +123,32 @@ TEST_CASE_FIXTURE(Fixture, "what is shown stays as it is until the last of sever
     CHECK(http.count() == count + 2);
 }
 
+TEST_CASE_FIXTURE(Fixture, "two changes of the same thing reach the server one after the other, so that the last one stays")
+{
+    http.last().answer(200, json(R"({"data": {"name": "a"}})"));
+    const auto rename = [this](const char *name) {
+        changes.send(jsonRequest("PATCH", "/api/things/a", Json::object({{"name", name}})), "", [this](std::expected<Json, Failure> told) { outcome = std::move(told); });
+        return http.count();
+    };
+    const auto count = rename("b");
+    CHECK(rename("c") == count);
+    // Another thing need not wait.
+    changes.send(jsonRequest("PATCH", "/api/things/other", {}), "", [](std::expected<Json, Failure>) {});
+    auto &other = http.last();
+    CHECK(other.target().ends_with("/api/things/other"));
+    other.answer(204);
+    CHECK(http.count() == count + 1);
+
+    // A refusal does not hold up the ones behind it, and what is shown is read once, at the end.
+    http.at(count - 1).answer(500);
+    CHECK_FALSE(outcome->has_value());
+    CHECK(*Json::parse(http.last().request.body) == Json::object({{"name", "c"}}));
+    CHECK(http.count() == count + 2);
+    http.last().answer(204);
+    CHECK(outcome->has_value());
+    CHECK(asked() == "GET /api/things/a");
+}
+
 TEST_CASE("a change is saved also when the one who asked has gone")
 {
     test::LiveDataFixture with;

@@ -392,13 +392,26 @@ TestCase {
         const f = openEpisode();
         const notes = f.page.notes;
         compare(notes.addresses, ["https://baander.app/pier"]);
-        compare(notes.label.text, "A walk to the pier.<br><br>More at <a href=\"https://baander.app/pier\">https://baander.app/pier</a> &lt;b&gt;today&lt;/b&gt;.");
+        compare(notes.label.text, "A walk to the pier.<br><br>More at <a href=\"0\">https://baander.app/pier</a> &lt;b&gt;today&lt;/b&gt;.");
         compare(screenReader.read(notes).name, "A walk to the pier.\n\nMore at https://baander.app/pier <b>today</b>.");
         notes.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryCompare(notes.menu, "opened", true);
         compare(labelsOf(notes.menu), ["https://baander.app/pier", "Copy text"]);
         keyClick(Qt.Key_Escape);
+    }
+
+    function test_a_click_on_a_link_opens_its_whole_address() {
+        const f = openEpisode({ description: "https://baander.app/one\nhttps://baander.app/walk?from=pier&to=light&day=2" });
+        const notes = f.page.notes;
+        const opened = [];
+        notes.opener = address => { opened.push(address); return true; };
+        const line = notes.label.height / 2;
+        mouseClick(notes.label, 20, line * 1.5);
+        mouseClick(notes.label, 20, line * 0.5);
+        compare(opened, ["https://baander.app/walk?from=pier&to=light&day=2", "https://baander.app/one"]);
+        notes.menu.triggered("link-1");
+        compare(opened[2], "https://baander.app/walk?from=pier&to=light&day=2");
     }
 
     // ---- The details ----

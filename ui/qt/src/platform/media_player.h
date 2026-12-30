@@ -24,6 +24,8 @@ struct MediaState
     double volume = 1;
     /** How fast it plays, and between what it can be set; 1 for all but books and episodes. */
     double rate = 1;
+    /** Seconds of the item in a second of time now: `rate`, or 0 while it stands still, also before the server has prepared it. */
+    double pace = 0;
     double slowest = 1;
     double fastest = 1;
     /** How far a skip goes, in seconds. */

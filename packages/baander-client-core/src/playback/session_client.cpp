@@ -31,6 +31,8 @@ constexpr double kRestartAfterSeconds = 3;
 /** A position further from the reported one than playing explains is a seek. */
 constexpr double kPositionJumpSeconds = 2.5;
 constexpr milliseconds kClockStep{500};
+/** Every device reports its place each ten seconds, so one that plays is somewhere else after this time. */
+constexpr seconds kNewsDue{12};
 
 double secondsOf(MonotonicTime::duration time)
 {
@@ -83,10 +85,10 @@ std::pair<std::string, std::int64_t> subtitlesOf(const Json &video)
     return {video["selectedSubtitleKey"].string("off"), video["subtitleOffsetMs"].integer()};
 }
 
-/** Whether the listener picked something new, unlike music that goes on or comes back. */
+/** Whether the listener picked something new, unlike what goes on or comes back. */
 bool isChoice(const PlaybackIntent &intent)
 {
-    return intent.action == PlaybackIntent::Action::Load && !intent.keepState && !intent.comesBack;
+    return intent.action == PlaybackIntent::Action::Load && !intent.keepState && !intent.comesBack && !intent.goesOn;
 }
 
 /** Whether the destination is one the server lets go on the listener's word. */
@@ -476,7 +478,7 @@ const Json &PlaybackSessionClient::requestedTitle() const
 double PlaybackSessionClient::position() const
 {
     if (!remote_) return 0;
-    const double at = clockPosition_ + (isPlaying() ? secondsOf(loop_.now() - clockStart_) * clockRate_ : 0);
+    const double at = clockPosition_ + (isPlaying() && !clockStands_ ? secondsOf(loop_.now() - clockStart_) * clockRate_ : 0);
     const double end = duration();
     return end > 0 ? std::min(at, end) : at;
 }
@@ -677,16 +679,18 @@ void PlaybackSessionClient::updateClock()
         {"media", session()["media"]},
         {"index", session()["currentTrackIndex"]},
     });
-    const bool isReport = source != clockSource_;
-    if (isReport || rate() != clockRate_) {
+    const bool isNews = source != clockSource_;
+    if (isNews) clockNewsAt_ = loop_.now();
+    clockStands_ = !isNews && observed == "playing" && loop_.now() - clockNewsAt_ > kNewsDue;
+    if (isNews || clockStands_ || rate() != clockRate_) {
         // What has played until now has played at the earlier rate.
-        clockPosition_ = isReport ? source["position"].number() : position();
+        clockPosition_ = isNews || clockStands_ ? source["position"].number() : position();
         clockStart_ = loop_.now();
         clockRate_ = rate();
         clockSource_ = source;
         notify([this] { positionChanged(); });
     }
-    if (!isPlaying()) clockTimer_.stop();
+    if (!isPlaying() || clockStands_) clockTimer_.stop();
     else if (!clockTimer_.isActive()) clockTimer_.repeat(kClockStep);
 }
 
@@ -698,9 +702,14 @@ void PlaybackSessionClient::updateTitle()
     video_ = {};
     spoken_.reset();
     if (media.empty()) return;
+    // The next snapshot asks again after a failure that passes. The other device reports every few seconds.
+    const auto hasFailed = [this](const ApiAnswer &answer) {
+        if (!answer.ok() && mayPass(failureOf(answer, loop_.wallNow()))) titledMedia_ = {};
+        return !answer.ok();
+    };
     if (isSpoken(media)) {
-        api_->send(getRequest(spokenItemPath(media["publicId"].string())), attachment_.callback([this, media](const ApiAnswer &answer) {
-            if (titledMedia_ != media || !answer.ok()) return;
+        api_->send(getRequest(spokenItemPath(media["publicId"].string())), attachment_.callback([this, media, hasFailed](const ApiAnswer &answer) {
+            if (titledMedia_ != media || hasFailed(answer)) return;
             act([this, item = spokenItemFrom(answer.json())] {
                 spoken_ = item;
                 changed_ = true;
@@ -711,8 +720,8 @@ void PlaybackSessionClient::updateTitle()
     video_.name = "Video";
     const std::string path = videoTitlePath(media);
     if (path.empty()) return;
-    api_->send(getRequest(path), attachment_.callback([this, media](const ApiAnswer &answer) {
-        if (titledMedia_ != media || !answer.ok()) return;
+    api_->send(getRequest(path), attachment_.callback([this, media, hasFailed](const ApiAnswer &answer) {
+        if (titledMedia_ != media || hasFailed(answer)) return;
         act([this, title = videoTitleFrom(media, answer.json())] {
             const std::string name = title.name.empty() ? video_.name : title.name;
             video_ = title;

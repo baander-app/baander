@@ -57,8 +57,8 @@ public:
     bool canReturnToMusic() const { return !players_.queue.state().tracks.empty(); }
 
     /**
-     * Plays an item from this time, or from where the member stopped. One that is open goes on. When another one is
-     * started meanwhile, this is done without it.
+     * Plays an item from this time, or from where the member stopped. One that is open goes on, on the device where it
+     * is. When the listener does something else before it plays, this is done without it.
      */
     void start(const std::string &publicId, std::optional<double> seconds, Done done);
     /** Plays it on this device of the account, whichever one plays now. */
@@ -81,8 +81,8 @@ public:
     void sleepAfter(int minutes);
     void sleepAtChapterEnd();
     void stayAwake();
-    /** Closes the item for the music queue, which stands paused where the item took its place. */
-    void returnToMusic() { players_.music.returnToQueue(); }
+    /** Closes the item for the music queue, which stands paused where the item took its place. Nothing without an item. */
+    void returnToMusic();
 
     /** The item, the rate or the sleep timer. */
     Signal<> changed;
@@ -104,6 +104,8 @@ private:
 
     bool isRemote() const;
     bool isHeard() const;
+    /** Lets go of a start that waits for its answers, because the listener has done something else. */
+    void dropStart();
     void prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start);
     /** Fails after `patience` without an answer; 0 for that of every request. */
     void readHeard(const SpokenItem &item, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done);
@@ -118,6 +120,8 @@ private:
     void load(const PlaybackIntent &start, const Done &done);
     /** Goes on playing at this time, which is where it stands or another one. */
     void playFrom(double seconds);
+    /** Plays at a place that the listener has chosen in the open item. */
+    void playAt(double seconds);
     void follow();
     void followPosition();
     void awaitChapterEnd(double before);
@@ -131,8 +135,10 @@ private:
 
     /** The item that all below is about. */
     std::string shown_;
-    /** When and where it was last heard or moved, by this device's clock; no time while nobody here knows. */
+    /** When and where it was last heard, moved or sent to a place, by this device's clock; no time while nobody here knows. */
     std::optional<WallTime> heardAt_;
+    /** The item that was started at a chosen time and has yet to open. */
+    std::string placed_;
     double heardTo_ = 0;
     std::optional<double> requestedRate_;
     std::optional<SleepTimer> sleep_;
@@ -140,6 +146,12 @@ private:
     /** Runs until another number of minutes is left. */
     Timer sleepTimer_;
     Timer chapterEnd_;
+    /** The show of the episode that the server was last asked about. */
+    struct
+    {
+        std::string episodeId;
+        std::string showId;
+    } show_;
     Done started_;
     /** Ends with each start. */
     Scope starting_;

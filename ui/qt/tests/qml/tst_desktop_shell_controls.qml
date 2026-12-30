@@ -87,7 +87,9 @@ TestCase {
                 function load(id) { songId = id; }
                 function setPosition(value) {}
             }
-            readonly property var nowPlaying: FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
+            /** What plays beside the queue, or null. */
+            property var beside: null
+            readonly property var nowPlaying: beside || FakeNowPlaying.of({ playbackQueue: playbackQueue, musicEngine: musicEngine })
             property bool playerOpen: false
             /** What AppController keeps of a cleared queue; the client core's tests cover when it does. */
             property var clearedQueue: null
@@ -458,6 +460,24 @@ TestCase {
         keyClick(Qt.Key_G);
         compare(f.shell.activeContextTab, "details");
         tryCompare(findChild(f.shell.contextPanel, "contextSelectionTitle"), "text", "Gold");
+    }
+
+    function test_a_song_that_waits_behind_a_book_is_not_the_one_that_plays() {
+        const f = createShell();
+        const panel = openQueue(f);
+        const playing = () => [0, 1, 2].map(index => findChild(panel, "contextQueueRow-" + index).trailingText);
+        compare(playing(), ["Playing", "2", "3"]);
+        f.controller.beside = { kind: "spoken", id: "keeper", episode: false, title: "The Lighthouse Keeper", playing: true, duration: 3600 };
+        compare(playing(), ["1", "2", "3"]);
+        keyClick(Qt.Key_G);
+        compare([f.shell.contextPanel.details.kind, f.shell.contextPanel.details.publicId], ["audiobook", "keeper"]);
+        f.controller.beside = { kind: "spoken", id: "pier", episode: true, title: "The Old Pier", playing: true, duration: 3600 };
+        keyClick(Qt.Key_G);
+        compare([f.shell.contextPanel.details.kind, f.shell.contextPanel.details.publicId], ["podcastEpisode", "pier"]);
+        f.controller.beside = { kind: "station", id: "radio:1", title: "Radio Eins", playing: true, live: true };
+        compare(playing(), ["1", "2", "3"]);
+        f.controller.beside = null;
+        compare(playing(), ["Playing", "2", "3"]);
     }
 
     function test_the_help_lists_every_shortcut_group_and_question_mark_closes_it() {

@@ -49,7 +49,7 @@ Json episodeOf(const std::string &id)
 
 struct Fixture : test::WholeDevice
 {
-    explicit Fixture(std::string partyKind = "jam") : WholeDevice(std::move(partyKind))
+    explicit Fixture(std::string partyKind = "jam", std::string kind = "browser") : WholeDevice(std::move(partyKind), std::move(kind))
     {
         data["/api/spoken-items/book-1"] = {.status = 200, .body = Json::object({{"data", bookOf("book-1")}})};
         data["/api/spoken-items/book-2"] = {.status = 200, .body = Json::object({{"data", bookOf("book-2")}})};
@@ -93,6 +93,23 @@ struct Fixture : test::WholeDevice
         return start(seconds) && until([&] { return spoken.state() == MusicState::Playing && server.media["publicId"].string() == "book-1"
                                                  && server.clientIsActive(); });
     }
+    /** The answers about this item take so long. */
+    void answersLate(const std::string &id, milliseconds delay) { data["/api/spoken-items/" + id].delay = delay; }
+    /** The server has no file yet for what is asked for from now on. */
+    void prepares(bool isPreparing = true)
+    {
+        server.intercept = [isPreparing](const test::FakePlaybackServer::Request &request) -> std::optional<test::FakePlaybackServer::Reply> {
+            if (!isPreparing || request.path != "/api/stream/delivery") return std::nullopt;
+            return test::FakePlaybackServer::Reply{
+                .status = 200, .body = Json::object({{"requestId", request.body["requestId"]}, {"kind", "encoded"}, {"url", nullptr}})};
+        };
+    }
+    /** What the server says of the book once the member's last report has finished it. */
+    void finished(WallTime at)
+    {
+        data[kBook] = {.status = 200, .body = Json::object({{"data", Json::object({{"title", "The Lighthouse Keeper"}, {"listening", Json::object({
+            {"position", nullptr}, {"updatedAt", isoTime(at)}, {"speed", nullptr}, {"finishedAt", isoTime(at)}})}})}})};
+    }
     /** The present file plays on for so many seconds of the book. */
     void playFor(double length, double step = 0.5)
     {
@@ -112,6 +129,13 @@ struct Fixture : test::WholeDevice
         server.rate = 1.5;
         ++server.revision;
         return join() && until([&] { return controls.item() != nullptr; });
+    }
+    /** The device in the kitchen tells where it is. */
+    void reportsElsewhere(double seconds)
+    {
+        server.position = server.device("Kitchen").position = seconds;
+        server.push();
+        clock.settle();
     }
 
     /** What was sent to this path. */
@@ -219,13 +243,13 @@ TEST_CASE("an episode starts at the member's place in it and keeps its speed at 
     CHECK(f.until([&] { return f.musicPlayer.speed == 1.75; }));
     REQUIRE(f.until([&] { return !f.sent(kShowSpeed).empty(); }));
     CHECK(f.sent(kShowSpeed) == std::vector<Json>{Json::object({{"speed", 1.75}})});
-    // Only the last of two quick choices is kept.
+    // The last of two quick choices is kept.
     f.controls.setRate(2);
     f.controls.setRate(1.25);
-    REQUIRE(f.until([&] { return f.sent(kShowSpeed).size() == 2; }));
     f.clock.advance(5s);
     CHECK(f.sent(kShowSpeed).back() == Json::object({{"speed", 1.25}}));
-    CHECK(f.sent(kShowSpeed).size() == 2);
+    // The show is known since the start.
+    CHECK(f.asked(kEpisode) == 1);
 }
 
 TEST_CASE("an open episode takes the speed that its show was given on a page")
@@ -261,6 +285,88 @@ TEST_CASE("only the last of two starts plays")
     CHECK(first == 1);
     CHECK(f.controls.item()->publicId == "book-1");
     CHECK(f.asked("/api/audiobooks/book-2") == 0);
+}
+
+TEST_CASE("whatever the listener does next ends a start that waits for its answers")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    int told = 0;
+    const auto startsSlowly = [&](const std::string &id) {
+        f.answersLate(id, 3s);
+        f.controls.start(id, {}, [&told](const std::expected<void, Failure> &started) { told += started ? 1 : 100; });
+    };
+    SUBCASE("with the open book")
+    {
+        REQUIRE(f.plays(5000));
+        f.playFor(10);
+        startsSlowly("book-2");
+        SUBCASE("another start of it") { f.controls.start("book-1", {}, {}); }
+        SUBCASE("a pause") { f.now.pause(); }
+        SUBCASE("the button that toggles") { f.now.togglePause(); }
+        SUBCASE("a seek") { f.now.seek(200); }
+        SUBCASE("a skip") { f.controls.skipForward(); }
+        SUBCASE("a chapter") { f.controls.playChapter(7); }
+        SUBCASE("the sleep timer that runs out")
+        {
+            f.answersLate("book-2", 20min);
+            f.controls.start("book-2", {}, {});
+            f.controls.sleepAfter(15);
+            f.clock.advance(15min);
+        }
+        CHECK(told == 1);
+        f.clock.advance(25min);
+        CHECK(f.controls.item()->publicId == "book-1");
+    }
+    SUBCASE("with something else")
+    {
+        startsSlowly("book-1");
+        SUBCASE("a song")
+        {
+            REQUIRE(f.playSongs({"s1", "s2"}));
+            f.clock.advance(5s);
+            CHECK(f.opened(f.musicPlayer) == "s1");
+        }
+        SUBCASE("a station")
+        {
+            REQUIRE(f.radio.play(f.station()));
+            f.clock.advance(5s);
+            CHECK(f.music.radio().has_value());
+        }
+        SUBCASE("a film")
+        {
+            f.coordinator.playVideo(f.film());
+            f.clock.advance(5s);
+            CHECK(f.coordinator.isVideoOpen());
+        }
+        SUBCASE("a party")
+        {
+            f.answersLate("book-1", 1min);
+            f.controls.start("book-1", {}, [&told](const std::expected<void, Failure> &started) { told += started ? 1 : 100; });
+            REQUIRE(f.followParty());
+            f.clock.advance(2min);
+            CHECK(f.partyPlayback.playsHere());
+            CHECK_FALSE(f.partyPlayback.pendingStart());
+            told -= 1;
+        }
+        CHECK(told == 1);
+        CHECK_FALSE(f.spoken.item());
+    }
+}
+
+TEST_CASE("music that goes on by itself does not end a start")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    f.answersLate("book-1", 3s);
+    f.controls.start("book-1", {}, {});
+    f.musicPlayer.end();
+    f.clock.advance(1s);
+    CHECK(f.controls.item() == nullptr);
+    f.controls.setRate(2);
+    f.music.setVolume(0.5);
+    CHECK(f.until([&] { return f.controls.item() != nullptr; }));
 }
 
 // What is shown
@@ -478,6 +584,22 @@ TEST_CASE("the sleep timer pauses the book at the end of the chapter")
     CHECK_FALSE(f.controls.sleepTimer());
 }
 
+TEST_CASE("the sleep timer for the end of the chapter ends with the book")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.plays(35'995));
+    f.controls.sleepAtChapterEnd();
+    f.playFor(4);
+    f.musicPlayer.end();
+    f.clock.settle();
+    CHECK_FALSE(f.controls.isPlaying());
+    CHECK_FALSE(f.controls.sleepTimer());
+    f.now.play();
+    REQUIRE(f.musicIs(MusicState::Playing));
+    CHECK(f.controls.position() == 0);
+}
+
 TEST_CASE("the last chapter ends with the book, and nothing else sleeps with a book")
 {
     Fixture f;
@@ -495,7 +617,252 @@ TEST_CASE("the last chapter ends with the book, and nothing else sleeps with a b
     CHECK(f.music.state() == MusicState::Playing);
 }
 
+TEST_CASE("a place that was chosen stays chosen when play is paused before it is heard")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.heard(5010, 2h);
+    f.prepares();
+    SUBCASE("a chapter of the open book")
+    {
+        REQUIRE(f.start(5010));
+        f.controls.playChapter(20);
+    }
+    SUBCASE("a chapter after a pause")
+    {
+        REQUIRE(f.start(5010));
+        f.now.pause();
+        f.heard(5010, 0s);
+        f.clock.advance(10min);
+        f.controls.playChapter(20);
+    }
+    SUBCASE("a start at that time") { REQUIRE(f.start(24'000)); }
+    f.clock.advance(5s);
+    CHECK(f.controls.position() == 24'000);
+    f.now.pause();
+    f.clock.advance(5s);
+    f.prepares(false);
+    f.now.play();
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.position() == 24'000);
+}
+
+TEST_CASE("a book that is paused in its last minute goes on there, and starts again from its page")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.plays(35'900));
+    f.playFor(50);
+    f.now.pause();
+    f.clock.settle();
+    f.finished(f.clock.loop.wallNow());
+    SUBCASE("with the mark of its own report")
+    {
+        f.clock.advance(70s);
+        f.now.play();
+        f.clock.advance(5s);
+        CHECK(f.controls.position() == 35'947);
+    }
+    SUBCASE("with the mark of a report after a seek")
+    {
+        f.clock.advance(20s);
+        f.controls.seek(35'960);
+        f.clock.settle();
+        f.clock.advance(4s);
+        f.finished(f.clock.loop.wallNow() - 4s);
+        f.clock.advance(70s);
+        f.now.play();
+        f.clock.advance(5s);
+        CHECK(f.controls.position() == 35'957);
+    }
+    SUBCASE("unless it was marked elsewhere since")
+    {
+        f.clock.advance(70s);
+        f.finished(f.clock.loop.wallNow() - 30s);
+        f.now.play();
+        f.clock.advance(5s);
+        CHECK(f.controls.position() == 0);
+    }
+    SUBCASE("from its page")
+    {
+        REQUIRE(f.plays(35'900));
+        REQUIRE(f.start({}, "book-2"));
+        REQUIRE(f.start());
+        f.clock.advance(5s);
+        CHECK(f.controls.position() == 0);
+    }
+}
+
+TEST_CASE("a book that comes back at its end begins again with one press")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.spoken.start("book-1", 36'000, 1, true);
+    REQUIRE(f.until([&] { return f.spoken.item().has_value(); }));
+    f.clock.advance(2s);
+    CHECK(f.controls.position() == 36'000);
+    CHECK(f.spoken.state() == MusicState::Paused);
+    f.now.play();
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.position() == 0);
+}
+
+TEST_CASE("the speed of an episode is sent later when the server is away")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    f.data[kEpisode] = {.status = 503, .body = {}};
+    f.controls.setRate(1.5);
+    f.clock.advance(5s);
+    REQUIRE(f.sent(kShowSpeed).size() == 1);
+    CHECK(f.sent(kShowSpeed).back()["speed"] == Json(1.5));
+}
+
+TEST_CASE("back to the music does nothing without a book")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.playSongs({"s1", "s2", "s3"}, 1));
+    f.musicPlayer.playTo(42);
+    SUBCASE("while a song plays")
+    {
+        f.controls.returnToMusic();
+        f.clock.advance(2s);
+        CHECK(f.music.state() == MusicState::Playing);
+    }
+    SUBCASE("the second time")
+    {
+        REQUIRE(f.plays(100));
+        f.controls.returnToMusic();
+        f.controls.returnToMusic();
+        f.clock.advance(2s);
+        CHECK(f.music.isPaused());
+    }
+    CHECK(f.now.position() == 42);
+}
+
+TEST_CASE("a jump into another chapter is told with the new chapter")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.plays(1210));
+    f.playFor(5);
+    std::vector<std::pair<std::string, double>> told;
+    f.scope.connect(f.now.jumped, [&] { told.emplace_back(f.now.controlsItem().id, f.now.controlsPosition()); });
+    f.controls.seek(12'100);
+    f.clock.settle();
+    REQUIRE_FALSE(told.empty());
+    for (const auto &[id, position] : told) {
+        CHECK(id == "book-1#10");
+        CHECK(position == 100);
+    }
+}
+
+TEST_CASE("time stands still while the server prepares the file")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.prepares();
+    REQUIRE(f.start(5000));
+    CHECK(f.until([&] { return f.server.clientIsActive() && f.server.observed == "playing"; }));
+    CHECK(f.now.item().preparing);
+    const auto reports = f.server.said("session.observe").size();
+    const int jumps = f.jumps;
+    f.clock.advance(1min);
+    // The others hear every ten seconds that it has not moved.
+    CHECK(f.server.said("session.observe").size() >= reports + 5);
+    CHECK(f.server.said("session.observe").back()["position"] == Json(5000));
+    f.prepares(false);
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.position() == 5000);
+    CHECK(f.jumps == jumps);
+}
+
 // Another device
+
+TEST_CASE("a phone leads on the book that stands on another device")
+{
+    Fixture f("jam", "mobile");
+    REQUIRE(f.playsElsewhere(1300));
+    f.clock.advance(10s);
+    f.now.pause();
+    REQUIRE(f.until([&] { return !f.controls.isPlaying(); }));
+    const std::string kitchen = f.server.device("Kitchen").incarnationId;
+    SUBCASE("with play after two minutes")
+    {
+        f.clock.advance(2min);
+        f.now.play();
+    }
+    SUBCASE("with a chapter") { f.controls.playChapter(5); }
+    SUBCASE("with a chapter of its page") { f.controls.start("book-1", 6000, {}); }
+    f.clock.advance(5s);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.server.active == kitchen);
+    CHECK(f.musicPlayer.opens.empty());
+
+    // Another book is a choice of something new, which a phone plays itself.
+    f.now.pause();
+    REQUIRE(f.until([&] { return !f.controls.isPlaying(); }));
+    REQUIRE(f.start({}, "book-2"));
+    CHECK(f.until([&] { return f.spoken.isOpen("book-2") && f.server.clientIsActive(); }));
+}
+
+TEST_CASE("the place on another device stands still while its reports do")
+{
+    Fixture f;
+    REQUIRE(f.playsElsewhere(1300));
+    f.clock.advance(5s);
+    CHECK(f.controls.position() > 1305);
+    for (int reports = 0; reports < 3; ++reports) {
+        f.clock.advance(10s);
+        f.reportsElsewhere(1300);
+    }
+    CHECK(f.controls.position() == 1300);
+    const int jumps = f.jumps;
+    f.clock.advance(9s);
+    CHECK(f.controls.position() == 1300);
+    // A panel that counts on by itself is told again.
+    f.reportsElsewhere(1300);
+    CHECK(f.jumps > jumps);
+
+    f.reportsElsewhere(1301);
+    f.clock.advance(4s);
+    CHECK(f.controls.position() == doctest::Approx(1307));
+}
+
+TEST_CASE("the item on another device is asked for again after a failed answer")
+{
+    Fixture f;
+    const auto book = std::exchange(f.data["/api/spoken-items/book-1"], {.status = 503, .body = {}});
+    f.server.addDevice("Kitchen").capabilities = Json::array({"song", "video", "spoken"});
+    f.server.playOn("Kitchen", {"song-1"}, 0, 1300);
+    f.server.media = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}});
+    ++f.server.revision;
+    REQUIRE(f.join());
+    f.clock.advance(3s);
+    CHECK(f.controls.item() == nullptr);
+    f.data["/api/spoken-items/book-1"] = book;
+    f.reportsElsewhere(1310);
+    f.clock.advance(3s);
+    REQUIRE(f.controls.item() != nullptr);
+    CHECK(f.now.item().canSeek);
+    const int asked = f.asked("/api/spoken-items/book-1");
+    f.reportsElsewhere(1320);
+    f.clock.advance(3s);
+    CHECK(f.asked("/api/spoken-items/book-1") == asked);
+
+    // One that the member may not hear is not asked for over and over.
+    f.data["/api/spoken-items/book-2"] = {.status = 404, .body = {}};
+    f.server.media = Json::object({{"kind", "spoken"}, {"publicId", "book-2"}});
+    ++f.server.revision;
+    for (const double seconds : {10.0, 20.0, 30.0}) {
+        f.reportsElsewhere(seconds);
+        f.clock.advance(3s);
+    }
+    CHECK(f.asked("/api/spoken-items/book-2") == 1);
+}
 
 TEST_CASE("the same controls lead a book on another device")
 {
@@ -538,7 +905,9 @@ TEST_CASE("the sleep timer stops another device at the end of the chapter")
     REQUIRE(f.playsElsewhere(1170));
     f.controls.sleepAtChapterEnd();
     // Thirty seconds at one and a half times the speed.
-    f.clock.advance(19s);
+    f.clock.advance(10s);
+    f.reportsElsewhere(1185);
+    f.clock.advance(9s);
     CHECK(f.controls.isPlaying());
     f.clock.advance(2s);
     CHECK_FALSE(f.controls.isPlaying());

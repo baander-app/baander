@@ -13,7 +13,8 @@ PersonalPlayer::PersonalPlayer(DevicePlayer &player, AccountSession &account, Li
     scope_.connect(account_.profileChanged, [this] { useAccount(); });
     scope_.connect(account_.authenticatedChanged, [this] { useAccount(); });
     scope_.connect(account_.signingOut, [this] {
-        // The report that playback here ends needs the session that signing out revokes.
+        // These reports need the session that signing out revokes.
+        player_.players().spoken.reportPlace();
         player_.session().leave();
         reports_.discard();
     });

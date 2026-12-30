@@ -392,6 +392,10 @@ private:
     Json clockSource_;
     double clockPosition_ = 0;
     MonotonicTime clockStart_{};
+    /** When the other device last reported another place. */
+    MonotonicTime clockNewsAt_{};
+    /** It says that it plays and stays where it is, as while the server prepares its file. */
+    bool clockStands_ = false;
     double clockRate_ = 1;
     Timer clockTimer_;
     std::optional<double> pendingVolume_;

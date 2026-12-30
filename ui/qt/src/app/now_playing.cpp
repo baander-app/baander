@@ -33,6 +33,7 @@ MediaState stateOf(const client::PlayingItem &item, const QString &artwork)
         .duration = item.duration,
         .volume = item.volume,
         .rate = item.rate,
+        .pace = item.pace(),
         .slowest = isSpoken ? client::kSlowestSpeech : 1,
         .fastest = isSpoken ? client::kFastestSpeech : 1,
         .skipBack = isSpoken ? client::kSkipBackSeconds : MediaState().skipBack,

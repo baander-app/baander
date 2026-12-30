@@ -117,6 +117,27 @@ private slots:
         QCOMPARE(desktop.music().state(), u"paused"_s);
     }
 
+    void timeStandsStillWhileTheServerPreparesABook()
+    {
+        Desktop desktop(*server_, directory_->path());
+        bool isPreparing = true;
+        server_->others = [&](const LocalHttpServer::Request &request) {
+            if (!isPreparing || request.path != u"/api/stream/delivery"_s) return bookHandler(request);
+            const QJsonObject asked = QJsonDocument::fromJson(request.body).object();
+            return jsonResponse(200, QJsonObject{{u"requestId"_s, asked.value(u"requestId"_s)}, {u"kind"_s, u"encoded"_s}, {u"url"_s, QJsonValue()}});
+        };
+        NowPlaying player(desktop.controller.get());
+        desktop.controller->spokenPlayer().start("book-1", 1500, 1.25, false);
+        QTRY_VERIFY(desktop.controller->spokenPlayer().isPreparing());
+        QTRY_COMPARE(player.state().status, Status::Playing);
+        QCOMPARE(player.state().rate, 1.25);
+        QCOMPARE(player.state().pace, 0.0);
+        isPreparing = false;
+        QTRY_COMPARE_WITH_TIMEOUT(player.state().pace, 1.25, 15'000);
+        player.pause();
+        QTRY_COMPARE(player.state().pace, 0.0);
+    }
+
     void aBookKeepsItsPlaceWhenTheAppEndsWithoutTheServer()
     {
         QStringList places;
@@ -148,6 +169,25 @@ private slots:
         Desktop later(*server_, directory_->path());
         server_->others = answer;
         QTRY_COMPARE(places, QStringList{u"PUT part-1 1540000"_s});
+    }
+
+    void whatWasHeardGoesOutBeforeAMemberIsSignedOut()
+    {
+        QStringList places;
+        Desktop desktop(*server_, directory_->path());
+        server_->others = [&](const LocalHttpServer::Request &request) {
+            if (request.path != u"/api/audiobooks/book-1/position"_s) return bookHandler(request);
+            places.append(QString::number(QJsonDocument::fromJson(request.body).object().value(u"offsetMs"_s).toInt()));
+            return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{}}});
+        };
+        auto backend = std::make_unique<FakeMusicBackend>();
+        FakeMusicBackend *mpv = backend.get();
+        desktop.music().setBackend(std::move(backend));
+        QVERIFY(desktop.playBook());
+        mpv->emitPosition(1512);
+        QVERIFY(places.isEmpty());
+        desktop.controller->handleDesktopSigningOut();
+        QTRY_COMPARE(places, QStringList{u"1512000"_s});
     }
 
     void onlyAJumpIsAnnounced()

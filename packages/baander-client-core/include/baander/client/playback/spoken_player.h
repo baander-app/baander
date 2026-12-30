@@ -53,13 +53,15 @@ public:
     void setApiClient(ApiClient *api);
     /** Takes the reports for this account from now on, and those that found no queue. */
     void setReports(OfflineReportQueue *reports);
+    /** Reports what was heard since the last report, while the item plays on, because the account is about to leave. */
+    void reportPlace() { leave(); }
     /** Forgets the reports that found no queue; the next ones are of another account. */
     void discardPending() { progress_.discardPending(); }
 
     /** Reads what an item has. The last one is kept for a few minutes. */
     void read(const std::string &publicId, std::function<void(const std::expected<SpokenItem, Failure> &)> done);
     using Done = std::function<void(const std::expected<void, Failure> &)>;
-    /** Reads the item and opens it. When another one is started meanwhile, this is done without it. */
+    /** Reads the item and opens it. When the listener does something else meanwhile, this is done without it. */
     void start(const std::string &publicId, double seconds, double rate, bool paused, Done done = {});
     void open(SpokenItem item, double seconds, double rate, bool paused);
     /** Goes on, from the beginning when the item has ended. */
@@ -70,6 +72,8 @@ public:
 
     const std::optional<SpokenItem> &item() const { return item_; }
     bool isOpen(std::string_view publicId) const { return item_ && item_->publicId == publicId; }
+    /** When the last report about the open item was made. */
+    std::optional<WallTime> reportedAt() const { return reportedAt_; }
     double position() const { return position_; }
     double rate() const { return rate_; }
     /** `Idle` without an item, and `Paused` at its end. */
@@ -82,6 +86,8 @@ public:
     Signal<> positionChanged;
 
 private:
+    /** Lets go of a start that waits for its item. */
+    void dropStart();
     void endStart(const std::expected<void, Failure> &outcome);
     void follow(const MusicChange &change);
     void followPosition();
@@ -100,9 +106,11 @@ private:
     std::optional<SpokenItem> item_;
     double position_ = 0;
     double rate_ = 1;
+    /** The next play begins at the beginning. */
     bool ended_ = false;
     /** Something was heard that no report tells of. */
     bool unreported_ = false;
+    std::optional<WallTime> reportedAt_;
     /** The next place that the player reaches is where the member went. */
     bool seeks_ = false;
 

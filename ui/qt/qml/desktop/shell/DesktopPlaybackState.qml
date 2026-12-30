@@ -63,8 +63,9 @@ QtObject {
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
     readonly property int queueCount: queueTracks ? queueTracks.length : 0
     readonly property bool canUndoClearQueue: controller !== null && controller.canUndoClearQueue === true
+    /** The song of the queue that plays or is next to play; -1 while something beside the queue plays, behind which it waits. */
     readonly property int currentIndex: {
-        if (root.videoActive) return -1;
+        if (root.videoActive || root.remoteVideo || root.radio || root.spoken) return -1;
         if (musicEngine && typeof musicEngine.currentIndex === "number" && musicEngine.currentIndex >= 0) return musicEngine.currentIndex;
         if (playbackQueue && typeof playbackQueue.currentIndex === "number") return playbackQueue.currentIndex;
         return 0;

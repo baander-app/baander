@@ -234,6 +234,7 @@ bool PlaybackCoordinator::isTaken(const VideoRequest &request, std::function<voi
     intent.value = request.startPosition;
     intent.title = request.title;
     intent.start = std::move(start);
+    players_.authority.steer();
     return players_.authority.offer(intent);
 }
 

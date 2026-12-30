@@ -37,6 +37,8 @@ struct PlaybackIntent
     bool keepState = false;
     /** Load: music of the listener's that comes back, which starts nothing new beside a party. */
     bool comesBack = false;
+    /** Load: the book or the episode that is open already goes on, maybe at another place in it. */
+    bool goesOn = false;
     /** Load: what to call a video. */
     std::string title;
     /** Load of something only this device can play, such as a radio station: starts it here. */
@@ -90,6 +92,12 @@ public:
     bool offer(const PlaybackIntent &intent) const;
 
     /**
+     * The players call this before they do or offer what the listener asks: another title, play, a pause or another
+     * place. A step under a Driver is nobody's wish.
+     */
+    void steer() const { if (*drivers_ == 0) steered(); }
+
+    /**
      * Whether the listener may skip and seek in what plays. Only a party withholds it, from a member
      * its host has not given control.
      */
@@ -97,6 +105,8 @@ public:
     void setPartyControl(bool granted);
 
     Signal<> ownerChanged;
+    /** What the listener chose before and what still waits for an answer has lost its meaning. */
+    mutable Signal<> steered;
     Signal<> partyControlChanged;
 
 private:

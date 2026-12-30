@@ -178,6 +178,25 @@ TEST_CASE_FIXTURE(Fixture, "an account that leaves the device leaves no report b
     CHECK(saves == 0);
 }
 
+TEST_CASE_FIXTURE(Fixture, "the last reports go out when the account leaves, whatever the server does with the one before")
+{
+    ready = true;
+    queue->add(report(1));
+    queue->add(report(2));
+    queue->add(report(3));
+    REQUIRE(http.count() == 1);
+    queue->discard();
+    CHECK(http.count() == 3);
+    CHECK(http.last().json() == report(3).body);
+
+    // Nobody is signed in any more.
+    queue.emplace(api, [this] { return ready; });
+    ready = false;
+    queue->add(report(4));
+    queue->discard();
+    CHECK(http.count() == 3);
+}
+
 TEST_CASE_FIXTURE(Fixture, "a report that the server never takes gives way at last")
 {
     ready = true;

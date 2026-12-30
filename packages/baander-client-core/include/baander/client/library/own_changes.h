@@ -8,8 +8,10 @@
 #include "baander/client/base/signal.h"
 #include "baander/client/library/resource.h"
 
+#include <deque>
 #include <expected>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,8 @@ public:
     /**
      * It is saved also when the one who asked has gone by then. `sentence` is the failure's when the server
      * gives no reason. A refusal with 404 or 409 reads again, because what is shown is not what the server has.
+     * Changes with the same path go one after the other: the server works on several requests at a time, and of two
+     * that arrive together the first could be the one that stays.
      */
     void send(ApiRequest request, std::string sentence, Report report, Show show = {});
 
@@ -53,10 +57,14 @@ private:
 
     void begin();
     void end();
+    /** Sends the change that waits for the one with this path. */
+    void sendNext(const std::string &path);
 
     Loop &loop_;
     ApiClient &api_;
     int running_ = 0;
+    /** By path, for as long as a change with it is on its way: those behind it. */
+    std::map<std::string, std::deque<std::function<void()>>> waiting_;
     Outcome outcome_;
     Signal<> begun_;
     Signal<const Outcome &> ended_;

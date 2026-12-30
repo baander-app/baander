@@ -3,6 +3,7 @@
 #include "baander/client/media/viewing_progress.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <utility>
 
@@ -78,6 +79,12 @@ void OfflineReportQueue::leaveSending()
 
 void OfflineReportQueue::discard()
 {
+    if (ready_()) {
+        const std::size_t waiting = reports_.size() - (sending_ ? 1 : 0);
+        for (auto report = std::prev(reports_.end(), static_cast<std::ptrdiff_t>(std::min(waiting, kLast))); report != reports_.end(); ++report) {
+            api_.send(jsonRequest(report->method, report->path, report->body), [](const ApiAnswer &) {});
+        }
+    }
     leaveSending();
     closed_ = true;
     reports_.clear();

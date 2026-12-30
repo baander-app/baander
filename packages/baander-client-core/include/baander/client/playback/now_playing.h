@@ -59,6 +59,9 @@ struct PlayingItem
     bool canSkip = false;
     bool canSeek = false;
 
+    /** Seconds of the item in a second of time; 0 while it stands still, as before the server has prepared it. */
+    double pace() const { return playing && !preparing ? rate : 0; }
+
     friend bool operator==(const PlayingItem &, const PlayingItem &) = default;
 };
 
@@ -143,6 +146,8 @@ private:
     void refresh();
     /** Asks for the picture of a title that the player has begun. */
     void askArtwork();
+    /** Where playing on from the last known position leads by now. */
+    double expectedPosition() const;
     void followPosition();
 
     Loop &loop_;
@@ -160,6 +165,8 @@ private:
     std::string videoArtwork_;
     double lastPosition_ = 0;
     MonotonicTime lastPositionAt_;
+    /** The position has jumped into another chapter, which is told once the item has that chapter. */
+    bool jumps_ = false;
     Scope artworkAnswer_;
     Scope scope_;
 };

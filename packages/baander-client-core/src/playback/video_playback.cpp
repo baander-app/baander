@@ -364,6 +364,7 @@ void VideoPlayback::retry()
 
 bool VideoPlayback::offered(PlaybackIntent::Action action, double value) const
 {
+    authority_->steer();
     if (presentation_ || request_.discTitle || playsLocalFile() || request_.videoId.empty()) return false;
     return authority_->offer({
         .action = action,

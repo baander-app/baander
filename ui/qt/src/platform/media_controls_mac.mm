@@ -91,7 +91,7 @@ private:
         info[MPMediaItemPropertyPlaybackDuration] = @(state.duration);
         info[MPNowPlayingInfoPropertyIsLiveStream] = @(state.duration <= 0);
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(player_->position());
-        info[MPNowPlayingInfoPropertyPlaybackRate] = @(playing ? state.rate : 0.0);
+        info[MPNowPlayingInfoPropertyPlaybackRate] = @(state.pace);
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @(state.rate);
         NSImage *image = state.artwork.isEmpty()
             ? nil : [[NSImage alloc] initWithContentsOfFile:state.artwork.toNSString()];

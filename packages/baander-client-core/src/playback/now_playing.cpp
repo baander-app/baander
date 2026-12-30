@@ -279,11 +279,17 @@ void NowPlaying::refresh()
     PlayingItem item = read();
     const bool canUndo = canUndoClear();
     const bool isNew = item != item_ || canUndo != toldUndo_;
+    // Until now it went on as the item before says.
+    lastPosition_ = expectedPosition();
+    lastPositionAt_ = loop_.now();
     item_ = std::move(item);
     toldUndo_ = canUndo;
     auto tell = scope_.callback([this] { changed(); });
+    auto tellJump = scope_.callback([this] { jumped(); });
     followPosition();
+    const bool jumps = std::exchange(jumps_, false);
     if (isNew) tell();
+    if (jumps) tellJump();
 }
 
 void NowPlaying::askArtwork()
@@ -300,18 +306,23 @@ void NowPlaying::askArtwork()
                    }));
 }
 
+double NowPlaying::expectedPosition() const
+{
+    return lastPosition_ + std::chrono::duration<double>(loop_.now() - lastPositionAt_).count() * item_.pace();
+}
+
 void NowPlaying::followPosition()
 {
-    const MonotonicTime now = loop_.now();
-    const double pace = item_.rate;
-    const double elapsed = item_.playing ? std::chrono::duration<double>(now - lastPositionAt_).count() * pace : 0;
-    const double expected = lastPosition_ + elapsed;
+    const double expected = expectedPosition();
     lastPosition_ = position();
-    lastPositionAt_ = now;
-    if (const SpokenItem *open = spoken_.item(); open != nullptr && open->chapterAt(lastPosition_).index != item_.chapterIndex) refreshSoon();
+    lastPositionAt_ = loop_.now();
+    const SpokenItem *open = spoken_.item();
+    const bool isOtherChapter = open != nullptr && open->chapterAt(lastPosition_).index != item_.chapterIndex;
+    if (isOtherChapter) refreshSoon();
     const bool isJump = std::abs(lastPosition_ - expected) > kJumpSeconds;
     auto tell = scope_.callback([this] { positionChanged(); });
-    if (isJump) jumped();
+    if (isJump && isOtherChapter) jumps_ = true;
+    else if (isJump) jumped();
     tell();
 }
 

@@ -356,7 +356,9 @@ FocusScope {
     }
 
     function selectPlayingAlbum() {
-        if (root.playback.radio) return false;
+        const playback = root.playback;
+        if (playback.spoken && playback.item.id) return root.selectItem(playback.item.episode ? "podcastEpisode" : "audiobook", playback.item.id);
+        if (playback.radio || playback.spoken || playback.videoActive || playback.remoteVideo) return false;
         const track = root.playback.track || {};
         const albumId = track.albumPublicId || track.albumId;
         if (albumId) root.selectItem("album", String(albumId));

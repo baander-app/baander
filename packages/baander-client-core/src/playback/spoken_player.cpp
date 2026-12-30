@@ -49,16 +49,19 @@ SpokenPlayer::SpokenPlayer(Loop &loop, MusicPlayback &music, const PlaybackAutho
     })
 {
     scope_.connect(music_.changed, [this](const MusicChange &change) { follow(change); });
-    scope_.connect(progress_.reported, [this](const QueuedReport &) { unreported_ = false; });
+    scope_.connect(progress_.reported, [this](const QueuedReport &) {
+        unreported_ = false;
+        reportedAt_ = loop_.wallNow();
+    });
+    scope_.connect(authority_.steered, [this] { dropStart(); });
 }
 
 void SpokenPlayer::setApiClient(ApiClient *api)
 {
     if (std::exchange(api_, api) == api) return;
-    starting_.restart();
     asking_.restart();
     read_.reset();
-    endStart({});
+    dropStart();
 }
 
 void SpokenPlayer::setReports(OfflineReportQueue *reports)
@@ -83,14 +86,19 @@ void SpokenPlayer::read(const std::string &publicId, std::function<void(const st
 
 void SpokenPlayer::start(const std::string &publicId, double seconds, double rate, bool paused, Done done)
 {
-    starting_.restart();
-    endStart({});
+    dropStart();
     started_ = std::move(done);
     read(publicId, starting_.callback([this, seconds, rate, paused](const std::expected<SpokenItem, Failure> &item) {
         if (!item) return endStart(std::unexpected(item.error()));
         open(*item, seconds, rate, paused);
         endStart({});
     }));
+}
+
+void SpokenPlayer::dropStart()
+{
+    starting_.restart();
+    endStart({});
 }
 
 void SpokenPlayer::endStart(const std::expected<void, Failure> &outcome)
@@ -104,6 +112,7 @@ void SpokenPlayer::open(SpokenItem item, double seconds, double rate, bool pause
     if (isAnother) {
         leave();
         progress_.watch({.item = item});
+        reportedAt_.reset();
         ended_ = false;
         item_ = std::move(item);
     }
@@ -121,7 +130,8 @@ void SpokenPlayer::moveTo(double seconds, bool paused, bool isAnother)
     const MusicState state = music_.state();
     const bool holdsFile = !isAnother && music_.playsFiles() && std::cmp_equal(place.file, music_.fileIndex()) && !ended_
                            && state != MusicState::Idle && state != MusicState::Error;
-    ended_ = false;
+    // Nothing is left to play there.
+    ended_ = paused && position_ >= item_->duration;
     if (holdsFile) {
         if (paused) music_.pause();
         music_.seek(place.offset);

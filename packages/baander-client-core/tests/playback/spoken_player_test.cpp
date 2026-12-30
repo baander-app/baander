@@ -539,6 +539,25 @@ TEST_CASE("a limit for songs does not touch a book")
 
 // Reading the item
 
+TEST_CASE("what the member heard goes out before their session ends")
+{
+    Fixture f;
+    f.online = true;
+    f.open(100);
+    f.playFor(12);
+    // An earlier report has no answer yet.
+    f.reports->add({.path = "/api/activity/play", .body = {}});
+    const std::size_t before = f.http.count();
+    f.spoken->reportPlace();
+    f.reports->discard();
+    f.run();
+    REQUIRE(f.http.count() == before + 1);
+    CHECK(f.http.last().target() == "https://tv.baander.app/api/audiobooks/book-1/position");
+    CHECK(f.http.last().json()["offsetMs"] == Json(112'000));
+    f.spoken->reportPlace();
+    CHECK(f.http.count() == before + 1);
+}
+
 TEST_CASE("an item is read once for the starts of a few minutes")
 {
     Fixture f;

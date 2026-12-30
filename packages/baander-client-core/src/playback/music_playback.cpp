@@ -563,6 +563,7 @@ void MusicPlayback::restoreQueue(const QueueSnapshot &snapshot, bool resume)
 
 bool MusicPlayback::offered(Action action, double value, std::optional<int> index) const
 {
+    if (action != Action::Volume) authority_->steer();
     if (radio_ || !authority_->isHeard()) return false;
     PlaybackIntent intent;
     intent.action = action;
@@ -575,6 +576,7 @@ bool MusicPlayback::offered(Action action, double value, std::optional<int> inde
 bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState, std::optional<double> comesBackAt,
                                  bool paused) const
 {
+    if (action == Action::Load && !keepState && !comesBackAt) authority_->steer();
     if (radio_ || !authority_->isHeard()) return false;
     PlaybackIntent intent;
     intent.action = action;
@@ -1154,6 +1156,7 @@ bool MusicPlayback::playRadio(const RadioStream &stream)
     intent.action = Action::Load;
     intent.title = stream.title;
     intent.start = scope_.callback([this, stream] { playRadio(stream); });
+    authority_->steer();
     if (authority_->offer(intent)) return true;
 
     ++load_;

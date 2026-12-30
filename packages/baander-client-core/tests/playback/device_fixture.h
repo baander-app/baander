@@ -159,7 +159,7 @@ struct WholeDevice : DeviceFixture
 {
     static constexpr const char *kDevice = "618f6691-9cdc-42b9-952a-ade227b8b697";
 
-    explicit WholeDevice(std::string partyKind = "jam") : DeviceFixture(std::move(partyKind))
+    explicit WholeDevice(std::string partyKind = "jam", std::string kind = "browser") : DeviceFixture(std::move(partyKind)), deviceKind(std::move(kind))
     {
         party.setItem(party.kind == "jam" ? FakePartyServer::Item{.id = "item-1", .mediaId = "song-9", .title = "Waterloo", .duration = 180}
                                           : FakePartyServer::Item{.id = "item-1", .mediaId = "video-1", .title = "Arrival", .duration = 240});
@@ -186,13 +186,14 @@ struct WholeDevice : DeviceFixture
         return until([this] { return partyPlayback.mode() == PartyMode::Following && party.last("party.report")["loaded"].boolean(); });
     }
 
+    std::string deviceKind;
     struct Lock final : InstallationLock
     {
         bool hold() override { return true; }
     } lock;
     RecoveryStore store{clock.loop, storage, log, lock, kDevice};
     PlaybackSessionClient session{clock.loop, log, authority, commands, songs, store,
-                                  {.id = kDevice, .name = "Study", .kind = "browser", .capabilities = {"song", "video", "volume"}, .pageId = clock.loop.uuid()}};
+                                  {.id = kDevice, .name = "Study", .kind = deviceKind, .capabilities = {"song", "video", "volume"}, .pageId = clock.loop.uuid()}};
     PartyClient parties{clock.loop};
     DevicePartyPlayer partyPlayer{players, session};
     PartyPlayback partyPlayback{clock.loop, parties, partyPlayer, authority, kDevice};

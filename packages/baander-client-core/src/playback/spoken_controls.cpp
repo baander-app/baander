@@ -17,7 +17,7 @@ using std::chrono::minutes;
 
 /** After a shorter pause play goes on at once, without a look at what other apps have reported. */
 constexpr minutes kShortPause{1};
-/** This device dates its own report about when play stopped, and only the server knows whether that finished the item. */
+/** This device dates its last report when play stops, up to about this long after the last position that it heard. */
 constexpr seconds kSameMoment{1};
 /** Play begins with what this device knows when the server takes longer. */
 constexpr seconds kResumePatience{3};
@@ -26,6 +26,7 @@ constexpr double kLargestStep = 5;
 /** The end of a chapter that is closer than this is awaited exactly. */
 constexpr double kNearSeconds = 1;
 constexpr double kNormalSpeed = 1;
+
 } // namespace
 
 SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const PlaybackCoordinator::Parts &parts,
@@ -43,6 +44,10 @@ SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const P
     scope_.connect(parts_.session.positionChanged, [this] { followPosition(); });
     scope_.connect(parts_.session.failed, [this](const std::string &) {
         if (std::exchange(requestedRate_, std::nullopt)) changed();
+    });
+    scope_.connect(players_.authority.steered, [this] { dropStart(); });
+    scope_.connect(players_.authority.ownerChanged, [this] {
+        if (players_.authority.owner() == PlaybackOwner::Party) dropStart();
     });
 }
 
@@ -90,6 +95,7 @@ void SpokenControls::follow()
     const std::string id = open == nullptr ? std::string() : open->publicId;
     if (std::exchange(shown_, id) != id) {
         heardAt_.reset();
+        if (!id.empty() && std::exchange(placed_, {}) == id) heardAt_ = loop_.wallNow();
         requestedRate_.reset();
         sleep_.reset();
         sleepTimer_.stop();
@@ -97,6 +103,8 @@ void SpokenControls::follow()
         rating_.restart();
     }
     if (requestedRate_ && parts_.session.rate() == *requestedRate_) requestedRate_.reset();
+    // Without a chapter to come, the timer would wait for one of the next listening.
+    if (open != nullptr && sleep_ && !sleep_->minutes && !isPlaying() && position() >= open->duration) sleep_.reset();
     auto tell = scope_.callback([this] { changed(); });
     followPosition();
     tell();
@@ -118,6 +126,7 @@ void SpokenControls::readHeard(const SpokenItem &item, milliseconds patience, st
     if (api == nullptr) return done(refused("no_client", kNoClient));
     ApiRequest request = getRequest(listenedItemPath(item));
     request.inactivityTimeout = patience;
+    auto note = scope_.callback([this, id = item.publicId](const Heard &heard) { show_ = {.episodeId = id, .showId = heard.showId}; });
     fetch(loop_, *api, std::move(request), [](const Json &answer) -> std::optional<Heard> {
         const Json &data = answer["data"];
         const Json &listening = data["listening"];
@@ -130,7 +139,10 @@ void SpokenControls::readHeard(const SpokenItem &item, milliseconds patience, st
             .at = parseIsoTime(listening["updatedAt"].string()),
             .speed = listening["speed"].maybeNumber(),
         };
-    }, std::move(done));
+    }, [note = std::move(note), done = std::move(done)](const std::expected<Heard, Failure> &heard) mutable {
+        if (heard) note(*heard);
+        done(heard);
+    });
 }
 
 void SpokenControls::readDefaultSpeed(std::function<void(double)> done)
@@ -148,10 +160,18 @@ double SpokenControls::resumeTime(const Heard &heard) const
     return heard.at ? timeAfterPause(*heard.seconds, loop_.wallNow() - *heard.at) : *heard.seconds;
 }
 
-void SpokenControls::prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start)
+void SpokenControls::dropStart()
 {
     starting_.restart();
-    if (const Done before = std::exchange(started_, std::move(done))) before({});
+    placed_.clear();
+    if (const Done waiting = std::exchange(started_, {})) waiting({});
+}
+
+void SpokenControls::prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start)
+{
+    players_.authority.steer();
+    dropStart();
+    started_ = std::move(done);
     const auto go = [this, start = std::move(start)](const PlaybackIntent &intent) { start(intent, std::exchange(started_, {})); };
     const auto fail = [this](const Failure &failure) {
         if (const Done failed = std::exchange(started_, {})) failed(std::unexpected(failure));
@@ -165,6 +185,7 @@ void SpokenControls::prepareStart(const std::string &publicId, std::optional<dou
         intent.title = heard->title;
         intent.value = seconds.value_or(resumeTime(*heard));
         intent.rate = heard->speed;
+        if (seconds) placed_ = publicId;
         if (intent.rate) return go(intent);
         readDefaultSpeed(starting_.callback([intent, go](double speed) mutable {
             intent.rate = speechSpeed(speed);
@@ -180,8 +201,10 @@ void SpokenControls::prepareStart(const std::string &publicId, std::optional<dou
 
 void SpokenControls::start(const std::string &publicId, std::optional<double> seconds, Done done)
 {
-    if (const SpokenItem *open = item(); open != nullptr && open->publicId == publicId && !seconds) {
-        if (!isPlaying()) play();
+    if (const SpokenItem *open = item(); open != nullptr && open->publicId == publicId) {
+        players_.authority.steer();
+        if (seconds) playAt(std::clamp(*seconds, 0.0, open->duration));
+        else if (!isPlaying()) play();
         if (done) done({});
         return;
     }
@@ -218,6 +241,7 @@ bool SpokenControls::offered(PlaybackIntent::Action action, double value) const
 
 void SpokenControls::play()
 {
+    players_.authority.steer();
     const SpokenItem *open = item();
     if (open == nullptr) return;
     resuming_.restart();
@@ -226,7 +250,9 @@ void SpokenControls::play()
     // One that has ended begins again by itself.
     if (time >= open->duration || (pause && *pause < kShortPause)) return playFrom(time);
     readHeard(*open, kResumePatience, resuming_.callback([this, time, heardAt = heardAt_](const std::expected<Heard, Failure> &heard) {
-        const bool isNewer = heard && heard->at && (!heardAt || *heard->at > *heardAt - kSameMoment);
+        // The report of this device is no news, also when the server took it as the end of the item.
+        const std::optional<WallTime> known = isRemote() ? heardAt : std::max(heardAt, players_.spoken.reportedAt());
+        const bool isNewer = heard && heard->at && (!heardAt || *heard->at > *known + kSameMoment);
         if (isNewer) playFrom(resumeTime(*heard));
         else playFrom(heardAt ? timeAfterPause(time, loop_.wallNow() - *heardAt) : time);
     }));
@@ -236,6 +262,7 @@ void SpokenControls::playFrom(double seconds)
 {
     const SpokenItem *open = item();
     if (open == nullptr) return;
+    heardAt_ = loop_.wallNow();
     if (seconds == position()) {
         if (!offered(PlaybackIntent::Action::Play)) players_.spoken.play();
         return;
@@ -246,11 +273,20 @@ void SpokenControls::playFrom(double seconds)
     start.title = open->title;
     start.value = seconds;
     start.rate = rate();
+    start.goesOn = true;
     if (!players_.authority.offer(start)) players_.spoken.open(SpokenItem(*open), seconds, *start.rate, false);
+}
+
+void SpokenControls::playAt(double seconds)
+{
+    if (isPlaying()) return seek(seconds);
+    resuming_.restart();
+    playFrom(seconds);
 }
 
 void SpokenControls::pause()
 {
+    players_.authority.steer();
     resuming_.restart();
     if (!offered(PlaybackIntent::Action::Pause)) players_.spoken.pause();
 }
@@ -263,6 +299,7 @@ void SpokenControls::togglePause()
 
 void SpokenControls::seek(double seconds)
 {
+    players_.authority.steer();
     const SpokenItem *open = item();
     if (open == nullptr || !std::isfinite(seconds)) return;
     resuming_.restart();
@@ -285,12 +322,16 @@ void SpokenControls::nextChapter()
 
 void SpokenControls::playChapter(int index)
 {
+    players_.authority.steer();
     const SpokenItem *open = item();
     if (open == nullptr || index < 0 || std::cmp_greater_equal(index, open->chapters.size())) return;
-    const double start = open->chapter(index).start;
-    if (isPlaying()) return seek(start);
-    resuming_.restart();
-    playFrom(start);
+    playAt(open->chapter(index).start);
+}
+
+void SpokenControls::returnToMusic()
+{
+    players_.authority.steer();
+    if (item() != nullptr || (isRemote() && parts_.session.remoteKind() == "spoken")) players_.music.returnToQueue();
 }
 
 void SpokenControls::setRate(double rate)
@@ -299,11 +340,16 @@ void SpokenControls::setRate(double rate)
     if (open == nullptr || !std::isfinite(rate)) return;
     const double chosen = speechSpeed(rate);
     rating_.restart();
+    const auto saveAtShow = [this, chosen](const std::string &showId) {
+        if (!showId.empty()) saveSpeed("/api/podcasts/shows/" + percentEncoded(showId), chosen);
+    };
     if (!open->isEpisode()) {
         saveSpeed(listenedItemPath(*open), chosen);
+    } else if (show_.episodeId == open->publicId) {
+        saveAtShow(show_.showId);
     } else {
-        readHeard(*open, {}, rating_.callback([this, chosen](const std::expected<Heard, Failure> &heard) {
-            if (heard && !heard->showId.empty()) saveSpeed("/api/podcasts/shows/" + percentEncoded(heard->showId), chosen);
+        readHeard(*open, {}, rating_.callback([saveAtShow](const std::expected<Heard, Failure> &heard) {
+            if (heard) saveAtShow(heard->showId);
         }));
     }
     changeRate(chosen);
