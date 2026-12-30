@@ -77,7 +77,7 @@ FocusScope {
      */
     function isUsable(item: Item): bool {
         return item !== null && item.visible && item.enabled
-            && (item.focusRing !== undefined || item.loading === true || !(item instanceof FocusScope));
+            && (item.focusRing !== undefined || item.loading === true || !(item instanceof FocusScope || item instanceof Loader));
     }
 
     function holdsFocus(layer: Item): bool {
@@ -443,6 +443,7 @@ FocusScope {
     TvSendFailureOverlay {
         id: tvFailureOverlay
         anchors.fill: parent
+        covered: railPinEntry.visible
         failureOpen: root.controller && root.controller.sendArbitrator
                      ? root.controller.sendArbitrator.failureOpen === true : false
         senderName: root.controller && root.controller.sendArbitrator
@@ -462,6 +463,7 @@ FocusScope {
     TvPromptOverlay {
         id: tvPromptOverlay
         anchors.fill: parent
+        covered: railPinEntry.visible
         promptOpen: root.controller && root.controller.sendArbitrator
                     ? root.controller.sendArbitrator.promptOpen === true : false
         senderId: root.controller && root.controller.sendArbitrator

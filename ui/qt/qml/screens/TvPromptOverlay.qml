@@ -15,6 +15,8 @@ Item {
     property string message: ""
     property int remainingSeconds: 30
     property int timeoutSeconds: 30
+    /** See Prompt. */
+    property alias covered: promptDialog.covered
     readonly property alias prompt: promptDialog
 
     signal accepted()

@@ -139,26 +139,39 @@ FocusScope {
         onTriggered: late.passed = true
     }
 
-    Column {
+    FocusScope {
         id: silence
+        /** What was sent here needs a moment to begin. After that AppRoot takes the focus on to the rail, as there is nothing to press. */
+        readonly property bool loading: moment.running
         x: Theme.space.md
         width: root.width - 2 * Theme.space.md
+        height: root.height
         visible: root.silent
-        spacing: Theme.space.sm
 
-        TypeText {
-            width: parent.width
-            text: "Now playing"
-            typeRole: Theme.text.titleLg
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
+        Timer {
+            id: moment
+            interval: 1000
+            running: silence.activeFocus
         }
 
-        TypeText {
+        Column {
             width: parent.width
-            text: "Nothing is playing."
-            typeRole: Theme.text.body
-            color: Theme.color.mutedForeground
+            spacing: Theme.space.sm
+
+            TypeText {
+                width: parent.width
+                text: "Now playing"
+                typeRole: Theme.text.titleLg
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+
+            TypeText {
+                width: parent.width
+                text: "Nothing is playing."
+                typeRole: Theme.text.body
+                color: Theme.color.mutedForeground
+            }
         }
     }
 

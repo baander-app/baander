@@ -16,6 +16,8 @@ Item {
     readonly property bool canResume: resumeText.length > 0
     property string previousMemberName: ""
     property double previousPosition: 0
+    /** See Prompt. */
+    property alias covered: promptDialog.covered
     readonly property alias prompt: promptDialog
 
     signal resumeRequested()

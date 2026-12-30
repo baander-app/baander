@@ -164,9 +164,11 @@ QString focusProblem(const LoadedQml &loaded)
     if (ring == nullptr || !ring->isVisible()) return u"without a ring: "_s + at;
     const QPointF middle = item->mapRectToScene(QRectF(0, 0, item->width(), item->height())).center();
     if (!QRectF(0, 0, loaded.window->width(), loaded.window->height()).contains(middle)) return u"outside of the screen: "_s + at;
-    for (const QString &above : {u"railPinEntry"_s, u"rootPinApprovalScreen"_s, u"tvPromptOverlay"_s, u"tvSendFailureOverlay"_s, u"signOutPrompt"_s}) {
+    // The layers that lie over the pages, the highest first.
+    for (const QString &above : {u"railPinEntry"_s, u"tvSendFailureOverlay"_s, u"tvPromptOverlay"_s, u"signOutPrompt"_s, u"rootPinApprovalScreen"_s}) {
         const auto *layer = qobject_cast<QQuickItem *>(loaded.child(above));
-        if (layer != nullptr && layer->isVisible() && !layer->isAncestorOf(item)) return u"below "_s + above + u": "_s + at;
+        if (layer == nullptr || !layer->isVisible()) continue;
+        return layer->isAncestorOf(item) ? QString() : u"below "_s + above + u": "_s + at;
     }
     return {};
 }
@@ -367,6 +369,70 @@ private slots:
         QCOMPARE(home.controller->activeMemberId(), u"member-b"_s);
         QCOMPARE(home.lastingFocusProblem(), QString());
         QVERIFY(home.hasFocus(u"rootAppShell"_s));
+    }
+
+    /** Alice sends something back while Bob's PIN is due. The question waits below, and a PIN is not an answer to it. */
+    void aQuestionBelowThePinTakesNoKeys()
+    {
+        Household home;
+        QVERIFY(home.controller->pinStore().setPin(u"member-b"_s, u"2468"_s).ok());
+        QVERIFY(home.open());
+        home.server.sendTransferPrepare(u"member-b"_s, mediaOf(u"song"_s));
+        QTRY_VERIFY(home.hasFocus(u"tvPromptOverlay"_s));
+        home.press(Qt::Key_Right);
+        home.press(Qt::Key_Return);
+        QTRY_VERIFY(home.hasFocus(u"railPinEntry"_s));
+        QTRY_COMPARE(home.controller->musicEngine().state(), u"playing"_s);
+
+        home.server.sendTransferPrepare(u"member-a"_s, mediaOf(u"spoken"_s));
+        QTRY_VERIFY(home.controller->sendArbitrator().promptOpen());
+        QTest::qWait(200);
+        QVERIFY(home.hasFocus(u"railPinEntry"_s));
+        home.type("2468");
+        QTRY_VERIFY(!home.controller->railPinPromptOpen());
+        QVERIFY(home.controller->sendArbitrator().promptOpen());
+        QTRY_VERIFY(home.hasFocus(u"tvPromptOverlay"_s));
+        QCOMPARE(home.lastingFocusProblem(), QString());
+        home.press(Qt::Key_Escape);
+        QVERIFY(!home.controller->sendArbitrator().promptOpen());
+        QCOMPARE(home.lastingFocusProblem(), QString());
+        QCOMPARE(home.controller->musicEngine().state(), u"playing"_s);
+    }
+
+    /** What plays has a page of its kind, which changes below the PIN. */
+    void afterThePinTheNewPageHasTheFocus()
+    {
+        Household home;
+        QVERIFY(home.controller->pinStore().setPin(u"member-b"_s, u"2468"_s).ok());
+        QVERIFY(home.open());
+        home.server.sendTransferPrepare(u"member-b"_s, mediaOf(u"spoken"_s));
+        QTRY_VERIFY(home.hasFocus(u"tvPromptOverlay"_s));
+        home.press(Qt::Key_Right);
+        home.press(Qt::Key_Return);
+        QTRY_VERIFY(home.hasFocus(u"railPinEntry"_s));
+        QTRY_COMPARE(home.controller->nowPlaying().value(u"kind"_s).toString(), u"spoken"_s);
+        QTest::qWait(200);
+        home.server.sendTransferPrepare(u"member-b"_s, mediaOf(u"song"_s));
+        QTRY_COMPARE(home.controller->nowPlaying().value(u"kind"_s).toString(), u"song"_s);
+        home.type("2468");
+        QTRY_VERIFY(!home.controller->railPinPromptOpen());
+        QCOMPARE(home.lastingFocusProblem(), QString());
+        QVERIFY2(home.hasFocus(u"songPlayingScreen"_s), qPrintable(place(home.loaded)));
+    }
+
+    void withNothingToPlayTheMenuHasTheFocus()
+    {
+        Household home;
+        QVERIFY(home.open());
+        home.server.sendTransferPrepare(u"member-a"_s, mediaOf(u"song"_s));
+        QTRY_VERIFY(home.hasFocus(u"nowPlayingToggle"_s));
+        home.controller->playbackQueue().clear();
+        QTRY_VERIFY(home.controller->nowPlaying().value(u"kind"_s).toString().isEmpty());
+        QTRY_VERIFY(home.hasFocus(u"shellRail"_s));
+        QCOMPARE(home.lastingFocusProblem(), QString());
+
+        home.server.sendTransferPrepare(u"member-a"_s, mediaOf(u"song"_s));
+        QTRY_VERIFY(home.hasFocus(u"nowPlayingToggle"_s));
     }
 
     void aSongThatAPhoneStartsLeavesTheOpenPicker()

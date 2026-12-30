@@ -9,6 +9,8 @@ import Baander.Theme
 FocusScope {
     id: root
     property bool open: false
+    /** Something that takes the keys lies above it, and gives it the focus when it goes. */
+    property bool covered: false
     property string title: ""
     property string message: ""
     property string acceptText: ""
@@ -48,12 +50,12 @@ FocusScope {
         root.wasOpen = root.open;
         if (root.open) {
             root.savedFocusItem = root.Window.activeFocusItem;
-            root.focusInitial();
+            if (!root.covered) root.focusInitial();
             return;
         }
         const target = root.savedFocusItem;
         root.savedFocusItem = null;
-        if (target && target.visible) target.forceActiveFocus();
+        if (!root.covered && target && target.visible) target.forceActiveFocus();
         root.closed();
     }
 
