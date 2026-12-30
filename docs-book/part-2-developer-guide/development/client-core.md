@@ -245,7 +245,8 @@ the names that would play on this one do not exist.
 
 `TitlePages` in `src/library` has the pages of films and series that a television shows, and knows
 which video belongs to the title that is open. A change of the member empties the pages and reads
-them for the new one.
+them for the new one. `ShownTitle` in `src/app` has what the player says about the film that plays:
+its name, the line below it, and the videos of the episodes before and after it.
 
 ## Requests
 

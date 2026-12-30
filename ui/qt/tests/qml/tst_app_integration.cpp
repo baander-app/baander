@@ -397,9 +397,12 @@ private slots:
         QVERIFY(controller.playerOpen());
         QCOMPARE(controller.activeMemberId(), u"member-a"_s);
 
-        // Back hides the chrome and the second Back leaves the player and stops it.
-        QTRY_VERIFY_WITH_TIMEOUT(read(player, "backButton").value<QObject *>() != nullptr, 1000);
+        // A key brings the controls, Back takes them away, and the second Back leaves the player and stops it.
+        QTest::keyClick(loaded.window, Qt::Key_Down);
+        QTRY_VERIFY_WITH_TIMEOUT(read(player, "controlsShown").toBool(), 1000);
         QTest::keyClick(loaded.window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!read(player, "controlsShown").toBool(), 1000);
+        QVERIFY(controller.playerOpen());
         QTest::keyClick(loaded.window, Qt::Key_Escape);
         QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!isVisible(player), 5000);

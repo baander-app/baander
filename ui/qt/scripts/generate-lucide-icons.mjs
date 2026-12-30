@@ -101,6 +101,7 @@ export const ICONS = {
   speakers: 'speaker',
   speaker: 'speaker',
   monitor: 'monitor',
+  captions: 'captions',
   car: 'car',
   chapters: 'table-of-contents',
   disc3: 'disc-3',

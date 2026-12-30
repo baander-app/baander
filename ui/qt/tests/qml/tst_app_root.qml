@@ -287,6 +287,8 @@ TestCase {
             function playEpisodeVideo(id, start) { record("playEpisodeVideo", id); }
             function playViewingItem(item) { record("playViewingItem", item ? item.videoId : ""); }
             function requestLeavePlayer() { record("requestLeavePlayer"); }
+            property var playerFacts: ({ name: "", line: "", hasPrevious: false, hasNext: false, reading: false })
+            function playEpisodeBeside(direction) { record("playEpisodeBeside", direction); }
             function retryVideoPlayback() { record("retryVideoPlayback"); }
             function submitRailPin(pin) { record("submitRailPin", pin); }
             function cancelRailPin() { record("cancelRailPin"); }
@@ -582,38 +584,39 @@ TestCase {
         verify(f.root.shell.visible);
     }
 
-    function test_video_playback_failure_overlay_and_player_back() {
+    function test_the_player_shows_its_film_offers_another_try_and_is_left() {
         const f = createRoot();
         f.controller.route = "shell";
         f.controller.activeMemberId = "member-a";
         wait(0);
+        f.controller.videoEngine.paused = false;
+        const before = f.root.shell.rail.itemForEntry("search");
+        before.forceActiveFocus();
         f.controller.playerOpen = true;
         f.controller.playerTitle = "Arrival";
         wait(0);
         verify(f.root.playerScreen.visible);
-        f.controller.videoError = "audio_codec_unsupported";
+        f.controller.playerFacts = { name: "Arrival", line: "2016 · 1h 56m", hasPrevious: false, hasNext: true, reading: false };
+        compare(f.root.playerScreen.titleLineText.text, "2016 · 1h 56m");
+        f.root.playerScreen.episodeRequested(1);
+        verify(f.controller.calls.indexOf("playEpisodeBeside:1") >= 0);
+
+        f.controller.videoError = "The server cannot be reached.";
         wait(0);
-        verify(f.root.playbackFailureOverlay.visible);
-        verify(f.root.playbackFailureOverlay.retryButton.activeFocus
-               || f.root.playbackFailureOverlay.backButton.activeFocus);
-        f.controller.videoError = "The encoder failed. ".repeat(400);
-        const button = f.root.playbackFailureOverlay.retryButton;
-        // The buttons get their new place with the next frame.
-        const place = button.mapToItem(f.root, 0, 0).y;
-        tryVerify(() => button.mapToItem(f.root, 0, 0).y > place);
-        verify(button.mapToItem(f.root, 0, button.height).y < f.root.height);
-        pressKey(Qt.Key_Right);
-        wait(0);
+        const failure = f.root.playerScreen.failure;
+        verify(failure.visible);
+        verify(failure.actionButton.activeFocus);
+        compare(activeFocusLeaves(f.root), 1);
         pressKey(Qt.Key_Return);
-        wait(0);
-        verify(f.controller.calls.indexOf("retryVideoPlayback") >= 0
-               || f.controller.calls.indexOf("requestLeavePlayer") >= 0);
+        verify(f.controller.calls.indexOf("retryVideoPlayback") >= 0);
         f.controller.videoError = "";
         wait(0);
-        verify(!f.root.playbackFailureOverlay.visible);
+        verify(!failure.visible);
+        verify(f.controller.calls.indexOf("requestLeavePlayer") < 0);
         pressKey(Qt.Key_Escape);
-        pressKey(Qt.Key_Escape);
-        wait(0);
         verify(f.controller.calls.indexOf("requestLeavePlayer") >= 0);
+        f.controller.playerOpen = false;
+        wait(0);
+        verify(before.activeFocus);
     }
 }

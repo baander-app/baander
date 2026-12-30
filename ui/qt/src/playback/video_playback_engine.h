@@ -109,6 +109,8 @@ class VideoPlaybackEngine : public QObject
      * server's preparation stage) and `startedAt` in milliseconds since the epoch.
      */
     Q_PROPERTY(QVariantMap waiting READ waiting NOTIFY waitingChanged)
+    /** The stream was interrupted and is on its way again. */
+    Q_PROPERTY(bool reconnecting READ isReconnecting NOTIFY waitingChanged)
     /** The server has yet to hear that a stream it encoded has ended; released() says when it has. */
     Q_PROPERTY(bool releasing READ isReleasing NOTIFY released)
 
@@ -183,6 +185,7 @@ public:
     /** Gives subtitles back the look the player had before setSubtitleAppearance(). */
     Q_INVOKABLE void resetSubtitleAppearance() { player_.resetSubtitleAppearance(); }
     QVariantMap waiting() const;
+    bool isReconnecting() const { return video_.isReconnecting(); }
     /** The position being shown, read from mpv, or the one that a load or seek under way will reach. */
     double playhead() const { return video_.playhead(); }
     /** A load, seek or change of stream has not reached its picture yet. */

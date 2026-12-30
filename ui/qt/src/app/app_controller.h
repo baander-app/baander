@@ -38,6 +38,7 @@
 #include "playback/video_player_session.h"
 
 #include "baander/client/app/registry.h"
+#include "baander/client/app/shown_title.h"
 #include "baander/client/library/title_pages.h"
 #include "baander/client/members/account_reports.h"
 #include "baander/client/members/household_playback.h"
@@ -189,6 +190,11 @@ class AppController : public QObject
     Q_PROPERTY(bool canUndoClearQueue READ canUndoClearQueue NOTIFY nowPlayingChanged)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerTitleChanged)
+    /**
+     * What the server knows of the film that is open in TV mode: its `name`, its `line`, whether it `hasPrevious` or
+     * `hasNext` episodes, and whether that is still `reading`.
+     */
+    Q_PROPERTY(QVariantMap playerFacts READ playerFacts NOTIFY playerFactsChanged)
     Q_PROPERTY(QString videoError READ videoError NOTIFY videoErrorChanged)
     Q_PROPERTY(QString playbackCreditWarning READ playbackCreditWarning NOTIFY creditWarningChanged)
     Q_PROPERTY(bool railPinPromptOpen READ railPinPromptOpen NOTIFY railPinChanged)
@@ -288,6 +294,7 @@ public:
     client::NowPlaying &nowPlayingCore() { return *nowPlaying_; }
     bool playerOpen() const { return coordinator_->isVideoOpen(); }
     QString playerTitle() const { return core::toQt(coordinator_->videoTitle()); }
+    QVariantMap playerFacts() const;
     QString videoError() const { return core::toQt(coordinator_->videoError()); }
     QString playbackCreditWarning() const { return creditWarning(); }
     bool railPinPromptOpen() const { return sendArbitrator_.core().duePin().has_value(); }
@@ -338,6 +345,8 @@ public:
     Q_INVOKABLE void playMovieVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playEpisodeVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playViewingItem(const QVariantMap &item);
+    /** The episode before the open one with -1, the one after it with 1. */
+    Q_INVOKABLE void playEpisodeBeside(int direction);
     /** Plays the file of a finished entry of DesktopDownloads, which needs neither a server nor an account. */
     Q_INVOKABLE void playDownload(const QVariantMap &download);
     /**
@@ -424,6 +433,7 @@ signals:
     void playingPositionChanged();
     void playerOpenChanged();
     void playerTitleChanged();
+    void playerFactsChanged();
     void videoErrorChanged();
     void railPinChanged();
     void nowPlayingRequested();
@@ -448,6 +458,7 @@ private:
                              std::function<void(bool ok, const QString &error)> done);
     void showPages(client::TitlePages::Part part);
     void updateMusicPlaying();
+    void followShownTitle();
     void startVideo(const client::VideoRequest &request);
     client::DuePin railPin() const { return sendArbitrator_.core().duePin().value_or(client::DuePin()); }
     std::optional<client::VideoRequest> viewingItemRequest(const QVariantMap &item) const;
@@ -499,6 +510,7 @@ private:
     /** Receives the end of the API client and the socket that the desktop account plays with. */
     std::unique_ptr<QObject> accountGuard_;
     client::TitlePages titlePages_{core::appLoop()};
+    client::ShownTitle shownTitle_{core::appLoop()};
     std::unique_ptr<input::InputManager> input_;
 
     QPointer<core::ApiClient> activeApi_;

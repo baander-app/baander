@@ -43,6 +43,7 @@ add_executable(baander_client_tests
     app/search_names_test.cpp
     app/server_search_names_test.cpp
     app/settings_names_test.cpp
+    app/shown_title_test.cpp
     app/video_names_test.cpp
     auth/account_session_test.cpp
     auth/device_flow_test.cpp

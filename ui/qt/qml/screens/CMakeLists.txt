@@ -12,6 +12,8 @@ qt_add_qml_module(screens
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
         DiscMenuOverlay.qml
+        FilmChoices.qml
+        FilmFailure.qml
         LibraryRoot.qml
         MovieDetailScreen.qml
         MovieGrid.qml

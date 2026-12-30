@@ -60,6 +60,7 @@ add_library(baander-client STATIC
     src/app/server_search_names.cpp
     src/app/session_names.cpp
     src/app/settings_names.cpp
+    src/app/shown_title.cpp
     src/app/spoken_library.cpp
     src/app/steps.cpp
     src/app/video_names.cpp

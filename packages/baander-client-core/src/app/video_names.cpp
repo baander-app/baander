@@ -122,9 +122,8 @@ void readEpisodes(Steps &steps, const std::string &series, const std::string &ta
 }
 
 /** Looks in the episode's own season first, and beside it only where that one ends. */
-void findNeighbours(Steps &steps, const Json &given)
+void findNeighbours(Steps &steps, const Json &episode)
 {
-    const Json &episode = given["episode"];
     const std::string series = episode["seriesPublicId"].string();
     const std::string tab = episode["seasonKey"].string();
     const auto end = [&steps](const Json &previous, const Json::Array &following) {
@@ -183,7 +182,9 @@ void addSeries(Registry &names, NamedRoutes &routes, Loop &loop, ApiClient &api,
         return {.path = "/api/tv/series/{seriesId}/episodes", .parts = Parts::Page, .size = 50, .families = {"catalog", "activity"},
                 .describeRow = describeEpisode, .sampleEvery = kSample, .failure = kNoResults};
     });
-    addSteps(names, loop, api, "series.neighbours", findNeighbours);
+    names.addOperation("series.neighbours", [&loop, &api](const NamedCall &call, Registry::Report report) {
+        return readEpisodesBeside(loop, api, call.parameters["episode"], std::move(report));
+    });
     routes.read("series.credits", creditsRequest("/api/tv/series/{seriesId}/credits"));
     routes.read("series.episode", {.path = "/api/tv/episodes/{episodeId}", .families = {"catalog", "activity"}, .describeValue = describeEpisode,
                                    .sampleEvery = kSample, .failure = "Failed to load episode."});
@@ -216,6 +217,13 @@ void addViewing(NamedRoutes &routes)
 }
 
 } // namespace
+
+Connection readEpisodesBeside(Loop &loop, ApiClient &api, const Json &episode, Registry::Report report)
+{
+    auto steps = std::make_shared<Steps>(loop, api, std::move(report));
+    findNeighbours(*steps, episode);
+    return Connection([steps]() mutable { steps.reset(); });
+}
 
 void addVideoNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live)
 {

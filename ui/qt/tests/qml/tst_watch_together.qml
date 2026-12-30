@@ -362,6 +362,7 @@ TestCase {
         verify(series.creditWarningLabel.text.indexOf("no credit") >= 0);
 
         const player = create(playerComponent, {
+            controlsShown: true,
             title: "Arrival",
             creditWarning: "Ben cannot see this title in their library and will get no credit."
         });
