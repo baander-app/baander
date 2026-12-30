@@ -99,6 +99,14 @@ on their pages. An issue opens at the page where you stopped, on whichever devic
 on. The [reading guide](docs-book/part-1-operator-guide/media/reading.md) lists the file
 names it understands.
 
+### Listen to audiobooks
+
+Give a library a folder of audiobooks, one file each or many. Bånder finds out which files
+are one book, with its author, narrator, series and chapters. In the web app you choose the
+speed, jump between chapters and set a sleep timer, and a book continues where you stopped.
+The [audiobook guide](docs-book/part-1-operator-guide/media/audiobooks.md) lists the
+folders it understands.
+
 ### Move your music to another browser
 
 Start listening in one browser, then transfer playback to another open browser

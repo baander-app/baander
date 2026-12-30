@@ -30,9 +30,9 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   })),
 }))
 
-// The first test renders the shell and the admin area cold, which takes longer than the default
-// second of `findBy` on a machine that runs the whole suite.
-const FIRST_RENDER_MS = 4_000
+// The first test renders the shell and the admin area cold: under a second alone, several on a
+// machine that runs the whole suite beside other work.
+const FIRST_RENDER_MS = 15_000
 
 const previousAdapter = AXIOS_INSTANCE.defaults.adapter
 
@@ -104,7 +104,8 @@ describe('toast host', () => {
   it('shows a toast raised on an admin page without returning to the app shell', async () => {
     signIn(['ROLE_USER', 'ROLE_ADMIN'])
     render(<App />)
-    expect(await screen.findByRole('tablist', { name: 'Media type' })).toBeInTheDocument()
+    const switcher = await screen.findByRole('tablist', { name: 'Media type' }, { timeout: FIRST_RENDER_MS })
+    expect(switcher).toBeInTheDocument()
     showRoute('/admin')
     const library = await screen.findByRole('link', { name: 'Library' }, { timeout: FIRST_RENDER_MS })
     expect(library).toHaveAttribute('href', '/admin/library')
@@ -112,7 +113,7 @@ describe('toast host', () => {
     await raiseToast('Library scan started')
     expect(screen.getByText('Library scan started')).toBeVisible()
     expect(toastRegions()).toHaveLength(1)
-  })
+  }, 2 * FIRST_RENDER_MS)
 
   it('shows a toast raised in the app shell once, from a single toast region', async () => {
     signIn(['ROLE_USER'])

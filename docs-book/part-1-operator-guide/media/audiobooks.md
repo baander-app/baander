@@ -2,7 +2,7 @@
 
 An audiobook library is a folder of audiobooks, each in one file or in many. Bånder finds out which files are one book, reads its title, authors, narrators, series and chapters, and keeps all of them together as one item with one length. Bånder never writes to the folder.
 
-The apps do not show audiobooks yet. This page covers the import, the corrections and what the server keeps for each member.
+Members listen to them in the web app under **Audiobooks**, which appears once they can open such a library. The desktop app and the Android app do not show audiobooks yet.
 
 ## Set up a library
 
@@ -91,6 +91,20 @@ A correction changes Bånder's catalog and not the files, and it stays when the 
 | Make some files of a book a book of their own | [app:audiobook:split](../commands/app-audiobook-split.md) |
 
 [app:audiobook:list](../commands/app-audiobook-list.md) prints the public IDs that these commands take, and [app:audiobook:review](../commands/app-audiobook-review.md) lists files that cannot be played and books whose author nothing names.
+
+## Listening
+
+The start page shows the books that a member has begun, then what was added last, the series and the authors. The page of a book lists its chapters, and pressing one plays from there.
+
+The player has other buttons than for music: the previous and the next chapter, 15 seconds back and 30 seconds forward. Its slider covers the chapter, and the time in the whole book stands beside it. Three buttons beside the volume open:
+
+- **Speed**, from 0.5× to 3×. Each book keeps its own; the speed for the others is in the settings.
+- **Chapters**, with the time that each begins at.
+- **Sleep timer**, which stops play after 15 to 60 minutes or at the end of the chapter.
+
+After a pause of a minute or more a book continues a few seconds earlier. The music queue waits while a book is open, and **Back to music** leads to it.
+
+Some files are prepared before they play, which the player shows as "Preparing…". [Audio transcoding](audio-transcoding.md#books-and-podcast-episodes) says which.
 
 ## Where members stopped
 
