@@ -52,7 +52,7 @@ FocusScope {
         id: titlesRead
         client: root.client
         name: "reading.publications"
-        parameters: ({ limit: fill.limit, q: root.queryText, dates: ReadingDates.words })
+        parameters: ({ limit: fill.limit, q: root.queryText, dates: SystemDates.words })
     }
 
     Connections {

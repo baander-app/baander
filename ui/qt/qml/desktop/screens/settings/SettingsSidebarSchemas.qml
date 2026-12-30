@@ -41,6 +41,7 @@ QtObject {
         case "tag": return "genres"
         case "star": return "favorites"
         case "sparkles": return "recommended"
+        case "podcast": return "podcasts"
         case "book-open": return "ebooks"
         default: return String(name || "browse")
         }

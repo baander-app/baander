@@ -710,6 +710,7 @@ FocusScope {
         controller: root.controller
         offersReading: sidebar.model.mediaTypes.includes("ebooks")
         offersAudiobooks: sidebar.model.mediaTypes.includes("audiobooks")
+        offersPodcasts: sidebar.model.mediaTypes.includes("podcasts")
         onNavigateRequested: path => root.navigate(path)
     }
 
@@ -722,7 +723,8 @@ FocusScope {
     Connections {
         target: routeView
         function onCurrentMatchChanged() {
-            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue", "audiobooks.book": "audiobook" };
+            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue", "audiobooks.book": "audiobook",
+                "podcasts.show": "podcastShow", "podcasts.episode": "podcastEpisode" };
             const match = routeView.currentMatch;
             if (kinds[match.name]) root.followItem(kinds[match.name], match.params.publicId);
         }

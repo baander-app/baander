@@ -39,16 +39,6 @@ constexpr const char *kFinished = R"({"listening": {"position": null, "finishedA
 
 } // namespace
 
-TEST_CASE("a length is told in hours and minutes")
-{
-    CHECK(hoursText(34'920'000) == "9 h 42 min");
-    CHECK(hoursText(32'400'000) == "9 h");
-    CHECK(hoursText(2'520'000) == "42 min");
-    CHECK(hoursText(3'599'000) == "1 h");
-    CHECK(hoursText(1'000) == "1 min");
-    CHECK(hoursText(0) == "1 min");
-}
-
 TEST_CASE("a book says who made it, where it belongs and what of it is left")
 {
     const Json fresh = described();
@@ -81,29 +71,6 @@ TEST_CASE("a book says who made it, where it belongs and what of it is left")
     CHECK(plain["seriesText"] == Json(""));
     CHECK(plain["factsText"] == Json("10 h"));
     CHECK(described(R"({"seriesPlace": null})")["seriesText"] == Json("Tides"));
-}
-
-TEST_CASE("a book offers the marks that change something")
-{
-    CHECK(described()["marks"] == json(R"([{"label": "Mark as finished", "finished": true}])"));
-    CHECK(described(kStarted)["marks"] == json(R"([{"label": "Mark as finished", "finished": true}, {"label": "Mark as not started", "finished": false}])"));
-    CHECK(described(kFinished)["marks"] == json(R"([{"label": "Mark as not finished", "finished": false}])"));
-}
-
-TEST_CASE("chapters have a number, a name and the time they begin at")
-{
-    const Json book = described();
-    CHECK(book["chapters"].at(0)["name"] == Json("Arrival"));
-    CHECK(book["chapters"].at(0)["startText"] == Json("0:00"));
-    CHECK(book["chapters"].at(1)["number"] == Json(2));
-    CHECK(book["chapters"].at(1)["name"] == Json("Chapter 2"));
-    CHECK(book["chapters"].at(1)["start"] == Json(5400));
-    CHECK(book["chapters"].at(1)["startText"] == Json("1:30:00"));
-
-    // The first chapter need not begin with the file, and a book may have none.
-    const char *early = R"({"chapters": [{"title": "One", "startMs": 9000}], "listening": {"position": {"timeMs": 10}, "finishedAt": null}})";
-    CHECK(described(early)["chapterIndex"] == Json(0));
-    CHECK(described(R"({"chapters": [], "listening": {"position": {"timeMs": 10}, "finishedAt": null}})")["chapterIndex"].isNull());
 }
 
 TEST_CASE("an administrator reads what plays of each file")

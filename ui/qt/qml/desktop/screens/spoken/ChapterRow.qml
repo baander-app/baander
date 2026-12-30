@@ -3,7 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * A chapter of a book: its number, which gives way to the sign of what a press does, its name, and the time it begins at.
+ * A chapter of a book or an episode: its number, which gives way to the sign of what a press does, its name, and the time it begins at.
  * `current` is the one that plays or that the member stopped in.
  */
 FocusScope {

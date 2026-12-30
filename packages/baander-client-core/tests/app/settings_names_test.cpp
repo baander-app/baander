@@ -74,6 +74,18 @@ Json newerVersion(int version)
 
 } // namespace
 
+TEST_CASE_FIXTURE(Fixture, "the speed of books and shows without one of their own is a setting")
+{
+    const auto speed = watch("settings.listeningSpeed");
+    CHECK(speed->value()["value"].isNull());
+    asked("/api/user/settings").answer(200, json(R"({"data": [{"key": "video.auto_skip_intro", "value": true}, {"key": "spoken_audio.speed_percent", "value": 125}]})"));
+    CHECK(speed->value()["value"] == json(R"({"speed": 1.25})"));
+
+    const auto once = call("settings.listeningSpeed");
+    asked("/api/user/settings").answer(200, json(R"({"data": []})"));
+    CHECK(once->value()["value"] == json(R"({"speed": 1})"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a setting that was changed on two devices waits for the person's choice")
 {
     const auto player = watch("settings.player");

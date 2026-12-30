@@ -4,6 +4,7 @@
 #include "baander/client/base/text.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/media/equalizer_chain.h"
+#include "baander/client/playback/spoken_item.h"
 #include "baander/client/settings/account.h"
 #include "baander/client/settings/equalizer.h"
 #include "baander/client/settings/equalizer_files.h"
@@ -62,6 +63,18 @@ std::shared_ptr<VersionedDocument> addPreferenceNames(Registry &names, NamedRout
 {
     const std::vector<std::string> families{"preferences"};
     routes.read("settings.list", {.path = "/api/user/settings", .families = families, .failure = "Unable to load your settings."});
+    names.addState("settings.listeningSpeed", [&names](const NamedCall &call, const Registry::Report &report) {
+        const auto tell = [report](const NamedOutcome &answer) {
+            if (!answer) return report(std::unexpected(answer.error()));
+            Json state = answer->value;
+            // Until the settings are there, nobody knows it.
+            if (!state["loading"].boolean()) state.set("value", Json::object({{"speed", defaultSpeechSpeed(state["rows"])}}));
+            state.remove("rows");
+            report(NamedReply{.value = std::move(state)});
+        };
+        const NamedCall read{.commands = call.commands};
+        return read.commands ? names.watch("settings.list", read, tell) : names.call("settings.list", read, tell);
+    });
     routes.write("settings.save", "PUT", "/api/user/settings/{key}", {.prepare = checkedSetting, .failure = "Unable to save this setting."});
     routes.write("settings.reset", "DELETE", "/api/user/settings/{key}", {.failure = "Unable to reset this setting."});
     routes.read("settings.themeMood", {.path = "/api/user/theme-mood/", .families = families, .failure = "Unable to load the theme mood."});

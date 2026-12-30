@@ -208,7 +208,7 @@ Item {
                 id: titlesRead
                 client: root.client
                 name: "reading.publications"
-                parameters: ({ library: root.issue.libraryPublicId, except: root.issue.publication.publicId, q: titleColumn.asked, limit: 20, dates: ReadingDates.words })
+                parameters: ({ library: root.issue.libraryPublicId, except: root.issue.publication.publicId, q: titleColumn.asked, limit: 20, dates: SystemDates.words })
             }
             /** What the list is asked for, which follows the typing a moment later. */
             property string asked: ""
@@ -300,7 +300,7 @@ Item {
                 id: othersRead
                 client: root.client
                 name: "reading.issues"
-                parameters: ({ publicationId: root.issue.publication.publicId, except: root.issue.publicId, dates: ReadingDates.words })
+                parameters: ({ publicationId: root.issue.publication.publicId, except: root.issue.publicId, dates: SystemDates.words })
             }
 
             DesktopScrollArea {

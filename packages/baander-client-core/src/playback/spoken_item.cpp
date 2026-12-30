@@ -1,6 +1,7 @@
 #include "baander/client/playback/spoken_item.h"
 
 #include "baander/client/api/fetch.h"
+#include "baander/client/base/url.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,10 +89,21 @@ double speechSpeed(double wanted)
     return std::clamp(std::round(wanted * 20) / 20, kSlowestSpeech, kFastestSpeech);
 }
 
+double defaultSpeechSpeed(const Json &settings)
+{
+    const auto speed = std::ranges::find_if(settings.items(), [](const Json &setting) { return setting["key"].string() == "spoken_audio.speed_percent"; });
+    return speed == settings.items().end() ? 1 : speechSpeed((*speed)["value"].number(100) / 100);
+}
+
 double timeAfterPause(double seconds, milliseconds paused)
 {
     const double back = paused >= std::chrono::hours(24) ? 20 : paused >= std::chrono::hours(1) ? 10 : paused >= std::chrono::minutes(1) ? 3 : 0;
     return std::max(0.0, seconds - back);
+}
+
+std::string listenedItemPath(const SpokenItem &item)
+{
+    return (item.isEpisode() ? "/api/podcasts/episodes/" : "/api/audiobooks/") + percentEncoded(item.publicId);
 }
 
 std::string spokenItemPath(std::string_view publicId)

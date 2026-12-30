@@ -56,21 +56,21 @@ FocusScope {
         id: pagesRead
         client: root.client
         name: root.searching ? "reading.search" : ""
-        parameters: ({ q: root.queryText, dates: ReadingDates.words })
+        parameters: ({ q: root.queryText, dates: SystemDates.words })
     }
 
     ClientRead {
         id: unfinishedRead
         client: root.client
         name: root.searching ? "" : "reading.continueReading"
-        parameters: ({ limit: 50, dates: ReadingDates.words })
+        parameters: ({ limit: 50, dates: SystemDates.words })
     }
 
     ClientRead {
         id: titlesRead
         client: root.client
         name: root.searching ? "" : "reading.publications"
-        parameters: ({ limit: 24, dates: ReadingDates.words })
+        parameters: ({ limit: 24, dates: SystemDates.words })
     }
 
     Connections {

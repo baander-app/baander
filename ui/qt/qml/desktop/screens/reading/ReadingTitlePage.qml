@@ -50,14 +50,14 @@ FocusScope {
         id: titleRead
         client: root.client
         name: "reading.publication"
-        parameters: ({ publicationId: root.publicationId, dates: ReadingDates.words })
+        parameters: ({ publicationId: root.publicationId, dates: SystemDates.words })
     }
 
     ClientRead {
         id: issuesRead
         client: root.client
         name: "reading.issuesByYear"
-        parameters: ({ publicationId: root.publicationId, dates: ReadingDates.words })
+        parameters: ({ publicationId: root.publicationId, dates: SystemDates.words })
     }
 
     Connections {

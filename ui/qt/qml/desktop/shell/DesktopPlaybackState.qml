@@ -58,7 +58,7 @@ QtObject {
     readonly property string artist: root.item.subtitle || ""
     readonly property string album: root.videoActive ? root.describeVideoState() : root.spoken ? root.chapter : (root.item.album || "")
     readonly property string artworkSource: root.item.artworkUrl || ""
-    readonly property string artworkIcon: root.radio ? "radio" : root.spoken ? "audiobook" : (root.videoActive || root.remoteVideo ? "movies" : "music")
+    readonly property string artworkIcon: root.radio ? "radio" : root.spoken ? (root.item.episode === true ? "podcasts" : "audiobook") : (root.videoActive || root.remoteVideo ? "movies" : "music")
     readonly property string sourceTitle: !root.radio && !root.spoken && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
     readonly property int queueCount: queueTracks ? queueTracks.length : 0

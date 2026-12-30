@@ -108,6 +108,18 @@ Json audiobooksSidebar()
     });
 }
 
+Json podcastsSidebar()
+{
+    return Json::array({
+        section("podcasts-quick-jump", "Quick Jump", "navigation", {
+            page("podcasts-home", "Home", "home", "/podcasts"),
+        }),
+        section("podcasts-library", "Library", "navigation", {
+            page("podcasts-shows", "All Shows", "podcast", "/podcasts/shows"),
+        }),
+    });
+}
+
 /** A medium without pages beside its home. */
 Json homeSidebar(const std::string &mediaType)
 {
@@ -181,7 +193,8 @@ Json defaultSidebar(std::string_view mediaType)
     if (mediaType == "tv") return with(tvSidebar(), mediaType);
     if (mediaType == "audiobooks") return with(audiobooksSidebar(), mediaType);
     if (mediaType == "ebooks") return with(readingSidebar(), mediaType);
-    if (mediaType == "podcasts" || mediaType == "concerts") return with(homeSidebar(std::string(mediaType)), mediaType);
+    if (mediaType == "podcasts") return with(podcastsSidebar(), mediaType);
+    if (mediaType == "concerts") return with(homeSidebar(std::string(mediaType)), mediaType);
     return with(musicSidebar(), "music");
 }
 

@@ -207,7 +207,7 @@ TestCase {
     function test_every_route_manifest_entry_loads_its_placeholder_screen() {        const f = createShell();
         const shell = f.shell;
         const routes = shell.routeView.routes;
-        compare(routes.length, 64);
+        compare(routes.length, 67);
         let staticCount = 0;
         for (let i = 0; i < routes.length; ++i) {
             const route = routes[i];
@@ -265,7 +265,7 @@ TestCase {
         verify(shell.routeView.currentScreen.routeName === "music.radio");
 
         const podcastSchemas = shell.sidebar.model.sectionsFor("podcasts");
-        compare(podcastSchemas.map(section => section.label), ["Quick Jump", "Yours"]);
+        compare(podcastSchemas.map(section => section.label), ["Quick Jump", "Library", "Yours"]);
         compare(podcastSchemas[0].items.length, 1);
         compare(shell.sidebar.model.routeForItem(podcastSchemas[0].items[0]), "/podcasts");
         const musicItems = [];

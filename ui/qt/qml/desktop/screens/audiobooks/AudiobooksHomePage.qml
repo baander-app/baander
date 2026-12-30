@@ -119,7 +119,7 @@ FocusScope {
                 }
             }
 
-            AudiobookShelf {
+            CoverShelf {
                 id: added
                 width: parent.width
                 title: "Recently added"
@@ -139,7 +139,7 @@ FocusScope {
             }
 
             // Not every library has series, so a shelf of groups shows only what there is.
-            AudiobookShelf {
+            CoverShelf {
                 id: seriesShelf
                 width: parent.width
                 visible: seriesRead.errorMessage.length > 0 || seriesRead.rows.length > 0
@@ -154,7 +154,7 @@ FocusScope {
                 }
             }
 
-            AudiobookShelf {
+            CoverShelf {
                 id: authorsShelf
                 width: parent.width
                 visible: authorsRead.errorMessage.length > 0 || authorsRead.rows.length > 0

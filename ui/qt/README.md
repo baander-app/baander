@@ -973,8 +973,8 @@ back to the active media root and the bell; the search field, media switcher and
 Television also lists the member's TV libraries, each a link to its shows, before the section "Yours" with the party
 rooms and the downloads. Below the sections `DesktopRecentItems` lists the five items of the media type that were
 played
-last and follows the live `activity` family; the server keeps recents for music and movies only. Audiobooks and Reading
-have their own places for what was begun, so the list is not there. When the saved
+last and follows the live `activity` family; the server keeps recents for music and movies only. Podcasts, audiobooks and
+Reading have their own places for what was begun, so the list is not there. When the saved
 sidebar configuration cannot be read, a notice above the default sections says why. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`.
 
@@ -1034,10 +1034,10 @@ chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, 
 `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
 `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
 sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
-forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over audiobooks,
-magazines and newspapers for a member who has some: it reads `search.music`, `search.audiobooks` and `search.reading`
-200 ms after the last keystroke. An artist or album opens in the Details tab, a book, a title or an issue on its page,
-and a song plays with the other results as the queue.
+forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over podcasts, audiobooks,
+magazines and newspapers for a member who has some: it reads `search.music`, `search.podcasts`, `search.audiobooks` and `search.reading`
+200 ms after the last keystroke. An artist or album opens in the Details tab, a song plays with the other results as the
+queue, and all else opens its page.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
@@ -1440,32 +1440,41 @@ menu `entries` "Download…" and "Download with" the default preset, and carries
 server refuses with 409 opens the dialog with the server's reason. `DesktopVideoMenu` holds one as `download`, and
 `DesktopExtrasRow` one for its cards. Where `desktopDownloads` is absent, the entries are too.
 
-### Audiobooks
+### Audiobooks and podcasts
 
 The pages below `/audiobooks` are the start page with Continue Listening, all books, the authors, the series, the books
-of one author or series, and the page of a book with its chapters. They draw what the names of the client core that begin
-with `audiobooks.` read, and say of a book what these say. `AudiobookGroupsPage` and `AudiobookGroupPage` serve authors
-and series alike and take from the route which of them they show.
+of one author or series, and the page of a book with its chapters. Those below `/podcasts` are the start page with
+Continue Listening and the newest episodes, all shows, a show with its episodes under their seasons, and the page of an
+episode with its chapters and notes. They draw what the names of the client core that begin with `audiobooks.` and
+`podcasts.` read, and say of an item what these say.
 
-- `AudiobookActions` holds what a member does with a book: playing with `spoken.start`, opening and marking it, and its
-  menu. While `AppController::nowPlaying` is the book, Play is Pause and the page marks the chapter that plays.
-- `AudiobookPage` opens at the chapter where the member stopped, and Back returns to the place it was left at. Tab
-  enters the list at the marked chapter (`ArrowGroup.first`).
-- `AudiobookDetails` is the book in the Details tab, for an administrator with its files.
-- `AudiobookCorrections` holds the dialog of an administrator's corrections. A page has one for the menus of its cards,
-  and "Audiobook reviews" in the Metadata tab of the admin library has one too. Joining and splitting take a second
-  step that says what stays.
+What both have in common is in `screens/spoken`:
 
-Audiobooks and Reading share the parts in `screens/media`: `PreviewCard`, `CorrectionDialog`, `CorrectionChoice`,
-`SectionHeading`, `DoneMark` and `MediaPager`. `ReviewSection` in `screens/admin/library` is the list of either.
+- `ListeningActions` holds what a member does with an item: playing with `spoken.start`, opening and marking it, and its
+  menu. While `AppController::nowPlaying` is the item, Play is Pause and `chapter` is the one that plays.
+- `ChapterList` opens at the chapter where the member stopped, and Back returns to the place it was left at. Tab enters
+  it at the marked chapter (`ArrowGroup.first`).
+- `CoverListPage` is the page of all books, authors, series or shows, with a search, orders and pages in the route.
+- `DetailsPane` is the frame of `AudiobookDetails`, `PodcastShowDetails` and `PodcastEpisodeDetails` in the Details tab.
 
-`SettingsSpeechSpeed` in the audio settings sets the speed of the books that have none of their own.
+`AudiobookCorrections` and `PodcastCorrections` hold the dialog of an administrator's corrections. A page has one for its
+menus, and "Audiobook reviews" and "Podcast reviews" in the Metadata tab of the admin library have one each. Joining and
+splitting books take a second step that says what stays.
+
+`PodcastNotes` shows the text of a feed. It escapes every piece of it before it adds markup, and only the addresses that
+the core names become links. Return or a right click opens a menu with these links, because Qt gives a link in a text no
+place in the Tab order.
+
+Audiobooks, podcasts and Reading share the parts in `screens/media`: `PreviewCard`, `SectionHeading`, `DoneMark`,
+`MediaPager`, `SystemDates`, and those of the corrections. `ReviewSection` in `screens/admin/library` is the list of each.
+
+`SettingsSpeechSpeed` in the audio settings sets the speed of the books and shows that have none of their own.
 
 ### Magazines and newspapers
 
 The media type `ebooks` is called Reading and has the pages below `/reading`: the start page with Continue Reading, all
 titles, the issues of a title under their years, and the reader. The names of the client core that begin with
-`reading.` read and change everything there. `ReadingDates` gives them the date patterns and month names of the
+`reading.` read and change everything there. `SystemDates` gives them the date patterns and month names of the
 system's language. A click on a cover shows the issue in the Details tab, where the member marks it as read or saves
 its PDF, and an administrator corrects it. `IssueCorrections` holds the dialog for the corrections, which the list
 "Reading reviews" in the Metadata tab of the admin library uses too.

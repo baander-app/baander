@@ -21,6 +21,8 @@ using Kind = PlayingItem::Kind;
 using Strings = std::vector<std::string>;
 
 const std::string kBook = "/api/audiobooks/book-1";
+const std::string kEpisode = "/api/podcasts/episodes/episode-1";
+const std::string kShowSpeed = "/api/podcasts/shows/show-1/speed";
 
 /** A book of forty parts of a quarter of an hour, with a chapter of twenty minutes from every multiple of twenty. */
 Json bookOf(const std::string &id)
@@ -38,12 +40,20 @@ Json bookOf(const std::string &id)
                          {"duration", 36'000}, {"files", std::move(files)}, {"chapters", std::move(chapters)}});
 }
 
+/** An episode is one file, which has its ID. */
+Json episodeOf(const std::string &id)
+{
+    return Json::object({{"publicId", id}, {"title", "The Old Pier"}, {"byline", "Harbour Talk"}, {"coverUrl", nullptr}, {"duration", 3600},
+                         {"files", Json::array({Json::object({{"publicId", id}, {"start", 0}, {"duration", 3600}})})}, {"chapters", Json::array()}});
+}
+
 struct Fixture : test::WholeDevice
 {
     explicit Fixture(std::string partyKind = "jam") : WholeDevice(std::move(partyKind))
     {
         data["/api/spoken-items/book-1"] = {.status = 200, .body = Json::object({{"data", bookOf("book-1")}})};
         data["/api/spoken-items/book-2"] = {.status = 200, .body = Json::object({{"data", bookOf("book-2")}})};
+        data["/api/spoken-items/episode-1"] = {.status = 200, .body = Json::object({{"data", episodeOf("episode-1")}})};
         heard(std::nullopt, 0s);
         setDefaultSpeed(100);
         scope.connect(controls.changed, [this] { ++changes; });
@@ -60,6 +70,8 @@ struct Fixture : test::WholeDevice
             data["/api/audiobooks/" + std::string(id)] = {
                 .status = 200, .body = Json::object({{"data", Json::object({{"title", "The Lighthouse Keeper"}, {"listening", listening}})}})};
         }
+        data[kEpisode] = {.status = 200, .body = Json::object({{"data", Json::object({
+            {"title", "The Old Pier"}, {"show", Json::object({{"publicId", "show-1"}, {"title", "Harbour Talk"}})}, {"listening", listening}})}})};
     }
 
     void setDefaultSpeed(int percent)
@@ -192,6 +204,51 @@ TEST_CASE("a book that is open goes on")
     CHECK(f.until([&] { return f.controls.position() == 20; }));
 }
 
+TEST_CASE("an episode starts at the member's place in it and keeps its speed at the show")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.heard(600, 20s, 1.5);
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.position() == 600);
+    CHECK(f.controls.rate() == 1.5);
+    CHECK(f.now.item().episode);
+    CHECK(f.now.item().subtitle == "Harbour Talk");
+    f.controls.setRate(1.75);
+    CHECK(f.until([&] { return f.musicPlayer.speed == 1.75; }));
+    REQUIRE(f.until([&] { return !f.sent(kShowSpeed).empty(); }));
+    CHECK(f.sent(kShowSpeed) == std::vector<Json>{Json::object({{"speed", 1.75}})});
+    // Only the last of two quick choices is kept.
+    f.controls.setRate(2);
+    f.controls.setRate(1.25);
+    REQUIRE(f.until([&] { return f.sent(kShowSpeed).size() == 2; }));
+    f.clock.advance(5s);
+    CHECK(f.sent(kShowSpeed).back() == Json::object({{"speed", 1.25}}));
+    CHECK(f.sent(kShowSpeed).size() == 2);
+}
+
+TEST_CASE("an open episode takes the speed that its show was given on a page")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    f.setDefaultSpeed(125);
+    REQUIRE(f.start({}, "episode-1"));
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.controls.rate() == 1.25);
+    f.heard(600, 0s, 2);
+    f.controls.followShow("show-2");
+    f.clock.advance(1s);
+    CHECK(f.controls.rate() == 1.25);
+    f.controls.followShow("show-1");
+    CHECK(f.until([&] { return f.controls.rate() == 2; }));
+    // A show without a speed of its own has the member's again.
+    f.heard(600, 0s);
+    f.controls.followShow("show-1");
+    CHECK(f.until([&] { return f.controls.rate() == 1.25; }));
+    CHECK(f.sent(kShowSpeed).empty());
+}
+
 TEST_CASE("only the last of two starts plays")
 {
     Fixture f;
@@ -203,7 +260,7 @@ TEST_CASE("only the last of two starts plays")
     f.clock.advance(5s);
     CHECK(first == 1);
     CHECK(f.controls.item()->publicId == "book-1");
-    CHECK(f.asked("/api/spoken-items/book-2") == 0);
+    CHECK(f.asked("/api/audiobooks/book-2") == 0);
 }
 
 // What is shown

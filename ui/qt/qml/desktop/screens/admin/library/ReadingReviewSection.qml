@@ -25,7 +25,7 @@ ReviewSection {
         id: reviewsRead
         client: root.client
         name: "reading.review"
-        parameters: ({ dates: ReadingDates.words })
+        parameters: ({ dates: SystemDates.words })
     }
 
     IssueCorrections {

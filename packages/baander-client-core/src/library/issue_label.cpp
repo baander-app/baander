@@ -17,6 +17,11 @@ std::vector<std::string> englishMonths()
     return {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 }
 
+std::vector<std::string> shortEnglishMonths()
+{
+    return {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+}
+
 struct KnownDate
 {
     std::int64_t year = 0;
@@ -24,7 +29,7 @@ struct KnownDate
     std::optional<std::int64_t> day;
 };
 
-std::optional<KnownDate> readDate(const std::string &text)
+std::optional<KnownDate> readDate(std::string_view text)
 {
     const auto parts = split(text, '-');
     if (parts.size() != 2 && parts.size() != 3) return std::nullopt;
@@ -96,16 +101,33 @@ std::string written(std::string_view pattern, const KnownDate &date, const DateW
 
 } // namespace
 
-DateWords::DateWords() : months(englishMonths()), monthsAlone(englishMonths()) {}
+DateWords::DateWords() : months(englishMonths()), monthsAlone(englishMonths()), shortMonths(shortEnglishMonths()) {}
 
 DateWords dateWordsOf(const Json &given)
 {
     DateWords words;
     words.day = given["day"].string(words.day);
     words.month = given["month"].string(words.month);
-    if (auto months = textsOf(given["months"]); months.size() == kMonths) words.months = std::move(months);
+    if (auto months = textsOf(given["months"]); months.size() == kMonths) {
+        words.months = std::move(months);
+        words.shortMonths = words.months;
+    }
+    if (auto months = textsOf(given["shortMonths"]); months.size() == kMonths) words.shortMonths = std::move(months);
     if (auto months = textsOf(given["monthsAlone"]); months.size() == kMonths) words.monthsAlone = std::move(months);
     return words;
+}
+
+std::string dayText(std::string_view day, const DateWords &words)
+{
+    const auto date = readDate(day);
+    return date && date->day ? written(words.day, *date, words) : std::string();
+}
+
+std::string shortDayText(std::string_view day, const DateWords &words)
+{
+    DateWords shorter = words;
+    shorter.months = words.shortMonths;
+    return dayText(day, shorter);
 }
 
 IssueDesignation readDesignation(const Json &json)

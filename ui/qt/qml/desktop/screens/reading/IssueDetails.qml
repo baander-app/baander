@@ -30,7 +30,7 @@ Item {
         client: root.client
         active: root.active
         name: root.issueId.length > 0 ? "reading.issue" : ""
-        parameters: ({ issueId: root.issueId, dates: ReadingDates.words })
+        parameters: ({ issueId: root.issueId, dates: SystemDates.words })
     }
 
     IssueActions {

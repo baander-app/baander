@@ -46,11 +46,6 @@ TestCase {
     }
 
     Component {
-        id: podcastsComponent
-        PodcastsHomePage {}
-    }
-
-    Component {
         id: concertsComponent
         ConcertsHomePage {}
     }
@@ -85,7 +80,6 @@ TestCase {
 
     function test_recent_home_pages_request_media_type_and_render_items() {
         const cases = [
-            { component: podcastsComponent, routeName: "podcasts.home", mediaType: "podcasts", title: "Podcasts", recentLabel: "Recently Played" },
             { component: concertsComponent, routeName: "concerts.home", mediaType: "concerts", title: "Concerts", recentLabel: "Recently Watched" }
         ];
         for (let i = 0; i < cases.length; ++i) {
@@ -122,7 +116,7 @@ TestCase {
     function test_recent_home_empty_error_and_retry_states() {
         const api = create(fakeApiComponent);
         api.handler = function() { return response(true, 200, { data: [] }); };
-        const page = create(podcastsComponent, { client: createClient(api) });
+        const page = create(concertsComponent, { client: createClient(api) });
         tryCompare(page, "state", "ready");
         compare(page.items.length, 0);
         compare(page.emptyState.visible, true);

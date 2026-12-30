@@ -1,5 +1,6 @@
 #include "baander/client/library/search.h"
 
+#include "baander/client/admin/figures.h"
 #include "baander/client/base/text.h"
 #include "baander/client/library/audiobooks.h"
 #include "baander/client/library/movies.h"
@@ -7,6 +8,7 @@
 #include "baander/client/library/named_routes.h"
 #include "baander/client/library/page_search.h"
 #include "baander/client/library/people.h"
+#include "baander/client/library/podcasts.h"
 #include "baander/client/library/reading.h"
 
 #include <algorithm>
@@ -44,7 +46,7 @@ ResourceState SearchedLists::state() const
         state.newerHeld = state.newerHeld || part.newerHeld;
         if (!state.failure) state.failure = part.failure;
         state.total += static_cast<std::int64_t>(part.rows.size());
-        state.value.set(name, part.rows);
+        state.value.set(name, part.rows).set(name + "Total", part.total);
     }
     return state;
 }
@@ -105,6 +107,34 @@ std::vector<SearchedList> audiobookSearch(const Json &parameters)
         list("authors", "/api/audiobooks/authors", "catalog", describeAudiobookGroup),
         list("series", "/api/audiobooks/series", "catalog", describeAudiobookGroup),
     };
+}
+
+std::vector<SearchedList> podcastSearch(const Json &parameters)
+{
+    const std::string words = searchedWords(parameters["q"].string());
+    const auto list = [&](const char *name, int most, const char *path, const char *family, std::function<void(Json &)> describe) -> SearchedList {
+        return {name, {
+            .path = words.empty() ? "" : path,
+            .parameters = Json::object({{"q", words}, {"limit", parameters[name].integer(most)}}),
+            .families = {family},
+            .describeRow = std::move(describe),
+            .failure = "Podcasts could not be searched.",
+        }};
+    };
+    return {
+        list("shows", 12, "/api/podcasts/shows", "catalog", describePodcastShow),
+        // The episodes have the member's place. A change of the catalog reaches this family too.
+        list("episodes", 50, "/api/podcasts/episodes", "activity",
+             [dates = dateWordsOf(parameters["dates"])](Json &episode) { describePodcastEpisode(episode, dates); }),
+    };
+}
+
+std::string podcastSearchMessage(const ResourceState &state)
+{
+    const auto shown = static_cast<std::int64_t>(state.value["episodes"].size());
+    const std::int64_t total = state.value["episodesTotal"].integer();
+    if (total <= shown) return {};
+    return "These are the newest " + groupedText(shown) + " of " + groupedText(total) + " episodes. Add a word to find fewer.";
 }
 
 ResourceRequest movieSearch()

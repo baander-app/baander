@@ -3,8 +3,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Home page of a media type that has nothing but its recent items. The server has no dedicated podcast or
- * concert endpoints yet.
+ * Home page of a media type that has nothing but its recent items. The server has no dedicated endpoints for concerts yet.
  */
 FocusScope {
     id: root

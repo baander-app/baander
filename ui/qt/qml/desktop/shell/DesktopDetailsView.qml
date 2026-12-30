@@ -4,7 +4,7 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * The Details tab: the album, artist, song, movie, book or issue last selected, or the playing track while
+ * The Details tab: the album, artist, song, movie, book, show, episode or issue last selected, or the playing track while
  * nothing is. The item is read when the tab is on screen, and again when the server reports a change.
  * While `editing`, an administrator sees the metadata form of an album, artist or song instead.
  */
@@ -17,7 +17,10 @@ Item {
     property bool isAdmin: false
     property bool editing: false
 
-    /** `album`, `artist`, `song`, `movie`, `audiobook`, `issue` or empty. A book and an issue are read and shown by parts of their own. */
+    /**
+     * `album`, `artist`, `song`, `movie`, `audiobook`, `podcastShow`, `podcastEpisode`, `issue` or empty. Those from
+     * `audiobook` on are read and shown by parts of their own.
+     */
     property string kind: ""
     property string publicId: ""
     /** The item has been on screen since it was selected, so it is read; its tab may be hidden again. */
@@ -38,8 +41,8 @@ Item {
     readonly property alias draft: draft
     /** Null while no issue is selected. */
     readonly property Item issueDetails: issueLoader.item
-    /** Null while no book is selected. */
-    readonly property Item audiobookDetails: audiobookLoader.item
+    /** The part for a book, a show or an episode; null while none is selected. */
+    readonly property Item spokenDetails: spokenLoader.item
     readonly property var matchDialog: editorLoader.item ? editorLoader.item.matchDialog : null
     readonly property bool editable: root.isAdmin && root.status === "ready" && draft.fields.has(root.kind)
 
@@ -173,7 +176,7 @@ Item {
 
             DesktopText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.kind.toUpperCase()
+                text: ({ podcastShow: "PODCAST", podcastEpisode: "EPISODE" })[root.kind] || root.kind.toUpperCase()
                 typeRole: DesktopTheme.text.label
                 color: DesktopTheme.color.mutedForeground
             }
@@ -219,15 +222,45 @@ Item {
         }
 
         Loader {
-            id: audiobookLoader
+            id: spokenLoader
             anchors.fill: parent
             anchors.topMargin: selectionHeader.height
-            active: root.kind === "audiobook"
-            sourceComponent: AudiobookDetails {
+            sourceComponent: ({ audiobook: bookDetails, podcastShow: showDetails, podcastEpisode: episodeDetails })[root.kind] || null
+        }
+
+        Component {
+            id: bookDetails
+
+            AudiobookDetails {
                 client: root.client
                 controller: root.controller
                 isAdmin: root.isAdmin
                 bookId: root.publicId
+                active: root.opened
+                onNavigateRequested: path => root.navigateRequested(path)
+            }
+        }
+
+        Component {
+            id: showDetails
+
+            PodcastShowDetails {
+                client: root.client
+                isAdmin: root.isAdmin
+                showId: root.publicId
+                active: root.opened
+                onNavigateRequested: path => root.navigateRequested(path)
+            }
+        }
+
+        Component {
+            id: episodeDetails
+
+            PodcastEpisodeDetails {
+                client: root.client
+                controller: root.controller
+                isAdmin: root.isAdmin
+                episodeId: root.publicId
                 active: root.opened
                 onNavigateRequested: path => root.navigateRequested(path)
             }

@@ -1,0 +1,162 @@
+#include "baander/client/app/podcast_names.h"
+
+#include "names_fixture.h"
+
+using namespace baander::client;
+using namespace std::chrono_literals;
+
+namespace {
+
+constexpr const char *kEpisode = R"({"publicId": "pier", "title": "The Old Pier", "show": {"publicId": "talk", "title": "Harbour Talk"}, "publishedOn": "2026-12-28",
+    "year": 2026, "season": 2, "number": 7, "durationMs": 3480000, "listening": {"position": null, "finishedAt": null}})";
+constexpr const char *kShow = R"({"publicId": "talk", "title": "Harbour Talk", "author": "Coast Radio", "episodeCount": 2, "description": "At https://baander.app",
+    "choice": {"oldestFirst": false, "speed": null}})";
+
+std::string list(const char *row)
+{
+    return std::string("[") + row + "]";
+}
+
+struct Fixture : test::NamesFixture
+{
+    Fixture() : NamesFixture(addPodcastNames) {}
+};
+
+} // namespace
+
+TEST_CASE_FIXTURE(Fixture, "shows and episodes come with their words and follow the server")
+{
+    const auto next = watch("podcasts.continueListening", R"({"dates": {"day": "d. MMMM y"}})");
+    Json upNext = *Json::parse(kEpisode);
+    answer("GET /api/user/continue-listening/episodes?limit=50&page=1", '[' + upNext.set("isNext", true).dump() + ']');
+    CHECK(next->row(0)["progressText"] == Json("Up next, 58 min"));
+    CHECK(next->row(0)["dateText"] == Json("28. December 2026"));
+    const auto newest = watch("podcasts.episodes", R"({"limit": 20, "q": ""})");
+    answer("GET /api/podcasts/episodes?limit=20&page=1", list(kEpisode));
+    CHECK(newest->row(0)["showLineText"] == Json("Harbour Talk · 28 Dec 2026"));
+    const auto shows = watch("podcasts.shows", R"({"sort": "latest_desc", "limit": 24})");
+    answer("GET /api/podcasts/shows?limit=24&page=1&sort=latest_desc", list(kShow));
+    CHECK(shows->row(0)["episodesText"] == Json("2 episodes"));
+    const auto show = watch("podcasts.show", R"({"showId": "talk"})");
+    answer("GET /api/podcasts/shows/talk", kShow);
+    CHECK(show->value()["value"]["choice"]["oldestFirst"] == Json(false));
+    CHECK(show->value()["value"]["notes"].size() == 2);
+    const auto episodes = watch("podcasts.episodesBySeason", R"({"showId": "talk", "q": "pier"})");
+    answer("GET /api/podcasts/shows/talk/episodes?limit=50&page=1&q=pier", list(kEpisode));
+    CHECK(episodes->row(0)["label"] == Json("Season 2"));
+    CHECK(episodes->row(0)["episodes"].at(0)["lineText"] == Json("28 Dec 2026 · Episode 7"));
+    const auto episode = watch("podcasts.episode", R"({"episodeId": "pier"})");
+    answer("GET /api/podcasts/episodes/pier", kEpisode);
+    CHECK(episode->value()["value"]["fullName"] == Json("The Old Pier, Harbour Talk"));
+
+    // The list of the shows holds nothing of the member, so that listening does not read it again.
+    SUBCASE("a position")
+    {
+        change("activity");
+        pass(1s);
+        CHECK(asking().size() == 5);
+    }
+    SUBCASE("a scan")
+    {
+        change("catalog");
+        pass(1s);
+        CHECK(asking().size() == 6);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a show or an episode that is gone says so")
+{
+    const auto show = watch("podcasts.show", R"({"showId": "talk"})");
+    answer("GET /api/podcasts/shows/talk", R"({"message": "Not found"})", 404);
+    CHECK(show->value()["failure"]["message"] == Json("This show is no longer in your libraries."));
+    const auto episode = watch("podcasts.episode", R"({"episodeId": "pier"})");
+    answer("GET /api/podcasts/episodes/pier", R"({"message": "Not found"})", 404);
+    CHECK(episode->value()["failure"]["message"] == Json("This episode is no longer in your libraries."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a finished mark is saved and what shows the episode is read again")
+{
+    const auto started = watch("podcasts.continueListening");
+    answer("GET /api/user/continue-listening/episodes?limit=50&page=1", list(kEpisode));
+    call("podcasts.setFinished", R"({"episodeId": "pier", "finished": true})");
+    CHECK(asked("PUT /api/podcasts/episodes/pier/finished").json() == *Json::parse(R"({"finished": true})"));
+    answer("PUT /api/podcasts/episodes/pier/finished", R"({"position": null, "finishedAt": "2026-12-29T12:00:00Z"})");
+    REQUIRE(answers.back());
+    answer("GET /api/user/continue-listening/episodes?limit=50&page=1", "[]");
+    CHECK(started->value()["rows"].empty());
+
+    call("podcasts.setFinished", R"({"episodeId": "pier", "finished": true})");
+    asked("PUT /api/podcasts/episodes/pier/finished").answer(500, Json::object());
+    CHECK(answers.back().error().message == "Could not mark the episode as finished. Try again.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a member turns a show around and gives it a speed, which the player hears of")
+{
+    std::vector<std::string> followed;
+    names.addAction("spoken.followShow", [&followed](const NamedCall &call) {
+        followed.push_back(call.parameters["show"].string());
+        return NamedReply{};
+    });
+    const auto episodes = watch("podcasts.episodesBySeason", R"({"showId": "talk"})");
+    const std::string read = "GET /api/podcasts/shows/talk/episodes?limit=50&page=1";
+    answer(read, list(kEpisode));
+    call("podcasts.setOrder", R"({"showId": "talk", "oldestFirst": true})");
+    CHECK(asked("PUT /api/podcasts/shows/talk/order").json() == *Json::parse(R"({"oldestFirst": true})"));
+    answer("PUT /api/podcasts/shows/talk/order", R"({"oldestFirst": true, "speed": null})");
+    REQUIRE(answers.back());
+    answer(read, list(kEpisode));
+    CHECK(followed.empty());
+
+    call("podcasts.setSpeed", R"({"showId": "talk", "speed": 1.5})");
+    CHECK(asked("PUT /api/podcasts/shows/talk/speed").json() == *Json::parse(R"({"speed": 1.5})"));
+    answer("PUT /api/podcasts/shows/talk/speed", R"({"oldestFirst": true, "speed": 1.5})");
+    CHECK(followed == std::vector<std::string>{"talk"});
+    // None gives the show the member's default speed again.
+    call("podcasts.setSpeed", R"({"showId": "talk", "speed": null})");
+    CHECK(asked("PUT /api/podcasts/shows/talk/speed").json() == *Json::parse(R"({"speed": null})"));
+    asked("PUT /api/podcasts/shows/talk/speed").answer(500, Json::object());
+    CHECK(answers.back().error().message == "Could not change the speed of the show. Try again.");
+    CHECK(followed.size() == 1);
+}
+
+TEST_CASE_FIXTURE(Fixture, "an administrator corrects shows and episodes")
+{
+    const auto review = watch("podcasts.review");
+    const std::string reviews = "GET /api/admin/podcasts/review?limit=50&page=1";
+    answer(reviews, R"([{"episode": )" + std::string(kEpisode) + R"(, "reason": "uncertain_date"}])");
+    CHECK(review->row(0)["isCorrectable"] == Json(true));
+
+    call("podcasts.correctEpisode", R"({"episodeId": "pier", "episode": {"title": "The Old Pier", "dateSource": "file"}, "fields": {"date": "2026-12-28"}})");
+    CHECK(asked("PATCH /api/admin/podcasts/episodes/pier").json() == *Json::parse(R"({"date": "2026-12-28"})"));
+    answer("PATCH /api/admin/podcasts/episodes/pier", kEpisode);
+    REQUIRE(answers.back());
+    answer(reviews, "[]");
+    call("podcasts.correctShow", R"({"showId": "talk", "show": {"title": "Harbour Talk"}, "fields": {"author": "Coast Radio"}})");
+    CHECK(asked("PATCH /api/admin/podcasts/shows/talk").json() == *Json::parse(R"({"author": "Coast Radio"})"));
+    answer("PATCH /api/admin/podcasts/shows/talk", R"({"message": "The title is too long."})", 422);
+    CHECK(answers.back().error().message == "The title is too long.");
+    call("podcasts.correctShow", R"({"showId": "talk", "show": {"title": "Harbour Talk"}, "fields": {"title": ""}})");
+    CHECK(answers.back().error().message == "A title cannot be empty.");
+    call("podcasts.setCover", R"({"showId": "talk"})", "picture", "image/png");
+    answer("POST /api/admin/podcasts/shows/talk/cover", kShow);
+    REQUIRE(answers.back());
+    pass(1s);
+    CHECK(asking() == std::vector<std::string>{reviews});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a search finds shows and episodes, and says when there are more")
+{
+    const auto found = watch("search.podcasts", R"({"q": " pier ", "shows": 3, "dates": {"day": "d. MMMM y"}})");
+    answer("GET /api/podcasts/shows?limit=3&q=pier", "[]");
+    CHECK(found->value()["loading"] == Json(true));
+    asked("GET /api/podcasts/episodes?limit=50&q=pier").answer(200, *Json::parse(R"({"data": )" + list(kEpisode) + R"(, "meta": {"current_page": 1, "last_page": 25, "per_page": 50, "total": 1234}})"));
+    clock.settle();
+    CHECK(found->value()["value"]["episodes"].at(0)["dateText"] == Json("28. December 2026"));
+    CHECK(found->value()["value"]["message"] == Json("These are the newest 1 of 1,234 episodes. Add a word to find fewer."));
+
+    const auto few = watch("search.podcasts", R"({"q": "ferry"})");
+    answer("GET /api/podcasts/shows?limit=12&q=ferry", list(kShow));
+    answer("GET /api/podcasts/episodes?limit=50&q=ferry", "[]");
+    CHECK(few->value()["value"]["message"] == Json(""));
+    CHECK(few->value()["total"] == Json(1));
+}

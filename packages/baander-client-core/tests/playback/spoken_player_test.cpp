@@ -271,6 +271,22 @@ TEST_CASE("the place is reported after half a minute of play, at a pause, after 
     CHECK(f.reported() == Strings{"book-1-part-3 at 600000"});
 }
 
+TEST_CASE("an episode reports its place under its own ID")
+{
+    Fixture f;
+    f.spoken->open({.publicId = "episode-1", .title = "The Old Pier", .byline = "Harbour Talk", .coverUrl = {}, .duration = 3600,
+                    .files = {{.publicId = "episode-1", .start = 0, .duration = 3600}}, .chapters = {}}, 600, 1, false);
+    f.run();
+    f.playFor(10);
+    f.spoken->pause();
+    f.run();
+    REQUIRE_FALSE(f.reports->reports().empty());
+    const QueuedReport &report = f.reports->reports().back();
+    CHECK(report.path == "/api/podcasts/episodes/episode-1/position");
+    CHECK(report.body["file"] == Json("episode-1"));
+    CHECK(report.body["offsetMs"] == Json(610'000));
+}
+
 TEST_CASE("whatever ends a book reports the place first")
 {
     Fixture f;

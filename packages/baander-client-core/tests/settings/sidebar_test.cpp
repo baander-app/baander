@@ -22,6 +22,8 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
         {"id": "audiobooks-books", "type": "page_link", "label": "All Audiobooks", "icon": "book", "config": {"route": "/audiobooks/books"}},
         {"id": "audiobooks-authors", "type": "page_link", "label": "Authors", "icon": "mic-2", "config": {"route": "/audiobooks/authors"}},
         {"id": "audiobooks-series", "type": "page_link", "label": "Series", "icon": "layers", "config": {"route": "/audiobooks/series"}}]})"));
+    CHECK(defaultSidebar("podcasts").at(1)["items"] == *Json::parse(R"([
+        {"id": "podcasts-shows", "type": "page_link", "label": "All Shows", "icon": "podcast", "config": {"route": "/podcasts/shows"}}])"));
     CHECK(defaultSidebar("tv").at(1)["items"].at(0)["config"]["route"] == Json("/tv/shows"));
     CHECK(defaultSidebar("radio") == defaultSidebar("music"));
 

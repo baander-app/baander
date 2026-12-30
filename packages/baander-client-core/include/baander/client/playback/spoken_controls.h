@@ -33,7 +33,7 @@ struct SleepTimer
  * What a listener does with a book or an episode, on this device or on the one that has the account's playback.
  *
  * Play goes on where the member heard last, in this app or another one, and a little before that after a pause. A
- * speed belongs to the book, and one without a speed of its own has the member's default.
+ * speed belongs to the book or to the show of the episode, and one without a speed of its own has the member's default.
  */
 class SpokenControls
 {
@@ -74,8 +74,10 @@ public:
     void nextChapter();
     /** Plays a chapter, also when the item stands paused. */
     void playChapter(int index);
-    /** Also remembers the speed for this item. */
+    /** Also remembers the speed for this book, or for the show of this episode. */
     void setRate(double rate);
+    /** An episode of this show that is open plays at the speed that the member has just chosen for the show. */
+    void followShow(const std::string &showId);
     void sleepAfter(int minutes);
     void sleepAtChapterEnd();
     void stayAwake();
@@ -90,6 +92,8 @@ private:
     struct Heard
     {
         std::string title;
+        /** Of an episode; empty for a book. */
+        std::string showId;
         /** Nothing for the beginning. */
         std::optional<double> seconds;
         std::optional<WallTime> at;
@@ -102,10 +106,13 @@ private:
     bool isHeard() const;
     void prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start);
     /** Fails after `patience` without an answer; 0 for that of every request. */
-    void readHeard(const std::string &publicId, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done);
+    void readHeard(const SpokenItem &item, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done);
     void readDefaultSpeed(std::function<void(double)> done);
     /** Where play goes on after what the server knows. */
     double resumeTime(const Heard &heard) const;
+    void changeRate(double rate);
+    /** Sends it also later, when there is no connection. */
+    void saveSpeed(std::string path, double speed);
     /** Whether somebody else has playback and took the intent. */
     bool offered(PlaybackIntent::Action action, double value = 0) const;
     void load(const PlaybackIntent &start, const Done &done);
@@ -138,6 +145,8 @@ private:
     Scope starting_;
     /** Ends with each wish about the open item. */
     Scope resuming_;
+    /** Ends with each other speed. */
+    Scope rating_;
     Scope scope_;
 };
 

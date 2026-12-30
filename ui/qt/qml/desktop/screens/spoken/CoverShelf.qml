@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.Desktop.Components
 
-/** A part of the start page: a heading, and the cards of a list or what is to say in their place. */
+/** A part of a start page: a heading, and the cards of a list or what is to say in their place. */
 Column {
     id: root
     property alias title: heading.title

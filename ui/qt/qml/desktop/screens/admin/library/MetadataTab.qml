@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "../ops"
 
-/** Metadata tab: sync status, provider switches, and the albums, videos, audiobooks and magazines that need a review. */
+/** Metadata tab: sync status, provider switches, and the albums, videos, audiobooks, podcasts and magazines that need a review. */
 FocusScope {
     id: root
     /** For the dialogs and the section that match albums and videos. */
@@ -40,6 +40,7 @@ FocusScope {
     property alias musicBrainzMatchDialog: musicBrainzMatchDialog
     property alias videoMatchSection: videoMatchSection
     property alias audiobookReviewSection: audiobookReviewSection
+    property alias podcastReviewSection: podcastReviewSection
     property alias readingReviewSection: readingReviewSection
 
     readonly property bool isSuperAdmin: root.auth !== null && root.auth.isSuperAdmin === true
@@ -646,6 +647,14 @@ FocusScope {
                 AudiobookReviewSection {
                     id: audiobookReviewSection
                     objectName: "audiobookReviewSection"
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignTop
+                    client: root.client
+                }
+
+                PodcastReviewSection {
+                    id: podcastReviewSection
+                    objectName: "podcastReviewSection"
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     client: root.client

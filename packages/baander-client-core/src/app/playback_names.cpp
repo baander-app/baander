@@ -281,7 +281,7 @@ void addSpoken(const Wishes &wishes, Loop &loop, NowPlaying &playing, PlaybackQu
             }
             start(call.parameters, item, [report](const std::expected<void, Failure> &started) {
                 if (started) report(NamedReply{});
-                else report(std::unexpected(withFallback(started.error(), "This book could not be started.")));
+                else report(std::unexpected(withFallback(started.error(), "Playback could not be started.")));
             });
             return Connection();
         });
@@ -303,6 +303,7 @@ void addSpoken(const Wishes &wishes, Loop &loop, NowPlaying &playing, PlaybackQu
         spoken.setRate(rate);
         return true;
     });
+    wishes.add("spoken.followShow", [&spoken](const Json &given) { spoken.followShow(given["show"].string()); });
     wishes.addRefusable("spoken.sleepAfter", "This time is not one of the choices.", [&spoken](const Json &given) {
         const int minutes = indexOf(given, "minutes");
         if (!std::ranges::contains(SpokenControls::kSleepMinutes, minutes)) return false;

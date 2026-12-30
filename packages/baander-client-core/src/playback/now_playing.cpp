@@ -55,6 +55,7 @@ Json toJson(const PlayingItem &item)
         {"album", item.album},
         {"chapter", item.chapter},
         {"chapterIndex", item.chapterIndex},
+        {"episode", item.episode},
         {"chapterStart", item.chapterStart},
         {"chapterLength", item.chapterLength},
         {"artworkUrl", item.artworkUrl},
@@ -233,6 +234,7 @@ void NowPlaying::readSpoken(PlayingItem &item) const
     if (open == nullptr) return;
     const SpokenItem::Span chapter = open->chapterAt(spoken_.position());
     item.id = open->publicId;
+    item.episode = open->isEpisode();
     if (!open->title.empty()) item.title = open->title;
     item.subtitle = open->byline;
     item.artworkUrl = open->coverUrl;

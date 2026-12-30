@@ -51,6 +51,7 @@ add_library(baander-client STATIC
     src/app/personal_player.cpp
     src/app/playback_names.cpp
     src/app/playlist_names.cpp
+    src/app/podcast_names.cpp
     src/app/radio_names.cpp
     src/app/reading_names.cpp
     src/app/registry.cpp
@@ -59,6 +60,7 @@ add_library(baander-client STATIC
     src/app/server_search_names.cpp
     src/app/session_names.cpp
     src/app/settings_names.cpp
+    src/app/spoken_library.cpp
     src/app/steps.cpp
     src/app/video_names.cpp
     src/auth/account_session.cpp
@@ -102,11 +104,13 @@ add_library(baander-client STATIC
     src/library/artwork_color.cpp
     src/library/audiobooks.cpp
     src/library/catalog.cpp
+    src/library/correction_form.cpp
     src/library/duplicates.cpp
     src/library/favorites.cpp
     src/library/images.cpp
     src/library/issue_label.cpp
     src/library/issue_reader.cpp
+    src/library/listening.cpp
     src/library/lyrics.cpp
     src/library/media_facts.cpp
     src/library/metadata_draft.cpp
@@ -125,6 +129,7 @@ add_library(baander-client STATIC
     src/library/page_spreads.cpp
     src/library/people.cpp
     src/library/playlists.cpp
+    src/library/podcasts.cpp
     src/library/radio.cpp
     src/library/reader_hands.cpp
     src/library/reader_pages.cpp

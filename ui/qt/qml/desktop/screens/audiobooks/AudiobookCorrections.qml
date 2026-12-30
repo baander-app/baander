@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
@@ -48,7 +47,6 @@ Item {
     readonly property Item cancelButton: dialog.cancelButton
     readonly property Item form: dialog.formItem
     readonly property alias administered: administeredRead
-    readonly property alias pictureDialog: pictureDialog
 
     readonly property string bookTitle: root.book ? root.book.title : ""
     readonly property string joinedTitle: root.joined ? root.joined.title : ""
@@ -95,8 +93,7 @@ Item {
         }
     }
 
-    /** A dialog that has opened before its form was there has given the focus to its button. */
-    function focusForm() { if (dialog.opened && dialog.cancelButton.activeFocus) Qt.callLater(dialog.focusFirst); }
+    function enter(field, text) { root.entered = Object.assign({}, root.entered, { [field]: text }); }
 
     /** What the client core answers within the call, or null. */
     function ask(name, applies, parameters) {
@@ -177,14 +174,7 @@ Item {
         client: root.client
         name: dialog.visible && root.book !== null && (root.kind === "correct" || root.kind === "split") ? "audiobooks.administered" : ""
         parameters: ({ audiobookId: root.book ? root.book.publicId : "" })
-        onLoadingChanged: if (!administeredRead.loading) root.focusForm()
-    }
-
-    FileDialog {
-        id: pictureDialog
-        title: "Choose cover"
-        nameFilters: ["Images (*.jpg *.jpeg *.png *.webp)"]
-        onAccepted: root.picture = selectedFile
+        onLoadingChanged: if (!administeredRead.loading) dialog.focusForm()
     }
 
     CorrectionDialog {
@@ -203,81 +193,16 @@ Item {
         onCancelRequested: root.step === "confirm" ? root.show("form") : dialog.close()
     }
 
-    component Hint: DesktopText {
-        typeRole: DesktopTheme.text.caption
-        color: DesktopTheme.color.mutedForeground
-        fit: "wrap"
-    }
-
-    /** Says that a list is on its way or did not come, with a button to ask again. */
-    component ReadState: Column {
-        id: readState
-        required property var read
-        property string loadingText: ""
-        visible: readState.read.loading || readState.read.errorMessage.length > 0
-        spacing: 8
-
-        DesktopErrorText {
-            width: parent.width
-            failed: readState.read.errorMessage.length > 0
-            text: readState.read.loading ? readState.loadingText : readState.read.errorMessage
-        }
-
-        DesktopButton {
-            visible: readState.read.errorMessage.length > 0
-            text: "Retry"
-            size: "sm"
-            variant: "ghost"
-            onClicked: readState.read.retry()
-        }
-    }
-
-    component DetailField: DesktopTextField {
-        id: detailField
-        required property string field
-        objectName: "audiobookField-" + detailField.field
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.alignment: Qt.AlignTop
-        errorText: root.details.problems[detailField.field] || ""
+    component Field: CorrectionField {
+        form: root.details
         enabled: !root.saving
-        Component.onCompleted: detailField.text = root.details.fields[detailField.field] || ""
-
-        Connections {
-            target: detailField.input
-            function onTextEdited() { root.entered = Object.assign({}, root.entered, { [detailField.field]: detailField.text }); }
-        }
+        onEntered: (field, text) => root.enter(field, text)
     }
 
-    component DetailLines: ColumnLayout {
-        id: detailLines
-        required property string field
-        property string label: ""
-        property alias hint: linesHint.text
-        readonly property alias area: area
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.alignment: Qt.AlignTop
-        spacing: 4
-
-        DesktopTextArea {
-            id: area
-            objectName: "audiobookField-" + detailLines.field
-            label: detailLines.label
-            Layout.fillWidth: true
-            enabled: !root.saving
-            Component.onCompleted: {
-                area.text = root.details.fields[detailLines.field] || "";
-                // The text of the start is no entry.
-                area.textChanged.connect(() => { root.entered = Object.assign({}, root.entered, { [detailLines.field]: area.text }); });
-            }
-        }
-
-        Hint {
-            id: linesHint
-            Layout.fillWidth: true
-            visible: text.length > 0
-        }
+    component Lines: CorrectionLines {
+        form: root.details
+        enabled: !root.saving
+        onEntered: (field, text) => root.enter(field, text)
     }
 
     Component {
@@ -286,7 +211,7 @@ Item {
         Column {
             spacing: 16
 
-            ReadState {
+            CorrectionReadState {
                 width: parent.width
                 read: administeredRead
                 loadingText: "Loading details…"
@@ -303,28 +228,28 @@ Item {
                     columnSpacing: 16
                     rowSpacing: 16
 
-                    DetailField { field: "title"; label: "Title" }
-                    DetailField { field: "subtitle"; label: "Subtitle" }
-                    DetailLines { field: "authors"; label: "Authors"; hint: "One name on each line." }
-                    DetailLines { field: "narrators"; label: "Narrators"; hint: "One name on each line." }
+                    Field { field: "title"; label: "Title" }
+                    Field { field: "subtitle"; label: "Subtitle" }
+                    Lines { field: "authors"; label: "Authors"; hint: "One name on each line." }
+                    Lines { field: "narrators"; label: "Narrators"; hint: "One name on each line." }
 
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
                         spacing: 8
-                        DetailField { field: "series"; label: "Series" }
-                        DetailField { field: "seriesPlace"; label: "Place"; Layout.fillWidth: false; Layout.preferredWidth: 88 }
+                        Field { field: "series"; label: "Series" }
+                        Field { field: "seriesPlace"; label: "Place"; Layout.fillWidth: false; Layout.preferredWidth: 88 }
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
                         spacing: 8
-                        DetailField { field: "publisher"; label: "Publisher" }
-                        DetailField { field: "year"; label: "Year"; Layout.fillWidth: false; Layout.preferredWidth: 88 }
+                        Field { field: "publisher"; label: "Publisher" }
+                        Field { field: "year"; label: "Year"; Layout.fillWidth: false; Layout.preferredWidth: 88 }
                     }
 
-                    DetailLines { field: "description"; label: "Description"; Layout.columnSpan: parent.columns }
+                    Lines { field: "description"; label: "Description"; Layout.columnSpan: parent.columns }
                 }
             }
         }
@@ -333,38 +258,12 @@ Item {
     Component {
         id: pictureChoice
 
-        Column {
-            readonly property alias chooseButton: chooseButton
-            spacing: 16
-
-            DesktopArtwork {
-                objectName: "audiobookCoverPreview"
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 224
-                height: 224
-                radius: DesktopTheme.radius.lg
-                color: DesktopTheme.color.muted
-                source: root.picture.toString() || String(root.book.coverUrl || "")
-                whole: true
-                iconName: "audiobook"
-                iconSize: 64
-            }
-
-            DesktopButton {
-                id: chooseButton
-                objectName: "audiobookChoosePicture"
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: root.picture.toString().length > 0 ? "Choose another picture" : "Choose picture"
-                variant: "outline"
-                enabled: !root.saving
-                onClicked: pictureDialog.open()
-            }
-
-            Hint {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: "A JPEG, PNG or WebP picture of at most 10 MB."
-            }
+        CoverChoice {
+            coverSource: String(root.book.coverUrl || "")
+            iconName: "audiobook"
+            picture: root.picture
+            enabled: !root.saving
+            onChosen: file => root.picture = file
         }
     }
 
@@ -434,13 +333,13 @@ Item {
                 }
             }
 
-            ReadState {
+            CorrectionReadState {
                 width: parent.width
                 read: othersRead
                 loadingText: "Loading audiobooks…"
             }
 
-            Hint {
+            CorrectionHint {
                 objectName: "audiobookJoinHint"
                 width: parent.width
                 visible: text.length > 0
@@ -459,12 +358,13 @@ Item {
             Accessible.role: Accessible.Grouping
             Accessible.name: "The book that stays"
 
-            AudiobookCover {
+            SpokenCover {
                 id: stayingCover
                 width: 80
                 height: 80
                 radius: DesktopTheme.radius.sm
-                book: root.book
+                source: String(root.book.coverUrl || "")
+                iconName: "audiobook"
             }
 
             Column {
@@ -478,7 +378,7 @@ Item {
                     fit: "wrap"
                 }
 
-                Hint {
+                CorrectionHint {
                     width: parent.width
                     visible: text.length > 0
                     text: root.book ? String(root.book.authorsText || "") : ""
@@ -494,13 +394,13 @@ Item {
             readonly property alias list: fileList
             spacing: 16
 
-            ReadState {
+            CorrectionReadState {
                 width: parent.width
                 read: administeredRead
                 loadingText: "Loading files…"
             }
 
-            Hint {
+            CorrectionHint {
                 width: parent.width
                 visible: root.files.length === 1
                 text: "This book has one file, which cannot be split."
@@ -518,7 +418,7 @@ Item {
                 keyNavigationEnabled: false
                 Accessible.role: Accessible.List
                 Accessible.name: "Files of the new book"
-                onCurrentItemChanged: if (fileList.currentItem !== null) root.focusForm()
+                onCurrentItemChanged: if (fileList.currentItem !== null) dialog.focusForm()
                 ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 model: DesktopRowModel { items: root.files.length > 1 ? root.files : [] }
 
@@ -538,7 +438,7 @@ Item {
                 }
             }
 
-            Hint {
+            CorrectionHint {
                 objectName: "audiobookSplitHint"
                 width: parent.width
                 visible: root.files.length > 1

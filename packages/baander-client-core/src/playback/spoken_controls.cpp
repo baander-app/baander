@@ -26,14 +26,6 @@ constexpr double kLargestStep = 5;
 /** The end of a chapter that is closer than this is awaited exactly. */
 constexpr double kNearSeconds = 1;
 constexpr double kNormalSpeed = 1;
-/** The speed in percent for the books that have none of their own. */
-constexpr const char *kSpeedSetting = "spoken_audio.speed_percent";
-
-std::string bookPath(std::string_view publicId)
-{
-    return "/api/audiobooks/" + percentEncoded(publicId);
-}
-
 } // namespace
 
 SpokenControls::SpokenControls(Loop &loop, const DevicePlayers &players, const PlaybackCoordinator::Parts &parts,
@@ -102,6 +94,7 @@ void SpokenControls::follow()
         sleep_.reset();
         sleepTimer_.stop();
         resuming_.restart();
+        rating_.restart();
     }
     if (requestedRate_ && parts_.session.rate() == *requestedRate_) requestedRate_.reset();
     auto tell = scope_.callback([this] { changed(); });
@@ -119,11 +112,11 @@ void SpokenControls::followPosition()
 
 // Starting an item
 
-void SpokenControls::readHeard(const std::string &publicId, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done)
+void SpokenControls::readHeard(const SpokenItem &item, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done)
 {
     ApiClient *api = coordinator_.account().api;
     if (api == nullptr) return done(refused("no_client", kNoClient));
-    ApiRequest request = getRequest(bookPath(publicId));
+    ApiRequest request = getRequest(listenedItemPath(item));
     request.inactivityTimeout = patience;
     fetch(loop_, *api, std::move(request), [](const Json &answer) -> std::optional<Heard> {
         const Json &data = answer["data"];
@@ -132,6 +125,7 @@ void SpokenControls::readHeard(const std::string &publicId, milliseconds patienc
         const auto time = listening["position"]["timeMs"].maybeNumber();
         return Heard{
             .title = data["title"].string(),
+            .showId = data["show"]["publicId"].string(),
             .seconds = time ? std::optional(*time / 1000) : std::nullopt,
             .at = parseIsoTime(listening["updatedAt"].string()),
             .speed = listening["speed"].maybeNumber(),
@@ -144,9 +138,7 @@ void SpokenControls::readDefaultSpeed(std::function<void(double)> done)
     ApiClient *api = coordinator_.account().api;
     if (api == nullptr) return done(kNormalSpeed);
     api->send(getRequest("/api/user/settings"), [done = std::move(done)](const ApiAnswer &answer) {
-        const Json settings = answer.ok() ? answer.json()["data"] : Json();
-        const auto speed = std::ranges::find_if(settings.items(), [](const Json &setting) { return setting["key"].string() == kSpeedSetting; });
-        done(speed == settings.items().end() ? kNormalSpeed : (*speed)["value"].number(100) / 100);
+        done(answer.ok() ? defaultSpeechSpeed(answer.json()["data"]) : kNormalSpeed);
     });
 }
 
@@ -161,12 +153,12 @@ void SpokenControls::prepareStart(const std::string &publicId, std::optional<dou
     starting_.restart();
     if (const Done before = std::exchange(started_, std::move(done))) before({});
     const auto go = [this, start = std::move(start)](const PlaybackIntent &intent) { start(intent, std::exchange(started_, {})); };
-    readHeard(publicId, {}, starting_.callback([this, publicId, seconds, go](const std::expected<Heard, Failure> &heard) {
-        if (!heard) {
-            // Play from the beginning would overwrite a position that the server could not tell.
-            if (const Done failed = std::exchange(started_, {})) failed(std::unexpected(heard.error()));
-            return;
-        }
+    const auto fail = [this](const Failure &failure) {
+        if (const Done failed = std::exchange(started_, {})) failed(std::unexpected(failure));
+    };
+    const auto resume = [this, publicId, seconds, go, fail](const std::expected<Heard, Failure> &heard) {
+        // Play from the beginning would overwrite a position that the server could not tell.
+        if (!heard) return fail(heard.error());
         PlaybackIntent intent;
         intent.action = PlaybackIntent::Action::Load;
         intent.media = spokenMedia(publicId);
@@ -178,6 +170,11 @@ void SpokenControls::prepareStart(const std::string &publicId, std::optional<dou
             intent.rate = speechSpeed(speed);
             go(intent);
         }));
+    };
+    // Only the item tells whether it is a book or an episode, for which the server keeps the places apart.
+    players_.spoken.read(publicId, starting_.callback([this, resume, fail](const std::expected<SpokenItem, Failure> &item) {
+        if (!item) return fail(item.error());
+        readHeard(*item, {}, starting_.callback(resume));
     }));
 }
 
@@ -228,7 +225,7 @@ void SpokenControls::play()
     const auto pause = heardAt_.transform([this](WallTime heard) { return loop_.wallNow() - heard; });
     // One that has ended begins again by itself.
     if (time >= open->duration || (pause && *pause < kShortPause)) return playFrom(time);
-    readHeard(open->publicId, kResumePatience, resuming_.callback([this, time, heardAt = heardAt_](const std::expected<Heard, Failure> &heard) {
+    readHeard(*open, kResumePatience, resuming_.callback([this, time, heardAt = heardAt_](const std::expected<Heard, Failure> &heard) {
         const bool isNewer = heard && heard->at && (!heardAt || *heard->at > *heardAt - kSameMoment);
         if (isNewer) playFrom(resumeTime(*heard));
         else playFrom(heardAt ? timeAfterPause(time, loop_.wallNow() - *heardAt) : time);
@@ -301,14 +298,43 @@ void SpokenControls::setRate(double rate)
     const SpokenItem *open = item();
     if (open == nullptr || !std::isfinite(rate)) return;
     const double chosen = speechSpeed(rate);
-    QueuedReport speed{.path = bookPath(open->publicId) + "/speed", .body = Json::object({{"speed", chosen}}), .method = "PUT"};
+    rating_.restart();
+    if (!open->isEpisode()) {
+        saveSpeed(listenedItemPath(*open), chosen);
+    } else {
+        readHeard(*open, {}, rating_.callback([this, chosen](const std::expected<Heard, Failure> &heard) {
+            if (heard && !heard->showId.empty()) saveSpeed("/api/podcasts/shows/" + percentEncoded(heard->showId), chosen);
+        }));
+    }
+    changeRate(chosen);
+}
+
+void SpokenControls::changeRate(double rate)
+{
     chapterEnd_.stop();
-    if (offered(PlaybackIntent::Action::Rate, chosen)) requestedRate_ = chosen;
-    else players_.spoken.setRate(chosen);
-    const PlaybackAccount &account = coordinator_.account();
-    if (account.reports != nullptr) account.reports->add(std::move(speed));
-    else if (account.api != nullptr) account.api->send(jsonRequest(speed.method, speed.path, speed.body), [](const ApiAnswer &) {});
+    if (offered(PlaybackIntent::Action::Rate, rate)) requestedRate_ = rate;
+    else players_.spoken.setRate(rate);
     changed();
+}
+
+void SpokenControls::saveSpeed(std::string path, double speed)
+{
+    QueuedReport report{.path = std::move(path) + "/speed", .body = Json::object({{"speed", speed}}), .method = "PUT"};
+    const PlaybackAccount &account = coordinator_.account();
+    if (account.reports != nullptr) account.reports->add(std::move(report));
+    else if (account.api != nullptr) account.api->send(jsonRequest(report.method, report.path, report.body), [](const ApiAnswer &) {});
+}
+
+void SpokenControls::followShow(const std::string &showId)
+{
+    const SpokenItem *open = item();
+    if (open == nullptr || !open->isEpisode()) return;
+    rating_.restart();
+    readHeard(*open, {}, rating_.callback([this, showId](const std::expected<Heard, Failure> &heard) {
+        if (!heard || heard->showId != showId) return;
+        if (heard->speed) return changeRate(*heard->speed);
+        readDefaultSpeed(rating_.callback([this](double speed) { changeRate(speechSpeed(speed)); }));
+    }));
 }
 
 // The sleep timer

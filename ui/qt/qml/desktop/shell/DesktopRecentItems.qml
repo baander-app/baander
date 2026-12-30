@@ -7,8 +7,8 @@ Item {
     id: root
     property var client: null
     property string media: "music"
-    /** Audiobooks have Continue Listening on their start page, and nothing is played in Reading. */
-    readonly property bool offered: root.media !== "audiobooks" && root.media !== "ebooks"
+    /** Podcasts and audiobooks have Continue Listening on their start pages, and nothing is played in Reading. */
+    readonly property bool offered: !["podcasts", "audiobooks", "ebooks"].includes(root.media)
 
     /** Rows `{ title, subtitle, time, artwork, path }`. The ones of another media type or account go at once. */
     readonly property var items: recentRead.loading ? [] : recentRead.rows.map(row => ({

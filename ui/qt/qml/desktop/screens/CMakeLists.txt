@@ -1,5 +1,5 @@
-set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml reading/ReadingDates.qml
-    reading/ReadingRoutes.qml audiobooks/AudiobookRoutes.qml
+set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml media/SystemDates.qml
+    reading/ReadingRoutes.qml audiobooks/AudiobookRoutes.qml podcasts/PodcastRoutes.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_screens STATIC)
@@ -51,11 +51,17 @@ qt_add_qml_module(desktop_screens
         common/ExtrasRecentHomePage.qml
         media/CorrectionChoice.qml
         media/CorrectionDialog.qml
+        media/CorrectionField.qml
+        media/CorrectionHint.qml
+        media/CorrectionLines.qml
+        media/CorrectionReadState.qml
+        media/CoverChoice.qml
         media/DoneMark.qml
         media/MediaPager.qml
         media/MediaStateView.qml
         media/PreviewCard.qml
         media/SectionHeading.qml
+        media/SystemDates.qml
         media/DesktopPageFill.qml
         media/DesktopPageScrollArea.qml
         media/DesktopCardGrid.qml
@@ -130,12 +136,37 @@ qt_add_qml_module(desktop_screens
         tv/TvSeriesBrowser.qml
         tv/TvSeriesDetailPage.qml
         tv/TvEpisodeDetailPage.qml
+        podcasts/PodcastCorrections.qml
+        podcasts/PodcastEpisodeActions.qml
+        podcasts/PodcastEpisodeCard.qml
+        podcasts/PodcastEpisodeDetails.qml
+        podcasts/PodcastEpisodeList.qml
+        podcasts/PodcastEpisodePage.qml
+        podcasts/PodcastEpisodeRow.qml
+        podcasts/PodcastNotes.qml
+        podcasts/PodcastRoutes.qml
+        podcasts/PodcastSearchResults.qml
         podcasts/PodcastsHomePage.qml
+        podcasts/PodcastShowCard.qml
+        podcasts/PodcastShowDetails.qml
+        podcasts/PodcastShowPage.qml
+        podcasts/PodcastShowSpeed.qml
+        podcasts/PodcastShowsPage.qml
+        spoken/ChapterList.qml
+        spoken/ChapterRow.qml
+        spoken/CorrectionButtons.qml
+        spoken/CoverListPage.qml
+        spoken/CoverShelf.qml
+        spoken/DetailsLine.qml
+        spoken/DetailsLink.qml
+        spoken/DetailsPane.qml
+        spoken/DetailsRule.qml
+        spoken/ListeningActions.qml
+        spoken/PlayAndMarks.qml
+        spoken/SpokenCover.qml
         audiobooks/AudiobookActions.qml
         audiobooks/AudiobookCard.qml
-        audiobooks/AudiobookChapterRow.qml
         audiobooks/AudiobookCorrections.qml
-        audiobooks/AudiobookCover.qml
         audiobooks/AudiobookDetails.qml
         audiobooks/AudiobookFileRow.qml
         audiobooks/AudiobookGroupCard.qml
@@ -144,7 +175,6 @@ qt_add_qml_module(desktop_screens
         audiobooks/AudiobookPage.qml
         audiobooks/AudiobookRoutes.qml
         audiobooks/AudiobookSearchResults.qml
-        audiobooks/AudiobookShelf.qml
         audiobooks/AudiobooksHomePage.qml
         audiobooks/AudiobooksPage.qml
         concerts/ConcertsHomePage.qml
@@ -166,7 +196,6 @@ qt_add_qml_module(desktop_screens
         reading/ReaderStage.qml
         reading/ReaderTouch.qml
         reading/ReadingCard.qml
-        reading/ReadingDates.qml
         reading/ReadingHomePage.qml
         reading/ReadingRoutes.qml
         reading/ReadingSearchResults.qml
@@ -273,6 +302,7 @@ qt_add_qml_module(desktop_screens
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
         admin/library/AudiobookReviewSection.qml
+        admin/library/PodcastReviewSection.qml
         admin/library/ReadingReviewSection.qml
         admin/library/ReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml

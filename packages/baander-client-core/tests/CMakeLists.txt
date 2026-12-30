@@ -36,6 +36,7 @@ add_executable(baander_client_tests
     app/personal_client_test.cpp
     app/playback_names_test.cpp
     app/playlist_names_test.cpp
+    app/podcast_names_test.cpp
     app/radio_names_test.cpp
     app/reading_names_test.cpp
     app/registry_test.cpp
@@ -75,6 +76,7 @@ add_executable(baander_client_tests
     library/favorites_test.cpp
     library/images_test.cpp
     library/issue_label_test.cpp
+    library/listening_test.cpp
     library/lyrics_test.cpp
     library/media_facts_test.cpp
     library/metadata_draft_test.cpp
@@ -88,6 +90,7 @@ add_executable(baander_client_tests
     library/page_search_test.cpp
     library/people_test.cpp
     library/playlists_test.cpp
+    library/podcasts_test.cpp
     library/radio_test.cpp
     library/reader_hands_test.cpp
     library/reader_pages_test.cpp

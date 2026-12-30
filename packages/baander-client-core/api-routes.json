@@ -1022,6 +1022,281 @@
     },
     {
       "method": "get",
+      "path": "/api/podcasts/shows",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.author",
+          "data.episodeCount",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/podcasts/shows/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.author",
+          "data.episodeCount",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "data.description",
+          "data.choice.oldestFirst",
+          "data.choice.speed"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/podcasts/shows/{publicId}/episodes",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.show.publicId",
+          "data.show.title",
+          "data.publishedOn",
+          "data.year",
+          "data.season",
+          "data.number",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/podcasts/shows/{publicId}/order",
+      "request": [
+        "oldestFirst"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/podcasts/shows/{publicId}/speed",
+      "request": [
+        "speed"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/podcasts/episodes",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.show.publicId",
+          "data.show.title",
+          "data.publishedOn",
+          "data.year",
+          "data.season",
+          "data.number",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/podcasts/episodes/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.show.publicId",
+          "data.show.title",
+          "data.publishedOn",
+          "data.year",
+          "data.season",
+          "data.number",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "data.listening.updatedAt",
+          "data.listening.speed",
+          "data.description",
+          "data.chapters.title",
+          "data.chapters.startMs"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/podcasts/episodes/{publicId}/position",
+      "request": [
+        "file",
+        "offsetMs",
+        "observedAt"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/podcasts/episodes/{publicId}/finished",
+      "request": [
+        "finished"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/continue-listening/episodes",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.show.publicId",
+          "data.show.title",
+          "data.publishedOn",
+          "data.year",
+          "data.season",
+          "data.number",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "data.isNext",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/podcasts/shows/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.title",
+          "data.author",
+          "data.description",
+          "data.folder"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/podcasts/shows/{publicId}",
+      "request": [
+        "title",
+        "author",
+        "description"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/podcasts/shows/{publicId}/cover",
+      "request": [
+        "cover"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/podcasts/episodes/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.show.publicId",
+          "data.show.title",
+          "data.publishedOn",
+          "data.year",
+          "data.season",
+          "data.number",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.path",
+          "data.size",
+          "data.condition",
+          "data.available",
+          "data.dateSource",
+          "data.description"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/podcasts/episodes/{publicId}",
+      "request": [
+        "title",
+        "date",
+        "season",
+        "number",
+        "description"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/podcasts/review",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.episode.publicId",
+          "data.episode.title",
+          "data.episode.show.publicId",
+          "data.episode.show.title",
+          "data.episode.publishedOn",
+          "data.episode.year",
+          "data.episode.season",
+          "data.episode.number",
+          "data.episode.durationMs",
+          "data.episode.coverUrl",
+          "data.episode.path",
+          "data.episode.size",
+          "data.episode.condition",
+          "data.episode.available",
+          "data.episode.dateSource",
+          "data.episode.description",
+          "data.reason",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/audiobooks/{publicId}",
       "request": [],
       "responses": {

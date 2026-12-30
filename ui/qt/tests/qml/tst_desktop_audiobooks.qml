@@ -247,7 +247,7 @@ TestCase {
         const f = open(booksComponent, { "GET /api/audiobooks": query => paged([book("b" + query.page, { title: "Book " + query.page })], { last_page: 3, total: 3, per_page: 1 }) },
                        "/audiobooks/books?sort=added_desc&page=2");
         const page = f.page;
-        tryCompare(page.books, "page", 2);
+        tryCompare(page.read, "page", 2);
         tryVerify(() => page.cards.count === 1 && page.cards.itemAt(0).name === "Book 2");
         compare(f.server.last("GET", "/api/audiobooks").query.sort, "added_desc");
         compare(page.orderBox.currentLabel, "Recently added");
@@ -278,6 +278,10 @@ TestCase {
         click(f.page.cards.itemAt(1).cover);
         compare(f.router.path, "/audiobooks/authors/%C3%85se%20Lund");
         f.router.back();
+        // Back gives the card the focus again with the next frames.
+        let area = f.page.searchField;
+        while (area.settled === undefined) area = area.parent;
+        tryCompare(area, "settled", true);
         change(f, { "GET /api/audiobooks/authors": paged([]) });
         f.page.searchField.focusInput();
         type("nobody");
@@ -323,22 +327,22 @@ TestCase {
         compare(page.header.title, "The Lighthouse Keeper");
         compare(page.header.subtitle, "5 h left");
         compare(page.playButton.text, "Continue");
-        compare(page.current, 20);
-        tryVerify(() => page.chapterList.contentY > 0);
-        const row = page.chapterList.itemAtIndex(20);
+        compare(page.actions.chapter, 20);
+        tryVerify(() => page.chapterList.list.contentY > 0);
+        const row = page.chapterList.list.itemAtIndex(20);
         verify(row !== null);
         compare(row.mapToItem(page, 0, 0).x, page.header.x);
         compare(screenReader.read(row).name, "21, Part 21, 5:00:00");
         verify(screenReader.read(row).states.indexOf("selected") >= 0);
-        const place = row.mapToItem(page.chapterList, 0, 0).y;
-        verify(place >= 0 && place + row.height <= page.chapterList.height);
+        const place = row.mapToItem(page.chapterList.list, 0, 0).y;
+        verify(place >= 0 && place + row.height <= page.chapterList.list.height);
 
         // Tab leads from the button into the list, at that chapter.
         page.playButton.forceActiveFocus(Qt.TabFocusReason);
         keyClick(Qt.Key_Tab);
         verify(row.activeFocus);
         keyClick(Qt.Key_Down);
-        verify(page.chapterList.itemAtIndex(21).activeFocus);
+        verify(page.chapterList.list.itemAtIndex(21).activeFocus);
         keyClick(Qt.Key_Return);
         tryVerify(() => f.started.length === 1);
         compare([f.started[0].item, f.started[0].position], ["keeper", 21 * 900]);
@@ -353,15 +357,15 @@ TestCase {
     function test_the_page_marks_the_chapter_that_plays() {
         const f = openBook({ listening: at(900000), authors: ["Ada Winter", "Tom Reed"] });
         const page = f.page;
-        compare(page.current, 1);
+        compare(page.actions.chapter, 1);
         compare(page.header.subtitle, "Ada Winter, Tom Reed · 9 h 45 min left");
         f.controller.nowPlaying = { kind: "spoken", id: "keeper", playing: true, chapterIndex: 5 };
-        compare(page.current, 5);
+        compare(page.actions.chapter, 5);
         compare(page.playButton.text, "Pause");
         page.playButton.activate();
         compare(f.controller.toggled, 1);
         f.controller.nowPlaying = { kind: "spoken", id: "other", playing: true, chapterIndex: 7 };
-        compare(page.current, 1);
+        compare(page.actions.chapter, 1);
         compare(page.playButton.text, "Continue");
         page.detailsButton.activate();
         compare([f.host.contextPanel.details.kind, f.host.contextPanel.details.publicId], ["audiobook", "keeper"]);
@@ -370,10 +374,10 @@ TestCase {
     function test_a_book_that_has_only_just_begun_goes_on_in_the_player() {
         const f = openBook();
         compare(f.page.playButton.text, "Play");
-        compare(f.page.current, -1);
+        compare(f.page.actions.chapter, -1);
         f.controller.nowPlaying = { kind: "spoken", id: "keeper", playing: false, chapterIndex: 0 };
         compare(f.page.playButton.text, "Continue");
-        compare(f.page.current, 0);
+        compare(f.page.actions.chapter, 0);
     }
 
     function test_a_book_without_chapters_and_one_that_is_gone() {
@@ -408,28 +412,28 @@ TestCase {
         compare(findChild(view, "audiobookFacts").text, "10 h · 2019 · Harbour Press · 5 h 3 min left");
         compare(findChild(view, "audiobookNarrators").text, "Read by Ida Holm");
         compare(findChild(view, "audiobookDescription").text, "A keeper hears a bell.\n\nNobody rings it.");
-        verify(!findChild(view, "audiobookAdministration").visible);
+        verify(!findChild(view, "detailsAdministration").visible);
         compare(f.server.reads("/api/admin/audiobooks/keeper"), 0);
-        view.authorRepeater.itemAt(1).activate();
-        view.seriesLink.activate();
+        view.authorLinks.links.itemAt(1).activate();
+        view.seriesLink.links.itemAt(0).activate();
         view.chaptersLink.activate();
         compare(f.paths, ["/audiobooks/authors/Tom%20Reed", "/audiobooks/series/Tides", "/audiobooks/books/keeper"]);
         f.router.navigate("/audiobooks/books/keeper");
         verify(!view.chaptersLink.visible);
 
-        compare(view.markRepeater.count, 2);
+        compare(view.buttons.markRepeater.count, 2);
         change(f, { "GET /api/audiobooks/keeper": detail("keeper", { listening: testCase.finished }) });
-        view.markRepeater.itemAt(0).activate();
+        view.buttons.markRepeater.itemAt(0).activate();
         tryVerify(() => f.server.calls("PUT", "/api/audiobooks/keeper/finished").length === 1);
         compare(f.server.last("PUT", "/api/audiobooks/keeper/finished").body.finished, true);
-        tryCompare(view.markRepeater, "count", 1);
-        compare(view.markRepeater.itemAt(0).text, "Mark as not finished");
-        compare(view.playButton.text, "Play");
-        view.playButton.activate();
+        tryCompare(view.buttons.markRepeater, "count", 1);
+        compare(view.buttons.markRepeater.itemAt(0).text, "Mark as not finished");
+        compare(view.buttons.playButton.text, "Play");
+        view.buttons.playButton.activate();
         tryVerify(() => f.started.length === 1);
 
         change(f, { "PUT /api/audiobooks/keeper/finished": f.server.refusal(500, "") });
-        view.markRepeater.itemAt(0).activate();
+        view.buttons.markRepeater.itemAt(0).activate();
         tryVerify(() => f.host.toasts.length === 1);
         compare(f.host.toasts[0], "Could not remove the mark. Try again.");
     }
@@ -438,12 +442,12 @@ TestCase {
         const files = [file("01"), file("02", { condition: "damaged", durationMs: 0 }), file("03", { available: false })];
         const f = openDetails({}, { "GET /api/admin/audiobooks/keeper": administered("keeper", files) }, { isAdmin: true });
         tryCompare(f.view.fileList, "count", 3);
-        verify(findChild(f.view, "audiobookAdministration").visible);
+        verify(findChild(f.view, "detailsAdministration").visible);
         waitForPolish(testCase.Window.window);
         compare(screenReader.read(f.view.fileList.itemAtIndex(1)).name, "02.mp3, Damaged · 1.0 MB · Ada Winter/The Lighthouse Keeper");
         compare(screenReader.read(f.view.fileList.itemAtIndex(2)).name, "03.mp3, Not available · 1.0 MB · Ada Winter/The Lighthouse Keeper");
         const labels = [];
-        for (let i = 0; i < f.view.correctionRepeater.count; ++i) labels.push(f.view.correctionRepeater.itemAt(i).text);
+        for (let i = 0; i < f.view.correctionButtons.buttons.count; ++i) labels.push(f.view.correctionButtons.buttons.itemAt(i).text);
         compare(labels, ["Correct details", "Choose cover", "Join with another book", "Split book"]);
     }
 
@@ -460,8 +464,8 @@ TestCase {
     function test_corrected_details_send_what_was_changed() {
         const f = openCorrection("correct");
         const corrections = f.corrections;
-        tryVerify(() => findChild(corrections.form, "audiobookField-title") !== null);
-        const field = name => findChild(corrections.form, "audiobookField-" + name);
+        tryVerify(() => findChild(corrections.form, "correctionField-title") !== null);
+        const field = name => findChild(corrections.form, "correctionField-" + name);
         tryCompare(field("title").input, "activeFocus", true);
         compare(field("title").text, "The Lighthouse Keeper");
         compare(field("authors").text, "Ada Winter");
@@ -506,7 +510,7 @@ TestCase {
         const corrections = f.corrections;
         verify(!corrections.saveButton.enabled);
         corrections.picture = Qt.resolvedUrl("cover.png");
-        tryCompare(findChild(corrections.form, "audiobookCoverPreview"), "hasImage", true);
+        tryCompare(corrections.form.preview, "hasImage", true);
         const reads = f.server.reads("/api/audiobooks/keeper");
         corrections.saveButton.activate();
         tryCompare(corrections.dialog, "visible", false);
@@ -726,25 +730,25 @@ TestCase {
         const details = f.shell.contextPanel.details;
         compare([details.kind, details.publicId], ["audiobook", "keeper"]);
         f.shell.showContextTab("details");
-        tryVerify(() => details.audiobookDetails !== null && details.audiobookDetails.book !== null);
-        verify(!details.audiobookDetails.chaptersLink.visible);
-        details.audiobookDetails.seriesLink.activate();
+        tryVerify(() => details.spokenDetails !== null && details.spokenDetails.book !== null);
+        verify(!details.spokenDetails.chaptersLink.visible);
+        details.spokenDetails.seriesLink.links.itemAt(0).activate();
         compare(f.shell.router.path, "/audiobooks/series/Tides");
     }
 
     function test_back_leads_to_the_place_in_the_chapters_that_was_left() {
         const f = openShell(["audiobook"], "/audiobooks/books/keeper", { "GET /api/audiobooks/keeper": detail("keeper", { listening: at(20 * 900000) }) });
         const page = () => f.shell.routeView.currentScreen;
-        tryVerify(() => page().chapterList.contentY > 0);
-        page().chapterList.positionViewAtIndex(5, ListView.Beginning);
-        const left = page().chapterList.contentY;
+        tryVerify(() => page().chapterList.list.contentY > 0);
+        page().chapterList.list.positionViewAtIndex(5, ListView.Beginning);
+        const left = page().chapterList.list.contentY;
         f.shell.navigate("/audiobooks");
         tryCompare(f.shell.routeView.currentScreen, "routeName", "audiobooks.home");
         f.shell.back();
         tryVerify(() => page().routeName === "audiobooks.book" && page().chapters.length > 0);
-        tryCompare(page().chapterList, "contentY", left);
+        tryCompare(page().chapterList.list, "contentY", left);
         wait(100);
-        compare(page().chapterList.contentY, left);
+        compare(page().chapterList.list.contentY, left);
     }
 
     function test_the_quick_search_opens_a_book() {

@@ -69,6 +69,9 @@ struct SpokenItem
     std::vector<File> files;
     std::vector<Chapter> chapters;
 
+    /** An episode is one file, which has the ID of the episode. The files of a book have IDs of their own. */
+    bool isEpisode() const { return files.front().publicId == publicId; }
+
     /**
      * Where a time in the item lies. The end of a file is the beginning of the next one, and a time past the end is
      * the end of the last file.
@@ -102,10 +105,14 @@ constexpr double kSlowestSpeech = 0.5;
 constexpr double kFastestSpeech = 3;
 /** The nearest speed that a book or an episode can have: from 0.5 to 3 in steps of 0.05. */
 double speechSpeed(double wanted);
+/** The member's speed for the books and shows that have none of their own, from all of their settings. */
+double defaultSpeechSpeed(const Json &settings);
 
 /** Where play goes on after a pause: 3 seconds earlier after one minute, 10 after an hour and 20 after a day. */
 double timeAfterPause(double seconds, milliseconds paused);
 
+/** Where the server keeps what a member heard of a book or an episode. */
+std::string listenedItemPath(const SpokenItem &item);
 /** Where to read the item that playback media of the kind `spoken` names. */
 std::string spokenItemPath(std::string_view publicId);
 /** The item from the answer at that path; nothing without a file to play. */

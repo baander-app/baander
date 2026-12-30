@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -21,17 +20,12 @@ FocusScope {
     readonly property var book: bookRead.value
     readonly property string title: root.book ? root.book.title : "Audiobook"
     readonly property var chapters: root.book ? root.book.chapters : []
-    /** The chapters have been shown, so that another answer leaves the list where it is. */
-    property bool opened: false
-    /** The chapter to mark, or -1 for a book that was not begun. */
-    readonly property int current: actions.isOpen ? actions.playing.chapterIndex
-        : root.book && typeof root.book.chapterIndex === "number" ? root.book.chapterIndex : -1
 
     readonly property alias bookRead: bookRead
     readonly property alias header: header
     readonly property alias playButton: playButton
     readonly property alias detailsButton: detailsButton
-    readonly property alias chapterList: list
+    readonly property alias chapterList: chapterList
     readonly property alias stateView: stateView
     readonly property alias actions: actions
 
@@ -45,25 +39,12 @@ FocusScope {
         else root.router.navigate(AudiobookRoutes.books);
     }
 
-    // Tab enters the list at its current row, which stays the member's own while they are in it.
-    onCurrentChanged: if (!list.activeFocus && root.current >= 0) list.currentIndex = root.current
-
-    function showCurrent() {
-        list.currentIndex = root.current;
-        list.positionViewAtIndex(Math.max(0, root.current - 2), ListView.Beginning);
-    }
-
     ClientRead {
         id: bookRead
         client: root.client
         name: root.bookId.length > 0 ? "audiobooks.book" : ""
         parameters: ({ audiobookId: root.bookId })
-        onChanged: {
-            if (root.opened || root.chapters.length === 0) return;
-            root.opened = true;
-            // The page that Back leads to stands where it was left.
-            if (root.current >= 0 && scroller.pending === null) Qt.callLater(root.showCurrent);
-        }
+        onChanged: chapterList.open()
     }
 
     AudiobookCorrections {
@@ -140,7 +121,7 @@ FocusScope {
             id: playButton
             objectName: "audiobookPlay"
             text: actions.playText
-            iconName: actions.isPlaying ? "pause" : "play"
+            iconName: actions.playIcon
             size: "sm"
             variant: "primary"
             onClicked: actions.play()
@@ -157,8 +138,8 @@ FocusScope {
         color: DesktopTheme.color.mutedForeground
     }
 
-    DesktopPageScrollArea {
-        id: scroller
+    ChapterList {
+        id: chapterList
         x: DesktopTheme.layout.pageMargin
         y: header.y + header.height + 12
         width: parent.width - 2 * x
@@ -166,38 +147,8 @@ FocusScope {
         visible: header.visible && root.chapters.length > 0
         router: root.router
         ready: !bookRead.loading
-
-        contentItem: ListView {
-            id: list
-            Accessible.role: Accessible.List
-            Accessible.name: "Chapters"
-            boundsBehavior: Flickable.StopAtBounds
-            highlightFollowsCurrentItem: false
-            keyNavigationEnabled: false
-            model: DesktopRowModel {
-                items: root.chapters
-                keyField: "number"
-            }
-
-            ArrowGroup { first: list.currentItem }
-
-            /** For `DesktopPageScrollArea`: a view always has its current delegate. */
-            function cardOf(key) {
-                const index = root.chapters.findIndex(chapter => "chapter:" + chapter.number === key);
-                if (index < 0 || index >= list.count) return null;
-                list.currentIndex = index;
-                return list.currentItem;
-            }
-
-            delegate: AudiobookChapterRow {
-                required property int index
-                required property var model
-                readonly property string positionKey: "chapter:" + chapter.number
-                width: ListView.view.width
-                chapter: JSON.parse(model.json)
-                current: index === root.current
-                onPressed: actions.playFrom(chapter.start)
-            }
-        }
+        chapters: root.chapters
+        current: actions.chapter
+        onChapterPressed: chapter => actions.playFrom(chapter.start)
     }
 }

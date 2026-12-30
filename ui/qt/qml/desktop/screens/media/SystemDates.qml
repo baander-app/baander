@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-/** How this computer writes the day or the month of an issue, as the client core takes it. */
+/** How this computer writes the day or the month of an issue or an episode, as the client core takes it. */
 QtObject {
     id: root
     readonly property var words: root.wordsOf(Qt.locale())
@@ -19,7 +19,8 @@ QtObject {
             day: day.map(part => part.text).join(""),
             month: month.map(part => part.text === "MMMM" ? "LLLL" : part.text).join(""),
             months: names.map(index => locale.monthName(index, Locale.LongFormat)),
-            monthsAlone: names.map(index => locale.standaloneMonthName(index, Locale.LongFormat))
+            monthsAlone: names.map(index => locale.standaloneMonthName(index, Locale.LongFormat)),
+            shortMonths: names.map(index => locale.monthName(index, Locale.ShortFormat))
         };
     }
 

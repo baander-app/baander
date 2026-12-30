@@ -1,14 +1,163 @@
 import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
 
-/** Podcasts home: the server exposes only recent activity for this media type. */
-ExtrasRecentHomePage {
-    id: page
-    routeName: "podcasts.home"
-    title: "Podcasts"
-    subtitle: "Your podcast subscriptions"
-    recentLabel: "Recently Played"
-    emptyText: "No podcasts played yet"
-    iconName: "podcasts"
-    mediaType: "podcasts"
-    limit: 10
+/** The start page of podcasts: the episodes to continue with, the newest ones of all shows, and the shows. */
+FocusScope {
+    id: root
+    property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
+    property var auth: typeof desktopAuth !== "undefined" ? desktopAuth : null
+    property var router: null
+    property var params: ({})
+    property string route: ""
+    property string routeName: "podcasts.home"
+    property string title: "Podcasts"
+
+    readonly property alias started: startedRead
+    readonly property alias startedCards: startedCards
+    readonly property alias startedState: startedState
+    readonly property alias nothingStarted: nothingStarted
+    readonly property alias newest: newestRead
+    readonly property alias newestList: newestList
+    readonly property alias newestState: newestState
+    readonly property alias shows: showsShelf
+
+    focus: false
+    anchors.fill: parent
+
+    function focusInitial() { root.forceActiveFocus(); }
+
+    ClientRead {
+        id: startedRead
+        client: root.client
+        name: "podcasts.continueListening"
+        parameters: ({ dates: SystemDates.words })
+    }
+
+    ClientRead {
+        id: newestRead
+        client: root.client
+        name: "podcasts.episodes"
+        parameters: ({ limit: 20, dates: SystemDates.words })
+    }
+
+    ClientRead {
+        id: showsRead
+        client: root.client
+        name: "podcasts.shows"
+        parameters: ({ limit: 24, sort: "latest_desc" })
+    }
+
+    PodcastCorrections {
+        id: podcastCorrections
+        client: root.client
+        auth: root.auth
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: DesktopTheme.color.background
+    }
+
+    DesktopPageScrollArea {
+        anchors.fill: parent
+        router: root.router
+        ready: !startedRead.loading && !newestRead.loading && !showsRead.loading
+
+        Column {
+            x: DesktopTheme.layout.pageMargin
+            y: DesktopTheme.layout.pageMargin
+            width: Math.max(0, parent.width - 2 * x)
+            spacing: DesktopTheme.layout.sectionGap
+
+            DesktopPageHeader {
+                width: parent.width
+                title: root.title
+            }
+
+            Column {
+                width: parent.width
+                spacing: 16
+
+                SectionHeading { title: "Continue Listening" }
+
+                MediaStateView {
+                    id: startedState
+                    width: parent.width
+                    loading: startedRead.loading
+                    errorMessage: startedRead.errorMessage
+                    loadingText: "Loading the episodes you started…"
+                    onRetryRequested: startedRead.retry()
+                }
+
+                DesktopText {
+                    id: nothingStarted
+                    visible: startedRead.empty
+                    text: "Nothing to continue yet."
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                MusicCardRow {
+                    id: startedCards
+                    width: parent.width
+                    visible: !startedRead.loading && startedRead.rows.length > 0
+                    items: startedRead.rows
+                    delegate: PodcastEpisodeCard {
+                        episode: JSON.parse(model.json)
+                        client: root.client
+                        controller: root.controller
+                        router: root.router
+                        corrections: podcastCorrections
+                    }
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 16
+
+                SectionHeading { title: "Newest episodes" }
+
+                MediaStateView {
+                    id: newestState
+                    width: parent.width
+                    loading: newestRead.loading
+                    errorMessage: newestRead.errorMessage
+                    empty: newestRead.empty
+                    emptyTitle: "No podcasts yet"
+                    emptyDescription: PodcastRoutes.howEpisodesArrive
+                    loadingText: "Loading episodes…"
+                    onRetryRequested: newestRead.retry()
+                }
+
+                PodcastEpisodeList {
+                    id: newestList
+                    visible: !newestState.active
+                    episodes: newestRead.rows
+                    namesShow: true
+                    client: root.client
+                    controller: root.controller
+                    router: root.router
+                    corrections: podcastCorrections
+                }
+            }
+
+            CoverShelf {
+                id: showsShelf
+                width: parent.width
+                visible: !showsRead.empty
+                title: "Shows"
+                linkText: "All shows"
+                read: showsRead
+                loadingText: "Loading shows…"
+                onLinked: root.router.navigate(PodcastRoutes.shows)
+                delegate: PodcastShowCard {
+                    show: JSON.parse(model.json)
+                    router: root.router
+                    corrections: podcastCorrections
+                }
+            }
+        }
+    }
 }

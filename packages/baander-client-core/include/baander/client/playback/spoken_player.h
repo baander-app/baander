@@ -20,7 +20,7 @@
 
 namespace baander::client {
 
-/** A book that a member listens to. A report names the file and the place in it, which stay right when files are added. */
+/** A book or an episode that a member listens to. A report names the file and the place in it, which stay right when files are added. */
 struct HeardItem
 {
     using Report = QueuedReport;

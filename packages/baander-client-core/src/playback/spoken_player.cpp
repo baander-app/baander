@@ -1,7 +1,6 @@
 #include "baander/client/playback/spoken_player.h"
 
 #include "baander/client/api/fetch.h"
-#include "baander/client/base/url.h"
 
 #include <algorithm>
 #include <cmath>
@@ -29,7 +28,7 @@ QueuedReport HeardItem::report(std::string_view, double seconds, WallTime at) co
 {
     const SpokenItem::Place place = item->placeAt(seconds);
     return {
-        .path = "/api/audiobooks/" + percentEncoded(item->publicId) + "/position",
+        .path = listenedItemPath(*item) + "/position",
         .body = Json::object({{"file", item->files[place.file].publicId}, {"offsetMs", std::llround(place.offset * 1000)}, {"observedAt", isoTime(at)}}),
         .method = "PUT",
     };

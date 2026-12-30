@@ -53,6 +53,12 @@ DesktopPopup {
 
     function firstControl() { return root.firstStopIn(formLoader) || cancelButton; }
 
+    /**
+     * For a form that came after the dialog had opened, which has given the focus to its button by then. The form is
+     * complete a turn later, and who has moved on until then keeps the focus.
+     */
+    function focusForm() { Qt.callLater(() => { if (root.opened && cancelButton.activeFocus) root.focusFirst(); }); }
+
     contentItem: Flickable {
         id: flick
         contentWidth: width

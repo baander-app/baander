@@ -11,7 +11,7 @@ Rectangle {
     property string subject: ""
     property string emptyText: ""
     property string title: ""
-    /** The rows as `{ key, lines, path, reasonText, choices, review }`. `choices` are the entries of the menu. */
+    /** The rows as `{ key, lines, path, reasonText, choices, review }`. `choices` are the corrections, `{ id, label }`; one alone needs no menu. */
     property var entries: []
 
     readonly property alias rows: reviewRepeater
@@ -101,7 +101,7 @@ Rectangle {
                         id: facts
                         x: 10
                         y: 8
-                        width: parent.width - correctButton.width - 28
+                        width: parent.width - 20 - (correctButton.visible ? correctButton.width + 8 : 0)
                         spacing: 2
 
                         Repeater {
@@ -136,11 +136,13 @@ Rectangle {
                         anchors.right: parent.right
                         anchors.rightMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: row.entry.choices.length > 0
                         text: "Correct"
                         Accessible.name: "Correct " + row.entry.path
                         size: "sm"
                         variant: "outline"
                         onClicked: {
+                            if (row.entry.choices.length === 1) return root.correctionRequested(row.entry.choices[0].id, row.review);
                             menu.opener = row.entry;
                             const at = root.mapFromItem(correctButton, 0, correctButton.height + 4);
                             menu.showAt(at.x, at.y);

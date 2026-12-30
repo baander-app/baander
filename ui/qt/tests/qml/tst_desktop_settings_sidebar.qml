@@ -435,7 +435,7 @@ TestCase {
         f.router.switchMedia("podcasts")
         settle(f)
         compare(sidebar.configError, "")
-        compare(sidebar.sections.map(section => section.label), ["Quick Jump", "Yours"])
+        compare(sidebar.sections.map(section => section.label), ["Quick Jump", "Library", "Yours"])
         compare(sidebar.sections[0].items[0].label, "Home")
 
         // Switching back reuses the loaded custom music schema without another request.

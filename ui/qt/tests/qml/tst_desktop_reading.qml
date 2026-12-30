@@ -140,7 +140,7 @@ TestCase {
     }
 
     function test_an_issue_is_named_in_the_words_of_the_locale(data) {
-        const words = ReadingDates.wordsOf(Qt.locale(data.tag));
+        const words = SystemDates.wordsOf(Qt.locale(data.tag));
         compare(words.day, data.day);
         compare(words.month, data.month);
         compare(words.months.length, 12);

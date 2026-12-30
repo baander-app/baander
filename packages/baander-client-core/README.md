@@ -102,7 +102,7 @@ layout and the theme, so those names fail there with its answer.
 | `servers.nearby` | The `servers` found on the local network, each with `name`, `url`, `version`, `address` (where its answer came from) and `encrypted`. Name and version are what anybody on the network may have sent. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
-| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, `spoken` for a book or an episode, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `rate`, `canSkip` and `canSeek`. A book also has the chapter that plays: `chapter`, its name, empty without chapters, `chapterIndex`, `chapterStart` and `chapterLength` in seconds, which are those of the whole item when it has no chapters. What plays on this device also has `waiting` (it should play and waits for data) and `reconnecting` (it was interrupted and is being connected again, see below) and `preparing` (the server copies or converts the file first, which can take minutes), and the music and the radio have `message`: why it stopped, which songs before this one were skipped and why, or that this one plays above the quality limit, see below |
+| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, `spoken` for a book or an episode, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `rate`, `canSkip` and `canSeek`. What is spoken has `episode`, whether it is one, and the chapter that plays: `chapter`, its name, empty without chapters, `chapterIndex`, `chapterStart` and `chapterLength` in seconds, which are those of the whole item when it has no chapters. What plays on this device also has `waiting` (it should play and waits for data) and `reconnecting` (it was interrupted and is being connected again, see below) and `preparing` (the server copies or converts the file first, which can take minutes), and the music and the radio have `message`: why it stopped, which songs before this one were skipped and why, or that this one plays above the quality limit, see below |
 | `playback.position` | `position` in seconds; of a book in the whole of it, however many files it has |
 | `playback.controls` | What the system's media controls show: `playback`, except that of a book with chapters the chapter is what plays, with the book as its `album`, and `position`. It reports when that is not where playing on leads, so an app counts on from there at `rate` |
 | `spoken` | What a player offers besides while a book or an episode is `open`, here or on another device: `chapters` with `name`, `start` and `length`, `rate` and the `slowest` and `fastest` one, the seconds of `skipBack` and `skipForward`, `sleep`, null or the `minutes` that were chosen and the `minutesLeft`, both null for the end of the chapter, the `sleepMinutes` to choose from, and `canReturnToMusic` while there is a queue to go back to |
@@ -142,6 +142,7 @@ layout and the theme, so those names fail there with its answer.
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
 | `search.audiobooks` | `books`, `authors` and `series` for the words `q`, at most as many as the parameters of these names say, or 12. It is loading until all three lists are there. An app has this in its general search when `library.mediaTypes` has `audiobooks` |
+| `search.podcasts` | `shows` and `episodes` for the words `q`, at most as many as the parameters of these names say, or 12 and 50. It is loading until both lists are there. `message` is the sentence to show below the episodes when there are more, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `podcasts` |
 | `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week or number. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
 | `library.libraries` | A list without parts: the libraries that the account can see |
 | `admin.users` | A list, with `role`, `disabled`. A row also has `label`, `roleLabels`, `admin`, `superAdmin` |
@@ -176,6 +177,14 @@ layout and the theme, so those names fail there with its answer.
 | `audiobooks.book` | The book `audiobookId` with its `chapters` |
 | `audiobooks.administered` | The same book for an administrator, who sees its files, those that do not play included |
 | `audiobooks.review` | A list of the files that do not play and the books without an author, each with its `audiobook`, `path`, `reasonText`, and `lacksAuthor`, whether `audiobooks.leaveWithoutAuthor` applies |
+| `podcasts.continueListening` | A list of the episodes to continue with: those that were begun, and the next one of a show with the oldest first |
+| `podcasts.episodes` | A list of the episodes of all shows, the newest first, with `q` and `library` |
+| `podcasts.shows` | A list of the shows, with `q`, `library` and `sort`: `title_asc`, `title_desc` or `latest_desc` |
+| `podcasts.show` | The show `showId`, with the member's `choice`: `oldestFirst`, and `speed`, which is null for their default one |
+| `podcasts.episodesBySeason` | The episodes of `showId` in the member's order, 50 in a part, with `q` for words of a title. A row is a season with `key`, `season`, `label` and `episodes`. An episode without a season stays among those around it, and a `label` is empty before the first season |
+| `podcasts.episode` | The episode `episodeId` with its `chapters` |
+| `podcasts.administeredShow`, `podcasts.administeredEpisode` | The same `showId` with its `folder`, and the same `episodeId` with its file, for an administrator |
+| `podcasts.review` | A list of the episodes that do not play or have an uncertain date, each with its `episode`, `reasonText`, and `isCorrectable`, whether a correction can settle it |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
 | `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `except` leaves one out, for the choice of another |
 | `reading.publication` | The title `publicationId` |
@@ -203,6 +212,7 @@ layout and the theme, so those names fail there with its answer.
 | `intros.settings` | `enabled` and `seasons` of the library `libraryId`. A season also has a `label` |
 | `intros.season` | A list without parts: the files of the episodes in `seasonId` of `libraryId`, each also with `key`, `title` and `statusText` |
 | `live.changes` | `families` of data to read again. It reports nothing before the first change |
+| `settings.listeningSpeed` | The `speed` of the books and shows that have none of their own, or null until it is known |
 | `settings.list` | The keyed settings with their definitions, values and choices |
 | `settings.themeMood`, `settings.accentColor` | `mood` or `color` |
 | `settings.player`, `settings.audio`, `settings.layout` | A document, see below |
@@ -269,21 +279,27 @@ season 0 is `Specials`.
 | `people.credits` | `roleLine` |
 | What is being watched | `label`, `positionText`, `resumes`, `resumeText`, `resumeLine`, `fileName`; for a card with a few short lines `cardTitle`, the series of an episode or the movie, and `cardLine`, the episode |
 
-The reads of audiobooks add these members. A length reads `9 h 42 min`.
+The reads of audiobooks and podcasts add these members. A length reads `9 h 42 min`.
 
 | Row | Members |
 |---|---|
-| A book | `lengthText`; `progressText`, which is `5 h 3 min left` for one that was begun, `Finished`, or the length; `isStarted` and `isFinished`; `authorsText` and `narratorsText`, the names in one line; `fullName` with title and authors; `placeText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Tides, book 2.5` for the page of its author; `factsText` with length, year, publisher and what is left; `playText`, `Play` or `Continue` for the button that plays it; and `marks`, each with `label` and `finished` for `audiobooks.setFinished` |
-| `audiobooks.book` | `chapterIndex`, the chapter that the member stopped in, or null. Each of its `chapters` has `number`, `name`, `start` in seconds for `spoken.start`, and `startText` |
-| `audiobooks.administered` | the same, `filesText`, how many files there are, and in each of its `files` `name` and `factsText`: the length or why nothing plays, the size and the folder |
+| A book or an episode | `lengthText`, and `leftText`, which is empty for one that was not begun; `progressText`, which is `5 h 3 min left` for one that was begun, `Finished`, or the length; `isStarted` and `isFinished`; `playText`, `Play` or `Continue` for the button that plays it; and `marks`, each with `label` and `finished` for `audiobooks.setFinished` or `podcasts.setFinished` |
+| `audiobooks.book`, `podcasts.episode` | `chapterIndex`, the chapter that the member stopped in, or null. Each of the `chapters` has `number`, `name`, `start` in seconds for `spoken.start`, and `startText` |
+| A book | `authorsText` and `narratorsText`, the names in one line; `fullName` with title and authors; `placeText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Tides, book 2.5` for the page of its author; `factsText` with length, year, publisher and what is left |
+| `audiobooks.administered` | `filesText`, how many files there are, and in each of its `files` `name` and `factsText`: the length or why nothing plays, the size and the folder |
 | An author or a series | `authorsText`, `booksText` |
+| A show | `episodesText` |
+| An episode | `dateText` with its day, or its year where nothing states the day; `placeText` such as `Season 2, episode 7`; `fullName` with title and show; `lineText`, the date in short and the number for a list of one show, and `showLineText`, the show and the date for a list of several; `factsText`. The `progressText` of an episode to continue with that was not begun is `Up next, 58 min` |
+| `podcasts.show`, `podcasts.episode` | `notes`, the description in parts with `text` and `address`, which is null for all but a web address. The text comes from outside: it is no markup, and only an `address` is a link |
+| `podcasts.administeredEpisode` | `sizeText`, and `dateDoubt`, a sentence when its date is no fact |
 
-While the player has the book open, `playback` tells its chapter and whether it plays, and a page shows that instead of
-where the member stopped.
+While the player has the book or the episode open, `playback` tells its chapter and whether it plays, and a page shows that
+instead of where the member stopped.
 
-The reads of magazines and newspapers take `dates`, how the device writes a date: `day` and `month`, patterns
-of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months` and `monthsAlone`, the names that `MMMM` and
-`LLLL` stand for, January first. What is missing is English. They add these members:
+The reads of episodes, and of magazines and newspapers, take `dates`, how the device writes a date: `day` and `month`,
+patterns of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months`, `monthsAlone` and `shortMonths`, the names
+that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is English, except that a device without
+`shortMonths` has its `months` in the short dates too. The reads of issues and titles add these members:
 
 | Row | Members |
 |---|---|
@@ -463,7 +479,8 @@ again after a failure.
 | `spoken.startOn` | the same, and `device`, an `id` of `playback.devices` | as for `playback.startOn` |
 | `spoken.skipBack`, `spoken.skipForward` | | nothing |
 | `spoken.playChapter` | `chapter`, its place in `chapters` | nothing. It plays from there, also when the book is paused |
-| `spoken.setRate` | `rate`, which is rounded to a twentieth | nothing. The book keeps the speed |
+| `spoken.setRate` | `rate`, which is rounded to a twentieth | nothing. The book keeps the speed, or the show of the episode |
+| `spoken.followShow` | `show`, the ID of one whose speed was changed | nothing. An episode of it that is open takes the speed. `podcasts.setSpeed` calls it |
 | `spoken.sleepAfter`, `spoken.sleepAtChapterEnd`, `spoken.stayAwake` | `minutes`, one of `sleepMinutes`; nothing for the others | nothing |
 | `spoken.returnToMusic` | | nothing. The queue stands paused where the book took its place |
 | `playback.setQualityLimit` | what changes of `on`, `video` and `music`, each one of the choices | nothing |
@@ -573,6 +590,12 @@ again after a failure.
 | `audiobooks.split` | `audiobookId`, and the ids of the `files` that become a book of their own | the new book |
 | `audiobooks.setCover` | `audiobookId`, and the bytes of the picture with their media type | |
 | `audiobooks.splitForm` | `files` as `audiobooks.administered` has them, and the `chosen` ids | `leavingText` such as `2 files, 1 h 30 min`, `stayingText`, and whether the split is `ready`, without asking the server |
+| `podcasts.setFinished` | `episodeId`, `finished` | as for `audiobooks.setFinished` |
+| `podcasts.setOrder` | `showId`, `oldestFirst` | the member's choice for the show |
+| `podcasts.setSpeed` | `showId`, `speed`, or null for the member's default one | the same. An episode of the show that is open in the player goes on at that speed |
+| `podcasts.showForm`, `podcasts.episodeForm` | `show` or `episode` as `podcasts.administeredShow` or `podcasts.administeredEpisode` has it; `fields` with what was entered as text: `title`, `author` and `description`; or `title`, `date` as `2026-12-17`, `season`, `number` and `description` | as for `audiobooks.form`. A date that only the time of the file tells is empty in the form |
+| `podcasts.correctShow`, `podcasts.correctEpisode` | `showId`, `show`, `fields`; or `episodeId`, `episode`, `fields` | the show; the episode |
+| `podcasts.setCover` | `showId`, and the bytes of the picture with their media type | the show |
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
 | `reading.designationForm` | `designation` as a state has it; `fields` with the entered `date`, `week`, `number` and `year` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
 | `reading.correctIssue` | `issueId`, `designation`, `fields` | the server's, as for the next four rows |

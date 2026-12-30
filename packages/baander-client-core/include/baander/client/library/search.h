@@ -38,7 +38,7 @@ public:
     /** Calls it with each of the lists. */
     void each(const std::function<void(Resource &list)> &call);
 
-    /** The value has the rows of each list under its name. */
+    /** The value has the rows of each list under its name, and as `<name>Total` how many the server has of them. */
     ResourceState state() const;
     Signal<> changed;
 
@@ -75,6 +75,14 @@ std::string readingSearchMessage(const ResourceState &state, const Json &paramet
  * left out.
  */
 std::vector<SearchedList> audiobookSearch(const Json &parameters);
+
+/**
+ * The podcast shows and episodes for the words `q`, as `shows` and `episodes`. The parameters of these names say how many
+ * at most, 12 and 50 when they are left out.
+ */
+std::vector<SearchedList> podcastSearch(const Json &parameters);
+/** What to say below the episodes when there are more than such a search shows, or an empty text. */
+std::string podcastSearchMessage(const ResourceState &state);
 
 /**
  * What a search for movies found. The value has `movies`, `people`, `franchises` and `collections`; all but

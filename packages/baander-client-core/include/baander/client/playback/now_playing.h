@@ -27,6 +27,8 @@ struct PlayingItem
     /** The artist, the country and genres of a station, `Video`, or the authors of a book or the show of an episode. */
     std::string subtitle;
     std::string album;
+    /** What is spoken is an episode, and otherwise a book. */
+    bool episode = false;
     /** The chapter of a book or an episode that plays: its name, empty without chapters, and its place in the item. */
     std::string chapter;
     int chapterIndex = 0;

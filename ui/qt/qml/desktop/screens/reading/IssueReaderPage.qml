@@ -175,7 +175,7 @@ FocusScope {
         id: watch
         client: root.client
         name: root.issueId.length > 0 ? "reading.reader" : ""
-        parameters: ({ issueId: root.issueId, page: root.askedPage, dates: ReadingDates.words })
+        parameters: ({ issueId: root.issueId, page: root.askedPage, dates: SystemDates.words })
         onStateChanged: root.show(watch.state)
     }
 

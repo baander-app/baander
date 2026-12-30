@@ -25,10 +25,20 @@ struct DateWords
     std::vector<std::string> months;
     /** The form of a month without a day, which is another one in some languages. */
     std::vector<std::string> monthsAlone;
+    /** The form for a date with a day where there is little room, such as "Dec". */
+    std::vector<std::string> shortMonths;
 };
 
-/** What is missing in the object, or is no list of twelve names, stays English. */
+/**
+ * What is missing in the object, or is no list of twelve names, stays English. A device that names the `months` only has no
+ * short ones, so that no date mixes two languages.
+ */
 DateWords dateWordsOf(const Json &given);
+
+/** The day `2026-12-17` in these words, such as "17 December 2026", or an empty text for anything else. */
+std::string dayText(std::string_view day, const DateWords &words);
+/** The same with the short form of the month, such as "17 Dec 2026". */
+std::string shortDayText(std::string_view day, const DateWords &words);
 
 /** What is known of an issue. The date is `2026-12-17`, or `2027-01` when only the month is known. */
 struct IssueDesignation
