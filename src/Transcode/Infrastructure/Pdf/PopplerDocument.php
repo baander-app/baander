@@ -236,14 +236,15 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
 
     /**
      * The crop box and the page's turn decide what a reader sees; without the two options pdftoppm draws
-     * the printer's margin too and measures the width of a turned page along its height.
+     * the printer's margin too and measures the width of a turned page along its height. Annotations stay
+     * out because Poppler draws a box around each link of a page that names a border for it.
      *
      * @return non-empty-list<string>
      */
     private static function drawing(string $path, int $first, int $last, int $width, string $directory): array
     {
         return [
-            'pdftoppm', '-cropbox', '-scale-dimension-before-rotation', '-scale-to-x', (string) $width, '-scale-to-y', '-1',
+            'pdftoppm', '-hide-annotations', '-cropbox', '-scale-dimension-before-rotation', '-scale-to-x', (string) $width, '-scale-to-y', '-1',
             '-jpeg', '-jpegopt', 'quality=80', '-f', (string) $first, '-l', (string) $last, $path, $directory . '/page',
         ];
     }

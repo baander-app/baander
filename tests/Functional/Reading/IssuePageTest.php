@@ -237,7 +237,7 @@ final class IssuePageTest extends TestCase
             [$hash, $library->getId()->toString()],
         );
 
-        return substr(hash('sha256', $library->getId()->toString() . ':' . $hash), 0, 16);
+        return substr(hash('sha256', $library->getId()->toString() . ':' . $hash . ':2'), 0, 16);
     }
 
     private function request(string $path, ?User $member = null): Response

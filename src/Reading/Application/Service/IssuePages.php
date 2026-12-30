@@ -101,10 +101,11 @@ final readonly class IssuePages
     /**
      * The library is part of the name because the hash is a 64-bit xxh3: whoever writes to one library can
      * give a file the hash of a file in another, and no library may show pictures of another one's file.
+     * The number at the end goes up when pages are drawn differently, so that no stored picture is shown.
      */
     private function source(ResolvedIssueCopy $copy, PublicId $issue): PagePictureSource
     {
-        $key = substr(hash('sha256', $copy->libraryId->toString() . ':' . $copy->hash), 0, 16);
+        $key = substr(hash('sha256', $copy->libraryId->toString() . ':' . $copy->hash . ':2'), 0, 16);
 
         return new PagePictureSource($this->path($copy, $issue), $key, $copy->size, $copy->modifiedAt);
     }

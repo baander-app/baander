@@ -47,6 +47,17 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesizefromstring($cover->jpeg), 0, 3));
     }
 
+    public function testALinkWithABorderLeavesNoBoxOnThePage(): void
+    {
+        $link = '/Annots [<< /Type /Annot /Subtype /Link /Rect [100 100 300 200] /Border [0 0 4] /C [1 0 0] >>]';
+        $documents = new PopplerDocument();
+
+        self::assertSame(
+            sha1($documents->cover($this->pdf(SamplePdf::document(self::TEXTS)), 1600)->jpeg),
+            sha1($documents->cover($this->pdf(SamplePdf::document(self::TEXTS, null, $link)), 1600)->jpeg),
+        );
+    }
+
     public function testATurnedAndCroppedPageHasTheSizeThatAReaderSees(): void
     {
         $path = $this->pdf(SamplePdf::document(['alpha'], 'autumn', '/CropBox [35 0 595 421] /Rotate 90'));
