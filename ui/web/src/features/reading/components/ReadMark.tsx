@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react'
-import { CardLine } from './card-styles'
+import { CardLine } from '@/shared/components/media-cards'
 
 export function ReadMark() {
   return (

@@ -49,15 +49,19 @@ describe('keyboard shortcuts help', () => {
     expect(within(shortcutRow('Open spotlight')).getByText('K')).toBeInTheDocument()
   })
 
-  it('lists the shortcut to Reading only when Reading is offered', () => {
+  it('lists the shortcuts to the media types that are offered, each under its own number', () => {
+    registerShortcuts({ offeredMedia: ['music', 'concerts'] })
     renderHelp('Linux x86_64')
     expect(within(shortcutRow('Concerts')).getByText('5')).toBeInTheDocument()
     expect(screen.queryByText('Reading')).toBeNull()
+    expect(screen.queryByText('Audiobooks')).toBeNull()
     cleanup()
 
-    registerShortcuts({ offersReading: true })
+    registerShortcuts({ offeredMedia: ['music', 'audiobooks', 'concerts', 'ebooks'] })
     renderHelp('Linux x86_64')
+    expect(within(shortcutRow('Concerts')).getByText('5')).toBeInTheDocument()
     expect(within(shortcutRow('Reading')).getByText('6')).toBeInTheDocument()
+    expect(within(shortcutRow('Audiobooks')).getByText('7')).toBeInTheDocument()
   })
 
   it('names modifiers in words on other platforms and keeps arrow keys as icons', () => {

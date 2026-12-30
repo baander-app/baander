@@ -1,10 +1,13 @@
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
+import { isGone } from '@/shared/api-client/answers'
+import { RetryNotice } from '@/shared/components/load-notices'
+import { PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { isGone, useDownloadIssue, useIssue } from '../api/hooks'
+import { useDownloadIssue, useIssue } from '../api/hooks'
 import type { IssueDetail } from '../api/types'
 import { useReadMarkActions } from '../hooks/use-issue-actions'
 import { useIssueCorrections } from '../hooks/use-issue-corrections'
@@ -15,9 +18,7 @@ import { issueRoute, publicationRoute } from '../lib/reading-routes'
 import { IssueCorrectionDialog } from './corrections/IssueCorrectionDialog'
 import { IssueCopies } from './IssueCopies'
 import { IssueCover } from './IssueCover'
-import { ReadingFailure } from './ReadingNotices'
 import { ReadMark } from './ReadMark'
-import { ReadingMessage, TextLink } from './reading-page-styles'
 
 const Panel = styled.div`
   display: grid;
@@ -142,9 +143,9 @@ function IssueDetails({ issue }: { issue: IssueDetail }) {
 export function IssueDetailsPanel({ issueId }: { issueId: string }) {
   const issue = useIssue(issueId)
 
-  if (isGone(issue.error)) return <ReadingMessage role="status">This issue is no longer in your libraries.</ReadingMessage>
-  if (issue.isLoadingError) return <ReadingFailure message="The issue could not be loaded." retry={issue.refetch} />
-  if (!issue.data) return <ReadingMessage role="status">Loading issue…</ReadingMessage>
+  if (isGone(issue.error)) return <PageMessage role="status">This issue is no longer in your libraries.</PageMessage>
+  if (issue.isLoadingError) return <RetryNotice message="The issue could not be loaded." retry={issue.refetch} />
+  if (!issue.data) return <PageMessage role="status">Loading issue…</PageMessage>
 
   return <IssueDetails key={issueId} issue={issue.data.data} />
 }

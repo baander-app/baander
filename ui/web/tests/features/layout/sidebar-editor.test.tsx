@@ -65,13 +65,14 @@ async function chooseMedia(user: ReturnType<typeof userEvent.setup>, name: strin
 }
 
 describe('the sidebar editor', () => {
-  it('offers no sidebar for Reading to a member without a library of publications', async () => {
+  it('offers no sidebar for a media type that the member has no library for', async () => {
     const user = await openEditor()
     act(() => screen.getByRole('combobox', { name: 'Media type' }).focus())
     await user.keyboard('{Enter}')
 
     expect(await screen.findByRole('option', { name: 'Concerts' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Reading' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Audiobooks' })).toBeNull()
   })
 
   it('starts each opening from the current sections, and an old save cannot close a reopened editor', async () => {

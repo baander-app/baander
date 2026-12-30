@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../../tests/test-utils'
+import { aBook, aGroup } from '@/features/audiobooks/__tests__/fixtures'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { anIssue, aPublication, pageOf } from '@/features/reading/__tests__/fixtures'
 import type { IssueSummary, Publication } from '@/features/reading/api/types'
@@ -95,6 +96,49 @@ describe('SearchPage Movies scope', () => {
     expect(screen.getByText('Search movies, people, franchises, and your collections.')).toBeInTheDocument()
     expect(screen.getByLabelText('Search movies')).toBeInTheDocument()
     useMediaModeStore.getState().setActiveMedia('music')
+  })
+})
+
+describe('SearchPage Audiobooks scope', () => {
+  function answer(books: unknown[], authors: unknown[], series: unknown[]) {
+    const found: Record<string, unknown[]> = {
+      '/api/audiobooks': books,
+      '/api/audiobooks/authors': authors,
+      '/api/audiobooks/series': series,
+    }
+    request.mockImplementation(async (url: string) => ({ data: pageOf(found[url] ?? []) }))
+  }
+
+  it('finds books, and the authors and series that have the name', async () => {
+    answer([aBook()], [aGroup('Nora Ellis')], [])
+    mount('/search?q=ellis&scope=audiobooks')
+
+    const books = within(await screen.findByRole('region', { name: 'Audiobooks' }))
+    expect(books.getByRole('link', { name: 'Salt Road' })).toHaveAttribute('href', '/audiobooks/books/salt-road')
+    expect(books.getByRole('link', { name: 'All matching audiobooks' })).toHaveAttribute('href', '/audiobooks/books?q=ellis')
+    const authors = within(screen.getByRole('region', { name: 'Authors' }))
+    expect(authors.getByRole('link', { name: 'Nora Ellis' })).toHaveAttribute('href', '/audiobooks/authors/Nora%20Ellis')
+    expect(screen.queryByRole('region', { name: 'Audiobook series' })).toBeNull()
+    expect(screen.queryByText('Music results')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Search audiobooks')).toBeInTheDocument()
+  })
+
+  it('says when nothing has the words', async () => {
+    answer([], [], [])
+    mount('/search?q=ellis&scope=audiobooks')
+
+    expect(await screen.findByText(/^No audiobooks for/)).toBeInTheDocument()
+  })
+
+  it('is part of All media only for a member who can open an audiobook library', async () => {
+    mount('/search?q=night&scope=all')
+    expect(await screen.findByText('Night Signal')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('/api/audiobooks', expect.anything())
+    cleanup()
+
+    offered.types = ['music', 'movies', 'audiobooks']
+    mount('/search?q=night&scope=all')
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/api/audiobooks', expect.anything()))
   })
 })
 

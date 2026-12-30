@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { useReadingReviews, type ReadingReview, type ReviewReason } from '@/features/reading/api/hooks'
-import { ReadingPager } from '@/features/reading/components/ReadingPager'
 import { IssueCorrectionDialog } from '@/features/reading/components/corrections/IssueCorrectionDialog'
 import { useIssueCorrections } from '@/features/reading/hooks/use-issue-corrections'
 import { ISSUE_CORRECTIONS, type IssueCorrectionKind } from '@/features/reading/lib/issue-corrections'
 import { issueLabel } from '@/features/reading/lib/issue-label'
+import { Pager } from '@/shared/components/pager'
 import { Button } from '@/shared/components/ui/button'
 import {
   DropdownMenu,
@@ -122,7 +122,7 @@ export function ReadingReviewTable() {
     <Section aria-labelledby="reading-review-heading">
       <Heading id="reading-review-heading" ref={heading} tabIndex={-1}>Reading reviews</Heading>
       {renderRows()}
-      {reviews.data && <ReadingPager label="Pages of reading reviews" meta={reviews.data.meta} onPage={setPage} />}
+      {reviews.data && <Pager label="Pages of reading reviews" meta={reviews.data.meta} onPage={setPage} />}
       <IssueCorrectionDialog corrections={corrections} />
     </Section>
   )

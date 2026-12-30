@@ -1,13 +1,13 @@
 import { Navigate, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { DirectorBrowseLayout } from '@/features/catalog/components/DirectorBrowseLayout'
+import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
+import { CardGrid } from '@/shared/components/media-cards'
+import { PageMessage } from '@/shared/components/page-layout'
+import { Pager } from '@/shared/components/pager'
+import { usePageParam } from '@/shared/hooks/use-page-param'
 import { usePublications } from '../api/hooks'
-import { CardGrid } from '../components/card-styles'
 import { PublicationCard } from '../components/PublicationCard'
-import { LoadingCards, ReadingFailure } from '../components/ReadingNotices'
-import { ReadingPager } from '../components/ReadingPager'
-import { ReadingMessage } from '../components/reading-page-styles'
-import { usePageParam } from '../hooks/use-page-param'
 
 const Results = styled.div`
   display: grid;
@@ -27,14 +27,14 @@ export function PublicationsPage() {
 
   function renderTitles() {
     if (titles.isPending) return <LoadingCards label="Loading titles" />
-    if (titles.isLoadingError) return <ReadingFailure message="Titles could not be loaded." retry={titles.refetch} />
+    if (titles.isLoadingError) return <RetryNotice message="Titles could not be loaded." retry={titles.refetch} />
     if (titles.data.data.length === 0) {
       return (
-        <ReadingMessage role="status">
+        <PageMessage role="status">
           {query === ''
             ? 'No magazines or newspapers yet. They appear here after a library scan.'
             : 'No title has this name.'}
-        </ReadingMessage>
+        </PageMessage>
       )
     }
 
@@ -45,7 +45,7 @@ export function PublicationsPage() {
             <PublicationCard key={publication.publicId} publication={publication} />
           ))}
         </CardGrid>
-        <ReadingPager label="Pages of titles" meta={titles.data.meta} onPage={changePage} />
+        <Pager label="Pages of titles" meta={titles.data.meta} onPage={changePage} />
       </Results>
     )
   }

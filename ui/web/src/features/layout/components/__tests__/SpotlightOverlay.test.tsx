@@ -1,6 +1,7 @@
 import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { aBook } from '@/features/audiobooks/__tests__/fixtures'
 import { anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { SpotlightOverlay } from '../SpotlightOverlay'
@@ -62,7 +63,20 @@ it('opens a title from the keyboard', async () => {
   expect(router.state.location.pathname).toBe('/reading/publications/harbour')
 })
 
-it('asks for no titles while the member has no reading library', async () => {
+it('opens an audiobook that the server found by its narrator', async () => {
+  offered.types = ['music', 'audiobooks']
+  get.mockResolvedValue({ data: pageOf([aBook()]) })
+  const { router, search, user } = openSpotlight()
+  await search('ian reed')
+
+  await user.click(await screen.findByRole('option', { name: /^Salt Road ?Nora Ellis$/ }))
+
+  expect(router.state.location.pathname).toBe('/audiobooks/books/salt-road')
+  expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/audiobooks'])
+  expect(get).toHaveBeenCalledWith('/api/audiobooks', expect.objectContaining({ params: { q: 'ian reed', limit: 5 } }))
+})
+
+it('asks for neither titles nor audiobooks while the member has no such library', async () => {
   offered.types = ['music']
   const { search } = openSpotlight()
   await search('harbour')

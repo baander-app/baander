@@ -1,12 +1,12 @@
 import { useId, useState } from 'react'
+import { Choice, Choices } from '@/shared/components/corrections/Choices'
+import { Hint } from '@/shared/components/corrections/correction-styles'
+import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
+import { RetryNotice } from '@/shared/components/load-notices'
+import { Pager } from '@/shared/components/pager'
 import { useJoinIssues, usePublicationIssues } from '../../api/hooks'
 import type { IssueSummary } from '../../api/types'
 import { issueFullName, issueLabel } from '../../lib/issue-label'
-import { ReadingFailure } from '../ReadingNotices'
-import { ReadingPager } from '../ReadingPager'
-import { Choice, Choices } from './Choices'
-import { Hint } from './correction-styles'
-import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 
 export function JoinIssueDialog({ issue, ...dialog }: CorrectionProps & { issue: IssueSummary }) {
   const group = useId()
@@ -30,7 +30,7 @@ export function JoinIssueDialog({ issue, ...dialog }: CorrectionProps & { issue:
       ready={joined !== null}
       save={() => joined === null ? Promise.resolve() : join.mutateAsync({ issueId: issue.publicId, joined })}
     >
-      {issues.isLoadingError && <ReadingFailure message="Issues could not be loaded." retry={issues.refetch} />}
+      {issues.isLoadingError && <RetryNotice message="Issues could not be loaded." retry={issues.refetch} />}
       <Choices legend="The same issue as">
         {others.map(other => {
           const { name, caption } = issueLabel(other)
@@ -51,7 +51,7 @@ export function JoinIssueDialog({ issue, ...dialog }: CorrectionProps & { issue:
           <Hint>This title has no other issue. Move the other issue to this title first.</Hint>
         )}
       </Choices>
-      {issues.data && <ReadingPager label="Pages of issues" meta={issues.data.meta} onPage={showPage} />}
+      {issues.data && <Pager label="Pages of issues" meta={issues.data.meta} onPage={showPage} />}
     </CorrectionDialog>
   )
 }

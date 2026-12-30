@@ -1,9 +1,9 @@
 import styled from 'styled-components'
+import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
 import { textRole } from '@/shared/theme'
 import { useSeparateCopy } from '../../api/hooks'
 import type { IssueCopy, IssueSummary } from '../../api/types'
 import { issueFullName } from '../../lib/issue-label'
-import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 
 const Path = styled.p`
   ${textRole('mono-sm')}

@@ -52,6 +52,10 @@ describe('the current entry', () => {
     ['tv', '/tv/shows', 'Shows'],
     ['tv', '/tv/shows?library=orbit', 'Orbit'],
     ['podcasts', '/podcasts', 'Home'],
+    ['audiobooks', '/audiobooks', 'Home'],
+    ['audiobooks', '/audiobooks/books/salt-road', 'All Audiobooks'],
+    ['audiobooks', '/audiobooks/authors/Nora%20Ellis', 'Authors'],
+    ['audiobooks', '/audiobooks/series', 'Series'],
     ['ebooks', '/reading', 'Home'],
     ['ebooks', '/reading/publications', 'All Titles'],
     ['ebooks', '/reading/publications/harbour', 'All Titles'],
@@ -126,13 +130,16 @@ describe('the section "Yours"', () => {
 })
 
 describe('what was played last', () => {
-  it('is listed for a media type that plays, and not for Reading', () => {
+  it('is listed for music, and not for books and issues, whose home lists what was begun', () => {
     renderContent()
     expect(screen.getByRole('group', { name: 'Recent' })).toBeInTheDocument()
     cleanup()
 
-    useMediaModeStore.setState({ activeMedia: 'ebooks' })
-    renderContent('/reading')
-    expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull()
+    for (const media of ['ebooks', 'audiobooks'] as const) {
+      useMediaModeStore.setState({ activeMedia: media })
+      renderContent()
+      expect(screen.queryByRole('group', { name: 'Recent' })).toBeNull()
+      cleanup()
+    }
   })
 })

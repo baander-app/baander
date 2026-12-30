@@ -25,6 +25,7 @@ vi.mock('@/shared/api-client/gen/endpoints', () => ({
   useGetSongIndex: () => ({ data: { data: songs } }),
 }))
 vi.mock('@/features/layout/hooks/use-offered-media-types', () => ({ useOfferedMediaTypes: () => ['music'] }))
+vi.mock('@/features/audiobooks/api/hooks', () => ({ useAudiobooks: () => ({ data: undefined }) }))
 vi.mock('@/features/reading/api/hooks', () => ({
   useIssuesNamed: () => ({ data: undefined }),
   usePublications: () => ({ data: undefined }),

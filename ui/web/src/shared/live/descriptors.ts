@@ -1,4 +1,5 @@
 import { adminLiveDescriptors } from '@/features/admin/live-descriptors'
+import { audiobookLiveDescriptors } from '@/features/audiobooks/live-descriptors'
 import { authLiveDescriptors } from '@/features/auth/live-descriptors'
 import { catalogLiveDescriptors } from '@/features/catalog/live-descriptors'
 import { downloadsLiveDescriptors } from '@/features/downloads/live-descriptors'
@@ -15,6 +16,7 @@ import type { LiveFamily } from './protocol'
 
 export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...adminLiveDescriptors,
+  ...audiobookLiveDescriptors,
   ...authLiveDescriptors,
   ...catalogLiveDescriptors,
   ...downloadsLiveDescriptors,

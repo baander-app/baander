@@ -62,7 +62,8 @@ describe('useMediaShortcuts', () => {
     expect(useMediaModeStore.getState().activeMedia).toBe('tv')
   })
 
-  it('Cmd+4 switches to podcasts', () => {
+  it('Cmd+4 switches to podcasts for a member with a library of them', () => {
+    openLibraries('music', 'podcast')
     renderHook(() => useMediaShortcuts())
 
     act(() => {
@@ -94,9 +95,21 @@ describe('useMediaShortcuts', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/reading')
   })
 
-  it('Cmd+6 does nothing for a member without one', () => {
+  it('Cmd+7 switches to Audiobooks for a member with a library of them', () => {
+    openLibraries('music', 'audiobook')
     renderHook(() => useMediaShortcuts())
-    const press = new KeyboardEvent('keydown', { key: '6', metaKey: true, cancelable: true })
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: '7', metaKey: true }))
+    })
+
+    expect(useMediaModeStore.getState().activeMedia).toBe('audiobooks')
+    expect(mockNavigate).toHaveBeenCalledWith('/audiobooks')
+  })
+
+  it.each(['4', '6', '7'])('Cmd+%s does nothing for a member without its library', (key) => {
+    renderHook(() => useMediaShortcuts())
+    const press = new KeyboardEvent('keydown', { key, metaKey: true, cancelable: true })
 
     act(() => {
       document.dispatchEvent(press)

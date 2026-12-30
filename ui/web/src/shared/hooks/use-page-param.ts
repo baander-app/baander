@@ -1,5 +1,5 @@
 import { useSearchParams, type To } from 'react-router-dom'
-import type { PageResponse } from '../api/reading-cache'
+import type { PageResponse } from '@/shared/api-client/answers'
 
 /** The page of a list, kept in the address so that Back returns to it. */
 export function usePageParam() {

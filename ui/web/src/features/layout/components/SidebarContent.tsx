@@ -21,6 +21,9 @@ const Nav = styled.nav`
   }
 `
 
+/** The media types whose home lists what was begun, and which the history of plays does not hold. */
+const KEEPS_ITS_OWN_PLACES: ReadonlySet<MediaType> = new Set(['audiobooks', 'ebooks'])
+
 interface SidebarContentProps {
   onItemClick?: (item: SidebarItemData) => void
 }
@@ -83,7 +86,7 @@ export function SidebarContent({ onItemClick }: SidebarContentProps) {
       {activeMedia === 'tv'
         ? <TvSections onItemClick={onItemClick} />
         : <Sections onItemClick={onItemClick} />}
-      {activeMedia !== 'ebooks' && <RecentlyPlayed media={activeMedia} />}
+      {!KEEPS_ITS_OWN_PLACES.has(activeMedia) && <RecentlyPlayed media={activeMedia} />}
     </Nav>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useCallback } from 'react'
-import { MEDIA_TYPES } from '../stores/media-mode-store'
+import { MEDIA_SHORTCUTS } from '@/shared/lib/shortcut-definitions'
 import { useMediaMode } from './use-media-mode'
 import { useOfferedMediaTypes } from './use-offered-media-types'
 
@@ -14,7 +14,7 @@ function isInputFocused(): boolean {
 
 export function useMediaShortcuts() {
   const { switchMedia } = useMediaMode()
-  const readingOffered = useOfferedMediaTypes().includes('ebooks')
+  const offered = useOfferedMediaTypes()
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -23,16 +23,13 @@ export function useMediaShortcuts() {
       const isMeta = e.metaKey || e.ctrlKey
       if (!isMeta) return
 
-      // Cmd+1 through Cmd+6 for media type switching
-      const num = parseInt(e.key, 10)
-      if (num >= 1 && num <= MEDIA_TYPES.length) {
-        const mediaType = MEDIA_TYPES[num - 1]
-        if (mediaType === 'ebooks' && !readingOffered) return
-        e.preventDefault()
-        switchMedia(mediaType)
-      }
+      // Cmd+1 through Cmd+7 for media type switching
+      const shortcut = MEDIA_SHORTCUTS.find(({ num }) => e.key === String(num))
+      if (!shortcut || !offered.includes(shortcut.type)) return
+      e.preventDefault()
+      switchMedia(shortcut.type)
     },
-    [switchMedia, readingOffered],
+    [switchMedia, offered],
   )
 
   useEffect(() => {

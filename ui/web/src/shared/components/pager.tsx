@@ -1,7 +1,7 @@
 import styled from 'styled-components'
+import type { PageResponse } from '@/shared/api-client/answers'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
-import type { PageResponse } from '../api/reading-cache'
 
 const Pages = styled.nav`
   display: flex;
@@ -16,13 +16,13 @@ const Position = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
-interface ReadingPagerProps {
+interface PagerProps {
   label: string
   meta: PageResponse<unknown>['meta']
   onPage: (page: number) => void
 }
 
-export function ReadingPager({ label, meta, onPage }: ReadingPagerProps) {
+export function Pager({ label, meta, onPage }: PagerProps) {
   if (meta.last_page <= 1) return null
 
   return (

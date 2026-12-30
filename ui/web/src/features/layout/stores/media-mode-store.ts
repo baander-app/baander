@@ -4,15 +4,17 @@ import { withStoreDebug } from '@/shared/stores/debug'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type MediaType = 'music' | 'movies' | 'tv' | 'podcasts' | 'concerts' | 'ebooks'
+export type MediaType = 'music' | 'movies' | 'tv' | 'podcasts' | 'audiobooks' | 'concerts' | 'ebooks'
 
-export const MEDIA_TYPES: MediaType[] = ['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks']
+/** In the order of the switcher. */
+export const MEDIA_TYPES: MediaType[] = ['music', 'movies', 'tv', 'podcasts', 'audiobooks', 'concerts', 'ebooks']
 
 export const MEDIA_TYPE_LABELS: Record<MediaType, string> = {
   music: 'Music',
   movies: 'Movies',
   tv: 'TV',
   podcasts: 'Podcasts',
+  audiobooks: 'Audiobooks',
   concerts: 'Concerts',
   ebooks: 'Reading',
 }
@@ -23,6 +25,7 @@ export const MEDIA_ROUTES: Record<MediaType, string> = {
   movies: '/movies',
   tv: '/tv',
   podcasts: '/podcasts',
+  audiobooks: '/audiobooks',
   concerts: '/concerts',
   ebooks: '/reading',
 }

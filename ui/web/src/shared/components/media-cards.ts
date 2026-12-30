@@ -65,17 +65,20 @@ export const CardLink = styled(Link)`
   }
 `
 
-/** The name of an issue, whose year would be the part that an ellipsis cuts off. */
-export const IssueLink = styled(CardLink)`
-  white-space: normal;
-`
-
 export const CardLine = styled.span`
   ${textRole('caption')}
   display: flex;
   align-items: center;
   gap: var(--space-xs);
   color: var(--color-muted-foreground);
+`
+
+/** A line of names, which an ellipsis cuts where they do not fit. */
+export const NamesLine = styled(CardLine)`
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `
 
 export const CardGrid = styled.div`

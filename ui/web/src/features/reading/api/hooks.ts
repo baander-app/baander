@@ -1,28 +1,19 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
+import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import type { CorrectIssueRequest, IssueReviewResource, IssueReviewResourceReason } from '@/shared/api-client/gen/endpoints'
-import { retryOnce } from '@/shared/api-client/query-time-limit'
 import { saveFile } from '@/shared/utils/save-file'
 import { issueFullName, type NamedIssue } from '../lib/issue-label'
 import { readingKeys, type IssueSearchParams, type PageParams, type PublicationListParams } from '../query-keys'
-import { applyReadingState, invalidateReading, type ItemResponse, type PageResponse } from './reading-cache'
+import { applyReadingState, invalidateReading } from './reading-cache'
 import type { IssueDetail, IssueSummary, PageSearch, Publication, ReadingState } from './types'
 
 export type ReviewReason = IssueReviewResourceReason
 export type ReadingReview = IssueReviewResource
 /** What a correction changes: a field that is null is emptied, and one that is left out stays. */
 export type IssueCorrection = CorrectIssueRequest
-
-export function isGone(error: unknown): boolean {
-  return isAxiosError(error) && error.response?.status === 404
-}
-
-function retryRead(count: number, error: unknown): boolean {
-  return !isGone(error) && retryOnce(count, error)
-}
 
 export function usePublications(params: PublicationListParams, enabled = true) {
   return useQuery({

@@ -198,6 +198,15 @@ on `--color-muted` with no inset edge or lip. Keep surrounding panels and contro
 flat so the well remains the focal surface. Focus indicators and the separation of
 transient menus and overlays retain their existing rules.
 
+### Media types
+
+The switcher in the sidebar shows Podcasts, Audiobooks and Reading only to a member who can open a library
+of that type. Six buttons fit beside each other in the web app. A seventh puts them in two rows of four and
+three, and no button gets smaller.
+
+Each media type keeps the number of its shortcut when another one is added, so the numbers do not follow the
+order of the switcher.
+
 ### Sidebar footer
 
 The footer holds what belongs to the person and the server, whatever media type is open. The web app
@@ -693,6 +702,26 @@ View mode preference persists across sessions (Zustand + localStorage).
 - **Compact header**: Avatar (first letter or photo), name, album count, Play/Shuffle buttons.
 - **Discography**: Albums in grid or list, respecting user's view mode preference.
 - **No `<a href>`** — always use React Router `<Link>` or `useNavigate()`.
+
+### Audiobook
+Every client shows a book in this way.
+
+- **Cover:** a square cell shows the whole picture, because covers are square or as tall as those of printed
+  books. What the picture leaves free has the color `--color-muted`. A book without a cover shows the
+  `BookHeadphones` icon there.
+- **Header:** one line with Back, the cover at 40px, the title, the authors, what is left, Details and Play,
+  which reads Continue for a started book. When the page is narrower than 32rem, the two buttons take a second
+  line.
+- **Chapters:** a virtualized list in rows of 48px with the number, the name and the time that the chapter
+  begins at. A press plays from there. The list opens at the chapter that the member stopped in, which has the
+  `selected` fill. A chapter without a name is called "Chapter 12".
+- **Details in the context panel:** the cover, the narrators, the series, the length, the year, the publisher
+  and the description. An administrator also has the files and the corrections there. The page shows the book in
+  a panel that is open, and does not open a closed one.
+- **Times:** a length reads "9 h 42 min" and what is left "5 h 3 min left". The beginning of a chapter reads
+  1:02:33 in `mono-sm`. A finished book says "Finished" in place of its length.
+- **Continue Listening:** a press on the cover goes on with the book. In every other list it selects the book,
+  and Enter opens it.
 
 ### Reader
 The reader shows the pages of a magazine issue in the main area, on the background of the mood. A page

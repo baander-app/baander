@@ -7,7 +7,7 @@ import { persist } from 'zustand/middleware'
 export type ContextPanelMode = 'compact' | 'expanded'
 /** The tabs the layout preference saves. The party tab is not one of them; see `showsParty`. */
 export type ContextPanelTab = 'queue' | 'lyrics' | 'details' | 'info'
-export type SelectedItemType = 'album' | 'artist' | 'song' | 'genre' | 'movie' | 'playlist' | 'issue' | null
+export type SelectedItemType = 'album' | 'artist' | 'song' | 'genre' | 'movie' | 'playlist' | 'issue' | 'audiobook' | null
 
 /** Below this width the context panel stays closed unless opened, and the party opens as a sheet. */
 export const NARROW_LAYOUT_QUERY = '(max-width: 1023px)'

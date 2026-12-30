@@ -4,6 +4,7 @@ import { focusVisibleRing, textRole } from '@/shared/theme'
 
 const List = styled.fieldset`
   display: grid;
+  grid-auto-rows: max-content;
   gap: 2px;
   min-width: 0;
   max-height: min(40vh, 20rem);

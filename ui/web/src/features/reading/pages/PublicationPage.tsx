@@ -1,18 +1,19 @@
 import { ChevronLeft } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import styled from 'styled-components'
+import { isGone } from '@/shared/api-client/answers'
+import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
+import { CardGrid } from '@/shared/components/media-cards'
+import { Page, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
+import { Pager } from '@/shared/components/pager'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { usePageParam } from '@/shared/hooks/use-page-param'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { isGone, usePublication, usePublicationIssues } from '../api/hooks'
+import { usePublication, usePublicationIssues } from '../api/hooks'
 import type { Publication } from '../api/types'
-import { CardGrid } from '../components/card-styles'
 import { IssueCard } from '../components/IssueCard'
-import { LoadingCards, ReadingFailure } from '../components/ReadingNotices'
-import { ReadingPager } from '../components/ReadingPager'
-import { Page, ReadingMessage, Section, SectionTitle, TextLink } from '../components/reading-page-styles'
-import { usePageParam } from '../hooks/use-page-param'
 import { issueCountText } from '../lib/issue-state'
 import { issuesByYear } from '../lib/issue-years'
 import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
@@ -58,10 +59,10 @@ function Issues({ publicationId }: { publicationId: string }) {
   const issues = usePublicationIssues(publicationId, { page, limit: ISSUES_PER_PAGE })
 
   if (issues.isPending) return <LoadingCards label="Loading issues" />
-  if (issues.isLoadingError) return <ReadingFailure message="Issues could not be loaded." retry={issues.refetch} />
+  if (issues.isLoadingError) return <RetryNotice message="Issues could not be loaded." retry={issues.refetch} />
   const outside = beyond(issues.data.meta)
   if (outside) return <Navigate to={outside} replace />
-  if (issues.data.data.length === 0) return <ReadingMessage>This title has no issues.</ReadingMessage>
+  if (issues.data.data.length === 0) return <PageMessage>This title has no issues.</PageMessage>
   const years = issuesByYear(issues.data.data)
 
   return (
@@ -74,7 +75,7 @@ function Issues({ publicationId }: { publicationId: string }) {
           </CardGrid>
         </Section>
       ))}
-      <ReadingPager label="Pages of issues" meta={issues.data.meta} onPage={changePage} />
+      <Pager label="Pages of issues" meta={issues.data.meta} onPage={changePage} />
     </>
   )
 }
@@ -86,7 +87,7 @@ export function PublicationPage() {
   if (isGone(publication.error)) {
     return (
       <Page>
-        <ReadingMessage role="alert">This title is no longer in your libraries.</ReadingMessage>
+        <PageMessage role="alert">This title is no longer in your libraries.</PageMessage>
         <TextLink to={PUBLICATIONS_ROUTE}>All titles</TextLink>
       </Page>
     )
@@ -108,7 +109,7 @@ export function PublicationPage() {
         ) : publication.isPending ? <Skeleton style={{ width: '14rem', height: '1.875rem' }} /> : null}
       </Header>
       {publication.isLoadingError
-        ? <ReadingFailure message="This title could not be loaded." retry={publication.refetch} />
+        ? <RetryNotice message="This title could not be loaded." retry={publication.refetch} />
         : <Issues key={publicationId} publicationId={publicationId} />}
     </Page>
   )

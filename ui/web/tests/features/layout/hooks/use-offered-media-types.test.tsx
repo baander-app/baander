@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { useOfferedMediaTypes, useReadingExit } from '@/features/layout/hooks/use-offered-media-types'
+import { useMediaTypeExit, useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 
 vi.mock('@/features/library/hooks/use-libraries', () => ({ useLibraries: vi.fn() }))
 
-const WITHOUT_READING = ['music', 'movies', 'tv', 'podcasts', 'concerts']
+const FOR_EVERYBODY = ['music', 'movies', 'tv', 'concerts']
 
 function openLibraries(...types: string[]) {
   answer(types.map((type) => ({ type })))
@@ -23,29 +23,47 @@ beforeEach(() => {
 })
 
 describe('the media types that are offered', () => {
-  it('include Reading for a member with a library of publications', () => {
-    openLibraries('music', 'publication')
-    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual([...WITHOUT_READING, 'ebooks'])
+  it('are all seven for a member with a library of each', () => {
+    openLibraries('publication', 'audiobook', 'podcast')
+    expect(renderHook(() => useOfferedMediaTypes()).result.current)
+      .toEqual(['music', 'movies', 'tv', 'podcasts', 'audiobooks', 'concerts', 'ebooks'])
   })
 
-  it('leave Reading out without one, and keep the others', () => {
+  it.each([
+    ['podcast', 'podcasts'],
+    ['audiobook', 'audiobooks'],
+    ['publication', 'ebooks'],
+  ])('need a library of the type %s for %s, and keep the others without one', (library, media) => {
+    openLibraries('music', library)
+    const offered = renderHook(() => useOfferedMediaTypes()).result.current
+    expect(offered.filter((type) => !FOR_EVERYBODY.includes(type))).toEqual([media])
+
     openLibraries()
-    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(WITHOUT_READING)
+    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(FOR_EVERYBODY)
   })
 
-  it('keep Reading for a member who left the app there until the libraries are known', () => {
+  it('keep the one that a member left the app in until the libraries are known', () => {
     answer(undefined)
-    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(WITHOUT_READING)
+    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(FOR_EVERYBODY)
 
-    act(() => useMediaModeStore.setState({ activeMedia: 'ebooks' }))
-    expect(renderHook(() => useOfferedMediaTypes()).result.current).toContain('ebooks')
+    act(() => useMediaModeStore.setState({ activeMedia: 'audiobooks' }))
+    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(['music', 'movies', 'tv', 'audiobooks', 'concerts'])
+  })
+
+  it('are the same list until another one is offered', () => {
+    openLibraries('audiobook')
+    const { result, rerender } = renderHook(() => useOfferedMediaTypes())
+    const [before] = [result.current]
+    openLibraries('audiobook', 'music')
+    rerender()
+    expect(result.current).toBe(before)
   })
 })
 
-describe('a member whose last library of publications is gone', () => {
+describe('a member whose last library of the open media type is gone', () => {
   function renderExit(address: string) {
     return renderHook(() => {
-      useReadingExit()
+      useMediaTypeExit()
       return useLocation().pathname
     }, {
       wrapper: ({ children }) => <MemoryRouter initialEntries={[address]}>{children}</MemoryRouter>,
@@ -62,6 +80,15 @@ describe('a member whose last library of publications is gone', () => {
     expect(result.current).toBe('/music')
   })
 
+  it('stays where the library is another one', () => {
+    useMediaModeStore.setState({ activeMedia: 'audiobooks' })
+    openLibraries('audiobook')
+    const { result } = renderExit('/audiobooks/books/salt-road')
+
+    expect(useMediaModeStore.getState().activeMedia).toBe('audiobooks')
+    expect(result.current).toBe('/audiobooks/books/salt-road')
+  })
+
   it('stays on a page that belongs to no media type', () => {
     openLibraries('music')
     const { result } = renderExit('/settings')
@@ -70,7 +97,7 @@ describe('a member whose last library of publications is gone', () => {
     expect(result.current).toBe('/settings')
   })
 
-  it('stays in Reading while the libraries are not known', () => {
+  it('stays there while the libraries are not known', () => {
     answer(undefined)
     const { result } = renderExit('/reading')
 

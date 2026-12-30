@@ -1,15 +1,21 @@
+import styled from 'styled-components'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink } from '@/shared/components/media-cards'
+import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText } from '@/shared/typography'
 import type { IssueSummary } from '../api/types'
 import { useIssueActions } from '../hooks/use-issue-actions'
-import { useOpenByKey } from '../hooks/use-open-by-key'
 import { issueFullName, issueLabel } from '../lib/issue-label'
 import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
 import { issueRoute } from '../lib/reading-routes'
-import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink, IssueLink } from './card-styles'
 import { IssueCover } from './IssueCover'
 import { ReadMark } from './ReadMark'
+
+/** The name of an issue, whose year would be the part that an ellipsis cuts off. */
+const IssueLink = styled(CardLink)`
+  white-space: normal;
+`
 
 interface IssueCardProps {
   issue: IssueSummary

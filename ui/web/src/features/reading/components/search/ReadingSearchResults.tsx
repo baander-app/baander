@@ -1,11 +1,11 @@
+import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
+import { CardGrid } from '@/shared/components/media-cards'
+import { PageHeader, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
 import { ContentText } from '@/shared/typography'
 import { useIssuesNamed, usePublications } from '../../api/hooks'
 import { pageSearchRoute, publicationsNamedRoute } from '../../lib/reading-routes'
-import { CardGrid } from '../card-styles'
 import { IssueCard } from '../IssueCard'
 import { PublicationCard } from '../PublicationCard'
-import { PageHeader, ReadingMessage, Section, SectionTitle, TextLink } from '../reading-page-styles'
-import { LoadingCards, ReadingFailure } from '../ReadingNotices'
 
 const SHOWN = 12
 
@@ -17,16 +17,16 @@ export function ReadingSearchResults({ query }: { query: string }) {
   if (titles.isPending || issues.isPending) return <LoadingCards label="Searching titles and issues" />
   if (titles.isLoadingError || issues.isLoadingError) {
     const retry = () => Promise.all([titles.refetch(), issues.refetch()])
-    return <ReadingFailure message="Titles and issues could not be searched." retry={retry} />
+    return <RetryNotice message="Titles and issues could not be searched." retry={retry} />
   }
   const onPages = <TextLink to={pageSearchRoute(query)}>Search inside the issues</TextLink>
 
   if (titles.data.data.length === 0 && issues.data.data.length === 0) {
     return (
       <Section aria-label="Reading">
-        <ReadingMessage role="status">
+        <PageMessage role="status">
           No titles or issues for “<ContentText text={query} textRole="body" />”.
-        </ReadingMessage>
+        </PageMessage>
         {onPages}
       </Section>
     )
@@ -51,7 +51,7 @@ export function ReadingSearchResults({ query }: { query: string }) {
           {onPages}
         </PageHeader>
         {issues.data.data.length === 0 && (
-          <ReadingMessage>Add a date, a week or a number to find an issue.</ReadingMessage>
+          <PageMessage>Add a date, a week or a number to find an issue.</PageMessage>
         )}
         <CardGrid>
           {issues.data.data.map(issue => <IssueCard key={issue.publicId} issue={issue} namesTitle />)}

@@ -20,8 +20,7 @@ describe('media-mode-store', () => {
     })
 
     it('sets each valid media type', () => {
-      const types: typeof MEDIA_TYPES = ['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks']
-      types.forEach((mt) => {
+      MEDIA_TYPES.forEach((mt) => {
         useMediaModeStore.getState().setActiveMedia(mt)
         expect(useMediaModeStore.getState().activeMedia).toBe(mt)
       })
@@ -39,8 +38,8 @@ describe('media-mode-store', () => {
   })
 
   describe('MEDIA_TYPES', () => {
-    it('contains all 6 media types', () => {
-      expect(MEDIA_TYPES).toEqual(['music', 'movies', 'tv', 'podcasts', 'concerts', 'ebooks'])
+    it('has Audiobooks beside Podcasts', () => {
+      expect(MEDIA_TYPES).toEqual(['music', 'movies', 'tv', 'podcasts', 'audiobooks', 'concerts', 'ebooks'])
     })
   })
 
@@ -51,6 +50,7 @@ describe('media-mode-store', () => {
         expect(mediaAt(`${MEDIA_ROUTES[mt]}/item`)).toBe(mt)
       })
       expect(mediaAt('/reading/issues/spring')).toBe('ebooks')
+      expect(mediaAt('/audiobooks/authors/Nora%20Ellis')).toBe('audiobooks')
     })
 
     it('is none for a page that belongs to no media type', () => {
@@ -66,6 +66,7 @@ describe('media-mode-store', () => {
       expect(MEDIA_TYPE_LABELS.movies).toBe('Movies')
       expect(MEDIA_TYPE_LABELS.tv).toBe('TV')
       expect(MEDIA_TYPE_LABELS.podcasts).toBe('Podcasts')
+      expect(MEDIA_TYPE_LABELS.audiobooks).toBe('Audiobooks')
       expect(MEDIA_TYPE_LABELS.concerts).toBe('Concerts')
       expect(MEDIA_TYPE_LABELS.ebooks).toBe('Reading')
     })

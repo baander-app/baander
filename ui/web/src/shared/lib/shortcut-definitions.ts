@@ -1,3 +1,4 @@
+import type { MediaType } from '@/features/layout/stores/media-mode-store'
 import {
   ShortcutCategory,
   type ShortcutEntry,
@@ -36,8 +37,8 @@ export interface ShortcutDependencies {
   goToPlaying: () => void
   openSettings: () => void
 
-  /** Whether the member has a library of publications to switch to. */
-  offersReading?: boolean
+  /** The media types that the member can switch to, which the help lists. All of them by default. */
+  offeredMedia?: readonly MediaType[]
 
   // Callbacks
   onToggleHelp?: () => void
@@ -205,8 +206,8 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
       action: () => deps.onToggleHelp?.(),
     },
 
-    // ── Media Type (Cmd+1-6) — display-only ──
-    ...createMediaTypeEntries(deps.offersReading === true),
+    // ── Media Type (Cmd+1-7) — display-only ──
+    ...createMediaTypeEntries(deps.offeredMedia),
 
     // ── View Mode (1-6) — display-only ──
     ...createViewModeEntries(),
@@ -309,24 +310,26 @@ export function createShortcutDefinitions(deps: ShortcutDependencies): ShortcutE
   ]
 }
 
-// ── Media type entries (Cmd+1-6, display-only) ──
+// ── Media type entries (Cmd+1-7, display-only) ──
 
-const MEDIA_TYPE_LABELS = [
-  { id: 'media.music', label: 'Music', num: 1 },
-  { id: 'media.movies', label: 'Movies', num: 2 },
-  { id: 'media.tv', label: 'TV Shows', num: 3 },
-  { id: 'media.podcasts', label: 'Podcasts', num: 4 },
-  { id: 'media.concerts', label: 'Concerts', num: 5 },
-  { id: 'media.ebooks', label: 'Reading', num: 6 },
+/** A media type keeps its number when another one comes, so the numbers do not follow the switcher. */
+export const MEDIA_SHORTCUTS: readonly { type: MediaType; label: string; num: number }[] = [
+  { type: 'music', label: 'Music', num: 1 },
+  { type: 'movies', label: 'Movies', num: 2 },
+  { type: 'tv', label: 'TV Shows', num: 3 },
+  { type: 'podcasts', label: 'Podcasts', num: 4 },
+  { type: 'concerts', label: 'Concerts', num: 5 },
+  { type: 'ebooks', label: 'Reading', num: 6 },
+  { type: 'audiobooks', label: 'Audiobooks', num: 7 },
 ]
 
-function createMediaTypeEntries(offersReading: boolean): ShortcutEntry[] {
-  return MEDIA_TYPE_LABELS.map(({ id, label, num }) => ({
-    id,
+function createMediaTypeEntries(offered?: readonly MediaType[]): ShortcutEntry[] {
+  return MEDIA_SHORTCUTS.map(({ type, label, num }) => ({
+    id: `media.${type}`,
     category: ShortcutCategory.MediaType,
     keys: { mac: `Cmd+${num}`, default: `Ctrl+${num}` },
     description: label,
-    hidden: id === 'media.ebooks' && !offersReading,
+    hidden: offered?.includes(type) === false,
     // Display-only: useMediaShortcuts owns the keydown listener
     matches: () => false,
   }))

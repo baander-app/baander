@@ -4,6 +4,7 @@ import { shownVolume, usePlayerStore } from '@/features/player/stores/player-sto
 import { getCurrentTime } from '@/features/player/stores/player-time-tracker'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useLyricsFullscreenStore } from '@/features/layout/stores/lyrics-fullscreen-store'
+import type { MediaType } from '@/features/layout/stores/media-mode-store'
 import {
   registerShortcut,
   clearRegistry,
@@ -36,13 +37,13 @@ interface KeyboardShortcutsOptions {
   onToggleHelp?: () => void
   /** Called when / is pressed to focus search */
   onFocusSearch?: () => void
-  /** Lists the shortcut to Reading in the help. */
-  offersReading?: boolean
+  /** The media types whose shortcuts the help lists. */
+  offeredMedia?: readonly MediaType[]
 }
 
 export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
   const navigate = useNavigate()
-  const { onToggleHelp, onFocusSearch, offersReading } = options
+  const { onToggleHelp, onFocusSearch, offeredMedia } = options
   const { pathname } = useLocation()
   const currentPath = useRef(pathname)
   useEffect(() => {
@@ -92,7 +93,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
         if (currentPath.current !== '/settings') navigate('/settings')
       },
 
-      offersReading,
+      offeredMedia,
 
       // Callbacks
       onToggleHelp,
@@ -104,7 +105,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     }
 
     return clearRegistry
-  }, [navigate, onToggleHelp, onFocusSearch, offersReading])
+  }, [navigate, onToggleHelp, onFocusSearch, offeredMedia])
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {

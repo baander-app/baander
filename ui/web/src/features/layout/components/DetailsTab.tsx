@@ -4,6 +4,7 @@ import { AlbumDetailsPanel } from './panels/AlbumDetailsPanel'
 import { ArtistDetailsPanel } from './panels/ArtistDetailsPanel'
 import { SongPreviewPanel } from '@/features/catalog/components/panels/SongPreviewPanel'
 import { InfoPanel } from '@/features/catalog/components/metadata/InfoPanel'
+import { BookDetailsPanel } from '@/features/audiobooks/components/BookDetailsPanel'
 import { MoviePreviewPanel } from '@/features/movies/components/MoviePreviewPanel'
 import { IssueDetailsPanel } from '@/features/reading/components/IssueDetailsPanel'
 import { textRole } from '@/shared/theme'
@@ -68,6 +69,10 @@ export function DetailsTab() {
 
   if (selectedItem.type === 'issue') {
     return <IssueDetailsPanel issueId={selectedItem.publicId} />
+  }
+
+  if (selectedItem.type === 'audiobook') {
+    return <BookDetailsPanel bookId={selectedItem.publicId} />
   }
 
   if (selectedItem.type === 'song') {

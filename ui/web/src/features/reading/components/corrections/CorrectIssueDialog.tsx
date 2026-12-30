@@ -1,12 +1,12 @@
 import { useId, useState } from 'react'
 import styled from 'styled-components'
+import { Field, Hint } from '@/shared/components/corrections/correction-styles'
+import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
 import { Input } from '@/shared/components/ui/input'
 import { useCorrectIssue } from '../../api/hooks'
 import type { IssueDesignation, IssueSummary } from '../../api/types'
 import { changedDesignation, designationFields, fieldProblems } from '../../lib/designation-form'
 import { issueFullName } from '../../lib/issue-label'
-import { Field, Hint } from './correction-styles'
-import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 
 const Problem = styled(Hint)`
   color: var(--color-destructive);

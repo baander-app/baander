@@ -48,7 +48,7 @@ export const TextLink = styled(Link)`
   }
 `
 
-export const ReadingMessage = styled.p`
+export const PageMessage = styled.p`
   ${textRole('body')}
   margin: 0;
   color: var(--color-muted-foreground);

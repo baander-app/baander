@@ -5,6 +5,7 @@ import {
   Film,
   Tv,
   Podcast,
+  BookHeadphones,
   Mic2,
   BookOpen,
 } from 'lucide-react'
@@ -23,6 +24,7 @@ const MEDIA_TYPE_ICONS: Record<MediaType, React.ComponentType<{ className?: stri
   movies: Film,
   tv: Tv,
   podcasts: Podcast,
+  audiobooks: BookHeadphones,
   concerts: Mic2,
   ebooks: BookOpen,
 }
@@ -31,8 +33,13 @@ const SelectorWrapper = styled.div`
   padding: 0.5rem 0.75rem;
 `
 
-const SelectorBar = styled.div`
-  display: flex;
+/** How many buttons fit beside each other in the sidebar. */
+const ONE_ROW = 6
+
+/** More buttons stand in two rows of about the same length. */
+const SelectorBar = styled.div<{ $columns: number }>`
+  display: grid;
+  grid-template-columns: repeat(${({ $columns }) => $columns}, 1.75rem);
   align-items: center;
   justify-content: center;
   gap: 0.125rem;
@@ -82,7 +89,7 @@ export function SidebarSelector() {
   return (
     <SelectorWrapper role="tablist" aria-label="Media type">
       <TooltipProvider delayDuration={300}>
-        <SelectorBar>
+        <SelectorBar $columns={offered.length > ONE_ROW ? Math.ceil(offered.length / 2) : offered.length}>
           {offered.map((mt) => {
             const Icon = MEDIA_TYPE_ICONS[mt]
             const isActive = activeMedia === mt

@@ -1,17 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query'
-import type { PaginatedResponseMeta } from '@/shared/api-client/gen/endpoints'
+import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
 import { isBeingRead } from '../lib/issue-state'
 import { readingKeys } from '../query-keys'
 import type { IssueDetail, IssueSummary, Publication, ReadingState } from './types'
-
-export interface ItemResponse<T> {
-  data: T
-}
-
-export interface PageResponse<T> {
-  data: T[]
-  meta: PaginatedResponseMeta
-}
 
 const issueLists = /^\/api\/reading\/(?:publications\/[^/]+\/)?issues$/
 

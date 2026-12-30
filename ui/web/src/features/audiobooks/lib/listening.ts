@@ -1,0 +1,34 @@
+import type { Audiobook, BookChapter, ListeningState } from '../api/types'
+
+const MINUTE_MS = 60_000
+
+export function isFinished({ finishedAt }: Pick<ListeningState, 'finishedAt'>): boolean {
+  return finishedAt !== null
+}
+
+export function isStarted(listening: ListeningState): listening is ListeningState & { position: NonNullable<ListeningState['position']> } {
+  return listening.position !== null
+}
+
+/** A length in hours and minutes, such as "9 h 42 min". */
+export function lengthText(milliseconds: number): string {
+  const minutes = Math.max(1, Math.round(milliseconds / MINUTE_MS))
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+
+  if (hours === 0) return `${rest} min`
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
+}
+
+/** How much of a started book is left, or null for one that is not begun or is finished. */
+export function leftText({ listening, durationMs }: Pick<Audiobook, 'listening' | 'durationMs'>): string | null {
+  return isStarted(listening) ? `${lengthText(durationMs - listening.position.timeMs)} left` : null
+}
+
+/** The chapter that a member stopped in, or null for a book that is not started. */
+export function chapterOfPosition(chapters: readonly BookChapter[], listening: ListeningState): number | null {
+  if (!isStarted(listening) || chapters.length === 0) return null
+  const { timeMs } = listening.position
+
+  return Math.max(0, chapters.findLastIndex(({ startMs }) => startMs <= timeMs))
+}

@@ -1,10 +1,10 @@
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { Card, CardLine, CardLink, CardText, CoverButton } from '@/shared/components/media-cards'
+import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText } from '@/shared/typography'
 import type { Publication } from '../api/types'
-import { useOpenByKey } from '../hooks/use-open-by-key'
 import { issueLabel } from '../lib/issue-label'
 import { openPublicationRoute } from '../lib/reading-routes'
-import { Card, CardLine, CardLink, CardText, CoverButton } from './card-styles'
 import { IssueCover } from './IssueCover'
 import { ReadMark } from './ReadMark'
 

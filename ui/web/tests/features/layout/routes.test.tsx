@@ -132,6 +132,7 @@ describe('route structure', () => {
     expect(paths).toContain('/movies')
     expect(paths).toContain('/tv')
     expect(paths).toContain('/podcasts')
+    expect(paths).toContain('/audiobooks')
     expect(paths).toContain('/concerts')
     expect(paths).toContain('/reading')
   })

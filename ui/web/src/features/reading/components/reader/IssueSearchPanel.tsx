@@ -1,14 +1,14 @@
 import { useEffect, useRef, type FormEvent } from 'react'
 import { Search, X } from 'lucide-react'
 import styled from 'styled-components'
+import { RetryNotice } from '@/shared/components/load-notices'
+import { PageMessage } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { textRole } from '@/shared/theme'
 import { foundPagesText, MAX_QUERY_LENGTH } from '../../lib/search-text'
 import { useIssueSearch } from '../../services/use-reader-queries'
-import { ReadingFailure } from '../ReadingNotices'
-import { ReadingMessage } from '../reading-page-styles'
 import { Line } from '../search/line-style'
 import { MatchLine } from '../search/MatchLine'
 import { IconControl } from './IconControl'
@@ -111,12 +111,12 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
   if (isPending) {
     return <div role="status" aria-label="Searching the pages"><LoadingPage /></div>
   }
-  if (isLoadingError) return <ReadingFailure message="The pages could not be searched." retry={refetch} />
-  if (data.pages.length === 0) return <ReadingMessage role="status">No page has these words.</ReadingMessage>
+  if (isLoadingError) return <RetryNotice message="The pages could not be searched." retry={refetch} />
+  if (data.pages.length === 0) return <PageMessage role="status">No page has these words.</PageMessage>
 
   return (
     <>
-      <ReadingMessage role="status">{foundPagesText(data.total, data.pages.length)}</ReadingMessage>
+      <PageMessage role="status">{foundPagesText(data.total, data.pages.length)}</PageMessage>
       <Pages>
         {data.pages.map(({ page, line }) => (
           <li key={page}>
@@ -182,7 +182,7 @@ export function IssueSearchPanel({ hasText, onSearch, onChoose, onClose, ...foun
         </Form>
       )}
       <Results>
-        {!hasText && <ReadingMessage>This issue has no searchable text.</ReadingMessage>}
+        {!hasText && <PageMessage>This issue has no searchable text.</PageMessage>}
         {found.query !== '' && (
           <FoundPages {...found} onChoose={page => onChoose(page, window.matchMedia(COVERS_PAGES).matches)} />
         )}

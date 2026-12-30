@@ -19,10 +19,11 @@ import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 import { useClearedQueueOffer } from '@/features/player/hooks/use-cleared-queue-offer'
 import { useElectronPlaybackIpc } from '@/shared/hooks/use-electron-playback-ipc'
 import { useMediaShortcuts } from '../hooks/use-media-shortcuts'
-import { useOfferedMediaTypes, useReadingExit } from '../hooks/use-offered-media-types'
+import { useMediaTypeExit, useOfferedMediaTypes } from '../hooks/use-offered-media-types'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { MediatorDevPanel } from '@/shared/components/mediator-dev-panel'
 import { TitleBar } from './TitleBar'
+import { BookCorrectionProvider } from '@/features/audiobooks/components/corrections/BookCorrectionProvider'
 import { MovieActionProvider } from '@/features/movies/components/MovieActionProvider'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { mediaAt, useMediaModeStore } from '../stores/media-mode-store'
@@ -50,14 +51,14 @@ const MainContent = styled.main`
 export function AppShell() {
   const [helpOpen, setHelpOpen] = useState(false)
   const { pathname } = useLocation()
-  const offersReading = useOfferedMediaTypes().includes('ebooks')
+  const offeredMedia = useOfferedMediaTypes()
 
   useLayoutEffect(() => {
     const media = mediaAt(pathname)
     if (media) useMediaModeStore.getState().setActiveMedia(media)
   }, [pathname])
 
-  useReadingExit()
+  useMediaTypeExit()
   useAudioPlayback()
   useRadioAudio()
   useMediaSession()
@@ -72,7 +73,7 @@ export function AppShell() {
 
   useKeyboardShortcuts({
     onToggleHelp: toggleHelp,
-    offersReading,
+    offeredMedia,
   })
 
   return (
@@ -83,15 +84,17 @@ export function AppShell() {
           <VideoPlaybackRuntime />
           <PartyRuntime />
           {window.BaanderElectron && <TitleBar />}
-          <ShellRow>
-            <Sidebar />
-            <MainContent>
-              <ErrorBoundary>
-                <Outlet />
-              </ErrorBoundary>
-            </MainContent>
-            <ContextPanel />
-          </ShellRow>
+          <BookCorrectionProvider>
+            <ShellRow>
+              <Sidebar />
+              <MainContent>
+                <ErrorBoundary>
+                  <Outlet />
+                </ErrorBoundary>
+              </MainContent>
+              <ContextPanel />
+            </ShellRow>
+          </BookCorrectionProvider>
           <NowPlayingBar />
           <SidebarEditor />
           <LyricsFullscreenOverlay />

@@ -70,24 +70,32 @@ describe('Sidebar', () => {
     expect(screen.getByPlaceholderText('Search...')).toBeVisible()
   })
 
-  it('offers every media type to a member with a library of publications', async () => {
+  const mediaTabs = () => within(screen.getByRole('tablist', { name: 'Media type' }))
+    .getAllByRole('tab')
+    .map((tab) => tab.dataset.testid)
+
+  it('offers all seven media types to a member with a library of each, Audiobooks beside Podcasts', async () => {
+    const libraries = ['podcast', 'audiobook', 'publication'].map((type) => ({ publicId: type, name: type, type }))
     vi.mocked(AXIOS_INSTANCE.get).mockImplementation(async (url) => ({
-      data: { data: url === '/api/libraries' ? [{ publicId: 'stand', name: 'Newsstand', type: 'publication' }] : [] },
+      data: { data: url === '/api/libraries' ? libraries : [] },
     }))
     renderSidebar()
-    expect(await screen.findByTestId('media-tab-ebooks')).toBeVisible()
-    expect(screen.getByTestId('media-tab-music')).toBeVisible()
-    expect(screen.getByTestId('media-tab-movies')).toBeVisible()
-    expect(screen.getByTestId('media-tab-tv')).toBeVisible()
-    expect(screen.getByTestId('media-tab-podcasts')).toBeVisible()
-    expect(screen.getByTestId('media-tab-concerts')).toBeVisible()
+    expect(await screen.findByTestId('media-tab-audiobooks')).toBeVisible()
+    expect(mediaTabs()).toEqual([
+      'media-tab-music',
+      'media-tab-movies',
+      'media-tab-tv',
+      'media-tab-podcasts',
+      'media-tab-audiobooks',
+      'media-tab-concerts',
+      'media-tab-ebooks',
+    ])
   })
 
-  it('leaves Reading out for a member without one', async () => {
+  it('leaves out what a member has no library for', async () => {
     renderSidebar()
     await waitFor(() => expect(AXIOS_INSTANCE.get).toHaveBeenCalledWith('/api/libraries', expect.anything()))
-    expect(screen.getByTestId('media-tab-concerts')).toBeVisible()
-    expect(screen.queryByTestId('media-tab-ebooks')).toBeNull()
+    expect(mediaTabs()).toEqual(['media-tab-music', 'media-tab-movies', 'media-tab-tv', 'media-tab-concerts'])
   })
 
   it('marks music as selected by default', () => {

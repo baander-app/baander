@@ -45,6 +45,11 @@ import { PeoplePage } from '../catalog/pages/PeoplePage'
 import { PersonDetailPage } from '../catalog/pages/PersonDetailPage'
 import { PodcastsHomePage } from '../podcasts/pages/PodcastsHomePage'
 import { ConcertsHomePage } from '../concerts/pages/ConcertsHomePage'
+import { AudiobooksHomePage } from '../audiobooks/pages/AudiobooksHomePage'
+import { BooksPage } from '../audiobooks/pages/BooksPage'
+import { BookPage } from '../audiobooks/pages/BookPage'
+import { AuthorsPage, BookSeriesPage } from '../audiobooks/pages/BookGroupsPage'
+import { AuthorPage, SeriesPage } from '../audiobooks/pages/BooksOfGroupPage'
 import { ReadingHomePage } from '../reading/pages/ReadingHomePage'
 import { PublicationsPage } from '../reading/pages/PublicationsPage'
 import { PublicationPage } from '../reading/pages/PublicationPage'
@@ -150,6 +155,15 @@ export const protectedRoutes: RouteObject[] = [
 
           // -- Podcasts routes --
           { path: '/podcasts', element: <PodcastsHomePage /> },
+
+          // -- Audiobook routes --
+          { path: '/audiobooks', element: <AudiobooksHomePage /> },
+          { path: '/audiobooks/books', element: <BooksPage /> },
+          { path: '/audiobooks/books/:bookId', element: <BookPage /> },
+          { path: '/audiobooks/authors', element: <AuthorsPage /> },
+          { path: '/audiobooks/authors/:name', element: <AuthorPage /> },
+          { path: '/audiobooks/series', element: <BookSeriesPage /> },
+          { path: '/audiobooks/series/:name', element: <SeriesPage /> },
 
           // -- Concerts routes --
           { path: '/concerts', element: <ConcertsHomePage /> },

@@ -13,6 +13,7 @@ it.each<[MediaType, string]>([
   ['movies', '/movies'],
   ['tv', '/tv'],
   ['ebooks', '/reading'],
+  ['audiobooks', '/audiobooks'],
 ])('leads back to %s when that was left for the admin area', (media, home) => {
   useMediaModeStore.setState({ activeMedia: media })
   render(<MemoryRouter initialEntries={['/admin']}><AdminSidebar /></MemoryRouter>)

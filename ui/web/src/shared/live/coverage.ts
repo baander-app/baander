@@ -1,4 +1,5 @@
 import { adminLiveCoverage } from '@/features/admin/live-coverage'
+import { audiobookLiveCoverage } from '@/features/audiobooks/live-coverage'
 import { authLiveCoverage } from '@/features/auth/live-coverage'
 import { catalogLiveCoverage } from '@/features/catalog/live-coverage'
 import { downloadsLiveCoverage } from '@/features/downloads/live-coverage'
@@ -18,6 +19,7 @@ import { sharedLiveCoverage } from './coverage-assets'
 
 export const LIVE_COVERAGE = [
   ...adminLiveCoverage,
+  ...audiobookLiveCoverage,
   ...authLiveCoverage,
   ...catalogLiveCoverage,
   ...downloadsLiveCoverage,

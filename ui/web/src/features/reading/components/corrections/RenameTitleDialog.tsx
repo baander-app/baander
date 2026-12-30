@@ -1,9 +1,9 @@
 import { useState } from 'react'
+import { Field } from '@/shared/components/corrections/correction-styles'
+import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
 import { Input } from '@/shared/components/ui/input'
 import { useRenamePublication } from '../../api/hooks'
 import type { IssueSummary } from '../../api/types'
-import { Field } from './correction-styles'
-import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 
 export function RenameTitleDialog({ issue, ...dialog }: CorrectionProps & { issue: IssueSummary }) {
   const { publication } = issue

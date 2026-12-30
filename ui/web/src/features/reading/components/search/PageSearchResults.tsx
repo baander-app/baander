@@ -1,5 +1,8 @@
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
+import { RetryNotice } from '@/shared/components/load-notices'
+import { CardLine, CardLink } from '@/shared/components/media-cards'
+import { PageMessage } from '@/shared/components/page-layout'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -8,10 +11,7 @@ import type { MatchingIssue } from '../../api/types'
 import { issueFullName, issueLabel } from '../../lib/issue-label'
 import { issuePageRoute, issueRoute } from '../../lib/reading-routes'
 import { foundPagesText } from '../../lib/search-text'
-import { CardLine, CardLink } from '../card-styles'
 import { IssueCover } from '../IssueCover'
-import { ReadingFailure } from '../ReadingNotices'
-import { ReadingMessage } from '../reading-page-styles'
 import { Line } from './line-style'
 import { MatchLine } from './MatchLine'
 
@@ -126,15 +126,15 @@ export function PageSearchResults({ query }: { query: string }) {
       </Results>
     )
   }
-  if (isLoadingError) return <ReadingFailure message="The pages could not be searched." retry={refetch} />
+  if (isLoadingError) return <RetryNotice message="The pages could not be searched." retry={refetch} />
   if (data.issues.length === 0) {
-    return <ReadingMessage role="status">No page has these words. Issues without searchable text are never found.</ReadingMessage>
+    return <PageMessage role="status">No page has these words. Issues without searchable text are never found.</PageMessage>
   }
   const shown = data.issues.reduce((sum, { pages }) => sum + pages.length, 0)
 
   return (
     <Results>
-      <ReadingMessage role="status">{foundPagesText(data.total, shown, data.issues.length)}</ReadingMessage>
+      <PageMessage role="status">{foundPagesText(data.total, shown, data.issues.length)}</PageMessage>
       {data.issues.map(found => <FoundIssue key={found.issue.publicId} {...found} />)}
     </Results>
   )

@@ -1,11 +1,14 @@
 import styled from 'styled-components'
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookOpen } from 'lucide-react'
+import { BookHeadphones, BookOpen } from 'lucide-react'
 import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
+import type { MediaType } from '@/features/layout/stores/media-mode-store'
+import { useAudiobooks } from '@/features/audiobooks/api/hooks'
+import { bookRoute } from '@/features/audiobooks/lib/audiobook-routes'
 import { useIssuesNamed, usePublications } from '@/features/reading/api/hooks'
 import { issueLabel } from '@/features/reading/lib/issue-label'
 import { issueRoute, openPublicationRoute } from '@/features/reading/lib/reading-routes'
@@ -20,7 +23,7 @@ import {
   CommandSeparator,
 } from '@/shared/components/ui/command'
 import { textRole } from '@/shared/theme'
-import { ContentText } from '@/shared/typography'
+import { ContentText, ContentTextList } from '@/shared/typography'
 
 /** Minimal shapes of the search-index list results. The orval-generated index
  *  responses type `data` as `unknown[]` (paginated), so these capture only the
@@ -57,6 +60,10 @@ const ReadingIcon = styled(BookOpen).attrs({ size: 16, strokeWidth: 1.5 })`
   color: var(--color-muted-foreground);
 `
 
+const AudiobookIcon = styled(BookHeadphones).attrs({ size: 16, strokeWidth: 1.5 })`
+  color: var(--color-muted-foreground);
+`
+
 const ItemLabel = styled.span`
   overflow: hidden;
   text-overflow: ellipsis;
@@ -72,6 +79,19 @@ const ItemMeta = styled.span`
   color: var(--color-muted-foreground);
 `
 
+/** What the field promises to find, by the media types that the member has. */
+function searchInvitation(offered: readonly MediaType[]): string {
+  const things = [
+    'albums',
+    'artists',
+    'songs',
+    ...(offered.includes('audiobooks') ? ['audiobooks'] : []),
+    ...(offered.includes('ebooks') ? ['magazines'] : []),
+  ]
+
+  return `Search ${things.join(', ')}...`
+}
+
 function asString(val: unknown): string {
   return (val ?? '') as string
 }
@@ -81,7 +101,7 @@ export function SpotlightOverlay() {
   const [query, setQuery] = useState('')
   const playTrack = usePlayerStore((s) => s.playTrack)
   const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
-  const offersReading = useOfferedMediaTypes().includes('ebooks')
+  const offered = useOfferedMediaTypes()
   const navigate = useNavigate()
 
   // Listen for Cmd+K
@@ -110,10 +130,11 @@ export function SpotlightOverlay() {
   const albums = (albumsData as { data?: AlbumSearchItem[] } | undefined)?.data ?? []
   const artists = (artistsData as { data?: ArtistSearchItem[] } | undefined)?.data ?? []
   const songs = (songsData as { data?: SongSearchItem[] } | undefined)?.data ?? []
-  const searchesReading = offersReading && debouncedQuery !== ''
-  const titles = usePublications({ q: debouncedQuery, limit: 5 }, searchesReading).data?.data ?? []
-  const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searchesReading).data?.data ?? []
-  const hasResults = [albums, artists, songs, titles, issues].some((results) => results.length > 0)
+  const searches = (type: MediaType) => offered.includes(type) && debouncedQuery !== ''
+  const books = useAudiobooks({ q: debouncedQuery, limit: 5 }, searches('audiobooks')).data?.data ?? []
+  const titles = usePublications({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
+  const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
+  const hasResults = [albums, artists, songs, books, titles, issues].some((results) => results.length > 0)
 
   const openPage = (route: string) => {
     navigate(route)
@@ -147,7 +168,7 @@ export function SpotlightOverlay() {
     <CommandDialog open={open} onOpenChange={setOpen}>
       <Command>
       <CommandInput
-        placeholder={offersReading ? 'Search albums, artists, songs, magazines...' : 'Search albums, artists, songs...'}
+        placeholder={searchInvitation(offered)}
         value={query}
         onValueChange={setQuery}
       />
@@ -220,7 +241,27 @@ export function SpotlightOverlay() {
           </CommandGroup>
         )}
 
-        {/* The server matches months and spellings that the text of an item does not hold, so its keywords are the query. */}
+        {/* The server matches narrators, months and spellings that the text of an item does not hold, so its keywords are the query. */}
+        {books.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Audiobooks">
+              {books.map((book) => (
+                <CommandItem
+                  key={book.publicId}
+                  value={`audiobook-${book.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(bookRoute(book.publicId))}
+                >
+                  <AudiobookIcon />
+                  <ItemLabel><ContentText textRole="body" text={book.title} /></ItemLabel>
+                  <ItemMeta><ContentTextList textRole="caption" names={book.authors} /></ItemMeta>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
+
         {titles.length > 0 && (
           <>
             <CommandSeparator />

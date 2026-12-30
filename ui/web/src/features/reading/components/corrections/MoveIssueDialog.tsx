@@ -1,4 +1,8 @@
 import { useId, useState } from 'react'
+import { Choice, Choices } from '@/shared/components/corrections/Choices'
+import { Field, Hint } from '@/shared/components/corrections/correction-styles'
+import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
+import { RetryNotice } from '@/shared/components/load-notices'
 import { Input } from '@/shared/components/ui/input'
 import { useDebouncedValue } from '@/shared/hooks/use-debounced-value'
 import { ContentText } from '@/shared/typography'
@@ -6,10 +10,6 @@ import { useCorrectIssue, usePublications } from '../../api/hooks'
 import type { IssueSummary } from '../../api/types'
 import { issueFullName } from '../../lib/issue-label'
 import { issueCountText } from '../../lib/issue-state'
-import { ReadingFailure } from '../ReadingNotices'
-import { Choice, Choices } from './Choices'
-import { Field, Hint } from './correction-styles'
-import { CorrectionDialog, type CorrectionProps } from './CorrectionDialog'
 
 const NEW_TITLE = 'new'
 const SEARCH_DELAY_MS = 200
@@ -52,7 +52,7 @@ export function MoveIssueDialog({ issue, ...dialog }: CorrectionProps & { issue:
         Find a title, or enter a new one
         <Input value={entered} onChange={event => find(event.target.value)} />
       </Field>
-      {titles.isLoadingError && <ReadingFailure message="Titles could not be loaded." retry={titles.refetch} />}
+      {titles.isLoadingError && <RetryNotice message="Titles could not be loaded." retry={titles.refetch} />}
       <Choices legend="Move to">
         {others.map(({ publicId, title, issueCount }) => (
           <Choice

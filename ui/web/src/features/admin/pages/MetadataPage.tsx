@@ -17,6 +17,7 @@ import { Switch } from '@/shared/components/ui/switch'
 import { StatCard } from '@/shared/components/stat-card'
 import { MusicBrainzMatchDialog } from '@/features/catalog/components/metadata/MusicBrainzMatchDialog'
 import { MatchReviewTable } from '../components/matching/MatchReviewTable'
+import { AudiobookReviewTable } from '../components/matching/AudiobookReviewTable'
 import { ReadingReviewTable } from '../components/matching/ReadingReviewTable'
 import { VideoMatchReviewTable } from '../components/matching/VideoMatchReviewTable'
 import type { MatchReview } from '../api/match-reviews-api'
@@ -405,6 +406,7 @@ export function MetadataPage() {
         <AlbumReviews />
         <VideoMatchReviewTable />
         <ReadingReviewTable />
+        <AudiobookReviewTable />
       </ReviewsGrid>
     </Container>
   )

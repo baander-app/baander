@@ -2,7 +2,7 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { textRole } from '@/shared/theme'
-import { CardGrid } from './card-styles'
+import { CardGrid } from './media-cards'
 
 const Failure = styled.div`
   display: flex;
@@ -13,13 +13,14 @@ const Failure = styled.div`
   color: var(--color-destructive);
 `
 
-const LoadingCard = styled(Skeleton)`
+const LoadingCard = styled(Skeleton)<{ $ratio: string }>`
   width: 100%;
-  aspect-ratio: 1 / 2;
+  aspect-ratio: ${({ $ratio }) => $ratio};
   border-radius: var(--radius-lg);
 `
 
-export function ReadingFailure({ message, retry }: { message: string; retry: () => unknown }) {
+/** A read that failed, in one line with the way to repeat it. */
+export function RetryNotice({ message, retry }: { message: string; retry: () => unknown }) {
   return (
     <Failure role="alert">
       {message}
@@ -28,10 +29,16 @@ export function ReadingFailure({ message, retry }: { message: string; retry: () 
   )
 }
 
-export function LoadingCards({ label }: { label: string }) {
+interface LoadingCardsProps {
+  label: string
+  /** The width of a card to its height, with the text below the cover. */
+  ratio?: string
+}
+
+export function LoadingCards({ label, ratio = '1 / 2' }: LoadingCardsProps) {
   return (
     <CardGrid role="status" aria-label={label}>
-      {[0, 1, 2, 3, 4, 5].map(index => <LoadingCard key={index} />)}
+      {[0, 1, 2, 3, 4, 5].map(index => <LoadingCard key={index} $ratio={ratio} />)}
     </CardGrid>
   )
 }

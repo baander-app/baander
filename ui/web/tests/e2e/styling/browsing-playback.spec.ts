@@ -286,8 +286,7 @@ for (const width of [390, 1280]) {
     test.setTimeout(120_000)
     await page.setViewportSize({ width, height: 900 })
     for (const [route, title] of [
-      ['/movies', 'Movies'], ['/tv', 'TV Shows'], ['/podcasts', 'Podcasts'],
-      ['/concerts', 'Concerts'],
+      ['/movies', 'Movies'], ['/tv', 'TV Shows'], ['/concerts', 'Concerts'],
     ]) {
       await spaNavigate(page)(route)
       const identity = page.getByRole('heading', { name: title, exact: true })
