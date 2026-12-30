@@ -563,9 +563,6 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- The website's `vercel` CLI went from 65.9.0 to 69.10.0. Linking the project and a dry run
-  of the prebuilt deployment work with it; the next website deployment is its first real
-  one.
 - Playwright stays at 1.64.1 until the browser image in `tooling-defaults.json` moves with
   it; 1.66.1 is within the ranges of `ui/web` and `tests/e2e`.
 
@@ -748,8 +745,6 @@ receiver is identified, and AirPlay hardware acceptance is outstanding.
   folders a start left out or a scan could not judge; the console and the controller's log
   do. A web worker that is killed leaves the clients it was sending a film to waiting until
   the heartbeat closes their connections after 300 seconds; a worker that reloads does not.
-  `baander.app` serves `install.sh`, so the website goes live with these texts once the
-  published images hold `bin/check-media-folders.php`.
 - **Turnkey Compose.** The one-command installer has run through a pipe with the published
   images on AMD64
   ([record](docs-book/part-1-operator-guide/getting-started/installation.md#media-folders-in-place-2026-12-27)).
