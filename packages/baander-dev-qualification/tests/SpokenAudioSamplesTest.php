@@ -9,6 +9,7 @@ use Baander\Process\Execution\EngineExecutor;
 use Baander\Process\Execution\ExecutionContext;
 use Baander\Process\Execution\ProcessSpec;
 use Baander\Process\Execution\RunningProcess;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 
 final class SpokenAudioSamplesTest extends TestCase
@@ -50,6 +51,7 @@ final class SpokenAudioSamplesTest extends TestCase
         rmdir($this->folder);
     }
 
+    #[RequiresPhpExtension('curl')]
     public function testDownloadsOnlyWhatIsMissingAndNamesNobody(): void
     {
         $path = $this->folder . '/Book/chapter.mp3';
@@ -61,6 +63,7 @@ final class SpokenAudioSamplesTest extends TestCase
         self::assertStringEqualsFile($this->folder . '/agents', "baander-samples\n");
     }
 
+    #[RequiresPhpExtension('curl')]
     public function testKeepsNoFileWhoseChecksumDiffers(): void
     {
         $problem = SpokenAudioSamples::fetch($this->sample('other'), $this->folder . '/Book/chapter.mp3');
