@@ -4,15 +4,19 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
 import app.baander.core.GroupedList
 import app.baander.core.Item
 import app.baander.core.LongList
 import app.baander.core.News
+import app.baander.core.Reading
 import app.baander.core.dateWords
 import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.playing.Playing
+import kotlinx.coroutines.Job
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /** The audiobooks and podcasts of an account. Each list is read when its page opens, and stays for the way back. */
@@ -99,6 +103,37 @@ class ShowModel(private val core: ClientCore, private val news: News, private va
 
     fun setOrder(oldestFirst: Boolean) = news.work { core.perform("podcasts.setOrder", "showId" to id, "oldestFirst" to oldestFirst) }
 
+    /** What the member has just chosen. Once the server has it, [before] is the reading of the show that does not say so yet. */
+    private class ChosenSpeed(val speed: Double?, val before: Reading? = null)
+
+    private var chosenSpeed by mutableStateOf<ChosenSpeed?>(null)
+
+    /**
+     * The speed of this show, or null while it follows the default one. What the member has chosen counts at once, until the
+     * show has been read again or the server has refused it.
+     */
+    val speed: Double?
+        get() {
+            val chosen = chosenSpeed
+            val counts = chosen != null && (chosen.before == null || chosen.before === show.reading)
+            return if (counts) chosen.speed else speedIn(show.reading)
+        }
+
+    private fun speedIn(reading: Reading) =
+        reading.value?.item("choice")?.takeIf { choice -> choice.json["speed"].let { it != null && it != JsonNull } }?.number("speed")
+
     /** Without a [speed] the show follows the default one again. */
-    fun setSpeed(speed: Double?) = news.work { core.perform("podcasts.setSpeed", "showId" to id, "speed" to speed) }
+    fun setSpeed(speed: Double?): Job {
+        val chosen = ChosenSpeed(speed)
+        chosenSpeed = chosen
+        return news.work {
+            try {
+                core.perform("podcasts.setSpeed", "showId" to id, "speed" to speed)
+                if (chosenSpeed === chosen) chosenSpeed = ChosenSpeed(speed, show.reading).takeIf { speedIn(show.reading) != speed }
+            } catch (failure: ClientFailure) {
+                if (chosenSpeed === chosen) chosenSpeed = null
+                throw failure
+            }
+        }
+    }
 }

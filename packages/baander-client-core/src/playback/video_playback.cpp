@@ -357,6 +357,12 @@ void VideoPlayback::stop()
     setState(VideoState::Idle);
 }
 
+void VideoPlayback::reportPlace()
+{
+    // A file of this device keeps its place here, and stop() stores it.
+    if (isActive() && !presentation_) progress_.leave(playhead(), now());
+}
+
 void VideoPlayback::retry()
 {
     if (!request_.videoId.empty()) play(request_);

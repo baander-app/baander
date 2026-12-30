@@ -122,7 +122,9 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
         fail("Playback was interrupted and could not reconnect. Press play to try again.");
     });
     scope_.connect(sources_.resolved, [this](const std::string &track) { const Update update(*this); change_.resolvedTrack = track; });
-    scope_.connect(sources_.progressed, [this](const std::string &track) { progressed(track); });
+    scope_.connect(sources_.progressed, [this](const std::string &track) {
+        if (track == this->track()) progressed();
+    });
     scope_.connect(sources_.preparing, [this](const std::string &file) { const Update update(*this); awaitPreparation(file); });
 
     scope_.connect(settings_.audibleChanged, [this] { setAudioPreferences(AudioPreferences::fromPayload(settings_.audible())); });
@@ -164,6 +166,7 @@ PlayerHandlers MusicPlayback::handlers()
         .sampleRate = during(&MusicPlayback::sampleRateFound),
         .pauseChanged = during(&MusicPlayback::pausedByPlayer),
         .waitingChanged = during(&MusicPlayback::waitingChanged),
+        .loading = during(&MusicPlayback::loading),
         .exactnessChanged = scope_.callback([this] { const Update update(*this); change_.exactness = true; }),
         .outputsChanged = scope_.callback([this](std::vector<AudioOutput> outputs) { outputs_.setAvailable(std::move(outputs)); }),
         .bufferWanted = during(&MusicPlayback::bufferWanted),
@@ -1419,6 +1422,12 @@ void MusicPlayback::waitingChanged(ItemId id, bool waiting)
     updateStall();
 }
 
+void MusicPlayback::loading(ItemId id)
+{
+    // A station can send for ever and never play.
+    if (id == current_ && !radio_) progressed();
+}
+
 void MusicPlayback::bufferWanted(BufferId id)
 {
     std::set<BufferId> read;
@@ -1529,9 +1538,8 @@ void MusicPlayback::stalled()
     else interrupted(StreamRecovery::Cause::Stall, position_);
 }
 
-void MusicPlayback::progressed(const std::string &track)
+void MusicPlayback::progressed()
 {
-    if (track != this->track()) return;
     recovery_.progressed();
     if (stall_.isActive()) stall_.start(StreamRecovery::kStep);
 }

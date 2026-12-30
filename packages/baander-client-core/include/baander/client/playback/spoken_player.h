@@ -108,8 +108,6 @@ private:
     double rate_ = 1;
     /** The next play begins at the beginning. */
     bool ended_ = false;
-    /** Something was heard that no report tells of. */
-    bool unreported_ = false;
     std::optional<WallTime> reportedAt_;
     /** The next place that the player reaches is where the member went. */
     bool seeks_ = false;

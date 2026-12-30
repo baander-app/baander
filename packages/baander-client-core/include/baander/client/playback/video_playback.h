@@ -252,6 +252,8 @@ public:
     bool selectAudio(int stream);
     bool selectSubtitle(VideoSubtitle subtitle);
     /** Moves the subtitles against the picture, within ten seconds; positive is later. */
+    /** Reports how far the title was watched since the last report, while it plays on, because the account is about to leave. */
+    void reportPlace();
     void setSubtitleOffset(int milliseconds);
     void setAudioOffset(int milliseconds);
     /** From 0 to 1. */

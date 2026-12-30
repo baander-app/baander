@@ -583,7 +583,12 @@ enum
     /** 1 when the screen shows the picture in high dynamic range, 0 when it does not. */
     BAANDER_ITEM_HDR = 15,
     /** 1 when the sound output decodes the sound itself, 0 when the player does. */
-    BAANDER_ITEM_PASSTHROUGH = 16
+    BAANDER_ITEM_PASSTHROUGH = 16,
+    /**
+     * Bytes of the item arrive. A player that can tell says so, at most once a second, while the item opens or waits.
+     * Without it an item that brings no sound for ten seconds counts as interrupted, and is opened again.
+     */
+    BAANDER_ITEM_LOADING = 17
 };
 
 /** Why an item ended. */

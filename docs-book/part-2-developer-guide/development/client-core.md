@@ -120,6 +120,12 @@ In an app of the C interface music, radio and films wait for up to ten minutes, 
 household; the Qt client's music waits for two, and its films and its TV mode do not wait. After that
 playback stops until somebody plays it again. A pause ends the wait, so nothing starts by itself afterwards.
 
+A song or a book that brings no sound for ten seconds counts as interrupted too. A player that can tell says with
+`PlayerHandlers::loading` that bytes arrive, and the ten seconds begin again. A long book in one MP4 file needs that on a
+slow connection: at 40 hours the table at its end has 25 MB, all of which comes before the first sound, and each new
+attempt would read it from the beginning. Android's player says so. libmpv knows how fast it reads only once a file is
+open, and the Qt client does not pass that on.
+
 `network.changed` ends a wait at once. A stream that breaks after it counts as interrupted by the change,
 and the core does not take the file for one that the player cannot read. A film that waits for a yes because
 of the quality limit goes on waiting for it.

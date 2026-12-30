@@ -8,9 +8,9 @@ import app.baander.SampleLibrary
 
 /** What the core says while something plays, for the albums and films of the sample library. */
 object SamplePlaying {
-    const val PHONE = """{"id":"phone","name":"Pixel 8","kind":"mobile","local":true"""
-    const val TV = """{"id":"tv","name":"Living room TV","kind":"tv","local":false"""
-    const val STUDY = """{"id":"study","name":"Study","kind":"browser","local":false,"active":false,"compatible":true}"""
+    const val PHONE = """{"id":"phone","name":"Pixel 8","kind":"mobile","local":true,"plays":["song","video","spoken"]"""
+    const val TV = """{"id":"tv","name":"Living room TV","kind":"tv","local":false,"plays":["song","video"]"""
+    const val STUDY = """{"id":"study","name":"Study","kind":"browser","local":false,"active":false,"compatible":true,"plays":["song","video","spoken"]}"""
 
     /** The strip, by what a press on it does. */
     val strip = SemanticsMatcher("opens what is playing") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Open what is playing" }

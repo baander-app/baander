@@ -347,6 +347,12 @@ class PlayerEvents internal constructor(private val core: Core, private val item
     /** Whether the sound output decodes the sound itself. */
     fun passthrough(used: Boolean) = report(16, used)
 
+    /**
+     * Bytes of the item arrive. A player that can tell says so, at most once a second, while the item opens or waits.
+     * Without it an item that brings no sound for ten seconds counts as interrupted, and is opened again.
+     */
+    fun loading() = report(17)
+
     /** The item needs the bytes of its buffer, once for each buffer. */
     fun needsBuffer() {
         if (buffer != null) core.report(Core.BUFFER_WANTED, buffer)

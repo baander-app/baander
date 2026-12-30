@@ -387,6 +387,7 @@ private:
     void sampleRateFound(ItemId id, int rate);
     void pausedByPlayer(ItemId id, bool paused);
     void waitingChanged(ItemId id, bool waiting);
+    void loading(ItemId id);
     void bufferWanted(BufferId id);
 
     void queueChanged(const QueueChange &change);
@@ -472,7 +473,7 @@ private:
     void retrySource(double position);
     void updateStall();
     void stalled();
-    void progressed(const std::string &track);
+    void progressed();
 
     bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem && !playsFiles(); }
     void maybeFade();

@@ -755,9 +755,11 @@ private:
         };
         const bool stale = body["expectedRevision"].integer() != revision;
         const Reply conflict = refusal(409, "Playback revision conflict.");
+        const Reply unplayable = refusal(409, "The destination cannot play this media kind.");
         if (path == "/api/session/transfer") {
             if (transferResults_.contains(request)) return result("transferResult", transferResults_);
             if (stale) return conflict;
+            if (!plays(body["targetIncarnationId"].string(), body["media"].isObject() ? body["media"] : media)) return unplayable;
             beginTransfer(body["targetIncarnationId"].string(), request, body);
             return result("transferResult", transferResults_);
         }
@@ -783,12 +785,20 @@ private:
             if (controlResults_.contains(request)) return result("requestResult", controlResults_);
             if (stale) return conflict;
             if (!transfer.empty()) return refusal(409, "Playback controls wait for transfer reconciliation.");
+            if (!active.empty() && !plays(active, body["media"])) return unplayable;
             carryOut(body, request);
             Reply reply = result("requestResult", controlResults_);
             reply.delay = controlDelay;
             return reply;
         }
         return refusal(404, "Not found.");
+    }
+
+    /** The device of this registration has declared that it can play such media. */
+    bool plays(std::string_view incarnation, const Json &title)
+    {
+        const Endpoint *endpoint = byIncarnation(incarnation);
+        return !title.isObject() || endpoint == nullptr || std::ranges::contains(endpoint->capabilities.items(), title["kind"]);
     }
 
     void carryOut(const Json &body, const std::string &request)

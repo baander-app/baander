@@ -13,6 +13,7 @@ internal interface ItemReports {
     fun duration(seconds: Double)
     fun sampleRate(rate: Int)
     fun waiting(waiting: Boolean)
+    fun loading()
 
     /** From any thread. */
     fun needsBuffer()
@@ -35,6 +36,7 @@ internal class ReportsToClient(private val events: PlayerEvents) : FilmReports {
     override fun duration(seconds: Double) = events.duration(seconds)
     override fun sampleRate(rate: Int) = events.sampleRate(rate)
     override fun waiting(waiting: Boolean) = events.waiting(waiting)
+    override fun loading() = events.loading()
     override fun needsBuffer() = events.needsBuffer()
     override fun buffered(seconds: Double) = events.buffered(seconds)
     override fun frameRate(rate: Double) = events.frameRate(rate)

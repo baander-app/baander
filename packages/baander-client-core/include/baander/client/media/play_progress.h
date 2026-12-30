@@ -43,7 +43,7 @@ public:
     {
         title_ = std::move(title);
         lastTick_.reset();
-        wasPlaying_ = false;
+        wasPlaying_ = isUnreported_ = false;
         played_ = {};
     }
 
@@ -59,7 +59,14 @@ public:
         if (lastTick_ && wasPlaying_ && playing) played_ += std::max(milliseconds(0), now - *lastTick_);
         lastTick_ = now;
         wasPlaying_ = playing;
+        isUnreported_ = isUnreported_ || playing;
         if (playing && played_ >= kInterval) report("progress", positionSeconds, now);
+    }
+
+    /** Reports a pause here if the title has played since the last report, before somebody else has the player or the session. */
+    void leave(double positionSeconds, WallTime now)
+    {
+        if (isUnreported_) report("pause", positionSeconds, now);
     }
 
     /** The action is `progress`, `pause`, `seek` or `end`. */
@@ -67,6 +74,7 @@ public:
     {
         if (!title_.isReported() || !std::isfinite(positionSeconds) || positionSeconds < 0) return;
         played_ = {};
+        isUnreported_ = false;
         // The server drops a report that has the same time as the one before it.
         if (lastReport_) now = std::max(now, *lastReport_ + milliseconds(1));
         lastReport_ = now;
@@ -121,6 +129,8 @@ private:
     std::optional<WallTime> lastTick_;
     std::optional<WallTime> lastReport_;
     bool wasPlaying_ = false;
+    /** It has played since the last report. */
+    bool isUnreported_ = false;
     milliseconds played_{0};
     Scope scope_;
 };

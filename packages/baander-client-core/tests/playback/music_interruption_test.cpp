@@ -267,6 +267,93 @@ TEST_CASE("a source that stays silent counts as an interruption")
     CHECK(f.player.opens.back().start == 60);
 }
 
+namespace {
+
+/** The present item opens slowly from this place. */
+void arriveSlowly(Fixture &f, double start)
+{
+    REQUIRE(f.player.opens.size() == 1);
+    const auto arrives = [&f](int seconds) {
+        for (int passed = 0; passed < seconds; ++passed) {
+            f.advance(1s);
+            f.player.handlers().loading(f.player.currentId());
+        }
+    };
+    arrives(40);
+    CHECK(f.player.opens.size() == 1);
+    SUBCASE("until it opens")
+    {
+        f.player.openNow();
+        CHECK(f.playback->state() == MusicState::Playing);
+        // It waits again further on.
+        f.player.handlers().waitingChanged(f.player.currentId(), true);
+        arrives(25);
+        CHECK(f.player.opens.size() == 1);
+    }
+    SUBCASE("until nothing comes any more")
+    {
+        f.advance(9s);
+        CHECK_FALSE(f.playback->isRecovering());
+        f.advance(2s);
+        CHECK(f.playback->isRecovering());
+        REQUIRE(f.player.opens.size() == 2);
+        CHECK(f.player.opens.back().start == start);
+        // The same holds for the next connection.
+        arrives(40);
+        CHECK(f.player.opens.size() == 2);
+        f.advance(30s);
+        CHECK(f.player.opens.size() > 2);
+    }
+}
+
+} // namespace
+
+TEST_CASE("a file that arrives slowly is waited for")
+{
+    Fixture f;
+    f.patience = 10min;
+    f.restart();
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    SUBCASE("for a song")
+    {
+        f.start({song("a", 200)});
+        arriveSlowly(f, 0);
+    }
+    SUBCASE("for a book")
+    {
+        f.playback->playFiles({Json::object({{"kind", "spoken"}, {"publicId", "part-1"}, {"length", 144'000}})}, 0, 5000, false);
+        f.run();
+        arriveSlowly(f, 5000);
+    }
+}
+
+TEST_CASE("the bytes of an item that has been left count for nothing")
+{
+    Fixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.start({song("a", 200), song("b", 200)});
+    const ItemId left = f.player.currentId();
+    f.playback->next();
+    f.run();
+    for (int passed = 0; passed < 11; ++passed) {
+        f.advance(1s);
+        f.player.handlers().loading(left);
+    }
+    CHECK(f.playback->isRecovering());
+}
+
+TEST_CASE("a station that sends and never plays is given up")
+{
+    Fixture f;
+    f.player.opening = test::FakePlayer::Opening::NeverAnswers;
+    f.playback->playRadio({.url = "https://radio.baander.app/one", .title = "One", .stationId = "station-1"});
+    for (int passed = 0; passed < 120 && f.playback->state() == MusicState::Loading; ++passed) {
+        f.advance(1s);
+        f.player.handlers().loading(f.player.currentId());
+    }
+    CHECK(f.playback->state() == MusicState::Error);
+}
+
 TEST_CASE("a server that does not say how a track plays is asked again")
 {
     Fixture f;

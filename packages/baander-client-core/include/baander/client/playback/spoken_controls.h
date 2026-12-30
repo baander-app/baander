@@ -50,15 +50,18 @@ public:
     double position() const;
     /** The one that was asked for last, until the other device reports it. */
     double rate() const;
-    /** Also while it loads. */
+    /** Also while it loads and while isResuming(). */
     bool isPlaying() const;
+    /** Play was asked for, and begins once the server has said where the member was. */
+    bool isResuming() const { return resumes_; }
     const std::optional<SleepTimer> &sleepTimer() const { return sleep_; }
     /** There is a queue to come back to. */
     bool canReturnToMusic() const { return !players_.queue.state().tracks.empty(); }
 
     /**
      * Plays an item from this time, or from where the member stopped. One that is open goes on, on the device where it
-     * is. When the listener does something else before it plays, this is done without it.
+     * is, unless this is a phone or tablet and that device is only paused: then it plays here. When the listener does
+     * something else before it plays, this is done without it.
      */
     void start(const std::string &publicId, std::optional<double> seconds, Done done);
     /** Plays it on this device of the account, whichever one plays now. */
@@ -103,7 +106,11 @@ private:
     using Start = std::function<void(const PlaybackIntent &start, const Done &done)>;
 
     bool isRemote() const;
+    /** It plays or loads, and play does not only wait. */
+    bool isUnderWay() const;
     bool isHeard() const;
+    /** Play waits no longer. False when it did not. */
+    bool endResuming();
     /** Lets go of a start that waits for its answers, because the listener has done something else. */
     void dropStart();
     void prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start);
@@ -155,7 +162,8 @@ private:
     Done started_;
     /** Ends with each start. */
     Scope starting_;
-    /** Ends with each wish about the open item. */
+    bool resumes_ = false;
+    /** Ends with endResuming(). */
     Scope resuming_;
     /** Ends with each other speed. */
     Scope rating_;

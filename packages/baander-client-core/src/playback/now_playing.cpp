@@ -169,7 +169,7 @@ void NowPlaying::readMusic(PlayingItem &item) const
     if (music.radio()) readStation(item);
     else if (players_.spoken.item()) readSpoken(item);
     else readSong(item);
-    item.waiting = music.isBuffering();
+    item.waiting = item.waiting || music.isBuffering();
     item.reconnecting = music.isRecovering();
     item.message = music.errorMessage();
 }
@@ -228,6 +228,7 @@ void NowPlaying::readSpoken(PlayingItem &item) const
     item.title = "Spoken audio";
     item.rate = spoken_.rate();
     item.playing = spoken_.isPlaying();
+    item.waiting = spoken_.isResuming();
     item.preparing = !isRemote() && players_.spoken.isPreparing();
     item.volume = players_.music.volume();
     const SpokenItem *open = spoken_.item();
@@ -260,7 +261,7 @@ void NowPlaying::readRemote(PlayingItem &item) const
         readSong(item);
     }
     item.remote = true;
-    item.playing = session.isPlaying();
+    item.playing = session.isPlaying() || item.waiting;
     item.duration = session.duration();
     item.volume = session.volume().value_or(1);
 }

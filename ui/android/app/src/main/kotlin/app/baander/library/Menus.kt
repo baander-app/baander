@@ -39,7 +39,7 @@ fun artistOf(ways: Ways, album: Item): Page.Artist? = produceState<Page.Artist?>
 fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = listOfNotNull(
     *queueing(ways, Choice("song", song)),
     addToPlaylist(ways, "song", song),
-    playOn(ways, song.title) { ways.music.tracksOf(Choice("song", song)).json },
+    playOn(ways, song.title, "song") { ways.music.tracksOf(Choice("song", song)).json },
     favorite(ways, "song", song.id),
     song.text("albumId").takeIf { it.isNotEmpty() }?.let { ways.entry(R.string.menu_album, Page.Album(it)) },
     playlist?.let {
@@ -51,7 +51,7 @@ fun songMenu(ways: Ways, song: Item, playlist: Item? = null): List<MenuItem> = l
 fun albumMenu(ways: Ways, album: Item): List<MenuItem> = listOfNotNull(
     *queueing(ways, Choice("album", album)),
     addToPlaylist(ways, "album", album),
-    playOn(ways, album.title) { ways.music.tracksOf(Choice("album", album)).json },
+    playOn(ways, album.title, "song") { ways.music.tracksOf(Choice("album", album)).json },
     favorite(ways, "album", album.id),
     artistOf(ways, album)?.let { ways.entry(R.string.menu_artist, it) },
 )
@@ -60,7 +60,7 @@ fun albumMenu(ways: Ways, album: Item): List<MenuItem> = listOfNotNull(
 fun artistMenu(ways: Ways, artist: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.play(Choice("artist", artist)) },
     MenuItem(stringResource(R.string.shuffle), Lucide.Shuffle) { ways.music.play(Choice("artist", artist), shuffle = true) },
-    playOn(ways, artist.title) { ways.music.tracksOf(Choice("artist", artist)).json },
+    playOn(ways, artist.title, "song") { ways.music.tracksOf(Choice("artist", artist)).json },
     favorite(ways, "artist", artist.id),
 )
 
@@ -69,13 +69,13 @@ fun playlistMenu(ways: Ways, playlist: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(R.string.play), Lucide.Play) { ways.music.playPlaylist(playlist.id, shuffle = false) },
     MenuItem(stringResource(R.string.menu_play_next)) { ways.music.queuePlaylist(playlist.id, next = true) },
     MenuItem(stringResource(R.string.menu_add_to_queue), Lucide.Plus) { ways.music.queuePlaylist(playlist.id, next = false) },
-    playOn(ways, playlist.title) { ways.music.tracksOf(ways.music.songsOf(playlist.id)).json },
+    playOn(ways, playlist.title, "song") { ways.music.tracksOf(ways.music.songsOf(playlist.id)).json },
 )
 
 @Composable
 fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (movie.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playMovie(movie) },
-    playOn(ways, movie.title) { videoOfMovie(movie) },
+    playOn(ways, movie.title, "video") { videoOfMovie(movie) },
     favorite(ways, "movie", movie.id),
     watched(ways, "movie", movie.id, movie.isTrue("watched")),
     ways.entry(R.string.menu_details, Page.Movie(movie.id)),
@@ -84,7 +84,7 @@ fun movieMenu(ways: Ways, movie: Item): List<MenuItem> = listOfNotNull(
 @Composable
 fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (episode.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.playEpisode(episode) },
-    playOn(ways, episode.text("displayName")) { videoOfEpisode(episode) },
+    playOn(ways, episode.text("displayName"), "video") { videoOfEpisode(episode) },
     watched(ways, "episode", episode.id, episode.isTrue("watched")),
 )
 
@@ -92,7 +92,7 @@ fun episodeMenu(ways: Ways, episode: Item): List<MenuItem> = listOfNotNull(
 @Composable
 fun begunMenu(ways: Ways, begun: Item): List<MenuItem> = listOfNotNull(
     MenuItem(stringResource(if (begun.isTrue("resumes")) R.string.resume else R.string.play), Lucide.Play) { ways.viewing.goOn(begun) },
-    playOn(ways, begun.title) { videoOfBegun(begun) },
+    playOn(ways, begun.title, "video") { videoOfBegun(begun) },
     watched(ways, begun.text("titleKind"), begun.text("titleId"), isWatched = false),
     if (begun.text("titleKind") == "movie") ways.entry(R.string.menu_details, Page.Movie(begun.text("titleId"))) else null,
 )
@@ -111,12 +111,12 @@ fun stationMenu(ways: Ways, station: Item, isStarred: Boolean): List<MenuItem> =
     },
 )
 
-/** Starts it on another device, where there is one. */
+/** Starts it on another device, where there is one that can play something of this [kind]. */
 @Composable
-internal fun playOn(ways: Ways, title: String, operation: String = "playback.startOn", parameters: suspend () -> JsonObject): MenuItem? {
+internal fun playOn(ways: Ways, title: String, kind: String, parameters: suspend () -> JsonObject): MenuItem? {
     val playing = ways.personal.playing
-    if (playing.devices.others.isEmpty()) return null
-    return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, operation, parameters) }
+    if (playing.devices.choicesFor(kind).isEmpty()) return null
+    return MenuItem(stringResource(R.string.menu_play_on)) { playing.start = Start(title, kind, parameters) }
 }
 
 @Composable

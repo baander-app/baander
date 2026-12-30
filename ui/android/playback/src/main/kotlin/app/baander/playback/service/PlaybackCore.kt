@@ -84,12 +84,19 @@ data class Queue(val tracks: List<Track> = emptyList(), val index: Int = 0) {
 
 /** The state `playback.devices`, as far as it tells of a move between devices and of this one's place among them. */
 @Serializable
-data class Devices(val connected: Boolean = false, val transfer: String = "", val busy: Boolean = false, val recovery: String = "") {
+data class Devices(
+    val connected: Boolean = false,
+    val transfer: String = "",
+    val busy: Boolean = false,
+    val recovery: String = "",
+    /** A book or an episode was here before the app ended and has yet to come back. */
+    val awaitsSpoken: Boolean = false,
+) {
     /** Playback is on its way from one device to another. */
     val isMoving get() = busy || transfer.isNotEmpty()
 
     /** The position where the music stood when the app last ended has arrived, or there is none. */
-    val isRestored get() = connected && recovery.isEmpty() && transfer.isEmpty()
+    val isRestored get() = connected && recovery.isEmpty() && transfer.isEmpty() && !awaitsSpoken
 }
 
 class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {

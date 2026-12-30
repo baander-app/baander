@@ -17,10 +17,18 @@ import app.baander.client.PlayerItem
 import app.baander.client.PlayerItem.Source
 import app.baander.client.SoundStage
 import app.baander.playback.sound.SoundStages
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.Pipe
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,19 +54,32 @@ class Media3PlayerTest {
         }
     }
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val player = Media3Player(context, Looper.getMainLooper(), OkHttpClient(), stages)
+
+    /** What the server sends for a file. The others are out of reach. */
+    private val served = mutableMapOf<String, BufferedSource>()
+    private val http = OkHttpClient.Builder().addInterceptor { chain ->
+        val media = served[chain.request().url.pathSegments.last()] ?: throw IOException("Nothing is served there.")
+        Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+            .body(media.asResponseBody(contentLength = -1)).build()
+    }.build()
+    private val player = Media3Player(context, Looper.getMainLooper(), http, stages)
 
     /** All but the positions. */
     private val told = mutableListOf<String>()
+    private val positions = mutableListOf<Double>()
 
     private inner class Reports(private val item: ItemId) : ItemReports {
         override fun started() = tell("started")
         override fun settled() = tell("settled")
         override fun ended(end: End) = tell("ended $end")
-        override fun position(seconds: Double) {}
+        override fun position(seconds: Double) {
+            positions += seconds
+        }
+
         override fun duration(seconds: Double) = tell("duration $seconds")
         override fun sampleRate(rate: Int) = tell("rate $rate")
         override fun waiting(waiting: Boolean) = tell("waiting $waiting")
+        override fun loading() = tell("loading")
         override fun needsBuffer() {}
 
         private fun tell(what: String) {
@@ -182,6 +203,86 @@ class Media3PlayerTest {
         assertTrue("1 ended FINISHED" in told)
         open(song(3))
         until("3 ended FINISHED")
+    }
+
+    private fun fileAt(name: String, start: Double = 0.0) = song(1).copy(source = Source.Address("https://media.baander.app/$name"), start = start)
+
+    /** FFmpeg wrote it into a pipe, and no player can jump in such a file. */
+    private fun serveWithoutPlaces() {
+        served["without-places.mka"] = Buffer().write(checkNotNull(javaClass.getResource("/without-places.mka")).readBytes())
+    }
+
+    @Test
+    fun `a file without places plays from its beginning only`() {
+        serveWithoutPlaces()
+        player.open(fileAt("without-places.mka"), paused = false, Reports(1))
+        until("1 ended FINISHED")
+        assertTrue("1 started" in told)
+    }
+
+    @Test
+    fun `a file without places fails where another place was asked for, and tells none before that`() {
+        serveWithoutPlaces()
+        player.open(fileAt("without-places.mka", start = 1.5), paused = false, Reports(1))
+        until("1 ended FAILED")
+        pass(3000)
+        assertEquals(listOf("1 ended FAILED"), told.filterNot { it == "1 loading" })
+        assertEquals(emptyList<Double>(), positions)
+    }
+
+    @Test
+    fun `a jump in a file without places fails instead of beginning again`() {
+        serveWithoutPlaces()
+        player.open(fileAt("without-places.mka"), paused = true, Reports(1))
+        until("1 started")
+        player.seek(1, 1.5)
+        assertEquals("1 ended FAILED", told.last())
+        player.setPaused(1, false)
+        repeat(100) { pass(10) }
+        assertEquals(emptyList<Double>(), positions)
+    }
+
+    @Test
+    fun `bytes that arrive are told once a second while the song opens or waits`() {
+        val news = { told.count { it == "1 loading" } }
+        val media = Buffer().write(wav(20.0, 8000))
+        val sent = Pipe(media.size)
+        val sink = sent.sink.buffer()
+        fun send(bytes: Int) {
+            sink.write(media, bytes.toLong())
+            sink.flush()
+        }
+        // ExoPlayer reads them on a thread of its own, for which this one waits.
+        fun dripUntil(count: Int): Int {
+            var tenths = 0
+            while (news() < count) {
+                check(++tenths < 1000) { "Waited in vain for news: $told" }
+                send(1)
+                pass(100)
+            }
+            return tenths
+        }
+        served["slow.wav"] = sent.source.buffer()
+        player.open(fileAt("slow.wav"), paused = true, Reports(1))
+        dripUntil(1)
+        val tenths = dripUntil(4)
+        assertTrue("$tenths tenths of a second", tenths >= 28)
+        repeat(20) { pass(100) }
+        val before = news()
+        repeat(100) { pass(100) }
+        assertEquals("Nothing arrives any more.", before, news())
+
+        send(16_000 * 8)
+        until("1 started")
+        val whileOpening = news()
+        repeat(30) {
+            send(100)
+            pass(100)
+        }
+        assertEquals("It has enough.", whileOpening, news())
+        player.setPaused(1, false)
+        until("1 waiting true")
+        dripUntil(whileOpening + 1)
     }
 
     @Test

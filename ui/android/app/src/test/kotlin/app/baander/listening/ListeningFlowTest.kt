@@ -27,13 +27,16 @@ import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
 import app.baander.awaitGone
+import app.baander.core.perform
 import app.baander.hold
+import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.showBook
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.strip
 import app.baander.press
 import app.baander.pressTab
 import app.baander.search.answerSearches
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -166,9 +169,11 @@ class ListeningFlowTest {
         openLamp()
         compose.press("Details")
         compose.press("Play on…")
-        compose.await("Living room TV")
-        compose.press("Living room TV")
-        assertEquals("""{"item":"lamp-1","device":"tv"}""", core.last("spoken.startOn"))
+        compose.await("Study")
+        // No TV plays books.
+        compose.onNodeWithText("Living room TV").assertDoesNotExist()
+        compose.press("This phone")
+        assertEquals("""{"item":"lamp-1","device":"phone"}""", core.last("spoken.startOn"))
 
         back()
         compose.hold("The Lamp on Hollow Point")
@@ -176,6 +181,19 @@ class ListeningFlowTest {
         compose.press("Study")
         assertEquals("""{"item":"lamp-1","device":"study"}""", core.last("spoken.startOn"))
         assertEquals(null, core.last("spoken.start"))
+    }
+
+    @Test
+    fun aBookIsOfferedToNoOtherDeviceWhenThereIsOnlyATv() {
+        core.showDevices(devices = """${SamplePlaying.PHONE},"active":true},${SamplePlaying.TV},"active":false}""")
+        openLamp()
+        compose.press("Details")
+        compose.await("Mark as finished")
+        compose.onNodeWithText("Play on…").assertDoesNotExist()
+        back()
+        compose.hold("The Lamp on Hollow Point")
+        compose.await("Mark as finished")
+        compose.onNodeWithText("Play on…").assertDoesNotExist()
     }
 
     @Test
@@ -293,6 +311,36 @@ class ListeningFlowTest {
         assertEquals("""{"showId":"harbour-talk","speed":1.5}""", core.last("podcasts.setSpeed"))
         compose.press("Use the default speed, 1.25×")
         assertEquals("""{"showId":"harbour-talk"}""", core.last("podcasts.setSpeed"))
+        compose.await("Speed: 1.25×")
+    }
+
+    @Test
+    fun quickPressesOnFasterCountEach() {
+        openHarbourTalk()
+        // The server has yet to answer.
+        core.isAnswering = false
+        compose.press("Speed: 1.25×")
+        repeat(5) { compose.onNodeWithContentDescription("Faster").performClick() }
+        compose.waitUntil { core.calls.count { it.startsWith("podcasts.setSpeed") } == 5 }
+        assertEquals("""{"showId":"harbour-talk","speed":1.5}""", core.last("podcasts.setSpeed"))
+        compose.onNodeWithContentDescription("Slower").performClick()
+        compose.await("Speed: 1.45×")
+
+        core.isAnswering = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Speed: 1.45×").assertExists()
+        // Another device has chosen since.
+        runBlocking { core.perform("podcasts.setSpeed", "showId" to "harbour-talk", "speed" to 2.0) }
+        compose.await("Speed: 2×")
+    }
+
+    @Test
+    fun aSpeedThatTheServerRefusesGoesBack() {
+        core.refuse("podcasts.setSpeed", "Could not change the speed of the show. Try again.")
+        openHarbourTalk()
+        compose.press("Speed: 1.25×")
+        compose.press("1.5×")
+        compose.await("Could not change the speed of the show. Try again.")
         compose.await("Speed: 1.25×")
     }
 

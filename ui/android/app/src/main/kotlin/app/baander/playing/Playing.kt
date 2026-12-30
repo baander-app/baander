@@ -38,6 +38,8 @@ data class Device(
     val active: Boolean = false,
     /** It can play what plays now. */
     val compatible: Boolean = true,
+    /** What it can play at all: `song`, `video` and `spoken`. */
+    val plays: List<String> = emptyList(),
 )
 
 /** The state `playback.devices`: where playback can move to, and what became of a move. */
@@ -57,7 +59,8 @@ data class Devices(
     val recovery: String = "",
     val recoveryRetryable: Boolean = false,
 ) {
-    val others get() = devices.filterNot(Device::local)
+    /** The devices for something of this [kind], or none when only this one can play it. */
+    fun choicesFor(kind: String) = devices.filter { kind in it.plays }.takeUnless { it.all(Device::local) }.orEmpty()
 
     /** The device that playback was moved to has not said whether it plays. */
     val isUncertain get() = transfer == "uncertain"
@@ -85,8 +88,13 @@ data class Queue(
     }
 }
 
-/** Something to play for which a person chooses the device. [parameters] reads what the core's [operation] takes besides that. */
-class Start(val title: String, val operation: String = "playback.startOn", val parameters: suspend () -> JsonObject)
+/**
+ * Something to play for which a person chooses the device: a `song`, a `video` or something `spoken`, by its [kind].
+ * [parameters] reads what the core takes besides the device.
+ */
+class Start(val title: String, val kind: String, val parameters: suspend () -> JsonObject) {
+    val operation get() = if (kind == "spoken") "spoken.startOn" else "playback.startOn"
+}
 
 /**
  * What plays, here or on another device of the person, and what they can do with it. It is nothing while the app has no

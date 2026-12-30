@@ -83,7 +83,7 @@ struct Program
         const PlaybackDevice device{.id = kDevice,
                                     .name = "Study",
                                     .kind = std::move(kind),
-                                    .capabilities = {"song", "video", "volume"},
+                                    .capabilities = {"song", "video", "spoken", "volume"},
                                     .pageId = in.clock.loop.uuid()};
         session = std::make_unique<PlaybackSessionClient>(in.clock.loop, log, authority, player, songs, store, device, timings);
         player.changed = [this] {
@@ -993,9 +993,9 @@ TEST_CASE("another device's playback is shown and controlled")
     CHECK(program.session->volume() == 0.4);
     CHECK(program.session->destinations() == std::vector<PlaybackDestination>{
         {.incarnationId = world.server.client()->incarnationId, .name = "Study", .kind = "browser", .local = true,
-         .active = false, .compatible = true},
+         .active = false, .compatible = true, .plays = {"song", "video", "spoken"}},
         {.incarnationId = world.server.device("Kitchen").incarnationId, .name = "Kitchen", .kind = "browser", .local = false,
-         .active = true, .compatible = true},
+         .active = true, .compatible = true, .plays = {"song", "video"}},
     });
 
     int moved = 0;
@@ -1166,16 +1166,60 @@ TEST_CASE("a book on the other device is named")
 {
     World world;
     playBook(world, 1.5);
+    world.server.addDevice("TV", "tv");
     Program program(world);
     REQUIRE(program.join());
     CHECK(program.until([&] { return program.session->spokenItem().has_value(); }));
     CHECK(program.session->spokenItem()->title == "The Lighthouse Keeper");
     CHECK(program.session->spokenItem()->files.size() == 2);
     CHECK(program.session->duration() == 7200);
-    // The kitchen's queue stands beside it, and this device cannot take the book over.
+    // The kitchen's queue stands beside it.
     CHECK(program.mirrors.back().titles == Strings{"Title a", "Title b"});
-    CHECK(program.session->destinations().front() == PlaybackDestination{
-        .incarnationId = world.server.client()->incarnationId, .name = "Study", .kind = "browser", .local = true, .active = false, .compatible = false});
+    const std::vector<PlaybackDestination> devices = program.session->destinations();
+    CHECK(devices.front() == PlaybackDestination{.incarnationId = world.server.client()->incarnationId, .name = "Study", .kind = "browser",
+                                                 .local = true, .active = false, .compatible = true, .plays = {"song", "video", "spoken"}});
+    // The TV cannot take the book over.
+    CHECK(devices.back() == PlaybackDestination{.incarnationId = world.server.device("TV").incarnationId, .name = "TV", .kind = "tv",
+                                                .local = false, .active = false, .compatible = false, .plays = {"song", "video"}});
+}
+
+TEST_CASE("a title that the device with the playback cannot play starts here")
+{
+    World world;
+    world.server.addDevice("TV", "tv");
+    std::string kind = "mobile";
+    std::string state = "playing";
+    SUBCASE("on a phone beside a TV that plays") {}
+    SUBCASE("on a computer beside a TV that plays") { kind = "browser"; }
+    SUBCASE("on a computer beside a TV that is paused")
+    {
+        kind = "browser";
+        state = "paused";
+    }
+    world.server.playOn("TV", {"a", "b"}, 0, 5, state);
+    Program program(world, {}, kind);
+    REQUIRE(program.join());
+    REQUIRE(program.untilRemote());
+
+    const PlaybackIntent book{.action = Action::Load, .media = Json::object({{"kind", "spoken"}, {"publicId", "book-1"}}), .value = 90, .rate = 1.25};
+    CHECK(program.authority.offer(book));
+    REQUIRE(program.until([&] { return world.server.clientIsActive() && !program.session->isBusy(); }));
+    CHECK(world.server.media == book.media);
+    CHECK(world.server.position == 90);
+    CHECK(world.server.rate == 1.25);
+    CHECK(world.server.desired == "playing");
+    CHECK(world.server.device("TV").observed == "paused");
+    CHECK(program.player.held.media == book.media);
+    CHECK(program.player.state.state == "playing");
+    CHECK(program.failures.empty());
+    CHECK(world.server.bodies("/api/session/control").empty());
+
+    // What the TV can play goes there, as before.
+    world.server.playOn("TV", {"a", "b"}, 0, 5);
+    REQUIRE(program.untilRemote());
+    CHECK(program.authority.offer(album({"c"})));
+    CHECK(program.until([&] { return world.server.media == FakePlaybackServer::song("c"); }));
+    CHECK(program.session->activeName() == "TV");
 }
 
 TEST_CASE("clearing the queue leaves a book on the other device alone")
@@ -1841,6 +1885,66 @@ TEST_CASE("a restart brings an interrupted book back paused, and no film")
     } else {
         CHECK(program.player.calls.empty());
     }
+}
+
+namespace {
+
+/** The app ends while this plays, and starts again without a connection. */
+void restartOffline(const std::string &kind)
+{
+    const bool isBook = kind == "spoken";
+    const Json media = Json::object({{"kind", kind}, {"publicId", "item-1"}});
+    World world;
+    {
+        Program program(world);
+        REQUIRE(program.join());
+        CHECK_FALSE(program.session->awaitsSpoken());
+        program.player.held = {.media = media, .queue = {"item-1"}, .loaded = true, .busy = true};
+        program.player.state = {.state = "playing", .position = 5, .volume = 1.0};
+        program.player.changed();
+        REQUIRE(program.untilPublished());
+    }
+    world.server.lapseClients();
+    world.server.intercept = [](const auto &) { return FakePlaybackServer::Reply{.status = 0, .error = HttpError::Unreachable}; };
+    Program program(world);
+    program.start();
+    world.clock.advance(1min);
+    CHECK(program.session->awaitsSpoken() == isBook);
+
+    SUBCASE("until it comes with the connection")
+    {
+        world.server.intercept = nullptr;
+        bool isEarly = false;
+        REQUIRE(program.until([&] {
+            const bool isBack = program.player.held.loaded;
+            isEarly = isEarly || (isBook && !isBack && !program.session->awaitsSpoken());
+            return isBack && world.server.clientIsActive();
+        }));
+        CHECK_FALSE(isEarly);
+        CHECK(program.player.held.media == media);
+    }
+    SUBCASE("until another device turns out to have the session")
+    {
+        world.server.addDevice("Kitchen");
+        world.server.playOn("Kitchen", {"z"}, 0, 0);
+        world.server.intercept = nullptr;
+        REQUIRE(program.untilRemote());
+    }
+    SUBCASE("until the server refuses to give it back")
+    {
+        world.server.intercept = refusing("/api/session/recover-local", 409, "Local recovery is unavailable.");
+        REQUIRE(program.until([&] { return program.session->isConnected(); }));
+    }
+    SUBCASE("until something else is played") { program.player.listenerPlays({"c"}, 0); }
+    CHECK_FALSE(program.session->awaitsSpoken());
+}
+
+} // namespace
+
+TEST_CASE("a restart says that a book played last, and no song")
+{
+    SUBCASE("a book") { restartOffline("spoken"); }
+    SUBCASE("a song") { restartOffline("song"); }
 }
 
 TEST_CASE("an entry of an earlier client is recovered")

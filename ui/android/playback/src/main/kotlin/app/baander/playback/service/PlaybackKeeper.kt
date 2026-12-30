@@ -105,6 +105,15 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private var starting: Job? = null
     private var hasPlayed = false
 
+    /** Before the app ended a book or an episode played last. */
+    private var wasSpokenLast = false
+
+    /** This is the queue of songs, which is not what the person means with a play button outside the app. */
+    private fun isOldQueue(now: Playback) = wasSpokenLast && !hasPlayed && !now.isSpoken
+
+    /** What there is to play here. The core is asked anew, because the news of the devices can come before that of the music. */
+    private suspend fun whatIsHere(): Playback? = core.playback.firstOrNull()?.takeIf { it.isHere && !isOldQueue(it) }
+
     /** Android asks what was played last. */
     private var isAsked = false
 
@@ -179,6 +188,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         scope.launch {
             core.devices.collect {
                 devices.value = it
+                if (it.awaitsSpoken) wasSpokenLast = true
                 update()
             }
             // A household has no other devices, and so no music that could have moved to one.
@@ -206,14 +216,14 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         if (now.playsHere) {
             hasPlayed = true
             isPutAway = false
-            if (!before.playsHere) askToBeHeard()
+            if (!before.playsHere || now.isSpoken != before.isSpoken) askToBeHeard()
         }
         update()
     }
 
     // The sound of others
 
-    private fun askToBeHeard() = when (focus.request()) {
+    private fun askToBeHeard() = when (focus.request(playback.value.isSpoken)) {
         AudioFocus.Answer.GRANTED -> isHeld = false
         AudioFocus.Answer.LATER -> hold()
         AudioFocus.Answer.REFUSED -> pause()
@@ -257,8 +267,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
 
     /**
      * Plays once Android lets this app be heard, for which its service has to be in the foreground. In an app that has just
-     * started it also waits for the [place]. When that says that the music has moved to another device, nothing plays: the
-     * person may be far from there.
+     * started it also waits for the [place], and for a book or an episode as long as the core waits with music for the
+     * network. When the music has moved to another device or the book does not come, nothing plays: the person may be far
+     * from that device, and has not asked for the songs of before.
      */
     internal fun play() = start("playback.play")
 
@@ -269,8 +280,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         starting = scope.launch(Dispatchers.Main) {
             if (!isVisible) withTimeoutOrNull(FOREGROUND_LIMIT) { foregrounds.first { it > foregroundsBefore } }
             place()
-            // Asked anew, because the news of the devices can come before that of the music.
-            if (core.playback.firstOrNull()?.isHere == true) {
+            if (devices.value.awaitsSpoken) withTimeoutOrNull(SPOKEN_LIMIT) { isThere.first { it } }
+            if (whatIsHere() != null) {
                 tell(name, *parameters)
                 withTimeoutOrNull(ANSWER_LIMIT) { playback.first { it.playsHere } }
             }
@@ -285,9 +296,10 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
      * connection, and so does a book or an episode at all.
      */
     private suspend fun place() {
-        val isThere = combine(playback, devices) { now, devices -> now.kind.isNotEmpty() && (hasPlayed || devices.isRestored) }
         withTimeoutOrNull(PLACE_LIMIT) { isThere.first { it } }
     }
+
+    private val isThere = combine(playback, devices) { now, devices -> now.kind.isNotEmpty() && (hasPlayed || devices.isRestored) }
 
     internal fun next() = skip("playback.next")
     internal fun previous() = skip("playback.previous")
@@ -325,7 +337,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
             isAsked = false
             update()
         }
-        return playback.value.takeIf { it.isHere && !it.isVideo }
+        return whatIsHere()?.takeUnless(Playback::isVideo)
     }
 
     /** The service is in the foreground. */
@@ -362,7 +374,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
 
     private fun show(now: Playback): Shown {
         if (isAsleep) return Shown()
-        val music = now.takeIf { it.isHere && !it.isVideo && !isPutAway }
+        val music = now.takeIf { it.isHere && !it.isVideo && !isPutAway && !isOldQueue(it) }
         val plays = music?.playsHere == true
         val wants = plays || (music != null && isHeld) || starting != null || moving.isRunning
         val reason = if (starting != null) Shown.Reason.STARTS else Shown.Reason.MOVES.takeIf { moving.isRunning }
@@ -464,7 +476,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         val FOREGROUND_LIMIT: Duration = 2.seconds
         val PLACE_LIMIT: Duration = 10.seconds
 
-        /** Before a book plays, the core asks for up to three seconds whether it was heard on another device. */
+        /** As long as the core lets music that plays wait for the network. */
+        val SPOKEN_LIMIT: Duration = 10.minutes
         val ANSWER_LIMIT: Duration = 5.seconds
     }
 }

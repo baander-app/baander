@@ -193,7 +193,7 @@ struct WholeDevice : DeviceFixture
     } lock;
     RecoveryStore store{clock.loop, storage, log, lock, kDevice};
     PlaybackSessionClient session{clock.loop, log, authority, commands, songs, store,
-                                  {.id = kDevice, .name = "Study", .kind = deviceKind, .capabilities = {"song", "video", "volume"}, .pageId = clock.loop.uuid()}};
+                                  {.id = kDevice, .name = "Study", .kind = deviceKind, .capabilities = {"song", "video", "spoken", "volume"}, .pageId = clock.loop.uuid()}};
     PartyClient parties{clock.loop};
     DevicePartyPlayer partyPlayer{players, session};
     PartyPlayback partyPlayback{clock.loop, parties, partyPlayer, authority, kDevice};

@@ -66,7 +66,6 @@ import app.baander.library.rowPadding
 import app.baander.playing.Speeds
 import app.baander.playing.rateText
 import app.baander.search.wordsAtPauses
-import kotlinx.serialization.json.JsonNull
 
 /** What somebody can go on with and the shows on a shelf each, and all episodes below them, the newest first. */
 @Composable
@@ -144,7 +143,7 @@ fun PodcastShowPage(model: ShowModel, ways: Ways, onBack: () -> Unit) = SpokenPa
                     Box(Modifier.padding(horizontal = BaanderTheme.pageMargin)) {
                         FieldAndButtons({ WordsOf(field, stringResource(R.string.episodes_hint), it) }) {
                             OrderOfShow(model, show)
-                            SpeedOfShow(model, show, ways)
+                            SpeedOfShow(model, ways)
                         }
                     }
                 }
@@ -198,9 +197,9 @@ private fun ColumnScope.SpeedsOfShow(model: ShowModel, speed: Double, own: Boole
 }
 
 @Composable
-private fun SpeedOfShow(model: ShowModel, show: Item, ways: Ways) {
+private fun SpeedOfShow(model: ShowModel, ways: Ways) {
     val default = model.defaultSpeed.value?.number("speed")?.takeIf { it > 0 } ?: 1.0
-    val own = show.item("choice")?.takeIf { it.json["speed"].let { speed -> speed != null && speed != JsonNull } }?.number("speed")
+    val own = model.speed
     val speed = own ?: default
     ChoiceButton(Lucide.Gauge, stringResource(R.string.speed_of, rateText(speed)), stringResource(R.string.speed_of_show)) { onDone ->
         SpeedsOfShow(model, speed, own != null, default, ways, onDone)

@@ -118,9 +118,9 @@ internal fun spokenMenu(ways: Ways, item: Item): List<MenuItem> {
     )
 }
 
-/** Starts it on another device, where there is one. */
+/** Starts it on another device, where there is one for it. A TV plays no books. */
 @Composable
-internal fun playElsewhere(ways: Ways, item: Item) = playOn(ways, item.title, "spoken.startOn") { parametersOf("item" to item.id) }
+internal fun playElsewhere(ways: Ways, item: Item) = playOn(ways, item.title, "spoken") { parametersOf("item" to item.id) }
 
 @Composable
 private fun playTextOf(item: Item, isPlaying: Boolean) = if (isPlaying) stringResource(R.string.pause) else item.text("playText")

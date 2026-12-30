@@ -521,6 +521,7 @@ void AppController::handleDesktopSigningOut()
 {
     // These reports need the session that signing out revokes.
     spoken_.reportPlace();
+    players_.video.reportPlace();
     playbackSession_->leave();
     desktopReports_.discard();
 }

@@ -492,6 +492,166 @@ TEST_CASE("play goes back a little after a pause")
     }
 }
 
+namespace {
+
+/** A phone on which the book stands paused for ten minutes, there or on a device in the kitchen, before play. Its server answers after two seconds. */
+struct AskingFixture : Fixture
+{
+    explicit AskingFixture(bool isElsewhere) : Fixture("jam", "mobile")
+    {
+        if (isElsewhere) {
+            REQUIRE(playsElsewhere(5010));
+        } else {
+            REQUIRE(join());
+            REQUIRE(plays(5000));
+            playFor(10);
+        }
+        now.pause();
+        REQUIRE(until([this] { return !now.item().playing && server.observed == "paused"; }));
+        clock.advance(10min);
+        data[kBook].delay = 2s;
+        from = now.position();
+        now.play();
+        clock.advance(100ms);
+    }
+
+    double from = 0;
+};
+
+void playAndWait(bool isElsewhere)
+{
+    AskingFixture f(isElsewhere);
+    CHECK(f.now.item().playing);
+    CHECK(f.now.item().waiting);
+    f.clock.advance(1s);
+    CHECK(f.now.position() == f.from);
+    CHECK(f.controls.isPlaying());
+    // Nothing sounds yet, so no other device hears of it.
+    CHECK(f.server.observed == "paused");
+
+    SUBCASE("until it plays")
+    {
+        // The second play asks for nothing new.
+        f.now.play();
+        const int jumps = f.jumps;
+        f.clock.advance(950ms);
+        CHECK(f.until([&] { return f.now.item().playing && !f.now.item().waiting; }));
+        CHECK(f.controls.isPlaying());
+        CHECK(f.now.position() == doctest::Approx(f.from - 10).epsilon(0.002));
+        CHECK(f.jumps > jumps);
+        CHECK(f.server.clientIsActive() != isElsewhere);
+    }
+    SUBCASE("until the button is pressed again")
+    {
+        f.now.togglePause();
+        f.clock.advance(50ms);
+        CHECK_FALSE(f.now.item().playing);
+        CHECK_FALSE(f.now.item().waiting);
+        f.clock.advance(10s);
+        CHECK_FALSE(f.controls.isPlaying());
+        CHECK(f.now.position() == f.from);
+    }
+    SUBCASE("until another book is chosen")
+    {
+        f.answersLate("book-2", 4s);
+        f.controls.start("book-2", {}, {});
+        const auto opens = f.musicPlayer.opens.size();
+        f.clock.advance(3s);
+        CHECK_FALSE(f.controls.isPlaying());
+        CHECK(f.musicPlayer.opens.size() == opens);
+        CHECK(f.until([&] { return f.spoken.isOpen("book-2") && f.spoken.state() == MusicState::Playing; }));
+    }
+}
+
+void playAndGoElsewhere(bool isElsewhere)
+{
+    AskingFixture f(isElsewhere);
+    double target = 0;
+    SUBCASE("with a skip")
+    {
+        f.controls.skipBack();
+        target = f.from - 15;
+    }
+    SUBCASE("with the slider")
+    {
+        f.now.seek(7000);
+        target = 7000;
+    }
+    SUBCASE("with the next chapter")
+    {
+        f.now.next();
+        target = 6000;
+    }
+    SUBCASE("with a chapter of the list")
+    {
+        f.controls.playChapter(2);
+        target = 2400;
+    }
+    f.clock.advance(1s);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.controls.position() >= target);
+    CHECK(f.controls.position() < target + 3);
+    // The answer comes too late to move it.
+    f.clock.advance(2s);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.controls.position() < target + 6);
+}
+
+} // namespace
+
+TEST_CASE("play that asks for the place first is shown at once as playing that waits")
+{
+    SUBCASE("on this device") { playAndWait(false); }
+    SUBCASE("on another one") { playAndWait(true); }
+}
+
+TEST_CASE("a place that is chosen before the server has said where the member was plays at once")
+{
+    SUBCASE("on this device") { playAndGoElsewhere(false); }
+    SUBCASE("on another one") { playAndGoElsewhere(true); }
+}
+
+TEST_CASE("play that waits here ends when another device plays the book meanwhile")
+{
+    Fixture f("jam", "mobile");
+    f.server.addDevice("Kitchen").capabilities = Json::array({"song", "video", "spoken"});
+    REQUIRE(f.join());
+    REQUIRE(f.plays(5000));
+    f.now.pause();
+    REQUIRE(f.until([&] { return f.server.observed == "paused"; }));
+    f.clock.advance(10min);
+    f.heard(5400, 0s);
+    f.data[kBook].delay = 2s;
+    const auto orders = f.sent("/api/session/control").size();
+    f.now.play();
+    f.server.playOn("Kitchen", {"s1"}, 0, 5400);
+    f.server.media = spokenMedia("book-1");
+    f.reportsElsewhere(5400);
+    f.clock.advance(10s);
+    CHECK(f.session.isRemote());
+    CHECK(f.sent("/api/session/control").size() == orders);
+    CHECK(f.controls.isPlaying());
+    CHECK_FALSE(f.spoken.item());
+}
+
+TEST_CASE("the end of the chapter pauses no book that has yet to play")
+{
+    Fixture f;
+    REQUIRE(f.join());
+    REQUIRE(f.plays(1195));
+    f.controls.sleepAtChapterEnd();
+    f.playFor(4.5);
+    REQUIRE(f.controls.position() == 1199.5);
+    f.now.pause();
+    f.clock.advance(10min);
+    f.data[kBook].delay = 2s;
+    f.now.play();
+    f.clock.advance(1500ms);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.controls.sleepTimer());
+    CHECK(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+}
+
 TEST_CASE("chapters and skips go through the whole book")
 {
     Fixture f;
@@ -782,31 +942,87 @@ TEST_CASE("time stands still while the server prepares the file")
 
 // Another device
 
-TEST_CASE("a phone leads on the book that stands on another device")
+TEST_CASE("a phone leads on the book that plays or stands on another device with its player")
 {
     Fixture f("jam", "mobile");
     REQUIRE(f.playsElsewhere(1300));
     f.clock.advance(10s);
-    f.now.pause();
-    REQUIRE(f.until([&] { return !f.controls.isPlaying(); }));
-    const std::string kitchen = f.server.device("Kitchen").incarnationId;
-    SUBCASE("with play after two minutes")
+    SUBCASE("while it plays")
     {
-        f.clock.advance(2min);
-        f.now.play();
+        SUBCASE("with its page") { f.controls.start("book-1", {}, {}); }
+        SUBCASE("with a chapter of its page") { f.controls.start("book-1", 6000, {}); }
     }
-    SUBCASE("with a chapter") { f.controls.playChapter(5); }
-    SUBCASE("with a chapter of its page") { f.controls.start("book-1", 6000, {}); }
+    SUBCASE("after a pause")
+    {
+        f.now.pause();
+        REQUIRE(f.until([&] { return !f.controls.isPlaying(); }));
+        SUBCASE("with play after two minutes")
+        {
+            f.clock.advance(2min);
+            f.now.play();
+        }
+        SUBCASE("with a chapter") { f.controls.playChapter(5); }
+    }
     f.clock.advance(5s);
     CHECK(f.controls.isPlaying());
-    CHECK(f.server.active == kitchen);
+    CHECK(f.server.active == f.server.device("Kitchen").incarnationId);
     CHECK(f.musicPlayer.opens.empty());
+}
 
-    // Another book is a choice of something new, which a phone plays itself.
+TEST_CASE("the page of a book plays it on this phone when the other device that has it is only paused")
+{
+    std::string kind = "mobile";
+    std::optional<double> chapter;
+    double place = 1590;
+    bool waits = false;
+    SUBCASE("at the newest place") {}
+    SUBCASE("at a chapter")
+    {
+        chapter = 6000;
+        place = 6000;
+    }
+    SUBCASE("also while play of the other one waits") { waits = true; }
+    SUBCASE("and leaves it to the other device on a computer") { kind = "browser"; }
+    const bool here = kind == "mobile";
+    Fixture f("jam", kind);
+    REQUIRE(f.playsElsewhere(1300));
     f.now.pause();
     REQUIRE(f.until([&] { return !f.controls.isPlaying(); }));
-    REQUIRE(f.start({}, "book-2"));
-    CHECK(f.until([&] { return f.spoken.isOpen("book-2") && f.server.clientIsActive(); }));
+    f.clock.advance(3h);
+    // Its last report has told the server more than the session knows.
+    f.heard(1600, 2h, 1.5);
+    if (waits) f.now.play();
+    REQUIRE(f.start(chapter));
+    f.clock.advance(5s);
+    CHECK(f.spoken.isOpen("book-1") == here);
+    CHECK(f.server.clientIsActive() == here);
+    CHECK(f.controls.isPlaying());
+    CHECK(f.server.device("Kitchen").observed == (here ? "paused" : "playing"));
+    if (!here) return;
+    CHECK(f.controls.position() == place);
+    CHECK(f.controls.rate() == 1.5);
+    CHECK(f.server.media["publicId"] == Json("book-1"));
+    CHECK(f.server.position == place);
+}
+
+TEST_CASE("a book starts on this device while a TV has the account's playback")
+{
+    std::string kind = "mobile";
+    SUBCASE("on a phone") {}
+    SUBCASE("on a computer") { kind = "browser"; }
+    Fixture f("jam", kind);
+    f.heard(5000, 20s, 1.25);
+    f.server.addDevice("TV", "tv");
+    f.server.playOn("TV", {"song-1", "song-2"}, 0, 10);
+    REQUIRE(f.join());
+    REQUIRE(f.until([&] { return f.session.isRemote(); }));
+    REQUIRE(f.start());
+    CHECK(f.until([&] { return f.spoken.state() == MusicState::Playing && f.server.clientIsActive(); }));
+    CHECK(f.spoken.isOpen("book-1"));
+    CHECK(f.controls.position() == 5000);
+    CHECK(f.controls.rate() == 1.25);
+    CHECK(f.server.device("TV").observed == "paused");
+    CHECK(f.session.message().empty());
 }
 
 TEST_CASE("the place on another device stands still while its reports do")

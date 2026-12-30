@@ -77,10 +77,11 @@ internal class PresentedPlayer(private val context: Context, private val keeper:
         .addAll(COMMAND_PLAY_PAUSE, COMMAND_STOP, COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_TIMELINE, COMMAND_GET_METADATA, COMMAND_RELEASE)
         .addIf(COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, shown.music?.canSeek == true)
         .apply {
-            if (shown.music?.isSpoken == true) addAll(COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SET_SPEED_AND_PITCH)
-            if (shown.music?.canSkip != true) return@apply
-            addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            add(COMMAND_SEEK_TO_MEDIA_ITEM)
+            val music = shown.music ?: return@apply
+            if (music.isSpoken) addAll(COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD, COMMAND_SET_SPEED_AND_PITCH)
+            // Without chapters a book goes back to its beginning.
+            if (music.canSkip || music.isSpoken && music.canSeek) addAll(COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+            if (music.canSkip) addAll(COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, COMMAND_SEEK_TO_MEDIA_ITEM)
         }
         .build()
 

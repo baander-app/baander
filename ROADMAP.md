@@ -974,8 +974,7 @@ plays music, radio, films and series online. Open:
   still converts a file. A new show is made when a folder is renamed, all of its files are
   retagged and new ones come first in one scan. The analyser on the
   Equalizer page stands still while a book plays. The media controls of macOS and Windows
-  were changed without a build. A film may lose up to half a minute of its place when its
-  viewer signs out of the desktop app, as books did (not tried).
+  were changed without a build.
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. A search
