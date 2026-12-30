@@ -3,19 +3,24 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * A bookmark in a list: the page and the first two lines of its note, with the issue and its cover where the list has the
- * bookmarks of several. A click, Return, Enter or Space opens the page; right-click and the More button open its menu.
+ * A bookmark or a highlight in a list: the page, the first two lines of the passage and of the note, with the issue and its
+ * cover where the list has the marks of several. A highlight has its colour beside the page. A click, Return, Enter or Space
+ * opens the page; right-click and the More button open its menu.
  */
 FocusScope {
     id: root
-    /** The bookmark as the client core describes it. */
+    /** The mark as the client core describes it. */
     property var mark: ({})
     property bool namesIssue: false
     /** The name of this entry on its page, for `DesktopPageScrollArea`. */
     property string positionKey: ""
 
     readonly property bool selected: root.mark.shown === true
+    readonly property bool isHighlight: root.mark.kind === "highlight"
+    /** The passage of a highlight. */
+    readonly property alias passageText: passage
     readonly property alias noteText: note
+    readonly property alias colorSign: colorSign
     readonly property alias menuButton: menuButton
 
     signal opened()
@@ -86,12 +91,39 @@ FocusScope {
             Accessible.ignored: true
         }
 
-        DesktopText {
+        Item {
             width: parent.width
-            text: root.mark.title || ""
-            typeRole: DesktopTheme.text.monoSm
-            color: !root.namesIssue ? DesktopTheme.color.foreground
-                : words.stateFill ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+            height: pageName.height
+
+            ColorSign {
+                id: colorSign
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.isHighlight
+                width: 12
+                ink: root.isHighlight ? PagePaper.inkOf("")[root.mark.color] : null
+            }
+
+            DesktopText {
+                id: pageName
+                anchors.left: colorSign.visible ? colorSign.right : parent.left
+                anchors.leftMargin: colorSign.visible ? 8 : 0
+                anchors.right: parent.right
+                text: root.mark.title || ""
+                typeRole: DesktopTheme.text.monoSm
+                color: !root.namesIssue ? DesktopTheme.color.foreground
+                    : words.stateFill ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
+                Accessible.ignored: true
+            }
+        }
+
+        DesktopText {
+            id: passage
+            width: parent.width
+            visible: root.isHighlight
+            text: root.isHighlight ? root.mark.text : ""
+            typeRole: DesktopTheme.text.bodySm
+            fit: "wrap"
+            maxLines: 2
             Accessible.ignored: true
         }
 
@@ -99,7 +131,7 @@ FocusScope {
             id: note
             width: parent.width
             visible: text.length > 0
-            text: root.mark.text || ""
+            text: root.mark.note || ""
             typeRole: DesktopTheme.text.bodySm
             color: words.stateFill ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
             fit: "wrap"

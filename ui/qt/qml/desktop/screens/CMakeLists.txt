@@ -179,7 +179,9 @@ qt_add_qml_module(desktop_screens
         audiobooks/AudiobooksPage.qml
         concerts/ConcertsHomePage.qml
         reading/BookmarkSign.qml
+        reading/ColorSign.qml
         reading/FoundPage.qml
+        reading/HighlightBar.qml
         reading/IssueActions.qml
         reading/IssueCard.qml
         reading/IssueCorrections.qml
@@ -189,7 +191,9 @@ qt_add_qml_module(desktop_screens
         reading/IssueReaderPage.qml
         reading/MarkList.qml
         reading/MarkMenu.qml
+        reading/MarkOutline.qml
         reading/MarkRow.qml
+        reading/MarkedArea.qml
         reading/MatchLine.qml
         reading/PageMarks.qml
         reading/PageNote.qml
@@ -205,6 +209,7 @@ qt_add_qml_module(desktop_screens
         reading/ReaderStage.qml
         reading/ReaderTouch.qml
         reading/ReaderViewMenu.qml
+        reading/ReaderWords.qml
         reading/ReadingCard.qml
         reading/ReadingHomePage.qml
         reading/ReadingMarksPage.qml
@@ -212,6 +217,7 @@ qt_add_qml_module(desktop_screens
         reading/ReadingSearchResults.qml
         reading/ReadingTitlePage.qml
         reading/ReadingTitlesPage.qml
+        reading/SelectionHandle.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml

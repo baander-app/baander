@@ -3,7 +3,12 @@
 #include "core/bridge/convert.h"
 
 #include <QBuffer>
+#include <QColor>
 #include <QImageReader>
+#include <QList>
+#include <QPainter>
+#include <QPainterPath>
+#include <QRectF>
 #include <QSize>
 #include <QStringList>
 #include <QUrl>
@@ -88,6 +93,52 @@ void colour(QImage &image, const ColourMatrix &matrix)
     }
 }
 
+/** A highlight: one colour over its lines, whose edges are shares of the page. */
+struct Mark
+{
+    QColor colour;
+    QList<QRectF> lines;
+};
+
+std::optional<QList<Mark>> marksOf(const QString &address)
+{
+    QList<Mark> marks;
+    for (const QString &highlight : address.split(u'_')) {
+        const QStringList parts = highlight.split(u',');
+        const QColor colour = QColor::fromString(u'#' + parts.first());
+        if (!colour.isValid() || parts.size() % 4 != 1) return std::nullopt;
+        Mark mark{.colour = colour, .lines = {}};
+        for (qsizetype at = 1; at < parts.size(); at += 4) {
+            std::array<double, 4> edges{};
+            for (std::size_t edge = 0; edge < edges.size(); ++edge) {
+                bool isNumber = false;
+                edges[edge] = parts[at + static_cast<qsizetype>(edge)].toUShort(&isNumber) / 10000.0;
+                if (!isNumber) return std::nullopt;
+            }
+            mark.lines.append(QRectF(edges[0], edges[1], edges[2], edges[3]));
+        }
+        marks.append(std::move(mark));
+    }
+    return marks;
+}
+
+/** Multiplies the page with the colours of the highlights. */
+void highlight(QImage &image, const QList<Mark> &marks)
+{
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setCompositionMode(QPainter::CompositionMode_Multiply);
+    for (const Mark &mark : marks) {
+        // The boxes of tight lines reach into each other, and as one path they are one area without darker stripes.
+        QPainterPath area;
+        area.setFillRule(Qt::WindingFill);
+        for (const QRectF &line : mark.lines) {
+            area.addRect(line.x() * image.width(), line.y() * image.height(), line.width() * image.width(), line.height() * image.height());
+        }
+        painter.fillPath(area, mark.colour);
+    }
+}
+
 /** The picture in exactly this size, whose shape is that of the page but for a part of a pixel. */
 QImage decoded(const QByteArray &bytes, const QSize &size)
 {
@@ -114,9 +165,11 @@ QQuickImageResponse *PagePictureProvider::requestImageResponse(const QString &id
         const QStringList parts = id.split(u'/');
         QByteArray bytes;
         const baander::desktop::ClientNames *const client = client_();
-        const bool coloured = parts.size() == 4;
-        const std::optional<ColourMatrix> colours = coloured ? colourMatrixOf(parts[3]) : std::nullopt;
-        if (client != nullptr && (coloured ? colours.has_value() : parts.size() == 3) && !*response->cancelled()) {
+        const bool isColoured = parts.size() > 3 && parts[3] != u"-";
+        const std::optional<ColourMatrix> colours = isColoured ? colourMatrixOf(parts[3]) : std::nullopt;
+        const std::optional<QList<Mark>> marks = parts.size() > 4 ? marksOf(parts[4]) : QList<Mark>();
+        const bool isUnderstood = parts.size() >= 3 && parts.size() <= 5 && colours.has_value() == isColoured && marks.has_value();
+        if (client != nullptr && isUnderstood && !*response->cancelled()) {
             const client::Json picture = client::Json::object({
                 {"issueId", core::toCore(QUrl::fromPercentEncoding(parts[0].toUtf8()))},
                 {"page", parts[1].toInt()},
@@ -128,9 +181,10 @@ QQuickImageResponse *PagePictureProvider::requestImageResponse(const QString &id
             });
         }
         if (bytes.isEmpty()) return response->complete({}, QStringLiteral("The page has gone."));
-        decoders_.start([response, bytes, requestedSize, colours] {
+        decoders_.start([response, bytes, requestedSize, colours, marks] {
             QImage image = *response->cancelled() ? QImage() : decoded(bytes, requestedSize);
             if (colours && !image.isNull()) colour(image, *colours);
+            if (!marks->isEmpty() && !image.isNull()) highlight(image, *marks);
             response->complete(image, image.isNull() ? QStringLiteral("The picture of the page could not be decoded.") : QString());
         });
     }, Qt::QueuedConnection);

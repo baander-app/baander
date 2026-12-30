@@ -21,7 +21,10 @@ Item {
     readonly property alias sharpPicture: sharp
     readonly property alias retryButton: retryButton
 
+    readonly property alias words: words
+
     signal retryRequested(int page)
+    signal highlightOpened(string key)
 
     Accessible.role: Accessible.Graphic
     Accessible.name: String(root.page.label || "")
@@ -48,6 +51,7 @@ Item {
         issueId: root.issueId
         page: root.number
         drawnWidth: root.page.picture || 0
+        highlights: root.page.highlights || []
     }
 
     ReaderImage {
@@ -57,8 +61,19 @@ Item {
         page: root.number
         drawnWidth: root.page.sharpPicture || 0
         paper: usual.paper
+        highlights: usual.highlights
         rests: usual.rests
         pixelRatio: usual.pixelRatio
+    }
+
+    ReaderWords {
+        id: words
+        anchors.fill: parent
+        page: root.page
+        paper: usual.paper
+        inked: sharp.drawn ? sharp.inked : usual.inked
+        shown: root.shown
+        onHighlightOpened: key => root.highlightOpened(key)
     }
 
     Rectangle {

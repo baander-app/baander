@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The bookmarks of the open issue in the order of its pages. */
+/** The bookmarks and highlights of the open issue in the order of its pages. */
 FocusScope {
     id: root
     property var client: null
@@ -17,10 +17,10 @@ FocusScope {
 
     signal pageChosen(int page)
 
-    /** Whether the first bookmark gets the keys as soon as it is there. */
+    /** Whether the first mark gets the keys as soon as it is there. */
     property bool awaited: false
 
-    /** Gives the keys to the first bookmark. */
+    /** Gives the keys to the first mark. */
     function takeFocus() {
         const first = list.itemAtIndex(0);
         root.awaited = !first;
@@ -74,7 +74,7 @@ FocusScope {
         spacing: 2
         boundsBehavior: Flickable.StopAtBounds
         Accessible.role: Accessible.List
-        Accessible.name: "Bookmarks"
+        Accessible.name: "Bookmarks and highlights"
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
         onCountChanged: if (root.awaited && list.count > 0 && root.activeFocus) Qt.callLater(root.takeFocus)

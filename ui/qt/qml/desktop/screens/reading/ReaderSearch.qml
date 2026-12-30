@@ -24,6 +24,12 @@ FocusScope {
 
     Component.onCompleted: field.text = root.search.words
 
+    // The finds on the pages go with the words that they are of.
+    Connections {
+        target: field.input
+        function onTextEdited() { if (field.text.length === 0 && root.search.words.length > 0) root.submitted(""); }
+    }
+
     Item {
         id: form
         x: 16

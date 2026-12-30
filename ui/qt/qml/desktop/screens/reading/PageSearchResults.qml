@@ -8,6 +8,8 @@ Column {
     /** The `ClientRead` of `reading.search`. */
     required property var read
     property var router: null
+    /** What was searched. */
+    property string words: ""
 
     /** Whether there is only little room beside the covers. */
     readonly property bool narrow: root.width < DesktopTheme.scaled(560)
@@ -116,7 +118,7 @@ Column {
                                 found: modelData
                                 stacked: root.narrow
                                 positionKey: "page:" + card.issue.publicId + ":" + modelData.page
-                                onOpened: root.router.navigate(ReadingRoutes.issuePage(card.issue.publicId, modelData.page))
+                                onOpened: root.router.navigate(ReadingRoutes.issuePage(card.issue.publicId, modelData.page, root.words))
                             }
                         }
                     }

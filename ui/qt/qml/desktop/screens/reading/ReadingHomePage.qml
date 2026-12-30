@@ -120,6 +120,7 @@ FocusScope {
                 id: results
                 width: parent.width
                 visible: root.searching
+                words: root.queryText
                 read: pagesRead
                 router: root.router
             }

@@ -11,8 +11,11 @@ QtObject {
 
     function issue(issueId) { return "/reading/issues/" + encodeURIComponent(issueId); }
 
-    /** Opens the issue at this page instead of where the member stopped. */
-    function issuePage(issueId, page) { return root.issue(issueId) + "?page=" + page; }
+    /** Opens the issue at this page, or with 0 where the member stopped, and marks the searched words in it. */
+    function issuePage(issueId, page, words) {
+        const parts = (page > 0 ? ["page=" + page] : []).concat(words ? ["q=" + encodeURIComponent(words)] : []);
+        return root.issue(issueId) + (parts.length > 0 ? "?" + parts.join("&") : "");
+    }
 
     /** The issues of a title, or its only one. */
     function title(publication) {

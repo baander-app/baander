@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.Desktop.Components
 
-/** Writes the note of a bookmark. */
+/** Writes the note of a bookmark or a highlight, or of selected words, which become a highlight with it. */
 CorrectionDialog {
     id: root
     property var mark: ({})

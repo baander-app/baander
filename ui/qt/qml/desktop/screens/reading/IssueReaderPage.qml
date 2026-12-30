@@ -8,8 +8,8 @@ import Baander.Desktop.Components
  * what it says. The player bar is away meanwhile, and a button above the pages pauses what plays. In full screen the page
  * takes the whole window, without the navigation and the panel of the shell.
  *
- * The route can ask for a `page`, as the result of a search does. The core opens the issue there. The page stays when the
- * route goes to another issue, so that the next one opens in full screen as well.
+ * The route can ask for a `page`, as the result of a search does with the words `q`. The core opens the issue there and
+ * marks the words. This page stays when the route goes to another issue, so that the next one opens in full screen as well.
  */
 FocusScope {
     id: root
@@ -26,6 +26,10 @@ FocusScope {
     readonly property string issueId: String(root.params.publicId || "")
     /** The page that the route asked for, or 0. */
     property int askedPage: 0
+    /** What was searched when a result opened the issue, or empty. */
+    property string askedWords: ""
+    /** What is searched in it now. */
+    property string words: ""
     /** The state of the reader in the client core, set with each of its reports. */
     property var reader: ({ status: "opening" })
     readonly property var issue: root.reader.issue || null
@@ -40,6 +44,16 @@ FocusScope {
     /** Whether the controls are out of sight. */
     property bool resting: false
     property int tapsSeen: 0
+    /** What the reader has said and asked for so far, by the counts of its state. */
+    property var countsSeen: ({ barAsked: 0, spoken: 0, notice: 0 })
+    /** The selected words or the open highlight, or null. */
+    readonly property var selection: root.reader.selection || null
+    /** The page with the selection, on the stage. */
+    readonly property rect selectionPage: {
+        const sheet = root.selection ? (root.reader.sheets || []).find(sheet => sheet.side === 0) : undefined;
+        const page = sheet ? sheet.pages.find(page => page.page === root.selection.page) : undefined;
+        return page ? Qt.rect(sheet.offset + sheet.left + page.left, sheet.top, page.width, sheet.height) : Qt.rect(0, 0, 0, 0);
+    }
     /** The tab of the open panel, `pages`, `bookmarks` or `search`, or empty while it is closed. */
     property string panelTab: ""
     /** The sheet that a screen reader has heard of last, and what it hears of the shown one. */
@@ -67,6 +81,9 @@ FocusScope {
     readonly property alias fullButton: fullButton
     readonly property alias previousButton: previousButton
     readonly property alias nextButton: nextButton
+    readonly property alias highlightBar: highlightBar
+    readonly property alias startHandle: startHandle
+    readonly property alias endHandle: endHandle
     readonly property alias returnButton: returnButton
     readonly property alias previousIssueButton: previousIssueButton
     readonly property alias nextIssueButton: nextIssueButton
@@ -81,6 +98,7 @@ FocusScope {
     /** Gives the keys to the pages. The scope would pass them on to the control that had them last. */
     function focusInitial() {
         controls.focus = false;
+        highlightBar.focus = false;
         panelLoader.focus = false;
         root.forceActiveFocus();
     }
@@ -88,17 +106,41 @@ FocusScope {
     /** Passes `name` and its parameters to the open reader. */
     function act(name, parameters) { actions.call("reading." + name, parameters || {}); }
 
-    function readRoute() { root.askedPage = root.router ? Number(root.router.query.page) || 0 : 0; }
+    /** What the open reader answers to `name`, which it does at once, or an empty object. */
+    function ask(name, parameters) {
+        let value = null;
+        actions.call("reading." + name, parameters || {}, answer => { value = answer.value; });
+        return value || ({});
+    }
+
+    function readRoute() {
+        const query = root.router ? root.router.query : {};
+        root.askedPage = Number(query.page) || 0;
+        root.askedWords = query.q || "";
+        root.words = root.askedWords;
+    }
+
+    /** Changes the route of the open issue, which stays as it is. */
+    function writeRoute(page) {
+        root.selfNavigating = true;
+        try {
+            root.router.replace(ReadingRoutes.issuePage(root.issueId, page, root.words));
+        } finally {
+            root.selfNavigating = false;
+        }
+    }
+
+    /** Searches the issue. The words are in its route too, so that Back and Forward come to them again. */
+    function find(words) {
+        root.words = words.trim();
+        root.act("find", { q: words });
+        if (root.router) root.writeRoute(Number(root.router.query.page) || 0);
+    }
 
     /** Takes the page out of the route once the member has turned to another one, so that Forward opens the issue where they stopped. */
     function forgetAskedPage() {
         if (root.reader.turned !== true || !root.router || root.router.query.page === undefined) return;
-        root.selfNavigating = true;
-        try {
-            root.router.replace(ReadingRoutes.issue(root.issueId));
-        } finally {
-            root.selfNavigating = false;
-        }
+        root.writeRoute(0);
     }
 
     /** Opens the panel at `tab`, whose content gets the keys when a key asked for it or there are no pages beside it. */
@@ -134,14 +176,22 @@ FocusScope {
     function switchBookmark() {
         const bookmark = root.reader.bookmark;
         if (!bookmark) return;
-        if (bookmark.set) PageMarks.remove(root.issueId, bookmark.page, bookmark.note);
-        else PageMarks.set(root.issueId, bookmark.page);
+        if (bookmark.set) PageMarks.remove({ kind: "bookmark", issueId: root.issueId, page: bookmark.page, note: bookmark.note });
+        else PageMarks.setBookmark(root.issueId, bookmark.page);
     }
 
     /** Goes to a page that was chosen from the panel. */
     function openPage(page) {
         root.act("goTo", { page: page });
         if (root.narrow) root.closePanel();
+        else root.giveKeysBack();
+    }
+
+    function copyWords() {
+        const copied = root.ask("selectedText");
+        if (!copied.text) return;
+        DesktopClipboard.put(copied.text);
+        PageMarks.tell(copied.message);
     }
 
     /** Opens the issue before or after this one in its place. */
@@ -164,9 +214,13 @@ FocusScope {
             if (root.panelTab === "search") root.closePanel();
             root.heardSheet = "";
             root.heardText = "";
+            root.countsSeen = { barAsked: state.barAsked || 0, spoken: state.spoken?.count || 0, notice: state.notice?.count || 0 };
             root.measure();
         }
         root.hear(state);
+        root.answerCounts(state);
+        // The pages may have moved below it.
+        Qt.callLater(root.lookBelowPointer);
         // The last page offers the next issue.
         if (opened || reachedEnd) root.wake();
         root.forgetAskedPage();
@@ -183,6 +237,22 @@ FocusScope {
         if (!shown || shown.key === root.heardSheet) return;
         root.heardSheet = shown.key;
         root.heardText = state.shownText;
+    }
+
+    /** Gives the mouse pointer the shape of what a press would do. While it is pressed it keeps the one it had. */
+    function lookBelowPointer() {
+        if (!root.visible || !hover.hovered || stage.mouse.pressed) return;
+        stage.pointer = root.ask("pointAt", { x: hover.point.position.x, y: hover.point.position.y }).cursor || "arrow";
+    }
+
+    /** Says, shows and opens what the reader has asked for since its last report. */
+    function answerCounts(state) {
+        const seen = root.countsSeen;
+        const counts = { barAsked: state.barAsked || 0, spoken: state.spoken?.count || 0, notice: state.notice?.count || 0 };
+        root.countsSeen = counts;
+        if (counts.spoken > seen.spoken) stage.Accessible.announce(state.spoken.text, Accessible.Polite);
+        if (counts.notice > seen.notice) PageMarks.tell(state.notice.text);
+        if (counts.barAsked > seen.barAsked && highlightBar.visible) highlightBar.takeFocus();
     }
 
     function leave() {
@@ -204,7 +274,7 @@ FocusScope {
     readonly property var keyNames: ({
         [Qt.Key_Right]: "right", [Qt.Key_Left]: "left", [Qt.Key_Down]: "down", [Qt.Key_Up]: "up",
         [Qt.Key_PageDown]: "pageDown", [Qt.Key_PageUp]: "pageUp", [Qt.Key_Space]: "pageDown",
-        [Qt.Key_Home]: "home", [Qt.Key_End]: "end",
+        [Qt.Key_Home]: "home", [Qt.Key_End]: "end", [Qt.Key_Return]: "enter", [Qt.Key_Enter]: "enter",
         [Qt.Key_Plus]: "zoomIn", [Qt.Key_Equal]: "zoomIn", [Qt.Key_Minus]: "zoomOut", [Qt.Key_0]: "zoomReset"
     })
 
@@ -214,6 +284,8 @@ FocusScope {
      * modifier belong to the shell.
      */
     function takesKey(event, inDetails) {
+        const inPages = !inDetails && root.reading && !panelLoader.activeFocus;
+        if (inPages && (root.selection !== null || root.reader.wordCursor === true) && root.takesKeyOfWords(event)) return true;
         const typesPlus = event.key === Qt.Key_Plus && (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0;
         if (DesktopKeys.modified(event) && !typesPlus) return false;
         const held = event.isAutoRepeat;
@@ -247,6 +319,27 @@ FocusScope {
         const name = root.keyNames[event.key];
         if (!name) return false;
         root.act("press", { key: name });
+        if (root.reader.wordCursor === true) root.uncoverWords();
+        return true;
+    }
+
+    /** Sends the controls away, which would cover the first and the last lines of the page from the word cursor. */
+    function uncoverWords() { if (!controls.activeFocus) root.resting = true; }
+
+    /** While words are selected or have the cursor, these keys belong to them, also those that the shell has another use for. */
+    function takesKeyOfWords(event) {
+        if (root.selection !== null && event.matches(StandardKey.Copy)) {
+            root.copyWords();
+            return true;
+        }
+        if (event.key === Qt.Key_Escape && !DesktopKeys.modified(event)) return root.ask("press", { key: "escape" }).taken === true;
+        const selects = (event.modifiers & ~Qt.KeypadModifier) === Qt.ShiftModifier;
+        const moves = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key);
+        if (!moves || DesktopKeys.modified(event) && !selects) return false;
+        // In the bar they go from button to button.
+        if (highlightBar.activeFocus) return true;
+        root.act("press", { key: root.keyNames[event.key], "extends": selects });
+        root.uncoverWords();
         return true;
     }
 
@@ -270,7 +363,7 @@ FocusScope {
         id: watch
         client: root.client
         name: root.issueId.length > 0 ? "reading.reader" : ""
-        parameters: ({ issueId: root.issueId, page: root.askedPage, dates: SystemDates.words })
+        parameters: ({ issueId: root.issueId, page: root.askedPage, q: root.askedWords, dates: SystemDates.words })
         onStateChanged: root.show(watch.state)
     }
 
@@ -410,7 +503,9 @@ FocusScope {
 
             Behavior on opacity { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 120; easing.type: Easing.OutQuad } }
 
+            // The controls lie over the pages, which hear nothing of a pointer that hovers.
             HoverHandler {
+                id: hover
                 property point seen: Qt.point(-1, -1)
                 // It is told again where the pointer is when only the pages have moved below it.
                 onPointChanged: {
@@ -418,6 +513,7 @@ FocusScope {
                     if (at.x === seen.x && at.y === seen.y) return;
                     seen = at;
                     root.wake();
+                    root.lookBelowPointer();
                 }
             }
 
@@ -700,6 +796,52 @@ FocusScope {
             onTouched: (phase, points) => stage.followFingers(phase, points)
         }
 
+        SelectionHandle {
+            id: startHandle
+            objectName: "selectionStart"
+            end: root.selection !== null && root.selection.handles === true ? root.selection.start : null
+            page: root.selectionPage
+            color: PagePaper.inkOf(root.reader.paper).cursor
+            onDragged: (phase, x, y) => root.act("select", { handle: "start", phase: phase, x: x, y: y })
+        }
+
+        SelectionHandle {
+            id: endHandle
+            objectName: "selectionEnd"
+            end: root.selection !== null && root.selection.handles === true ? root.selection.end : null
+            page: root.selectionPage
+            color: PagePaper.inkOf(root.reader.paper).cursor
+            onDragged: (phase, x, y) => root.act("select", { handle: "end", phase: phase, x: x, y: y })
+        }
+
+        HighlightBar {
+            id: highlightBar
+            objectName: "highlightBar"
+            /** The mark that its buttons are about. */
+            readonly property var mark: root.selection === null ? ({}) : ({
+                kind: root.selection.kind, issueId: root.selection.issueId, markId: root.selection.markId, page: root.selection.page, note: root.selection.note
+            })
+            selection: root.selection
+            colors: root.reader.highlightColors || []
+            paper: root.reader.paper || ""
+            place: root.selection === null ? Qt.rect(0, 0, 0, 0) : Qt.rect(
+                root.selectionPage.x + root.selection.box.left * root.selectionPage.width, root.selectionPage.y + root.selection.box.top * root.selectionPage.height,
+                root.selection.box.width * root.selectionPage.width, root.selection.box.height * root.selectionPage.height)
+            from: topBar.height + 8
+            to: parent.height - bottomBar.height - 8
+            onCopyRequested: {
+                root.copyWords();
+                root.giveKeysBack();
+            }
+            onColorChosen: color => {
+                PageMarks.colour(highlightBar.mark, color);
+                root.giveKeysBack();
+            }
+            onNoteRequested: PageMarks.noteRequested(highlightBar.mark)
+            onRemoveRequested: PageMarks.remove(highlightBar.mark)
+            onVanished: root.focusInitial()
+        }
+
         DesktopSkeleton {
             objectName: "readerOpening"
             anchors.centerIn: parent
@@ -784,7 +926,7 @@ FocusScope {
             pixelRatio: stage.pixelRatio
             covers: root.narrow
             onTabChosen: tab => root.changeTab(tab)
-            onSubmitted: words => root.act("find", { q: words })
+            onSubmitted: words => root.find(words)
             onPageChosen: page => root.openPage(page)
             onCloseRequested: root.closePanel()
         }

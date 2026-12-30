@@ -747,7 +747,7 @@ TestCase {
         keyClick(Qt.Key_Down);
         verify(card.rows.itemAt(1).activeFocus);
         keyClick(Qt.Key_Return);
-        compare(router.route, "/reading/issues/winter?page=5");
+        compare(router.route, "/reading/issues/winter?page=5&q=harbour");
         router.back();
         tryCompare(page.results.cards, "count", 2);
         compare(page.searchField.text, "harbour");
@@ -805,7 +805,8 @@ TestCase {
         compare(page.reader.page, 5);
         tryVerify(() => rows.itemAt(1).selected && !rows.itemAt(0).selected);
         verify(page.panel !== null);
-        // The keys of the reader rest while the focus is in the list.
+        // A pointer leaves the keys to the pages, and a key leaves them in the list, where those of the reader rest.
+        rows.itemAt(1).forceActiveFocus();
         for (const key of [Qt.Key_Right, Qt.Key_End, Qt.Key_F]) keyClick(key);
         compare(page.reader.page, 5);
         verify(!page.fillsWindow);
@@ -939,6 +940,12 @@ TestCase {
         const f = openReader(Object.assign(markRoutes(kept), over || {}), size, page);
         tryVerify(() => f.server.reads("/api/reading/issues/winter/marks") > 0);
         return Object.assign(f, { kept: kept });
+    }
+
+    /** A row of a list, which the list makes with its next frame. */
+    function rowOf(list, index) {
+        tryVerify(() => list.itemAtIndex(index) !== null);
+        return list.itemAtIndex(index);
     }
 
     function sign(page, number) { return findChild(page.stage, "readerBookmark-" + number); }
@@ -1098,7 +1105,7 @@ TestCase {
         compare(page.panelTab, "bookmarks");
         verify(page.panel.tabs.itemAt(1).activeFocus);
         tryCompare(page.panel.content.list, "count", 2);
-        compare(screenReader.read(page.panel.content.list.itemAtIndex(1)).name, "Bookmark, page 5, Ove Sprogøe");
+        compare(screenReader.read(rowOf(page.panel.content.list, 1)).name, "Bookmark, page 5, Ove Sprogøe");
         keyClick(Qt.Key_Escape);
         compare(page.panel, null);
         verify(page.activeFocus);
@@ -1188,6 +1195,13 @@ TestCase {
         compare(grid.contentY, place);
         compare(grid.itemAt(10, place + 200), kept);
         compare(screenReader.read(kept).name, "Page " + number + ", bookmarked");
+
+        // From a page that is chosen there it follows again, and a pointer leaves the keys to the pages.
+        click(kept);
+        compare(page.reader.page, number);
+        verify(page.activeFocus && !page.panel.activeFocus);
+        page.act("goTo", { page: 70 });
+        tryVerify(() => inSight(70));
     }
 
     function test_every_page_of_the_overview_has_its_own_proportions() {
@@ -1473,13 +1487,13 @@ TestCase {
         click(f.page.panelButton);
         click(f.page.panel.tabs.itemAt(1));
         const list = f.page.panel.content;
-        tryCompare(list.message, "text", "No bookmarks yet. Press Bookmark while you read a page.");
+        tryCompare(list.message, "text", "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.");
         // One from another device comes while the panel is open.
         f.kept.marks = { 4: "Kirsten Walther, back page" };
         f.client.change(["activity"]);
         tryCompare(list.list, "count", 1);
         verify(!list.message.visible);
-        compare(list.list.itemAtIndex(0).noteText.text, "Kirsten Walther, back page");
+        compare(rowOf(list.list, 0).noteText.text, "Kirsten Walther, back page");
     }
 
     function test_bookmarks_that_did_not_come_can_be_asked_for_again() {
@@ -1563,8 +1577,8 @@ TestCase {
         click(f.page.panel.tabs.itemAt(1));
         const list = f.page.panel.content;
         tryCompare(list.list, "count", 2);
-        const first = list.list.itemAtIndex(0);
-        verify(first.selected && !list.list.itemAtIndex(1).selected, "the shown page");
+        const first = rowOf(list.list, 0);
+        verify(first.selected && !rowOf(list.list, 1).selected, "the shown page");
         compare(screenReader.read(first.menuButton).name, "Options for Page 1");
         click(first.menuButton);
         tryCompare(list.menu, "opened", true);
@@ -1626,8 +1640,562 @@ TestCase {
         f.shell.toggleShortcutsHelp();
         tryVerify(() => f.shell.shortcutsOverlay !== null);
         const group = f.shell.shortcutsOverlay.groups.find(entry => entry.title === "An open issue");
-        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "Backspace", "F"]);
+        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+C", "F"]);
         f.shell.toggleShortcutsHelp();
+    }
+
+    // ---- Words and highlights ----
+
+    PointerShape { id: pointer }
+    Component { id: pasteComponent; TextEdit {} }
+
+    /** What the clipboard has. */
+    function clipboard() {
+        const target = createTemporaryObject(pasteComponent, testCase);
+        target.paste();
+        return target.text;
+    }
+
+    /** Two lines of three words on each page, the second line in a paragraph of its own. `found` are the finds by the index of their words. */
+    function wordsOf(page, found) {
+        const words = ["Marguerite", "Viby", "sang", "in", "the", "harbour"].map((text, index) => {
+            const left = 1000 + 2500 * (index % 3), top = index < 3 ? 3000 : 3600;
+            return { text: text, box: [left, top, left + 2000, top + 300], line: Math.floor(index / 3), block: Math.floor(index / 3), continues: false, match: null };
+        });
+        (found || []).forEach((find, at) => { for (const index of find) words[index].match = at + 1; });
+        return { page: page, matches: (found || []).length, words: words };
+    }
+
+    /** The bookmarks and highlights on a server that keeps what is sent to it, in `kept.all`. */
+    function highlightRoutes(kept) {
+        const routes = { "GET /api/reading/issues/winter/marks": () => kept.all };
+        for (let page = 1; page <= 7; ++page) {
+            const at = page;
+            // White, with a black and a grey word in the first line.
+            routes["GET /api/reading/issues/winter/pages/" + at] = { ok: true, status: 200, file: Qt.resolvedUrl("page.png") };
+            routes["GET /api/reading/issues/winter/pages/" + at + "/words"] = query => testCase.wordsOf(at, query.q ? kept.found : []);
+        }
+        routes["POST /api/reading/issues/winter/highlights"] = (query, body) => {
+            const made = testCase.highlight("new" + (++kept.made), body.page, body.color, body.text, body.note || null, body.lines);
+            kept.all = kept.all.concat([made]);
+            return { ok: true, status: 201, data: { data: made }, error: "" };
+        };
+        for (const id of ["h1", "h2", "new1", "new2", "new3"]) {
+            const path = " /api/reading/marks/" + id;
+            routes["PUT" + path] = (query, body) => {
+                const changed = Object.assign({}, kept.all.find(mark => mark.publicId === id), body);
+                kept.all = kept.all.map(mark => mark.publicId === id ? changed : mark);
+                return changed;
+            };
+            routes["DELETE" + path] = () => {
+                kept.all = kept.all.filter(mark => mark.publicId !== id);
+                return { ok: true, status: 204, data: null, error: "" };
+            };
+        }
+        return routes;
+    }
+
+    function highlight(id, page, color, text, note, lines) {
+        return { publicId: id, kind: "highlight", page: page, note: note || null, text: text, color: color, lines: lines || [[1000, 3000, 5500, 3300]],
+            createdAt: "2026-12-31T00:00:00Z", updatedAt: "2026-12-31T00:00:00Z" };
+    }
+
+    /** The reader over pages with words, and these marks. */
+    function openWords(marks, size, route, over) {
+        const kept = { all: marks || [], found: [[5]], made: 0 };
+        const place = create(hostComponent, size || { width: 700, height: 800 });
+        const f = connect(readerRoutes(Object.assign({ "GET /api/reading/issues/winter": detail("winter", { hasText: true }) }, highlightRoutes(kept), over || {})));
+        const router = at("/reading/publications/harbour");
+        router.navigate("/reading/issues/winter" + (route || ""));
+        const page = createTemporaryObject(readerComponent, place, { client: f.client, router: router, params: { publicId: "winter" } });
+        tryCompare(page, "reading", true);
+        page.focusInitial();
+        awaitWords(page);
+        return Object.assign(f, { kept: kept, router: router, page: page });
+    }
+
+    /** The shell with an issue whose pages have words, and no marks. */
+    function openWordsShell() {
+        const kept = { all: [], found: [], made: 0 };
+        const f = openShell(["publication"], "/reading/issues/winter", Object.assign({ "GET /api/reading/issues/winter": detail("winter", { hasText: true }) }, highlightRoutes(kept)));
+        const page = f.shell.routeView.currentScreen;
+        tryCompare(page, "reading", true);
+        page.focusInitial();
+        awaitWords(page);
+        return Object.assign(f, { kept: kept, page: page, note: f.shell.pageNote });
+    }
+
+    /** Waits until the client core knows where the words of the shown page are. */
+    function awaitWords(page) {
+        tryVerify(() => wordPoint(page, 0) !== null && ["word", "highlight"].includes(page.ask("pointAt", wordPoint(page, 0)).over));
+        waitForPolish(testCase.Window.window);
+    }
+
+    /** The picture of the page that the reader stands at. */
+    function shownPicture(page) {
+        const shown = (page.reader.sheets || []).find(sheet => sheet.side === 0);
+        return shown ? findChild(sheet(page, shown.key), "readerPage-" + page.reader.page) : null;
+    }
+
+    /** The middle of a word on the stage. */
+    function wordPoint(page, index) {
+        const picture = shownPicture(page);
+        if (picture === null) return null;
+        const box = wordsOf(1).words[index].box;
+        const point = page.stage.mapFromItem(picture, (box[0] + box[2]) / 20000 * picture.width, (box[1] + box[3]) / 20000 * picture.height);
+        return { x: point.x, y: point.y };
+    }
+
+    function dragOver(page, from, to) {
+        const start = wordPoint(page, from), end = wordPoint(page, to);
+        mouseMove(page.stage, start.x, start.y);
+        mousePress(page.stage, start.x, start.y);
+        mouseMove(page.stage, (start.x + end.x) / 2, (start.y + end.y) / 2);
+        mouseMove(page.stage, end.x, end.y);
+    }
+
+    /** Drags over the words, and ends beside the middle of the last one, so that a single word is a drag too. */
+    function selectWords(page, from, to) {
+        dragOver(page, from, to);
+        const end = wordPoint(page, to);
+        mouseMove(page.stage, end.x + 20, end.y);
+        mouseRelease(page.stage, end.x + 20, end.y);
+        tryCompare(page.highlightBar, "visible", true);
+        waitForPolish(testCase.Window.window);
+    }
+
+    function colourButton(page, color) { return findChild(page.highlightBar, "highlight-" + color); }
+
+    function near(one, other) { return Math.abs(one - other) < 1; }
+
+    function test_a_mouse_selects_words_and_copies_them() {
+        const f = openWords(), page = f.page, words = shownPicture(page).words;
+        dragOver(page, 1, 4);
+        compare(words.selection.areas.length, 2);
+        verify(!page.highlightBar.visible, "the bar waits for the end of the drag");
+        // Each line where its words are.
+        const first = words.selection.areas[0];
+        verify(near(first.x, 0.35 * words.width) && near(first.y, 0.3 * words.height));
+        verify(near(first.width, 0.45 * words.width) && near(first.height, 0.03 * words.height));
+        const end = wordPoint(page, 4);
+        mouseRelease(page.stage, end.x, end.y);
+        tryCompare(page.highlightBar, "visible", true);
+        verify(!page.startHandle.visible, "a mouse needs no handles");
+        waitForPolish(testCase.Window.window);
+        mouseClick(page.highlightBar.copyButton);
+        compare(clipboard(), "Viby sang\nin the");
+        // The keys are with the pages, where one copies too.
+        DesktopClipboard.put("other");
+        keyClick(Qt.Key_C, Qt.ControlModifier);
+        compare(clipboard(), "Viby sang\nin the");
+        // A press elsewhere ends the selection and does nothing else.
+        const resting = page.resting;
+        mouseClick(page.stage, 350, 600);
+        compare(page.selection, null);
+        verify(!page.highlightBar.visible);
+        compare(page.resting, resting);
+        compare(words.selection.areas.length, 0);
+    }
+
+    function test_selected_words_become_a_highlight() {
+        const f = openWords(), page = f.page, words = shownPicture(page).words;
+        selectWords(page, 0, 1);
+        const labels = [];
+        for (let index = 0; index < page.highlightBar.colorButtons.count; ++index) labels.push(screenReader.read(page.highlightBar.colorButtons.itemAt(index)).name);
+        compare(labels, ["Yellow highlight", "Green highlight", "Blue highlight", "Pink highlight"]);
+        verify(!page.highlightBar.removeButton.visible);
+        f.server.slow = ["/api/reading/issues/winter/highlights"];
+        mouseClick(colourButton(page, "green"));
+        // It shows before the server has answered.
+        tryCompare(words.highlights, "count", 1);
+        compare(page.selection, null);
+        verify(!page.highlightBar.visible);
+        tryVerify(() => f.server.held.length === 1);
+        f.server.release();
+        const sent = f.server.last("POST", "/api/reading/issues/winter/highlights").body;
+        compare([sent.page, sent.text, sent.color], [1, "Marguerite Viby", "green"]);
+        compare(sent.lines, [[1000, 3000, 5500, 3300]]);
+        const line = words.highlights.itemAt(0).lines.itemAt(0);
+        verify(near(line.x, 0.1 * words.width) && near(line.width, 0.45 * words.width) && near(line.y + line.height, 0.33 * words.height));
+        compare(String(line.color), DesktopTheme.reader.marks.light.green.line);
+        const button = screenReader.read(words.highlights.itemAt(0));
+        compare(button.role, "Button");
+        compare(button.name, "Green highlight, page 1, Marguerite Viby");
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 2);
+    }
+
+    function test_a_highlight_is_changed_and_removed_in_its_bar() {
+        const f = openWords([highlight("h1", 1, "blue", "Marguerite Viby", "Ask Ghita Nørby")]), page = f.page, bar = page.highlightBar;
+        const words = shownPicture(page).words;
+        tryCompare(words.highlights, "count", 1);
+        const point = wordPoint(page, 0), resting = page.resting;
+        mouseClick(page.stage, point.x, point.y);
+        tryCompare(bar, "visible", true);
+        compare(page.resting, resting, "ahead of the controls");
+        compare(bar.noteButton.text, "Edit the note");
+        verify(words.highlights.itemAt(0).mark.chosen);
+        verify(screenReader.read(colourButton(page, "blue")).states.indexOf("checked") >= 0);
+        waitForPolish(testCase.Window.window);
+        mouseClick(colourButton(page, "pink"));
+        tryVerify(() => f.kept.all[0].color === "pink");
+        compare(f.server.last("PUT", "/api/reading/marks/h1").body, { color: "pink" });
+        tryVerify(() => colourButton(page, "pink").checked && !colourButton(page, "blue").checked);
+        verify(bar.visible, "it stays for the next choice");
+        mouseClick(bar.removeButton);
+        tryCompare(words.highlights, "count", 0);
+        verify(!bar.visible);
+        tryVerify(() => f.kept.all.length === 0);
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 2);
+    }
+
+    function test_a_highlight_gets_a_note_and_comes_back_after_its_removal() {
+        const f = openWordsShell(), page = f.page, note = f.note, kept = f.kept;
+        selectWords(page, 3, 5);
+        mouseClick(page.highlightBar.noteButton);
+        tryCompare(note, "opened", true);
+        compare(note.title, "Page 1");
+        tryCompare(note.formItem.area, "activeFocus", true);
+        type("Poul Reichhardt");
+        note.saveButton.activate();
+        tryCompare(note, "visible", false);
+        compare([kept.all[0].color, kept.all[0].text, kept.all[0].note], ["yellow", "in the harbour", "Poul Reichhardt"]);
+        tryVerify(() => page.activeFocus && !page.highlightBar.activeFocus);
+
+        page.openPanel("bookmarks");
+        const list = page.panel.content.list;
+        tryCompare(list, "count", 1);
+        const row = rowOf(list, 0);
+        compare(row.passageText.text, "in the harbour");
+        compare(row.noteText.text, "Poul Reichhardt");
+        verify(row.colorSign.visible);
+        compare(screenReader.read(row).name, "Yellow highlight, page 1, in the harbour, Poul Reichhardt");
+        row.menuRequested(row, 10, 10);
+        const menu = page.panel.content.menu;
+        tryCompare(menu, "opened", true);
+        compare(menu.model.map(entry => entry.label), ["Open the page", "Edit the note", "Remove the highlight"]);
+        menu.triggerIndex(2);
+        tryCompare(list, "count", 0);
+        tryVerify(() => lastNotice(f.shell).toastText === "The highlight on page 1 was removed");
+        compare(kept.all, []);
+        f.shell.toasts.act(f.shell.toasts.count - 1);
+        tryCompare(list, "count", 1);
+        tryVerify(() => kept.all.length === 1);
+        compare([kept.all[0].color, kept.all[0].text, kept.all[0].note], ["yellow", "in the harbour", "Poul Reichhardt"]);
+    }
+
+    function test_words_are_highlighted_by_keyboard_alone() {
+        const f = openWordsShell(), page = f.page, bar = page.highlightBar, words = shownPicture(page).words;
+        wait(0);
+        screenReader.spoken();
+        keyClick(Qt.Key_Return);
+        compare(page.reader.wordCursor, true);
+        verify(words.cursorFrame.visible);
+        verify(page.resting, "the bars of the reader do not cover it");
+        verify(near(words.cursorFrame.x + 2, 0.1 * words.width));
+        const heard = screenReader.spoken();
+        verify(heard.some(text => text.includes("Marguerite")), "the word is said");
+        // The arrows belong to the words now, also with Shift, which the shell seeks with.
+        keyClick(Qt.Key_Right);
+        verify(near(words.cursorFrame.x + 2, 0.35 * words.width));
+        keyClick(Qt.Key_Right, Qt.ShiftModifier);
+        compare(page.selection.kind, "words");
+        compare(page.reader.page, 1);
+        keyClick(Qt.Key_C, Qt.ControlModifier);
+        compare(clipboard(), "Viby sang");
+
+        keyClick(Qt.Key_Return);
+        tryCompare(bar.copyButton, "activeFocus", true);
+        keyClick(Qt.Key_Right);
+        keyClick(Qt.Key_Right);
+        verify(colourButton(page, "green").activeFocus);
+        compare(page.selection.count, 2, "in the bar they go from button to button");
+        keyClick(Qt.Key_Return);
+        tryVerify(() => f.kept.all.length === 1);
+        compare([f.kept.all[0].color, f.kept.all[0].text], ["green", "Viby sang"]);
+        verify(!bar.visible && page.activeFocus);
+
+        // Escape ends the selection, then the cursor, and only then leaves the issue.
+        verify(page.reader.wordCursor);
+        keyClick(Qt.Key_Left, Qt.ShiftModifier);
+        verify(page.selection !== null);
+        keyClick(Qt.Key_Escape);
+        compare(page.selection, null);
+        verify(page.reader.wordCursor);
+        keyClick(Qt.Key_Escape);
+        compare(page.reader.wordCursor, false);
+        compare(f.shell.router.path, "/reading/issues/winter");
+        const before = page.reader.page;
+        keyClick(Qt.Key_Right);
+        verify(page.reader.page > before);
+        keyClick(Qt.Key_Escape);
+        verify(f.shell.router.path !== "/reading/issues/winter");
+    }
+
+    function test_escape_in_the_bar_ends_the_selection() {
+        const page = openWords().page;
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Return);
+        tryCompare(page.highlightBar.copyButton, "activeFocus", true);
+        keyClick(Qt.Key_Escape);
+        compare(page.selection, null);
+        verify(!page.highlightBar.visible && page.activeFocus);
+        compare(page.reader.wordCursor, true);
+    }
+
+    function test_a_page_without_words_says_so() {
+        const said = [];
+        const f = openMarked({}, { width: 700, height: 800 });
+        DesktopToasts.host = { notify: (text, kind) => said.push(text) };
+        keyClick(Qt.Key_Return);
+        tryVerify(() => said.length > 0);
+        DesktopToasts.host = null;
+        compare(said, ["This page has no text to select."]);
+        verify(!f.page.reader.wordCursor);
+    }
+
+    function test_the_mouse_pointer_says_what_a_press_does() {
+        const page = openWords([highlight("h1", 1, "blue", "Marguerite Viby")]).page;
+        tryCompare(shownPicture(page).words.highlights, "count", 1);
+        const over = (x, y) => {
+            mouseMove(page.stage, x, y);
+            // The window sees another shape with the next motion here, because the pointer of the system has not moved.
+            mouseMove(page.stage, x + 1, y);
+            return pointer.over(page);
+        };
+        const marked = wordPoint(page, 0), plain = wordPoint(page, 4);
+        compare(over(plain.x, plain.y), Qt.IBeamCursor);
+        compare(over(marked.x, marked.y), Qt.PointingHandCursor);
+        compare(over(350, 600), Qt.ArrowCursor);
+        // An enlarged page moves everywhere beside its words.
+        page.act("zoom", { factor: 2, x: 350, y: 400 });
+        tryVerify(() => over(352, 640) === Qt.OpenHandCursor);
+        const paper = findChild(sheet(page, "1"), "readerPaper");
+        tryVerify(() => near(paper.height, 1600));
+        const top = paper.y;
+        mousePress(page.stage, 352, 640);
+        compare(pointer.over(page), Qt.ClosedHandCursor);
+        mouseMove(page.stage, 352, 600);
+        mouseMove(page.stage, 352, 560);
+        mouseRelease(page.stage, 352, 560);
+        verify(paper.y < top);
+        compare(page.selection, null);
+    }
+
+    function test_marks_stay_on_their_words_in_every_size() {
+        const f = openWords([highlight("h1", 1, "yellow", "Marguerite Viby")]), page = f.page;
+        tryCompare(shownPicture(page).words.highlights, "count", 1);
+        const onWords = () => {
+            const words = shownPicture(page).words, area = words.highlights.itemAt(0).areas[0];
+            return near(area.x, 0.1 * words.width) && near(area.y, 0.3 * words.height) && near(area.width, 0.45 * words.width) && near(area.height, 0.03 * words.height);
+        };
+        verify(onWords());
+        page.act("zoom", { factor: 3, x: 350, y: 400 });
+        tryVerify(() => shownPicture(page).height > 2000);
+        verify(onWords());
+        page.act("press", { key: "zoomReset" });
+        page.act("setView", { fit: "width" });
+        verify(onWords());
+        page.act("setView", { paper: "inverted" });
+        tryVerify(() => shownPicture(page).words.highlights.itemAt(0).ink.fill === DesktopTheme.reader.marks.inverted.yellow.fill);
+        page.parent.width = 1300;
+        tryVerify(() => shownPicture(page) !== null);
+        verify(onWords());
+    }
+
+    function test_lines_that_overlap_are_one_colour() {
+        // Tight lines, whose boxes reach into each other.
+        const lines = [[1000, 3000, 9000, 4000], [1000, 3800, 9000, 5000]];
+        const page = openWords([highlight("h1", 1, "blue", "Marguerite Viby sang", "", lines)]).page;
+        const words = shownPicture(page).words;
+        tryCompare(words.highlights, "count", 1);
+        tryVerify(() => shownPicture(page).picture.status === Image.Ready);
+        const colourAt = share => {
+            const point = page.stage.mapFromItem(words, 0.95 * words.width, share * words.height), beside = page.stage.mapFromItem(words, 0.85 * words.width, share * words.height);
+            const picture = grabImage(page.stage);
+            return { printed: picture.pixel(point.x, point.y), marked: picture.pixel(beside.x, beside.y) };
+        };
+        tryVerify(() => shownPicture(page).words.inked.length === 1);
+        const single = colourAt(0.35).marked, both = colourAt(0.385).marked;
+        verify(Math.abs(single.r - both.r) < 0.02 && Math.abs(single.g - both.g) < 0.02 && Math.abs(single.b - both.b) < 0.02, single + " and " + both);
+        verify(String(single) !== String(colourAt(0.35).printed));
+    }
+
+    function test_a_highlight_is_ink_on_the_page() {
+        const f = openWords(), page = f.page, words = shownPicture(page).words, picture = shownPicture(page).picture;
+        tryVerify(() => picture.status === Image.Ready);
+        // The paper, the black word and the grey one.
+        const seen = () => {
+            const grabbed = grabImage(page.stage);
+            return [0.15, 0.225, 0.325].map(share => {
+                const at = page.stage.mapFromItem(words, share * words.width, 0.315 * words.height);
+                return grabbed.pixel(at.x, at.y);
+            });
+        };
+        /** Whether each colour is that of the page times the colour of a highlight. */
+        const isInk = (marked, printed, color) => {
+            const fill = Qt.color(DesktopTheme.reader.marks.light[color].fill);
+            return marked.every((one, at) => ["r", "g", "b"].every(channel => Math.abs(one[channel] - printed[at][channel] * (1 - fill.a + fill.a * fill[channel])) < 0.02));
+        };
+        const printed = seen();
+        compare(printed.map(String), ["#ffffff", "#000000", "#6e6e6e"]);
+        selectWords(page, 0, 1);
+        mouseClick(colourButton(page, "yellow"));
+        tryCompare(words.highlights, "count", 1);
+        // It shows at once, over the picture before, which stays until the one with the ink is there.
+        verify(picture.visible);
+        compare(words.highlights.itemAt(0).color.a > 0, words.inked.length === 0);
+        tryVerify(() => words.inked.length === 1 && picture.status === Image.Ready);
+        compare(words.highlights.itemAt(0).color.a, 0);
+        verify(isInk(seen(), printed, "yellow"), printed + " became " + seen());
+
+        // Another colour, another size and another page keep it.
+        page.act("openHighlight", { key: words.highlights.itemAt(0).mark.key });
+        tryCompare(page.highlightBar, "visible", true);
+        waitForPolish(testCase.Window.window);
+        mouseClick(colourButton(page, "blue"));
+        tryVerify(() => picture.source.toString().includes(DesktopTheme.reader.marks.light.blue.fill.slice(1)) && picture.status === Image.Ready);
+        page.act("clearSelection");
+        tryVerify(() => isInk(seen(), printed, "blue"));
+        page.act("zoom", { factor: 1.5, x: 100, y: 200 });
+        tryVerify(() => picture.status === Image.Ready && isInk(seen(), printed, "blue"));
+        compare(words.highlights.itemAt(0).color.a, 0);
+        page.act("press", { key: "zoomReset" });
+
+        // On an inverted page ink would vanish, so the colour lies over it.
+        page.act("setView", { paper: "inverted" });
+        tryVerify(() => words.inked.length === 0);
+        verify(words.highlights.itemAt(0).color.a > 0);
+        verify(!picture.source.toString().includes(DesktopTheme.reader.marks.light.blue.fill.slice(1)));
+        page.act("setView", { paper: "printed" });
+        tryVerify(() => words.inked.length === 1 && isInk(seen(), printed, "blue"));
+
+        // A removed one leaves the picture.
+        page.act("removeMark", { issueId: "winter", markId: words.highlights.itemAt(0).mark.markId });
+        tryCompare(words.highlights, "count", 0);
+        tryVerify(() => picture.status === Image.Ready && String(seen()) === String(printed));
+    }
+
+    function test_the_bar_stays_in_sight() {
+        const page = openWords().page, bar = page.highlightBar;
+        const inRoom = () => bar.x >= 8 && bar.x + bar.width <= page.stage.width - 8 && bar.y >= page.topBar.height && bar.y + bar.height <= page.height - page.bottomBar.height;
+        selectWords(page, 0, 0);
+        verify(inRoom());
+        verify(bar.y + bar.height < wordPoint(page, 0).y, "above the words");
+        // Where there is no room above, below them.
+        mouseClick(page.stage, 350, 700);
+        compare(page.selection, null);
+        page.act("zoom", { factor: 2, x: 0, y: 0 });
+        page.act("wheel", { x: 350, y: 400, right: 0, down: 400, zooms: false });
+        tryVerify(() => near(shownPicture(page).height, 1600));
+        verify(wordPoint(page, 0).y > page.topBar.height && wordPoint(page, 0).y < 130, "at " + wordPoint(page, 0).y);
+        selectWords(page, 0, 0);
+        verify(inRoom());
+        verify(bar.y > wordPoint(page, 0).y, "below the words");
+        page.parent.width = 390;
+        waitForPolish(testCase.Window.window);
+        if (bar.visible) verify(inRoom());
+    }
+
+    function test_a_finger_selects_after_a_rest_and_drags_the_handles() {
+        const page = openWords().page, touch = touchEvent(page.stage);
+        const word = wordPoint(page, 1), last = wordPoint(page, 2);
+        touch.press(0, page.stage, word.x, word.y).commit();
+        tryVerify(() => page.selection !== null);
+        compare(page.selection.count, 1);
+        touch.release(0, page.stage, word.x, word.y).commit();
+        tryCompare(page.highlightBar, "visible", true);
+        verify(page.startHandle.visible && page.endHandle.visible);
+        const words = shownPicture(page).words, left = page.stage.mapFromItem(words, 0.35 * words.width, 0.33 * words.height);
+        verify(near(page.startHandle.x + page.startHandle.width / 2, left.x) && near(page.startHandle.y, left.y));
+
+        touch.press(1, page.endHandle, 22, 10).commit();
+        for (const share of [0.3, 0.6, 1]) touch.move(1, page.stage, word.x + (last.x - word.x) * share + 40, last.y + 30).commit();
+        tryVerify(() => page.selection.count === 2);
+        verify(!page.highlightBar.visible, "a handle is on its way");
+        compare(page.reader.page, 1);
+        touch.release(1, page.stage, last.x + 40, last.y + 30).commit();
+        tryCompare(page.highlightBar, "visible", true);
+        compare(page.ask("selectedText").text, "Viby sang");
+    }
+
+    function test_too_many_words_can_only_be_copied() {
+        const long = { page: 1, matches: 0, words: Array.from({ length: 40 }, (_, index) => ({
+            text: "x".repeat(150), box: [1000 + 2000 * (index % 4), 3000 + 300 * Math.floor(index / 4), 2900 + 2000 * (index % 4), 3200 + 300 * Math.floor(index / 4)],
+            line: Math.floor(index / 4), block: 0, continues: false, match: null })) };
+        const f = openWords([], null, "", { "GET /api/reading/issues/winter/pages/1/words": long }), page = f.page, bar = page.highlightBar;
+        keyClick(Qt.Key_Return);
+        for (let line = 0; line < 12; ++line) keyClick(Qt.Key_Down, Qt.ShiftModifier);
+        keyClick(Qt.Key_End, Qt.ShiftModifier);
+        compare(page.selection.problemText, "A highlight has at most 4,000 characters. Select less.");
+        verify(bar.visible && bar.problem.visible);
+        compare(bar.problem.text, page.selection.problemText);
+        verify(!colourButton(page, "yellow").enabled && !bar.noteButton.enabled && bar.copyButton.enabled);
+    }
+
+    function test_a_result_of_the_search_marks_the_finds() {
+        const results = { total: 1, pages: [matching(5, "in the ", "harbour", "")] };
+        const f = openWords([], null, "?page=5&q=harbour", { "GET /api/reading/issues/winter/search": results }), page = f.page;
+        compare(page.reader.page, 5);
+        const words = shownPicture(page).words;
+        tryCompare(words.finds, "count", 1);
+        const outline = words.finds.itemAt(0).lines.itemAt(0);
+        verify(near(outline.x + 2, 0.6 * words.width) && near(outline.y + 2, 0.36 * words.height));
+        compare(outline.color.a, 0);
+        compare(String(outline.border.color), DesktopTheme.reader.marks.light.find);
+        let said = [];
+        tryVerify(() => {
+            said = said.concat(screenReader.spoken());
+            return said.some(text => text.includes("1 find on page 5"));
+        });
+        // The search of the panel goes on with the words.
+        mouseClick(page.searchButton);
+        const search = page.panel.content;
+        compare(search.field.text, "harbour");
+        tryCompare(search.rows, "count", 1);
+        // Another search there is in the route as well, and an empty field ends the finds.
+        search.field.text = "";
+        type("the");
+        keyClick(Qt.Key_Return);
+        compare(f.router.route, "/reading/issues/winter?page=5&q=the");
+        tryVerify(() => f.server.last("GET", "/api/reading/issues/winter/search").query.q === "the");
+        compare(page.reader.page, 5);
+        for (let count = 0; count < 3; ++count) keyClick(Qt.Key_Backspace);
+        tryVerify(() => shownPicture(page).words.finds.count === 0);
+        compare(f.router.route, "/reading/issues/winter?page=5");
+        type("harbour");
+        keyClick(Qt.Key_Return);
+        page.closePanel();
+        // A turn takes the page out of the route, and leaves the words.
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 6);
+        compare(f.router.route, "/reading/issues/winter?q=harbour");
+        tryVerify(() => shownPicture(page).words.finds.count === 1);
+    }
+
+    function test_the_results_of_all_issues_open_with_their_words() {
+        const f = connect({ "GET /api/reading/search": { total: 1, issues: [{ issue: issue("winter"), pages: [matching(3, "", "climate change", "")] }] } });
+        const router = at("/reading?q=" + encodeURIComponent("\"climate change\""));
+        const page = create(homeComponent, { client: f.client, router: router });
+        tryCompare(page.results.cards, "count", 1);
+        waitForPolish(testCase.Window.window);
+        mouseClick(page.results.cards.itemAt(0).rows.itemAt(0));
+        compare(router.path, "/reading/issues/winter");
+        compare([router.query.page, router.query.q], ["3", "\"climate change\""]);
+    }
+
+    function test_the_list_of_all_marks_has_passages_with_their_colour() {
+        const f = connect({ "GET /api/user/reading-marks": paged([
+            Object.assign(highlight("h1", 4, "pink", "Marguerite Viby sang in the harbour", "For Kirsten Walther"), { issue: issue("winter") }), listed(2, "Osvald Helmuth")]) });
+        const page = create(marksComponent, { client: f.client, router: at("/reading/bookmarks") });
+        tryCompare(page.rows, "count", 2);
+        const row = page.rows.itemAt(0), bookmark = page.rows.itemAt(1);
+        compare([row.passageText.text, row.noteText.text], ["Marguerite Viby sang in the harbour", "For Kirsten Walther"]);
+        verify(row.colorSign.visible);
+        verify(screenReader.read(row).name.startsWith("Harbour Weekly, 31 December 2026, "));
+        verify(!bookmark.colorSign.visible && !bookmark.passageText.visible);
+        compare(bookmark.noteText.text, "Osvald Helmuth");
     }
 
     // ---- The bookmarks of all issues ----
@@ -1656,7 +2224,7 @@ TestCase {
         type("ferry");
         keyClick(Qt.Key_Return);
         compare(router.route, "/reading/bookmarks?q=ferry");
-        tryCompare(page.message, "text", "No bookmark has these words.");
+        tryCompare(page.message, "text", "No bookmark or highlight has these words.");
         router.back();
         tryCompare(page.rows, "count", 2);
         compare(page.filterField.text, "");
@@ -1689,7 +2257,7 @@ TestCase {
     function test_the_list_of_bookmarks_says_why_it_is_empty() {
         const f = connect({ "GET /api/user/reading-marks": paged([]) });
         const page = create(marksComponent, { client: f.client, router: at("/reading/bookmarks") });
-        tryCompare(page.message, "text", "No bookmarks yet. Press Bookmark while you read a page.");
+        tryCompare(page.message, "text", "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.");
         verify(page.message.visible);
         const failing = connect({ "GET /api/user/reading-marks": f.server.refusal(500, "") });
         const failed = create(marksComponent, { client: failing.client, router: at("/reading/bookmarks") });

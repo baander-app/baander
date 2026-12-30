@@ -21,6 +21,9 @@ Item {
     readonly property bool movable: root.reader.movable === true
     readonly property real pixelRatio: root.Window.window ? root.Window.window.devicePixelRatio : 1
 
+    /** The shape of the mouse pointer for what lies under it: `text`, `pointer`, `hand` or `arrow`. */
+    property string pointer: "arrow"
+
     /** Asks the open reader for `name` with these parameters. */
     signal acted(string name, var parameters)
 
@@ -53,7 +56,9 @@ Item {
     MouseArea {
         id: mouse
         anchors.fill: parent
-        cursorShape: !root.movable ? Qt.ArrowCursor : (mouse.pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+        // While it is pressed, the pointer keeps the shape of what it was pressed on.
+        cursorShape: root.pointer === "text" ? Qt.IBeamCursor : root.pointer === "pointer" ? Qt.PointingHandCursor
+            : root.pointer !== "hand" ? Qt.ArrowCursor : mouse.pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         onPressed: event => root.touch("down", 0, event.x, event.y, true)
         onPositionChanged: event => root.touch("move", 0, event.x, event.y, true)
         onReleased: event => root.touch("up", 0, event.x, event.y, true)
@@ -131,6 +136,7 @@ Item {
                         rests: !moving.running
                         pixelRatio: root.pixelRatio
                         onRetryRequested: number => root.acted("retryPage", { page: number })
+                        onHighlightOpened: key => root.acted("openHighlight", { key: key })
                     }
                 }
 

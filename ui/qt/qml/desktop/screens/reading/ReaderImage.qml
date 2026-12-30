@@ -9,6 +9,10 @@ Image {
     property int drawnWidth: 0
     /** The paper that the page is shown on, as the client core names it. */
     property string paper: ""
+    /** The highlights of the page, which are part of its picture where the paper takes them as ink. */
+    property var highlights: []
+    /** The keys of those that the picture has which is seen now. A new one is in the next picture. */
+    property var inked: []
     property real pixelRatio: 1
     /** Whether the page keeps its size, so that its picture may be made for that size. */
     property bool rests: true
@@ -18,10 +22,11 @@ Image {
     property bool drawn: false
 
     readonly property string colours: PagePaper.coloursOf(root.paper)
+    readonly property string marks: PagePaper.marksOf(root.paper, root.highlights)
 
     visible: root.drawn
     source: root.drawnWidth > 0 && root.madeFor.width > 0
-        ? "image://pages/" + [encodeURIComponent(root.issueId), root.page, root.drawnWidth].concat(root.colours || []).join("/") : ""
+        ? "image://pages/" + [encodeURIComponent(root.issueId), root.page, root.drawnWidth, root.colours || "-"].concat(root.marks || []).join("/") : ""
     sourceSize: root.madeFor
     asynchronous: true
     retainWhileLoading: true
@@ -37,7 +42,11 @@ Image {
         root.madeFor = Qt.size(Math.round(root.width * share), Math.round(root.height * share));
     }
 
-    onStatusChanged: if (root.status !== Image.Loading) root.drawn = root.status === Image.Ready
+    onStatusChanged: {
+        if (root.status === Image.Loading) return;
+        root.drawn = root.status === Image.Ready;
+        root.inked = root.drawn && root.marks.length > 0 ? root.highlights.map(mark => mark.key) : [];
+    }
     onDrawnWidthChanged: root.make()
     onWidthChanged: Qt.callLater(root.make)
     onHeightChanged: Qt.callLater(root.make)

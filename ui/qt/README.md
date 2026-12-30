@@ -1609,8 +1609,8 @@ Music goes on, and a button in the upper bar pauses it, because the player bar i
 the pointer has moved in the last three seconds, the reader shows its two bars.
 
 The menu "View" (`ReaderViewMenu`) lists the choices that the core gives for the layout, the size and the paper, and the
-core keeps them for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the last
-part of a picture's address (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
+core keeps them for the account on this device. A paper is a colour matrix from `DesktopTheme.reader.paper` in the
+address of a picture (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
 paper also shows with the software renderer, and the page before stays until the new one is made.
 
 `ReaderPanel` stands at the right with three tabs, or over the pages where the reader is less than 768 px wide. The width
@@ -1618,12 +1618,29 @@ of the reader decides, because the window is never narrower than 800 px.
 
 - `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
   the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.
-- `MarkList` has the bookmarks of the issue (`reading.marks`).
+  From the page that they choose then it follows again.
+- `MarkList` has the bookmarks and highlights of the issue (`reading.marks`).
 - `ReaderSearch` finds words in the open issue (`reading.readerSearch`).
 
-`PageMarks` sets and removes bookmarks and shows the notices about them. It belongs to the shell, as `IssueDownloads`
-does, so that Undo in a notice still works after the reader has closed. `DesktopShell` holds the dialog for a note
-(`PageNote`). The page `ReadingMarksPage` below `/reading/bookmarks` lists the bookmarks of all issues.
+Words are marked and selected on the pages. The core has the places of the words and decides whether a press selects,
+moves the page or opens a highlight; the app never gets a list of words. `ReaderWords` draws the boxes that the state of
+the reader has for each page as shares of it, in the colours of `DesktopTheme.reader.marks`. `HighlightBar` stands over
+the selected words or the open highlight with Copy, the four colours, the note and, for a highlight, Remove.
+`SelectionHandle` is one of the two handles after a finger has selected. While words are selected or have the word cursor
+of the keyboard, the reader takes the arrows also with Shift, which the shell seeks with otherwise. `Return` on the pages
+begins with the cursor, a second one leads to the bar, and Escape ends the selection, then the cursor.
+
+The fill of a highlight multiplies the page, as ink does, because a translucent colour over the text would take its
+contrast. Qt Quick has no such blend mode for an item, so the fills are the last part of the picture's address, and
+`PagePictureProvider` paints them into the picture. Until the new picture is there, `ReaderWords` shows a new highlight as
+a translucent area, so a press shows at once. On inverted paper that area stays, because ink would vanish there.
+
+A search marks its finds on the pages. The words are in the route of the issue as `q`, from a result of all issues as from
+the panel, and stay there when a turn takes the `page` out.
+
+`PageMarks` sets and removes bookmarks and highlights and shows the notices about them. It belongs to the shell, as
+`IssueDownloads` does, so that Undo in a notice still works after the reader has closed. `DesktopShell` holds the dialog
+for a note (`PageNote`). The page `ReadingMarksPage` below `/reading/bookmarks` lists the bookmarks of all issues.
 
 The next issue opens in the same `IssueReaderPage`, which stays loaded because its `takesParams` is true. Full screen
 would end otherwise.

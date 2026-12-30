@@ -3,8 +3,11 @@ import QtQuick
 import Baander.Desktop.Components
 
 /**
- * What a member does with a bookmark, and the notices of it. It belongs to no page, so that a bookmark can still be brought
- * back when the reader has closed meanwhile.
+ * What a member does with a bookmark or a highlight, and the notices of it. It belongs to no page, so that a mark can still
+ * be brought back when the reader has closed meanwhile.
+ *
+ * A mark here has its `kind`, `bookmark` or `highlight`, with the `issueId`, the `page`, the `markId` of a highlight and the
+ * `note`. The kind `words` stands for the selected words of the open issue, which become a highlight.
  */
 QtObject {
     id: root
@@ -12,29 +15,46 @@ QtObject {
     property var client: null
     readonly property ClientActions actions: ClientActions { client: root.client }
 
-    /** The last notice, which the next one replaces: its button is about a bookmark that has changed since. */
+    /** The last notice, which the next one replaces: its button is about a mark that has changed since. */
     property string notice: ""
 
-    /** The shell opens the note of this bookmark, which has its `issueId`, `page` and `note`. */
+    /** Words that get a note become a highlight in this colour. */
+    readonly property string colourOfNotes: "yellow"
+
+    /** The shell opens the note of this mark. */
     signal noteRequested(var mark)
 
+    /** A colour alone has no words to say. */
     function tell(text, actionText, action) {
+        if (!text) return;
         DesktopToasts.dismiss(root.notice);
         root.notice = text;
         if (action) DesktopToasts.offer(text, actionText, action);
         else DesktopToasts.show(text, "info");
     }
 
-    function set(issueId, page) {
+    function setBookmark(issueId, page) {
         root.actions.call("reading.setBookmark", { issueId: issueId, page: page }, answer => {
             if (!answer.ok) return DesktopToasts.refused(answer);
-            root.tell(answer.value.message, "Add a note", () => root.noteRequested({ issueId: issueId, page: page, note: "" }));
+            root.tell(answer.value.message, "Add a note", () => root.noteRequested({ kind: "bookmark", issueId: issueId, page: page, note: "" }));
         });
     }
 
-    /** `note` is what Undo brings back, which the client core knows itself only while the issue is open. */
-    function remove(issueId, page, note) {
-        root.actions.call("reading.removeMark", { issueId: issueId, page: page, note: note || "" }, answer => {
+    /** Colours the selected words, or changes the colour of a highlight. */
+    function colour(mark, color) {
+        const [name, parameters] = mark.kind === "words" ? ["reading.highlight", { color: color }]
+            : ["reading.changeMark", { issueId: mark.issueId, markId: mark.markId, color: color }];
+        root.actions.call(name, parameters, answer => {
+            if (answer.ok) root.tell(answer.value.message);
+            else DesktopToasts.refused(answer);
+        });
+    }
+
+    function remove(mark) {
+        // The client core knows the note of a bookmark itself only while the issue is open.
+        const which = mark.kind === "highlight" ? { issueId: mark.issueId, markId: mark.markId }
+            : { issueId: mark.issueId, page: mark.page, note: mark.note || "" };
+        root.actions.call("reading.removeMark", which, answer => {
             if (!answer.ok) return DesktopToasts.refused(answer);
             const before = answer.value.restore;
             root.tell(answer.value.message, "Undo", () => root.bringBack(before));
@@ -43,14 +63,17 @@ QtObject {
 
     /** `before` is what the client core has answered to the removal. */
     function bringBack(before) {
-        root.actions.call("reading.setBookmark", before, answer => {
+        root.actions.call("reading.restoreMark", before, answer => {
             if (!answer.ok) DesktopToasts.refused(answer, "Try again", () => root.bringBack(before));
         });
     }
 
     /** Calls `answered` with the reason, which belongs beside what was written, or with an empty one. */
     function saveNote(mark, note, answered) {
-        root.actions.call("reading.setBookmark", { issueId: mark.issueId, page: mark.page, note: note }, answer => {
+        const [name, parameters] = mark.kind === "words" ? ["reading.highlight", { color: root.colourOfNotes, note: note }]
+            : mark.kind === "highlight" ? ["reading.changeMark", { issueId: mark.issueId, markId: mark.markId, note: note }]
+            : ["reading.setBookmark", { issueId: mark.issueId, page: mark.page, note: note }];
+        root.actions.call(name, parameters, answer => {
             if (answer.ok) root.tell(answer.value.message);
             answered(answer.ok ? "" : answer.error);
         });

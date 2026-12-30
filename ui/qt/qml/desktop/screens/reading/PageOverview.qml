@@ -5,7 +5,8 @@ import Baander.Desktop.Components
 
 /**
  * Small pictures of all pages of the open issue. It opens with the shown page in the middle and follows a turn that leaves
- * what it shows, until the member has scrolled it. The client core loads the pictures of the part that is in sight.
+ * what it shows, until the member scrolls it and from the page on that they choose then. The client core loads the pictures
+ * of the part that is in sight.
  */
 FocusScope {
     id: root
@@ -37,6 +38,11 @@ FocusScope {
         root.awaited = !cell;
         if (cell) cell.forceActiveFocus(Qt.TabFocusReason);
         else root.forceActiveFocus();
+    }
+
+    function choose(page) {
+        root.scrolled = false;
+        root.pageChosen(page);
     }
 
     function indexOf(page) { return root.overview.pages.findIndex(row => row.page === page); }
@@ -157,14 +163,14 @@ FocusScope {
             Accessible.name: cell.row.label
             Accessible.selectable: true
             Accessible.selected: cell.selected
-            Accessible.onPressAction: root.pageChosen(cell.row.page)
+            Accessible.onPressAction: root.choose(cell.row.page)
 
             onIsCurrentChanged: if (cell.isCurrent) grid.shownCell = cell
             Component.onCompleted: if (cell.isCurrent) grid.shownCell = cell
 
             Keys.onPressed: event => {
                 if (!DesktopKeys.presses(event)) return;
-                root.pageChosen(cell.row.page);
+                root.choose(cell.row.page);
                 event.accepted = true;
             }
 
@@ -242,7 +248,7 @@ FocusScope {
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     cell.forceActiveFocus();
-                    root.pageChosen(cell.row.page);
+                    root.choose(cell.row.page);
                 }
             }
         }

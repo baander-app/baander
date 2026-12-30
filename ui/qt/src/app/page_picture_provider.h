@@ -11,12 +11,16 @@
 namespace baander::app {
 
 /**
- * Serves `image://pages/{issue}/{page}/{width}/{colours}` for the open reader. The client core holds the pictures of the
- * pages near the shown one as the server sent them, so nothing is asked of the server here and nothing is kept: a picture
- * is decoded, on a thread of the provider, for the size that it is shown in.
+ * Serves `image://pages/{issue}/{page}/{width}/{colours}/{marks}` for the open reader. The client core holds the pictures
+ * of the pages near the shown one as the server sent them, so nothing is asked of the server here and nothing is kept: a
+ * picture is decoded, on a thread of the provider, for the size that it is shown in.
  *
  * `colours` is the paper that the page is shown on, as a matrix of three rows with the shares of red, green, blue and
- * white, twelve numbers with commas between them. Without it the page stays as it is printed.
+ * white, twelve numbers with commas between them. Without it, or with `-`, the page stays as it is printed.
+ *
+ * `marks` are the highlights, with `_` between them. Each is its colour as `aarrggbb` and then left, top, width and height
+ * of each of its lines in ten-thousandths of the page, with commas between them. They multiply the page as ink does, so
+ * that its text keeps its contrast. Qt Quick has no such blend mode for an item over the picture.
  */
 class PagePictureProvider : public QQuickAsyncImageProvider
 {

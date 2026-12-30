@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The member's bookmarks in all issues, the newest change first, with a filter and pages. The route has the words and the page. */
+/** The member's bookmarks and highlights in all issues, the newest change first, with a filter and pages. The route has the words and the page. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -89,7 +89,7 @@ FocusScope {
                     id: filterField
                     objectName: "readingMarksFilter"
                     width: 240
-                    placeholderText: "Words in your notes"
+                    placeholderText: "Words in passages and notes"
                     onAccepted: root.show(1)
                 }
 

@@ -45,10 +45,10 @@ struct Asked
         const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
         return texture ? texture->textureSize() : QSize();
     }
-    QColor colour() const
+    QColor colour(const QPoint &at = {}) const
     {
         const std::unique_ptr<QQuickTextureFactory> texture(response->textureFactory());
-        return texture ? texture->image().pixelColor(0, 0) : QColor();
+        return texture ? texture->image().pixelColor(at) : QColor();
     }
 };
 
@@ -279,11 +279,46 @@ private slots:
         QCOMPARE(page->colour(), shown);
     }
 
+    void aHighlightDarkensThePageAsInkDoes_data()
+    {
+        QTest::addColumn<QColor>("printed");
+        QTest::addColumn<QString>("colours");
+        QTest::addColumn<QColor>("marked");
+        // The page times 1 - 0.4 + 0.4 times the colour of the highlight.
+        QTest::newRow("white") << QColor(255, 255, 255) << u"-"_s << QColor(255, 236, 153);
+        QTest::newRow("black text stays black") << QColor(0, 0, 0) << u"-"_s << QColor(0, 0, 0);
+        QTest::newRow("grey text gets no paler") << QColor(100, 100, 100) << u"-"_s << QColor(100, 93, 60);
+        QTest::newRow("after the paper") << QColor(255, 255, 255) << u"0.5,0,0,0,0,0.5,0,0,0,0,0.5,0"_s << QColor(128, 119, 77);
+    }
+
+    void aHighlightDarkensThePageAsInkDoes()
+    {
+        QFETCH(const QColor, printed);
+        QFETCH(const QString, colours);
+        QFETCH(const QColor, marked);
+        const OpenReader reader(printed);
+        app::PagePictureProvider pages([&reader] { return &reader; });
+        // Two lines that reach into each other, and another highlight below.
+        const auto page = askId(u"spring/3/1600/"_s + colours + u"/66ffd000,1000,1000,5000,1000,1000,1800,5000,1000_66ffffff,0,8000,10000,1000"_s, {100, 150}, &pages);
+        QTRY_COMPARE(page->finished, 1);
+        QCOMPARE(page->size(), QSize(100, 150));
+        const auto isNear = [](const QColor &one, const QColor &other) {
+            return qAbs(one.red() - other.red()) <= 1 && qAbs(one.green() - other.green()) <= 1 && qAbs(one.blue() - other.blue()) <= 1;
+        };
+        for (const QPoint &inside : {QPoint(30, 20), QPoint(30, 29), QPoint(30, 38)}) {
+            QVERIFY2(isNear(page->colour(inside), marked), qPrintable(page->colour(inside).name() + u" at "_s + QString::number(inside.y())));
+        }
+        const QColor beside = page->colour({80, 20});
+        QCOMPARE(page->colour({30, 60}), beside);
+        QVERIFY(isNear(page->colour({30, 125}), beside));
+    }
+
     void aPageIsNotShownInColoursThatTheAddressDoesNotSay()
     {
         const OpenReader reader;
         app::PagePictureProvider pages([&reader] { return &reader; });
-        for (const QString &colours : {u"warm"_s, u"1,0,0"_s, u"1,0,0,0,0,1,0,0,0,0,1,1e9"_s}) {
+        for (const QString &colours : {u"warm"_s, u"1,0,0"_s, u"1,0,0,0,0,1,0,0,0,0,1,1e9"_s, u"-/yellow,1,1,1,1"_s, u"-/66ffd000,1,1,1"_s, u"-/66ffd000,1,1,1,-1"_s,
+                                       u"-/66ffd000,1,1,1,1/more"_s}) {
             const auto page = askId(u"spring/3/1600/"_s + colours, {60, 90}, &pages);
             QTRY_COMPARE(page->finished, 1);
             QCOMPARE(page->size(), QSize());
