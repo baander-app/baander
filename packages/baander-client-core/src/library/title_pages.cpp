@@ -6,6 +6,7 @@
 #include "baander/client/library/viewing.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -54,6 +55,16 @@ bool hasMenu(const Json &title, std::string_view videoId)
     });
 }
 
+/** From the length of the video, because what the list of all movies says of the progress is older than the position. */
+double progressOf(const Json &begun, const Json &movie)
+{
+    const Json::Array &videos = movie["videos"].items();
+    const std::string videoId = begun["videoId"].string();
+    const auto video = std::ranges::find_if(videos, [&videoId](const Json &one) { return one["publicId"].string() == videoId; });
+    const double length = video == videos.end() ? 0 : (*video)["duration"].number();
+    return length > 0 ? std::min(1.0, begun["positionSeconds"].number() / length) : 0;
+}
+
 } // namespace
 
 void TitlePages::setApiClient(ApiClient *api)
@@ -64,8 +75,9 @@ void TitlePages::setApiClient(ApiClient *api)
     if (seriesHome_.load.loading) loadSeriesHome();
     if (movies_.load.loading) loadMovies();
     if (series_.load.loading) loadSeries();
-    if (openMovie_.load.loading) openMovie(openMovie_.id);
-    if (openSeries_.load.loading) openSeries(openSeries_.id);
+    if (someMovies_.load.loading) loadSomeMovies();
+    if (openMovie_.load.loading) readMovie();
+    if (openSeries_.load.loading) readSeries();
 }
 
 void TitlePages::changeMember(ApiClient *api)
@@ -84,10 +96,13 @@ void TitlePages::clear()
 {
     for (Scope &answers : waiting_) answers.restart();
     moviesHome_ = {};
+    for (Json *rows : {&begunMovies_, &newMovies_, &genres_, &begunEpisodes_, &upNext_, &firstSeries_}) *rows = Json::array();
+    genreRows_.clear();
     seriesHome_ = {};
-    upNext_ = Json::array();
     movies_ = {};
     series_ = {};
+    openGenre_.reset();
+    someMovies_ = {};
     openMovie_ = {};
     openSeries_ = {};
     changed(Part::Everything);
@@ -101,48 +116,174 @@ void TitlePages::loadPages()
     loadSeries();
 }
 
+auto TitlePages::homeReader(Part part, Home &home, int answers)
+{
+    home.load = {.loading = true, .unreachable = false, .error = {}};
+    return [this, part, &home, missing = std::make_shared<int>(answers)](const auto &answer) {
+        if (!answer) addFailure(home.load, answer.error());
+        home.load.loading = --*missing > 0;
+        // A row that comes later must not push away one that is there.
+        if (!home.load.loading) arrange(part);
+        changed(part);
+    };
+}
+
+void TitlePages::loadWatched()
+{
+    loadMoviesHome();
+    loadSeriesHome();
+    if (!openMovie_.id.empty()) readMovie();
+    if (!openSeries_.id.empty()) readSeries();
+}
+
 void TitlePages::loadMoviesHome()
 {
-    loadHome(Part::MoviesHome, moviesHome_, "movie");
+    Scope &answers = waiting(Part::MoviesHome);
+    answers.restart();
+    if (!viewing_) {
+        moviesHome_ = {};
+        return changed(Part::MoviesHome);
+    }
+    const auto take = homeReader(Part::MoviesHome, moviesHome_, 2);
+    viewing_->fetchContinueWatching("movie", answers.callback([this, take](const std::expected<std::vector<ViewingItem>, Failure> &answer) {
+        if (answer) begunMovies_ = described(*answer, describeViewingItem);
+        take(answer);
+    }));
+    viewing_->fetchDiscovery(answers.callback([this, take](const std::expected<MovieDiscovery, Failure> &answer) {
+        if (answer) takeDiscovery(*answer);
+        take(answer);
+    }));
+    changed(Part::MoviesHome);
+}
+
+void TitlePages::takeDiscovery(const MovieDiscovery &discovery)
+{
+    newMovies_ = described(discovery.recentlyAdded, describeMovie);
+    genres_ = Json::array();
+    for (const GenreOfMovies &genre : discovery.genres) {
+        Json row = Json::object({{"slug", genre.genre.slug}, {"name", genre.genre.name}, {"count", genre.count}});
+        describeMovieGroup(row);
+        genres_.append(std::move(row));
+    }
+
+    std::vector<GenreOfMovies> largest = discovery.genres;
+    std::ranges::stable_sort(largest, std::ranges::greater{}, &GenreOfMovies::count);
+    if (largest.size() > 2) largest.resize(2);
+    std::vector<GenreRow> before = std::exchange(genreRows_, {});
+    for (const GenreOfMovies &genre : largest) {
+        GenreRow row{.slug = genre.genre.slug, .name = genre.genre.name};
+        const auto known = std::ranges::find(before, row.slug, &GenreRow::slug);
+        if (known != before.end()) row.movies = std::move(known->movies);
+        genreRows_.push_back(std::move(row));
+        viewing_->fetchNewestOfGenre(genre.genre.slug, waiting(Part::MoviesHome).callback(
+            [this, slug = genre.genre.slug](const std::expected<std::vector<Movie>, Failure> &answer) {
+                if (answer) std::ranges::find(genreRows_, slug, &GenreRow::slug)->movies = described(*answer, describeMovie);
+                else addFailure(moviesHome_.load, answer.error());
+                if (!moviesHome_.load.loading) arrange(Part::MoviesHome);
+                changed(Part::MoviesHome);
+            }));
+    }
 }
 
 void TitlePages::loadSeriesHome()
 {
-    loadHome(Part::SeriesHome, seriesHome_, "episode");
-}
-
-void TitlePages::loadHome(Part part, Rows &home, std::string_view titleKind)
-{
-    Scope &answers = waiting(part);
+    Scope &answers = waiting(Part::SeriesHome);
     answers.restart();
     if (!viewing_) {
-        home = {};
-        return changed(part);
+        seriesHome_ = {};
+        return changed(Part::SeriesHome);
     }
-    home.load = {.loading = true, .unreachable = false, .error = {}};
-    const auto take = [this, part, &home, missing = std::make_shared<int>(2)](Json &rows, const std::expected<std::vector<ViewingItem>, Failure> &answer) {
-        if (answer) rows = described(*answer, describeViewingItem);
-        else addFailure(home.load, answer.error());
-        home.load.loading = --*missing > 0;
-        changed(part);
+    const auto take = homeReader(Part::SeriesHome, seriesHome_, 3);
+    const auto takeEpisodes = [&answers, take](Json &rows) {
+        return answers.callback([take, &rows](const std::expected<std::vector<ViewingItem>, Failure> &answer) {
+            if (answer) rows = described(*answer, describeViewingItem);
+            take(answer);
+        });
     };
-    viewing_->fetchContinueWatching(titleKind, answers.callback([take, &home](const auto &answer) { take(home.items, answer); }));
-    viewing_->fetchUpNext(answers.callback([this, take](const auto &answer) { take(upNext_, answer); }));
-    changed(part);
+    viewing_->fetchContinueWatching("episode", takeEpisodes(begunEpisodes_));
+    viewing_->fetchUpNext(takeEpisodes(upNext_));
+    viewing_->fetchSomeSeries(answers.callback([this, take](const std::expected<std::vector<Series>, Failure> &answer) {
+        if (answer) firstSeries_ = described(*answer, describeSeries);
+        take(answer);
+    }));
+    changed(Part::SeriesHome);
+}
+
+void TitlePages::arrange(Part home)
+{
+    Json rows = Json::array();
+    const auto add = [&rows](std::string id, std::string title, const char *kind, const Json &items) {
+        if (items.empty()) return;
+        rows.append(Json::object({{"id", std::move(id)}, {"title", std::move(title)}, {"kind", kind}, {"items", items}}));
+    };
+    if (home == Part::SeriesHome) {
+        add("begun", "Continue watching", "begun", begunEpisodes_);
+        add("next", "Up next", "begun", upNext_);
+        add("series", "Shows", "series", firstSeries_);
+        seriesHome_.rows = std::move(rows);
+        if (openSeries_.series.isNull()) return;
+        const Json before = openSeries_.series;
+        describeOpenSeries();
+        if (openSeries_.series != before) changed(Part::OpenSeries);
+        return;
+    }
+    Json begun = begunMovies_;
+    for (Json &item : begun.mutableItems()) {
+        const Json &movie = movieOf(item["titleId"].string());
+        item.set("backdropUrl", movie["backdropUrl"].string());
+        item.set("progress", progressOf(item, movie));
+    }
+    add("begun", "Continue watching", "begun", begun);
+    add("added", "Recently added", "movie", newMovies_);
+    for (const GenreRow &genre : genreRows_) add("genre " + genre.slug, genre.name, "movie", genre.movies);
+    moviesHome_.rows = std::move(rows);
+}
+
+const Json &TitlePages::movieOf(const std::string &movieId) const
+{
+    static const Json unknown;
+    for (const Json *movies : {&movies_.items, &newMovies_}) {
+        const auto movie = std::ranges::find_if(movies->items(), [&movieId](const Json &one) { return one["publicId"].string() == movieId; });
+        if (movie != movies->items().end()) return *movie;
+    }
+    return unknown;
 }
 
 void TitlePages::loadMovies()
 {
-    loadGrid(Part::Movies, movies_, &ViewingClient::fetchMovies, describeMovie);
+    loadGrid<Movie>(Part::Movies, movies_, [this](auto done) { viewing_->fetchMovies(std::move(done)); }, describeMovie);
 }
 
 void TitlePages::loadSeries()
 {
-    loadGrid(Part::Series, series_, &ViewingClient::fetchSeries, describeSeries);
+    loadGrid<Series>(Part::Series, series_, [this](auto done) { viewing_->fetchSeries(std::move(done)); }, describeSeries);
+}
+
+void TitlePages::openGenre(std::string slug)
+{
+    openGenre_ = std::move(slug);
+    someMovies_ = {};
+    loadSomeMovies();
+}
+
+void TitlePages::openFavoriteMovies()
+{
+    openGenre_.reset();
+    someMovies_ = {};
+    loadSomeMovies();
+}
+
+void TitlePages::loadSomeMovies()
+{
+    const auto fetch = [this](auto done) {
+        if (openGenre_) viewing_->fetchMoviesOfGenre(*openGenre_, std::move(done));
+        else viewing_->fetchFavoriteMovies(std::move(done));
+    };
+    loadGrid<Movie>(Part::SomeMovies, someMovies_, fetch, describeMovie);
 }
 
 template<class Title>
-void TitlePages::loadGrid(Part part, Rows &grid, void (ViewingClient::*fetch)(ViewingClient::Done<std::vector<Title>>), void (*describe)(Json &))
+void TitlePages::loadGrid(Part part, Rows &grid, auto fetch, void (*describe)(Json &))
 {
     Scope &answers = waiting(part);
     answers.restart();
@@ -151,25 +292,35 @@ void TitlePages::loadGrid(Part part, Rows &grid, void (ViewingClient::*fetch)(Vi
         return changed(part);
     }
     grid.load = {.loading = true, .unreachable = false, .error = {}};
-    ((*viewing_).*fetch)(answers.callback([this, part, &grid, describe](const std::expected<std::vector<Title>, Failure> &answer) {
+    fetch(answers.callback([this, part, &grid, describe](const std::expected<std::vector<Title>, Failure> &answer) {
         if (answer) grid = {.items = described(*answer, describe), .load = {}};
         else grid.load = failed(answer.error());
         changed(part);
+        if (part != Part::Movies || begunMovies_.empty() || moviesHome_.load.loading) return;
+        // The begun movies have their backdrops from the grid.
+        const Json before = std::exchange(moviesHome_.rows, Json::array());
+        arrange(Part::MoviesHome);
+        if (moviesHome_.rows != before) changed(Part::MoviesHome);
     }));
     changed(part);
 }
 
 void TitlePages::openMovie(std::string movieId)
 {
-    Scope &answers = waiting(Part::OpenMovie);
-    answers.restart();
     openMovie_ = {};
     openMovie_.id = std::move(movieId);
+    readMovie();
+}
+
+void TitlePages::readMovie()
+{
+    Scope &answers = waiting(Part::OpenMovie);
+    answers.restart();
     if (!viewing_) {
-        openMovie_.load.error = kNoClient;
+        openMovie_.load = {.loading = false, .unreachable = false, .error = kNoClient};
         return changed(Part::OpenMovie);
     }
-    openMovie_.load.loading = true;
+    openMovie_.load = {.loading = true, .unreachable = false, .error = {}};
     viewing_->fetchMovieDetail(openMovie_.id, answers.callback([this](const std::expected<MovieDetail, Failure> &answer) {
         if (answer) {
             openMovie_.movie = described(answer->movie, describeMovie);
@@ -185,20 +336,25 @@ void TitlePages::openMovie(std::string movieId)
 
 void TitlePages::openSeries(std::string seriesId)
 {
-    Scope &answers = waiting(Part::OpenSeries);
-    answers.restart();
     openSeries_ = {};
     openSeries_.id = std::move(seriesId);
+    readSeries();
+}
+
+void TitlePages::readSeries()
+{
+    Scope &answers = waiting(Part::OpenSeries);
+    answers.restart();
     if (!viewing_) {
-        openSeries_.load.error = kNoClient;
+        openSeries_.load = {.loading = false, .unreachable = false, .error = kNoClient};
         return changed(Part::OpenSeries);
     }
-    openSeries_.load.loading = true;
+    openSeries_.load = {.loading = true, .unreachable = false, .error = {}};
     viewing_->fetchSeriesDetail(openSeries_.id, std::nullopt, answers.callback([this](const std::expected<SeriesDetail, Failure> &answer) {
         if (answer) {
             openSeries_.episodes = described(answer->episodes, describeEpisode);
             openSeries_.series = described(answer->series, describeSeries);
-            describeEpisodesOf(openSeries_.series, openSeries_.episodes.items(), upNext_.items());
+            describeOpenSeries();
             openSeries_.credits = described(answer->credits, describeCredit);
             openSeries_.load = {};
         } else {
@@ -207,6 +363,13 @@ void TitlePages::openSeries(std::string seriesId)
         changed(Part::OpenSeries);
     }));
     changed(Part::OpenSeries);
+}
+
+void TitlePages::describeOpenSeries()
+{
+    Json goOn = begunEpisodes_;
+    for (const Json &row : upNext_.items()) goOn.append(row);
+    describeEpisodesOf(openSeries_.series, openSeries_.episodes.items(), goOn.items());
 }
 
 std::optional<VideoRequest> TitlePages::movieVideo(const std::string &videoId, double start) const

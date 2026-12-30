@@ -183,14 +183,26 @@ TEST_CASE_FIXTURE(Fixture, "a collection shows its new order and name, and an or
 TEST_CASE_FIXTURE(Fixture, "a series opens at the season of its next episode once that is known")
 {
     const auto series = watch("series.series", R"({"seriesId": "s"})");
-    CHECK(asked(0) == "GET /api/user/up-next?limit=20&offset=0");
-    CHECK(asked(1) == "GET /api/tv/series/s");
-    request(1).answer(200, data(R"({"publicId": "s", "name": "Severance", "seasons": [{"publicId": "s1", "number": 1}, {"publicId": "s2", "number": 2}]})"));
+    CHECK(asked(0) == "GET /api/user/continue-watching?kind=episode&limit=20&offset=0");
+    CHECK(asked(1) == "GET /api/user/up-next?limit=20&offset=0");
+    CHECK(asked(2) == "GET /api/tv/series/s");
+    request(2).answer(200, data(R"({"publicId": "s", "name": "Severance", "seasons": [{"publicId": "s1", "number": 1}, {"publicId": "s2", "number": 2}]})"));
     CHECK(series->value()["loading"] == Json(false));
     CHECK(series->value()["value"]["opensAt"].isNull());
+    SUBCASE("which is the one in progress, that the server leaves out of those to watch next")
+    {
+        request(1).answer(200, data(R"({"nextOffset": null, "items": []})"));
+        CHECK(series->value()["value"]["opensAt"].isNull());
+        request(0).answer(200, data(R"({"nextOffset": null, "items": [
+            {"titleKind": "episode", "titleId": "ep", "videoId": "v", "title": "Troy", "seriesTitle": "Severance", "seasonNumber": 2, "episodeNumber": 5, "positionSeconds": 60}]})"));
+        CHECK(series->value()["value"]["opensAt"] == Json("s2"));
+        CHECK(series->value()["value"]["nextEpisode"]["resumes"] == Json(true));
+        CHECK(series->value()["value"]["nextEpisode"]["positionText"] == Json("1:00"));
+    }
     SUBCASE("which another series has not")
     {
-        request(0).answer(200, data(R"({"nextOffset": null, "items": [
+        request(0).answer(200, data(R"({"nextOffset": null, "items": []})"));
+        request(1).answer(200, data(R"({"nextOffset": null, "items": [
             {"titleKind": "episode", "titleId": "x", "videoId": "v", "title": "Pilot", "seriesTitle": "Lost", "seasonNumber": 1, "episodeNumber": 1},
             {"titleKind": "episode", "titleId": "ep", "videoId": "v", "title": "Troy", "seriesTitle": "Severance", "seasonNumber": 2, "episodeNumber": 5}]})"));
         CHECK(series->value()["value"]["opensAt"] == Json("s2"));
@@ -200,6 +212,7 @@ TEST_CASE_FIXTURE(Fixture, "a series opens at the season of its next episode onc
     SUBCASE("or at the first one when nobody can say")
     {
         request(0).answer(500, Json::object());
+        request(1).answer(500, Json::object());
         CHECK(series->value()["value"]["opensAt"] == Json("s1"));
         CHECK(series->value()["value"]["nextEpisode"].isNull());
     }

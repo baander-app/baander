@@ -160,9 +160,10 @@ class AppController : public QObject
     /** The media this member has something of, by the names of the rail's entries; null until it is known. */
     Q_PROPERTY(QVariant mediaKinds READ mediaKinds NOTIFY mediaKindsChanged)
 
-    Q_PROPERTY(QVariantList movieContinueWatching READ movieContinueWatching NOTIFY viewingChanged)
-    Q_PROPERTY(QVariantList tvContinueWatching READ tvContinueWatching NOTIFY viewingChanged)
-    Q_PROPERTY(QVariantList upNext READ upNext NOTIFY viewingChanged)
+    /** The rows of the two start pages, a client::TitlePages::Home each, and the genres that have movies. */
+    Q_PROPERTY(QVariantList movieRows READ movieRows NOTIFY movieRowsChanged)
+    Q_PROPERTY(QVariantList movieGenres READ movieGenres NOTIFY viewingChanged)
+    Q_PROPERTY(QVariantList tvRows READ tvRows NOTIFY tvRowsChanged)
     Q_PROPERTY(bool moviesLoading READ moviesLoading NOTIFY viewingChanged)
     Q_PROPERTY(bool moviesUnreachable READ moviesUnreachable NOTIFY viewingChanged)
     Q_PROPERTY(QString moviesError READ moviesError NOTIFY viewingChanged)
@@ -173,6 +174,11 @@ class AppController : public QObject
     Q_PROPERTY(bool moviesGridLoading READ moviesGridLoading NOTIFY viewingChanged)
     Q_PROPERTY(bool moviesGridUnreachable READ moviesGridUnreachable NOTIFY viewingChanged)
     Q_PROPERTY(QString moviesGridError READ moviesGridError NOTIFY viewingChanged)
+    /** The movies of the genre that is open, or the favorite ones. */
+    Q_PROPERTY(QVariantList someMovies READ someMovies NOTIFY viewingChanged)
+    Q_PROPERTY(bool someMoviesLoading READ someMoviesLoading NOTIFY viewingChanged)
+    Q_PROPERTY(bool someMoviesUnreachable READ someMoviesUnreachable NOTIFY viewingChanged)
+    Q_PROPERTY(QString someMoviesError READ someMoviesError NOTIFY viewingChanged)
     Q_PROPERTY(QVariantList series READ series NOTIFY viewingChanged)
     Q_PROPERTY(bool seriesGridLoading READ seriesGridLoading NOTIFY viewingChanged)
     Q_PROPERTY(bool seriesGridUnreachable READ seriesGridUnreachable NOTIFY viewingChanged)
@@ -260,9 +266,9 @@ public:
     QObject *memberClientObject() const { return memberClient_; }
     QVariant mediaKinds() const { return memberClient_ == nullptr ? QVariant() : memberClient_->mediaKinds(); }
 
-    QVariantList movieContinueWatching() const { return movieContinueWatching_; }
-    QVariantList tvContinueWatching() const { return tvContinueWatching_; }
-    QVariantList upNext() const { return upNext_; }
+    QVariantList movieRows() const { return movieRows_; }
+    QVariantList movieGenres() const { return movieGenres_; }
+    QVariantList tvRows() const { return tvRows_; }
     bool moviesLoading() const { return titlePages_.moviesHome().load.loading; }
     bool moviesUnreachable() const { return titlePages_.moviesHome().load.unreachable; }
     QString moviesError() const { return core::toQt(titlePages_.moviesHome().load.error); }
@@ -273,6 +279,10 @@ public:
     bool moviesGridLoading() const { return titlePages_.movies().load.loading; }
     bool moviesGridUnreachable() const { return titlePages_.movies().load.unreachable; }
     QString moviesGridError() const { return core::toQt(titlePages_.movies().load.error); }
+    QVariantList someMovies() const { return someMovies_; }
+    bool someMoviesLoading() const { return titlePages_.someMovies().load.loading; }
+    bool someMoviesUnreachable() const { return titlePages_.someMovies().load.unreachable; }
+    QString someMoviesError() const { return core::toQt(titlePages_.someMovies().load.error); }
     QVariantList series() const { return series_; }
     bool seriesGridLoading() const { return titlePages_.series().load.loading; }
     bool seriesGridUnreachable() const { return titlePages_.series().load.unreachable; }
@@ -347,6 +357,9 @@ public:
     Q_INVOKABLE void refreshTvHome();
     Q_INVOKABLE void refreshMovies();
     Q_INVOKABLE void refreshSeries();
+    Q_INVOKABLE void openMovieGenre(const QString &slug);
+    Q_INVOKABLE void openFavoriteMovies();
+    Q_INVOKABLE void refreshSomeMovies();
     Q_INVOKABLE void playMovieVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playEpisodeVideo(const QString &videoId, double startSeconds);
     Q_INVOKABLE void playViewingItem(const QVariantMap &item);
@@ -433,6 +446,8 @@ signals:
     void memberClientChanged();
     void mediaKindsChanged();
     void viewingChanged();
+    void movieRowsChanged();
+    void tvRowsChanged();
     void creditWarningChanged();
     void nowPlayingChanged();
     void playingPositionChanged();
@@ -462,6 +477,8 @@ private:
     void sendViewingProgress(const QString &videoId, const QJsonObject &body,
                              std::function<void(bool ok, const QString &error)> done);
     void showPages(client::TitlePages::Part part);
+    /** Has the pages of the TV mode say where the member left the video that has closed. */
+    void readWatchedTitles();
     void updateMusicPlaying();
     void startVideo(const client::VideoRequest &request);
     client::DuePin railPin() const { return sendArbitrator_.core().duePin().value_or(client::DuePin()); }
@@ -545,9 +562,10 @@ private:
     QString lastDeviceFlowState_;
 
     // The rows and titles of `titlePages_` as QML has them.
-    QVariantList movieContinueWatching_;
-    QVariantList tvContinueWatching_;
-    QVariantList upNext_;
+    QVariantList movieRows_;
+    QVariantList movieGenres_;
+    QVariantList tvRows_;
+    QVariantList someMovies_;
     QVariantList movies_;
     QVariantList series_;
     QVariantMap movieDetail_;
@@ -560,6 +578,8 @@ private:
     bool playerOpen_ = false;
     QString playerTitle_;
     QString videoError_;
+    /** What waits for the reports of a video that has closed. */
+    client::Scope watched_;
     client::Scope scope_;
 };
 

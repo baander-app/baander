@@ -41,6 +41,7 @@ public:
 
     void stop() { session_->end(); }
     void queueReport(const QString &path, const QJsonObject &body);
+    client::OfflineReportQueue &reports() { return session_->reports(); }
 
 signals:
     void errorOccurred(const QString &message);

@@ -9,8 +9,8 @@ TestCase {
     id: testCase
     name: "MoviesAndTv"
     when: windowShown
-    width: 1728
-    height: 972
+    width: 1920
+    height: 1080
 
     Facts { id: facts }
 
@@ -186,7 +186,7 @@ TestCase {
     Component {
         id: movieDetailComponent
         MovieDetailScreen {
-            width: 1600
+            width: 1412
             height: 972
         }
     }
@@ -194,7 +194,7 @@ TestCase {
     Component {
         id: seriesDetailComponent
         SeriesDetailScreen {
-            width: 1600
+            width: 1412
             height: 972
         }
     }
@@ -202,7 +202,7 @@ TestCase {
     Component {
         id: moviesHomeComponent
         MoviesHome {
-            width: 1600
+            width: 1412
             height: 972
         }
     }
@@ -210,7 +210,7 @@ TestCase {
     Component {
         id: tvHomeComponent
         TvHome {
-            width: 1600
+            width: 1412
             height: 972
         }
     }
@@ -218,7 +218,15 @@ TestCase {
     Component {
         id: movieGridComponent
         MovieGrid {
-            width: 1600
+            width: 1412
+            height: 972
+        }
+    }
+
+    Component {
+        id: genresComponent
+        MovieGenres {
+            width: 1412
             height: 972
         }
     }
@@ -226,7 +234,7 @@ TestCase {
     Component {
         id: seriesGridComponent
         SeriesGrid {
-            width: 1600
+            width: 1412
             height: 972
         }
     }
@@ -236,7 +244,7 @@ TestCase {
 
         FocusScope {
             id: host
-            width: 1600
+            width: 1412
             height: 972
             property alias stack: stack
 
@@ -247,436 +255,7 @@ TestCase {
         }
     }
 
-    function test_resumable_movie_shows_resume_position_and_start_over() {
-        const screen = create(movieDetailComponent, {
-            movie: facts.movie(resumableMovie()),
-            credits: sampleCredits()
-        });
-        verify(screen !== null);
-        screen.focusInitial();
-        wait(0);
-
-        verify(screen.hasMovie);
-        compare(screen.titleText, "Arrival");
-        compare(screen.metadataText, "2016 · 116 min · 7.6 rating");
-        verify(screen.resumable);
-        compare(screen.resumeSeconds, 2525);
-        compare(screen.header.primaryActionText, "Resume");
-        compare(screen.header.secondaryActionText, "Start over");
-        verify(screen.header.secondaryButton.visible);
-        verify(screen.resumePositionLabel.visible);
-        verify(screen.resumePositionLabel.text.indexOf("42:05") >= 0);
-        compare(screen.castList.repeater.count, 2);
-        verify(screen.posterImage.visible);
-        verify(screen.backdropImage.visible);
-
-        verify(screen.header.primaryButton.activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-
-        const plays = [];
-        const startOvers = [];
-        screen.playRequested.connect(function(videoId, startSeconds) {
-            plays.push({ videoId: videoId, startSeconds: startSeconds });
-        });
-        screen.startOverRequested.connect(function(videoId) {
-            startOvers.push(videoId);
-        });
-
-        pressKey(Qt.Key_Return);
-        compare(plays.length, 1);
-        compare(plays[0].videoId, "video-arrival");
-        compare(plays[0].startSeconds, 2525);
-        compare(startOvers.length, 0);
-
-        screen.header.secondaryButton.forceActiveFocus();
-        wait(0);
-        compare(visibleFocusRings(screen), 1);
-        pressKey(Qt.Key_Return);
-        compare(plays.length, 2);
-        compare(plays[1].videoId, "video-arrival");
-        compare(plays[1].startSeconds, 0);
-        compare(startOvers.length, 1);
-        compare(startOvers[0], "video-arrival");
-        compare(activeFocusLeaves(screen), 1);
-    }
-
-    function test_unresumed_movie_offers_play_without_start_over() {
-        const movie = resumableMovie();
-        movie.videos[0].positionSeconds = 0;
-        movie.progress = 0;
-        const screen = create(movieDetailComponent, { movie: facts.movie(movie), credits: [] });
-        verify(screen !== null);
-        screen.focusInitial();
-        wait(0);
-
-        verify(!screen.resumable);
-        compare(screen.header.primaryActionText, "Play");
-        verify(!screen.header.secondaryButton.visible);
-        verify(!screen.resumePositionLabel.visible);
-        const plays = [];
-        screen.playRequested.connect(function(videoId, startSeconds) {
-            plays.push({ videoId: videoId, startSeconds: startSeconds });
-        });
-        pressKey(Qt.Key_Return);
-        compare(plays.length, 1);
-        compare(plays[0].videoId, "video-arrival");
-        compare(plays[0].startSeconds, 0);
-    }
-
-    function test_series_detail_opens_on_season_of_next_episode() {
-        const next = viewingItem("episode", "episode-s2e5", {
-            title: "Troy",
-            seriesTitle: "Severance",
-            seasonNumber: 2,
-            episodeNumber: 5,
-            positionSeconds: 0
-        });
-        const screen = create(seriesDetailComponent, {
-            series: facts.series(sampleSeries(false), sampleEpisodes(), [next]),
-            episodes: sampleEpisodes(),
-            credits: sampleCredits()
-        });
-        verify(screen !== null);
-        screen.focusInitial();
-        wait(0);
-
-        compare(screen.titleText, "Severance");
-        compare(screen.selectedSeasonId, "season-2");
-        compare(screen.selectedSeason.number, 2);
-        compare(screen.seasonRepeater.count, 3);
-        compare(screen.visibleEpisodes.length, 1);
-        compare(screen.visibleEpisodes[0].publicId, "episode-s2e5");
-        compare(screen.episodeList.count, 1);
-        compare(screen.seasonRepeater.itemAt(1).variant, "primary");
-        compare(screen.castList.repeater.count, 2);
-        verify(screen.posterImage.visible);
-        verify(screen.backdropImage.visible);
-        verify(screen.headerResumable);
-        compare(screen.header.primaryActionText, "Resume");
-        verify(screen.header.secondaryButton.visible);
-        verify(screen.headerResumeLabel.text.indexOf("20:00") >= 0);
-        verify(screen.header.primaryButton.activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-
-        const plays = [];
-        const episodesActivated = [];
-        let seasonChanges = 0;
-        screen.playRequested.connect(function(videoId, startSeconds) {
-            plays.push({ videoId: videoId, startSeconds: startSeconds });
-        });
-        screen.episodeActivated.connect(function(episode, videoId, startSeconds) {
-            episodesActivated.push({ id: episode.publicId, videoId: videoId, startSeconds: startSeconds });
-        });
-        screen.seasonSelected.connect(function(id) { seasonChanges += 1; });
-
-        pressKey(Qt.Key_Return);
-        compare(plays.length, 1);
-        compare(plays[0].videoId, "video-s2e5");
-        compare(plays[0].startSeconds, 1200);
-        compare(episodesActivated[0].id, "episode-s2e5");
-
-        pressKey(Qt.Key_Down);
-        verify(screen.seasonRepeater.itemAt(1).activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-
-        pressKey(Qt.Key_Down);
-        verify(screen.episodeList.rowAt(0).activeFocus);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-
-        pressKey(Qt.Key_Return);
-        compare(plays.length, 2);
-        compare(plays[1].videoId, "video-s2e5");
-        compare(plays[1].startSeconds, 1200);
-        compare(episodesActivated.length, 2);
-
-        screen.focusSeason(0);
-        wait(0);
-        verify(screen.seasonRepeater.itemAt(0).activeFocus);
-        pressKey(Qt.Key_Return);
-        compare(screen.selectedSeasonId, "season-1");
-        compare(seasonChanges, 1);
-        compare(screen.visibleEpisodes.length, 1);
-        compare(screen.visibleEpisodes[0].publicId, "episode-s1e1");
-        compare(screen.episodeList.count, 1);
-        compare(screen.header.primaryActionText, "Play");
-        verify(!screen.header.secondaryButton.visible);
-        compare(activeFocusLeaves(screen), 1);
-        compare(visibleFocusRings(screen), 1);
-    }
-
-    function test_series_detail_without_next_episode_opens_on_first_numbered_season() {
-        const series = {
-            publicId: "series-out-of-order",
-            name: "Out of Order",
-            overview: "",
-            unseasonedCount: 0,
-            seasons: [
-                { publicId: "season-3", number: 3, name: "Season 3", ownedCount: 1 },
-                { publicId: "season-1", number: 1, name: "Season 1", ownedCount: 1 }
-            ]
-        };
-        const episodes = [
-            { publicId: "ep3", name: "Three", seasonNumber: 3, episodeNumber: 1, seasonPublicId: "season-3", videos: [] },
-            { publicId: "ep1", name: "One", seasonNumber: 1, episodeNumber: 1, seasonPublicId: "season-1", videos: [] }
-        ].map(episode => facts.episode(episode));
-        const screen = create(seriesDetailComponent, {
-            series: facts.series(series, episodes),
-            episodes: episodes
-        });
-        verify(screen !== null);
-        wait(0);
-        compare(screen.selectedSeasonId, "season-1");
-        compare(screen.visibleEpisodes.length, 1);
-        compare(screen.visibleEpisodes[0].publicId, "ep1");
-    }
-
-    function test_series_detail_keeps_the_chosen_season_when_its_rows_come_again() {
-        const episodes = sampleEpisodes();
-        const read = () => facts.series(sampleSeries(true), episodes);
-        const screen = create(seriesDetailComponent, { series: read(), episodes: episodes });
-        compare(screen.selectedSeasonId, "season-1");
-        screen.selectSeason("season-3");
-        screen.series = read();
-        compare(screen.selectedSeasonId, "season-3");
-        screen.series = {};
-        screen.series = read();
-        compare(screen.selectedSeasonId, "season-3");
-        compare(screen.visibleEpisodes[0].publicId, "episode-s3e1");
-
-        const next = { titleKind: "episode", titleId: "episode-s3e1", videoId: "video-s3e1", title: "", seasonNumber: 3, episodeNumber: 1 };
-        screen.selectSeason("season-1");
-        screen.series = facts.series(Object.assign(sampleSeries(true), { publicId: "series-other" }), episodes, [next]);
-        compare(screen.selectedSeasonId, "season-3", "the season of the other series' next episode");
-        compare(screen.seasons[screen.currentSeasonIndex].key, "season-3");
-    }
-
-    function test_season_tabs_and_rows_read_as_on_the_desktop() {
-        const episodes = [
-            { publicId: "ep", name: "Troy", seasonNumber: 2, episodeNumber: 5, seasonPublicId: "season-2", videos: [], watched: true },
-            { publicId: "special", name: null, seasonNumber: 0, episodeNumber: 1, seasonPublicId: "season-0", videos: [], airDate: "2022-02-18" }
-        ].map(episode => facts.episode(episode));
-        const screen = create(seriesDetailComponent, {
-            series: facts.series({
-                publicId: "series", name: "Severance", unseasonedCount: 1,
-                seasons: [{ publicId: "season-0", number: 0, name: "Season 0" }, { publicId: "season-2", number: 2, name: null }]
-            }, episodes),
-            episodes: episodes
-        });
-        compare(screen.seasons.map(season => season.label).join(), "Season 2,Unseasoned,Specials");
-        compare(screen.selectedSeasonId, "season-2");
-        compare(screen.visibleEpisodes[0].label, "S02 E05");
-        compare(screen.visibleEpisodes[0].stateText, "Watched");
-        screen.selectSeason("season-0");
-        compare(screen.visibleEpisodes[0].displayName, "Episode 1");
-        compare(screen.visibleEpisodes[0].stateText, "2022-02-18");
-    }
-
-    function test_empty_continue_watching_and_up_next_rows_are_hidden() {
-        const upNext = viewingItem("episode", "episode-s2e5", {
-            title: "Troy",
-            seriesTitle: "Severance",
-            seasonNumber: 2,
-            episodeNumber: 5
-        });
-        const tv = create(tvHomeComponent, {
-            continueWatching: [],
-            upNext: [upNext]
-        });
-        verify(tv !== null);
-        tv.focusInitial();
-        wait(0);
-
-        verify(!tv.continueWatchingRow.visible);
-        compare(tv.continueWatchingRow.count, 0);
-        verify(tv.upNextRow.visible);
-        compare(tv.upNextRow.count, 1);
-        verify(!tv.showsState);
-        verify(tv.upNextRow.tileAt(0).activeFocus);
-        compare(activeFocusLeaves(tv), 1);
-        compare(visibleFocusRings(tv), 1);
-
-        const empty = create(moviesHomeComponent, {
-            continueWatching: [],
-            upNext: []
-        });
-        verify(empty !== null);
-        empty.focusInitial();
-        wait(0);
-        verify(!empty.continueWatchingRow.visible);
-        verify(!empty.upNextRow.visible);
-        verify(empty.showsState);
-        compare(empty.stateName, "emptyHome");
-        verify(empty.stateView.visible);
-        verify(empty.stateView.actionButton.activeFocus);
-        let browseRequests = 0;
-        empty.browseRequested.connect(function() { browseRequests += 1; });
-        pressKey(Qt.Key_Return);
-        compare(browseRequests, 1);
-    }
-
-    function test_home_leads_with_resume_rows_and_moves_between_rows() {
-        const resumed = viewingItem("movie", "movie-arrival", {
-            title: "Arrival",
-            positionSeconds: 2525
-        });
-        const upNext = viewingItem("episode", "episode-s2e5", {
-            title: "Troy",
-            seriesTitle: "Severance",
-            seasonNumber: 2,
-            episodeNumber: 5
-        });
-        const home = create(moviesHomeComponent, {
-            continueWatching: [resumed],
-            upNext: [upNext]
-        });
-        verify(home !== null);
-        home.focusInitial();
-        wait(0);
-
-        compare(home.titleText.text, "Movies");
-        verify(home.continueWatchingRow.visible);
-        verify(home.upNextRow.visible);
-        compare(home.continueWatchingRow.title, "Continue Watching");
-        compare(home.upNextRow.title, "Up Next");
-        compare(home.continueWatchingRow.tileAt(0).title, "Arrival");
-        compare(home.continueWatchingRow.tileAt(0).detail, "Resume at 42:05");
-        tryVerify(() => home.upNextRow.tileAt(0) !== null);
-        compare(home.upNextRow.tileAt(0).title, "Severance");
-        compare(home.upNextRow.tileAt(0).subtitle, "S02 E05 · Troy");
-        verify(home.continueWatchingRow.tileAt(0).activeFocus);
-        compare(activeFocusLeaves(home), 1);
-        compare(visibleFocusRings(home), 1);
-
-        const resumedItems = [];
-        const upNextItems = [];
-        let browseRequests = 0;
-        home.continueWatchingActivated.connect(function(index, item) {
-            resumedItems.push({ index: index, item: item });
-        });
-        home.upNextActivated.connect(function(index, item) {
-            upNextItems.push({ index: index, item: item });
-        });
-        home.browseRequested.connect(function() { browseRequests += 1; });
-
-        pressKey(Qt.Key_Return);
-        compare(resumedItems.length, 1);
-        compare(resumedItems[0].index, 0);
-        compare(resumedItems[0].item.titleId, "movie-arrival");
-
-        pressKey(Qt.Key_Down);
-        verify(home.upNextRow.tileAt(0).activeFocus);
-        compare(activeFocusLeaves(home), 1);
-        compare(visibleFocusRings(home), 1);
-        pressKey(Qt.Key_Return);
-        compare(upNextItems.length, 1);
-        compare(upNextItems[0].item.titleId, "episode-s2e5");
-
-        pressKey(Qt.Key_Down);
-        verify(home.browseButton.activeFocus);
-        compare(activeFocusLeaves(home), 1);
-        compare(visibleFocusRings(home), 1);
-        pressKey(Qt.Key_Return);
-        compare(browseRequests, 1);
-
-        pressKey(Qt.Key_Up);
-        verify(home.upNextRow.tileAt(0).activeFocus);
-        pressKey(Qt.Key_Up);
-        verify(home.continueWatchingRow.tileAt(0).activeFocus);
-    }
-
-    function test_grid_activation_jump_and_back_restores_focus_and_scroll() {
-        const host = create(stackHostComponent);
-        verify(host !== null);
-        const stack = host.stack;
-        const grid = stack.push(movieGridComponent, { movies: sampleMovies(24) });
-        verify(grid !== null);
-        wait(0);
-        compare(stack.depth, 1);
-        verify(grid.grid.tileAt(0).activeFocus);
-        compare(activeFocusLeaves(host), 1);
-        compare(visibleFocusRings(host), 1);
-
-        for (let i = 0; i < 4; ++i) pressKey(Qt.Key_Down);
-        pressKey(Qt.Key_Right);
-        wait(0);
-        verify(grid.grid.currentIndex > 0);
-        verify(grid.grid.flickable.contentY > 0);
-        const savedIndex = grid.grid.currentIndex;
-        const savedY = grid.grid.flickable.contentY;
-        const savedFocus = host.Window.activeFocusItem;
-
-        grid.movieActivated.connect(function(index, movie) {
-            stack.push(movieDetailComponent, { movie: movie, credits: sampleCredits() });
-        });
-        pressKey(Qt.Key_Return);
-        compare(stack.depth, 2);
-        const detail = stack.currentScreen;
-        verify(detail.titleText.length > 0);
-        verify(detail.header.primaryButton.activeFocus);
-        compare(activeFocusLeaves(host), 1);
-        compare(visibleFocusRings(host), 1);
-
-        pressKey(Qt.Key_Escape);
-        compare(stack.depth, 1);
-        verify(host.Window.activeFocusItem === savedFocus);
-        verify(savedFocus.activeFocus);
-        compare(grid.grid.currentIndex, savedIndex);
-        compare(grid.grid.flickable.contentY, savedY);
-        compare(activeFocusLeaves(host), 1);
-        compare(visibleFocusRings(host), 1);
-
-        stack.push(movieDetailComponent, { movie: facts.movie(resumableMovie()), credits: [] });
-        wait(0);
-        compare(stack.depth, 2);
-        stack.currentScreen.backRequested.connect(function() { stack.pop(); });
-        stack.currentScreen.header.backButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(stack.depth, 1);
-        verify(savedFocus.activeFocus);
-        compare(grid.grid.currentIndex, savedIndex);
-        compare(activeFocusLeaves(host), 1);
-    }
-
-    function test_series_grid_letter_strip_jumps_to_matching_series() {
-        const grid = create(seriesGridComponent, { series: sampleSeriesList() });
-        verify(grid !== null);
-        grid.focusInitial();
-        wait(0);
-        verify(grid.letterStrip.visible);
-        compare(grid.grid.currentIndex, 0);
-        compare(grid.letterStrip.letters.length, 3);
-        compare(grid.letterStrip.letters[0], "A");
-        compare(grid.letterStrip.letters[1], "M");
-        compare(grid.letterStrip.letters[2], "Z");
-        compare(activeFocusLeaves(grid), 1);
-        compare(visibleFocusRings(grid), 1);
-
-        pressKey(Qt.Key_Left);
-        verify(grid.letterStrip.activeFocus);
-        verify(grid.letterStrip.repeater.itemAt(0).activeFocus);
-        pressKey(Qt.Key_Down);
-        compare(grid.letterStrip.currentIndex, 1);
-        compare(activeFocusLeaves(grid), 1);
-        compare(visibleFocusRings(grid), 1);
-        pressKey(Qt.Key_Return);
-        compare(grid.grid.currentIndex, 1);
-        verify(grid.grid.tileAt(1).activeFocus);
-        compare(grid.grid.tileAt(1).title, "Mildred");
-        const activated = [];
-        grid.seriesActivated.connect(function(index, item) {
-            activated.push({ index: index, id: item.publicId });
-        });
-        pressKey(Qt.Key_Return);
-        compare(activated.length, 1);
-        compare(activated[0].id, "series-m");
-    }
-
-    /** The text fields and pictures of the head of a film's page that are seen, by their place on the page. */
+    /** An item's place on the page. */
     function boxOf(item, page) {
         const box = item.mapToItem(page, 0, 0, item.width, item.height);
         return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height };
@@ -686,179 +265,534 @@ TestCase {
         return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     }
 
-    function test_the_poster_stands_beside_the_title_data() {
+    function playsOf(screen) {
+        const plays = [];
+        screen.playRequested.connect((videoId, startSeconds) => plays.push(videoId + " " + startSeconds));
+        return plays;
+    }
+
+    // The page of a film
+
+    function test_a_begun_movie_resumes_first_and_starts_over_second() {
+        const screen = create(movieDetailComponent, { movie: facts.movie(resumableMovie()), credits: sampleCredits() });
+        const plays = playsOf(screen);
+        screen.focusInitial();
+
+        compare(screen.titleText.text, "Arrival");
+        compare(screen.factsText.text, "2016 · 1h 56m · 7.6 rating · Science Fiction");
+        compare(screen.actions.primaryButton.text, "Resume");
+        compare(screen.actions.positionLabel.text, "Resume at 42:05");
+        verify(screen.actions.primaryButton.activeFocus);
+        verify(boxOf(screen.actions.primaryButton, screen).left < boxOf(screen.actions.startOverButton, screen).left);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+
+        pressKey(Qt.Key_Return);
+        pressKey(Qt.Key_Right);
+        verify(screen.actions.startOverButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(plays, ["video-arrival 2525", "video-arrival 0"]);
+        pressKey(Qt.Key_Left);
+        verify(screen.actions.primaryButton.activeFocus);
+        compare(screen.castList.repeater.count, 2);
+    }
+
+    function test_a_movie_that_was_not_begun_has_play_alone() {
+        const movie = resumableMovie();
+        movie.videos[0].positionSeconds = 0;
+        movie.progress = 0;
+        const screen = create(movieDetailComponent, { movie: facts.movie(movie), credits: [] });
+        const plays = playsOf(screen);
+        screen.focusInitial();
+        compare(screen.actions.primaryButton.text, "Play");
+        verify(!screen.actions.startOverButton.visible && !screen.actions.positionLabel.visible);
+        pressKey(Qt.Key_Right);
+        pressKey(Qt.Key_Return);
+        compare(plays, ["video-arrival 0"]);
+    }
+
+    function test_a_movie_that_cannot_play_says_why() {
+        const movie = resumableMovie();
+        movie.videos[0].source = { kind: "disc", format: "bluray", playable: false, unavailableReason: "disc_title_requires_encoding" };
+        const screen = create(movieDetailComponent, { movie: facts.movie(movie), credits: [] });
+        screen.focusInitial();
+        verify(!screen.actions.primaryButton.visible);
+        compare(screen.actions.refusalLabel.text, "This disc needs a server that encodes video.");
+        verify(screen.activeFocus, "Back is heard");
+    }
+
+    function test_every_part_of_a_movie_has_its_place_data() {
         const longTitle = "The Extraordinarily Long and Slightly Damp Expedition of Captain Aurelia Fennimore-Quist to the Very Last Lighthouse";
-        // What is left of a screen beside the rail and within the safe area.
-        const sizes = [["1280x720", 816, 612], ["1920x1080", 1456, 972], ["3840x2160", 3376, 2052]];
+        const longText = "A linguist learns an alien language. ".repeat(60);
+        // Beside the rail on the canvas of a 4:3, a 16:9 and a 21:9 screen.
+        const widths = [932, 1412, 2052];
         const films = [
-            ["short title", {}],
-            ["long title", { title: longTitle }],
-            ["without a poster", { posterUrl: null }],
-            ["without a backdrop", { backdropUrl: null }],
-            ["long title without both", { title: longTitle, posterUrl: null, backdropUrl: null }]
+            ["short", {}],
+            ["long", { title: longTitle, overview: longText, genres: Array.from({ length: 9 }, (_, i) => ({ slug: "g" + i, name: "Science Fiction " + i })) }],
+            ["poster missing", { posterUrl: null }],
+            ["bare", { posterUrl: null, backdropUrl: null, overview: null, year: null, runtime: null, rating: null, genres: [] }],
+            ["other scripts", { title: "ليلة طويلة على النهر", genres: [{ slug: "a", name: "דרמה" }] }]
         ];
         const rows = [];
-        for (const [size, width, height] of sizes) {
-            for (const [film, changes] of films) rows.push({ tag: size + ", " + film, width: width, height: height, changes: changes });
+        for (const width of widths) {
+            for (const [film, changes] of films) rows.push({ tag: width + ", " + film, width: width, changes: changes });
         }
         return rows;
     }
 
-    function test_the_poster_stands_beside_the_title(data) {
+    function test_every_part_of_a_movie_has_its_place(data) {
         const screen = create(movieDetailComponent, {
-            width: data.width, height: data.height, credits: sampleCredits(),
+            width: data.width, credits: sampleCredits().concat(sampleCredits(), sampleCredits(), sampleCredits()),
             movie: facts.movie(Object.assign(resumableMovie(), data.changes))
         });
         screen.focusInitial();
         waitForRendering(screen);
 
-        const poster = screen.posterImage;
-        const title = boxOf(screen.header.titleText, screen);
-        const hasPoster = data.changes.posterUrl === undefined;
-        compare(poster.visible, hasPoster);
-        const texts = [screen.header.titleText, screen.resumePositionLabel, screen.overviewLabel, screen.header.primaryButton,
-            screen.header.secondaryButton, screen.header.backButton].filter(item => item.visible);
-        compare(texts.length, 6);
-        if (hasPoster) {
-            const box = boxOf(poster, screen);
-            for (const text of texts) verify(!overlap(box, boxOf(text, screen)), "the poster covers " + text);
-            verify(title.left >= box.right);
-            verify(title.top >= box.top && title.top < box.bottom);
-        } else {
-            compare(title.left, Theme.space.md);
+        const parts = [screen.picture, screen.titleText, screen.factsText, screen.overviewLabel, screen.actions, screen.castList].filter(item => item.visible);
+        verify(parts.includes(screen.picture) && parts.includes(screen.titleText) && parts.includes(screen.actions));
+        for (const part of parts) {
+            const box = boxOf(part, screen);
+            verify(box.left >= Theme.space.md && box.right <= data.width - Theme.space.md + 1, part + " is beside the page");
+            verify(box.top >= 0 && box.bottom <= screen.height, part + " ends at " + box.bottom);
         }
-        if (screen.backdropImage.visible) verify(!overlap(boxOf(screen.backdropImage, screen), title));
-        else verify(data.changes.backdropUrl === null || data.height < 800);
-        for (const text of texts) {
-            const box = boxOf(text, screen);
-            verify(box.right <= data.width && box.bottom <= data.height, text + " is on the page");
+        for (let i = 0; i < parts.length; ++i) {
+            for (let j = i + 1; j < parts.length; ++j) verify(!overlap(boxOf(parts[i], screen), boxOf(parts[j], screen)), parts[i] + " over " + parts[j]);
         }
-        for (let i = 0; i < texts.length; ++i) {
-            for (let j = i + 1; j < texts.length; ++j) verify(!overlap(boxOf(texts[i], screen), boxOf(texts[j], screen)));
-        }
-        verify(screen.header.primaryButton.activeFocus);
+        verify(screen.castList.repeater.count >= 2, "some of the cast");
+        verify(screen.actions.primaryButton.activeFocus);
+        compare(screen.titleText.effectiveHorizontalAlignment, Text.AlignLeft);
+        compare(boxOf(screen.picture, screen).left, Theme.space.md);
+        compare(boxOf(screen.picture, screen).top, 0);
     }
 
-    function test_the_poster_and_the_backdrop_load() {
-        const screen = create(movieDetailComponent, { width: 1456, movie: facts.movie(resumableMovie()), credits: [] });
-        tryCompare(screen.posterImage.image, "status", Image.Ready);
-        tryCompare(screen.backdropImage.image, "status", Image.Ready);
-        compare(screen.posterImage.width / screen.posterImage.height, 2 / 3);
+    function test_the_picture_is_the_poster_or_the_backdrop_or_the_initial() {
+        const screen = create(movieDetailComponent, { movie: facts.movie(resumableMovie()) });
+        tryCompare(screen.picture.image, "status", Image.Ready);
+        compare(screen.picture.width / screen.picture.height, 2 / 3);
+        screen.movie = facts.movie(Object.assign(resumableMovie(), { posterUrl: null }));
+        compare(screen.picture.source, "image://sized/backdrop");
+        compare(screen.picture.width / screen.picture.height, 16 / 9);
+        screen.movie = facts.movie(Object.assign(resumableMovie(), { posterUrl: null, backdropUrl: null }));
+        verify(screen.picture.standInText.visible);
+        compare(screen.picture.standInText.text, "A");
+        compare(screen.picture.width / screen.picture.height, 2 / 3);
     }
 
-    function test_films_and_series_show_their_posters() {
-        const movies = sampleMovies(3).map(movie => Object.assign(movie, { posterUrl: "image://sized/" + movie.publicId }));
-        const movieGrid = create(movieGridComponent, { movies: movies });
-        compare(movieGrid.grid.tileKind, "poster");
-        tryVerify(() => movieGrid.grid.tileAt(1) !== null);
-        tryCompare(movieGrid.grid.tileAt(1).artwork.image, "status", Image.Ready);
-
-        const shows = sampleSeriesList().map(show => Object.assign(show, { posterUrl: "image://sized/" + show.publicId }));
-        const seriesGrid = create(seriesGridComponent, { series: shows });
-        compare(seriesGrid.grid.tileKind, "poster");
-        tryVerify(() => seriesGrid.grid.tileAt(1) !== null);
-        tryCompare(seriesGrid.grid.tileAt(1).artwork.image, "status", Image.Ready);
-
-        const begun = viewingItem("episode", "episode-s2e5", { title: "Troy", seriesTitle: "Severance", posterUrl: "image://sized/series", positionSeconds: 740 });
-        const home = create(tvHomeComponent, { continueWatching: [begun], upNext: [] });
-        tryVerify(() => home.continueWatchingRow.tileAt(0) !== null);
-        tryCompare(home.continueWatchingRow.tileAt(0).artwork.image, "status", Image.Ready);
-        compare(home.continueWatchingRow.tileAt(0).detail, "Resume at 12:20");
-    }
-
-    function test_every_part_of_a_start_page_comes_into_view_with_the_focus() {
-        const begun = [viewingItem("movie", "movie-arrival", { positionSeconds: 2525 })];
-        const next = [viewingItem("episode", "episode-s2e5", { title: "Troy", seriesTitle: "Severance", seasonNumber: 2, episodeNumber: 5 })];
-        const home = create(moviesHomeComponent, { width: 1456, continueWatching: begun, upNext: next });
-        waitForRendering(home);
-        home.focusInitial();
-        const inView = item => {
-            const box = boxOf(item.focusRing, home);
-            return box.top >= 0 && box.bottom <= home.height;
-        };
-        verify(inView(home.continueWatchingRow.tileAt(0)));
-        pressKey(Qt.Key_Down);
-        verify(home.upNextRow.tileAt(0).activeFocus && inView(home.upNextRow.tileAt(0)));
-        pressKey(Qt.Key_Down);
-        verify(home.browseButton.activeFocus && inView(home.browseButton), "the button at the end");
-        pressKey(Qt.Key_Up);
-        pressKey(Qt.Key_Up);
-        verify(inView(home.continueWatchingRow.tileAt(0)));
-        verify(boxOf(home.continueWatchingRow, home).top >= home.titleText.height, "with its title");
-    }
-
-    function test_left_and_right_open_the_season_beside() {
-        const episodes = sampleEpisodes();
-        const screen = create(seriesDetailComponent, { series: facts.series(sampleSeries(true), episodes), episodes: episodes });
+    function test_a_page_waits_with_the_focus_for_its_movie() {
+        const screen = create(movieDetailComponent, { movie: ({}), loading: true });
         screen.focusInitial();
-        pressKey(Qt.Key_Down);
-        compare(screen.selectedSeasonId, "season-1");
-        pressKey(Qt.Key_Right);
-        compare(screen.selectedSeasonId, "season-2");
-        compare(screen.visibleEpisodes[0].publicId, "episode-s2e5");
-        verify(screen.seasonRepeater.itemAt(1).activeFocus);
-        pressKey(Qt.Key_Left);
-        compare(screen.selectedSeasonId, "season-1");
+        compare(screen.stateView.state, "loading");
+        screen.loading = false;
+        screen.movie = facts.movie(resumableMovie());
+        tryVerify(() => screen.actions.primaryButton.activeFocus);
+        screen.loading = true;
+        verify(!screen.showsState, "what is there stays while it is read again");
     }
 
-    function test_a_long_season_loads_the_stills_near_its_window_and_shows_the_whole_focused_row() {
-        const episodes = Array.from({ length: 120 }, (_, i) => facts.episode({
+    function test_a_movie_that_cannot_be_read_says_why() {
+        const screen = create(movieDetailComponent, { movie: ({}), errorMessage: "There is no such movie." });
+        screen.focusInitial();
+        compare(screen.stateView.messageText.text, "There is no such movie.");
+        verify(screen.stateView.retryButton.activeFocus);
+        screen.serverUnreachable = true;
+        compare(screen.stateView.state, "serverUnreachable");
+    }
+
+    // The page of a series
+
+    function seriesScreen(goOn, properties) {
+        const episodes = sampleEpisodes();
+        return create(seriesDetailComponent, Object.assign({
+            series: facts.series(sampleSeries(), episodes, goOn ? [goOn] : []), episodes: episodes, credits: sampleCredits()
+        }, properties || {}));
+    }
+
+    function begunEpisode() {
+        return viewingItem("episode", "episode-s2e5", { title: "Troy", seriesTitle: "Severance", seasonNumber: 2, episodeNumber: 5, positionSeconds: 1200 });
+    }
+
+    function test_a_series_opens_at_the_episode_to_go_on_with() {
+        const screen = seriesScreen(begunEpisode());
+        const plays = playsOf(screen);
+        screen.focusInitial();
+        compare(screen.titleText.text, "Severance");
+        compare(screen.openTab, "season-2");
+        compare(screen.visibleEpisodes.map(episode => episode.publicId), ["episode-s2e5"]);
+        compare(screen.actions.primaryButton.text, "Resume S02 E05");
+        compare(screen.actions.positionLabel.text, "Resume at 20:00");
+        verify(screen.actions.primaryButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+        compare(visibleFocusRings(screen), 1);
+        pressKey(Qt.Key_Return);
+        screen.actions.startOverButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        compare(plays, ["video-s2e5 1200", "video-s2e5 0"]);
+
+        screen.chooseTab("season-1");
+        compare(screen.actions.primaryButton.text, "Resume S02 E05", "the button is the series', whichever season is open");
+    }
+
+    function test_the_arrows_lead_from_play_to_the_episodes_and_the_seasons() {
+        const screen = seriesScreen(begunEpisode());
+        const plays = playsOf(screen);
+        screen.focusInitial();
+        pressKey(Qt.Key_Right);
+        verify(screen.episodeList.rowAt(0).activeFocus);
+        compare(visibleFocusRings(screen), 1);
+        pressKey(Qt.Key_Return);
+        compare(plays, ["video-s2e5 1200"]);
+        pressKey(Qt.Key_Up);
+        verify(screen.tabRow.repeater.itemAt(1).activeFocus);
+        pressKey(Qt.Key_Left);
+        compare(screen.openTab, "season-1");
+        compare(screen.visibleEpisodes.map(episode => episode.publicId), ["episode-s1e1"]);
+        pressKey(Qt.Key_Left);
+        verify(screen.actions.primaryButton.activeFocus, "left of the first season stands Play");
+        pressKey(Qt.Key_Right);
+        verify(screen.episodeList.rowAt(0).activeFocus);
+        pressKey(Qt.Key_Left);
+        verify(screen.actions.primaryButton.activeFocus);
+        compare(activeFocusLeaves(screen), 1);
+    }
+
+    function test_the_last_tab_has_the_whole_text_and_the_cast() {
+        const text = "Work-life balance, severed. ".repeat(20).trim();
+        const episodes = sampleEpisodes();
+        const screen = seriesScreen(null, { series: facts.series(Object.assign(sampleSeries(), { overview: text }), episodes) });
+        waitForRendering(screen);
+        compare(screen.tabs.map(tab => tab.label), ["Season 1", "Season 2", "Season 3", "About"]);
+        screen.focusTabs();
+        for (let i = 0; i < 3; ++i) pressKey(Qt.Key_Right);
+        compare(screen.openTab, "about");
+        verify(screen.tabRow.repeater.itemAt(3).activeFocus);
+        verify(screen.aboutText.visible && !screen.episodeList.visible);
+        const whole = findChild(screen, "seriesWholeOverview");
+        compare(whole.text, text);
+        verify(!whole.truncated);
+        compare(screen.castList.repeater.count, 2);
+        pressKey(Qt.Key_Down);
+        verify(screen.tabRow.repeater.itemAt(3).activeFocus, "there is nothing to press below");
+        screen.series = facts.series(Object.assign(sampleSeries(), { overview: text }), episodes);
+        compare(screen.openTab, "about", "also when the series is read again");
+    }
+
+    function test_a_series_of_one_season_without_a_text_needs_no_tabs() {
+        const episodes = [facts.episode({ publicId: "e", name: null, seasonNumber: 1, episodeNumber: 1, seasonPublicId: "one", defaultVideoPublicId: "v", videos: [{ publicId: "v", duration: 95 }] })];
+        const screen = create(seriesDetailComponent, {
+            series: facts.series({ publicId: "s", name: "Home videos", seasons: [{ publicId: "one", number: 1, ownedCount: 1 }] }, episodes), episodes: episodes
+        });
+        screen.focusInitial();
+        verify(!screen.tabRow.visible);
+        compare(screen.actions.primaryButton.text, "Play S01 E01");
+        pressKey(Qt.Key_Right);
+        const row = screen.episodeList.rowAt(0);
+        verify(row.activeFocus);
+        compare(row.line, "", "its number is its name already");
+        compare(row.still.standInText.text, "1");
+        pressKey(Qt.Key_Up);
+        verify(row.activeFocus);
+    }
+
+    function test_a_series_without_a_next_episode_opens_on_the_first_numbered_season() {
+        const episodes = [
+            { publicId: "ep3", name: "Three", seasonNumber: 3, episodeNumber: 1, seasonPublicId: "season-3", videos: [] },
+            { publicId: "ep1", name: "One", seasonNumber: 1, episodeNumber: 1, seasonPublicId: "season-1", videos: [] }
+        ].map(episode => facts.episode(episode));
+        const screen = create(seriesDetailComponent, {
+            series: facts.series({ publicId: "s", name: "Out of Order", seasons: [
+                { publicId: "season-3", number: 3, name: "Season 3", ownedCount: 1 }, { publicId: "season-1", number: 1, name: "Season 1", ownedCount: 1 }
+            ] }, episodes), episodes: episodes
+        });
+        compare(screen.openTab, "season-1");
+        screen.focusInitial();
+        verify(screen.episodeList.rowAt(0).activeFocus, "without a video there is no Play");
+    }
+
+    function test_a_series_keeps_the_chosen_season_when_its_rows_come_again() {
+        const episodes = sampleEpisodes();
+        const read = () => facts.series(sampleSeries(), episodes);
+        const screen = create(seriesDetailComponent, { series: read(), episodes: episodes });
+        compare(screen.openTab, "season-1");
+        screen.chooseTab("season-3");
+        screen.series = read();
+        compare(screen.openTab, "season-3");
+        screen.series = {};
+        screen.series = read();
+        compare(screen.openTab, "season-3");
+
+        screen.chooseTab("season-1");
+        const next = { titleKind: "episode", titleId: "episode-s3e1", videoId: "video-s3e1", title: "", seasonNumber: 3, episodeNumber: 1 };
+        screen.series = facts.series(Object.assign(sampleSeries(), { publicId: "series-other" }), episodes, [next]);
+        compare(screen.openTab, "season-3", "the season of the other series' next episode");
+    }
+
+    function test_an_episode_shows_its_state_its_progress_and_its_length() {
+        const episodes = [
+            { publicId: "seen", name: "Good News", seasonNumber: 1, episodeNumber: 1, watched: true, progress: 1, videos: [{ publicId: "a", duration: 3060 }] },
+            { publicId: "begun", name: "Half Loop", seasonNumber: 1, episodeNumber: 2, progress: 0.4, videos: [{ publicId: "b", duration: 3900, positionSeconds: 1560 }] },
+            { publicId: "new", name: "In Perpetuity", seasonNumber: 1, episodeNumber: 3, airDate: "2022-02-25", videos: [{ publicId: "c" }] }
+        ].map(episode => facts.episode(Object.assign(episode, { seasonPublicId: "season-1" })));
+        const screen = create(seriesDetailComponent, { series: facts.series(sampleSeries(), episodes), episodes: episodes });
+        waitForRendering(screen);
+        const rows = [0, 1, 2].map(i => screen.episodeList.rowAt(i));
+        compare(rows.map(row => row.line), ["Episode 1 · Watched", "Episode 2 · Resume at 26:00", "Episode 3 · 2022-02-25"]);
+        compare(rows.map(row => row.progressBar.visible), [false, true, false]);
+        compare(rows.map(row => row.Accessible.name), ["Good News, Episode 1 · Watched, 51:00", "Half Loop, Episode 2 · Resume at 26:00, 1:05:00", "In Perpetuity, Episode 3 · 2022-02-25"]);
+    }
+
+    function longSeason(count) {
+        return Array.from({ length: count }, (_, i) => facts.episode({
             publicId: "episode-" + i, name: "Episode " + i, stillUrl: "image://sized/still-" + i, seasonNumber: 1, episodeNumber: i + 1,
-            seasonPublicId: "season-1", videos: []
+            seasonPublicId: "season-1", defaultVideoPublicId: "v" + i, videos: [{ publicId: "v" + i }]
         }));
-        const screen = create(seriesDetailComponent, { width: 1456, series: facts.series(sampleSeries(true), episodes), episodes: episodes });
+    }
+
+    function test_a_long_season_opens_at_the_next_episode_and_loads_the_stills_near_it() {
+        const episodes = longSeason(120);
+        const next = viewingItem("episode", "episode-80", { seasonNumber: 1, episodeNumber: 81 });
+        const screen = create(seriesDetailComponent, { series: facts.series(sampleSeries(), episodes, [next]), episodes: episodes });
+        screen.focusInitial();
         waitForRendering(screen);
         const list = screen.episodeList;
-        const rows = () => episodes.map((_, i) => list.rowAt(i)).filter(row => row !== null).length;
-        verify(rows() <= 14, rows() + " rows");
-        screen.focusEpisode(60);
-        const row = list.rowAt(60);
-        verify(row.activeFocus);
+        tryVerify(() => list.rowAt(80) !== null);
         compare(list.rowAt(0), null);
-        verify(rows() <= 18, rows() + " rows");
-        const ring = row.focusRing.mapToItem(list, 0, 0, row.focusRing.width, row.focusRing.height);
-        verify(ring.x >= 0 && ring.y >= 0 && ring.x + ring.width <= list.width && ring.y + ring.height <= list.height, "nothing cuts the row");
+        verify(episodes.filter((_, i) => list.rowAt(i) !== null).length <= 18);
+        pressKey(Qt.Key_Right);
+        const row = list.rowAt(80);
+        verify(row.activeFocus);
+        const ring = boxOf(row.focusRing, list);
+        verify(ring.left >= 0 && ring.top >= 0 && ring.right <= list.width && ring.bottom <= list.height, "nothing cuts the row");
+    }
+
+    function test_a_season_that_fits_begins_with_its_first_episode() {
+        const episodes = longSeason(12);
+        const next = viewingItem("episode", "episode-3", { seasonNumber: 1, episodeNumber: 4 });
+        const screen = create(seriesDetailComponent, { series: facts.series(sampleSeries(), episodes, [next]), episodes: episodes });
+        waitForRendering(screen);
+        wait(20);
+        verify(boxOf(screen.episodeList.rowAt(0), screen.episodeList).top >= 0);
+        screen.focusInitial();
+        pressKey(Qt.Key_Right);
+        verify(screen.episodeList.rowAt(3).activeFocus);
+    }
+
+    function test_many_seasons_scroll_with_the_focus() {
+        const seasons = Array.from({ length: 24 }, (_, i) => ({ publicId: "s" + i, number: i + 1, ownedCount: 1 }));
+        const screen = create(seriesDetailComponent, { series: facts.series(Object.assign(sampleSeries(), { seasons: seasons })), episodes: [] });
+        waitForRendering(screen);
+        screen.focusTabs();
+        for (let i = 0; i < 23; ++i) pressKey(Qt.Key_Right);
+        compare(screen.openTab, "s23");
+        wait(200);
+        const tab = boxOf(screen.tabRow.repeater.itemAt(23), screen);
+        verify(tab.left >= boxOf(screen.tabRow, screen).left && tab.right <= boxOf(screen.tabRow, screen).right, "the open tab is seen");
+    }
+
+    function test_every_part_of_a_series_has_its_place_data() {
+        const rows = [];
+        for (const width of [932, 1412, 2052]) {
+            rows.push({ tag: width + ", all", width: width, changes: {} });
+            rows.push({ tag: width + ", long", width: width, changes: { name: "The Extraordinarily Long Expedition of Captain Aurelia Fennimore-Quist", overview: "Work-life balance, severed. ".repeat(60) } });
+            rows.push({ tag: width + ", bare", width: width, changes: { posterUrl: null, backdropUrl: null, overview: "" } });
+        }
+        return rows;
+    }
+
+    function test_every_part_of_a_series_has_its_place(data) {
+        const episodes = sampleEpisodes();
+        const screen = seriesScreen(null, { width: data.width, series: facts.series(Object.assign(sampleSeries(), data.changes), episodes, [begunEpisode()]) });
+        screen.focusInitial();
+        waitForRendering(screen);
+        const overview = findChild(screen, "seriesOverview");
+        const parts = [screen.picture, screen.titleText, screen.actions, overview, screen.tabRow, screen.episodeList.rowAt(0)].filter(item => item.visible);
+        for (const part of parts) {
+            const box = boxOf(part, screen);
+            verify(box.left >= Theme.space.md && box.right <= data.width - Theme.space.md + 1, part + " is beside the page");
+            verify(box.top >= 0 && box.bottom <= screen.height, part + " ends at " + box.bottom);
+        }
+        for (let i = 0; i < parts.length; ++i) {
+            for (let j = i + 1; j < parts.length; ++j) verify(!overlap(boxOf(parts[i], screen), boxOf(parts[j], screen)), parts[i] + " over " + parts[j]);
+        }
+        for (const button of [screen.actions.primaryButton, screen.actions.startOverButton]) verify(boxOf(button, screen).right <= boxOf(screen.tabRow, screen).left);
+    }
+
+    // The start pages and the grids
+
+    function startRow(id, kind, items) {
+        return { id: id, title: id, kind: kind, items: items };
+    }
+
+    function test_a_library_where_nothing_was_begun_shows_its_titles() {
+        const home = create(moviesHomeComponent, { titleRows: [startRow("added", "movie", sampleMovies(5))] });
+        const opened = [];
+        home.titleActivated.connect((kind, id) => opened.push(kind + " " + id));
+        home.focusInitial();
+        verify(!home.showsState);
+        compare(home.titleText.text, "Movies");
+        compare(home.ways.map(way => way.label), ["All movies", "Genres", "Favorites"]);
+        const tile = home.rowAt(0).tileAt(0);
+        verify(tile.activeFocus);
+        compare(tile.title, "A Movie 1");
+        compare(tile.subtitle, "2000");
+        compare(activeFocusLeaves(home), 1);
+        compare(visibleFocusRings(home), 1);
+        pressKey(Qt.Key_Return);
+        compare(opened, ["movie movie-1"]);
+
+        const empty = create(moviesHomeComponent, { titleRows: [] });
+        empty.focusInitial();
+        compare(empty.stateView.headingText.text, "There are no movies yet");
+        verify(empty.stateView.messageText.text.includes("Ask the person who runs it"));
+        verify(empty.stateView.retryButton.activeFocus);
+    }
+
+    function test_the_start_page_of_the_series_has_what_to_go_on_with_above_the_shows() {
+        const troy = Object.assign(begunEpisode(), { posterUrl: "image://sized/still" });
+        const tv = create(tvHomeComponent, { titleRows: [startRow("begun", "begun", [troy]), startRow("series", "series", sampleSeriesList())] });
+        const begun = [], opened = [];
+        tv.begunActivated.connect(item => begun.push(item.videoId));
+        tv.titleActivated.connect((kind, id) => opened.push(kind + " " + id));
+        waitForRendering(tv);
+        tv.focusInitial();
+        const tile = tv.rowAt(0).tileAt(0);
+        compare([tile.kind, tile.title, tile.subtitle, tile.detail], ["wide", "Severance", "S02 E05 · Troy", "Resume at 20:00"]);
+        tryCompare(tile.artwork.image, "status", Image.Ready);
+        pressKey(Qt.Key_Return);
+        compare(begun, ["video-episode-s2e5"]);
+        pressKey(Qt.Key_Down);
+        verify(tv.rowAt(1).activeFocus);
+        compare(tv.rowAt(1).tileAt(0).subtitle, "1 season");
+        tv.rowAt(1).focusItem(1);
+        pressKey(Qt.Key_Return);
+        compare(opened, ["series series-m"]);
+    }
+
+    function test_a_begun_movie_shows_its_backdrop_or_the_upper_part_of_its_poster() {
+        const begun = Object.assign(viewingItem("movie", "arrival", { positionSeconds: 2525, posterUrl: "image://sized/poster" }), { backdropUrl: "image://sized/backdrop", progress: 0.4 });
+        const plain = viewingItem("movie", "arrival", { positionSeconds: 2525, posterUrl: "image://sized/poster" });
+        const still = viewingItem("episode", "e", { posterUrl: "image://sized/still" });
+        const home = create(moviesHomeComponent, { titleRows: [startRow("begun", "begun", [begun, plain, still])] });
+        const [first, second, third] = home.rows[0].items;
+        compare([first.artworkUrl, first.cropY, first.progress], ["image://sized/backdrop", 0.5, 0.4]);
+        compare([first.title, first.subtitle, first.detail], ["Arrival", "Resume at 42:05", ""]);
+        compare([second.artworkUrl, second.cropY, second.progress], ["image://sized/poster", 0.22, 0]);
+        compare([third.artworkUrl, third.cropY], ["image://sized/still", 0.5]);
+    }
+
+    function test_the_way_back_from_a_movie_leads_to_its_poster() {
+        const host = create(stackHostComponent);
+        const stack = host.stack;
+        const grid = stack.push(movieGridComponent, { titles: sampleMovies(24) });
+        wait(0);
+        verify(grid.grid.tileAt(0).activeFocus);
+        compare(grid.grid.title, "All movies");
+
+        for (let i = 0; i < 4; ++i) pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Right);
+        const savedIndex = grid.grid.currentIndex, savedY = grid.grid.flickable.contentY;
+        verify(savedIndex > 0 && savedY > 0);
+        const savedFocus = host.Window.activeFocusItem;
+        grid.activated.connect(movie => stack.push(movieDetailComponent, { movie: movie }));
+        pressKey(Qt.Key_Return);
+        compare(stack.depth, 2);
+        verify(stack.currentScreen.actions.primaryButton.activeFocus);
+        compare(activeFocusLeaves(host), 1);
+
+        pressKey(Qt.Key_Escape);
+        compare(stack.depth, 1);
+        verify(savedFocus.activeFocus);
+        compare(grid.grid.currentIndex, savedIndex);
+        compare(grid.grid.flickable.contentY, savedY);
+        compare(visibleFocusRings(host), 1);
+    }
+
+    function test_the_way_back_leads_to_the_same_episode() {
+        const host = create(stackHostComponent);
+        const episodes = longSeason(40);
+        const screen = host.stack.push(seriesDetailComponent, { series: facts.series(sampleSeries(), episodes), episodes: episodes });
+        waitForRendering(screen);
+        screen.focusEpisode(30);
+        const contentY = screen.episodeList.flickable.contentY;
+        host.stack.push(movieDetailComponent, { movie: facts.movie(resumableMovie()) });
+        pressKey(Qt.Key_Escape);
+        verify(screen.episodeList.rowAt(30).activeFocus);
+        compare(screen.episodeList.flickable.contentY, contentY);
+    }
+
+    function test_a_letter_leads_to_the_series_that_begin_with_it() {
+        const grid = create(seriesGridComponent, { titles: sampleSeriesList() });
+        const activated = [];
+        grid.activated.connect(item => activated.push(item.publicId));
+        grid.focusInitial();
+        compare(grid.letterStrip.letters, ["A", "M", "Z"]);
+        pressKey(Qt.Key_Left);
+        verify(grid.letterStrip.repeater.itemAt(0).activeFocus);
+        pressKey(Qt.Key_Down);
+        compare(visibleFocusRings(grid), 1);
+        pressKey(Qt.Key_Return);
+        verify(grid.grid.tileAt(1).activeFocus);
+        compare(grid.grid.tileAt(1).title, "Mildred");
+        pressKey(Qt.Key_Return);
+        compare(activated, ["series-m"]);
+    }
+
+    function test_a_grid_says_why_it_is_empty_and_gives_its_first_title_the_focus() {
+        const grid = create(movieGridComponent, { loading: true });
+        grid.focusInitial();
+        compare(grid.stateView.state, "loading");
+        grid.titles = sampleMovies(3);
+        grid.loading = false;
+        tryVerify(() => grid.grid.tileAt(0)?.activeFocus);
+        grid.titles = [];
+        tryCompare(grid.stateView.headingText, "text", "There are no movies yet");
+        tryVerify(() => grid.stateView.retryButton.activeFocus);
+        grid.errorMessage = "Children do not see this.";
+        compare(grid.stateView.messageText.text, "Children do not see this.");
+    }
+
+    function test_the_genres_lead_to_their_movies() {
+        const genres = Array.from({ length: 30 }, (_, i) => ({ slug: "g" + i, name: "Genre " + i, countText: i + 1 + " movies" }));
+        const page = create(genresComponent, { genres: genres });
+        const opened = [];
+        page.activated.connect(genre => opened.push(genre.slug));
+        waitForRendering(page);
+        page.focusInitial();
+        for (let i = 0; i < 20; ++i) pressKey(Qt.Key_Down);
+        verify(page.list.rowAt(20).activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(opened, ["g20"]);
+        const state = page.saveState();
+        const later = create(genresComponent, { genres: genres });
+        waitForRendering(later);
+        later.restoreState(state);
+        verify(later.list.rowAt(20).activeFocus);
+
+        const empty = create(genresComponent, {});
+        empty.focusInitial();
+        compare(empty.stateView.headingText.text, "There are no genres yet");
+        verify(empty.stateView.retryButton.activeFocus);
     }
 
     function test_every_page_begins_at_the_same_place() {
-        const film = create(movieDetailComponent, { width: 1456, movie: facts.movie(resumableMovie()), credits: [] });
-        const show = create(seriesDetailComponent, { width: 1456, series: sampleSeries(false), episodes: sampleEpisodes() });
-        const home = create(moviesHomeComponent, { width: 1456, continueWatching: [viewingItem("movie", "movie-1", {})] });
-        const inset = Theme.space.md;
-        compare(boxOf(film.posterImage, film).left, inset);
-        compare(boxOf(film.overviewLabel, film).left, inset);
-        compare(boxOf(show.header, show).left, inset);
-        compare(boxOf(home.titleText, home).left, inset);
-        for (const page of [film, show]) {
-            const last = page.header.primaryButton;
-            compare(boxOf(page.header, page).right, 1456 - inset);
-            verify(boxOf(last, page).right <= 1456 - inset);
-        }
-    }
-
-    function test_a_title_stays_beside_its_poster_in_every_script() {
-        const screen = create(movieDetailComponent, {
-            width: 1456, credits: [{ name: "ليلى حداد", castLine: "الراوية" }],
-            movie: facts.movie(Object.assign(resumableMovie(), { title: "ليلة طويلة على النهر", genres: [{ slug: "a", name: "דרמה" }] }))
-        });
-        waitForRendering(screen);
-        const head = Array.from(screen.header.titleText.parent.children).filter(item => item.lineCount !== undefined && item.visible);
-        compare(head.length, 4, "the title, the facts, the genres and the position");
-        for (const text of head.concat(screen.castList.repeater.itemAt(0).children[0])) {
-            compare(text.effectiveHorizontalAlignment, Text.AlignLeft, text.text);
+        const film = create(movieDetailComponent, { movie: facts.movie(resumableMovie()) });
+        const show = seriesScreen(null);
+        const home = create(moviesHomeComponent, { titleRows: [startRow("added", "movie", sampleMovies(5))] });
+        for (const [page, first] of [[film, film.picture], [show, show.picture], [home, home.titleText], [home, home.rowAt(0).tileAt(0)]]) {
+            compare(boxOf(first, page).left, Theme.space.md);
         }
     }
 
     function test_the_focused_poster_of_a_grid_is_whole_data() {
-        return [{ tag: "720p", width: 816, height: 612 }, { tag: "1080p", width: 1456, height: 972 }, { tag: "2160p", width: 3376, height: 2052 }];
+        return [{ tag: "4:3", width: 932 }, { tag: "16:9", width: 1412 }, { tag: "21:9", width: 2052 }];
     }
 
     function test_the_focused_poster_of_a_grid_is_whole(data) {
-        const page = create(movieGridComponent, { width: data.width, height: data.height, movies: sampleMovies(60) });
+        const page = create(movieGridComponent, { width: data.width, titles: sampleMovies(60) });
         waitForRendering(page);
         const grid = page.grid;
         for (const index of [0, grid.effectiveColumns, 59]) {
             grid.focusIndex(index);
+            wait(200);
             const tile = grid.tileAt(index);
             verify(tile.activeFocus);
             const ring = boxOf(tile.focusRing, grid.viewport);

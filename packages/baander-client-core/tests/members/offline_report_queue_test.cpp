@@ -54,6 +54,22 @@ TEST_CASE_FIXTURE(Fixture, "reports wait for the connection and go out one after
     CHECK(http.count() == 3);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a queue says when the server has all reports")
+{
+    int settled = 0;
+    const Connection connection = queue->settled.connect([&settled] { ++settled; });
+    ready = true;
+    queue->add(report(1));
+    queue->add(report(2));
+    http.last().answer(200, kTaken);
+    CHECK(settled == 0);
+    http.last().answer(503, Json::object());
+    CHECK(settled == 0);
+    queue->flush();
+    http.last().answer(200, kTaken);
+    CHECK(settled == 1);
+}
+
 TEST_CASE_FIXTURE(Fixture, "what states how things are takes the place of an earlier report that waits")
 {
     const auto place = [](int book, int second) {

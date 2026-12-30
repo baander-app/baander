@@ -193,9 +193,13 @@ TestCase {
             property QtObject discMenu: null
             property bool musicPlaying: false
 
-            property var movieContinueWatching: []
-            property var tvContinueWatching: []
-            property var upNext: []
+            property var movieRows: []
+            property var movieGenres: []
+            property var tvRows: []
+            property var someMovies: []
+            property bool someMoviesLoading: false
+            property bool someMoviesUnreachable: false
+            property string someMoviesError: ""
             property bool moviesLoading: false
             property bool moviesUnreachable: false
             property string moviesError: ""
@@ -285,6 +289,9 @@ TestCase {
             function refreshTvHome() { record("refreshTvHome"); }
             function refreshMovies() { record("refreshMovies"); }
             function refreshSeries() { record("refreshSeries"); }
+            function openMovieGenre(slug) { record("openMovieGenre", slug); }
+            function openFavoriteMovies() { record("openFavoriteMovies"); }
+            function refreshSomeMovies() { record("refreshSomeMovies"); }
             function playMovieVideo(id, start) { record("playMovieVideo", id); }
             function playEpisodeVideo(id, start) { record("playEpisodeVideo", id); }
             function playViewingItem(item) { record("playViewingItem", item ? item.videoId : ""); }
@@ -475,6 +482,67 @@ TestCase {
         compare(f.root.workspaceScreen.section, "library");
         compare(f.root.workspaceScreen.libraryRoot.currentScreen.objectName, "nowPlayingScreen");
         compare(activeFocusLeaves(f.root), 1);
+    }
+
+    /** Opens an entry of the rail, and with it its start page. */
+    function openEntry(f, id) {
+        verify(f.root.shell.rail.focusEntry(id));
+        pressKey(Qt.Key_Return);
+        return f.root.workspaceScreen.viewingStack.currentScreen;
+    }
+
+    function test_the_start_page_of_the_movies_leads_to_the_whole_library_and_back() {
+        const f = createRoot();
+        const heat = { publicId: "heat", title: "Heat" }, dune = { publicId: "dune", title: "Dune" };
+        f.controller.movieRows = [{ id: "added", title: "Recently added", kind: "movie", items: [heat] }];
+        f.controller.movies = [dune, heat];
+        f.controller.movieGenres = [{ slug: "crime", name: "Crime", countText: "1 movie" }];
+        f.controller.route = "shell";
+        wait(0);
+        const home = openEntry(f, "movies");
+        const stack = f.root.workspaceScreen.viewingStack;
+        tryVerify(() => home.rowAt(0)?.tileAt(0)?.activeFocus);
+
+        for (const [way, page] of [[0, "All movies"], [1, "Genres"], [2, "Favorites"]]) {
+            home.focusWay(way);
+            pressKey(Qt.Key_Return);
+            compare(stack.depth, 2);
+            if (page !== "Genres") compare(stack.currentScreen.title, page);
+            pressKey(Qt.Key_Escape);
+            compare(stack.depth, 1);
+            verify(home.wayRepeater.itemAt(way).activeFocus, "back at " + page);
+        }
+        verify(f.controller.calls.includes("openFavoriteMovies"));
+
+        home.focusWay(1);
+        pressKey(Qt.Key_Return);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("openMovieGenre:crime"));
+        compare(stack.currentScreen.title, "Crime");
+        f.controller.someMovies = [heat];
+        tryVerify(() => stack.currentScreen.grid.tileAt(0)?.activeFocus);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("openMovieDetail:heat"));
+        compare(activeFocusLeaves(f.root), 1);
+    }
+
+    function test_what_was_begun_plays_or_opens_its_movie() {
+        const f = createRoot();
+        const begun = (kind, id) => ({ titleKind: kind, titleId: id, videoId: "v-" + id, cardTitle: id, cardLine: "", resumeText: "" });
+        f.controller.movieRows = [{ id: "begun", title: "Continue watching", kind: "begun", items: [begun("movie", "heat")] }];
+        f.controller.tvRows = [{ id: "begun", title: "Continue watching", kind: "begun", items: [begun("episode", "pilot")] },
+                               { id: "series", title: "Shows", kind: "series", items: [{ publicId: "silo", name: "Silo" }] }];
+        f.controller.route = "shell";
+        wait(0);
+        openEntry(f, "movies");
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("openMovieDetail:heat"));
+        openEntry(f, "tv");
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("playViewingItem:v-pilot"));
+        pressKey(Qt.Key_Down);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("openSeriesDetail:silo"));
     }
 
     function test_member_pin_settings_and_rail_pin_wiring() {

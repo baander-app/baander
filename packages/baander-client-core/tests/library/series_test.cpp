@@ -140,6 +140,7 @@ TEST_CASE("the episodes of a series say where it opens and what each tab plays")
     describeEpisodesOf(series, episodes.items(), upNext.items());
     CHECK(series["nextEpisode"]["titleId"] == Json("three"));
     CHECK(series["opensAt"] == Json("season-3"));
+    CHECK(series["playsEpisodeId"] == Json("three"));
     CHECK(playsIn(0).empty());
     CHECK(playsIn(1) == "two");
     CHECK(playsIn(2) == "three");
@@ -148,6 +149,7 @@ TEST_CASE("the episodes of a series say where it opens and what each tab plays")
     describeEpisodesOf(series, episodes.items(), {});
     CHECK(series["nextEpisode"].isNull());
     CHECK(series["opensAt"] == Json("season-1"));
+    CHECK(series["playsEpisodeId"] == Json(""));
 }
 
 TEST_CASE("an episode says its number, or its day without one")

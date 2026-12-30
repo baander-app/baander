@@ -60,6 +60,8 @@ class LibraryModel(private val core: ClientCore, private val viewer: String, pri
     val movieGenres by lazy { core.shown("movies.allGenres") }
     val favoriteMovies by lazy { LongList(core, "favorites.movies", size = 48) }
 
+    /** The server leaves these series out of those that go on with their next episode. */
+    val begunEpisodes by lazy { core.shown("viewing.continueWatching", "kind" to "episode") }
     val upNext by lazy { core.shown("viewing.upNext") }
     val someShows by lazy { core.shown("series.list", "limit" to SHELF) }
     val shows by lazy { LongList(core, "series.list", size = 48) }

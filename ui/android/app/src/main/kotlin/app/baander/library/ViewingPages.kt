@@ -131,7 +131,8 @@ fun FavoriteMoviesSection(library: LibraryModel, ways: Ways) =
     LongCards(library.favoriteMovies, ArtworkShape.Poster, { Nothing(stringResource(R.string.favorite_movies_empty)) }) { MovieCard(it, ways) }
 
 @Composable
-fun TvHome(library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) = StartPage(listOf(library.upNext, library.someShows)) {
+fun TvHome(library: LibraryModel, ways: Ways, onSection: (Section) -> Unit) = StartPage(listOf(library.begunEpisodes, library.upNext, library.someShows)) {
+    shelf({ stringResource(R.string.shelf_continue) }, "begun", library.begunEpisodes.rows) { BegunCard(it, ways) }
     shelf({ stringResource(R.string.shelf_up_next) }, "next", library.upNext.rows) { BegunCard(it, ways) }
     shelf({ stringResource(R.string.section_shows) }, "shows", library.someShows.rows, { onSection(Section.Shows) }) {
         SeriesCard(it, ways, Modifier.width(ArtworkShape.Poster.shelfWidth))

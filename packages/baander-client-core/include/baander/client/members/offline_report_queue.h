@@ -3,6 +3,7 @@
 #include "baander/client/api/api_client.h"
 #include "baander/client/base/json.h"
 #include "baander/client/base/scope.h"
+#include "baander/client/base/signal.h"
 
 #include <cstddef>
 #include <deque>
@@ -58,6 +59,9 @@ public:
      */
     void discard();
     const std::deque<QueuedReport> &reports() const { return reports_; }
+
+    /** The server has the last report that waited, so what it says about the account is up to date. */
+    Signal<> settled;
 
 private:
     void changed();
