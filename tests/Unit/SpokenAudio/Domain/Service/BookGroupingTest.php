@@ -496,6 +496,21 @@ final class BookGroupingTest extends TestCase
         yield 'disc folders in the root of the library' => [['CD1/01.mp3', 'CD2/01.mp3'], null, []];
     }
 
+    public function testFilesThatAreGoneNeitherNameABookNorShareItsFolder(): void
+    {
+        $gone = ['Nora Ellis/Salt Road/01 - Arrival.mp3', 'Nora Ellis/Salt Road/02 - Winter.mp3', 'Nora Ellis/Salt Road/More/01.mp3'];
+        $books = new BookGrouping()->group(self::files([
+            $gone[0] => ['album' => 'Salt Road'],
+            $gone[1] => ['album' => 'Salt Road'],
+            $gone[2] => ['album' => 'More'],
+            'Nora Ellis/Salt Road/salt_road_64kb.mp3' => ['album' => 'Salt Road (Unabridged)'],
+        ]), gone: $gone);
+
+        $edition = array_find($books, static fn (GroupedBook $book): bool => $book->files[0]->album === 'Salt Road (Unabridged)');
+        self::assertNotNull($edition);
+        self::assertSame(['Salt Road', 'Nora Ellis', null], [$edition->name->title, $edition->name->author, $edition->name->series]);
+    }
+
     /** @return list<string> */
     private static function numbered(string $format, int $count): array
     {

@@ -76,7 +76,7 @@ final class Mp4Atoms
         if ($length <= 0 || fseek($this->handle, $offset) !== 0) {
             return '';
         }
-        $data = fread($this->handle, $length);
+        $data = stream_get_contents($this->handle, $length);
 
         return $data === false ? '' : $data;
     }

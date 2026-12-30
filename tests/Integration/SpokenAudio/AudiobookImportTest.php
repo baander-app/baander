@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration\SpokenAudio;
 
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
+use App\Library\Application\AudiobookScanner;
+use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
+use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Domain\Model\Library;
+use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
+use App\Shared\Application\JobCancelledException;
+use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
@@ -24,14 +30,24 @@ use App\SpokenAudio\Application\Command\SplitBookCommand;
 use App\SpokenAudio\Application\DTO\FiledBooks;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
 use App\SpokenAudio\Application\DTO\PreparedBooks;
+use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\SpokenAudio\Application\Port\AudiobookCatalogReadInterface;
 use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
+use App\SpokenAudio\Application\Port\BookSidecarsInterface;
 use App\SpokenAudio\Application\Service\BookFiling;
+use App\SpokenAudio\Application\Service\BookFolders;
 use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
+use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\Chapter;
+use App\Tests\Fixtures\Library\ImportsBehindTheScan;
+use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use App\Tests\Fixtures\SpokenAudio\SpokenMp3;
+use App\Transcode\Application\Exception\MediaProbeTimeoutException;
 use App\Transcode\Application\Port\Sound\AudioDigestPort;
+use Closure;
 use Doctrine\DBAL\Connection;
+use Psr\Log\NullLogger;
+use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -39,6 +55,7 @@ use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+use Throwable;
 
 /** Scans folders with small audio files and imports what the scan published. */
 final class AudiobookImportTest extends KernelTestCase
@@ -194,6 +211,136 @@ final class AudiobookImportTest extends KernelTestCase
         $after = $this->storedPosition();
         self::assertSame([$before['audiobook_file_id'], 700, 3100], [$after['audiobook_file_id'], $after['offset_ms'], $after['time_ms']]);
         self::assertSame($this->bookOf('two'), $after['audiobook_id']);
+    }
+
+    public function testBooksThatSwapTheirFoldersStayWhatTheyAreAlsoWhenTheImportFollowsTheScanClosely(): void
+    {
+        $this->taggedBooks(['X' => 'a', 'Y' => 'b']);
+        $this->scanAndImport();
+        $before = $this->filesByAudio();
+        $position = $this->position('X/02.mp3', 700, 3100);
+
+        $this->move(['X' => 'swap', 'Y' => 'X', 'swap' => 'Y']);
+        $this->scanAndImportAtOnce();
+
+        self::assertSame($before, $this->filesByAudio());
+        self::assertSame($position, $this->storedPosition());
+        self::assertSame([['Book a', ['Y/01.mp3', 'Y/02.mp3']], ['Book b', ['X/01.mp3', 'X/02.mp3']]], $this->titlesAndFiles());
+    }
+
+    public function testANewBookThatPushesTheOthersOnByAFolderTakesNothingFromThem(): void
+    {
+        $this->taggedBooks(['Book 1' => 'a', 'Book 2' => 'b']);
+        $this->scanAndImport();
+        $before = $this->filesByAudio();
+        $position = $this->position('Book 1/01.mp3', 700, 700);
+
+        $this->move(['Book 2' => 'Book 3', 'Book 1' => 'Book 2']);
+        $this->taggedBooks(['Book 1' => 'p']);
+        $this->scanAndImportAtOnce();
+
+        self::assertSame($before, array_intersect_key($this->filesByAudio(), $before));
+        self::assertSame($position, $this->storedPosition());
+        self::assertSame(
+            [['Book a', ['Book 2/01.mp3', 'Book 2/02.mp3']], ['Book b', ['Book 3/01.mp3', 'Book 3/02.mp3']], ['Book p', ['Book 1/01.mp3', 'Book 1/02.mp3']]],
+            $this->titlesAndFiles(),
+        );
+    }
+
+    /** The file index knows the digests of the files with their new tags only, so it cannot tell where the old ones went. */
+    public function testBooksThatSwapTheirFoldersAndGetNewTagsStayWhatTheyAre(): void
+    {
+        $this->taggedBooks(['X' => 'a', 'Y' => 'b']);
+        $this->scanAndImport();
+        $before = $this->filesByAudio();
+        $position = $this->position('X/02.mp3', 700, 3100);
+
+        $this->taggedBooks(['X' => 'b', 'Y' => 'a'], ['artist' => 'Nora Ellis']);
+        $this->scanAndImport();
+
+        self::assertSame($before, $this->filesByAudio());
+        self::assertSame($position, $this->storedPosition());
+    }
+
+    public function testANewBookThatPushesARetaggedOneOnTakesNothingFromIt(): void
+    {
+        $this->taggedBooks(['Book 1' => 'a']);
+        $this->scanAndImport();
+        $before = $this->filesByAudio();
+        $position = $this->position('Book 1/01.mp3', 700, 700);
+
+        $this->taggedBooks(['Book 2' => 'a'], ['artist' => 'Nora Ellis']);
+        $this->taggedBooks(['Book 1' => 'p']);
+        $this->scanAndImport();
+
+        self::assertSame($before, array_intersect_key($this->filesByAudio(), $before));
+        self::assertSame($position, $this->storedPosition());
+    }
+
+    public function testAnotherRecordingInPlaceOfAFileKeepsTheBookAndThePlaceInIt(): void
+    {
+        $this->taggedBooks(['X' => 'a', 'Y' => 'b']);
+        $this->scanAndImport();
+        $book = $this->bookOf('a1');
+        $position = $this->position('X/02.mp3', 700, 3100);
+
+        $this->mp3('X/02.mp3', 'a2 again', ['album' => 'Book a']);
+        $this->mp3('New/01.mp3', 'n1', ['album' => 'Book n']);
+        $this->scanAndImportAtOnce();
+
+        self::assertSame($book, $this->bookOf('a2 again'));
+        self::assertSame($position, $this->storedPosition());
+    }
+
+    /** A folder with many files is published in parts, and its files can move on from one part into the next. */
+    public function testAFileThatMovedIntoTheNextPartOfItsFolderStaysWhatItIs(): void
+    {
+        foreach (range(1, 4) as $track) {
+            $this->mp3("Tales/0{$track}.mp3", "part {$track}", ['album' => 'Tales', 'track' => $track]);
+        }
+        $this->scanAndImport();
+        $before = $this->filesByAudio();
+        $position = $this->position('Tales/02.mp3', 700, 3100);
+
+        $this->mp3('Tales/01.mp3', 'foreword', ['album' => 'Tales', 'track' => 1]);
+        foreach (range(1, 4) as $track) {
+            $this->mp3('Tales/0' . ($track + 1) . '.mp3', "part {$track}", ['album' => 'Tales', 'track' => $track + 1]);
+        }
+        [$message] = $this->scan();
+        $files = $message->files;
+        usort($files, static fn (DiscoveredFile $a, DiscoveredFile $b): int => strcmp($a->absolutePath, $b->absolutePath));
+        foreach ([array_slice($files, 0, 2), array_slice($files, 2)] as $part) {
+            $this->import(new FilesDiscovered($message->libraryId, $message->libraryType, $message->directory, $part));
+        }
+
+        self::assertSame($before, array_intersect_key($this->filesByAudio(), $before));
+        self::assertEquals(['time_ms' => 5500] + $position, $this->storedPosition());
+        self::assertCount(1, $this->books());
+    }
+
+    public function testAScanThatWasCancelledBeforeItPublishedIsMadeUpForByTheNextOne(): void
+    {
+        $this->taggedBooks(['X' => 'a', 'Y' => 'b']);
+
+        try {
+            // Two folders are hashed, and the first of them is published.
+            $this->scanWith(new CancelAtCheckpoint(passes: 3), static fn (): null => null);
+            self::fail('The scan is cancelled.');
+        } catch (JobCancelledException) {
+        }
+
+        self::assertCount(1, $this->scan());
+    }
+
+    public function testAFolderThatIsNamedByANumberAloneHoldsABook(): void
+    {
+        $this->mp3('1984/01.mp3', 'a');
+        $this->mp3('300/01.mp3', 'b');
+        $this->mp3('Loose.mp3', 'c');
+
+        $this->scanAndImport();
+
+        self::assertSame([['1984', ['1984/01.mp3']], ['300', ['300/01.mp3']], ['Loose', ['Loose.mp3']]], $this->titlesAndFiles());
     }
 
     public function testFilesWhoseNamesWereSwappedStayWhatTheyAre(): void
@@ -403,6 +550,125 @@ final class AudiobookImportTest extends KernelTestCase
         self::assertSame([['Arrival', 0, 5000], ['Winter', 5000, 12000]], $this->chapters());
     }
 
+    public function testAFullRescanReadsANewCueSheet(): void
+    {
+        $this->mp3('Salt Road/Salt Road.mp3', 'one', ['album' => 'Salt Road'], 12000);
+        $this->scanAndImport();
+
+        $this->file('Salt Road/Salt Road.cue', "FILE \"Salt Road.mp3\" MP3\n  TRACK 01 AUDIO\n    TITLE \"Arrival\"\n    INDEX 01 00:00:00\n");
+        $this->scanAndImport(rescan: true);
+
+        self::assertSame([['Arrival', 0, 12000]], $this->chapters());
+    }
+
+    public function testAnotherEditionInPlaceOfAllFilesTakesWhatLiesBesideThem(): void
+    {
+        $this->keepAnotherBook();
+        $this->mp3('Dune/01.mp3', 'one', ['album' => 'Dune']);
+        $this->mp3('Dune/02.mp3', 'two', ['album' => 'Dune']);
+        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Nora Ellis']], JSON_THROW_ON_ERROR));
+        $this->file('Dune/cover.jpg', self::picture());
+        $this->scanAndImport();
+
+        new Filesystem()->remove([$this->root . '/Dune/01.mp3', $this->root . '/Dune/02.mp3']);
+        $this->mp3('Dune/Dune.mp3', 'whole', ['album' => 'Dune (Unabridged)'], 7200);
+        $this->scanAndImport();
+
+        $edition = $this->connection()->fetchAssociative('SELECT title, authors, cover_image_id IS NOT NULL AS has_cover FROM audiobooks WHERE id = ?', [$this->bookOf('whole')]);
+        self::assertSame(['title' => 'Dune', 'authors' => '["Nora Ellis"]', 'has_cover' => true], $edition);
+    }
+
+    public function testABookThatSharedItsFolderForAWhileGetsItsDetailsBack(): void
+    {
+        $this->mp3('Dune/Dune.mp3', 'one', ['album' => 'Dune']);
+        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Nora Ellis'], 'series' => ['Tides #1']], JSON_THROW_ON_ERROR));
+        $this->file('Dune/cover.jpg', self::picture());
+        $this->scanAndImport();
+        $before = $this->books();
+
+        $this->mp3('Dune/Winter.mp3', 'two', ['album' => 'Winter Letters']);
+        $this->scanAndImport();
+        self::assertCount(2, $this->books());
+        new Filesystem()->mkdir($this->root . '/Winter');
+        new Filesystem()->rename($this->root . '/Dune/Winter.mp3', $this->root . '/Winter/Winter.mp3');
+        $this->scanAndImport();
+
+        self::assertSame($before[0], $this->books()[0]);
+        self::assertSame([['Dune', true], ['Winter Letters', false]], $this->connection()->fetchAllNumeric('SELECT title, cover_image_id IS NOT NULL FROM audiobooks ORDER BY title'));
+    }
+
+    public function testEndlessTextsAndImpossibleTimesAreCutSoThatTheBooksBesideThemAreImported(): void
+    {
+        $words = array_map(static fn (int $number): string => hash('xxh3', (string) $number), range(1, 2000)) |> (static fn (array $words): string => implode(' ', $words));
+        $this->mp3('Endless.mp3', 'one', ['album' => $words, 'artist' => $words]);
+        $this->file('Endless.cue', "FILE \"Endless.mp3\" MP3\n  TRACK 01 AUDIO\n    TITLE \"{$words}\"\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 153722867280913:00:00\n");
+        $this->mp3('Salt Road.mp3', 'two', ['album' => 'Salt Road']);
+        $this->mp3('Winter/01.mp3', 'three', ['album' => 'Winter']);
+        $this->file('Winter/metadata.json', json_encode(['title' => $words, 'description' => $words], JSON_THROW_ON_ERROR));
+
+        $this->scanAndImport();
+
+        self::assertSame(
+            [['Endless.mp3', 500, 500, null], ['Salt Road.mp3', 9, null, null], ['Winter/01.mp3', 500, null, 20_000]],
+            $this->connection()->fetchAllNumeric(<<<'SQL'
+                SELECT file.relative_path, char_length(book.title), char_length(book.authors ->> 0), char_length(book.description)
+                FROM audiobooks book JOIN audiobook_files file ON file.book_id = book.id
+                ORDER BY file.relative_path
+                SQL),
+        );
+        self::assertSame([[0, 500]], $this->connection()->fetchAllNumeric('SELECT start_ms, char_length(title) FROM audiobook_chapters'));
+    }
+
+    public function testAFileThatCannotBeReadInTimeFailsAloneAndIsPublishedAgain(): void
+    {
+        $this->mp3('Salt Road.mp3', 'one', ['album' => 'Salt Road']);
+        $this->mp3('Slow.mp3', 'two', ['album' => 'Slow']);
+        [$message] = $this->scan();
+        self::assertCount(2, $message->files);
+        $reader = self::getContainer()->get(AudioFileReaderInterface::class);
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        $slow = $this->createStub(AudioFileReaderInterface::class);
+        $slow->method('read')->willReturnCallback(static fn (string $path, ?string $cueSheet): ReadAudioFile => str_ends_with($path, 'Slow.mp3')
+            ? throw new MediaProbeTimeoutException('ffprobe was not done after 60 seconds.')
+            : $reader->read($path, $cueSheet));
+        self::getContainer()->set(AudioFileReaderInterface::class, $slow);
+
+        try {
+            $this->import($message);
+            self::fail('The message is delivered again for the file.');
+        } catch (RuntimeException $failure) {
+            self::assertStringContainsString('Failed to process 1 file(s)', $failure->getMessage());
+        }
+
+        self::assertSame([['Salt Road', ['Salt Road.mp3']]], $this->titlesAndFiles());
+        self::assertSame(['Slow.mp3'], $this->column("SELECT regexp_replace(path, '.*/', '') FROM library_file_index WHERE import_due_at IS NOT NULL"));
+    }
+
+    public function testTheCoverOfABookThatIsGoneIsRemovedAlsoWhenThatOfTheOtherCannotBeRead(): void
+    {
+        $this->mp3('Salt Road/1.mp3', 'one', ['album' => 'Salt Road'], picture: self::picture(100));
+        $this->mp3('Salt Road/2.mp3', 'two', ['album' => 'Winter'], picture: self::picture(200));
+        $this->scanAndImport();
+        self::assertSame([2], $this->column("SELECT count(*) FROM images WHERE imageable_type = 'audiobook'"));
+
+        $this->mp3('Salt Road/2.mp3', 'two', ['album' => 'Salt Road'], picture: self::picture(200));
+        [$message] = $this->scan();
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        $sidecars = $this->createStub(BookSidecarsInterface::class);
+        $sidecars->method('describe')->willReturn(new BookFacts());
+        $sidecars->method('picture')->willThrowException(new RuntimeException('The drive went away.'));
+        self::getContainer()->set(BookSidecarsInterface::class, $sidecars);
+        try {
+            $this->import($message);
+        } catch (Throwable) {
+        }
+
+        self::assertCount(1, $this->books());
+        self::assertSame([1], $this->column("SELECT count(*) FROM images WHERE imageable_type = 'audiobook'"));
+    }
+
     public function testCorrectionsSurviveANewTagAndARescan(): void
     {
         $this->mp3('Salt Road/01.mp3', 'one', ['album' => 'Salt Road', 'artist' => 'N. Ellis']);
@@ -485,7 +751,6 @@ final class AudiobookImportTest extends KernelTestCase
         self::assertSame($before, $this->rows());
     }
 
-    /** A library in which no known file is left is not scanned, because its drive may be disconnected. */
     /**
      * Stores where a member is in a file.
      *
@@ -509,12 +774,42 @@ final class AudiobookImportTest extends KernelTestCase
         return $this->storedPosition();
     }
 
+    /**
+     * Writes a book of two files with an album tag into each folder.
+     *
+     * @param array<string, string> $books  what the audio of each folder is made from
+     * @param array<string, string> $tags
+     */
+    private function taggedBooks(array $books, array $tags = []): void
+    {
+        foreach ($books as $folder => $audio) {
+            foreach ([1, 2] as $track) {
+                $this->mp3("{$folder}/0{$track}.mp3", $audio . $track, ['album' => "Book {$audio}", 'track' => $track] + $tags);
+            }
+        }
+    }
+
+    /** @param array<string, string> $folders */
+    private function move(array $folders): void
+    {
+        foreach ($folders as $from => $to) {
+            new Filesystem()->rename("{$this->root}/{$from}", "{$this->root}/{$to}");
+        }
+    }
+
+    /** @return list<array{string, list<string>}> */
+    private function titlesAndFiles(): array
+    {
+        return array_map(static fn (array $book): array => [$book['title'], $book['files']], $this->books());
+    }
+
     /** @return array<string, mixed> */
     private function storedPosition(): array
     {
         return $this->connection()->fetchAllAssociative('SELECT * FROM listening_positions')[0];
     }
 
+    /** A library in which no known file is left is not scanned, because its drive may be disconnected. */
     private function keepAnotherBook(): void
     {
         $this->mp3('Another Book/01.mp3', 'another');
@@ -562,6 +857,28 @@ final class AudiobookImportTest extends KernelTestCase
     private function import(FilesDiscovered $message): void
     {
         self::getContainer()->get(FilesDiscoveredHandler::class)($message);
+    }
+
+    /** Imports what a folder published as soon as the scan goes on to the next one. */
+    private function scanAndImportAtOnce(): void
+    {
+        $imports = new ImportsBehindTheScan($this->library, $this->import(...));
+        $this->scanWith($imports, $imports->publish(...));
+        $imports->check();
+    }
+
+    /** @param Closure(string, list<DiscoveredFile>): mixed $publish */
+    private function scanWith(JobCancellationCheckpointInterface $checkpoint, Closure $publish): void
+    {
+        $container = self::getContainer();
+        new AudiobookScanner(
+            $container->get(DirectoryScannerPortInterface::class),
+            $container->get(LibraryFileIndexRepositoryInterface::class),
+            new BookFolders(),
+            new NullLogger(),
+            $checkpoint,
+            $container->get(TransactionPortInterface::class),
+        )->scan($this->library, publishDirectory: $publish);
     }
 
     /** @return list<FilesDiscovered> */

@@ -87,7 +87,7 @@ deptrac:
     - name: 'Media Metadata Values'
       collectors:
         - type: classLike
-          value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|CueSheet)$'
+          value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|ChapterList|CueSheet)$'
     - name: 'Media Metadata Readers'
       collectors:
         - type: bool
@@ -96,7 +96,7 @@ deptrac:
               value: '^Baander\\MediaMetadata\\'
           must_not:
             - type: classLike
-              value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|CueSheet)$'
+              value: '^Baander\\MediaMetadata\\Model\\(ExtractedMetadata|CoverArt|Chapter|ChapterList|CueSheet)$'
     # =============================================
     # Shared kernel
     # =============================================
@@ -1216,7 +1216,7 @@ deptrac:
     - name: 'Transcode Probe Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
+          value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\(MediaProbeTimeoutException|UnsupportedMediaContainerException))$'
 
     - name: 'Transcode Disc Probe Contract'
       collectors:
@@ -1275,7 +1275,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\ReceiverTranscodeDeliveryInterface$'
             - type: classLike
-              value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\UnsupportedMediaContainerException)$'
+              value: '^App\\Transcode\\Application\\(Port\\(Audio|Video)ProbePortInterface|DTO\\(AudioProbeResult|VideoSubtitleMetadata)|Exception\\(MediaProbeTimeoutException|UnsupportedMediaContainerException))$'
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\DiscProbePortInterface$'
             - type: classLike

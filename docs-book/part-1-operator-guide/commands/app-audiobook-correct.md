@@ -47,4 +47,4 @@ After a correction, neither a scan nor new tags change these fields; the other f
 |------|---------|
 | 0 | The audiobook was corrected |
 | 1 | No audiobook has the public ID |
-| 2 | The public ID is malformed, no option was given, the title is empty, the year does not have four digits, or a place was given without a series |
+| 2 | The public ID is malformed, no option was given, the title is empty, the year does not have four digits, a place was given without a series, or a text is too long: a description has at most 20,000 characters, every other text at most 500 |

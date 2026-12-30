@@ -22,14 +22,26 @@ final class CueSheet
             return [];
         }
 
-        $tracks = [];
-        foreach (array_slice(preg_split('/^\s*TRACK\s/mi', $text) ?: [], 1) as $track) {
+        $list = new ChapterList();
+        $at = self::nextTrack($text, 0);
+        while ($at !== null) {
+            $next = self::nextTrack($text, $at);
+            $track = substr($text, $at, ($next ?? strlen($text)) - $at);
             if (preg_match('/^\s*INDEX\s+01\s+(\d+):(\d{1,2}):(\d{1,2})\s*$/mi', $track, $index) === 1) {
                 $title = preg_match('/^\s*TITLE\s+(?|"(.*)"|(.*?))\s*$/mi', $track, $match) === 1 ? $match[1] : '';
-                $tracks[] = [trim($title), (int) $index[1] * 60 + (int) $index[2] + (int) $index[3] / self::FRAMES_PER_SECOND];
+                if (!$list->add(trim($title), (float) $index[1] * 60 + (int) $index[2] + (int) $index[3] / self::FRAMES_PER_SECOND)) {
+                    break;
+                }
             }
+            $at = $next;
         }
 
-        return Chapter::fromBeginnings($tracks) |> (static fn (array $chapters): array => Chapter::within($chapters, $length));
+        return Chapter::within($list->chapters(), $length);
+    }
+
+    /** The place behind the next `TRACK`. */
+    private static function nextTrack(string $text, int $from): ?int
+    {
+        return preg_match('/^\s*TRACK\s/mi', $text, $match, PREG_OFFSET_CAPTURE, $from) === 1 ? $match[0][1] + strlen($match[0][0]) : null;
     }
 }

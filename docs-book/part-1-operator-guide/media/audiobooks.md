@@ -62,7 +62,9 @@ Chapters come from the audio file, or from a cue sheet beside it with the same n
 | `reader.txt` | Narrators |
 | `cover.jpg` or `folder.jpg`, also as PNG or WebP | Cover; without one, the first picture in the audio files is the cover |
 
-These files count only for a book that has its folder to itself. A change of them is found by the next scan.
+These files count only for a book that has its folder to itself. A change of them is found by the next scan. Text files may be in UTF-8, UTF-16 or Windows-1252.
+
+A description is cut after 20,000 characters, and every other text after 500.
 
 ## Changes on disk
 
@@ -70,6 +72,7 @@ Bånder knows a file by its contents and by its audio, so a book stays the same 
 
 - rename or move its folder within the library,
 - change its tags, also together with the names,
+- let two books trade their folders, or push a book on to the next folder with a new one,
 - add a part, also a new first one that moves all other numbers on.
 
 Scan the library afterwards. When you sort the files of one book into several folders, the folder with most of them keeps the book, and the others become books. A copy of a folder is another book. When you replace all parts by one file with the same album tag in the same folder, the book stays and plays that file.

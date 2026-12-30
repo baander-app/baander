@@ -67,6 +67,16 @@ final class AudiobookFile
     }
 
     /**
+     * Another file is at the path now, and nothing tells where this one went. It stays in its book as a
+     * file that is gone, until an import finds its audio again.
+     */
+    public function losePath(): void
+    {
+        $this->state->path = null;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
      * The file at the path has other contents or tags, or was read again.
      *
      * @return bool whether the file changed
@@ -136,10 +146,10 @@ final class AudiobookFile
         );
     }
 
-    /** The folder whose files an import has to see together with this one. */
-    public function getImportFolder(): string
+    /** The folder whose files an import has to see together with this one; null for a file without a path. */
+    public function getImportFolder(): ?string
     {
-        return BookGrouping::importFolder(SpokenAudioFile::folderAbove($this->state->relativePath));
+        return $this->state->path === null ? null : BookGrouping::importFolder(SpokenAudioFile::folderAbove($this->state->relativePath));
     }
 
     public function getId(): Uuid
@@ -157,7 +167,8 @@ final class AudiobookFile
         return $this->state->bookId;
     }
 
-    public function getPath(): string
+    /** Null when another file took it, and where this one went is not known. */
+    public function getPath(): ?string
     {
         return $this->state->path;
     }

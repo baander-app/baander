@@ -48,16 +48,17 @@ final readonly class BookShelves
         $books = $this->load($libraryId, $files, $folders, $formerBooks);
         $present = $this->mediaFiles->findAvailableHashesByPaths(
             $libraryId,
-            array_map(static fn (AudiobookFile $file): string => $file->getPath(), $files->all()),
+            array_map(static fn (AudiobookFile $file): ?string => $file->getPath(), $files->all())
+                |> (static fn (array $paths): array => array_filter($paths, is_string(...)))
+                |> array_values(...),
         );
-        $groups = $this->groups($libraryId, $files->all());
+        $groups = $this->groups($libraryId, $files->all(), $present);
 
-        $covers = [];
-        $filled = [];
+        $added = $saved = $covers = $filled = [];
         foreach (self::assign($groups, $books, $files, $present) as $key => $parts) {
             $filled[$key] = true;
             $members = array_merge(...$parts);
-            $found = array_filter($members, static fn (AudiobookFile $file): bool => isset($present[$file->getPath()])) |> array_values(...);
+            $found = array_filter($members, static fn (AudiobookFile $file): bool => isset($present[$file->getPath() ?? ''])) |> array_values(...);
             if ($found === []) {
                 continue;
             }
@@ -65,13 +66,16 @@ final readonly class BookShelves
             $first = $playing[0] ?? $found[0];
             $partOfFirst = array_find_key($parts, static fn (array $part): bool => in_array($first, $part, true));
             $group = $groups[$partOfFirst][0];
-            $isAlone = $group->folder !== ''
-                && !array_any($groups, static fn (array $other, int $index): bool => $index !== $partOfFirst && $other[0]->folder === $group->folder);
+            $isAlone = $group->folder !== '' && !array_any(
+                $groups,
+                static fn (array $other, int $index): bool => $index !== $partOfFirst && $other[0]->folder === $group->folder && self::holdsPresentFile($other[1], $present),
+            );
 
             $book = $books[$key] ?? null;
-            $sidecars = $isAlone ? $described[$group->folder] ?? $book?->getDescribed() ?? new BookFacts() : new BookFacts();
+            // Kept also while the book shares its folder, because the import that ends this may not bring the folder.
+            $sidecars = $described[$group->folder] ?? $book?->getDescribed() ?? new BookFacts();
             $facts = $this->describer->describe(
-                $sidecars,
+                $isAlone ? $sidecars : new BookFacts(),
                 array_map(
                     static fn (AudiobookFile $file): object => $file->getContents()->tags,
                     array_filter($playing ?: $found, static fn (AudiobookFile $file): bool => in_array($file, $parts[$partOfFirst], true)) |> array_values(...),
@@ -83,22 +87,25 @@ final readonly class BookShelves
             if ($book === null) {
                 $book = Audiobook::create($libraryId, $facts);
                 $book->describe($facts, $sidecars, $length);
-                $this->books->add($book);
+                $added[] = $book;
             } elseif ($book->describe($facts, $sidecars, $length)) {
-                $this->books->save($book);
+                $saved[] = $book;
             }
 
             self::settle($book, $members, $playing, $files);
-            if (isset($described[$group->folder]) || array_any($members, $files->isTouched(...))) {
+            $gotFolderBack = $isAlone && in_array(BookGrouping::importFolder($group->folder), $folders, true);
+            if (isset($described[$group->folder]) || $gotFolderBack || array_any($members, $files->isTouched(...))) {
                 $covers[] = self::coverSource($book, $isAlone ? $group->folder : null, $playing);
             }
         }
+        $emptied = array_diff_key($books, $filled);
 
+        $positions = $this->positions->hold($files);
+        array_map($this->books->add(...), $added);
+        array_map($this->books->save(...), $saved);
         array_map($this->books->addFile(...), $files->added());
         array_map($this->books->saveFile(...), $files->changed());
-        $this->positions->follow($files);
-        array_map($this->books->removeFile(...), $files->removed());
-        $emptied = array_diff_key($books, $filled);
+        $this->positions->follow($files, $positions);
         array_map($this->books->remove(...), $emptied);
 
         return new FiledBooks(
@@ -120,7 +127,7 @@ final readonly class BookShelves
     {
         $loadedFolders = $loadedBooks = [];
         while (true) {
-            $folders = [...$folders, ...array_map(static fn (AudiobookFile $file): string => $file->getImportFolder(), $files->all())]
+            $folders = [...$folders, ...self::importFolders($files->all())]
                 |> self::withFoldersAbove(...)
                 |> (static fn (array $folders): array => array_diff($folders, $loadedFolders))
                 |> array_values(...);
@@ -142,6 +149,18 @@ final readonly class BookShelves
     }
 
     /**
+     * @param list<AudiobookFile> $files
+     *
+     * @return list<string>
+     */
+    private static function importFolders(array $files): array
+    {
+        return array_map(static fn (AudiobookFile $file): ?string => $file->getImportFolder(), $files)
+            |> (static fn (array $folders): array => array_filter($folders, is_string(...)))
+            |> array_values(...);
+    }
+
+    /**
      * @param list<string> $folders
      *
      * @return array<string> without the library's own folder, unless it is among the given ones
@@ -160,20 +179,27 @@ final readonly class BookShelves
     }
 
     /**
-     * @param list<AudiobookFile> $files
+     * @param list<AudiobookFile>   $files
+     * @param array<string, string> $present by path
      *
-     * @return list<Group>
+     * @return list<Group> of the files that have a path
      */
-    private function groups(Uuid $libraryId, array $files): array
+    private function groups(Uuid $libraryId, array $files, array $present): array
     {
-        $byPath = [];
+        $byPath = $gone = [];
         foreach ($files as $file) {
+            if ($file->getPath() === null) {
+                continue;
+            }
             $byPath[$file->getRelativePath()] = $file;
+            if (!isset($present[$file->getPath()])) {
+                $gone[] = $file->getRelativePath();
+            }
         }
-        $folders = array_map(static fn (AudiobookFile $file): string => $file->getImportFolder(), $files) |> array_unique(...) |> array_values(...);
         $groups = $this->grouping->group(
-            array_map(static fn (AudiobookFile $file): SpokenAudioFile => $file->forGrouping(), $files),
-            $this->books->findFoldersWithBooksBelow($libraryId, $folders),
+            array_map(static fn (AudiobookFile $file): SpokenAudioFile => $file->forGrouping(), $byPath) |> array_values(...),
+            $this->books->findFoldersWithBooksBelow($libraryId, self::importFolders($files) |> array_unique(...) |> array_values(...)),
+            $gone,
         );
 
         return array_map(
@@ -190,7 +216,8 @@ final readonly class BookShelves
      * @param array<string, string>    $present by path
      *
      * @return array<string, non-empty-array<int, non-empty-list<AudiobookFile>>> the files of each book by the
-     *     index of their group; the key is the ID of the book, or no ID for a new one
+     *     index of their group, those without a path behind the last group; the key is the ID of the book, or no
+     *     ID for a new one
      */
     private static function assign(array $groups, array $books, FilesAtWork $files, array $present): array
     {
@@ -214,7 +241,39 @@ final readonly class BookShelves
             }
         }
 
-        return $parts;
+        return self::withLostFiles($parts, count($groups), $files);
+    }
+
+    /**
+     * A file without a path belongs to no group. It stays in its book, or goes where most of the other
+     * files of the book went.
+     *
+     * @param array<string, non-empty-array<int, non-empty-list<AudiobookFile>>> $parts
+     *
+     * @return array<string, non-empty-array<int, non-empty-list<AudiobookFile>>>
+     */
+    private static function withLostFiles(array $parts, int $index, FilesAtWork $files): array
+    {
+        $formerBooks = $files->formerBooks();
+        $heirs = [];
+        foreach ($parts as $book => $ofGroups) {
+            foreach (array_merge(...$ofGroups) as $file) {
+                $former = $formerBooks[$file->getId()->toString()] ?? null;
+                if ($former !== null) {
+                    $heirs[$former][$book] = ($heirs[$former][$book] ?? 0) + 1;
+                }
+            }
+        }
+        $all = $parts;
+        foreach ($files->all() as $file) {
+            $book = $file->getBookId()->toString();
+            if ($file->getPath() === null) {
+                $heir = isset($parts[$book]) || !isset($heirs[$book]) ? $book : (string) array_search(max($heirs[$book]), $heirs[$book], true);
+                $all[$heir][$index][] = $file;
+            }
+        }
+
+        return $all;
     }
 
     /**
@@ -239,7 +298,7 @@ final readonly class BookShelves
                     $administered[$bookId] = true;
                 } elseif ($isOpen && !$files->isNew($file)) {
                     [$there, $all] = $counts[$bookId][$index] ?? [0, 0];
-                    $counts[$bookId][$index] = [$there + (int) isset($present[$file->getPath()]), $all + 1];
+                    $counts[$bookId][$index] = [$there + (int) isset($present[$file->getPath() ?? '']), $all + 1];
                 }
             }
         }
@@ -264,7 +323,7 @@ final readonly class BookShelves
      */
     private static function holdsPresentFile(array $files, array $present): bool
     {
-        return array_any($files, static fn (AudiobookFile $file): bool => isset($present[$file->getPath()]));
+        return array_any($files, static fn (AudiobookFile $file): bool => isset($present[$file->getPath() ?? '']));
     }
 
     /**
@@ -282,7 +341,7 @@ final readonly class BookShelves
         foreach ($parts as $part) {
             $playing = [];
             foreach ($part as $file) {
-                if ($file->getContents()->isReadable() && isset($present[$file->getPath()])) {
+                if ($file->getContents()->isReadable() && isset($present[$file->getPath() ?? ''])) {
                     $playing[$file->getRelativePath()] = $file;
                 }
             }
@@ -317,9 +376,9 @@ final readonly class BookShelves
 
         return new BookCoverSource(
             $book->getId(),
-            $folder === null || $first === null ? null : substr($first->getPath(), 0, -strlen($first->getRelativePath())) . $folder,
+            $folder === null || $first === null ? null : substr((string) $first->getPath(), 0, -strlen($first->getRelativePath())) . $folder,
             array_filter($playing, static fn (AudiobookFile $file): bool => $file->getContents()->hasCover)
-                |> (static fn (array $files): array => array_map(static fn (AudiobookFile $file): string => $file->getPath(), $files))
+                |> (static fn (array $files): array => array_map(static fn (AudiobookFile $file): string => (string) $file->getPath(), $files))
                 |> array_values(...),
         );
     }

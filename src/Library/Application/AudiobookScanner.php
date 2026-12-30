@@ -62,7 +62,10 @@ final class AudiobookScanner
             $scan,
             fn (): bool => $this->fileIndex->findIndexedPathsByLibrary($library->getId()) !== [],
         );
-        $files = array_filter($scan->sources, static fn (MediaFile $file): bool => $file->isAudio() || $file->isAudiobookSidecar());
+        $files = array_filter(
+            $scan->sources,
+            static fn (MediaFile $file): bool => ($file->isAudio() && !self::isAttributeFile($file)) || $file->isAudiobookSidecar(),
+        );
         $this->logger->info('Starting audiobook library scan', [
             'library' => $library->getSlug()->toString(),
             'discovered' => count($files),
@@ -77,6 +80,13 @@ final class AudiobookScanner
             $lease,
             filesPerMessage: self::FILES_PER_MESSAGE,
             messageFolder: $this->folders->importFolder(...),
+            indexesAllFirst: true,
         );
+    }
+
+    /** macOS writes `._01.mp3` beside `01.mp3` on drives that have no room for its attributes. */
+    private static function isAttributeFile(MediaFile $file): bool
+    {
+        return $file->getAbsolutePath() |> basename(...) |> (static fn (string $name): bool => str_starts_with($name, '._'));
     }
 }

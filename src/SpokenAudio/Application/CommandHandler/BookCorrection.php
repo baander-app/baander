@@ -46,10 +46,10 @@ final readonly class BookCorrection
     /** Shows the covers of books whose files moved, after the transaction that moved them. */
     public function finish(PublicId $book, FiledBooks $filed): void
     {
+        $this->covers->remove(...$filed->formerCovers);
         $libraryId = $this->books->findByPublicId($book)?->getLibraryId();
         foreach ($libraryId === null ? [] : $filed->covers as $source) {
             $this->covers->refresh($libraryId, $source);
         }
-        $this->covers->remove(...$filed->formerCovers);
     }
 }

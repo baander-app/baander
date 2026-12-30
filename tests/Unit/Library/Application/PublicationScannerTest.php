@@ -28,6 +28,8 @@ final class PublicationScannerTest extends TestCase
     private array $indexed = [];
     /** @var list<list<string>> the relative paths of each published message */
     private array $published = [];
+    /** @var list<int> */
+    private array $indexedWhenPublished = [];
 
     protected function setUp(): void
     {
@@ -82,6 +84,16 @@ final class PublicationScannerTest extends TestCase
         self::assertSame([50, 50, 1], array_map(count(...), $this->published));
     }
 
+    public function testAllFoldersAreIndexedBeforeTheFirstOneIsPublished(): void
+    {
+        $this->file('A/Sample.Weekly.Week.52.2026.pdf', "%PDF-1.7\na");
+        $this->file('B/Sample.Weekly.Week.51.2026.pdf', "%PDF-1.7\nb");
+
+        $this->scan();
+
+        self::assertSame([2, 2], $this->indexedWhenPublished);
+    }
+
     private function file(string $name, string $content): void
     {
         new Filesystem()->dumpFile($this->root . '/' . $name, $content);
@@ -105,6 +117,7 @@ final class PublicationScannerTest extends TestCase
         return $scanner->scan(
             Library::create('Magazines', new LibrarySlug('magazines'), new LibraryPath($this->root), LibraryType::Publication, FilesystemType::Local),
             publishDirectory: function (string $directory, array $files): void {
+                $this->indexedWhenPublished[] = count($this->indexed);
                 $this->published[] = array_map(static fn (DiscoveredFile $file): string => $file->relativePath, $files);
             },
         );

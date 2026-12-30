@@ -17,8 +17,8 @@ use DateTimeImmutable;
  *
  * @phpstan-type BookRow array{
  *     id: string, public_id: string, library_public_id: string, title: string, subtitle: ?string, authors: string, narrators: string,
- *     series: ?string, series_place: ?string, published_year: ?int, publisher: ?string, description: ?string, asin: ?string, isbn: ?string,
- *     locked_fields: string, length_ms: int, cover_public_id: ?string, available: bool, ...
+ *     series: ?string, series_place: ?string, published_year: ?int, length_ms: int, cover_public_id: ?string, available: bool,
+ *     publisher?: ?string, description?: ?string, asin?: ?string, isbn?: ?string, ...
  * }
  * @phpstan-type ListeningRow array{
  *     place_file: ?string, offset_ms: ?int, time_ms: ?int, observed_at: ?string, finished_at: ?string, speed: ?int, ...
@@ -26,7 +26,7 @@ use DateTimeImmutable;
  */
 final readonly class AudiobookRows
 {
-    /** Whether a file of the row `book` is there. */
+    /** Whether a file of the row `book` is there. Administrators see such a book, also when nothing of it plays. */
     public const string PRESENT = <<<'SQL'
         EXISTS (
             SELECT 1
@@ -36,11 +36,25 @@ final readonly class AudiobookRows
         )
         SQL;
 
+    /** Whether a file of the row `book` is there and plays. */
+    public const string PLAYABLE = <<<'SQL'
+        EXISTS (
+            SELECT 1
+            FROM audiobook_files file
+            JOIN library_file_index known ON known.library_id = file.library_id AND known.path = file.path AND known.available
+            WHERE file.book_id = book.id AND file.position IS NOT NULL
+        )
+        SQL;
+
+    /** What a list shows. */
     public const string COLUMNS = <<<'SQL'
         book.id, book.public_id, library.public_id AS library_public_id, book.title, book.subtitle, book.authors, book.narrators,
-        book.series, book.series_place, book.published_year, book.publisher, book.description, book.asin, book.isbn,
-        book.locked_fields, book.length_ms, cover.public_id AS cover_public_id
+        book.series, book.series_place, book.published_year,
+        book.length_ms, cover.public_id AS cover_public_id
         SQL;
+
+    /** What the answer about one book adds. A description can be long. */
+    public const string DETAIL_COLUMNS = 'book.publisher, book.description, book.asin, book.isbn, book.locked_fields';
 
     public const string BOOKS = <<<'SQL'
         FROM audiobooks book
@@ -80,10 +94,10 @@ final readonly class AudiobookRows
                 series: $row['series'],
                 place: $row['series_place'],
                 year: $row['published_year'],
-                publisher: $row['publisher'],
-                description: $row['description'],
-                asin: $row['asin'],
-                isbn: $row['isbn'],
+                publisher: $row['publisher'] ?? null,
+                description: $row['description'] ?? null,
+                asin: $row['asin'] ?? null,
+                isbn: $row['isbn'] ?? null,
             ),
             length: $length ?? $row['length_ms'],
             coverPublicId: $row['cover_public_id'],

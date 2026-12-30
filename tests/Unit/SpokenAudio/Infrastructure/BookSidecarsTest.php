@@ -65,6 +65,21 @@ final class BookSidecarsTest extends TestCase
               </metadata>
             </package>
             XML;
+        $json = json_encode(['title' => 'Salt Road'], JSON_THROW_ON_ERROR);
+        yield 'metadata.json with a byte order mark' => [['metadata.json' => "\xEF\xBB\xBF" . $json], new BookFacts('Salt Road')];
+        yield 'metadata.json in UTF-16' => [['metadata.json' => "\xFF\xFE" . mb_convert_encoding($json, 'UTF-16LE')], new BookFacts('Salt Road')];
+        yield 'text files in Windows-1252' => [
+            ['reader.txt' => "S\xF8ren \xC5berg", 'desc.txt' => "En k\xF8l vej."],
+            new BookFacts(narrators: ['Søren Åberg'], description: 'En køl vej.'),
+        ];
+        yield 'text files with a byte order mark' => [
+            ['reader.txt' => "\xEF\xBB\xBFIan Reed", 'desc.txt' => "\xFF\xFE" . mb_convert_encoding('A road.', 'UTF-16LE')],
+            new BookFacts(narrators: ['Ian Reed'], description: 'A road.'),
+        ];
+        yield 'an attribute file of macOS beside the package' => [
+            ['metadata.opf' => $package, '._metadata.opf' => "\0\5\x16\7\0\2\0\0Mac OS X"],
+            new BookFacts('Salt Road', null, ['Nora Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
+        ];
         yield 'Calibre: metadata.opf' => [
             ['Metadata.OPF' => $package],
             new BookFacts('Salt Road', null, ['Nora Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),

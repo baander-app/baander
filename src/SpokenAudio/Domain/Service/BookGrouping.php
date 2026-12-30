@@ -62,18 +62,31 @@ final readonly class BookGrouping
         return $folder;
     }
 
+    /** Whether the album tags of two files name two books. A file without one says nothing. */
+    public static function haveOtherAlbums(SpokenAudioFile $one, SpokenAudioFile $other): bool
+    {
+        $albums = array_filter([self::album($one), self::album($other)], is_string(...));
+
+        return count(array_unique($albums)) > 1;
+    }
+
     /**
      * @param list<SpokenAudioFile> $files            every audio file of the folders in question: a file that is
      *                                                missing here can change which of the others are one book
      * @param list<string>          $foldersWithBooks folders that hold other books somewhere below them
+     * @param list<string>          $gone             the paths of files that are not there any more. They tell which
+     *                                                files are one book, but name none and share no folder
      *
      * @return list<GroupedBook> in the order of their folders and names
      */
-    public function group(array $files, array $foldersWithBooks = []): array
+    public function group(array $files, array $foldersWithBooks = [], array $gone = []): array
     {
+        $isGone = array_fill_keys($gone, true);
+        $there = static fn (array $files): array => array_filter($files, static fn (SpokenAudioFile $file): bool => !isset($isGone[$file->path])) |> array_values(...);
         $bookFolders = self::bookFolders($files);
         $foldersWithBooksBelow = array_fill_keys($foldersWithBooks, true);
-        foreach ($bookFolders as $folder) {
+        foreach ($there($files) as $file) {
+            $folder = $bookFolders[$file->folder()];
             while ($folder !== '') {
                 $folder = SpokenAudioFile::folderAbove($folder);
                 $foldersWithBooksBelow[$folder] = true;
@@ -100,12 +113,13 @@ final readonly class BookGrouping
                     $parts = [...$groups[$above], ...$parts];
                     unset($groups[$above]);
                 }
-                $books[] = $this->book($folder, $this->nameOfFolder($folder, $parts), $parts);
+                $books[] = $this->book($folder, $this->nameOfFolder($folder, $there($parts) ?: $parts), $parts);
             }
 
-            $shared = $folder === '' || $parts !== [] || count($groups) > 1 || isset($foldersWithBooksBelow[$folder]);
+            $groupsThere = array_filter($groups, static fn (array $group): bool => $there($group) !== []);
+            $shared = $folder === '' || $there($parts) !== [] || count($groupsThere) > 1 || isset($foldersWithBooksBelow[$folder]);
             foreach ($groups as $group) {
-                $books[] = $this->book($folder, $this->nameOfGroup($folder, $group, $shared), $group);
+                $books[] = $this->book($folder, $this->nameOfGroup($folder, $there($group) ?: $group, $shared), $group);
             }
         }
 

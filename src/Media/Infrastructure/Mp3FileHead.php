@@ -15,6 +15,8 @@ final readonly class Mp3FileHead implements Mp3PlacesInterface
 {
     private const int TAG_HEADER = 10;
     private const int TAG_HAS_FOOTER = 0x10;
+    /** Programs that do not know a tag put theirs before it. A chain of empty ones would hold up the web server. */
+    private const int MOST_TAGS = 8;
     /** Behind the tags, for padding before the first frame. */
     private const int SEARCHED = 65_536;
     private const int FRAME_HEADER = 4;
@@ -38,8 +40,11 @@ final readonly class Mp3FileHead implements Mp3PlacesInterface
     /** @param resource $stream */
     private function nameOfFirstFrame(mixed $stream): ?string
     {
-        $offset = 0;
+        $offset = $tags = 0;
         while (($tag = $this->read($stream, $offset, self::TAG_HEADER)) !== '' && str_starts_with($tag, 'ID3') && strlen($tag) === self::TAG_HEADER) {
+            if (++$tags > self::MOST_TAGS) {
+                return null;
+            }
             // Seven bits of each byte, so that no size looks like the beginning of a frame.
             [, $a, $b, $c, $d] = unpack('C4', $tag, 6);
             $offset += self::TAG_HEADER + ($a << 21 | $b << 14 | $c << 7 | $d)

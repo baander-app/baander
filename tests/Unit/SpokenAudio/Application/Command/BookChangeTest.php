@@ -48,6 +48,9 @@ final class BookChangeTest extends TestCase
         yield 'nothing' => [[], 'at least one field'];
         yield 'no title' => [['title' => ' '], 'title cannot be empty'];
         yield 'a short year' => [['year' => 204], 'four digits'];
+        yield 'a title of 501 characters' => [['title' => str_repeat('ø', 501)], 'at most 500'];
+        yield 'a name of 501 characters' => [['narrators' => ['Ian Reed', str_repeat('a', 501)]], 'at most 500'];
+        yield 'a description of 20,001 characters' => [['description' => str_repeat('a', 20_001)], 'at most 20,000'];
         yield 'a place without a series' => [['series' => '', 'seriesPlace' => '3'], 'needs a series'];
     }
 

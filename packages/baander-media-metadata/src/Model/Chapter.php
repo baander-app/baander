@@ -18,24 +18,6 @@ final readonly class Chapter
     }
 
     /**
-     * Chapters of a format that states only where each one begins.
-     *
-     * @param list<array{string, float}> $beginnings title and beginning in seconds
-     *
-     * @return list<self>
-     */
-    public static function fromBeginnings(array $beginnings): array
-    {
-        usort($beginnings, static fn (array $one, array $other): int => $one[1] <=> $other[1]);
-
-        return array_map(
-            static fn (int $index, array $chapter): self => new self($chapter[0], $chapter[1], $beginnings[$index + 1][1] ?? INF),
-            array_keys($beginnings),
-            $beginnings,
-        );
-    }
-
-    /**
      * The chapters in the order of time, none of them past the end of the file.
      *
      * @param list<self> $chapters

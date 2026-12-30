@@ -7,6 +7,7 @@ namespace App\Transcode\Infrastructure\FFmpeg;
 use App\Shared\Domain\ValueObject\DiscTitle;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
+use App\Transcode\Application\Exception\MediaProbeTimeoutException;
 use App\Transcode\Application\Exception\UnsupportedMediaContainerException;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Application\DTO\AudioProbeResult;
@@ -18,6 +19,12 @@ use Symfony\Component\Serializer\Encoder\JsonEncoder;
 
 final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInterface
 {
+    /** For a probe that reads the head of a file. */
+    private const int TIMEOUT_SECONDS = 60;
+
+    /** For one that reads the whole file, as the digest of its audio does. */
+    private const int COUNT_TIMEOUT_SECONDS = 900;
+
     /** The end of ffprobe's error text a failure reports. */
     private const int ERROR_REPORT_BYTES = 2000;
 
@@ -63,7 +70,11 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
         if (!$result->lengthIsEstimated()) {
             return $result;
         }
-        $count = $this->execute($sourcePath, FFprobeArguments::audioPacketCount($sourcePath, $result->streamIndex, $this->ffprobePath));
+        $count = $this->execute(
+            $sourcePath,
+            FFprobeArguments::audioPacketCount($sourcePath, $result->streamIndex, $this->ffprobePath),
+            self::COUNT_TIMEOUT_SECONDS,
+        );
 
         return AudioProbeResult::fromProbeOutput($probe, (int) ($count['streams'][0]['nb_read_packets'] ?? 0));
     }
@@ -92,19 +103,24 @@ final class FFprobeAdapter implements AudioProbePortInterface, VideoProbePortInt
      *
      * @param list<string> $arguments
      * @return array<string, mixed>
+     * @throws MediaProbeTimeoutException
      */
-    private function execute(string $sourcePath, array $arguments): array
+    private function execute(string $sourcePath, array $arguments, int $timeoutSeconds = self::TIMEOUT_SECONDS): array
     {
         if (!file_exists($sourcePath)) {
             throw new InvalidArgumentException(sprintf('Source file does not exist: %s', $sourcePath));
         }
 
-        $result = ProcessExecutor::exec(
-            $arguments,
-            60,
-        );
+        try {
+            $result = ProcessExecutor::exec($arguments, $timeoutSeconds);
+        } catch (LocalProcessTimeoutException $timeout) {
+            throw new MediaProbeTimeoutException($timeout->getMessage(), previous: $timeout);
+        }
 
         if ($result['code'] !== 0) {
+            if (ProcessExecutor::reachedDeadline($result['error'])) {
+                throw new MediaProbeTimeoutException(sprintf('ffprobe was not done after %d seconds.', $timeoutSeconds));
+            }
             if (preg_match('/\[([\w,]+) @ 0x[0-9a-f]+\] Format not on whitelist/', $result['error'], $refused) === 1) {
                 throw new UnsupportedMediaContainerException($refused[1]);
             }

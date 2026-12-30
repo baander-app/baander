@@ -58,7 +58,7 @@ interface AudiobookRepositoryInterface
     /**
      * @param list<string> $folders
      *
-     * @return list<string> those below which another folder holds a file of a book
+     * @return list<string> those below which another folder holds a file of a book that is there
      */
     public function findFoldersWithBooksBelow(Uuid $libraryId, array $folders): array;
 
@@ -80,8 +80,6 @@ interface AudiobookRepositoryInterface
 
     /** Two files may hold one path until the transaction ends. */
     public function saveFile(AudiobookFile $file): void;
-
-    public function removeFile(AudiobookFile $file): void;
 
     /** @param list<Chapter> $chapters */
     public function replaceChapters(AudiobookFile $file, array $chapters): void;

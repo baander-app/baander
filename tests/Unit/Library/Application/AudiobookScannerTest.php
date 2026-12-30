@@ -17,6 +17,7 @@ use App\Shared\Domain\ValueObject\FilesystemType;
 use App\SpokenAudio\Application\Service\BookFolders;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
+use Closure;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\Filesystem\Filesystem;
@@ -76,12 +77,38 @@ final class AudiobookScannerTest extends TestCase
         self::assertSame(['/Salt Road' => array_map(static fn (string $file): string => 'Salt Road/' . $file, $described)], $this->published);
     }
 
+    /** An import that knows where each file went keeps a moved book apart from the one that took its folder. */
+    public function testAllFoldersAreIndexedBeforeTheFirstOneIsPublished(): void
+    {
+        $this->file('Salt Road/01.mp3');
+        $this->file('Winter Letters/01.mp3');
+        $indexed = [];
+
+        $this->scan(function () use (&$indexed): void {
+            $indexed[] = count($this->indexed);
+        });
+
+        self::assertSame([2, 2], $indexed);
+    }
+
+    /** macOS writes them beside each file on drives that have no room for its attributes. */
+    public function testTheAttributeFilesOfMacosAreNoAudio(): void
+    {
+        $this->file('Salt Road/01.mp3');
+        $this->file('Salt Road/._01.mp3');
+
+        $this->scan();
+
+        self::assertSame(['/Salt Road' => ['Salt Road/01.mp3']], $this->published);
+    }
+
     private function file(string $name): void
     {
         new Filesystem()->dumpFile($this->root . '/' . $name, $name);
     }
 
-    private function scan(): void
+    /** @param (Closure(): void)|null $whenPublished */
+    private function scan(?Closure $whenPublished = null): void
     {
         $index = $this->createStub(LibraryFileIndexRepositoryInterface::class);
         $index->method('findAvailableIndexPathMapByLibrary')->willReturnCallback(fn (): array => $this->indexed);
@@ -97,7 +124,8 @@ final class AudiobookScannerTest extends TestCase
             new PassThroughTransaction(),
         )->scan(
             Library::create('Audiobooks', new LibrarySlug('audiobooks'), new LibraryPath($this->root), LibraryType::Audiobook, FilesystemType::Local),
-            publishDirectory: function (string $directory, array $files): void {
+            publishDirectory: function (string $directory, array $files) use ($whenPublished): void {
+                $whenPublished?->__invoke();
                 $paths = array_map(static fn (DiscoveredFile $file): string => $file->relativePath, $files);
                 sort($paths);
                 $this->published[substr($directory, strlen($this->root))] = $paths;

@@ -125,7 +125,7 @@ final class ListeningPositionTest extends TestCase
         $this->removeFromDisk($this->files[1]);
         self::assertSame(['file' => $this->files[2]->getPublicId()->toString(), 'offsetMs' => self::HOUR, 'timeMs' => self::HOUR], $this->state()['position']);
 
-        $this->audiobooks()->removeFile($this->files[1]);
+        $this->connection()->delete('audiobook_files', ['id' => $this->files[1]->getId()->toString()]);
         self::assertSame(self::HOUR, $this->time($this->state()));
     }
 

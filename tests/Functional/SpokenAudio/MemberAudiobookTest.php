@@ -6,6 +6,8 @@ namespace App\Tests\Functional\SpokenAudio;
 
 use App\Auth\Domain\Model\User;
 use App\Library\Domain\Model\Library;
+use App\Shared\Domain\Model\SearchOptions;
+use App\SpokenAudio\Application\Port\AudiobookCatalogReadInterface;
 use App\SpokenAudio\Domain\Model\Audiobook;
 use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
@@ -46,6 +48,17 @@ final class MemberAudiobookTest extends TestCase
         self::assertSame([], $this->names('series'));
         self::assertSame(404, $this->statusOf('/api/audiobooks/' . $foreign->getPublicId()->toString()));
         self::assertSame(401, $this->anonymousRequest('GET', '/api/audiobooks')->getStatusCode());
+    }
+
+    public function testABookOfWhichNoFileCanBePlayedIsLeftToAdministrators(): void
+    {
+        $facts = new BookFacts(title: 'Salt Road', authors: ['Nora Ellis'], series: 'Tides');
+        $damaged = $this->book($this->library, $facts, []);
+        $this->file($damaged, $this->library, 'Salt Road.mp3', null, AudioCondition::Damaged);
+
+        self::assertSame([[], [], []], [$this->titles(''), $this->names('authors'), $this->names('series')]);
+        self::assertSame(404, $this->statusOf('/api/audiobooks/' . $damaged->getPublicId()->toString()));
+        self::assertSame(['Salt Road'], array_column(static::getContainer()->get(AudiobookCatalogReadInterface::class)->books(SearchOptions::create('', 50, 0))->getItems(), 'facts') |> (static fn (array $facts): array => array_column($facts, 'title')));
     }
 
     /** @param list<string> $titles */

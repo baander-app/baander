@@ -67,14 +67,18 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
     public function import(Uuid $libraryId, string $libraryType, array $files): LibraryFilesImport
     {
         $described = $this->describedFolders($libraryId, $files);
-        $withNewCueSheet = $this->filesWithNewCueSheet($libraryId, $files);
-        $audio = array_filter($files, static fn (DiscoveredFile $file): bool => $file->isAudio());
-        $audio = array_values([...array_column($audio, null, 'absolutePath'), ...$withNewCueSheet]);
+        $sheets = self::cueSheets($files);
+        // The scan's own observation of a file is newer than the stored one.
+        $audio = [
+            ...$this->storedFilesBeside($libraryId, $sheets),
+            ...array_column(array_filter($files, static fn (DiscoveredFile $file): bool => $file->isAudio()), null, 'absolutePath'),
+        ] |> array_values(...);
 
         $known = $this->hashesOfReadableFiles($libraryId, $audio);
         $prepared = $failures = [];
         foreach ($audio as $file) {
-            $isRead = !isset($known[$file->hash]) || isset($withNewCueSheet[$file->absolutePath]);
+            // A sheet that is new says other chapters of a file that is not.
+            $isRead = !isset($known[$file->hash]) || isset($sheets[self::withoutExtension($file->relativePath)]);
             try {
                 $prepared[] = $isRead ? $this->read($libraryId, $file) : new PreparedAudioFile($file);
             } catch (Throwable $failure) {
@@ -95,10 +99,11 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
         if ($filed->held) {
             return new LibraryFilesImport([], $failures, held: true);
         }
+        // First, because only this attempt knows them: a cover that cannot be read makes the import start again.
+        $this->covers->remove(...$filed->formerCovers);
         foreach ($filed->covers as $source) {
             $this->covers->refresh($libraryId, $source);
         }
-        $this->covers->remove(...$filed->formerCovers);
 
         return new LibraryFilesImport(
             array_diff(array_column($files, 'absolutePath'), array_column($failures, 'path')) |> array_values(...),
@@ -133,13 +138,11 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
     }
 
     /**
-     * The stored files beside which the message brings a cue sheet: their chapters have to be read again.
-     *
      * @param list<DiscoveredFile> $files
      *
-     * @return array<string, DiscoveredFile> by path
+     * @return array<string, string> the import folder of each cue sheet by its path without the extension
      */
-    private function filesWithNewCueSheet(Uuid $libraryId, array $files): array
+    private static function cueSheets(array $files): array
     {
         $sheets = [];
         foreach ($files as $file) {
@@ -147,14 +150,26 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
                 $sheets[self::withoutExtension($file->relativePath)] = BookGrouping::importFolder(SpokenAudioFile::folderAbove($file->relativePath));
             }
         }
+
+        return $sheets;
+    }
+
+    /**
+     * @param array<string, string> $sheets
+     *
+     * @return array<string, DiscoveredFile> by path
+     */
+    private function storedFilesBeside(Uuid $libraryId, array $sheets): array
+    {
         $stored = $sheets === [] ? [] : $this->books->findFilesInFolders($libraryId, array_unique($sheets) |> array_values(...));
         $beside = [];
         foreach ($stored as $file) {
-            if (isset($sheets[self::withoutExtension($file->getRelativePath())])) {
-                $beside[$file->getPath()] = new DiscoveredFile(
-                    $file->getPath(),
+            $path = $file->getPath();
+            if ($path !== null && isset($sheets[self::withoutExtension($file->getRelativePath())])) {
+                $beside[$path] = new DiscoveredFile(
+                    $path,
                     $file->getRelativePath(),
-                    pathinfo($file->getPath(), PATHINFO_EXTENSION),
+                    pathinfo($path, PATHINFO_EXTENSION),
                     $file->getState()->size,
                     0,
                     $file->getHash(),
@@ -162,8 +177,7 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
             }
         }
 
-        // The scan's own observation of a file is newer than the stored one.
-        return array_diff_key($beside, array_column($files, null, 'absolutePath'));
+        return $beside;
     }
 
     private static function withoutExtension(string $path): string
@@ -202,7 +216,8 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
      */
     private function file(Uuid $libraryId, array $prepared, array $described): FiledBooks
     {
-        $leftPaths = $this->leftPaths($libraryId, $prepared, array_keys($described));
+        $folders = array_keys($described) |> (static fn (array $folders): array => array_map(strval(...), $folders));
+        $leftPaths = $this->leftPaths($libraryId, $prepared, $folders);
 
         return $this->transaction->run(function () use ($libraryId, $prepared, $described, $leftPaths): FiledBooks {
             if ($this->mediaFiles->isHeldByDeleteForImport($libraryId)) {
@@ -246,16 +261,12 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
         )) |> array_filter(...);
 
         $sameAudio = $this->books->findFilesLike($libraryId, [], $hashes, array_values($audio));
-        $candidates = array_filter($sameAudio, static fn (AudiobookFile $file): bool => !in_array($file->getPath(), $paths, true));
-        $candidatePaths = array_map(static fn (AudiobookFile $file): string => $file->getPath(), $candidates) |> array_values(...);
+        $candidates = array_diff_key(self::byPath($sameAudio), array_fill_keys($paths, true));
         $beside = $this->books->findFilesInFolders($libraryId, $folders);
-        $besides = array_map(static fn (AudiobookFile $file): string => $file->getPath(), $beside);
-        $known = [...$candidatePaths, ...$besides] |> array_unique(...) |> array_values(...);
-        $missing = $this->mediaFiles->markMissingUnavailable($libraryId, $known);
-        $current = $this->mediaFiles->findAvailableHashesByPaths($libraryId, $candidatePaths);
+        $missing = $this->mediaFiles->markMissingUnavailable($libraryId, array_keys($candidates + self::byPath($beside)));
+        $current = $this->mediaFiles->findAvailableHashesByPaths($libraryId, array_keys($candidates));
 
-        $left = array_filter($candidates, function (AudiobookFile $file) use ($libraryId, $missing, $current, $audio): bool {
-            $path = $file->getPath();
+        $left = array_filter($candidates, function (AudiobookFile $file, string $path) use ($libraryId, $missing, $current, $audio): bool {
             if (array_key_exists($path, $missing)) {
                 return $missing[$path] === null;
             }
@@ -267,9 +278,26 @@ final readonly class AudiobookIngest implements LibraryFilesIngestInterface
                 array_keys($audio, $file->getContents()->audioHash, true),
                 fn (string $newPath): bool => $this->mediaFiles->answersToOldName($libraryId, $path, $newPath),
             );
-        });
+        }, ARRAY_FILTER_USE_BOTH);
 
-        return array_map(static fn (AudiobookFile $file): string => $file->getPath(), $left) |> array_values(...);
+        return array_keys($left);
+    }
+
+    /**
+     * @param list<AudiobookFile> $files
+     *
+     * @return array<string, AudiobookFile> without those that have no path
+     */
+    private static function byPath(array $files): array
+    {
+        $byPath = [];
+        foreach ($files as $file) {
+            if ($file->getPath() !== null) {
+                $byPath[$file->getPath()] = $file;
+            }
+        }
+
+        return $byPath;
     }
 
     /** The digest of the audio of a file that the message does not bring. */

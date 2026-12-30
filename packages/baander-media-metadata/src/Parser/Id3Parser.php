@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\MediaMetadata\Parser;
 
 use Baander\MediaMetadata\Model\Chapter;
+use Baander\MediaMetadata\Model\ChapterList;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -23,6 +24,10 @@ final class Id3Parser
 {
     private const string ID3V2_SIGNATURE = 'ID3';
     private const string ID3V1_SIGNATURE = 'TAG';
+
+    /** Each zero in a text ends a value, so a frame of zeros alone could hold millions of them. */
+    private const int MAX_TEXT_BYTES = 1048576;
+    private const int MAX_VALUES = 1000;
 
     private const int ENCODING_ISO_8859_1 = 0;
     private const int ENCODING_UTF_16 = 1;
@@ -65,13 +70,13 @@ final class Id3Parser
     private array $tags = [];
     /** @var list<array{type: int, mimeType: string, description: string, imageData: string, imageSize: int}> */
     private array $pictures = [];
-    /** @var list<Chapter> */
-    private array $chapters = [];
+    private ChapterList $chapters;
 
     public function __construct(
         private readonly string $filePath,
         private readonly LoggerInterface $logger,
     ) {
+        $this->chapters = new ChapterList();
     }
 
     public function parse(): void
@@ -126,10 +131,10 @@ final class Id3Parser
         return $this->pictures;
     }
 
-    /** @return list<Chapter> in the order in which the file stores them */
+    /** @return list<Chapter> */
     public function getChapters(): array
     {
-        return $this->chapters;
+        return $this->chapters->chapters();
     }
 
     // ---- Private methods ----
@@ -155,7 +160,7 @@ final class Id3Parser
     {
         $this->tags = [];
         $this->pictures = [];
-        $this->chapters = [];
+        $this->chapters = new ChapterList();
         $this->isValid = false;
         $this->version = null;
         if (strlen($bytes) < 10 || substr($bytes, 0, 3) !== self::ID3V2_SIGNATURE) {
@@ -288,7 +293,7 @@ final class Id3Parser
                 $title = $this->decodeStrings(substr($frameData, 1), ord($frameData[0]))[0];
             }
         }
-        $this->chapters[] = new Chapter($title, $start / 1000, $end / 1000);
+        $this->chapters->add($title, $start / 1000, $end / 1000);
     }
 
     private function parseTextFrame(string $frameId, string $data, int $majorVersion): void
@@ -428,8 +433,8 @@ final class Id3Parser
     /** @param list<string> $values */
     private function addTag(string $name, array $values): void
     {
-        if ($values !== []) {
-            $this->tags[$name] = [...$this->tags[$name] ?? [], ...$values];
+        foreach ($values as $value) {
+            $this->tags[$name][] = $value;
         }
     }
 
@@ -444,7 +449,10 @@ final class Id3Parser
      */
     private function decodeStrings(string $data, int $encoding): array
     {
-        return array_map(self::cleanText(...), explode("\0", $this->decodeText($data, $encoding)));
+        $text = $this->decodeText(substr($data, 0, self::MAX_TEXT_BYTES), $encoding);
+        $strings = explode("\0", $text, self::MAX_VALUES + 1);
+
+        return array_map(self::cleanText(...), array_slice($strings, 0, self::MAX_VALUES));
     }
 
     private function decodeText(string $data, int $encoding): string

@@ -96,6 +96,17 @@ final class PositionTransferTest extends TestCase
         yield 'joined: the speed of the book that goes' => [
             [new MemberPosition('id', 'member', 'B', speed: new ListeningSpeed(150))], $joining, $joined, [new MemberPosition('id', 'member', 'A', speed: new ListeningSpeed(150))],
         ];
+        $behindNewFile = ['A' => ['new', 'a1', 'a2', 'b1', 'b2']];
+        yield 'joined behind a new file: only a speed was chosen' => [
+            [new MemberPosition('id', 'member', 'A', speed: new ListeningSpeed(150))], $joining, $behindNewFile, [],
+        ];
+        yield 'joined behind a new file: marked as not started' => [
+            [new MemberPosition('id', 'member', 'B', observedAt: new DateTimeImmutable('2026-12-01'))], $joining, $behindNewFile,
+            [new MemberPosition('id', 'member', 'A', observedAt: new DateTimeImmutable('2026-12-01'))],
+        ];
+        yield 'joined behind a new file: the second half finished' => [
+            [self::finished('B')], $joining, $behindNewFile, [self::started('A', 'a1', 0, 1000)],
+        ];
         yield 'joined: members apart' => [
             [self::finished('A', 'one'), self::other(self::finished('B', 'two'))], $joining, $joined,
             [self::started('A', 'b1', 0, 2000, 'one'), self::other(new MemberPosition('two', 'member', 'A', observedAt: new DateTimeImmutable('2026-12-01')))],

@@ -13,6 +13,7 @@ final class InvalidBookCorrectionException extends InvalidInputException impleme
     private const array MESSAGES = [
         'nothing' => 'Give at least one field to correct.',
         'title' => 'A title cannot be empty.',
+        'length' => 'A description has at most 20,000 characters, and every other text at most 500.',
         'year' => 'The year must have four digits.',
         'place' => 'A place needs a series.',
         'same_book' => 'A book cannot be joined with itself.',

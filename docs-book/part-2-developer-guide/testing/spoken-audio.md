@@ -81,6 +81,11 @@ In the seven recordings with chapters, the readers and FFprobe gave the same tit
 No real file was found for these formats: chapters in the `chpl` atom alone, an MP3 with a cue sheet, an MP3 of
 variable bit rate without a length header, a tag with a narrator or series atom, and ID3 chapters stored out of order.
 
+A crafted file of 100 KB can state more chapters than the memory of a process holds, and the end of an import worker
+stops the books beside that file as well. `ChapterList` therefore ends at 10,000 chapters or 1 MiB of titles for a file,
+cuts a title to 500 characters and leaves out times past 1,000 hours. `HostileChaptersTest` reads such files and
+measures the memory.
+
 ## How far players miss a place
 
 `packages/baander-media-metadata/tests/Players/measure.php` makes files of one hour in which one tone names the minute
@@ -124,6 +129,10 @@ files started within 0.4 seconds of the place.
   place in it. Browsers and Android get one for each MP3 file of a book or an episode that has a variable bit rate or no
   length header ([Books and episodes](../contexts/media.md#books-and-episodes)). The copy of an MP3 file of twenty hours
   and 969 MB took 22 seconds.
+- **Low sampling rates:** MP4 has no name for MP3 at 8, 11.025 and 12 kHz, which old recordings of speech have, and
+  FFmpeg refuses the copy unless it is told `-strict unofficial`. Measured on 2026-12-30 with such copies of one hour,
+  Chromium, Firefox, WebKit and Media3 played all three rates and were at most 0.2 seconds away.
+- **When a copy fails,** the original is delivered, because wrong places are better than silence.
 - **mpv** finds the place in any MP3 file by reading it from the beginning: 27 to 31 MB for a place near the end of the
   files here, against less than 1 MB in the stream copy.
 - **WebKit** is the GStreamer build of Playwright in its Linux image. Safari has a player of its own and was not tried.
@@ -143,7 +152,7 @@ of 10 and 20 hours at 44.1 kHz in stereo, made of a LibriVox chapter that repeat
 | AAC, fdk-aac | 2,408 s (320 kbps) | not run; one hour took 220 s, so about 4,400 s | 16 |
 | MP3 | 1,097 s (320 kbps) | 2,369 s | 30 |
 
-`SpokenDelivery` converts to 128 kbps and refuses what is longer than 20 hours for Opus and 10 hours for AAC and MP3.
+`SpokenConversion` converts to 128 kbps and refuses what is longer than 20 hours for Opus and 10 hours for AAC and MP3.
 Every browser of the table above decodes Opus. The longest files need a server with a quarter of this speed for Opus, a
 fifth for Bånder Audio Core, a third for MP3 and two thirds for fdk-aac. FFmpeg's own AAC encoder was not measured. A
 conversion that takes over an hour fails, and the file then cannot play there.

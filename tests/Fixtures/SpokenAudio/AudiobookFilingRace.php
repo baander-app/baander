@@ -56,6 +56,20 @@ final class AudiobookFilingRace
         });
     }
 
+    /** Files a known file under its new name, as the import of a renamed folder does. */
+    public static function move(EntityManager $manager, Uuid $libraryId, string $from, string $to): void
+    {
+        $books = new AudiobookRepository($manager);
+        $filing = self::filing($manager);
+
+        PartyCreationRace::transaction($manager, null)->run(static function () use ($books, $filing, $libraryId, $from, $to): void {
+            $books->lockLibrary($libraryId);
+            [$known] = $books->findFilesLike($libraryId, [self::ROOT . $from]);
+            $found = new DiscoveredFile(self::ROOT . $to, $to, 'mp3', 1000, 0, $known->getHash());
+            $filing->import($libraryId, new PreparedBooks([new PreparedAudioFile($found)], [self::ROOT . $from], []));
+        });
+    }
+
     /** Joins the second book to the first one, as a correction does. */
     public static function join(EntityManager $manager, Uuid $bookId, Uuid $joinedId): void
     {

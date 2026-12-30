@@ -23,12 +23,11 @@ final class ChapterTest extends TestCase
         self::assertEquals([new Chapter('Harbour', 0.0, 4.0), new Chapter('Ferry', 4.0, 9.0), new Chapter('Lamp Room', 9.0, 12.0)], $chapters);
     }
 
-    public function testAListOfBeginningsGivesEachChapterTheNextOnesBeginningAsItsEnd(): void
+    public function testAnOpenEndIsThatOfTheFile(): void
     {
-        $chapters = Chapter::fromBeginnings([['Lamp Room', 9.0], ['Harbour', 0.0], ['Ferry', 4.0]]);
+        $chapters = [new Chapter('Harbour', 0.0, 4.0), new Chapter('Ferry', 4.0, INF)];
 
-        self::assertEquals([new Chapter('Harbour', 0.0, 4.0), new Chapter('Ferry', 4.0, 9.0), new Chapter('Lamp Room', 9.0, INF)], $chapters);
-        self::assertSame(12.0, Chapter::within($chapters, 12.0)[2]->endSeconds);
+        self::assertSame(12.0, Chapter::within($chapters, 12.0)[1]->endSeconds);
         self::assertEquals($chapters, Chapter::within($chapters, INF));
     }
 }

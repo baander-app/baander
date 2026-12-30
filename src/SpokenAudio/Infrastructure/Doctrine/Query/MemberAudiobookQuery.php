@@ -69,7 +69,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
         }
 
         return $this->page(
-            'FROM audiobooks book WHERE ' . implode(' AND ', [...$conditions, self::inScope($scope), self::inLibrary($listing->library)]) . ' AND ' . AudiobookRows::PRESENT,
+            'FROM audiobooks book WHERE ' . implode(' AND ', [...$conditions, self::inScope($scope), self::inLibrary($listing->library)]) . ' AND ' . AudiobookRows::PLAYABLE,
             $order,
             $parameters + ['library' => $listing->library?->toString()],
             $listing->options,
@@ -83,7 +83,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
     {
         return $this->page(
             'FROM listening_positions listening JOIN audiobooks book ON book.id = listening.audiobook_id'
-            . ' WHERE listening.user_id = :member AND listening.time_ms IS NOT NULL AND ' . self::inScope($scope) . ' AND ' . AudiobookRows::PRESENT,
+            . ' WHERE listening.user_id = :member AND listening.time_ms IS NOT NULL AND ' . self::inScope($scope) . ' AND ' . AudiobookRows::PLAYABLE,
             'listening.observed_at DESC, book.id',
             [],
             $options,
@@ -97,7 +97,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
     {
         /** @var (BookRow&ListeningRow)|null $row */
         $row = $this->rows(
-            'SELECT ' . AudiobookRows::COLUMNS . ', TRUE AS available, ' . AudiobookRows::LISTENING_COLUMNS . ' ' . AudiobookRows::BOOKS . ' ' . self::LISTENING
+            'SELECT ' . AudiobookRows::COLUMNS . ', ' . AudiobookRows::DETAIL_COLUMNS . ', TRUE AS available, ' . AudiobookRows::LISTENING_COLUMNS . ' ' . AudiobookRows::BOOKS . ' ' . self::LISTENING
             . ' WHERE book.public_id = :id AND ' . self::inScope($scope),
             ['id' => $id->toString(), 'member' => $member->toString(), 'libraries' => $scope->getLibraryIds()],
         )[0] ?? null;
@@ -171,7 +171,7 @@ final readonly class MemberAudiobookQuery implements MemberAudiobooksInterface
     ): SearchResult {
         [$named, $parameters] = AudiobookRows::named($key, $options->getQuery());
         $from = "FROM audiobooks book {$join} WHERE {$key} IS NOT NULL AND {$named} AND "
-            . self::inScope($scope) . ' AND ' . self::inLibrary($library) . ' AND ' . AudiobookRows::PRESENT;
+            . self::inScope($scope) . ' AND ' . self::inLibrary($library) . ' AND ' . AudiobookRows::PLAYABLE;
         $parameters += ['library' => $library?->toString(), 'libraries' => $scope->getLibraryIds()];
         /** @var list<array{name: string, books: int, authors: string, cover_public_id: ?string}> $rows */
         $rows = $this->rows(

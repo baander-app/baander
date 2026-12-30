@@ -18,8 +18,12 @@ final class OggParser
     private const string VORBIS_COMMENT_SIGNATURE = "\x03vorbis";
     private const string OPUS_TAGS_SIGNATURE = 'OpusTags';
 
-    /** The comment header is the second packet of its stream, so a file without one is not read to its end. */
-    private const int MAX_BYTES = 33554432;
+    /**
+     * The comment header is the second packet of its stream, so a file without one is not read to its end. The limit is
+     * that of an ID3 tag, and every comment is copied a few times on the way.
+     */
+    private const int MAX_BYTES = 16777216;
+    private const int MAX_COMMENTS = 65536;
 
     private bool $isValid = false;
     /** @var array{vendor: string, comments: array<string, list<string>>}|null */
@@ -111,8 +115,8 @@ final class OggParser
             $table = $count === 0 ? '' : (string) fread($handle, $count);
             $segments = unpack('C*', $table) ?: [];
             $size = array_sum($segments);
-            $page = $size === 0 ? '' : (string) fread($handle, $size);
-            $read += $size;
+            $page = $size === 0 ? '' : (string) stream_get_contents($handle, $size);
+            $read += strlen($pageHeader) + $count + $size;
             if (strlen($page) < $size || $read > self::MAX_BYTES) {
                 return;
             }
@@ -178,7 +182,7 @@ final class OggParser
 
         $comments = [];
 
-        for ($i = 0; $i < $commentCount; $i++) {
+        for ($i = 0; $i < min($commentCount, self::MAX_COMMENTS); $i++) {
             if (strlen($data) < $offset + 4) {
                 break;
             }

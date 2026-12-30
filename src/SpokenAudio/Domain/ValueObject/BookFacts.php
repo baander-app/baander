@@ -7,6 +7,11 @@ namespace App\SpokenAudio\Domain\ValueObject;
 /** What a source says of a book; null or an empty list where it says nothing. */
 final readonly class BookFacts
 {
+    /** The longest description, in characters. */
+    public const int DESCRIPTION_LENGTH = 20_000;
+    /** The longest of every other text; an index holds the titles, and an entry of it takes 2,704 bytes. */
+    public const int LINE_LENGTH = 500;
+
     /**
      * @param list<string> $authors
      * @param list<string> $narrators
@@ -44,6 +49,22 @@ final readonly class BookFacts
             asin: $this->asin ?? $next->asin,
             isbn: $this->isbn ?? $next->isbn,
         );
+    }
+
+    /** Shortens what a file says to the length that a book keeps. */
+    public function cut(): self
+    {
+        $cut = [];
+        foreach ($this->toArray() as $field => $value) {
+            $length = $field === 'description' ? self::DESCRIPTION_LENGTH : self::LINE_LENGTH;
+            $cut[$field] = match (true) {
+                is_string($value) => mb_substr($value, 0, $length),
+                is_array($value) => array_map(static fn (string $name): string => mb_substr($name, 0, $length), $value),
+                default => $value,
+            };
+        }
+
+        return self::fromArray($cut);
     }
 
     /** @param list<BookField> $fields the fields to take from the other facts, also when these say nothing there */

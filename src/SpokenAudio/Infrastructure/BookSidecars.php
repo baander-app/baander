@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\SpokenAudio\Infrastructure;
 
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Shared\Application\Service\TextFileDecoder;
 use App\Shared\Domain\Model\Uuid;
 use App\SpokenAudio\Application\Port\BookSidecarsInterface;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
@@ -31,16 +32,27 @@ final readonly class BookSidecars implements BookSidecarsInterface
     public function describe(Uuid $libraryId, string $folder): BookFacts
     {
         $names = self::names($folder);
-        $text = fn (?string $name): ?string => $name === null ? null : $this->files->readSidecar($libraryId, "{$folder}/{$name}", self::TEXT_BYTES);
+        $contents = fn (?string $name): ?string => $name === null ? null : $this->files->readSidecar($libraryId, "{$folder}/{$name}", self::TEXT_BYTES);
+        $text = static fn (?string $name): string => self::decoded($contents($name) ?? '');
         $package = array_find($names, static fn (string $name): bool => str_ends_with(strtolower($name), '.opf'));
-        $readers = preg_split('/[\r\n,;]+/', $text($names['reader.txt'] ?? null) ?? '');
+        $readers = preg_split('/[\r\n,;]+/', $text($names['reader.txt'] ?? null));
 
         return self::fromJson($text($names['metadata.json'] ?? null))
-            ->completedFrom($text($package) |> self::fromPackage(...))
+            // XML names its own encoding.
+            ->completedFrom($contents($package) |> self::fromPackage(...))
             ->completedFrom(new BookFacts(
                 narrators: OutsideText::cleanAll((array) $readers),
                 description: $text($names['desc.txt'] ?? null) |> OutsideText::clean(...),
-            ));
+            ))
+            ->cut();
+    }
+
+    /** Empty when nothing but signs of damage would be left. */
+    private static function decoded(string $contents): string
+    {
+        $text = TextFileDecoder::utf8($contents);
+
+        return preg_match('/[^\x{FFFD}\s]/u', $text) === 1 ? $text : '';
     }
 
     #[\Override]
@@ -68,10 +80,14 @@ final readonly class BookSidecars implements BookSidecarsInterface
         return $name === null ? null : $this->files->readSidecar($libraryId, dirname($audioPath) . '/' . $name, self::TEXT_BYTES);
     }
 
-    /** @return array<string, string> the names of the files in a folder by their lower-case forms, in the order of these */
+    /**
+     * macOS writes `._metadata.opf` beside `metadata.opf`, which holds no package.
+     *
+     * @return array<string, string> the names of the files in a folder that are not hidden, by their lower-case forms and in the order of these
+     */
     private static function names(string $folder): array
     {
-        $names = @scandir($folder) ?: [];
+        $names = array_filter(@scandir($folder) ?: [], static fn (string $name): bool => !str_starts_with($name, '.'));
         $byLowerCase = array_combine(array_map(strtolower(...), $names), $names);
         ksort($byLowerCase, SORT_STRING);
 
@@ -79,9 +95,9 @@ final readonly class BookSidecars implements BookSidecarsInterface
     }
 
     /** The `metadata.json` of Audiobookshelf. */
-    private static function fromJson(?string $json): BookFacts
+    private static function fromJson(string $json): BookFacts
     {
-        $data = json_decode($json ?? '', true);
+        $data = json_decode($json, true);
         if (!is_array($data)) {
             return new BookFacts();
         }

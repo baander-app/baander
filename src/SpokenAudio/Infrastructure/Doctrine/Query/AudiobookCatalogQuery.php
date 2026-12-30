@@ -66,9 +66,9 @@ final readonly class AudiobookCatalogQuery implements AudiobookCatalogReadInterf
     #[\Override]
     public function book(PublicId $id): ?AudiobookDetail
     {
-        /** @var BookRow|false $row */
+        /** @var (BookRow&array{locked_fields: string})|false $row */
         $row = $this->connection->fetchAssociative(
-            'SELECT ' . AudiobookRows::COLUMNS . ', ' . AudiobookRows::PRESENT . ' AS available ' . AudiobookRows::BOOKS . ' WHERE book.public_id = :id',
+            'SELECT ' . AudiobookRows::COLUMNS . ', ' . AudiobookRows::DETAIL_COLUMNS . ', ' . AudiobookRows::PRESENT . ' AS available ' . AudiobookRows::BOOKS . ' WHERE book.public_id = :id',
             ['id' => $id->toString()],
         );
         if ($row === false) {

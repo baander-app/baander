@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Baander\MediaMetadata\Parser;
 
 use Baander\MediaMetadata\Model\Chapter;
+use Baander\MediaMetadata\Model\ChapterList;
 
 /**
  * Reads fields from parsed Vorbis comments, which FLAC and Ogg files share: each upper-case field
@@ -47,15 +48,16 @@ trait VorbisCommentFields
      */
     private function chapters(array $comments): array
     {
-        $beginnings = [];
+        $list = new ChapterList();
         foreach (array_keys($comments) as $name) {
             $field = (string) $name;
             if (preg_match('/^CHAPTER\d+$/D', $field) === 1
-                && preg_match('/^(\d+):(\d\d):(\d\d(?:\.\d+)?)$/D', (string) $this->first($comments, $field), $time) === 1) {
-                $beginnings[] = [(string) $this->first($comments, $field . 'NAME'), (int) $time[1] * 3600 + (int) $time[2] * 60 + (float) $time[3]];
+                && preg_match('/^(\d+):(\d\d):(\d\d(?:\.\d+)?)$/D', (string) $this->first($comments, $field), $time) === 1
+                && !$list->add((string) $this->first($comments, $field . 'NAME'), (float) $time[1] * 3600 + (int) $time[2] * 60 + (float) $time[3])) {
+                break;
             }
         }
 
-        return Chapter::fromBeginnings($beginnings);
+        return $list->chapters();
     }
 }

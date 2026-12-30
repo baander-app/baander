@@ -81,6 +81,7 @@ final class PublicationScanner
             $publishDirectory,
             $lease,
             filesPerMessage: self::FILES_PER_MESSAGE,
+            indexesAllFirst: true,
         );
     }
 

@@ -34,14 +34,15 @@ class AudiobookFileEntity
     #[ORM\Column(type: 'uuid')]
     private Uuid $libraryId;
 
-    #[ORM\Column(type: 'text')]
-    private string $path;
+    /** Null when another file took its path, and where its contents went is not known. */
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $path;
 
     #[ORM\Column(type: 'text')]
     private string $relativePath;
 
-    #[ORM\Column(type: 'text')]
-    private string $importFolder;
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $importFolder;
 
     #[ORM\Column(type: 'text')]
     private string $hash;

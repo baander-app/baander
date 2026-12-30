@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Infrastructure;
 
-/** Text from tags and from files beside the audio, made fit for the database, which takes no broken UTF-8 and no NUL. */
+use App\SpokenAudio\Domain\ValueObject\BookFacts;
+
+/**
+ * Text from tags and from files beside the audio, made fit for the database, which takes no broken UTF-8
+ * and no NUL, and cut to the length of the longest text that is kept.
+ */
 final class OutsideText
 {
     /** Null when nothing is left. */
@@ -13,7 +18,8 @@ final class OutsideText
         $clean = mb_scrub($text ?? '')
             |> (static fn (string $text): ?string => preg_replace('/[^\P{Cc}\r\n\t]+/u', '', $text))
             |> strval(...)
-            |> mb_trim(...);
+            |> mb_trim(...)
+            |> (static fn (string $text): string => mb_substr($text, 0, BookFacts::DESCRIPTION_LENGTH));
 
         return $clean === '' ? null : $clean;
     }

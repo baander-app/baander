@@ -9,12 +9,20 @@ use App\Library\Domain\Model\Library;
 use App\Media\Application\DTO\SpokenFile;
 use App\Media\Application\Port\SpokenItemsInterface;
 use App\Shared\Domain\Model\PublicId;
+use App\SpokenAudio\Domain\Model\Audiobook;
+use App\SpokenAudio\Domain\Model\AudiobookFile;
+use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
+use App\SpokenAudio\Domain\Service\BookChapters;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
+use App\SpokenAudio\Domain\ValueObject\Chapter;
+use App\SpokenAudio\Infrastructure\Doctrine\Query\BookTimelineQuery;
 use App\Tests\Functional\TestCase;
 
 final class PlayableBooksTest extends TestCase
 {
     use BuildsAudiobookLibrary;
+
+    private const int HOUR = 3_600_000;
 
     private User $member;
     private Library $library;
@@ -58,6 +66,34 @@ final class PlayableBooksTest extends TestCase
         self::assertNull($this->items()->file(new PublicId()));
     }
 
+    public function testOfABookWithTooManyChaptersTheRestOfTheFilesAreAChapterEach(): void
+    {
+        $book = $this->book($this->library, new BookFacts(title: 'Salt Road'), ['1.mp3', '2.mp3', '3.mp3', '4.mp3'], length: self::HOUR);
+        $files = $this->filesOf($book);
+        foreach ($files as $index => $file) {
+            $this->chapters($file, 4000, 'File ' . $index);
+        }
+
+        [$chapters, $loaded] = $this->loadedChapters($book);
+
+        self::assertSame([$files[0]->getId()->toString(), $files[1]->getId()->toString()], $loaded);
+        self::assertCount(8002, $chapters);
+        self::assertSame([2 * self::HOUR, 3 * self::HOUR], [$chapters[8000]->start, $chapters[8001]->start]);
+    }
+
+    public function testTheListOfTheBookInEachOfItsFilesCountsOnce(): void
+    {
+        $book = $this->book($this->library, new BookFacts(title: 'Salt Road'), ['1.mp3', '2.mp3', '3.mp3'], length: self::HOUR);
+        foreach ($this->filesOf($book) as $file) {
+            $this->chapters($file, 4000, 'Chapter');
+        }
+
+        [$chapters, $loaded] = $this->loadedChapters($book);
+
+        self::assertSame([$this->filesOf($book)[0]->getId()->toString()], $loaded);
+        self::assertCount(4000, $chapters);
+    }
+
     public function testAMemberGetsTheItemOfAnOpenLibraryAndNoOther(): void
     {
         $book = $this->book($this->library, new BookFacts(title: 'Salt Road'), ['Salt Road/01.mp3', 'Salt Road/02.mp3']);
@@ -68,6 +104,29 @@ final class PlayableBooksTest extends TestCase
         self::assertSame(['Salt Road', 120], [$data['title'], $data['duration']]);
         self::assertSame([0, 60], array_column($data['files'], 'start'));
         self::assertSame(404, $this->authenticatedRequest('GET', $this->path($foreign->getPublicId()), $this->member)->getStatusCode());
+    }
+
+    private function chapters(AudiobookFile $file, int $count, string $title): void
+    {
+        $this->connection()->executeStatement(
+            "INSERT INTO audiobook_chapters (file_id, position, title, start_ms, end_ms) SELECT ?, n, ? || ' ' || n, (n - 1) * 800, n * 800 FROM generate_series(1, ?) n",
+            [$file->getId()->toString(), $title, $count],
+        );
+    }
+
+    /** @return array{list<Chapter>, list<string>} the chapters of the book, and the IDs of the files whose lists were loaded for them */
+    private function loadedChapters(Audiobook $book): array
+    {
+        $loaded = [];
+        $books = $this->createStub(AudiobookRepositoryInterface::class);
+        $books->method('findChapters')->willReturnCallback(function (array $files) use (&$loaded): array {
+            array_push($loaded, ...$files);
+
+            return $this->audiobooks()->findChapters($files);
+        });
+        $timelines = new BookTimelineQuery($this->connection(), $books, new BookChapters());
+
+        return [$timelines->files([$book->getId()->toString()]) |> $timelines->chapters(...), $loaded];
     }
 
     private function path(PublicId $item): string

@@ -49,6 +49,7 @@ final readonly class LibraryFileScan
      * @param list<string>                                         $knownDiscs       the paths of the available disc backups
      * @param positive-int|null                                    $filesPerMessage  a directory with more files is published in parts of this size
      * @param (Closure(string): string)|null                       $messageFolder    names the folder, below the library's, with whose files those of a folder are published
+     * @param bool                                                 $indexesAllFirst  publishes nothing before every folder is indexed. For titles that are known by their contents: only then can an import tell a file that moved from one that is gone
      *
      * @throws JobCancelledException           when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException   when another scan took the claim over
@@ -64,6 +65,7 @@ final readonly class LibraryFileScan
         array $knownDiscs = [],
         ?int $filesPerMessage = null,
         ?Closure $messageFolder = null,
+        bool $indexesAllFirst = false,
     ): ScanResult {
         // Full rescans still reconcile every path that was available.
         $availableHashes = $this->fileIndex->findAvailableIndexPathMapByLibrary($library->getId());
@@ -99,12 +101,20 @@ final readonly class LibraryFileScan
                     $discovered[] = self::discovered($file, $hash);
                 }
             }
-            if ($discovered !== []) {
-                foreach ($filesPerMessage === null ? [$discovered] : array_chunk($discovered, $filesPerMessage) as $part) {
-                    $this->publish($library, (string) $directory, $part, $publishDirectory, $lease);
-                }
-                $directories[$directory] = $discovered;
+            if ($discovered === []) {
+                continue;
             }
+            $directories[$directory] = $discovered;
+            if ($indexesAllFirst) {
+                $this->transaction->run(fn () => $this->index($library, $discovered, $lease, isPublished: false));
+            } else {
+                $this->publish($library, (string) $directory, $discovered, $filesPerMessage, $publishDirectory, $lease);
+            }
+        }
+        foreach ($indexesAllFirst ? $directories : [] as $directory => $discovered) {
+            $this->cancellation->check();
+            $lease?->renew();
+            $this->publish($library, (string) $directory, $discovered, $filesPerMessage, $publishDirectory, $lease);
         }
 
         // A complete scan records absence without discarding the previous observations.
@@ -123,26 +133,35 @@ final readonly class LibraryFileScan
 
     /**
      * @param non-empty-list<DiscoveredFile>                      $files
+     * @param positive-int|null                                   $filesPerMessage
      * @param (Closure(string, array<DiscoveredFile>): void)|null $publishDirectory
      */
-    private function publish(Library $library, string $directory, array $files, ?Closure $publishDirectory, ?LibraryScanLease $lease): void
+    private function publish(Library $library, string $directory, array $files, ?int $filesPerMessage, ?Closure $publishDirectory, ?LibraryScanLease $lease): void
     {
-        $this->transaction->run(function () use ($library, $directory, $files, $publishDirectory, $lease): void {
-            $lease?->guardWrite();
-            $ordered = $files;
-            usort($ordered, static fn (DiscoveredFile $a, DiscoveredFile $b): int => strcmp($a->absolutePath, $b->absolutePath));
-            foreach ($ordered as $file) {
-                $this->fileIndex->upsert(
-                    $library->getId(),
-                    $file->absolutePath,
-                    $file->hash,
-                    $file->size,
-                    $file->extension,
-                    $file->modifiedAt,
-                );
-            }
-            $publishDirectory?->__invoke($directory, $files);
-        });
+        foreach ($filesPerMessage === null ? [$files] : array_chunk($files, $filesPerMessage) as $part) {
+            $this->transaction->run(function () use ($library, $directory, $part, $publishDirectory, $lease): void {
+                $this->index($library, $part, $lease, isPublished: true);
+                $publishDirectory?->__invoke($directory, $part);
+            });
+        }
+    }
+
+    /** @param list<DiscoveredFile> $files */
+    private function index(Library $library, array $files, ?LibraryScanLease $lease, bool $isPublished): void
+    {
+        $lease?->guardWrite();
+        usort($files, static fn (DiscoveredFile $a, DiscoveredFile $b): int => strcmp($a->absolutePath, $b->absolutePath));
+        foreach ($files as $file) {
+            $this->fileIndex->upsert(
+                $library->getId(),
+                $file->absolutePath,
+                $file->hash,
+                $file->size,
+                $file->extension,
+                $file->modifiedAt,
+                $isPublished,
+            );
+        }
     }
 
     /** @param (Closure(string): string)|null $messageFolder */

@@ -55,6 +55,16 @@ final class Mp3FileHeadTest extends TestCase
         self::assertFalse($this->areInexact($lead . $audio));
     }
 
+    /** The check runs in the web server, where nothing else goes on until it ends. */
+    public function testAChainOfEmptyTagsEndsTheSearch(): void
+    {
+        $audio = self::frame(self::STEREO, 417, 32, 'Info') . self::frame(self::STEREO, 417, 32);
+        $empty = "ID3\x04\x00\x00\x00\x00\x00\x00";
+
+        self::assertFalse($this->areInexact(str_repeat($empty, 8) . $audio));
+        self::assertTrue($this->areInexact(str_repeat($empty, 9) . $audio));
+    }
+
     public function testAFileWithoutAFrameHasNoLengthHeader(): void
     {
         self::assertTrue($this->areInexact('ID3'));

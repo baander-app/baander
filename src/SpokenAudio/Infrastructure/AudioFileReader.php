@@ -14,6 +14,7 @@ use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\AudioTags;
 use App\SpokenAudio\Domain\ValueObject\Chapter;
 use App\Transcode\Application\DTO\AudioProbeResult;
+use App\Transcode\Application\Exception\MediaProbeTimeoutException;
 use App\Transcode\Application\Exception\UnsupportedMediaContainerException;
 use App\Transcode\Application\Port\AudioProbePortInterface;
 use App\Transcode\Application\Port\Sound\AudioDigestPort;
@@ -28,6 +29,9 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(AudioFileReaderInterface::class)]
 final readonly class AudioFileReader implements AudioFileReaderInterface
 {
+    /** 1,000 hours, as for chapters. A container can state lengths whose milliseconds pass the largest integer. */
+    private const float LONGEST_SECONDS = 1000 * 3600.0;
+
     public function __construct(
         private AudioProbePortInterface $probe,
         private AudioDigestPort $digests,
@@ -38,7 +42,8 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
     public function read(string $path, ?string $cueSheet = null): ReadAudioFile
     {
         $probe = $this->probe($path);
-        $length = $probe instanceof AudioProbeResult ? (int) round(($probe->length() ?? 0.0) * 1000) : 0;
+        $seconds = $probe instanceof AudioProbeResult ? $probe->length() ?? 0.0 : 0.0;
+        $length = $seconds < self::LONGEST_SECONDS ? (int) round($seconds * 1000) : 0;
         $metadata = $this->metadata($path);
         $tags = $metadata === null ? new AudioTags() : self::tags($metadata);
         if (!$probe instanceof AudioProbeResult || $length < 1) {
@@ -89,7 +94,8 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
             return $this->probe->probeAudio($path);
         } catch (UnsupportedMediaContainerException) {
             return AudioCondition::Unsupported;
-        } catch (NativeExecutionException $failure) {
+        } catch (NativeExecutionException|MediaProbeTimeoutException $failure) {
+            // Neither is about the file. The import counts it as failed, and the next scan reads it again.
             throw $failure;
         } catch (RuntimeException) {
             return AudioCondition::Damaged;

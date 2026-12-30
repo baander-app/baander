@@ -32,7 +32,8 @@ final readonly class BookDescriber
         return $described
             ->completedFrom($this->fromTags($tags))
             ->completedFrom(self::fromName($name))
-            ->completedFrom(new BookFacts(title: $fileName));
+            ->completedFrom(new BookFacts(title: $fileName))
+            ->cut();
     }
 
     /** @param non-empty-list<AudioTags> $files */

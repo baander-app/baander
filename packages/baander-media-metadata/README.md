@@ -29,6 +29,8 @@ MP4, ASF, WAV and AIFF readers seek past audio payloads and bound metadata reads
 The FLAC parser reads only the blocks it decodes, at most 32 MiB of them per file,
 seeks past the rest, stops after 1,024 blocks and keeps at most 65,536 comments or
 seek points per block.
+The Ogg parser reads at most 16 MiB up to the end of the comment header and keeps as many
+comments. [`ChapterList`](src/Model/ChapterList.php) bounds the chapters of every format.
 AAC exposes the transport's sample rate and channel configuration when available;
 duration and bitrate remain unset. The catalog's existing audio probe supplies
 authoritative stream properties. Reading tags never rewrites the source file.

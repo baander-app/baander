@@ -5,6 +5,7 @@ errors:
   invalid:
     nothing: 'Angiv mindst ét felt, der skal rettes.'
     title: 'En titel må ikke være tom.'
+    length: 'En beskrivelse har højst 20.000 tegn, og enhver anden tekst højst 500.'
     year: 'Årstallet skal have fire cifre.'
     place: 'Et nummer i en serie kræver en serie.'
     same_book: 'En bog kan ikke lægges sammen med sig selv.'

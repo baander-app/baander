@@ -74,8 +74,10 @@ interface LibraryFileIndexRepositoryInterface
     /**
      * Upsert a file index entry and mark its source available. The caller publishes the file: unless
      * its import is recorded within a day, a scan publishes it again.
+     *
+     * @param bool $isPublished false for a file that is published later: if that never happens, the next scan publishes it
      */
-    public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt): void;
+    public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt, bool $isPublished = true): void;
 
     /**
      * Remove a file index entry by path.

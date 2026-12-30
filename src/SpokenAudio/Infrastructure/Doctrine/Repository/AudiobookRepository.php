@@ -109,7 +109,9 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
                 SELECT asked.folder
                 FROM jsonb_array_elements_text(CAST(:folders AS jsonb)) AS asked (folder)
                 WHERE EXISTS (
-                    SELECT 1 FROM audiobook_files file
+                    SELECT 1
+                    FROM audiobook_files file
+                    JOIN library_file_index known ON known.library_id = file.library_id AND known.path = file.path AND known.available
                     WHERE file.library_id = :library
                         AND file.import_folder ~>=~ (asked.folder || '/') AND file.import_folder ~<~ (asked.folder || '0')
                 )
@@ -180,7 +182,9 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
     #[\Override]
     public function remove(Audiobook $book): void
     {
-        $this->delete(AudiobookEntity::class, $book->getId());
+        $this->entityManager->createQuery('DELETE FROM ' . AudiobookEntity::class . ' b WHERE b.id = :id')
+            ->setParameter('id', $book->getId()->toString())
+            ->execute();
     }
 
     #[\Override]
@@ -222,12 +226,6 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
     }
 
     #[\Override]
-    public function removeFile(AudiobookFile $file): void
-    {
-        $this->delete(AudiobookFileEntity::class, $file->getId());
-    }
-
-    #[\Override]
     public function replaceChapters(AudiobookFile $file, array $chapters): void
     {
         $this->entityManager->createQuery('DELETE FROM ' . AudiobookChapterEntity::class . ' c WHERE c.fileId = :file')
@@ -250,14 +248,6 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
         $this->entityManager->persist($row);
         $this->entityManager->flush();
         $this->entityManager->detach($row);
-    }
-
-    /** @param class-string $entity */
-    private function delete(string $entity, Uuid $id): void
-    {
-        $this->entityManager->createQuery("DELETE FROM {$entity} e WHERE e.id = :id")
-            ->setParameter('id', $id->toString())
-            ->execute();
     }
 
     /**

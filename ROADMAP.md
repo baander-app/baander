@@ -979,10 +979,9 @@ plays music, radio, films and series online. Open:
   units are being built.
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
-  memory. The desktop app forgets a page that it could not report before it quit. A file
-  replaced while a scan of many files still runs can pass its reading positions to its
-  successor. A search does not mark its words on the picture of a page and knows no phrases.
-  The TV modes leave Reading out. EPUB books and comics are the next step.
+  memory. The desktop app forgets a page that it could not report before it quit. A search
+  does not mark its words on the picture of a page and knows no phrases. The TV modes leave
+  Reading out. EPUB books and comics are the next step.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

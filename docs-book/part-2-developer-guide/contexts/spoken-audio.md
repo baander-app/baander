@@ -13,6 +13,10 @@ The rules that tell shows and episodes of a podcast library apart are here too (
 
 The chapters are rows of `audiobook_chapters`, as the file or its cue sheet lists them, with times from the beginning of the file. `BookChapters` makes the list of the book when it is read: it clips the chapters to their file, drops those shorter than 0.1 seconds, uses a list that every file repeats once, and makes a chapter of a file without one when the book has several files.
 
+A book loads at most 10,000 chapters, because the tags of a crafted file of a few kilobytes can hold as many. `BookTimelineQuery` counts them before it loads any: it takes the lists of the files in playing order until the next one would pass the limit. Each file from there on is one chapter, so all of them can be reached. A list that every file repeats counts once.
+
+Texts from outside are cut: a description to 20,000 characters, every other text of a book to 500. The index on the title needs a limit, and corrections that are longer are refused.
+
 ### Rules
 
 | Service | Decides |
@@ -30,6 +34,8 @@ The chapters are rows of `audiobook_chapters`, as the file or its cue sheet list
 ## Import
 
 The scan publishes one message for each book folder together with its subfolders for discs and parts. `AudiobookScanner` asks `SpokenAudioFoldersInterface` for that folder, because the words are this context's. A subfolder that is named by a number alone is among them: only the tags tell whether it is a part. A folder with more than 100 files gives several messages.
+
+The first message goes out when every folder is in the file index ([Library](library.md#publications-and-audiobooks)). An import that finds a file can then ask where the one went that was there before.
 
 [`AudiobookIngest`](../../../src/SpokenAudio/Application/Service/AudiobookIngest.php) implements Library's `LibraryFilesIngestInterface` for the type `audiobook`. For each message it
 
@@ -49,7 +55,14 @@ The digest of the audio covers the packets of the stream without tags, pictures 
 
 A stored file with the same audio is the found one only when its audio left its old path: nothing is there, other audio is, or a drive that ignores letter case answers to both names. Otherwise the found file is a copy, and a new file. While a folder may only be disconnected, its files stay where they are.
 
-A stored file at whose path another one was found goes to where the file index has its contents now, and a file that it finds there gives way in turn. The unique key on library and path is deferred for that. When its contents are nowhere, it takes the new contents at its path, if no stored file has their audio, or it is removed.
+A stored file at whose path another one was found goes to where the file index has its contents now, and a file that it finds there gives way in turn. The unique key on library and path is deferred for that.
+
+The index knows digests of files, not of their audio. It does not have the contents when the tags changed together with the name, when a later message brings the file, or when the file is gone. Then
+
+- a new recording at the path takes the row, when its album tag does not name another book. That is a better copy of the same book, and positions and corrections stay with it;
+- otherwise the row stays without a path. It is in its book as a file that is gone, and the import that brings its audio finds it.
+
+An import never deletes the row of a file, because a member's position may be in it.
 
 ### Which book is it?
 
@@ -58,11 +71,11 @@ A stored file at whose path another one was found goes to where the file index h
 - A group keeps the book that has most of its files there. Where several books have, the one with the most files in the group stays, and the others are emptied and removed.
 - A group that no book claims becomes a book.
 - A file that an administrator placed, by a join or a split, stays in its book. An unplaced file in such a group belongs to the book of the placed file that it follows in playing order.
-- Files that are gone stay in their books without a position, so that they are known when they return, and so that one new file in place of all parts still belongs to the book.
+- Files that are gone stay in their books without a position, so that they are known when they return, and so that one new file in place of all parts still belongs to the book. They name no book and share no folder with one.
 
 It then sets the positions and the length, describes the book, and writes the rows that changed. The files of a joined book play group after group in the order of their folders, and the first group describes it. An unchanged folder writes nothing, also in a full rescan.
 
-Files beside the audio describe a book only when it has its folder to itself. What they said is kept with the book (`described`), because a book is also described again when a message brings only other files.
+Files beside the audio describe a book only while it has its folder to itself. What they said is kept with the book (`described`) also when another book joins the folder, because a book is described again when a message brings only other files. Text files are read in the encoding that their byte order mark names, as UTF-8, or as Windows-1252.
 
 ### Files that cannot be played
 
@@ -99,17 +112,17 @@ The member's default speed is the user setting `spoken_audio.speed_percent`, whi
 
 ### When files move
 
-[`PositionsOfBooks`](../../../src/SpokenAudio/Application/Service/PositionsOfBooks.php) runs in each import, join and split that changes which files a book has or how they play. `PositionTransfer` decides:
+[`PositionsOfBooks`](../../../src/SpokenAudio/Application/Service/PositionsOfBooks.php) runs in each import, join and split that changes which files a book has or how they play. It holds the books and their positions before the first file is written, and writes the positions afterwards. `PositionTransfer` decides:
 
 - A position goes to the book that has its file. A member who already has a position there keeps both rows.
-- A book that went into another one is a part of it. The member finished the whole when they finished every part. Otherwise their place in the first unfinished part that they started is kept, and without one the book opens where the first unfinished part begins.
+- A book that went into another one is a part of it. The member finished the whole when they finished every part. Otherwise their place in the first unfinished part that they started is kept. A member who finished a part and started no other one continues where the first unfinished part begins. For everyone else the book is new.
 - The time in the book is computed again.
 
 A new file is no part in this sense: a finished book to which a file is added stays finished.
 
 ## Members' Reads
 
-[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) answers members. Each query takes the member's `LibraryReadScope`, leaves out books none of whose files is there, and answers no path.
+[`MemberAudiobookQuery`](../../../src/SpokenAudio/Infrastructure/Doctrine/Query/MemberAudiobookQuery.php) answers members. Each query takes the member's `LibraryReadScope`, leaves out books of which no file is there and plays, and answers no path. Administrators see a book also when all of its files are damaged. Lists do not load the descriptions.
 
 | Route | Answer |
 |-------|--------|
@@ -147,15 +160,15 @@ The page by title reads `idx_audiobooks_title_id` and takes 3 ms; the count take
 
 | Transaction | Locks |
 |-------------|-------|
-| Import | Shared advisory lock of the library's imports; the library's row `FOR KEY SHARE`; the advisory lock of its audiobooks; the file-index rows of the message `FOR SHARE`, in the order of their paths; books; files; the books whose files changed `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of books and members; removed files and books; chapters |
+| Import | Shared advisory lock of the library's imports; the library's row `FOR KEY SHARE`; the advisory lock of its audiobooks; the file-index rows of the message `FOR SHARE`, in the order of their paths; the books whose files change `FOR UPDATE`, in the order of their IDs; the positions in them, in the order of books and members; books; files; positions; emptied books; chapters |
 | Cover | The library's row `FOR KEY SHARE`; the advisory lock; the new image; the book |
-| Correction | The library's row `FOR KEY SHARE`; the advisory lock; books; files; for a join or a split the changed books and their positions, as in an import |
+| Correction | The library's row `FOR KEY SHARE`; the advisory lock; the book; a join or a split as an import from the changed books on |
 | Position, finished mark, speed | The member's row `FOR SHARE`; the book `FOR KEY SHARE`; the position |
 | Account deletion | The member's row; the member's positions, in the order of their books |
 
 - `FOR KEY SHARE` on the member would pass the lock that an account deletion holds, and the deletion would then hold positions that the report waits for.
-- An import takes the changed books `FOR UPDATE` before their positions, because a report holds its book while it waits for a position. It deletes files and books last for the same reason.
+- An import takes the changed books `FOR UPDATE` before their files and positions. A report holds its book while it waits for a position, and for the row of a file when its foreign key is checked. The import locks that row against the check when it gives the file another path, because the path is part of a unique key.
 - An import adds no position. An insert checks the foreign key to the member and would wait for a deletion that waits for the positions.
 - [`SpokenAudioAccountDeletionLock`](../../../src/SpokenAudio/Infrastructure/Doctrine/SpokenAudioAccountDeletionLock.php) takes a deleted member's positions before the cascade does, whose order no plan promises.
 
-`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs.
+`AccountDeletionSpokenAudioLockTest` lets a report, a join and a deletion meet in pairs, and a report the import of a renamed folder.

@@ -16,7 +16,9 @@ final class AudiobookFileState
         public readonly PublicId $publicId,
         public Uuid $bookId,
         public readonly Uuid $libraryId,
-        public string $path,
+        /** Null when another file took its path, and where its contents went is not known. */
+        public ?string $path,
+        /** For a file without a path the last one. */
         public string $relativePath,
         public string $hash,
         public int $size,

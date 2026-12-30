@@ -20,10 +20,10 @@ use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
 use App\Library\Infrastructure\Scanner\DirectoryScanner;
+use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
-use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use App\Transcode\Application\Port\DiscProbePortInterface;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -430,23 +430,26 @@ final class DisconnectedDriveScanTest extends TestCase
             $this->available = array_diff_key($this->available, array_fill_keys($paths, true));
             array_push($this->unavailable, ...$paths);
         });
-        $publish = static function () use (&$afterFirstFolder): void {
-            $change = $afterFirstFolder;
-            $afterFirstFolder = null;
-            $change?->__invoke();
-        };
-        $arguments = [new DirectoryScanner(new NullLogger()), $index, new NullLogger(), new CancelAtCheckpoint(), new PassThroughTransaction()];
+        $checks = 0;
+        $checkpoint = $this->createStub(JobCancellationCheckpointInterface::class);
+        // The scan asks before it reads a folder.
+        $checkpoint->method('check')->willReturnCallback(static function () use ($afterFirstFolder, &$checks): void {
+            if (++$checks === 2) {
+                $afterFirstFolder?->__invoke();
+            }
+        });
+        $arguments = [new DirectoryScanner(new NullLogger()), $index, new NullLogger(), $checkpoint, new PassThroughTransaction()];
         if ($type === LibraryType::Music) {
-            return new MusicScanner(...$arguments)->scan($library, $rescan, $publish);
+            return new MusicScanner(...$arguments)->scan($library, $rescan);
         }
         if ($type === LibraryType::Publication) {
-            return new PublicationScanner(...$arguments)->scan($library, $rescan, $publish);
+            return new PublicationScanner(...$arguments)->scan($library, $rescan);
         }
         $movies = new MovieScanner(...[...$arguments, $this->discBackups(), $this->discProbe($beforeProbes)]);
 
         return $type === LibraryType::Movie
-            ? $movies->scan($library, $rescan, $publish)
-            : new TvScanner($movies)->scan($library, $rescan, $publish);
+            ? $movies->scan($library, $rescan)
+            : new TvScanner($movies)->scan($library, $rescan);
     }
 
     private function discBackups(): DiscBackupObservationPortInterface

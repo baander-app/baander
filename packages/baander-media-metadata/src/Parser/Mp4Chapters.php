@@ -5,12 +5,22 @@ declare(strict_types=1);
 namespace Baander\MediaMetadata\Parser;
 
 use Baander\MediaMetadata\Model\Chapter;
+use Baander\MediaMetadata\Model\ChapterList;
 
 /** Reads the chapters of an MP4 file: a text track that the audio track refers to, or the list in the `chpl` atom. */
 final readonly class Mp4Chapters
 {
+    /** The most samples of a text track and entries of a list that are looked at. */
     private const int MAX_CHAPTERS = 10000;
-    private const int MAX_TITLE_BYTES = 65537;
+
+    /** A title is cut to 500 characters later, and none has more than four bytes. */
+    private const int MAX_TITLE_BYTES = 2000;
+
+    /** An entry of a `chpl` atom: eight bytes of time, one of length and up to 255 of title. */
+    private const int MAX_ENTRY_BYTES = 264;
+
+    /** A track refers to its text and, in some files, to pictures. */
+    private const int MAX_REFERENCES = 8;
 
     /** The unit of time in a `chpl` atom is 100 ns. */
     private const int LIST_TIMESCALE = 10_000_000;
@@ -30,7 +40,7 @@ final readonly class Mp4Chapters
     {
         $ids = array_map($this->trackId(...), $tracks);
         foreach ($tracks as $track) {
-            foreach ($this->numbers($this->atoms->find($track, 'tref', 'chap')) as $id) {
+            foreach (array_slice($this->numbers($this->atoms->find($track, 'tref', 'chap')), 0, self::MAX_REFERENCES) as $id) {
                 $index = array_search($id, $ids, true);
                 $chapters = $index === false ? [] : $this->ofTextTrack($tracks[$index]);
                 if ($chapters !== []) {
@@ -49,18 +59,20 @@ final readonly class Mp4Chapters
      */
     public function ofList(array $atom): array
     {
-        $data = $this->atoms->read($atom['start'], $atom['end'] - $atom['start']);
+        $data = $this->atoms->read($atom['start'], min($atom['end'] - $atom['start'], self::MAX_CHAPTERS * self::MAX_ENTRY_BYTES));
         // Version 1 has a reserved byte and a count of 32 bits, version 0 a count of 8.
         $offset = ($data[0] ?? "\0") === "\0" ? 5 : 9;
-        $beginnings = [];
-        while ($offset + 9 <= strlen($data) && count($beginnings) < self::MAX_CHAPTERS) {
+        $list = new ChapterList();
+        while ($offset + 9 <= strlen($data)) {
             $length = ord($data[$offset + 8]);
             $title = substr($data, $offset + 9, $length);
-            $beginnings[] = [self::text($title), unpack('J', $data, $offset)[1] / self::LIST_TIMESCALE];
+            if (!$list->add(self::text($title), unpack('J', $data, $offset)[1] / self::LIST_TIMESCALE)) {
+                break;
+            }
             $offset += 9 + $length;
         }
 
-        return Chapter::fromBeginnings($beginnings);
+        return $list->chapters();
     }
 
     /** @param array{type: string, start: int, end: int} $track */
@@ -89,20 +101,22 @@ final readonly class Mp4Chapters
         }
 
         $places = $this->samplePlaces($samples);
-        $chapters = [];
-        $start = 0;
+        $list = new ChapterList();
+        $sample = $start = 0;
         // Runs of samples with one duration: a count and the duration.
         foreach (array_slice($this->numbers($this->atoms->find($samples, 'stts')), 2) |> self::pairs(...) as [$count, $duration]) {
-            for (; $count > 0 && isset($places[count($chapters)]); --$count) {
-                [$offset, $size] = $places[count($chapters)];
-                $data = $this->atoms->read($offset, min($size, self::MAX_TITLE_BYTES));
+            for (; $count > 0 && isset($places[$sample]); --$count) {
+                [$offset, $size] = $places[$sample++];
+                $data = $this->atoms->read($offset, min($size, 2 + self::MAX_TITLE_BYTES));
                 $title = strlen($data) < 2 ? '' : substr($data, 2, unpack('n', $data)[1]);
-                $chapters[] = new Chapter(self::text($title), $start / $scale, ($start + $duration) / $scale);
+                if (!$list->add(self::text($title), $start / $scale, ($start + $duration) / $scale)) {
+                    break 2;
+                }
                 $start += $duration;
             }
         }
 
-        return $chapters;
+        return $list->chapters();
     }
 
     /** @param array{type: string, start: int, end: int} $track */

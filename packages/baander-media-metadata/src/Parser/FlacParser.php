@@ -295,7 +295,6 @@ final class FlacParser
     /** @param resource $handle */
     private function read($handle, int $length): string
     {
-        // fread() refuses a length of 0, and an empty block is valid.
         $data = $length === 0 ? '' : stream_get_contents($handle, $length);
 
         if ($data === false || strlen($data) !== $length) {

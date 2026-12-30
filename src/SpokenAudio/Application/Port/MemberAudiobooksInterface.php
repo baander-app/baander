@@ -14,7 +14,7 @@ use App\SpokenAudio\Application\Query\BookListing;
 use App\SpokenAudio\Application\Query\ListenedBook;
 use App\SpokenAudio\Application\Query\ListenedBookDetail;
 
-/** What members see of the books in the libraries that they can open. A book none of whose files is there is left out. */
+/** What members see of the books in the libraries that they can open. A book is left out while none of its files is there and plays. */
 interface MemberAudiobooksInterface
 {
     /**
@@ -24,7 +24,6 @@ interface MemberAudiobooksInterface
      */
     public function books(BookListing $listing, LibraryReadScope $scope, Uuid $member): SearchResult;
 
-    /** Null also when none of the files that are there can be played. */
     public function book(PublicId $id, LibraryReadScope $scope, Uuid $member): ?ListenedBookDetail;
 
     /**

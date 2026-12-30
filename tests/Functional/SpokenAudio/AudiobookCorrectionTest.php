@@ -78,6 +78,15 @@ final class AudiobookCorrectionTest extends TestCase
                 : $this->authenticatedRequest('PATCH', self::ROOT . $this->id($this->book), $this->administrator, $body)->getStatusCode();
             self::assertSame(422, $response, json_encode($body, JSON_THROW_ON_ERROR));
         }
+        foreach ([['title' => str_repeat('ø', 501)], ['authors' => ['Nora Ellis', str_repeat('a', 501)]], ['seriesPlace' => str_repeat('1', 501)], ['description' => str_repeat('a', 20_001)]] as $body) {
+            $refusal = $this->assertJsonResponse($this->authenticatedRequest('PATCH', self::ROOT . $this->id($this->book), $this->administrator, $body), 422);
+            self::assertStringContainsString('at most', json_encode($refusal, JSON_THROW_ON_ERROR), array_key_first($body));
+        }
+        self::assertSame(str_repeat('ø', 500), $this->patch(['title' => str_repeat('ø', 500)])['title']);
+        $this->patch(['title' => 'Salt Road']);
+        $tooLong = $this->console('app:audiobook:correct', ['book' => $this->id($this->book), '--title' => str_repeat('a', 501)]);
+        self::assertSame(Command::INVALID, $tooLong->getStatusCode());
+        self::assertStringContainsString('at most', $tooLong->getErrorOutput() . $tooLong->getDisplay());
         self::assertSame(Command::INVALID, $this->console('app:audiobook:correct', ['book' => $this->id($this->book)])->getStatusCode());
         self::assertSame(Command::INVALID, $this->console('app:audiobook:correct', ['book' => $this->id($this->book), '--title' => ''])->getStatusCode());
         self::assertSame(404, $this->authenticatedRequest('PATCH', self::ROOT . new PublicId()->toString(), $this->administrator, ['title' => 'x'])->getStatusCode());

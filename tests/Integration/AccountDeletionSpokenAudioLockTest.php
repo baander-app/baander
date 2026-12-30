@@ -132,6 +132,24 @@ final class AccountDeletionSpokenAudioLockTest extends TestCase
         self::assertSame([[$this->member['id']->toString(), $this->books[0]->getId()->toString(), self::HOUR + 60_000]], $this->positions());
     }
 
+    /** The first report on a file checks its foreign key on the row that the import gives another path. */
+    public function testAPositionReportThatMeetsTheImportOfARenamedFolder(): void
+    {
+        $this->indexed('Salt Road (2004)/01.mp3', $this->files[0]->getHash());
+        $import = null;
+
+        $this->report(0, 60_000, function () use (&$import): void {
+            $import = PartyRaceChild::start('../SpokenAudio/audiobook-move.php', 'audiobook_move_', $this->schema, $this->library->toString(), 'Salt Road/01.mp3', 'Salt Road (2004)/01.mp3');
+            $this->children[] = $import;
+            self::assertStringStartsWith('audiobooks', $this->awaitWait($import));
+        });
+
+        self::assertNotNull($import);
+        self::assertSame(['done' => true], $this->finish($import));
+        self::assertSame([[$this->member['id']->toString(), $this->books[0]->getId()->toString(), 60_000]], $this->positions());
+        self::assertSame('Salt Road (2004)/01.mp3', $this->observer->fetchOne('SELECT relative_path FROM audiobook_files WHERE id = ?', [$this->files[0]->getId()->toString()]));
+    }
+
     /** @return array{Audiobook, AudiobookFile} */
     private function book(string $title): array
     {
@@ -143,12 +161,17 @@ final class AccountDeletionSpokenAudioLockTest extends TestCase
         $file = AudiobookFile::create($book->getId(), $this->library, '/media/audiobooks/' . $path, $path, "hash {$title}", 1000, new AudioFileContents(AudioCondition::Readable, "audio {$title}", self::HOUR));
         $file->playAt(1);
         $books->addFile($file);
-        $this->observer->executeStatement(
-            "INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at, available) VALUES (?, ?, ?, ?, 1000, 'mp3', 0, now(), true)",
-            [Uuid::v7()->toString(), $this->library->toString(), $file->getPath(), $file->getHash()],
-        );
+        $this->indexed($path, $file->getHash());
 
         return [$book, $file];
+    }
+
+    private function indexed(string $path, string $hash): void
+    {
+        $this->observer->executeStatement(
+            "INSERT INTO library_file_index (id, library_id, path, hash, size, extension, modified_at, discovered_at, available) VALUES (?, ?, ?, ?, 1000, 'mp3', 0, now(), true)",
+            [Uuid::v7()->toString(), $this->library->toString(), '/media/audiobooks/' . $path, $hash],
+        );
     }
 
     /** @param Closure(): void $betweenLockAndWrite */

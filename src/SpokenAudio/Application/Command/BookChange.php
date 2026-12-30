@@ -54,6 +54,7 @@ final readonly class BookChange
 
         return match (true) {
             $facts->title === null => throw InvalidBookCorrectionException::because('title'),
+            $facts->cut() != $facts => throw InvalidBookCorrectionException::because('length'),
             $facts->year !== null && ($facts->year < 1000 || $facts->year > 9999) => throw InvalidBookCorrectionException::because('year'),
             $facts->series === null && ($this->fields['seriesPlace'] ?? null) !== null => throw InvalidBookCorrectionException::because('place'),
             // Without its series a place means nothing.

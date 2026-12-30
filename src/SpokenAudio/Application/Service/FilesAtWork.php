@@ -20,18 +20,14 @@ final class FilesAtWork
     private array $added = [];
     /** @var array<string, true> */
     private array $changed = [];
-    /** @var array<string, AudiobookFile> */
-    private array $removed = [];
 
     /** @param list<AudiobookFile> $stored */
     public function load(array $stored): void
     {
         foreach ($stored as $file) {
             $id = $file->getId()->toString();
-            if (!isset($this->removed[$id])) {
-                $this->files[$id] ??= $file;
-                $this->formerBooks[$id] ??= $file->getBookId()->toString();
-            }
+            $this->files[$id] ??= $file;
+            $this->formerBooks[$id] ??= $file->getBookId()->toString();
         }
     }
 
@@ -44,13 +40,6 @@ final class FilesAtWork
     public function markChanged(AudiobookFile $file): void
     {
         $this->changed[$file->getId()->toString()] = true;
-    }
-
-    public function remove(AudiobookFile $file): void
-    {
-        $id = $file->getId()->toString();
-        unset($this->files[$id]);
-        $this->removed[$id] = $file;
     }
 
     public function isNew(AudiobookFile $file): bool
@@ -93,11 +82,5 @@ final class FilesAtWork
         return array_diff_key($this->changed, $this->added)
             |> (fn (array $changed): array => array_intersect_key($this->files, $changed))
             |> array_values(...);
-    }
-
-    /** @return list<AudiobookFile> */
-    public function removed(): array
-    {
-        return array_values($this->removed);
     }
 }

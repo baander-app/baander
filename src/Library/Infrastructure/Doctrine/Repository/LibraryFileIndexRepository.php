@@ -8,6 +8,7 @@ use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Shared\Domain\Model\Uuid;
 use Closure;
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 
@@ -146,11 +147,11 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
         );
     }
 
-    public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt): void
+    public function upsert(Uuid $libraryId, string $path, string $hash, int $size, string $extension, int $modifiedAt, bool $isPublished = true): void
     {
         $this->entityManager->getConnection()->executeStatement(
             "INSERT INTO library_file_index AS known (id, library_id, path, hash, size, extension, modified_at, discovered_at, available, import_due_at)
-             VALUES (:id, :library_id, :path, :hash, :size, :extension, :modified_at, now(), true, now() + interval '1 day')
+             VALUES (:id, :library_id, :path, :hash, :size, :extension, :modified_at, now(), true, now() + CASE WHEN :is_published THEN interval '1 day' ELSE interval '0' END)
              ON CONFLICT (library_id, path) DO UPDATE
              SET hash = EXCLUDED.hash, size = EXCLUDED.size, modified_at = EXCLUDED.modified_at, discovered_at = EXCLUDED.discovered_at, available = true,
                  import_due_at = EXCLUDED.import_due_at, failed_imports = CASE WHEN known.hash = EXCLUDED.hash THEN known.failed_imports ELSE 0 END",
@@ -162,7 +163,9 @@ final class LibraryFileIndexRepository implements LibraryFileIndexRepositoryInte
                 'size' => $size,
                 'extension' => $extension,
                 'modified_at' => $modifiedAt,
+                'is_published' => $isPublished,
             ],
+            ['is_published' => ParameterType::BOOLEAN],
         );
     }
 

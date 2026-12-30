@@ -7,7 +7,10 @@ namespace App\Tests\Integration\Reading;
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
 use App\Library\Application\Message\DiscoveredFile;
 use App\Library\Application\Message\FilesDiscovered;
+use App\Library\Application\Port\DirectoryScannerPortInterface;
+use App\Library\Application\PublicationScanner;
 use App\Library\Domain\Model\Library;
+use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
 use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
@@ -23,8 +26,10 @@ use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
+use App\Tests\Fixtures\Library\ImportsBehindTheScan;
 use App\Tests\Fixtures\Pdf\SamplePdf;
 use Doctrine\DBAL\Connection;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -224,6 +229,30 @@ final class PublicationImportTest extends KernelTestCase
 
         self::assertSame(['The Daily 28.12.2026.pdf'], $this->pathsOf($monday));
         self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM publication_issues'));
+    }
+
+    public function testIssuesThatSwapTheirFoldersStayWhatTheyAreAlsoWhenTheImportFollowsTheScanClosely(): void
+    {
+        $this->pdf('Desk/The Daily.pdf', ['a'], 'monday');
+        $this->pdf('Shelf/The Daily.pdf', ['b'], 'tuesday');
+        $this->scanAndImport();
+        $issues = 'SELECT issue_id, relative_path FROM issue_copies ORDER BY relative_path';
+        [$monday, $tuesday] = $this->connection()->fetchFirstColumn($issues);
+
+        $this->pdf('Desk/The Daily.pdf', ['b'], 'tuesday');
+        $this->pdf('Shelf/The Daily.pdf', ['a'], 'monday');
+        $container = self::getContainer();
+        $imports = new ImportsBehindTheScan($this->library, $container->get(FilesDiscoveredHandler::class)(...));
+        new PublicationScanner(
+            $container->get(DirectoryScannerPortInterface::class),
+            $container->get(LibraryFileIndexRepositoryInterface::class),
+            new NullLogger(),
+            $imports,
+            $container->get(TransactionPortInterface::class),
+        )->scan($this->library, publishDirectory: $imports->publish(...));
+        $imports->check();
+
+        self::assertSame([$tuesday => 'Desk/The Daily.pdf', $monday => 'Shelf/The Daily.pdf'], $this->connection()->fetchAllKeyValue($issues));
     }
 
     public function testAFileOverAnOldNameIsANewIssueWhileACopyKeepsTheOldContents(): void

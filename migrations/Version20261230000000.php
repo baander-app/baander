@@ -60,9 +60,10 @@ final class Version20261230000000 extends AbstractMigration
                 public_id text NOT NULL,
                 book_id uuid NOT NULL,
                 library_id uuid NOT NULL,
-                path text NOT NULL,
+                -- Null when another file took the path and where this one went is not known.
+                path text DEFAULT NULL,
                 relative_path text NOT NULL,
-                import_folder text NOT NULL,
+                import_folder text DEFAULT NULL,
                 hash text NOT NULL,
                 audio_hash text DEFAULT NULL,
                 size bigint NOT NULL,
@@ -83,6 +84,7 @@ final class Version20261230000000 extends AbstractMigration
                 CONSTRAINT uniq_audiobook_files_library_id_path UNIQUE (library_id, path) DEFERRABLE INITIALLY DEFERRED,
                 CONSTRAINT chk_audiobook_files_condition CHECK (condition IN ('readable', 'damaged', 'unsupported')),
                 CONSTRAINT chk_audiobook_files_readable_has_length CHECK (length_ms >= 0 AND (condition = 'readable') = (length_ms > 0)),
+                CONSTRAINT chk_audiobook_files_path CHECK ((path IS NULL) = (import_folder IS NULL)),
                 CONSTRAINT chk_audiobook_files_position CHECK (position > 0),
                 CONSTRAINT fk_audiobook_files_book_id FOREIGN KEY (book_id) REFERENCES audiobooks(id) ON DELETE CASCADE,
                 CONSTRAINT fk_audiobook_files_library_id FOREIGN KEY (library_id) REFERENCES libraries(id) ON DELETE CASCADE

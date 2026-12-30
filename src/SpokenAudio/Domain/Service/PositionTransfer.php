@@ -116,8 +116,8 @@ final readonly class PositionTransfer
     }
 
     /**
-     * A place in a part is kept, the earliest one first. Without one the member continues where the
-     * first part begins that they did not finish.
+     * A place in a part is kept, the earliest one first. Without one, a member who finished a part
+     * continues where the first part begins that they did not finish; for others the book is new.
      *
      * @param array<string, MemberPosition>     $positions of the member, by the book that is a part now
      * @param array<string, array<string, int>> $parts     the files of each part
@@ -130,7 +130,7 @@ final readonly class PositionTransfer
         if ($started !== null) {
             $position = $positions[$started];
             $place = new BookTimeline($parts[$started])->locate($position->file, $position->offset ?? 0, $position->time ?? 0);
-        } elseif ($unfinished !== []) {
+        } elseif ($unfinished !== [] && count($unfinished) < count($parts)) {
             $place = new ListeningPlace((string) array_key_first(array_first($unfinished)), 0, 0);
         }
         $time = $place === null ? null : $timeline->timeOf($place->file, $place->offset);
