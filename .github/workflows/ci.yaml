@@ -3566,11 +3566,11 @@ jobs:
                 run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest check :app:minifyReleaseWithR8
 
             -   name: Save the libraries Gradle downloaded (master only)
-                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.gradle.outputs.cache-hit != 'true'
+                if: github.server_url == 'https://github.com' && github.ref == 'refs/heads/master' && steps.gradle.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
                 uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
                 with:
                     path: ~/.gradle/caches/modules-2
-                    key: gradle-checks-${{ hashFiles('ui/android/gradle/libs.versions.toml', 'ui/android/**/*.gradle.kts') }}
+                    key: ${{ steps.gradle.outputs.cache-primary-key }}
 
     dsp-quality:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
