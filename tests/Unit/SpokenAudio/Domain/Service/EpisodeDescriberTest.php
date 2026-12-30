@@ -19,6 +19,10 @@ final class EpisodeDescriberTest extends TestCase
     /** The full date of the tag, then that of a sidecar, of the name, the year of the tag, and last the time of the file. */
     #[TestWith(['2026-03-01', '2026-03-02', '2026-03-03', '2026-03-01', DateSource::Tag])]
     #[TestWith(['Sun, 01 Mar 2026 06:00:00 GMT', '2026-03-02', '2026-03-03', '2026-03-01', DateSource::Tag])]
+    #[TestWith(['Sun, 01 Mar 2026 06:00 GMT', null, null, '2026-03-01', DateSource::Tag])]
+    #[TestWith(['1 Mar 2026 06:00 +0200', null, null, '2026-03-01', DateSource::Tag])]
+    #[TestWith(['2026-03-01T06:00Z', null, null, '2026-03-01', DateSource::Tag])]
+    #[TestWith(['2026-03-01T06', null, null, '2026-03-01', DateSource::Tag])]
     #[TestWith(['2026', '2026-03-02', '2026-03-03', '2026-03-02', DateSource::Sidecar])]
     #[TestWith(['2026', null, '2026-03-03', '2026-03-03', DateSource::Name])]
     #[TestWith(['2026', null, null, '2026-01-01', DateSource::Year])]

@@ -24,8 +24,6 @@ final class PodcastShowState
         /** What the files in the folder say, as part of the facts. */
         public ShowFacts $described,
         public array $lockedFields,
-        /** Whether season and number order the episodes, because the day of one is not known. */
-        public bool $orderedByNumber,
         public ?Uuid $coverImageId,
         /** Digest of the picture that the show took from its folder or its episodes; null for a chosen one. */
         public ?string $coverHash,

@@ -67,14 +67,13 @@ final class PodcastCorrectionTest extends TestCase
 
     public function testACorrectedDayMakesAShowOrderedByItsDays(): void
     {
-        $this->episode($this->show, 'Unknown', '2026-12-28', 1, 1, source: DateSource::File);
-        $this->patch($this->ofEpisode(), ['season' => 1]);
-        self::assertTrue($this->connection()->fetchOne('SELECT ordered_by_number FROM podcast_shows'));
+        $unknown = $this->episode($this->show, 'Unknown', '2026-12-28', 1, 1, source: DateSource::File);
+        $titles = fn (): array => array_column($this->read($this->ofShow() . '/episodes'), 'title');
+        $byNumber = $titles();
 
-        $unknown = $this->podcasts()->findEpisodesNamed($this->show->getId(), ['Harbour Talk/Unknown'])[0];
         $this->patch('episodes/' . $this->id($unknown), ['date' => '2026-03-08']);
 
-        self::assertFalse($this->connection()->fetchOne('SELECT ordered_by_number FROM podcast_shows'));
+        self::assertSame([['The Old Pier', 'Unknown'], ['Unknown', 'The Old Pier']], [$byNumber, $titles()]);
     }
 
     public function testImpossibleCorrectionsAreRefused(): void
@@ -86,6 +85,7 @@ final class PodcastCorrectionTest extends TestCase
             self::assertSame(422, $this->authenticatedRequest('PATCH', self::ROOT . $this->ofEpisode(), $this->administrator, $wrong)->getStatusCode(), json_encode($wrong, JSON_THROW_ON_ERROR));
         }
         $unknown = str_repeat('a', 21);
+        self::assertSame(404, $this->authenticatedRequest('GET', self::ROOT . "shows/{$unknown}/episodes", $this->administrator)->getStatusCode());
         foreach (["shows/{$unknown}", "episodes/{$unknown}"] as $path) {
             self::assertSame(404, $this->authenticatedRequest('GET', self::ROOT . $path, $this->administrator)->getStatusCode());
             self::assertSame(404, $this->authenticatedRequest('PATCH', self::ROOT . $path, $this->administrator, ['title' => 'x'])->getStatusCode());

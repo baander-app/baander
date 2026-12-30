@@ -372,6 +372,19 @@ final class Id3ParserTest extends TestCase
         $this->assertSame(['Liner note'], $parser->getTags()['COMMENT']);
     }
 
+    /** iTunes keeps the volume and the gaps of the audio in comments. */
+    public function testReadsTheCommentWithoutANameBeforeNamedOnesAndNoneOfItunes(): void
+    {
+        $comment = fn (string $name, string $text): string => $this->buildFrame('COMM', "\x00eng{$name}\x00{$text}");
+        $frames = $comment('iTunNORM', ' 00000A5C') . $comment('Songs-DB_Custom1', 'Label') . $comment('', 'We walk out.') . $comment('iTunSMPB', ' 00000000') . $comment('', 'Second');
+
+        $tags = $this->parse($this->buildId3v2File($frames))->getTags();
+        $itunesAlone = $this->buildId3v2File($comment('iTunPGAP', '0'));
+
+        $this->assertSame(['We walk out.', 'Second', 'Label'], $tags['COMMENT']);
+        $this->assertArrayNotHasKey('COMMENT', $this->parse($itunesAlone)->getTags());
+    }
+
     public function testKeepsPictureBytesIntactAfterAUtf16Description(): void
     {
         $imageData = "\xFF\xD8\xFF\xE0\x00\x10JFIF";

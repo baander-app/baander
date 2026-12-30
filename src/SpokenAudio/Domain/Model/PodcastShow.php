@@ -29,7 +29,6 @@ final class PodcastShow
             facts: self::titled($facts),
             described: new ShowFacts(),
             lockedFields: [],
-            orderedByNumber: false,
             coverImageId: null,
             coverHash: null,
             createdAt: $now,
@@ -56,15 +55,14 @@ final class PodcastShow
      *
      * @return bool whether the show changed
      */
-    public function describe(ShowFacts $facts, ShowFacts $described, bool $orderedByNumber): bool
+    public function describe(ShowFacts $facts, ShowFacts $described): bool
     {
         $facts = $facts->replacedBy($this->state->facts, $this->state->lockedFields) |> self::titled(...);
-        if ($facts == $this->state->facts && $described == $this->state->described && $orderedByNumber === $this->state->orderedByNumber) {
+        if ($facts == $this->state->facts && $described == $this->state->described) {
             return false;
         }
         $this->state->facts = $facts;
         $this->state->described = $described;
-        $this->state->orderedByNumber = $orderedByNumber;
         $this->state->updatedAt = new DateTimeImmutable();
 
         return true;

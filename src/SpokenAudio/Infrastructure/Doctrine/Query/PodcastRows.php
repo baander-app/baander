@@ -17,7 +17,7 @@ use DateTimeImmutable;
  *
  * @phpstan-type ShowRow array{
  *     id: string, public_id: string, library_public_id: string, title: string, author: ?string, cover_public_id: ?string,
- *     episodes: int, latest_on: ?string, description?: ?string, feed_url?: ?string, ...
+ *     episodes: int, latest_on: ?string, latest_source: ?string, description?: ?string, feed_url?: ?string, ...
  * }
  * @phpstan-type EpisodeRow array{
  *     id: string, public_id: string, library_public_id: string, show_public_id: string, show_title: string, title: string,
@@ -30,25 +30,29 @@ final readonly class PodcastRows
     /** The file index knows the file of the row `episode` as one that is there. */
     public const string KNOWN = 'JOIN library_file_index known ON known.library_id = episode.library_id AND known.path = episode.path AND known.available';
 
-    /** Orders the row `episode` within its row `show`, the oldest first. A place in a season counts as the first when nothing names it. */
-    public const array ORDER = [
-        "CASE WHEN show.ordered_by_number THEN CAST('-infinity' AS date) ELSE episode.published_on END",
-        'COALESCE(episode.season, 0)',
-        'COALESCE(episode.number, 0)',
-        'episode.published_at',
-        'episode.sort_key COLLATE "C"',
-        'episode.id',
-    ];
+    /**
+     * Whether nothing states the day of an episode of the row `show` that members see. Season and number then
+     * order the whole show. It is asked with each list, because an episode can be gone after any scan.
+     */
+    public const string UNDATED = 'EXISTS (SELECT 1 FROM podcast_episodes undated'
+        . ' JOIN library_file_index seen ON seen.library_id = undated.library_id AND seen.path = undated.path AND seen.available'
+        . " WHERE undated.show_id = show.id AND undated.condition = 'readable'"
+        . " AND undated.date_source IN ('" . DateSource::Year->value . "', '" . DateSource::File->value . "'))";
 
-    public const string SHOW_COLUMNS = 'show.id, show.public_id, library.public_id AS library_public_id, show.title, show.author, cover.public_id AS cover_public_id';
+    /** Orders the row `episode` within its show, the oldest first, behind the day. A place in a season counts as the first when nothing names it. */
+    public const array ORDER = ['COALESCE(episode.season, 0)', 'COALESCE(episode.number, 0)', 'episode.published_at', 'episode.sort_key COLLATE "C"', 'episode.id'];
 
-    /** With the parameter `playable`, false of which counts those that cannot be played too. */
+    public const string SHOW_COLUMNS = 'show.id, show.public_id, library.public_id AS library_public_id, show.title, show.author, cover.public_id AS cover_public_id,'
+        . ' held.episodes, held.latest_on, held.latest_source';
+
+    /** For the columns above. With the parameter `playable`, false of which counts those that cannot be played too. */
     public const string SHOWS = <<<'SQL'
         FROM podcast_shows show
         JOIN libraries library ON library.id = show.library_id
         LEFT JOIN images cover ON cover.id = show.cover_image_id
         CROSS JOIN LATERAL (
-            SELECT count(*) AS episodes, max(episode.published_on) AS latest_on
+            SELECT count(*) AS episodes, max(episode.published_on) AS latest_on,
+                (array_agg(episode.date_source ORDER BY episode.published_on DESC, episode.published_at DESC, episode.id DESC))[1] AS latest_source
             FROM podcast_episodes episode
             JOIN library_file_index known ON known.library_id = episode.library_id AND known.path = episode.path AND known.available
             WHERE episode.show_id = show.id AND (episode.condition = 'readable' OR NOT :playable)
@@ -76,9 +80,12 @@ final readonly class PodcastRows
 
     public const string LISTENING_COLUMNS = 'NULL AS place_file, listening.offset_ms, listening.time_ms, listening.observed_at, listening.finished_at, choice.speed';
 
-    public static function order(bool $oldestFirst): string
+    /** @param bool $undated the answer of {@see self::UNDATED} */
+    public static function order(bool $oldestFirst, bool $undated): string
     {
-        return implode($oldestFirst ? ', ' : ' DESC, ', self::ORDER) . ($oldestFirst ? '' : ' DESC');
+        $keys = [...($undated ? [] : ['episode.published_on']), ...self::ORDER];
+
+        return implode($oldestFirst ? ', ' : ' DESC, ', $keys) . ($oldestFirst ? '' : ' DESC');
     }
 
     /** @param ShowRow $row */
@@ -89,7 +96,9 @@ final readonly class PodcastRows
             libraryPublicId: $row['library_public_id'],
             facts: new ShowFacts($row['title'], $row['author'], $row['description'] ?? null, $row['feed_url'] ?? null),
             episodeCount: $row['episodes'],
-            latestOn: $row['latest_on'],
+            latest: $row['latest_on'] === null || $row['latest_source'] === null
+                ? null
+                : EpisodeDate::stored(new DateTimeImmutable($row['latest_on']), $row['latest_on'], DateSource::from($row['latest_source'])),
             coverPublicId: $row['cover_public_id'],
         );
     }

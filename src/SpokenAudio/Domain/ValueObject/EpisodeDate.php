@@ -11,7 +11,9 @@ use DateTimeZone;
 final readonly class EpisodeDate
 {
     /** The forms in which tags, sidecar files and feeds write a date with its day. */
-    private const array FORMATS = ['!Y-m-d', '!Ymd', '!Y-m-d\TH:i', '!Y-m-d\TH:i:s', '!Y-m-d\TH:i:sP', '!d M Y H:i:s O', '!d M Y H:i:s T'];
+    private const array FORMATS = [
+        '!Y-m-d', '!Ymd', '!Y-m-d\TH', '!Y-m-d\TH:i', '!Y-m-d\TH:iP', '!Y-m-d\TH:i:s', '!Y-m-d\TH:i:sP', '!d M Y H:i O', '!d M Y H:i:s O',
+    ];
 
     /**
      * @param DateTimeImmutable $at  orders the episodes; midnight UTC for a date without a time
@@ -63,6 +65,17 @@ final readonly class EpisodeDate
         return preg_match('/^\d{4}/', $text ?? '', $match) === 1
             ? self::on(new DateTimeImmutable($match[0] . '-01-01T00:00:00Z'), DateSource::Year)
             : null;
+    }
+
+    /** Null when the source states the year alone. */
+    public function statedDay(): ?string
+    {
+        return $this->source === DateSource::Year ? null : $this->day;
+    }
+
+    public function year(): int
+    {
+        return (int) $this->day;
     }
 
     /** @return array{at: string, day: string, source: string} */

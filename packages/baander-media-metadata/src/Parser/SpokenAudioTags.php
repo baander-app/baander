@@ -33,9 +33,12 @@ final class SpokenAudioTags
     private const array DATES = [
         '!Y-m-d' => 'Y-m-d',
         '!Ymd' => 'Y-m-d',
+        '!Y-m-d\TH' => DATE_ATOM,
         '!Y-m-d\TH:i' => DATE_ATOM,
         '!Y-m-d\TH:i:s' => DATE_ATOM,
+        '!Y-m-d\TH:iP' => DATE_ATOM,
         '!Y-m-d\TH:i:sP' => DATE_ATOM,
+        '!d M Y H:i O' => DATE_ATOM,
         '!d M Y H:i:s O' => DATE_ATOM,
     ];
 

@@ -3050,7 +3050,7 @@
       "mapping": "src/SpokenAudio/Infrastructure/Doctrine/Entity/PodcastShowEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "library_id", "folder", "title", "author", "description", "feed_url", "locked_fields", "ordered_by_number", "cover_image_id", "created_at"],
+      "relevant_columns": ["id", "public_id", "library_id", "folder", "title", "author", "description", "feed_url", "locked_fields", "cover_image_id", "created_at"],
       "excluded_columns": ["described", "cover_hash", "search_key", "updated_at"],
       "families": ["catalog"],
       "scope_routes": ["library"],

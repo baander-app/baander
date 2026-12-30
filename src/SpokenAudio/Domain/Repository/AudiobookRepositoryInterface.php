@@ -67,4 +67,11 @@ interface AudiobookRepositoryInterface extends StoredAudioRepositoryInterface
 
     /** @param list<Chapter> $chapters */
     public function replaceChapters(AudiobookFile $file, array $chapters): void;
+
+    /**
+     * Gives files the chapters that others have before the first one changes.
+     *
+     * @param array<string, string> $sources the ID of the file with the chapters, by that of the file that gets them
+     */
+    public function copyChapters(array $sources): void;
 }

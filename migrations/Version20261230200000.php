@@ -11,7 +11,7 @@ final class Version20261230200000 extends AbstractMigration
 {
     /** The columns of the captured tables whose change a client can see. */
     private const array CAPTURED = [
-        'podcast_shows' => 'id,public_id,library_id,folder,title,author,description,feed_url,locked_fields,ordered_by_number,cover_image_id,created_at',
+        'podcast_shows' => 'id,public_id,library_id,folder,title,author,description,feed_url,locked_fields,cover_image_id,created_at',
         'podcast_episodes' => 'id,public_id,show_id,library_id,path,relative_path,hash,size,condition,length_ms,codec,stream_index,channels,title,published_at,published_on,date_source,season,number,description,guid,locked_fields,cover_image_id,created_at',
     ];
 
@@ -35,7 +35,6 @@ final class Version20261230200000 extends AbstractMigration
                 feed_url text DEFAULT NULL,
                 described jsonb NOT NULL,
                 locked_fields jsonb NOT NULL,
-                ordered_by_number boolean NOT NULL,
                 cover_image_id uuid DEFAULT NULL,
                 cover_hash text DEFAULT NULL,
                 search_key text NOT NULL,

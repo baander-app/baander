@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
 use App\SpokenAudio\Application\Service\CoverPicture;
+use App\SpokenAudio\Domain\Service\WebAddress;
 use App\SpokenAudio\Domain\ValueObject\AudioCondition;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\AudioTags;
@@ -68,7 +69,7 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
                 hasCover: $cover !== null,
                 tags: $tags,
             ),
-            array_map(self::chapter(...), $chapters),
+            array_map(static fn (FileChapter $chapter): Chapter => self::chapter($chapter, $tags->feedUrl), $chapters),
             CoverPicture::of($cover)?->hash(),
         );
     }
@@ -115,36 +116,40 @@ final readonly class AudioFileReader implements AudioFileReaderInterface
     private static function tags(ExtractedMetadata $metadata): AudioTags
     {
         $year = $metadata->getYear();
-        $description = OutsideText::clean($metadata->getLongDescription());
+        $feed = OutsideText::clean($metadata->getFeedUrl());
+        $line = static fn (?string $text): ?string => WebAddress::withoutFeed(OutsideText::clean($text), $feed);
+        $names = static fn (array $names): array => array_map($line, $names) |> OutsideText::cleanAll(...);
+        $prose = static fn (?string $text): ?string => OutsideText::prose($text) |> $line;
+        $description = $prose($metadata->getLongDescription());
 
         return new AudioTags(
-            album: OutsideText::clean($metadata->getAlbum()),
-            title: OutsideText::clean($metadata->getTitle()),
-            subtitle: OutsideText::clean($metadata->getSubtitle()),
-            artists: OutsideText::cleanAll($metadata->getIndividualArtists() ?: $metadata->getArtists()),
-            albumArtists: OutsideText::cleanAll($metadata->getAlbumArtists()),
-            narrators: OutsideText::cleanAll($metadata->getNarrators()),
+            album: $line($metadata->getAlbum()),
+            title: $line($metadata->getTitle()),
+            subtitle: $prose($metadata->getSubtitle()),
+            artists: $names($metadata->getIndividualArtists() ?: $metadata->getArtists()),
+            albumArtists: $names($metadata->getAlbumArtists()),
+            narrators: $names($metadata->getNarrators()),
             track: $metadata->getTrackNumber(),
             disc: $metadata->getDiscNumber(),
-            series: OutsideText::clean($metadata->getSeries()),
-            part: OutsideText::clean($metadata->getSeriesPlace()),
+            series: $line($metadata->getSeries()),
+            part: $line($metadata->getSeriesPlace()),
             date: $metadata->getReleasedAt() ?? ($year === null ? null : sprintf('%04d', $year)),
-            publisher: OutsideText::clean($metadata->getPublisher()),
+            publisher: $line($metadata->getPublisher()),
             description: $description,
             asin: OutsideText::clean($metadata->getAsin()),
             isbn: OutsideText::clean($metadata->getIsbn()),
-            comment: $description === null ? OutsideText::clean($metadata->getComment()) : null,
+            comment: $description === null ? $prose($metadata->getComment()) : null,
             season: $metadata->getSeason(),
             episode: $metadata->getEpisode(),
-            feedUrl: OutsideText::clean($metadata->getFeedUrl()),
+            feedUrl: $feed,
             episodeId: OutsideText::clean($metadata->getEpisodeId()),
         );
     }
 
-    private static function chapter(FileChapter $chapter): Chapter
+    private static function chapter(FileChapter $chapter, ?string $feed): Chapter
     {
         return new Chapter(
-            OutsideText::clean($chapter->title),
+            WebAddress::withoutFeed(OutsideText::clean($chapter->title), $feed),
             (int) round($chapter->startSeconds * 1000),
             is_infinite($chapter->endSeconds) ? Chapter::OPEN_END : (int) round($chapter->endSeconds * 1000),
         );

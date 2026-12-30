@@ -15,9 +15,4 @@ enum DateSource: string
     case Year = 'year';
     /** The time at which the file was written, which a copy or a tag program changes. */
     case File = 'file';
-
-    public function statesTheDay(): bool
-    {
-        return $this !== self::Year && $this !== self::File;
-    }
 }

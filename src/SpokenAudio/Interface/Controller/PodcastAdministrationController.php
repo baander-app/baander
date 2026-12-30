@@ -245,6 +245,11 @@ final readonly class PodcastAdministrationController
                 description: 'Administrator role required',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
+            new OA\Response(
+                response: '404',
+                description: 'Show not found',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
         ],
     )]
     #[Route('/shows/{publicId}/episodes', name: 'show_episodes', methods: ['GET'])]
@@ -253,8 +258,9 @@ final readonly class PodcastAdministrationController
     {
         $pagination = QueryParameters::page($request->query);
         $options = SearchOptions::create($request->query->getString('q'), $pagination->limit, $pagination->offset);
+        $id = PublicId::fromString($publicId);
 
-        return $this->page($request, $this->catalog->episodesOf(PublicId::fromString($publicId), $options), AdministeredPodcastEpisodeResource::class);
+        return $this->page($request, $this->catalog->episodesOf($id, $options) ?? throw PodcastNotFoundException::show($id), AdministeredPodcastEpisodeResource::class);
     }
 
     #[OA\Operation\Get(

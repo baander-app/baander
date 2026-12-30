@@ -46,7 +46,7 @@ For each detail the first of these sources counts that has it. A [correction](#c
 
 **Uncertain dates:** the time of a file changes when it is copied. [app:podcast:review](../commands/app-podcast-review.md) lists the episodes whose date nothing else tells. Members see only the year of such an episode. The time that Bånder saw first stays when the file changes later.
 
-The address of the feed and the ID that it gives each episode are kept when the files have them. Only administrators see the address, because that of a paid podcast can hold the subscriber's key.
+The address of the feed and the ID that it gives each episode are kept when the files have them. Only administrators see the address, because that of a paid podcast can hold the subscriber's key. Bånder takes it out of the titles, descriptions and chapters that members read, and a comment that is only a web address is no description.
 
 ### Files that describe a show or an episode
 
@@ -58,20 +58,20 @@ The address of the feed and the ID that it gives each episode are kept when the 
 | `podcast.nfo`, `tvshow.nfo` or `album.nfo` in the folder of the show | Title, author and description of the show |
 | `folder.jpg`, `cover.jpg` or `poster.jpg` in the folder of the show, also as PNG or WebP | Picture of the show |
 
-A change of them is found by the next scan. Text files may be in UTF-8, UTF-16 or Windows-1252. An `.info.json` may have 2 MB, any other text file 1 MB. A description is cut after 20,000 characters, and every other text after 500.
+A change of them is found by the next scan. Text files may be in UTF-8, UTF-16 or Windows-1252. An `.info.json` may have 2 MB, any other text file 1 MB. A description is cut after 20,000 characters, and every other text after 500. HTML in descriptions becomes plain text.
 
 ## The order of the episodes
 
 A show lists its newest episode first. Each member can turn a show around, for stories that are told in order.
 
-The dates decide the order, and the season and the number that of the episodes of one day. As soon as the day of one episode is not known, season and number order the whole show. A corrected date brings the order by dates back.
+The dates decide the order, and the season and the number that of the episodes of one day. As soon as the day of one episode is not known, season and number order the whole show. A corrected date brings the order by dates back, and so does the scan after the file was deleted. Files that cannot be played do not count.
 
 ## Changes on disk
 
 Bånder knows an episode by its contents and by its audio, so it stays the same episode with its corrections and marks when you
 
 - rename or move it, or change its tags, also both at once,
-- rename the folder of its show, or let two shows trade their folders.
+- rename the folder of its show, let two shows trade their folders, or put another show under the old name.
 
 Scan the library afterwards. An episode that moves into the folder of another show belongs to that show. A copy of a folder is another show.
 

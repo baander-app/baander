@@ -59,10 +59,13 @@ trait ScansSpokenAudio
         return $library;
     }
 
-    /** @param array<string, string|int> $tags */
-    private function mp3(string $name, string $audio, array $tags = [], int $milliseconds = 2400, ?string $picture = null): void
+    /**
+     * @param array<string, string|int> $tags
+     * @param list<string>              $chapters
+     */
+    private function mp3(string $name, string $audio, array $tags = [], int $milliseconds = 2400, ?string $picture = null, array $chapters = []): void
     {
-        $this->file($name, SpokenMp3::bytes($audio, $tags, $milliseconds, $picture));
+        $this->file($name, SpokenMp3::bytes($audio, $tags, $milliseconds, $picture, $chapters));
     }
 
     private function file(string $name, string $contents): void
@@ -92,6 +95,23 @@ trait ScansSpokenAudio
     private function import(FilesDiscovered $message): void
     {
         self::getContainer()->get(FilesDiscoveredHandler::class)($message);
+    }
+
+    /**
+     * A message with some of the files of another, in the given order, as a scan of a larger folder publishes them.
+     *
+     * @param list<string> $names below the library's folder
+     */
+    private static function part(FilesDiscovered $message, array $names): FilesDiscovered
+    {
+        $files = array_column($message->files, null, 'relativePath');
+
+        return new FilesDiscovered(
+            $message->libraryId,
+            $message->libraryType,
+            $message->directory,
+            array_map(static fn (string $name): DiscoveredFile => $files[$name], $names),
+        );
     }
 
     /** Imports what a folder published as soon as the scan goes on to the next one. */

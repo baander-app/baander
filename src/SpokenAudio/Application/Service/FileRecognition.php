@@ -59,7 +59,8 @@ final readonly class FileRecognition
         }
         $contents = $twins = $unread = [];
         foreach ($entries as $index => $entry) {
-            $twin = $byHash[$entry->file->hash] ?? null;
+            $match = $matches[$index] ?? null;
+            $twin = $match?->getHash() === $entry->file->hash ? $match : $byHash[$entry->file->hash] ?? null;
             if ($entry->read !== null) {
                 $contents[$index] = $entry->read->contents;
             } elseif ($twin !== null) {

@@ -55,9 +55,6 @@ class PodcastShowEntity
     #[ORM\Column(type: 'json', options: ['jsonb' => true])]
     private array $lockedFields;
 
-    #[ORM\Column(type: 'boolean')]
-    private bool $orderedByNumber;
-
     #[ORM\Column(type: 'uuid', nullable: true)]
     private ?Uuid $coverImageId;
 
@@ -86,7 +83,6 @@ class PodcastShowEntity
         $this->feedUrl = $state->facts->feedUrl;
         $this->described = $state->described->toArray();
         $this->lockedFields = array_column($state->lockedFields, 'value');
-        $this->orderedByNumber = $state->orderedByNumber;
         $this->coverImageId = $state->coverImageId;
         $this->coverHash = $state->coverHash;
         $this->searchKey = self::searchKey($state->facts);

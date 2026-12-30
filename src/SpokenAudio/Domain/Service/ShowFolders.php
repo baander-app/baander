@@ -40,10 +40,11 @@ final readonly class ShowFolders
     {
         $file = new SpokenAudioFile($relativePath);
         $show = self::showFolder($file->folder());
+        $name = NameReading::readable($file->stem()) === ''
+            ? new EpisodeName(NameReading::fileTitle($relativePath))
+            : $this->nameParser->parse($file->stem(), $show === '' ? null : NameReading::lastFolder($show));
 
-        return $this->nameParser
-            ->parse($file->stem(), $show === '' ? null : NameReading::lastFolder($show))
-            ->inSeason(self::seasonOf($file->folder()));
+        return $name->inSeason(self::seasonOf($file->folder()));
     }
 
     private static function seasonOf(string $folder): ?int

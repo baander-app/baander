@@ -15,6 +15,13 @@ final readonly class SidecarFiles
 {
     public const int TEXT_BYTES = 1_048_576;
 
+    /**
+     * The most lists and objects in a JSON text. An empty one takes a byte or two of the text and up to 400
+     * of memory, so a crafted file of 2 MB would take more than a worker has. A list of all captions
+     * and formats of an episode has some thousand.
+     */
+    private const int JSON_CONTAINERS = 50_000;
+
     public function __construct(private LibraryMediaFilesInterface $files) {}
 
     /**
@@ -68,6 +75,15 @@ final readonly class SidecarFiles
         return preg_match('/[^\x{FFFD}\s]/u', $text) === 1 ? $text : '';
     }
 
+    /** @return array<array-key, mixed> empty for a text that is no JSON list or object, or holds too many of them */
+    public static function json(?string $contents): array
+    {
+        $text = self::decoded($contents);
+        $data = substr_count($text, '[') + substr_count($text, '{') > self::JSON_CONTAINERS ? null : json_decode($text, true);
+
+        return is_array($data) ? $data : [];
+    }
+
     /** Null for a text that is no XML. A document names its own encoding. */
     public static function xml(?string $contents): ?DOMDocument
     {
@@ -75,19 +91,5 @@ final readonly class SidecarFiles
 
         // Without LIBXML_NOENT and LIBXML_DTDLOAD no entity is replaced and nothing outside the text is read.
         return trim($contents ?? '') !== '' && @$document->loadXML((string) $contents, LIBXML_NONET) ? $document : null;
-    }
-
-    /** The text of a description in HTML. */
-    public static function plain(?string $description): ?string
-    {
-        if ($description === null || preg_match('~</?[a-z][^>]*>~i', $description) !== 1) {
-            return $description;
-        }
-
-        return preg_replace('~<br\s*/?>|</(?:p|div|li|h\d)>~i', "\n", $description)
-            |> strval(...)
-            |> strip_tags(...)
-            |> (static fn (string $text): string => html_entity_decode($text, ENT_QUOTES | ENT_HTML5))
-            |> OutsideText::clean(...);
     }
 }

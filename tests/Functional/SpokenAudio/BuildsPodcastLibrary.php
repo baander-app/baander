@@ -38,11 +38,10 @@ trait BuildsPodcastLibrary
      *
      * @param list<string> $days
      */
-    private function show(Library $library, string $title, array $days = [], ?string $author = null, bool $orderedByNumber = false): PodcastShow
+    private function show(Library $library, string $title, array $days = [], ?string $author = null): PodcastShow
     {
         $facts = new ShowFacts($title, $author, "About {$title}.", 'https://baander.app/feeds/private-key');
         $show = PodcastShow::create($library->getId(), $title, $facts);
-        $show->describe($facts, new ShowFacts(), $orderedByNumber);
         $this->podcasts()->addShow($show);
         foreach ($days as $day) {
             $this->episode($show, "Of {$day}", $day);

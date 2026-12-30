@@ -17,11 +17,12 @@ use OpenApi\Spec as OA;
         'title' => new OA\Schema(type: 'string'),
         'author' => new OA\Schema(type: 'string', nullable: true),
         'episodeCount' => new OA\Schema(type: 'integer', minimum: 0, description: 'The episodes that are there'),
-        'latestOn' => new OA\Schema(type: 'string', format: 'date', nullable: true, description: 'The day of the newest episode'),
+        'latestOn' => new OA\Schema(type: 'string', format: 'date', nullable: true, description: 'The day of the newest episode; null when only its year is known'),
+        'latestYear' => new OA\Schema(type: 'integer', nullable: true, description: 'The year of the newest episode; null for a show without episodes'),
         'coverUrl' => new OA\Schema(type: 'string', nullable: true),
         'libraryPublicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
     ],
-    required: ['publicId', 'title', 'author', 'episodeCount', 'latestOn', 'coverUrl', 'libraryPublicId'],
+    required: ['publicId', 'title', 'author', 'episodeCount', 'latestOn', 'latestYear', 'coverUrl', 'libraryPublicId'],
     component: 'PodcastShowResource',
 )]
 final class PodcastShowResource extends AbstractResource
@@ -38,7 +39,8 @@ final class PodcastShowResource extends AbstractResource
             'title' => $source->facts->title,
             'author' => $source->facts->author,
             'episodeCount' => $source->episodeCount,
-            'latestOn' => $source->latestOn,
+            'latestOn' => $source->latest?->statedDay(),
+            'latestYear' => $source->latest?->year(),
             'coverUrl' => $source->coverPublicId === null ? null : '/api/images/' . $source->coverPublicId . '/file',
             'libraryPublicId' => $source->libraryPublicId,
         ];

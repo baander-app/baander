@@ -10,17 +10,14 @@ use App\SpokenAudio\Application\DTO\FiledEpisodes;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
 use App\SpokenAudio\Application\DTO\PreparedEpisodes;
 use App\SpokenAudio\Domain\Model\PodcastEpisode;
-use App\SpokenAudio\Domain\Model\PodcastShow;
 use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\Service\EpisodeDescriber;
 use App\SpokenAudio\Domain\Service\NameKey;
-use App\SpokenAudio\Domain\Service\ShowDescriber;
 use App\SpokenAudio\Domain\Service\ShowFolders;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\AudioTags;
 use App\SpokenAudio\Domain\ValueObject\DateSource;
 use App\SpokenAudio\Domain\ValueObject\EpisodeDate;
-use App\SpokenAudio\Domain\ValueObject\ShowSurvey;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -34,7 +31,7 @@ final readonly class EpisodeFiling
         private FileRecognition $recognition,
         private ShowFolders $folders,
         private EpisodeDescriber $episodes,
-        private ShowDescriber $shows,
+        private ShowPlacement $placement,
         private ShowDescription $description,
         private ClockInterface $clock,
     ) {}
@@ -47,31 +44,33 @@ final readonly class EpisodeFiling
         if ($found->unread !== []) {
             return new FiledEpisodes(unread: $found->unread);
         }
-        $show = $this->showFor($libraryId, $entry, $found->matches);
+        $show = $this->placement->showFor($libraryId, $entry, $found->matches);
         if ($show === null) {
             return new FiledEpisodes();
         }
 
+        // Before the first change, because an episode can be the one from which another takes its former picture.
+        $pictures = array_map(static fn (PodcastEpisode $twin): ?string => $twin->getEmbeddedCoverHash(), $found->twins);
         $filedAs = $formerCovers = [];
         foreach ($entry->files as $index => $prepared) {
             $known = $found->matches[$index] ?? null;
             $formerCovers[] = $known?->getCoverImageId();
-            $twin = $found->twins[$index] ?? null;
             $filedAs[$index] = $this->file(
                 $show->getId(),
                 $libraryId,
                 $prepared,
                 $known,
                 $found->contents[$index],
-                $prepared->read !== null ? $prepared->read->coverHash : $twin?->getEmbeddedCoverHash(),
+                $prepared->read !== null ? $prepared->read->coverHash : $pictures[$index] ?? null,
                 $entry->beside[$prepared->file->absolutePath] ?? new BesideEpisode(),
                 $files,
             );
         }
         array_map($this->podcasts->addEpisode(...), $files->added());
         array_map($this->podcasts->saveEpisode(...), $files->changed());
+        $this->podcasts->copyChapters($found->copies($filedAs));
         foreach ($entry->files as $index => $prepared) {
-            $this->fileChapters($filedAs[$index], $prepared, $found->twins[$index] ?? null);
+            $this->fileChapters($filedAs[$index], $prepared);
         }
         $shows = array_values($files->formerOwners()) |> array_unique(...) |> (static fn (array $owners): array => array_diff($owners, [$show->getId()->toString()]));
         $emptied = $this->podcasts->findEmptyShows(array_values($shows));
@@ -91,44 +90,6 @@ final readonly class EpisodeFiling
             [$show->getId(), ...array_map(Uuid::fromString(...), array_diff($shows, $emptied) |> array_values(...))],
             array_filter($formerCovers) |> array_values(...),
         );
-    }
-
-    /**
-     * The show of the folder. It keeps its row, and with it what members chose for it, while one of its
-     * episodes is there. Otherwise the show from which most of the files came takes the folder, when it
-     * has nothing left in its own, which then was renamed.
-     *
-     * @param array<int, PodcastEpisode> $matches the stored episodes that were found
-     *
-     * @return ?PodcastShow null for a folder without episodes
-     */
-    private function showFor(Uuid $libraryId, PreparedEpisodes $entry, array $matches): ?PodcastShow
-    {
-        $holder = $this->podcasts->findShowInFolder($libraryId, $entry->folder);
-        if ($entry->files === []) {
-            return $holder;
-        }
-        $owners = array_map(static fn (PodcastEpisode $episode): string => $episode->getShowId()->toString(), $matches) |> array_count_values(...);
-        arsort($owners);
-        $inPlace = $this->podcasts->findShowsInPlace([...array_keys($owners), ...($holder === null ? [] : [$holder->getId()->toString()])]);
-        if ($holder !== null && isset(($owners + $inPlace)[$holder->getId()->toString()])) {
-            return $holder;
-        }
-        $moved = array_find_key($owners, static fn (int $count, string $owner): bool => !isset($inPlace[$owner]));
-        $show = $moved === null ? null : $this->podcasts->findShow(Uuid::fromString($moved));
-        if ($show !== null) {
-            $holder?->moveTo(null);
-            $show->moveTo($entry->folder);
-            array_map($this->podcasts->saveShow(...), array_filter([$holder, $show]));
-
-            return $show;
-        }
-        if ($holder === null) {
-            $holder = PodcastShow::create($libraryId, $entry->folder, $this->shows->describe($entry->described, new ShowSurvey(), $entry->folderName));
-            $this->podcasts->addShow($holder);
-        }
-
-        return $holder;
     }
 
     /** @param FilesAtWork<PodcastEpisode> $files */
@@ -175,14 +136,10 @@ final readonly class EpisodeFiling
     }
 
     /** One file at a time, because the lists of all files of a message can be more than memory holds. */
-    private function fileChapters(PodcastEpisode $episode, PreparedAudioFile $entry, ?PodcastEpisode $twin): void
+    private function fileChapters(PodcastEpisode $episode, PreparedAudioFile $entry): void
     {
-        if ($twin?->getId()->equals($episode->getId()) === true) {
-            return;
-        }
-        $chapters = $entry->read !== null || $twin === null ? $entry->read->chapters ?? [] : $this->podcasts->findChapters($twin->getId());
-        if ($chapters != $this->podcasts->findChapters($episode->getId())) {
-            $this->podcasts->replaceChapters($episode, $chapters);
+        if ($entry->read !== null && $entry->read->chapters != $this->podcasts->findChapters($episode->getId())) {
+            $this->podcasts->replaceChapters($episode, $entry->read->chapters);
         }
     }
 

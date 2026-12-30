@@ -17,7 +17,7 @@ A book loads at most 10,000 chapters, because the tags of a crafted file of a fe
 
 An import has the same limit in mind. A message brings up to 100 files, and `AudioPreparation` hands them on in portions: as soon as the files of one hold 20,000 chapters, they are filed in a transaction of their own. A crafted cue sheet of 1 MiB states 10,000 chapters: a message with 50 such books took 124 MiB of memory in one portion, and takes 25 MiB in this way. A worker has 256 MiB.
 
-Texts from outside are cut: a description to 20,000 characters, every other text of a book to 500. The index on the title needs a limit, and corrections that are longer are refused.
+Texts from outside are cut: a description to 20,000 characters, every other text of a book to 500. The index on the title needs a limit, and corrections that are longer are refused. Descriptions are plain text: `OutsideText::prose()` takes HTML out of those in tags and in files beside the audio. A JSON file with more than 50,000 lists and objects is not read, because decoding one of 2 MB would take more memory than the 128 MiB of a worker in the smallest profiles.
 
 ### Rules
 
@@ -58,6 +58,8 @@ The digest of the audio covers the packets of the stream without tags, pictures 
 A stored file with the same audio is the found one only when its audio left its old path: nothing is there, other audio is, or a drive that ignores letter case answers to both names. Otherwise the found file is a copy, and a new file. While a folder may only be disconnected, its files stay where they are.
 
 [`FileRecognition`](../../../src/SpokenAudio/Application/Service/FileRecognition.php) decides this for books and episodes alike. It asks the caller one question: whether a new recording at a known path is of another title.
+
+A file with the digest of a stored one is not read, and takes its contents, its chapters and its picture. `copyChapters()` runs before any file gets new chapters: when somebody edits a file and keeps a copy of the former one, both come in one message, and the row of the edited file still has what the copy needs.
 
 A stored file at whose path another one was found goes to where the file index has its contents now, and a file that it finds there gives way in turn. The unique key on library and path is deferred for that.
 
@@ -128,7 +130,7 @@ A new file is no part in this sense: a finished book to which a file is added st
 
 | Model | Purpose |
 |-------|---------|
-| `PodcastShow` | The folder of its episodes: its `ShowFacts`, its cover, and whether season and number order it (`ordered_by_number`) |
+| `PodcastShow` | The folder of its episodes: its `ShowFacts` and its cover |
 | `PodcastEpisode` | One audio file with what the import read from it, its `EpisodeFacts` with the source of the date, and its cover. Its public ID also names its file |
 
 | Service | Decides |
@@ -138,23 +140,33 @@ A new file is no part in this sense: a finished book to which a file is added st
 | `EpisodeDescriber` | What an episode is, from the files beside it, then its tags, then its name; of the dates, the full one of the tag comes first |
 | `ShowDescriber` | What a show is, from the files in its folder, then from what more than half of the episodes carry, then from the folder's name |
 
-[`PodcastIngest`](../../../src/SpokenAudio/Application/Service/PodcastIngest.php) and [`EpisodeFiling`](../../../src/SpokenAudio/Application/Service/EpisodeFiling.php) follow the steps of an audiobook import. What a show is comes from one query over all of its episodes that are there (`survey()`), so a message loads only its own files, whatever size the show has.
+[`PodcastIngest`](../../../src/SpokenAudio/Application/Service/PodcastIngest.php) and [`EpisodeFiling`](../../../src/SpokenAudio/Application/Service/EpisodeFiling.php) follow the steps of an audiobook import. What a show is comes from one query over all of its episodes that are there and play (`survey()`), so a message loads only its own files, whatever size the show has.
 
 ### Which show is it?
 
-A show keeps its row, and with it its corrections and the members' choices, while one of its episodes is still in its folder. Otherwise the folder belongs to the show from which most of the files came, if that has nothing left in its own folder: the folder was renamed. When neither is so, the files go to the show that had the folder, or to a new one.
+[`ShowPlacement`](../../../src/SpokenAudio/Application/Service/ShowPlacement.php) decides it from the whole folder. A message brings a part of it, which can be new files alone. The file index knows all of them, because the scan indexes every folder before it publishes the first message.
 
-The first message of a renamed folder brings 100 episodes of perhaps 3,000, and the scan records the absence of the others only after it has published everything. The import therefore looks at the paths of all episodes of the shows in question before its transaction. In normal imports no episode comes from another show, and no path is looked at.
+- A show keeps its folder, and with it its corrections and the members' choices, while one of its episodes is there.
+- Otherwise the show takes the folder whose episodes are now there and not in its own folder any more: that one was renamed. When its episodes went into several folders, it goes with most of them.
+- A show whose episodes are in another folder now loses this one, and waits without a folder (`folder` is null) for the message of the other. New files then make a new show.
 
-A show whose folder another one took has no folder (`folder` is null) until an import finds its episodes. A show that lost all episodes to another one is removed. The row of an episode is never deleted by an import.
+The scan records the absence of files only after it has published everything, so the import looks at the paths of the shows in question before its transaction. It begins with one episode of the show that has the folder. That one is there in a normal import, and no other path is looked at.
+
+The index knows digests of files, not of their audio. When the folder was renamed and all of its files were retagged too, the audio of the files in the message tells whose they are. A first message that brings only new files then makes a new show.
+
+A show that lost all episodes to another one is removed. The row of an episode is never deleted by an import.
 
 ### Order and dates
 
-`published_at` orders the episodes of all shows. Within a show the day comes first (`published_on`, as the source states it, whatever its time zone), then season, number and time. When the date of one episode is a year alone or the time of its file, the days are left out of the order of the whole show. The time of a file is taken once and stays when the file changes. The members' routes answer no day (`publishedOn` is null) for such an episode, only the year. The administrators' routes answer the day of the file with its source (`dateSource`).
+`published_at` orders the episodes of all shows. Within a show the day comes first (`published_on`, as the source states it, whatever its time zone), then season, number and time. When the date of one episode is a year alone or the time of its file, the days are left out of the order of the whole show. Only episodes count that members see. Each list asks for this anew (`PodcastRows::UNDATED`), because a scan that finds a file gone publishes no message, and no import would renew a stored answer.
+
+The time of a file is taken once and stays when the file changes. The members' routes answer no day (`publishedOn` is null) for such an episode, only the year. The administrators' routes answer the day of the file with its source (`dateSource`).
 
 ### Covers
 
-Most programs write the picture of the show into every episode. [`PodcastCovers`](../../../src/SpokenAudio/Application/Service/PodcastCovers.php) keeps one image for each different picture of a show: an episode stores the digest of its picture (`cover_hash`), and episodes with the same digest share the image. An image is removed when no episode and no show shows it any more.
+Most programs write the picture of the show into every episode. [`PodcastCovers`](../../../src/SpokenAudio/Application/Service/PodcastCovers.php) keeps one image for each different picture of a show: an episode stores the digest of its picture (`cover_hash`), and episodes with the same digest share the image. An image is removed when no episode and no show shows it any more. A picture that cannot be stored is logged and tried again with the next import of the show; the others and the import go on.
+
+`CoverPicture` refuses pictures with a side over 30,000 pixels or more than 100 million, because a header can state any size.
 
 ### What members choose
 
@@ -162,7 +174,11 @@ Most programs write the picture of the show into every episode. [`PodcastCovers`
 
 Continue Listening for episodes is a route of its own, because an item of it can be an episode that was not started: a show with the oldest episode first, of which no episode is started, offers the one behind the episode that the member finished last (`isNext`).
 
+### The address of a feed
+
 The address of a feed is kept (`feed_url`) for a later import of feeds. Only administrators' routes answer it, because the address of a paid feed can hold the subscriber's key.
+
+Download programs also write it into other tags. `WebAddress::withoutFeed()` therefore takes the address that a file names out of every text of that file, its chapters and the files beside it, whatever scheme stands before it. A comment, description or subtitle that is nothing but web addresses counts as none, because some formats keep the comment and lose the address of the feed. Books follow the same rules.
 
 ## Members' Reads
 

@@ -34,7 +34,7 @@ final readonly class PodcastSidecars implements PodcastSidecarsInterface
             $facts = $facts->completedFrom(new ShowFacts(
                 title: $text('title'),
                 author: $text('author', 'artist', 'albumartist', 'studio'),
-                description: $text('plot', 'description', 'outline', 'review') |> SidecarFiles::plain(...),
+                description: $text('plot', 'description', 'outline', 'review') |> OutsideText::prose(...),
             ));
         }
 
@@ -83,10 +83,7 @@ final readonly class PodcastSidecars implements PodcastSidecarsInterface
     /** What yt-dlp knew of an episode when it saved it. */
     private static function fromInfo(?string $json): EpisodeFacts
     {
-        $data = json_decode(SidecarFiles::decoded($json), true);
-        if (!is_array($data)) {
-            return new EpisodeFacts();
-        }
+        $data = SidecarFiles::json($json);
         $value = static fn (string ...$keys): int|float|string|null => array_find(
             array_map(static fn (string $key): mixed => $data[$key] ?? null, $keys),
             static fn (mixed $value): bool => is_int($value) || is_float($value) || (is_string($value) && trim($value) !== ''),
@@ -100,7 +97,7 @@ final readonly class PodcastSidecars implements PodcastSidecarsInterface
                 ?? EpisodeDate::fromText($text('release_date', 'upload_date'), DateSource::Sidecar),
             season: self::number($text('season_number')),
             number: self::number($text('episode_number')),
-            description: $text('description') |> SidecarFiles::plain(...),
+            description: $text('description') |> OutsideText::prose(...),
             guid: $text('id'),
         );
     }
@@ -115,7 +112,7 @@ final readonly class PodcastSidecars implements PodcastSidecarsInterface
             date: EpisodeDate::fromText($text('aired', 'premiered', 'releasedate', 'pubdate', 'date'), DateSource::Sidecar),
             season: self::number($text('season')),
             number: self::number($text('episode')),
-            description: $text('plot', 'description', 'outline') |> SidecarFiles::plain(...),
+            description: $text('plot', 'description', 'outline') |> OutsideText::prose(...),
             guid: $text('guid', 'uniqueid'),
         );
     }

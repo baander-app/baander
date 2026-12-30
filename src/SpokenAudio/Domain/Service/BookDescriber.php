@@ -26,6 +26,10 @@ final readonly class BookDescriber
      */
     public function describe(BookFacts $described, array $tags, BookName $name, string $fileName): BookFacts
     {
+        foreach (array_column($tags, 'feedUrl') |> array_filter(...) |> array_unique(...) as $feed) {
+            $described = $described->withoutFeed($feed);
+        }
+
         return $described
             ->completedFrom($this->fromTags($tags))
             ->completedFrom(self::fromName($name))
@@ -61,7 +65,8 @@ final readonly class BookDescriber
     private static function fromName(BookName $name): BookFacts
     {
         return new BookFacts(
-            title: $name->title,
+            // A name of spaces and underscores alone reads as nothing.
+            title: mb_trim($name->title ?? '') === '' ? null : $name->title,
             authors: self::names([[$name->author ?? '']]) |> array_values(...),
             narrators: self::names([explode(',', $name->narrator ?? '')]) |> array_values(...),
             series: $name->series,

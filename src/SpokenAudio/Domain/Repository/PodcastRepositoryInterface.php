@@ -20,23 +20,27 @@ interface PodcastRepositoryInterface extends StoredAudioRepositoryInterface
 
     public function findShowInFolder(Uuid $libraryId, string $folder): ?PodcastShow;
 
-    /**
-     * The shows of which an episode is still in the folder: the last scan found its contents at its path.
-     *
-     * @param list<string> $ids
-     *
-     * @return array<string, true> by ID
-     */
-    public function findShowsInPlace(array $ids): array;
+    /** @return list<string> the paths of the episodes that are still in the folder of their show: the last scan found their contents there */
+    public function findPathsInPlace(string $showId): array;
 
     /**
+     * @param string $path of a folder on the disk
+     *
+     * @return list<string> the IDs of the shows whose episodes the last scan found below it
+     */
+    public function findShowsBelow(Uuid $libraryId, string $path): array;
+
+    /**
+     * Where the last scan found the contents of the episodes, wherever they were stored before.
+     *
      * @param list<string> $showIds
+     * @param string       $root    the library's folder
      *
-     * @return list<string> the paths of their episodes, also of those that are gone
+     * @return list<array{string, string, int}> the ID of a show, a directory below the root, and how many of its episodes are in it
      */
-    public function findPathsOfShows(array $showIds): array;
+    public function findDirectories(array $showIds, string $root): array;
 
-    /** What the episodes of a show that are there say of it. */
+    /** What the episodes of a show say of it, of those that are there and play. */
     public function survey(Uuid $showId): ShowSurvey;
 
     /**
@@ -75,4 +79,11 @@ interface PodcastRepositoryInterface extends StoredAudioRepositoryInterface
 
     /** @param list<Chapter> $chapters */
     public function replaceChapters(PodcastEpisode $episode, array $chapters): void;
+
+    /**
+     * Gives episodes the chapters that others have before the first one changes.
+     *
+     * @param array<string, string> $sources the ID of the episode with the chapters, by that of the one that gets them
+     */
+    public function copyChapters(array $sources): void;
 }

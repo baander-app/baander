@@ -37047,6 +37047,16 @@
                                 }
                             }
                         }
+                    },
+                    "404": {
+                        "description": "Show not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -37571,7 +37581,7 @@
                         }
                     },
                     "404": {
-                        "description": "Show not found",
+                        "description": "Show not found, or no episode of it can be played",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -56610,6 +56620,7 @@
                             },
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "asin": {
@@ -56763,6 +56774,7 @@
                             },
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "chapters": {
@@ -56881,6 +56893,7 @@
                         "properties": {
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "feedUrl": {
@@ -56927,6 +56940,7 @@
                         "properties": {
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "dateSource": {
@@ -57040,7 +57054,12 @@
                     "latestOn": {
                         "type": "string",
                         "format": "date",
-                        "description": "The day of the newest episode",
+                        "description": "The day of the newest episode; null when only its year is known",
+                        "nullable": true
+                    },
+                    "latestYear": {
+                        "type": "integer",
+                        "description": "The year of the newest episode; null for a show without episodes",
                         "nullable": true
                     },
                     "coverUrl": {
@@ -57058,6 +57077,7 @@
                     "author",
                     "episodeCount",
                     "latestOn",
+                    "latestYear",
                     "coverUrl",
                     "libraryPublicId"
                 ]
@@ -57073,6 +57093,7 @@
                         "properties": {
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "choice": {
@@ -57137,6 +57158,7 @@
                         "properties": {
                             "description": {
                                 "type": "string",
+                                "description": "Plain text, with line breaks",
                                 "nullable": true
                             },
                             "chapters": {

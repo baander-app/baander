@@ -14,6 +14,7 @@ use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\SpokenAudio\Application\Service\EpisodeFiling;
 use App\SpokenAudio\Application\Service\FileRecognition;
 use App\SpokenAudio\Application\Service\ShowDescription;
+use App\SpokenAudio\Application\Service\ShowPlacement;
 use App\SpokenAudio\Domain\Service\EpisodeDescriber;
 use App\SpokenAudio\Domain\Service\FileMatching;
 use App\SpokenAudio\Domain\Service\ShowDescriber;
@@ -71,7 +72,7 @@ final class PodcastFilingRace
             new FileRecognition($files, new FileMatching()),
             new ShowFolders(),
             new EpisodeDescriber(),
-            $describer,
+            new ShowPlacement($podcasts, $files, $describer),
             new ShowDescription($podcasts, $describer),
             new NativeClock(),
         );
@@ -79,7 +80,7 @@ final class PodcastFilingRace
         PartyCreationRace::transaction($manager, $beforeCommit)->run(static function () use ($podcasts, $filing, $libraryId, $folder, $prepare): void {
             $podcasts->lockLibrary($libraryId);
             [$file, $leftPaths] = $prepare($podcasts);
-            $filing->import($libraryId, new PreparedEpisodes($folder, $folder, new ShowFacts(), [$file], $leftPaths));
+            $filing->import($libraryId, new PreparedEpisodes(rtrim(self::ROOT, '/'), $folder, $folder, new ShowFacts(), [$file], $leftPaths));
         });
     }
 }

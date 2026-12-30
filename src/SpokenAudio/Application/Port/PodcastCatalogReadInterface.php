@@ -25,8 +25,8 @@ interface PodcastCatalogReadInterface
     /** Also answers a show without an episode that is there. */
     public function show(PublicId $id): ?ShowDetail;
 
-    /** @return SearchResult the episodes of a show, the newest first, also those that are gone; its items are {@see EpisodeDetail} */
-    public function episodesOf(PublicId $show, SearchOptions $options): SearchResult;
+    /** @return ?SearchResult the episodes of a show, the newest first, also those that are gone; its items are {@see EpisodeDetail}. Null for an unknown show */
+    public function episodesOf(PublicId $show, SearchOptions $options): ?SearchResult;
 
     public function episode(PublicId $id): ?EpisodeDetail;
 

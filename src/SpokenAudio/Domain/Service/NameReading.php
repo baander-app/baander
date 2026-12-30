@@ -34,10 +34,26 @@ final readonly class NameReading
         return preg_replace('/[\s_]+/u', ' ', $composed) |> strval(...) |> mb_trim(...);
     }
 
+    /** The name of the last folder of a path for a title: also when it consists of spaces and underscores alone. */
+    public static function folderTitle(string $folder): string
+    {
+        $name = self::last($folder);
+
+        return self::readable($name) ?: mb_trim(mb_scrub($name)) ?: "\"{$name}\"";
+    }
+
+    /** The name of a file for a title: without its extension, unless nothing but spaces and underscores would be left. */
+    public static function fileTitle(string $path): string
+    {
+        $stem = pathinfo($path, PATHINFO_FILENAME);
+
+        return self::readable($stem) !== '' ? $stem : self::last($path) |> mb_scrub(...) |> mb_trim(...);
+    }
+
     /** The name of the last folder of a path. */
     public static function lastFolder(string $folder): string
     {
-        return strrchr("/{$folder}", '/') |> strval(...) |> (static fn (string $name): string => substr($name, 1)) |> self::readable(...);
+        return self::last($folder) |> self::readable(...);
     }
 
     /** Orders paths folder by folder, by the value of the numbers in them and without regard to case. */
@@ -59,6 +75,11 @@ final readonly class NameReading
         preg_match_all('/\d+/', $name, $numbers);
 
         return implode('/', array_map(self::padded(...), $numbers[0]));
+    }
+
+    private static function last(string $path): string
+    {
+        return strrchr("/{$path}", '/') |> strval(...) |> (static fn (string $name): string => substr($name, 1));
     }
 
     private static function padded(string $digits): string

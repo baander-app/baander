@@ -17,7 +17,7 @@ use OpenApi\Spec as OA;
             type: 'object',
             properties: [
                 'publisher' => new OA\Schema(type: 'string', nullable: true),
-                'description' => new OA\Schema(type: 'string', nullable: true),
+                'description' => new OA\Schema(type: 'string', nullable: true, description: 'Plain text, with line breaks'),
                 'chapters' => new OA\Schema(type: 'array', items: new OA\Schema(ref: AudiobookChapterResource::class)),
                 'files' => new OA\Schema(
                     type: 'array',

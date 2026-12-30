@@ -18,7 +18,7 @@ use OpenApi\Spec as OA;
         new OA\Schema(
             type: 'object',
             properties: [
-                'description' => new OA\Schema(type: 'string', nullable: true),
+                'description' => new OA\Schema(type: 'string', nullable: true, description: 'Plain text, with line breaks'),
                 'dateSource' => new OA\Schema(type: 'string', enum: [DateSource::class], description: 'What tells the date. That of a `file` is the time at which it was written, which is uncertain'),
                 'guid' => new OA\Schema(type: 'string', nullable: true, description: 'The ID that the feed gives the episode'),
                 'path' => new OA\Schema(type: 'string', description: 'Below the folder of the library'),

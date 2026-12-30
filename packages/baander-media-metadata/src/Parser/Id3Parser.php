@@ -68,6 +68,8 @@ final class Id3Parser
     private ?string $version = null;
     /** @var array<string, list<string>> */
     private array $tags = [];
+    /** @var list<string> */
+    private array $namedComments = [];
     /** @var list<array{type: int, mimeType: string, description: string, imageData: string, imageSize: int}> */
     private array $pictures = [];
     private ChapterList $chapters;
@@ -161,6 +163,7 @@ final class Id3Parser
         $this->tags = [];
         $this->pictures = [];
         $this->chapters = new ChapterList();
+        $this->namedComments = [];
         $this->isValid = false;
         $this->version = null;
         if (strlen($bytes) < 10 || substr($bytes, 0, 3) !== self::ID3V2_SIGNATURE) {
@@ -192,6 +195,7 @@ final class Id3Parser
         }
         $this->version = "ID3v2.{$major}." . ord($bytes[4]);
         $this->parseFrames($data, $major, ($flags & 0x80) !== 0);
+        $this->addTag('COMMENT', $this->namedComments);
         $this->isValid = true;
     }
 
@@ -335,7 +339,8 @@ final class Id3Parser
     }
 
     /**
-     * Parse a COMM (comment) frame.
+     * Parse a COMM (comment) frame. The comment without a name is that of the listener, and comes
+     * before those that programs name.
      *
      * Structure: encoding (1) + language (3) + short description (terminated) + full text.
      */
@@ -346,9 +351,17 @@ final class Id3Parser
         }
 
         $strings = $this->decodeStrings(substr($data, 4), ord($data[0]));
-        array_shift($strings);
-
-        $this->addTag('COMMENT', self::values($strings, $majorVersion));
+        $name = array_shift($strings);
+        // iTunes keeps the volume and the gaps of the audio in such frames.
+        if (str_starts_with($name, 'iTun')) {
+            return;
+        }
+        $values = self::values($strings, $majorVersion);
+        if ($name === '') {
+            $this->addTag('COMMENT', $values);
+        } else {
+            array_push($this->namedComments, ...$values);
+        }
     }
 
     private function parsePictureFrame(string $data): void

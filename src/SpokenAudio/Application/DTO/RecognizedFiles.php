@@ -26,4 +26,21 @@ final readonly class RecognizedFiles
         public array $twins,
         public array $unread,
     ) {}
+
+    /**
+     * @param array<int, T> $filedAs the row of each found file
+     *
+     * @return array<string, string> the ID of the stored file from which one that was not read takes its chapters, by the ID of that one
+     */
+    public function copies(array $filedAs): array
+    {
+        $copies = [];
+        foreach ($this->twins as $index => $twin) {
+            if (!$twin->getId()->equals($filedAs[$index]->getId())) {
+                $copies[$filedAs[$index]->getId()->toString()] = $twin->getId()->toString();
+            }
+        }
+
+        return $copies;
+    }
 }

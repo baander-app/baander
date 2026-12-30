@@ -36,6 +36,9 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     /** The rows `episode` that are there and play, up to further conditions. */
     private const string PLAYABLE = 'FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id ' . PodcastRows::KNOWN . " WHERE episode.condition = 'readable' AND ";
 
+    /** The row `show` has an episode that is there and plays. */
+    private const string HAS_EPISODES = 'EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . " WHERE episode.show_id = show.id AND episode.condition = 'readable')";
+
     public function __construct(
         private Connection $connection,
         private EpisodeTimelineQuery $timelines,
@@ -46,8 +49,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     {
         [$named, $parameters] = AudiobookRows::named('show.search_key', $listing->options->getQuery());
         $parameters += ['library' => $listing->library?->toString(), 'libraries' => $scope->getLibraryIds(), 'playable' => true];
-        $has = 'EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . " WHERE episode.show_id = show.id AND episode.condition = 'readable')";
-        $from = "FROM podcast_shows show WHERE {$named} AND " . self::inScope($scope, 'show') . ' AND ' . self::inLibrary($listing->library, 'show') . " AND {$has}";
+        $from = "FROM podcast_shows show WHERE {$named} AND " . self::inScope($scope, 'show') . ' AND ' . self::inLibrary($listing->library, 'show') . ' AND ' . self::HAS_EPISODES;
         $newest = '(SELECT episode.published_at FROM podcast_episodes episode ' . PodcastRows::KNOWN . " WHERE episode.show_id = show.id AND episode.condition = 'readable'"
             . ' ORDER BY episode.published_at DESC LIMIT 1)';
         $order = match ($listing->order) {
@@ -57,7 +59,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
         };
         /** @var list<ShowRow> $rows */
         $rows = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', held.episodes, held.latest_on, picked.total ' . PodcastRows::SHOWS
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', picked.total ' . PodcastRows::SHOWS
             . " JOIN (SELECT show.id, row_number() OVER (ORDER BY {$order}) AS place, count(*) OVER () AS total {$from} ORDER BY place LIMIT :limit OFFSET :offset) picked"
             . ' ON picked.id = show.id ORDER BY picked.place',
             $parameters + ['limit' => $listing->options->getLimit(), 'offset' => $listing->options->getOffset()],
@@ -71,7 +73,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     {
         /** @var (ShowRow&array{oldest_first: bool, speed: ?int})|null $row */
         $row = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, held.episodes, held.latest_on, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed '
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, COALESCE(choice.oldest_first, FALSE) AS oldest_first, choice.speed '
             . PodcastRows::SHOWS . ' LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member'
             . ' WHERE show.public_id = :id AND held.episodes > 0 AND ' . self::inScope($scope, 'show'),
             ['id' => $id->toString(), 'member' => $member->toString(), 'libraries' => $scope->getLibraryIds(), 'playable' => true],
@@ -86,10 +88,11 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     #[\Override]
     public function episodesOf(PublicId $show, SearchOptions $options, LibraryReadScope $scope, Uuid $member): ?SearchResult
     {
-        /** @var array{id: string, oldest_first: bool}|null $row */
+        /** @var array{id: string, oldest_first: bool, undated: bool}|null $row */
         $row = $this->rows(
-            'SELECT show.id, COALESCE(choice.oldest_first, FALSE) AS oldest_first FROM podcast_shows show'
-            . ' LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member WHERE show.public_id = :show AND ' . self::inScope($scope, 'show'),
+            'SELECT show.id, COALESCE(choice.oldest_first, FALSE) AS oldest_first, ' . PodcastRows::UNDATED . ' AS undated FROM podcast_shows show'
+            . ' LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id AND choice.user_id = :member'
+            . ' WHERE show.public_id = :show AND ' . self::HAS_EPISODES . ' AND ' . self::inScope($scope, 'show'),
             ['show' => $show->toString(), 'member' => $member->toString(), 'libraries' => $scope->getLibraryIds()],
         )[0] ?? null;
         if ($row === null) {
@@ -99,7 +102,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
 
         return $this->page(
             self::PLAYABLE . "episode.show_id = :show AND {$named}",
-            PodcastRows::order($row['oldest_first']),
+            PodcastRows::order($row['oldest_first'], $row['undated']),
             $parameters + ['show' => $row['id']],
             $options,
             $member,
@@ -136,9 +139,12 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
     #[\Override]
     public function continueListening(SearchOptions $options, LibraryReadScope $scope, Uuid $member): SearchResult
     {
-        $order = implode(', ', PodcastRows::ORDER);
+        // The rows of two episodes are compared, so the day keeps its place in them where it does not count.
+        $day = "CASE WHEN dates.undated THEN CAST('-infinity' AS date) ELSE episode.published_on END";
+        $order = implode(', ', [$day, ...PodcastRows::ORDER]);
         $lastOrder = str_replace('episode.', 'finished.', $order);
         $known = PodcastRows::KNOWN;
+        $undated = PodcastRows::UNDATED;
         $inScope = self::inScope($scope, 'episode');
         $offered = <<<SQL
             WITH started AS (
@@ -154,6 +160,7 @@ final readonly class MemberPodcastQuery implements MemberPodcastsInterface
                 SELECT next.id, last.finished_at, TRUE
                 FROM podcast_show_choices choice
                 JOIN podcast_shows show ON show.id = choice.show_id
+                CROSS JOIN LATERAL (SELECT {$undated} AS undated) dates
                 CROSS JOIN LATERAL (
                     SELECT listening.finished_at, ROW({$lastOrder}) AS place
                     FROM podcast_episodes finished

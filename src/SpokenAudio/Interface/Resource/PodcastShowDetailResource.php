@@ -15,7 +15,7 @@ use OpenApi\Spec as OA;
         new OA\Schema(
             type: 'object',
             properties: [
-                'description' => new OA\Schema(type: 'string', nullable: true),
+                'description' => new OA\Schema(type: 'string', nullable: true, description: 'Plain text, with line breaks'),
                 'choice' => new OA\Schema(ref: PodcastShowChoiceResource::class),
             ],
             required: ['description', 'choice'],

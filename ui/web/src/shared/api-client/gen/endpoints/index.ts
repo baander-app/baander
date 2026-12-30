@@ -10063,7 +10063,10 @@ export interface AudiobookFileResource {
 export type AdministeredAudiobookResource = AudiobookSummaryResource & ({
   /** @nullable */
   publisher: string | null;
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   /** @nullable */
   asin: string | null;
@@ -10193,7 +10196,10 @@ export type AudiobookDetailResourceFilesItem = {
 export type AudiobookDetailResource = AudiobookResource & ({
   /** @nullable */
   publisher: string | null;
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   chapters: AudiobookChapterResource[];
   /** @minItems 1 */
@@ -10225,10 +10231,15 @@ export interface PodcastShowResource {
      */
   episodeCount: number;
   /**
-     * The day of the newest episode
+     * The day of the newest episode; null when only its year is known
      * @nullable
      */
   latestOn: string | null;
+  /**
+     * The year of the newest episode; null for a show without episodes
+     * @nullable
+     */
+  latestYear: number | null;
   /** @nullable */
   coverUrl: string | null;
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
@@ -10239,7 +10250,10 @@ export interface PodcastShowResource {
  * A podcast show with what administrators corrected
  */
 export type AdministeredPodcastShowResource = PodcastShowResource & ({
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   /**
      * The address of the feed that the files name. It can hold a key of the subscriber
@@ -10341,7 +10355,10 @@ export interface PodcastEpisodeSummaryResource {
  * A podcast episode with its file and with what administrators corrected
  */
 export type AdministeredPodcastEpisodeResource = PodcastEpisodeSummaryResource & ({
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   /** What tells the date. That of a `file` is the time at which it was written, which is uncertain */
   dateSource: AdministeredPodcastEpisodeResourceDateSource;
@@ -10398,7 +10415,10 @@ export interface PodcastShowChoiceResource {
  * A podcast show as a member sees it
  */
 export type PodcastShowDetailResource = PodcastShowResource & ({
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   choice: PodcastShowChoiceResource;
 });
@@ -10414,7 +10434,10 @@ export type PodcastEpisodeResource = PodcastEpisodeSummaryResource & {
  * A podcast episode with its description and chapters
  */
 export type PodcastEpisodeDetailResource = PodcastEpisodeResource & ({
-  /** @nullable */
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
   description: string | null;
   chapters: AudiobookChapterResource[];
 });

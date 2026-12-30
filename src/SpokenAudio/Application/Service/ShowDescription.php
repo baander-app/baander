@@ -29,8 +29,9 @@ final readonly class ShowDescription
         if ($survey->episodes === 0) {
             return;
         }
-        $name = ($folderName ?? NameReading::lastFolder($show->getFolder() ?? '')) ?: (string) $show->getFacts()->title;
-        if ($show->describe($this->describer->describe($described, $survey, $name), $described, !$survey->everyDayIsKnown)) {
+        $folder = $show->getFolder() ?? '';
+        $name = $folderName ?? ($folder === '' ? (string) $show->getFacts()->title : NameReading::folderTitle($folder));
+        if ($show->describe($this->describer->describe($described, $survey, $name), $described)) {
             $this->podcasts->saveShow($show);
         }
     }

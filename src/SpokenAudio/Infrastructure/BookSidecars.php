@@ -30,11 +30,11 @@ final readonly class BookSidecars implements BookSidecarsInterface
         $package = array_find($names, static fn (string $name): bool => str_ends_with(strtolower($name), '.opf'));
         $readers = preg_split('/[\r\n,;]+/', $text($names['reader.txt'] ?? null));
 
-        return self::fromJson($text($names['metadata.json'] ?? null))
+        return ($this->files->contents($libraryId, $folder, $names['metadata.json'] ?? null) |> self::fromJson(...))
             ->completedFrom($this->files->contents($libraryId, $folder, $package) |> self::fromPackage(...))
             ->completedFrom(new BookFacts(
                 narrators: OutsideText::cleanAll((array) $readers),
-                description: $text($names['desc.txt'] ?? null) |> OutsideText::clean(...),
+                description: $text($names['desc.txt'] ?? null) |> OutsideText::prose(...),
             ))
             ->cut();
     }
@@ -54,12 +54,9 @@ final readonly class BookSidecars implements BookSidecarsInterface
     }
 
     /** The `metadata.json` of Audiobookshelf. */
-    private static function fromJson(string $json): BookFacts
+    private static function fromJson(?string $json): BookFacts
     {
-        $data = json_decode($json, true);
-        if (!is_array($data)) {
-            return new BookFacts();
-        }
+        $data = SidecarFiles::json($json);
         $text = static fn (string $key): ?string => is_scalar($data[$key] ?? null) ? OutsideText::clean((string) $data[$key]) : null;
         $list = static fn (string $key): array => OutsideText::cleanAll((array) ($data[$key] ?? []));
         $series = $list('series')[0] ?? null;
@@ -74,7 +71,7 @@ final readonly class BookSidecars implements BookSidecarsInterface
             place: $isPlaced ? $match['place'] : null,
             year: self::year($text('publishedYear')),
             publisher: $text('publisher'),
-            description: SidecarFiles::plain($text('description')),
+            description: OutsideText::prose($text('description')),
             asin: $text('asin'),
             isbn: $text('isbn'),
         );
@@ -116,7 +113,7 @@ final readonly class BookSidecars implements BookSidecarsInterface
             place: $series === null || !is_numeric($place) ? null : (string) (float) $place,
             year: self::year($first('date')),
             publisher: $first('publisher'),
-            description: SidecarFiles::plain($first('description')),
+            description: OutsideText::prose($first('description')),
             asin: $identifier('asin', 'mobi-asin', 'amazon', 'audible'),
             isbn: $identifier('isbn'),
         );

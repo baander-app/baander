@@ -10,6 +10,7 @@ use App\SpokenAudio\Domain\ValueObject\ShowFacts;
 final readonly class PreparedEpisodes
 {
     /**
+     * @param string                       $root       the library's folder
      * @param string                       $folder     of the show, below the library's
      * @param string                       $folderName which names a show that nothing else names
      * @param ShowFacts                    $described  what the files in the folder say of the show
@@ -18,6 +19,7 @@ final readonly class PreparedEpisodes
      * @param array<string, BesideEpisode> $beside     by the path of the audio file
      */
     public function __construct(
+        public string $root,
         public string $folder,
         public string $folderName,
         public ShowFacts $described,
@@ -25,6 +27,12 @@ final readonly class PreparedEpisodes
         public array $leftPaths = [],
         public array $beside = [],
     ) {}
+
+    /** The folder of the show on the disk. */
+    public function path(): string
+    {
+        return rtrim("{$this->root}/{$this->folder}", '/');
+    }
 
     /** @param array<string, BesideEpisode> $beside */
     public function beside(array $beside): self

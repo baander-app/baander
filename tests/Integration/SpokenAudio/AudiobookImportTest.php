@@ -30,6 +30,7 @@ use App\Tests\Fixtures\Messaging\CancelAtCheckpoint;
 use App\Tests\Fixtures\SpokenAudio\SpokenMp3;
 use App\Transcode\Application\Exception\MediaProbeTimeoutException;
 use App\Transcode\Application\Port\Sound\AudioDigestPort;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -526,6 +527,39 @@ final class AudiobookImportTest extends KernelTestCase
         $this->scanAndImport();
 
         self::assertSame([['Arrival', 0, 5000], ['Winter', 5000, 12000]], $this->chapters());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAKeptCopyOfAnEditedFileKeepsTheFormerChapters(bool $copyFirst): void
+    {
+        $this->mp3('Pier/pier.mp3', 'a', ['album' => 'Pier'], chapters: ['Old one', 'Old two']);
+        $this->scanAndImport();
+
+        new Filesystem()->copy($this->root . '/Pier/pier.mp3', $this->root . '/Copy/original.mp3');
+        $this->mp3('Pier/pier.mp3', 'a', ['album' => 'Pier'], chapters: ['New one', 'New two', 'New three']);
+        $files = array_merge(...array_column($this->scan(), 'files'));
+        $message = new FilesDiscovered($this->library->getId(), LibraryType::Audiobook->value, $this->root, $files);
+        $names = ['Pier/pier.mp3', 'Copy/original.mp3'];
+        $this->import(self::part($message, $copyFirst ? array_reverse($names) : $names));
+
+        $titles = fn (string $path): array => $this->connection()->fetchFirstColumn(
+            'SELECT chapter.title FROM audiobook_chapters chapter JOIN audiobook_files file ON file.id = chapter.file_id WHERE file.relative_path = ? ORDER BY chapter.position',
+            [$path],
+        );
+        self::assertSame(['Old one', 'Old two'], $titles('Copy/original.mp3'));
+        self::assertSame(['New one', 'New two', 'New three'], $titles('Pier/pier.mp3'));
+    }
+
+    public function testBooksWithoutALetterInTheirNamesAreImported(): void
+    {
+        $this->mp3(' .mp3', 'b');
+        $this->mp3('_/_.mp3', 'd');
+        $this->mp3('Winter/.mp3', 'e');
+
+        $this->scanAndImport();
+
+        self::assertEqualsCanonicalizing(['.mp3', '_.mp3', 'Winter'], array_column($this->books(), 'title'));
     }
 
     public function testAFullRescanReadsANewCueSheet(): void

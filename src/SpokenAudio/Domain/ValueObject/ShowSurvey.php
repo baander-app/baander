@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Domain\ValueObject;
 
-/** What the episodes of a show say of it, of those that are there. */
+/** What the episodes of a show say of it, of those that are there and play. */
 final readonly class ShowSurvey
 {
     /**
@@ -19,6 +19,5 @@ final readonly class ShowSurvey
         public ?array $author = null,
         public ?array $feedUrl = null,
         public ?string $coverHash = null,
-        public bool $everyDayIsKnown = true,
     ) {}
 }

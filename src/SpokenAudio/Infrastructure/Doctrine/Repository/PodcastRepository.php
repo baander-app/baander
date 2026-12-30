@@ -64,26 +64,44 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
     }
 
     #[\Override]
-    public function findShowsInPlace(array $ids): array
+    public function findPathsInPlace(string $showId): array
     {
-        $found = $ids === [] ? [] : $this->entityManager->getConnection()->fetchFirstColumn(
-            // SQL because DQL cannot join tables without an association on more than an ID.
-            'SELECT DISTINCT show.id FROM podcast_shows show JOIN podcast_episodes episode ON episode.show_id = show.id ' . self::PRESENT
-            . " AND known.hash = episode.hash WHERE show.id IN (:shows) AND (show.folder = '' OR starts_with(episode.relative_path, show.folder || '/'))",
-            ['shows' => $ids],
-            ['shows' => ArrayParameterType::STRING],
+        // SQL because DQL cannot join tables without an association on more than an ID.
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            'SELECT episode.path FROM podcast_shows show JOIN podcast_episodes episode ON episode.show_id = show.id ' . self::PRESENT
+            . " AND known.hash = episode.hash WHERE show.id = :show AND (show.folder = '' OR starts_with(episode.relative_path, show.folder || '/')) ORDER BY episode.id",
+            ['show' => $showId],
         );
-
-        return array_fill_keys($found, true);
     }
 
     #[\Override]
-    public function findPathsOfShows(array $showIds): array
+    public function findShowsBelow(Uuid $libraryId, string $path): array
     {
-        return $showIds === [] ? [] : $this->entityManager
-            ->createQuery('SELECT e.path FROM ' . PodcastEpisodeEntity::class . ' e WHERE e.showId IN (:shows) AND e.path IS NOT NULL')
-            ->setParameter('shows', $showIds)
-            ->getSingleColumnResult();
+        return $this->entityManager->getConnection()->fetchFirstColumn(
+            <<<'SQL'
+                SELECT DISTINCT episode.show_id
+                FROM library_file_index known
+                JOIN podcast_episodes episode ON episode.library_id = known.library_id AND episode.hash = known.hash
+                WHERE known.library_id = :library AND known.available AND starts_with(known.path, :folder)
+                SQL,
+            ['library' => $libraryId->toString(), 'folder' => "{$path}/"],
+        );
+    }
+
+    #[\Override]
+    public function findDirectories(array $showIds, string $root): array
+    {
+        return $showIds === [] ? [] : $this->entityManager->getConnection()->fetchAllNumeric(
+            <<<'SQL'
+                SELECT episode.show_id, regexp_replace(substr(known.path, length(CAST(:root AS text)) + 1), '/[^/]*$', ''), count(DISTINCT episode.id)
+                FROM podcast_episodes episode
+                JOIN library_file_index known ON known.library_id = episode.library_id AND known.hash = episode.hash AND known.available
+                WHERE episode.show_id IN (:shows)
+                GROUP BY 1, 2
+                SQL,
+            ['shows' => $showIds, 'root' => $root],
+            ['shows' => ArrayParameterType::STRING],
+        ) |> (static fn (array $rows): array => array_map(static fn (array $row): array => [$row[0], ltrim($row[1], '/'), $row[2]], $rows));
     }
 
     #[\Override]
@@ -96,15 +114,10 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
         $row = (array) $this->entityManager->getConnection()->fetchAssociative(
             'WITH present AS (SELECT '
             . "episode.tags -> 'album' AS album, COALESCE(episode.tags -> 'albumArtists', episode.tags -> 'artists') AS author, episode.tags -> 'feedUrl' AS feed_url,"
-            . ' episode.cover_hash, episode.date_source FROM podcast_episodes episode ' . self::PRESENT . ' WHERE episode.show_id = :show) '
-            . 'SELECT (SELECT count(*) FROM present) AS episodes, NOT EXISTS (SELECT 1 FROM present WHERE date_source IN (:uncertain)) AS every_day_is_known, '
+            . ' episode.cover_hash FROM podcast_episodes episode ' . self::PRESENT . " WHERE episode.show_id = :show AND episode.condition = 'readable') "
+            . 'SELECT (SELECT count(*) FROM present) AS episodes, '
             . implode(', ', array_map($most, ['album', 'author', 'feed_url', 'cover_hash'])),
-            [
-                'show' => $showId->toString(),
-                'uncertain' => array_filter(DateSource::cases(), static fn (DateSource $source): bool => !$source->statesTheDay())
-                    |> (static fn (array $sources): array => array_column($sources, 'value')),
-            ],
-            ['uncertain' => ArrayParameterType::STRING],
+            ['show' => $showId->toString()],
         );
         $value = /** @return array{mixed, int}|null */ static fn (string $column): ?array => $row[$column] === null
             ? null
@@ -117,7 +130,6 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
             author: $author === null ? null : [implode(', ', $author[0]), $author[1]],
             feedUrl: $value('feed_url'),
             coverHash: $value('cover_hash')[0] ?? null,
-            everyDayIsKnown: (bool) $row['every_day_is_known'],
         );
     }
 
@@ -193,7 +205,7 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
         $state = $show->getState();
         $this->entityManager->createQuery(
             'UPDATE ' . PodcastShowEntity::class . ' s SET s.folder = :folder, s.title = :title, s.author = :author, s.description = :description, s.feedUrl = :feed,'
-            . ' s.described = :described, s.lockedFields = :locked, s.orderedByNumber = :byNumber, s.coverImageId = :cover, s.coverHash = :coverHash,'
+            . ' s.described = :described, s.lockedFields = :locked, s.coverImageId = :cover, s.coverHash = :coverHash,'
             . ' s.searchKey = :searchKey, s.updatedAt = :updated WHERE s.id = :id',
         )
             ->setParameter('folder', $state->folder)
@@ -203,7 +215,6 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
             ->setParameter('feed', $state->facts->feedUrl)
             ->setParameter('described', $state->described->toArray(), Types::JSON)
             ->setParameter('locked', array_column($state->lockedFields, 'value'), Types::JSON)
-            ->setParameter('byNumber', $state->orderedByNumber, Types::BOOLEAN)
             ->setParameter('cover', $state->coverImageId?->toString())
             ->setParameter('coverHash', $state->coverHash)
             ->setParameter('searchKey', PodcastShowEntity::searchKey($state->facts))
@@ -283,6 +294,12 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
         ChapterRows::insert($this->entityManager->getConnection(), 'podcast_chapters', 'episode_id', $episode->getId(), $chapters);
     }
 
+    #[\Override]
+    public function copyChapters(array $sources): void
+    {
+        ChapterRows::copy($this->entityManager->getConnection(), 'podcast_chapters', 'episode_id', $sources);
+    }
+
     private function insert(object $row): void
     {
         $this->entityManager->persist($row);
@@ -309,7 +326,6 @@ final readonly class PodcastRepository implements PodcastRepositoryInterface
             facts: new ShowFacts($row['title'], $row['author'], $row['description'], $row['feedUrl']),
             described: ShowFacts::fromArray($row['described']),
             lockedFields: array_map(ShowField::from(...), $row['lockedFields']),
-            orderedByNumber: $row['orderedByNumber'],
             coverImageId: $row['coverImageId'],
             coverHash: $row['coverHash'],
             createdAt: $row['createdAt'],

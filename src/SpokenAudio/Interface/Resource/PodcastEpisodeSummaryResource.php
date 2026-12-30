@@ -7,7 +7,6 @@ namespace App\SpokenAudio\Interface\Resource;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Interface\Resource\AbstractResource;
 use App\SpokenAudio\Application\Query\EpisodeSummary;
-use App\SpokenAudio\Domain\ValueObject\DateSource;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
@@ -47,8 +46,8 @@ final class PodcastEpisodeSummaryResource extends AbstractResource
             'publicId' => $source->publicId,
             'title' => $source->facts->title,
             'show' => ['publicId' => $source->showPublicId, 'title' => $source->showTitle],
-            'publishedOn' => $date?->source === DateSource::Year ? null : $date?->day,
-            'year' => (int) $date?->day,
+            'publishedOn' => $date?->statedDay(),
+            'year' => (int) $date?->year(),
             'season' => $source->facts->season,
             'number' => $source->facts->number,
             'durationMs' => $source->length,

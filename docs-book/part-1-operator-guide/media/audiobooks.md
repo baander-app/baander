@@ -64,7 +64,7 @@ Chapters come from the audio file, or from a cue sheet beside it with the same n
 
 These files count only for a book that has its folder to itself. A change of them is found by the next scan. Text files may be in UTF-8, UTF-16 or Windows-1252.
 
-A description is cut after 20,000 characters, and every other text after 500.
+A description is cut after 20,000 characters, and every other text after 500. HTML in descriptions becomes plain text.
 
 ## Changes on disk
 

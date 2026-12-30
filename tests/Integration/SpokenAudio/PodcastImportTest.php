@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Integration\SpokenAudio;
 
 use App\Library\Domain\ValueObject\LibraryType;
+use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\Model\Uuid;
+use App\SpokenAudio\Application\Command\CorrectShowCommand;
+use App\SpokenAudio\Application\Command\ShowChange;
 use App\SpokenAudio\Application\Port\AudioFileReaderInterface;
 use App\SpokenAudio\Application\DTO\ReadAudioFile;
 use App\Transcode\Application\Exception\MediaProbeTimeoutException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -312,6 +317,148 @@ final class PodcastImportTest extends KernelTestCase
         self::assertCount(5, $this->episodes('title'));
     }
 
+    /** A name can consist of spaces and underscores, which separate words in others. */
+    public function testFilesAndFoldersWithoutALetterInTheirNamesAreImportedUnderTheirRawNames(): void
+    {
+        foreach (['_', '', ' ', "\u{3000}", 'Good'] as $name) {
+            $this->mp3("Harbour/{$name}.mp3", "file {$name}");
+        }
+        $this->mp3('_/Pier.mp3', 'a');
+        $this->mp3('Publisher/___/Pier.mp3', 'b', ['album' => 'Sea Notes']);
+        $this->mp3(' /Pier.mp3', 'c');
+
+        $this->scanAndImport();
+
+        self::assertSame(['" "', 'Harbour', 'Sea Notes', '_'], array_column($this->shows(), 0));
+        self::assertEqualsCanonicalizing(
+            ['_.mp3', '.mp3', '.mp3', '.mp3', 'Good'],
+            $this->column("SELECT title FROM podcast_episodes WHERE relative_path LIKE 'Harbour/%'"),
+        );
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testARenamedShowKeepsItsCorrectionsWhenAnotherOneTakesItsFolder(bool $newOneFirst): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Harbour/2.mp3', 'b');
+        $this->scanAndImport();
+        $chosen = $this->correctAndChoose('Harbour');
+
+        new Filesystem()->rename($this->root . '/Harbour', $this->root . '/Harbour Talk');
+        $this->mp3('Harbour/New.mp3', 'c');
+        $messages = array_column($this->scan(), null, 'directory');
+        ksort($messages);
+        self::assertSame([$this->root . '/Harbour', $this->root . '/Harbour Talk'], array_keys($messages));
+        array_map($this->import(...), $newOneFirst ? $messages : array_reverse($messages));
+
+        self::assertSame([['Corrected', 'Harbour Talk', $chosen], ['Harbour', 'Harbour', null], ['Other', 'Other', null]], $this->showsWithChoices());
+        self::assertSame([$chosen, $chosen], $this->column("SELECT show_id FROM podcast_episodes WHERE relative_path LIKE 'Harbour Talk/%'"));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testARenamedShowKeepsItsCorrectionsWhenItsFirstMessageHoldsNewEpisodesOnly(bool $newOnesFirst): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        $this->mp3('Harbour/1.mp3', 'a');
+        $this->mp3('Harbour/2.mp3', 'b');
+        $this->scanAndImport();
+        $chosen = $this->correctAndChoose('Harbour');
+
+        new Filesystem()->rename($this->root . '/Harbour', $this->root . '/Harbour Talk');
+        $this->mp3('Harbour Talk/Season 2/3.mp3', 'c');
+        [$message] = $this->scan();
+        $parts = [self::part($message, ['Harbour Talk/Season 2/3.mp3']), self::part($message, ['Harbour Talk/1.mp3', 'Harbour Talk/2.mp3'])];
+        array_map($this->import(...), $newOnesFirst ? $parts : array_reverse($parts));
+
+        self::assertSame([['Corrected', 'Harbour Talk', $chosen], ['Other', 'Other', null]], $this->showsWithChoices());
+        self::assertCount(4, $this->episodes('title'));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAShowGoesWithTheFolderThatGotMostOfItsEpisodes(bool $smallFolderFirst): void
+    {
+        $this->mp3('Other/01.mp3', 'other');
+        foreach ([1, 2, 3] as $number) {
+            $this->mp3("Harbour/{$number}.mp3", "a{$number}");
+        }
+        $this->scanAndImport();
+        $chosen = $this->correctAndChoose('Harbour');
+
+        foreach (['1' => 'Boats', '2' => 'Piers', '3' => 'Piers'] as $number => $folder) {
+            new Filesystem()->mkdir("{$this->root}/{$folder}");
+            new Filesystem()->rename("{$this->root}/Harbour/{$number}.mp3", "{$this->root}/{$folder}/{$number}.mp3");
+        }
+        new Filesystem()->remove($this->root . '/Harbour');
+        $messages = array_column($this->scan(), null, 'directory');
+        ksort($messages);
+        array_map($this->import(...), $smallFolderFirst ? $messages : array_reverse($messages));
+
+        self::assertSame([['Boats', 'Boats', null], ['Corrected', 'Piers', $chosen], ['Other', 'Other', null]], $this->showsWithChoices());
+    }
+
+    public function testAPictureThatCannotBeStoredHoldsUpNeitherTheOthersNorTheImport(): void
+    {
+        // The header of a picture can state any size.
+        $impossible = "\x89PNG\r\n\x1A\n" . pack('N', 13) . 'IHDR' . pack('N2', 4_294_967_295, 1) . "\x08\x02\0\0\0" . pack('N', 0);
+        foreach ([1, 2, 3] as $number) {
+            $this->mp3("Harbour/{$number}.mp3", "a{$number}");
+            $this->file("Harbour/{$number}.png", $number === 1 ? $impossible : self::picture(100 + $number));
+        }
+        $this->mp3('Harbour/4.mp3', 'a4', picture: self::picture(50));
+        $this->file('Harbour/folder.jpg', self::picture(250));
+        $reader = self::getContainer()->get(AudioFileReaderInterface::class);
+        $failing = $this->createStub(AudioFileReaderInterface::class);
+        $failing->method('read')->willReturnCallback($reader->read(...));
+        $failing->method('picture')->willThrowException(new RuntimeException('The disk is full.'));
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        self::getContainer()->set(AudioFileReaderInterface::class, $failing);
+
+        $this->scanAndImport();
+
+        self::assertSame([[false, false], [true, true], [true, true], [true, false]], $this->episodes('cover_hash IS NOT NULL, cover_image_id IS NOT NULL', 'sort_key'));
+        self::assertNotNull($this->connection()->fetchOne('SELECT cover_image_id FROM podcast_shows'));
+
+        self::ensureKernelShutdown();
+        self::bootKernel();
+        $this->mp3('Harbour/5.mp3', 'a5');
+        $this->scanAndImport();
+        self::assertSame([false, true, true, true, false], array_column($this->episodes('cover_image_id IS NOT NULL', 'sort_key'), 0), 'The next import tries it again.');
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testAKeptCopyOfAnEditedFileKeepsTheFormerChaptersAndPicture(bool $copyFirst): void
+    {
+        $this->mp3('Harbour/pier.mp3', 'a', picture: self::picture(100), chapters: ['Old one', 'Old two']);
+        $this->scanAndImport();
+        $before = $this->connection()->fetchOne('SELECT cover_hash FROM podcast_episodes');
+
+        new Filesystem()->copy($this->root . '/Harbour/pier.mp3', $this->root . '/Harbour/original.mp3');
+        $this->mp3('Harbour/pier.mp3', 'a', picture: self::picture(200), chapters: ['New one', 'New two', 'New three']);
+        [$message] = $this->scan();
+        $names = ['Harbour/pier.mp3', 'Harbour/original.mp3'];
+        $this->import(self::part($message, $copyFirst ? array_reverse($names) : $names));
+
+        self::assertSame(['Old one', 'Old two'], $this->chapterTitles('original'));
+        self::assertSame(['New one', 'New two', 'New three'], $this->chapterTitles('pier'));
+        $covers = $this->connection()->fetchAllKeyValue('SELECT title, cover_hash FROM podcast_episodes');
+        self::assertSame($before, $covers['original']);
+        self::assertNotSame($before, $covers['pier']);
+
+        // The two have the same audio, so each path keeps its row and takes the contents of the other.
+        new Filesystem()->rename($this->root . '/Harbour/pier.mp3', $this->root . '/x.mp3');
+        new Filesystem()->rename($this->root . '/Harbour/original.mp3', $this->root . '/Harbour/pier.mp3');
+        new Filesystem()->rename($this->root . '/x.mp3', $this->root . '/Harbour/original.mp3');
+        $this->scanAndImport();
+        self::assertSame([['New one', 'New two', 'New three'], ['Old one', 'Old two']], [$this->chapterTitles('original'), $this->chapterTitles('pier')]);
+        self::assertSame($covers['pier'], $this->connection()->fetchOne("SELECT cover_hash FROM podcast_episodes WHERE title = 'original'"));
+    }
+
     public function testTheEpisodesOfAShowShareOneImageOfTheirPictureAndTheFolderSetsThatOfTheShow(): void
     {
         $this->mp3('Harbour/1.mp3', 'a', picture: self::picture(100));
@@ -360,7 +507,8 @@ final class PodcastImportTest extends KernelTestCase
 
         $this->scanAndImport();
 
-        self::assertSame([[500, 500, 20_000, 500, 'file']], $this->connection()->fetchAllNumeric(
+        // The cut leaves a space at the end, which goes too.
+        self::assertSame([[500, 500, 19_999, 500, 'file']], $this->connection()->fetchAllNumeric(
             'SELECT length(show.title), length(episode.title), length(episode.description), length(guid), date_source FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id WHERE episode.title LIKE \'Endless%\'',
         ));
         self::assertNull($this->connection()->fetchOne('SELECT feed_url FROM podcast_shows'));
@@ -392,10 +540,40 @@ final class PodcastImportTest extends KernelTestCase
         self::assertSame(['2'], array_column($this->episodes('title'), 0));
     }
 
+    /** Corrects the title of a show and lets a member choose its order. */
+    private function correctAndChoose(string $title): string
+    {
+        [$id, $publicId] = $this->connection()->fetchNumeric('SELECT id, public_id FROM podcast_shows WHERE title = ?', [$title]) ?: ['', ''];
+        $this->dispatch(new CorrectShowCommand(PublicId::fromString($publicId), new ShowChange(['title' => 'Corrected'])));
+        $member = Uuid::v7()->toString();
+        $this->connection()->executeStatement(
+            "INSERT INTO users (id, public_id, name, email, password, created_at, updated_at) VALUES (?, ?, 'Member', ?, 'test-only', now(), now())",
+            [$member, new PublicId()->toString(), $member . '@baander.app'],
+        );
+        $this->connection()->executeStatement('INSERT INTO podcast_show_choices (user_id, show_id, oldest_first) VALUES (?, ?, TRUE)', [$member, $id]);
+
+        return $id;
+    }
+
+    /** @return list<array{string, ?string, ?string}> title, folder, and the ID of a show for which a member chose something, by title */
+    private function showsWithChoices(): array
+    {
+        return $this->connection()->fetchAllNumeric('SELECT title, folder, choice.show_id FROM podcast_shows show LEFT JOIN podcast_show_choices choice ON choice.show_id = show.id ORDER BY title COLLATE "C"');
+    }
+
+    /** @return list<?string> */
+    private function chapterTitles(string $episode): array
+    {
+        return $this->connection()->fetchFirstColumn(
+            'SELECT chapter.title FROM podcast_chapters chapter JOIN podcast_episodes episode ON episode.id = chapter.episode_id WHERE episode.title = ? ORDER BY chapter.position',
+            [$episode],
+        );
+    }
+
     /** @return list<array{string, ?string, ?string, ?string}> title, author, feed and folder, by title */
     private function shows(): array
     {
-        return $this->connection()->fetchAllNumeric('SELECT title, author, feed_url, folder FROM podcast_shows ORDER BY title');
+        return $this->connection()->fetchAllNumeric('SELECT title, author, feed_url, folder FROM podcast_shows ORDER BY title COLLATE "C"');
     }
 
     /** @return list<list<mixed>> */

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Domain\ValueObject;
 
+use App\SpokenAudio\Domain\Service\WebAddress;
+
 /** What a source says of a podcast show; null where it says nothing. */
 final readonly class ShowFacts
 {
@@ -34,6 +36,17 @@ final readonly class ShowFacts
         }
 
         return clone($this, $values);
+    }
+
+    /** Leaves the address of a feed out of what members read. */
+    public function withoutFeed(?string $feed): self
+    {
+        return new self(
+            WebAddress::withoutFeed($this->title, $feed),
+            WebAddress::withoutFeed($this->author, $feed),
+            WebAddress::withoutFeed($this->description, $feed),
+            $this->feedUrl,
+        );
     }
 
     /** Shortens what a file says to the length that a show keeps. */

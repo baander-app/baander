@@ -43,25 +43,21 @@ final readonly class BookFiling
         }
         $filed = $this->shelves->arrange($libraryId, $files, [...array_map(strval(...), array_keys($entry->described)), ...$formerFolders], [], $entry->described);
 
+        // First, because a file that was read can be the one from which another takes its former chapters.
+        $this->books->copyChapters($found->copies($filedAs));
         foreach ($entry->files as $index => $prepared) {
-            $this->fileChapters($filedAs[$index], $prepared, $found->twins[$index] ?? null);
+            $this->fileChapters($filedAs[$index], $prepared);
         }
 
         return $filed;
     }
 
     /** One file at a time, because the lists of all files of a message can be more than memory holds. */
-    private function fileChapters(AudiobookFile $file, PreparedAudioFile $entry, ?AudiobookFile $twin): void
+    private function fileChapters(AudiobookFile $file, PreparedAudioFile $entry): void
     {
         $id = $file->getId()->toString();
-        if ($twin?->getId()->equals($file->getId()) === true) {
-            return;
-        }
-        $chapters = $entry->read !== null || $twin === null
-            ? $entry->read->chapters ?? []
-            : $this->books->findChapters([$twin->getId()->toString()])[$twin->getId()->toString()] ?? [];
-        if ($chapters != ($this->books->findChapters([$id])[$id] ?? [])) {
-            $this->books->replaceChapters($file, $chapters);
+        if ($entry->read !== null && $entry->read->chapters != ($this->books->findChapters([$id])[$id] ?? [])) {
+            $this->books->replaceChapters($file, $entry->read->chapters);
         }
     }
 

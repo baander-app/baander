@@ -17,6 +17,7 @@ final readonly class ShowDescriber
         $most = static fn (?array $value): ?string => $value !== null && 2 * $value[1] > $survey->episodes ? $value[0] : null;
 
         return $described
+            ->withoutFeed($survey->feedUrl[0] ?? null)
             ->completedFrom(new ShowFacts($most($survey->album), $most($survey->author), feedUrl: $survey->feedUrl[0] ?? null))
             ->completedFrom(new ShowFacts($folderName))
             ->cut();

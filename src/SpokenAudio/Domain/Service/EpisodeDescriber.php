@@ -27,7 +27,7 @@ final readonly class EpisodeDescriber
             ?? $fallback;
 
         return new EpisodeFacts(date: $date)
-            ->completedFrom($described)
+            ->completedFrom($described->withoutFeed($tags->feedUrl))
             ->completedFrom(new EpisodeFacts(
                 title: $title === '' || preg_match(NameReading::FILE_NAME, $title) === 1 ? null : $title,
                 season: $tags->season,

@@ -31,7 +31,7 @@ An option that you leave out keeps its field, and an empty one, such as `--seaso
 
 After a correction, neither a scan nor new tags change these fields; the other fields still follow the file. `Corrected` in the output names the fields that are fixed.
 
-A show is ordered by dates when the day of each of its episodes is known. The correction of the last uncertain date therefore changes the [order of the show](../media/podcasts.md#the-order-of-the-episodes).
+A show is ordered by dates when the day of each episode is known that members see. The correction of the last uncertain date therefore changes the [order of the show](../media/podcasts.md#the-order-of-the-episodes).
 
 ## Exit codes
 

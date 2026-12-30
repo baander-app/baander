@@ -31,7 +31,7 @@ interface MemberPodcastsInterface
      * The episodes of a show in the order that the member chose for it, the newest first without a choice.
      * Every word of the query is part of the title.
      *
-     * @return ?SearchResult its items are {@see ListenedEpisode}; null when the scope does not have the show
+     * @return ?SearchResult its items are {@see ListenedEpisode}; null when {@see show()} has no such show either
      */
     public function episodesOf(PublicId $show, SearchOptions $options, LibraryReadScope $scope, Uuid $member): ?SearchResult;
 

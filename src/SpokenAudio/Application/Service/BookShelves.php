@@ -13,6 +13,7 @@ use App\SpokenAudio\Domain\Model\AudiobookFile;
 use App\SpokenAudio\Domain\Repository\AudiobookRepositoryInterface;
 use App\SpokenAudio\Domain\Service\BookDescriber;
 use App\SpokenAudio\Domain\Service\BookGrouping;
+use App\SpokenAudio\Domain\Service\NameReading;
 use App\SpokenAudio\Domain\Service\PlayingOrder;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\GroupedBook;
@@ -82,7 +83,7 @@ final readonly class BookShelves
                     array_filter($playing ?: $found, static fn (AudiobookFile $file): bool => in_array($file, $parts[$partOfFirst], true)) |> array_values(...),
                 ),
                 $group->name,
-                $first->forGrouping()->stem(),
+                NameReading::fileTitle($first->getRelativePath()),
             );
             $length = array_sum(array_map(static fn (AudiobookFile $file): int => $file->getContents()->length, $playing));
             if ($book === null) {

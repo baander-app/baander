@@ -15,7 +15,6 @@ use App\SpokenAudio\Application\DTO\FiledEpisodes;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
 use App\SpokenAudio\Application\DTO\PreparedEpisodes;
 use App\SpokenAudio\Application\Port\PodcastSidecarsInterface;
-use App\SpokenAudio\Domain\Model\PodcastEpisode;
 use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\Service\NameReading;
 use App\SpokenAudio\Domain\Service\ShowFolders;
@@ -28,6 +27,7 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
         private PodcastRepositoryInterface $podcasts,
         private AudioPreparation $preparation,
         private PodcastSidecarsInterface $sidecars,
+        private ShowPlacement $placement,
         private EpisodeFiling $filing,
         private PodcastCovers $covers,
         private LibraryMediaFilesInterface $mediaFiles,
@@ -72,8 +72,8 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
     private function importShow(Uuid $libraryId, string $folder, array $files, array &$failures): bool
     {
         $root = substr($files[0]->absolutePath, 0, -strlen($files[0]->relativePath) - 1);
-        $showFolder = rtrim("{$root}/{$folder}", '/');
-        $entry = new PreparedEpisodes($folder, NameReading::lastFolder($showFolder), $this->sidecars->describeShow($libraryId, $showFolder));
+        $path = rtrim("{$root}/{$folder}", '/');
+        $entry = new PreparedEpisodes($root, $folder, NameReading::folderTitle($path), $this->sidecars->describeShow($libraryId, $path));
         // The scan's own observation of a file is newer than the stored one.
         $audio = [
             ...$this->storedEpisodesBeside($libraryId, $folder, $files),
@@ -90,17 +90,17 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
         $hasAudio = false;
         foreach ($portions as $prepared) {
             $hasAudio = true;
-            if (!$this->filePortion($libraryId, $root, $entry, $prepared)) {
+            if (!$this->filePortion($libraryId, $entry, $prepared)) {
                 return false;
             }
         }
 
         // What lies in the folder describes the show also when the message brings nothing else.
-        return $hasAudio || $this->filePortion($libraryId, $root, $entry, []);
+        return $hasAudio || $this->filePortion($libraryId, $entry, []);
     }
 
     /** @param list<PreparedAudioFile> $prepared */
-    private function filePortion(Uuid $libraryId, string $root, PreparedEpisodes $entry, array $prepared): bool
+    private function filePortion(Uuid $libraryId, PreparedEpisodes $entry, array $prepared): bool
     {
         $paths = array_map(static fn (PreparedAudioFile $file): string => $file->file->absolutePath, $prepared);
         $entry = $this->sidecars->besideEpisodes($libraryId, $paths) |> $entry->beside(...);
@@ -116,10 +116,9 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
         if ($filed->held) {
             return false;
         }
-        // First, because only this attempt knows them: a cover that cannot be read makes the import start again.
         $this->covers->removeUnused(...$filed->formerCovers);
         foreach ($filed->shows as $show) {
-            $this->covers->refresh($root, $show);
+            $this->covers->refresh($entry->root, $show);
         }
 
         return true;
@@ -129,7 +128,7 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
     private function file(Uuid $libraryId, PreparedEpisodes $entry, array $prepared): FiledEpisodes
     {
         $leftPaths = $this->preparation->leftPaths($libraryId, $this->podcasts, $prepared);
-        $this->recordWhatLeft($libraryId, $entry->folder, $prepared);
+        $this->placement->recordWhatLeft($libraryId, $entry, $prepared);
 
         return $this->transaction->run(function () use ($libraryId, $entry, $prepared, $leftPaths): FiledEpisodes {
             if ($this->mediaFiles->isHeldByDeleteForImport($libraryId)) {
@@ -149,27 +148,6 @@ final readonly class PodcastIngest implements LibraryFilesIngestInterface
 
             return $this->filing->import($libraryId, $entry->of($current, $leftPaths));
         });
-    }
-
-    /**
-     * Whether a folder was renamed shows in all of its episodes, of which a message brings a part. The scan
-     * records the absence of the others after it published the messages.
-     *
-     * @param list<PreparedAudioFile> $prepared
-     */
-    private function recordWhatLeft(Uuid $libraryId, string $folder, array $prepared): void
-    {
-        $known = $this->podcasts->findFilesLike(
-            $libraryId,
-            [],
-            array_map(static fn (PreparedAudioFile $file): string => $file->file->hash, $prepared),
-            PreparedAudioFile::audioHashes($prepared),
-        );
-        $owners = array_map(static fn (PodcastEpisode $episode): string => $episode->getShowId()->toString(), $known) |> array_unique(...);
-        $holder = $this->podcasts->findShowInFolder($libraryId, $folder)?->getId()->toString();
-        if (array_diff($owners, [$holder]) !== []) {
-            $this->mediaFiles->markMissingUnavailable($libraryId, $this->podcasts->findPathsOfShows([...$owners, ...($holder === null ? [] : [$holder])]));
-        }
     }
 
     /**

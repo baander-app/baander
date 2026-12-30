@@ -219,6 +219,12 @@ final readonly class AudiobookRepository implements AudiobookRepositoryInterface
         ChapterRows::insert($this->entityManager->getConnection(), 'audiobook_chapters', 'file_id', $file->getId(), $chapters);
     }
 
+    #[\Override]
+    public function copyChapters(array $sources): void
+    {
+        ChapterRows::copy($this->entityManager->getConnection(), 'audiobook_chapters', 'file_id', $sources);
+    }
+
     private function insert(object $row): void
     {
         $this->entityManager->persist($row);

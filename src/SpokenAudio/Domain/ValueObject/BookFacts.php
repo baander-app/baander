@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Domain\ValueObject;
 
+use App\SpokenAudio\Domain\Service\WebAddress;
+
 /** What a source says of a book; null or an empty list where it says nothing. */
 final readonly class BookFacts
 {
@@ -49,6 +51,19 @@ final readonly class BookFacts
             asin: $this->asin ?? $next->asin,
             isbn: $this->isbn ?? $next->isbn,
         );
+    }
+
+    /** Leaves the address of a feed out of what members read. */
+    public function withoutFeed(?string $feed): self
+    {
+        $line = static fn (?string $text): ?string => WebAddress::withoutFeed($text, $feed);
+
+        return clone($this, [
+            'title' => $line($this->title),
+            'subtitle' => $line($this->subtitle),
+            'publisher' => $line($this->publisher),
+            'description' => $line($this->description),
+        ]);
     }
 
     /** Shortens what a file says to the length that a book keeps. */

@@ -16,6 +16,7 @@ use App\SpokenAudio\Domain\Model\PodcastShow;
 use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\ValueObject\ShowField;
 use LogicException;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /** Keeps one image for each different picture of a show, because most programs write that of the show into every episode. */
@@ -30,6 +31,7 @@ final readonly class PodcastCovers
         private CoverImages $covers,
         private ImagePortInterface $images,
         private TransactionPortInterface $transaction,
+        private LoggerInterface $logger,
     ) {}
 
     /**
@@ -46,20 +48,40 @@ final readonly class PodcastCovers
         }
         $libraryId = $show->getLibraryId();
         foreach ($this->store->findPicturesWithoutImage($showId) as $hash => $path) {
-            $hash = (string) $hash;
-            $image = $this->store->findImage($showId, $hash);
-            $picture = $image === null ? $this->episodePicture($libraryId, $path) : null;
-            if ($image !== null || $picture?->hash() === $hash) {
-                $this->write($libraryId, $picture, function (?Uuid $stored) use ($showId, $hash, $image): bool {
-                    $shown = $stored ?? $image;
-
-                    return $shown !== null && $this->store->showInEpisodes($showId, $hash, $shown) > 0;
-                });
-            }
+            $this->attempt($path, fn () => $this->refreshEpisodes($libraryId, $showId, (string) $hash, $path));
         }
         if (!$show->isLocked(ShowField::Cover)) {
-            $this->refreshShow($root, $show);
+            $this->attempt($show->getFolder(), fn () => $this->refreshShow($root, $show));
         }
+    }
+
+    /**
+     * A picture that cannot be stored holds up neither the others nor the import, which would fail for good.
+     * The next import of the show tries it again.
+     *
+     * @param callable(): void $store
+     */
+    private function attempt(?string $path, callable $store): void
+    {
+        try {
+            $store();
+        } catch (Throwable $failure) {
+            $this->logger->error('Failed to store a picture of a podcast.', ['path' => $path, 'exception' => $failure]);
+        }
+    }
+
+    private function refreshEpisodes(Uuid $libraryId, Uuid $showId, string $hash, string $path): void
+    {
+        $image = $this->store->findImage($showId, $hash);
+        $picture = $image === null ? $this->episodePicture($libraryId, $path) : null;
+        if ($image === null && $picture?->hash() !== $hash) {
+            return;
+        }
+        $this->write($libraryId, $picture, function (?Uuid $stored) use ($showId, $hash, $image): bool {
+            $shown = $stored ?? $image;
+
+            return $shown !== null && $this->store->showInEpisodes($showId, $hash, $shown) > 0;
+        });
     }
 
     /** Shows a picture that an administrator chose, for good. */

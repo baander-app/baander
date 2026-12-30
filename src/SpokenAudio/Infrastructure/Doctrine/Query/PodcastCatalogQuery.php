@@ -46,7 +46,7 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
             . ' AND EXISTS (SELECT 1 FROM podcast_episodes episode ' . PodcastRows::KNOWN . ' WHERE episode.show_id = show.id)';
         /** @var list<ShowRow> $rows */
         $rows = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', held.episodes, held.latest_on ' . PodcastRows::SHOWS
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ' ' . PodcastRows::SHOWS
             . " WHERE show.id IN (SELECT show.id {$from} ORDER BY show.title, show.id LIMIT :limit OFFSET :offset) ORDER BY show.title, show.id",
             $parameters + ['limit' => $options->getLimit(), 'offset' => $options->getOffset()],
         );
@@ -59,7 +59,7 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
     {
         /** @var (ShowRow&array{folder: ?string, locked_fields: string})|null $row */
         $row = $this->rows(
-            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', held.episodes, held.latest_on, show.description, show.feed_url, show.folder, show.locked_fields '
+            'SELECT ' . PodcastRows::SHOW_COLUMNS . ', show.description, show.feed_url, show.folder, show.locked_fields '
             . PodcastRows::SHOWS . ' WHERE show.public_id = :id',
             ['id' => $id->toString(), 'playable' => false],
         )[0] ?? null;
@@ -72,20 +72,22 @@ final readonly class PodcastCatalogQuery implements PodcastCatalogReadInterface
     }
 
     #[\Override]
-    public function episodesOf(PublicId $show, SearchOptions $options): SearchResult
+    public function episodesOf(PublicId $show, SearchOptions $options): ?SearchResult
     {
+        /** @var array{id: string, undated: bool}|null $row */
+        $row = $this->rows('SELECT show.id, ' . PodcastRows::UNDATED . ' AS undated FROM podcast_shows show WHERE show.public_id = :show', ['show' => $show->toString()])[0] ?? null;
+        if ($row === null) {
+            return null;
+        }
         [$named, $parameters] = AudiobookRows::named('episode.search_key', $options->getQuery());
-        $parameters += ['show' => $show->toString()];
-        $where = "WHERE show.public_id = :show AND {$named}";
+        $parameters += ['show' => $row['id']];
+        $where = "WHERE episode.show_id = :show AND {$named}";
         $rows = $this->rows(
-            self::EPISODE . " {$where} ORDER BY " . PodcastRows::order(false) . ' LIMIT :limit OFFSET :offset',
+            self::EPISODE . " {$where} ORDER BY " . PodcastRows::order(false, $row['undated']) . ' LIMIT :limit OFFSET :offset',
             $parameters + ['limit' => $options->getLimit(), 'offset' => $options->getOffset()],
         );
 
-        return SearchResult::create(
-            array_map(self::detail(...), $rows),
-            $this->rows("SELECT count(*) AS total FROM podcast_episodes episode JOIN podcast_shows show ON show.id = episode.show_id {$where}", $parameters)[0]['total'],
-        );
+        return SearchResult::create(array_map(self::detail(...), $rows), $this->rows("SELECT count(*) AS total FROM podcast_episodes episode {$where}", $parameters)[0]['total']);
     }
 
     #[\Override]

@@ -74,7 +74,7 @@ final class PodcastListCommand extends Command
             $io,
             $items,
             ['Title', 'Author', 'Episodes', 'Newest', 'Public ID'],
-            static fn (array $item): array => [$item['title'], $item['author'] ?? '-', $item['episodeCount'], $item['latestOn'] ?? '-', $item['publicId']],
+            static fn (array $item): array => [$item['title'], $item['author'] ?? '-', $item['episodeCount'], $item['latestOn'] ?? $item['latestYear'] ?? '-', $item['publicId']],
             'No podcasts found.',
         );
         AudiobookConsole::total($input, $io, count($items), $shows->getTotal());
@@ -84,10 +84,8 @@ final class PodcastListCommand extends Command
 
     private function episodes(InputInterface $input, SymfonyStyle $io, PublicId $show): int
     {
-        if ($this->catalog->show($show) === null) {
-            throw PodcastNotFoundException::show($show);
-        }
-        $episodes = $this->catalog->episodesOf($show, AudiobookConsole::page($input, AdminCommandSupport::stringOption($input, 'query') ?? ''));
+        $episodes = $this->catalog->episodesOf($show, AudiobookConsole::page($input, AdminCommandSupport::stringOption($input, 'query') ?? ''))
+            ?? throw PodcastNotFoundException::show($show);
         $items = AdministeredPodcastEpisodeResource::collection($episodes->getItems()) |> array_values(...);
         $code = AdminCommandSupport::list(
             $input,

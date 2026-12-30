@@ -37,19 +37,21 @@ final class MemberPodcastTest extends TestCase
         $damaged = $this->episode($harbour, 'Damaged', '2026-03-15', condition: AudioCondition::Damaged);
         $gone = $this->show($this->library, 'Gone');
         $this->episode($gone, 'Gone', '2026-03-15', available: false);
+        $broken = $this->show($this->library, 'Broken');
+        $this->episode($broken, 'Error page', '2026-03-15', condition: AudioCondition::Damaged);
         $foreign = $this->show($this->podcastLibrary(), 'Foreign', ['2026-03-15']);
 
         $response = $this->authenticatedRequest('GET', self::SHOWS, $this->member);
         $page = $this->assertJsonResponse($response, 200, 'data');
 
         self::assertSame([[
-            'publicId' => $this->id($harbour), 'title' => 'Harbour Talk', 'author' => 'Nora Ellis', 'episodeCount' => 2, 'latestOn' => '2026-03-08',
+            'publicId' => $this->id($harbour), 'title' => 'Harbour Talk', 'author' => 'Nora Ellis', 'episodeCount' => 2, 'latestOn' => '2026-03-08', 'latestYear' => 2026,
             'coverUrl' => null, 'libraryPublicId' => $this->library->getPublicId()->toString(),
         ]], $page['data']);
         self::assertSame(['Of 2026-03-08', 'Of 2026-03-01'], $this->titles(self::EPISODES));
         self::assertSame(['Of 2026-03-08'], $this->titles(self::EPISODES . '?limit=1'));
         self::assertSame(['Of 2026-03-01'], $this->titles(self::EPISODES . '?limit=1&page=2'));
-        foreach ([$this->path($gone), $this->path($foreign), $this->path($foreign) . '/episodes', $this->path($damaged)] as $path) {
+        foreach ([$this->path($gone), $this->path($gone) . '/episodes', $this->path($broken), $this->path($broken) . '/episodes', $this->path($foreign), $this->path($foreign) . '/episodes', $this->path($damaged)] as $path) {
             self::assertSame(404, $this->statusOf('GET', $path), $path);
         }
         foreach ([self::SHOWS, $this->path($harbour), $this->path($harbour) . '/episodes', self::EPISODES, '/api/user/continue-listening/episodes'] as $path) {
@@ -85,6 +87,8 @@ final class MemberPodcastTest extends TestCase
 
         self::assertSame([null, 2026, 2, 7, 3_600_000, 'Notes on The Old Pier.'], [$detail['publishedOn'], $detail['year'], $detail['season'], $detail['number'], $detail['durationMs'], $detail['description']]);
         self::assertSame(['publicId' => $this->id($show), 'title' => 'Harbour Talk'], $detail['show']);
+        $read = $this->read($this->path($show));
+        self::assertSame([null, 2026], [$read['latestOn'], $read['latestYear']]);
         self::assertSame([['title' => 'Arrival', 'startMs' => 0, 'endMs' => 20_000], ['title' => null, 'startMs' => 20_000, 'endMs' => 3_600_000]], $detail['chapters']);
         self::assertSame(['position' => null, 'finishedAt' => null, 'speed' => null, 'updatedAt' => null], $detail['listening']);
     }
@@ -116,14 +120,19 @@ final class MemberPodcastTest extends TestCase
 
     public function testAShowWithAnEpisodeOfAnUnknownDayIsOrderedBySeasonAndNumber(): void
     {
-        $show = $this->show($this->library, 'Harbour Talk', orderedByNumber: true);
+        $show = $this->show($this->library, 'Harbour Talk');
         $this->episode($show, 'Second', '2026-03-01', 1, 2);
         $this->episode($show, 'Tenth', '2026-02-01', 1, 10);
         $this->episode($show, 'Next season', '2026-01-01', 2, 1);
         $this->episode($show, 'Trailer 10', '2025-01-01');
-        $this->episode($show, 'Trailer 9', '2025-01-01');
+        $undated = $this->episode($show, 'Trailer 9', '2025-01-01', source: DateSource::Year);
 
         self::assertSame(['Next season', 'Tenth', 'Second', 'Trailer 10', 'Trailer 9'], $this->titles($this->path($show) . '/episodes'));
+
+        // What members do not see does not turn the order around, and a scan that finds the file gone brings it back.
+        $this->removeFromDisk($undated);
+        $this->episode($show, 'Error page', '2026-12-28', condition: AudioCondition::Damaged, source: DateSource::File);
+        self::assertSame(['Second', 'Tenth', 'Next season', 'Trailer 10'], $this->titles($this->path($show) . '/episodes'));
     }
 
     public function testASpeedSetForAShowHoldsForEachOfItsEpisodes(): void

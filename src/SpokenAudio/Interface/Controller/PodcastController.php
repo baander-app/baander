@@ -188,7 +188,7 @@ final readonly class PodcastController
             ),
             new OA\Response(
                 response: '404',
-                description: 'Show not found',
+                description: 'Show not found, or no episode of it can be played',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
         ],
