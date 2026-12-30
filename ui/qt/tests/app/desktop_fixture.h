@@ -81,7 +81,7 @@ LocalHttpServer::Response bookHandler(const LocalHttpServer::Request &request)
 {
     if (request.path == u"/api/spoken-items/book-1"_s) {
         return jsonResponse(200, QJsonDocument::fromJson(R"({"data": {"publicId": "book-1", "title": "The Lighthouse Keeper",
-            "byline": "Ada Winter", "coverUrl": null, "duration": 3600,
+            "byline": "Ellen Winther", "coverUrl": null, "duration": 3600,
             "files": [{"publicId": "part-1", "start": 0, "duration": 1800}, {"publicId": "part-2", "start": 1800, "duration": 1800}],
             "chapters": [{"title": "The Storm", "start": 0, "end": 1200}, {"title": null, "start": 1200, "end": 2400},
                          {"title": "Calm", "start": 2400, "end": 3600}]}})").object());

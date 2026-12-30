@@ -34,9 +34,9 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
             core.show("members", household())
             core.show("members.pair", """{"state":"waiting","code":{"userCode":"HRBR-4821","address":"https://music.baander.app/device","qr":${modules()}}}""")
         }),
-        Picker("Jonas", { awaitFocus("Mira") }, { core.show("members", household(member("Mira"), member("Signe", asks = "pin"), member("Jonas"))) }),
-        Together("The TV shows the pages of Mira.", { awaitFocus("Mira"); down(); ok(); awaitFocus("Mira"); ok(); right(); ok() }, {
-            core.show("members", household(member("Mira"), member("Signe", asks = "pin"), member("Jonas")))
+        Picker("Jonas", { awaitFocus("Grethe") }, { core.show("members", household(member("Grethe"), member("Signe", asks = "pin"), member("Jonas"))) }),
+        Together("The TV shows the pages of Grethe.", { awaitFocus("Grethe"); down(); ok(); awaitFocus("Grethe"); ok(); right(); ok() }, {
+            core.show("members", household(member("Grethe"), member("Signe", asks = "pin"), member("Jonas")))
         }),
         Pin("That PIN is incorrect.", { awaitFocus("Signe"); ok(); awaitFocus("1"); ok(); repeat(4) { down() }; ok(); awaitFocus("Continue") }, {
             core.show("members", household(member("Signe", asks = "pin")))
@@ -46,7 +46,7 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
         Albums("Brushes on Slate", { goUpTo("Albums"); awaitFocus("Brushes on Slate") }),
         Songs("After the Frost", { goUpTo("Songs"); awaitFocus("After the Frost") }),
         Album("Antenna Hill", { ok(); awaitFocus("Play") }),
-        Artist("1 album", { goUpTo("Artists"); awaitFocus("Juno Vale"); ok(); awaitFocus("Play") }),
+        Artist("1 album", { goUpTo("Artists"); awaitFocus("Buster Larsen"); ok(); awaitFocus("Play") }),
         Playlist("5 songs · 20 min", { down(); down(); ok(); awaitFocus("Play") }),
         SongMenu("Play next", { ok(); awaitFocus("Play"); right(); right(); menu(); awaitFocus("Play next") }),
         Movies("Continue watching", { go(Entry.Movies); awaitFocus("The Lamp Keeper") }),
@@ -72,10 +72,10 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
         }),
         SendFailed("What Signe sent does not play", { awaitFocus("Close") }, {
             core.show("members.send", """{"failure":{"name":"Signe","message":"Signe's send could not be played (unknown).",
-                "interrupted":{"member":"mira","name":"Mira","position":754,"resumeText":"Resume Mira's movie"}}}""")
+                "interrupted":{"member":"grethe","name":"Grethe","position":754,"resumeText":"Resume Grethe's movie"}}}""")
         }),
         Settings("Crossfade", { go(Entry.Settings); awaitFocus("Your PIN") }),
-        SignOut("Sign Mira out of this TV?", { go(Entry.Settings); awaitFocus("Your PIN"); down(); ok(); awaitFocus("Not now") }),
+        SignOut("Sign Grethe out of this TV?", { go(Entry.Settings); awaitFocus("Your PIN"); down(); ok(); awaitFocus("Not now") }),
         WithoutServer("The server cannot be reached.", { awaitFocus("Try again") }, {
             core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":null}}""")
             core.show("library.libraries", """{"rows":[],"failure":{"message":"The server cannot be reached.","code":"server_unreachable"}}""")
@@ -92,14 +92,14 @@ class TvScreenshotTest(private val page: Sample, private val textSize: Int) {
     fun thePageLooksAsRecorded() {
         RuntimeEnvironment.setQualifiers("en-rUS-w960dp-h540dp-land-notnight-hdpi")
         RuntimeEnvironment.setFontScale(textSize / 100f)
-        val tv = tvOf(member("Mira", isActive = true)).apply(page.prepare)
+        val tv = tvOf(member("Grethe", isActive = true)).apply(page.prepare)
         val remote = Remote(compose)
         compose.setContent { tv.OnTv() }
         compose.waitForIdle()
         if (tv.household.pages.isEmpty() && tv.household.serverPages.isEmpty() && page !in BEGINS_ELSEWHERE) remote.awaitFocus("Low Tide Radio")
         page.way(remote)
         compose.await(page.shown)
-        if (tv.household.household?.active != null) compose.awaitPictures(tv.miraOnTv.covers)
+        if (tv.household.household?.active != null) compose.awaitPictures(tv.gretheOnTv.covers)
         remote.giveFocusToTopWindow()
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Tv$page-$textSize.png")

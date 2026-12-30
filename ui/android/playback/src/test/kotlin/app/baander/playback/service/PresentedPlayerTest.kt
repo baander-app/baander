@@ -178,7 +178,7 @@ class PresentedPlayerTest {
         open(book())
         assertEquals("The queue waits meanwhile.", listOf("Low Tide"), titles)
         assertEquals("The Lamp on Hollow Point", player.mediaMetadata.albumTitle)
-        assertEquals("Ada Winter", player.mediaMetadata.artist)
+        assertEquals("Ellen Winther", player.mediaMetadata.artist)
         assertEquals(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER, player.mediaMetadata.mediaType)
         assertEquals(1_200_000, player.duration)
         core.playback.value = book().copy(id = "book-1", title = "The Lamp on Hollow Point", chapter = "", album = "")

@@ -26,8 +26,8 @@ vi.mock('@/shared/api-client/gen/endpoints', async (importOriginal) => ({
         title: 'Low Tide Radio',
         type: 'album',
         artists: [
-          { publicId: 'artist-1', name: 'Lantern Quay', role: 'primary' },
-          { publicId: 'artist-2', name: 'Ada Holm', role: 'featured' },
+          { publicId: 'artist-1', name: 'Kajplads 9', role: 'primary' },
+          { publicId: 'artist-2', name: 'Astrid Villaume', role: 'featured' },
         ],
       }],
       meta: { currentPage: 1, lastPage: 1, total: 1 },
@@ -47,7 +47,7 @@ describe('AlbumsPage', () => {
     localStorage.setItem('albums-view', view)
     render(<MemoryRouter><AlbumsPage /></MemoryRouter>)
 
-    fireEvent.contextMenu(screen.getByText('Lantern Quay, Ada Holm'))
+    fireEvent.contextMenu(screen.getByText('Kajplads 9, Astrid Villaume'))
     await userEvent.setup().click(await screen.findByRole('menuitem', { name: /go to artist/i }))
 
     expect(navigate).toHaveBeenCalledWith(expect.stringContaining('artist-1'))

@@ -72,7 +72,7 @@ TestCase {
 
     function book(id, over) {
         return Object.assign({
-            publicId: id, title: "The Lighthouse Keeper", subtitle: null, authors: ["Ada Winter"], narrators: ["Ida Holm"], series: "Tides", seriesPlace: "2",
+            publicId: id, title: "The Lighthouse Keeper", subtitle: null, authors: ["Ellen Winther"], narrators: ["Helle Virkner"], series: "Tides", seriesPlace: "2",
             year: 2019, durationMs: 36000000, coverUrl: null, available: true, libraryPublicId: "shelf", listening: testCase.fresh
         }, over || {});
     }
@@ -136,15 +136,15 @@ TestCase {
     readonly property var books: ({
         "GET /api/user/continue-listening": paged([book("keeper", { listening: at(17820000) })]),
         "GET /api/audiobooks": paged([book("fog", { title: "Fog" }), book("bell", { title: "The Bell" })]),
-        "GET /api/audiobooks/series": paged([{ name: "Tides", bookCount: 3, coverUrl: null, authors: ["Ada Winter"] }]),
-        "GET /api/audiobooks/authors": paged([{ name: "Ada Winter", bookCount: 1, coverUrl: null, authors: [] }])
+        "GET /api/audiobooks/series": paged([{ name: "Tides", bookCount: 3, coverUrl: null, authors: ["Ellen Winther"] }]),
+        "GET /api/audiobooks/authors": paged([{ name: "Ellen Winther", bookCount: 1, coverUrl: null, authors: [] }])
     })
 
     function test_the_start_page_of_the_books_goes_on_with_the_one_that_was_begun() {
         const f = open(booksHomeComponent, testCase.books);
         tryCompare(f.page.rowRepeater, "count", 4);
         tryVerify(() => f.page.rowAt(0).tileAt(0)?.activeFocus);
-        compare(screenReader.read(focused()).name, "The Lighthouse Keeper, Ada Winter, 5 h 3 min left");
+        compare(screenReader.read(focused()).name, "The Lighthouse Keeper, Ellen Winther, 5 h 3 min left");
         fuzzyCompare(focused().progress, 0.495, 0.0001);
 
         const playing = spy(f.page, "playingRequested");
@@ -158,7 +158,7 @@ TestCase {
         press(Qt.Key_Down, Qt.Key_Return);
         compare(series.signalArguments[0][0], "Tides");
         press(Qt.Key_Down, Qt.Key_Return);
-        compare(authors.signalArguments[0][0], "Ada Winter");
+        compare(authors.signalArguments[0][0], "Ellen Winther");
         press(Qt.Key_Up, Qt.Key_Up, Qt.Key_Up, Qt.Key_Up, Qt.Key_Return);
         compare(ways.count, 1);
         compare(f.started.length, 1);
@@ -223,7 +223,7 @@ TestCase {
         press(Qt.Key_Up, Qt.Key_Return);
         compare(series.signalArguments[0][0], "Tides");
         press(Qt.Key_Up, Qt.Key_Return);
-        compare(authors.signalArguments[0][0], "Ada Winter");
+        compare(authors.signalArguments[0][0], "Ellen Winther");
     }
 
     function test_the_book_that_plays_pauses_and_marks_its_chapter() {
@@ -454,7 +454,7 @@ TestCase {
         chapters: Array.from({ length: 40 }, (_, index) => ({ name: "Part " + (index + 1), start: index * 900, length: 900 }))
     })
     readonly property var playingBook: ({
-        kind: "spoken", id: "keeper", title: "The Lighthouse Keeper", subtitle: "Ada Winter", episode: false, chapter: "Part 21", chapterIndex: 20, chapterStart: 18000,
+        kind: "spoken", id: "keeper", title: "The Lighthouse Keeper", subtitle: "Ellen Winther", episode: false, chapter: "Part 21", chapterIndex: 20, chapterStart: 18000,
         chapterLength: 900, duration: 36000, playing: true, canSkip: true, canSeek: true, message: "", artworkUrl: ""
     })
 
@@ -478,7 +478,7 @@ TestCase {
         const f = openPlaying(testCase.playingBook);
         const screen = f.screen;
         verify(screen.playButton.activeFocus);
-        compare([screen.titleText.text, screen.subtitleText.text, screen.chapterText.text], ["The Lighthouse Keeper", "Ada Winter", "Part 21"]);
+        compare([screen.titleText.text, screen.subtitleText.text, screen.chapterText.text], ["The Lighthouse Keeper", "Ellen Winther", "Part 21"]);
         compare([screen.seekBar.positionText, screen.seekBar.durationText], ["1:30", "15:00"]);
         compare(screen.wholeText.text, "5:01:30 of 10:00:00");
         tryCompare(screen, "rateText", "1.25×");
@@ -635,7 +635,7 @@ TestCase {
         return [
             { tag: "a book", playing: testCase.playingBook },
             { tag: "a station", playing: { kind: "station", id: "radio:kysten", title: "Radio Kysten", live: true, playing: true, message: "" } },
-            { tag: "a song", playing: { kind: "song", id: "song-1", title: "One", subtitle: "Mira Solberg", playing: true, canSkip: true, canSeek: true, duration: 100 } }
+            { tag: "a song", playing: { kind: "song", id: "song-1", title: "One", subtitle: "Lily Broberg", playing: true, canSkip: true, canSeek: true, duration: 100 } }
         ];
     }
 

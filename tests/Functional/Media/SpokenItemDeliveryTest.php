@@ -80,7 +80,7 @@ final class SpokenItemDeliveryTest extends TestCase
         self::assertSame([
             'publicId' => $this->book->publicId->toString(),
             'title' => 'The Lighthouse Keeper',
-            'byline' => 'Ada Winter',
+            'byline' => 'Ellen Winther',
             'coverUrl' => '/api/images/' . $this->cover->toString() . '/file',
             'duration' => 1530.75,
             'files' => [

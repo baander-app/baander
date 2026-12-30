@@ -41,7 +41,7 @@ class WithoutMotionTest {
         core.serveLyrics()
         compose.setContent { app.Content() }
         compose.await("Recently played")
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
     }
 
     /** The [change] is seen as one jump, or as a few when a page and its focus or picture come in turn, and not as a way there. */
@@ -57,7 +57,7 @@ class WithoutMotionTest {
         assertTrue("${seen.size} pictures", seen.size <= JUMPS + 1)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
     }
 
     private fun click(label: String) = compose.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction()).onFirst().performClick().let {}
@@ -68,9 +68,9 @@ class WithoutMotionTest {
     fun nothingMovesOnAPhone() {
         open()
         compose.pressTab("Albums")
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         atOnce { click("Brushes on Slate") }
-        compose.onNodeWithText("Ola’s Waltz").assertIsDisplayed()
+        compose.onNodeWithText("Poul’s Waltz").assertIsDisplayed()
         atOnce { back() }
         compose.onNodeWithText("Ferry Hours").assertIsDisplayed()
         atOnce { compose.onNode(SamplePlaying.strip).performClick() }
@@ -92,7 +92,7 @@ class WithoutMotionTest {
         open()
         film.tell()
         compose.await("A Light on Skerry Nine")
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         atOnce { click("A Light on Skerry Nine") }
         assertEquals(0, compose.onAllNodes(hasContentDescription("Pause")).fetchSemanticsNodes().size)
         atOnce { click("A Light on Skerry Nine") }

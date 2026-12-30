@@ -74,7 +74,7 @@ final class ImportedTextTest extends TestCase
         $this->libraryOf(LibraryType::Podcast);
         $this->mp3('Harbour/Pier.mp3', 'a', ['description' => $html]);
         $this->mp3('Harbour/Boats.mp3', 'b', ['title' => 'Boats', 'comment' => $html]);
-        $this->mp3('Harbour/Signs.mp3', 'c', ['title' => 'Signs', 'description' => 'When 3 < 4 and <Nora Ellis> speaks.']);
+        $this->mp3('Harbour/Signs.mp3', 'c', ['title' => 'Signs', 'description' => 'When 3 < 4 and <Bodil Kjer> speaks.']);
         $this->scanAndImport();
 
         $descriptions = array_map(
@@ -84,7 +84,7 @@ final class ImportedTextTest extends TestCase
         ksort($descriptions);
 
         self::assertSame(
-            ['Boats' => "We walk out on the pier & back.\nThen home.", 'Pier' => "We walk out on the pier & back.\nThen home.", 'Signs' => 'When 3 < 4 and <Nora Ellis> speaks.'],
+            ['Boats' => "We walk out on the pier & back.\nThen home.", 'Pier' => "We walk out on the pier & back.\nThen home.", 'Signs' => 'When 3 < 4 and <Bodil Kjer> speaks.'],
             $descriptions,
         );
     }

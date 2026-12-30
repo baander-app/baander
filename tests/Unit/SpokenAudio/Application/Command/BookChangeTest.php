@@ -16,10 +16,10 @@ final class BookChangeTest extends TestCase
 {
     public function testChangesTheGivenFieldsAndLeavesTheOthers(): void
     {
-        $change = new BookChange(['title' => ' Salt Way ', 'authors' => ['Nora Ellis', ' ', 'Nora Ellis'], 'seriesPlace' => '3', 'publisher' => '']);
+        $change = new BookChange(['title' => ' Salt Way ', 'authors' => ['Bodil Kjer', ' ', 'Bodil Kjer'], 'seriesPlace' => '3', 'publisher' => '']);
 
         self::assertEquals(
-            new BookFacts('Salt Way', 'A Journey', ['Nora Ellis'], ['Ian Reed'], 'Tides', '3', 2004, null, 'A road.', 'B0SAMPLE01', '9780000000002'),
+            new BookFacts('Salt Way', 'A Journey', ['Bodil Kjer'], ['Dirch Passer'], 'Tides', '3', 2004, null, 'A road.', 'B0SAMPLE01', '9780000000002'),
             $change->applyTo(self::current()),
         );
         self::assertSame([BookField::Title, BookField::Authors, BookField::Series, BookField::Publisher], $change->changedFields());
@@ -49,13 +49,13 @@ final class BookChangeTest extends TestCase
         yield 'no title' => [['title' => ' '], 'title cannot be empty'];
         yield 'a short year' => [['year' => 204], 'four digits'];
         yield 'a title of 501 characters' => [['title' => str_repeat('ø', 501)], 'at most 500'];
-        yield 'a name of 501 characters' => [['narrators' => ['Ian Reed', str_repeat('a', 501)]], 'at most 500'];
+        yield 'a name of 501 characters' => [['narrators' => ['Dirch Passer', str_repeat('a', 501)]], 'at most 500'];
         yield 'a description of 20,001 characters' => [['description' => str_repeat('a', 20_001)], 'at most 20,000'];
         yield 'a place without a series' => [['series' => '', 'seriesPlace' => '3'], 'needs a series'];
     }
 
     private static function current(): BookFacts
     {
-        return new BookFacts('Salt Road', 'A Journey', ['N. Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002');
+        return new BookFacts('Salt Road', 'A Journey', ['B. Kjer'], ['Dirch Passer'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002');
     }
 }

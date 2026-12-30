@@ -15,8 +15,8 @@ export function aBook(changes: Partial<Audiobook> = {}): Audiobook {
     publicId: 'salt-road',
     title: 'Salt Road',
     subtitle: null,
-    authors: ['Nora Ellis'],
-    narrators: ['Ian Reed'],
+    authors: ['Bodil Kjer'],
+    narrators: ['Dirch Passer'],
     series: null,
     seriesPlace: null,
     year: 2004,
@@ -43,7 +43,7 @@ export function bookDetails(book: Audiobook, changes: Partial<AudiobookDetail> =
 export function aFile(number: number, changes: Partial<BookFile> = {}): BookFile {
   return {
     publicId: `part-${number}`,
-    path: `Nora Ellis/Salt Road/0${number}.mp3`,
+    path: `Bodil Kjer/Salt Road/0${number}.mp3`,
     size: 52_428_800,
     durationMs: HOUR,
     position: number,

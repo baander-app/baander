@@ -35,7 +35,7 @@ const toasts = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toasts }))
 
 const SONG_ID = 'songHarbour0000000001'
-const ALBUM_ID = 'albumQuays00000000001'
+const ALBUM_ID = 'albumHavne00000000001'
 
 const controller = {
   playHere: vi.fn(() => true),
@@ -49,7 +49,7 @@ function song(available = true) {
     publicId: SONG_ID,
     title: 'Harbour Lights',
     available,
-    artistName: 'The Quays',
+    artistName: 'Havnedrengene',
     albumName: 'Low Tide',
   }
 }
@@ -60,7 +60,7 @@ function renderMenus(available = true) {
     element: (
       <>
         <SongContextMenu song={song(available)}><div>Song row</div></SongContextMenu>
-        <AlbumContextMenu album={{ publicId: ALBUM_ID, title: 'Low Tide', artistName: 'The Quays' }}>
+        <AlbumContextMenu album={{ publicId: ALBUM_ID, title: 'Low Tide', artistName: 'Havnedrengene' }}>
           <div>Album card</div>
         </AlbumContextMenu>
       </>

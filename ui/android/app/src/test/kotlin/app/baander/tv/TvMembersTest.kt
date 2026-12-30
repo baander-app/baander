@@ -43,11 +43,11 @@ class TvMembersTest {
 
     @Test
     fun aMemberWithAPinIsAskedForItAndAWrongOneShowsTheSentenceOfTheCore() {
-        val tv = tvOf(member("Mira"), member("Signe", asks = "pin"))
+        val tv = tvOf(member("Grethe"), member("Signe", asks = "pin"))
         val core = tv.core
         core.refuse("members.unlock", "That PIN is incorrect. 4 attempts left.", "pin_wrong")
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.right()
         assertEquals("Signe | PIN", remote.focused)
         remote.ok()
@@ -60,7 +60,7 @@ class TvMembersTest {
         compose.await("4 to 12 digits")
 
         core.answer("members.unlock") {
-            core.show("members", household(member("Mira"), member("Signe", isActive = true, hasPin = true)))
+            core.show("members", household(member("Grethe"), member("Signe", isActive = true, hasPin = true)))
             "null"
         }
         repeat(4) { remote.up() }
@@ -109,10 +109,10 @@ class TvMembersTest {
 
     @Test
     fun whoeverSignsInGetsTheFocusAlsoWhenTheNewsOfThemComesLate() {
-        val tv = tvOf(member("Mira"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Jon"))
         tv.core.show("members.pair", """{"state":"waiting","code":{"userCode":"HRBR-4821","address":"https://music.baander.app/device","qr":[]}}""")
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         remote.right()
         remote.ok()
@@ -120,31 +120,31 @@ class TvMembersTest {
         tv.core.show("members.pair", """{"state":"completed","member":"signe"}""")
         remote.awaitFocus("Add a member")
         compose.mainClock.advanceTimeBy(1_000)
-        tv.core.show("members", household(member("Mira"), member("Jon"), member("Signe")))
+        tv.core.show("members", household(member("Grethe"), member("Jon"), member("Signe")))
         remote.awaitFocus("Signe")
     }
 
     @Test
     fun severalMembersWatchTogetherAndThoseWithAPinEnterItFirst() {
-        val tv = tvOf(member("Mira"), member("Signe", asks = "pin"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Signe", asks = "pin"), member("Jon"))
         val core = tv.core
         core.answer("together.start") {
-            core.show("members", household(member("Mira", isActive = true), member("Signe", asks = "pin"), member("Jon")))
-            core.show("together", """{"members":["mira","signe"],"starter":"mira","warning":""}""")
+            core.show("members", household(member("Grethe", isActive = true), member("Signe", asks = "pin"), member("Jon")))
+            core.show("together", """{"members":["grethe","signe"],"starter":"grethe","warning":""}""")
             "null"
         }
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         assertEquals("Watch together", remote.focused)
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         compose.await("Choose at least two.")
         remote.ok()
-        assertEquals("Mira | Watches", remote.focused)
+        assertEquals("Grethe | Watches", remote.focused)
         remote.right()
         remote.ok()
-        compose.await("The TV shows the pages of Mira.")
+        compose.await("The TV shows the pages of Grethe.")
         remote.down()
         remote.right()
         assertEquals("Start", remote.focused)
@@ -153,21 +153,21 @@ class TvMembersTest {
         assertNull(core.last("together.start"))
         enterPin(3)
         remote.awaitFocus("Low Tide Radio")
-        assertEquals("""{"members":[{"member":"mira"},{"member":"signe","pin":"3333"}],"starter":"mira"}""", core.last("together.start"))
+        assertEquals("""{"members":[{"member":"grethe"},{"member":"signe","pin":"3333"}],"starter":"grethe"}""", core.last("together.start"))
     }
 
     @Test
     fun whoeverGoesBackWhileAGroupStartsStillGetsIt() {
-        val tv = tvOf(member("Mira"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Jon"))
         tv.core.answer("together.start") {
-            tv.core.show("members", household(member("Mira", isActive = true), member("Jon")))
+            tv.core.show("members", household(member("Grethe", isActive = true), member("Jon")))
             "null"
         }
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.ok()
         remote.right()
         remote.ok()
@@ -185,13 +185,13 @@ class TvMembersTest {
 
     @Test
     fun whoeverGoesBackWhileAPinIsRefusedInAGroupIsNotAskedAgain() {
-        val tv = tvOf(member("Mira"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Jon"))
         tv.core.answer("together.start") { throw ClientFailure("Jon has a PIN now.", "pin_required", reason = "jon") }
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.ok()
         remote.right()
         remote.ok()
@@ -208,13 +208,13 @@ class TvMembersTest {
 
     @Test
     fun aWrongPinInAGroupIsAskedForAgainWithTheReason() {
-        val tv = tvOf(member("Mira"), member("Signe", asks = "pin"))
+        val tv = tvOf(member("Grethe"), member("Signe", asks = "pin"))
         tv.core.answer("together.start") { throw ClientFailure("That PIN is incorrect. 4 attempts left.", "pin_wrong", reason = "signe") }
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.ok()
         remote.right()
         remote.ok()
@@ -230,17 +230,17 @@ class TvMembersTest {
 
     @Test
     fun aMemberSetsAPinInTheSettingsAndThePickerAsksForIt() {
-        val tv = tvOf(member("Mira"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Jon"))
         val core = tv.core
         core.answer("members.setPin") {
-            core.show("members", household(member("Mira", isActive = true, hasPin = true), member("Jon")))
+            core.show("members", household(member("Grethe", isActive = true, hasPin = true), member("Jon")))
             "null"
         }
         core.answer("members.choose") {
-            core.show("members", household(member("Mira", asks = "pin"), member("Jon", isActive = true)))
+            core.show("members", household(member("Grethe", asks = "pin"), member("Jon", isActive = true)))
             "null"
         }
-        core.show("members", household(member("Mira", isActive = true), member("Jon")))
+        core.show("members", household(member("Grethe", isActive = true), member("Jon")))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
         remote.left()
@@ -258,7 +258,7 @@ class TvMembersTest {
         remote.up()
         assertEquals("Who’s listening", remote.focused)
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.right()
         remote.ok()
         remote.awaitFocus("Low Tide Radio")
@@ -267,16 +267,16 @@ class TvMembersTest {
         remote.ok()
         remote.awaitFocus("Jon")
         remote.left()
-        assertEquals("Mira | PIN", remote.focused)
+        assertEquals("Grethe | PIN", remote.focused)
         remote.ok()
-        compose.await("PIN of Mira")
+        compose.await("PIN of Grethe")
     }
 
     @Test
     fun whoeverGoesBackWhileTheirPinIsSavedStaysInTheSettings() {
-        val tv = tvOf(member("Mira", isActive = true))
+        val tv = tvOf(member("Grethe", isActive = true))
         tv.core.answer("members.setPin") {
-            tv.core.show("members", household(member("Mira", isActive = true, hasPin = true)))
+            tv.core.show("members", household(member("Grethe", isActive = true, hasPin = true)))
             "null"
         }
         compose.setContent { tv.OnTv() }
@@ -295,7 +295,7 @@ class TvMembersTest {
 
     @Test
     fun changingAPinAsksForThePresentOneFirst() {
-        val tv = tvOf(member("Mira", isActive = true, hasPin = true))
+        val tv = tvOf(member("Grethe", isActive = true, hasPin = true))
         tv.core.refuse("members.setPin", "The current PIN is incorrect. 4 attempts left.", "pin_wrong")
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
@@ -320,7 +320,7 @@ class TvMembersTest {
 
     @Test
     fun removingAPinWithThePhoneLeadsBackToTheSettings() {
-        val tv = tvOf(member("Mira", isActive = true, hasPin = true))
+        val tv = tvOf(member("Grethe", isActive = true, hasPin = true))
         tv.core.show("members.pair", """{"state":"requesting"}""")
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
@@ -332,15 +332,15 @@ class TvMembersTest {
         assertEquals("Remove the PIN with your phone", remote.focused)
         remote.ok()
         remote.awaitFocus("Cancel")
-        assertEquals("""members.pair {"member":"mira","forgetPin":true}""", tv.core.following.last { it.startsWith("members.pair") })
-        tv.core.show("members", household(member("Mira", isActive = true)))
-        tv.core.show("members.pair", """{"state":"completed","member":"mira"}""")
+        assertEquals("""members.pair {"member":"grethe","forgetPin":true}""", tv.core.following.last { it.startsWith("members.pair") })
+        tv.core.show("members", household(member("Grethe", isActive = true)))
+        tv.core.show("members.pair", """{"state":"completed","member":"grethe"}""")
         remote.awaitFocus("Your PIN | Off")
     }
 
     @Test
     fun aTvThatIsSwitchedOffWhileAPinIsRemovedAsksWhoIsThere() {
-        val tv = tvOf(member("Mira", isActive = true, hasPin = true))
+        val tv = tvOf(member("Grethe", isActive = true, hasPin = true))
         tv.core.show("members.pair", """{"state":"requesting"}""")
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
@@ -351,16 +351,16 @@ class TvMembersTest {
         repeat(5) { remote.down() }
         remote.ok()
         remote.awaitFocus("Cancel")
-        tv.core.show("members", household(member("Mira", asks = "pin")))
+        tv.core.show("members", household(member("Grethe", asks = "pin")))
         remote.awaitFocus("Cancel")
         remote.ok()
-        remote.awaitFocus("Mira | PIN")
+        remote.awaitFocus("Grethe | PIN")
     }
 
     /** The core ends every watch with a turn, and the same member can begin the next one. */
     @Test
     fun aNewTurnOfTheSameMemberReadsTheirPagesAgain() {
-        val tv = tvOf(member("Mira", isActive = true))
+        val tv = tvOf(member("Grethe", isActive = true))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
         val read = { tv.core.followed.count { it == "activity.notPlayed" } }
@@ -378,7 +378,7 @@ class TvMembersTest {
 
     @Test
     fun signingOutAsksFirstAndBackLeavesEverythingAsItIs() {
-        val tv = tvOf(member("Mira", isActive = true), member("Jon"))
+        val tv = tvOf(member("Grethe", isActive = true), member("Jon"))
         val core = tv.core
         core.answer("members.signOut") {
             core.show("members", household(member("Jon")))
@@ -391,31 +391,31 @@ class TvMembersTest {
         remote.ok()
         remote.awaitFocus("Your PIN")
         remote.down()
-        assertEquals("Sign Mira out of this TV", remote.focused)
+        assertEquals("Sign Grethe out of this TV", remote.focused)
         remote.ok()
-        compose.await("Sign Mira out of this TV?")
+        compose.await("Sign Grethe out of this TV?")
         remote.awaitFocus("Not now")
         remote.ok()
-        remote.awaitFocus("Sign Mira out of this TV")
+        remote.awaitFocus("Sign Grethe out of this TV")
         assertNull(core.last("members.signOut"))
         remote.ok()
         remote.awaitFocus("Not now")
         remote.right()
         remote.ok()
         remote.awaitFocus("Jon")
-        assertEquals("""{"member":"mira"}""", core.last("members.signOut"))
+        assertEquals("""{"member":"grethe"}""", core.last("members.signOut"))
         compose.onNodeWithText("Who’s listening?").assertIsDisplayed()
     }
 
     @Test
     fun backFromThePickerLeadsToTheRailWhereItWasOpened() {
-        val tv = tvOf(member("Mira", isActive = true), member("Jon"))
+        val tv = tvOf(member("Grethe", isActive = true), member("Jon"))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
         remote.left()
         repeat(6) { remote.down() }
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.back()
         remote.awaitFocus("Who’s listening")
         assertNull(tv.core.last("members.choose"))
@@ -425,7 +425,7 @@ class TvMembersTest {
 
     @Test
     fun theNextMemberSeesNothingOfTheOneBefore() {
-        val tv = tvOf(member("Mira", isActive = true), member("Jon"))
+        val tv = tvOf(member("Grethe", isActive = true), member("Jon"))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
         remote.ok()
@@ -433,7 +433,7 @@ class TvMembersTest {
         remote.left()
         repeat(6) { remote.down() }
         remote.ok()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.right()
         remote.ok()
         remote.awaitFocus("Low Tide Radio")

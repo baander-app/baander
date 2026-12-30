@@ -62,7 +62,7 @@ internal fun song(id: String = "song-1", playing: Boolean = true) = Playback(
 
 /** The third chapter of a book, which plays in four files. */
 internal fun book(playing: Boolean = true, position: Double = 100.0) = Playback(
-    kind = "spoken", id = "book-1#2", title = "Low Tide", subtitle = "Ada Winter", album = "The Lamp on Hollow Point",
+    kind = "spoken", id = "book-1#2", title = "Low Tide", subtitle = "Ellen Winther", album = "The Lamp on Hollow Point",
     chapter = "Low Tide", chapterIndex = 2, chapterStart = 3000.0, chapterLength = 1200.0, artworkUrl = "/api/audiobooks/book-1/cover",
     playing = playing, duration = 1200.0, rate = 1.5, position = position, canSkip = true, canSeek = true,
 )

@@ -69,8 +69,8 @@ final readonly class SpokenAudioFiles
 
         $opus = $this->folder . '/comment-chapters.opus';
         $this->encode($tones, [
-            ...$withChapters, '-c:a', 'libopus', '-b:a', '12k', '-metadata', 'TITLE=The Paper Lighthouse', '-metadata', 'ARTIST=Ida Brandt',
-            '-metadata', 'COMPOSER=Noor Vale', '-metadata', 'NARRATOR=Noor Vale', '-metadata', 'SERIES=Harbour Nights', '-metadata', 'SERIES-PART=2',
+            ...$withChapters, '-c:a', 'libopus', '-b:a', '12k', '-metadata', 'TITLE=The Paper Lighthouse', '-metadata', 'ARTIST=Lone Hertz',
+            '-metadata', 'COMPOSER=Ib Mossin', '-metadata', 'NARRATOR=Ib Mossin', '-metadata', 'SERIES=Harbour Nights', '-metadata', 'SERIES-PART=2',
         ], $opus);
         self::spreadComments($opus);
 
@@ -158,7 +158,7 @@ final readonly class SpokenAudioFiles
     private static function bookAtoms(): string
     {
         return self::tagAtom("\xA9nam", 'The Paper Lighthouse') . self::tagAtom("\xA9alb", 'The Paper Lighthouse')
-            . self::tagAtom("\xA9ART", 'Ida Brandt') . self::tagAtom("\xA9wrt", 'Noor Vale') . self::tagAtom("\xA9nrt", 'Noor Vale')
+            . self::tagAtom("\xA9ART", 'Lone Hertz') . self::tagAtom("\xA9wrt", 'Ib Mossin') . self::tagAtom("\xA9nrt", 'Ib Mossin')
             . self::tagAtom("\xA9pub", 'Bånder Press') . self::tagAtom("\xA9day", '2024-03-05') . self::tagAtom('desc', 'A keeper folds a light.')
             . self::tagAtom('ldes', 'A keeper folds a light out of old letters.') . self::tagAtom("\xA9mvn", 'Harbour Nights')
             . self::tagAtom("\xA9mvi", pack('n', 2), self::INTEGER)
@@ -243,7 +243,7 @@ final readonly class SpokenAudioFiles
             self::CHAPTERS,
         );
         $frames = self::textFrame('TIT2', 'The Paper Lighthouse') . self::textFrame('TIT3', 'A Harbour Story') . self::textFrame('TALB', 'The Paper Lighthouse')
-            . self::textFrame('TPE1', "Ida Brandt\0Tom Reed") . self::textFrame('TPE2', 'Ida Brandt') . self::textFrame('TCOM', 'Noor Vale')
+            . self::textFrame('TPE1', "Lone Hertz\0Poul Bundgaard") . self::textFrame('TPE2', 'Lone Hertz') . self::textFrame('TCOM', 'Ib Mossin')
             . self::textFrame('TPUB', 'Bånder Press') . self::textFrame('TDRC', '2024') . self::textFrame('TDRL', '2024-03-05')
             . self::textFrame('MVNM', 'Harbour Nights') . self::textFrame('MVIN', '2') . self::textFrame('TXXX', "SERIES\0Harbour Nights") . self::textFrame('TXXX', "SERIES-PART\0" . '2')
             . self::textFrame('TDES', 'A keeper folds a light.') . self::textFrame('TGID', 'lighthouse-2') . self::frame('WFED', 'https://baander.app/lighthouse.xml')
@@ -269,7 +269,7 @@ final readonly class SpokenAudioFiles
 
     private static function cueSheet(string $file): string
     {
-        $sheet = "PERFORMER \"Ida Brandt\"\nTITLE \"The Paper Lighthouse\"\nFILE \"$file\" MP3\n";
+        $sheet = "PERFORMER \"Lone Hertz\"\nTITLE \"The Paper Lighthouse\"\nFILE \"$file\" MP3\n";
         foreach (self::CHAPTERS as $index => [$title, $start]) {
             $sheet .= sprintf("  TRACK %02d AUDIO\n    TITLE \"%s\"\n    INDEX 01 %02d:%02d:00\n", $index + 1, $title, intdiv((int) $start, 60), (int) $start % 60);
         }

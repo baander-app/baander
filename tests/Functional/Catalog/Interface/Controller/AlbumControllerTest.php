@@ -66,7 +66,7 @@ final class AlbumControllerTest extends TestCase
         $album->setLanguage('dan');
         $this->entityManager->persist($library);
         $this->entityManager->persist($album);
-        foreach (['Mira Solberg', 'Lantern Quay', null] as $index => $artistName) {
+        foreach (['Lily Broberg', 'Kajplads 9', null] as $index => $artistName) {
             $song = new SongEntity(new PublicId(), $album, 'Song ' . $index, $library->getPath() . '/' . $index . '.flac', 1_000, 'audio/flac');
             $song->setTrack($index + 1);
             $this->entityManager->persist($song);
@@ -82,7 +82,7 @@ final class AlbumControllerTest extends TestCase
         $response = $this->authenticatedRequest('GET', '/api/albums/' . $album->getPublicId(), $this->createAdminUser());
 
         $songs = $this->assertJsonResponse($response, 200, 'data')['data']['songs'];
-        self::assertSame(['Mira Solberg', 'Lantern Quay', null], array_column($songs, 'artistName'));
+        self::assertSame(['Lily Broberg', 'Kajplads 9', null], array_column($songs, 'artistName'));
         self::assertSame(['Harbour Nights'], array_column($songs, 'albumName') |> array_unique(...));
         self::assertSame(['dan'], array_column($songs, 'albumLanguage') |> array_unique(...));
     }

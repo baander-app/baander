@@ -33,7 +33,7 @@ final class PodcastCorrectionTest extends TestCase
         parent::setUp();
         $this->administrator = $this->createAdminUser();
         $this->library = $this->podcastLibrary();
-        $this->show = $this->show($this->library, 'Harbour Talk', author: 'Nora Ellis');
+        $this->show = $this->show($this->library, 'Harbour Talk', author: 'Bodil Kjer');
         $this->episode = $this->episode($this->show, 'The Old Pier', '2026-03-01', 1, 3);
     }
 

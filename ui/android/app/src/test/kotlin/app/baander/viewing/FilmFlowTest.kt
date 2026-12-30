@@ -182,7 +182,7 @@ class FilmFlowTest {
         assertEquals(0, count("video.cancelCountdown"))
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         film.tell("state" to "ended")
-        compose.waitUntil(5_000) { app.mira.film.video?.state == "ended" }
+        compose.waitUntil(5_000) { app.grethe.film.video?.state == "ended" }
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         assertEquals(1, count("video.cancelCountdown"))
     }
@@ -415,7 +415,7 @@ class FilmFlowTest {
     @Test
     fun aFilmThatHasLoadedFurtherIsTheSameFilmForItsPage() {
         play()
-        val shown = app.mira.film
+        val shown = app.grethe.film
         val before = shown.video
         film.tell("bufferedUntil" to 1101)
         compose.waitForIdle()

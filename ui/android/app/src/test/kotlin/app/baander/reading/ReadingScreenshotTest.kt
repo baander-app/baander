@@ -76,9 +76,9 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         compose.press("Reading")
         page.way(compose)
         compose.await(page.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         val isReader = page.name.startsWith("Reader")
-        if (isReader) awaitPages(app.mira.reader(Page.Reader("harbour-53"), left = null))
+        if (isReader) awaitPages(app.grethe.reader(Page.Reader("harbour-53"), left = null))
         if (page == Sample.ReaderAtRest) compose.mainClock.advanceTimeBy(4_000)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Reading$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")

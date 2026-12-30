@@ -76,7 +76,7 @@ class TvFlowTest {
         "/api/session/close" -> json("{}").also { closes++ }
         "/api/libraries" -> json("""{"data":[{"publicId":"library-1","name":"Music","type":"music"}]}""")
         "/api/albums/", "/api/albums" ->
-            json("""{"data":[{"publicId":"album-1","title":"Glass Harbour","artistName":"Mira Solberg"}],"meta":{"last_page":1,"total":1}}""")
+            json("""{"data":[{"publicId":"album-1","title":"Glass Harbour","artistName":"Lily Broberg"}],"meta":{"last_page":1,"total":1}}""")
         "/api/ws" -> MockResponse.Builder().webSocketUpgrade(PlaybackSession()).build()
         else -> null
     }

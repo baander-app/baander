@@ -34,16 +34,16 @@ class SampleListening(private val core: FakeCore) {
 
     val books = listOf(
         Book(
-            "lamp-1", "The Lamp on Hollow Point", listOf("Ada Winter"), "13 h 51 min", "The Keepers", "1", 300 to 460, SamplePlaying.CHAPTERS,
+            "lamp-1", "The Lamp on Hollow Point", listOf("Ellen Winther"), "13 h 51 min", "The Keepers", "1", 300 to 460, SamplePlaying.CHAPTERS,
             "Two keepers share a lighthouse and one lamp. When the mail boat stays away in the first winter, they find out what each of them has left out of the logbook.",
         ),
-        Book("lamp-2", "A Winter Without Boats", listOf("Ada Winter"), "11 h 5 min", "The Keepers", "2", 300 to 460),
-        Book("garden", "The Garden Under Glass", listOf("Noor Haddad", "Emil Strand"), "7 h 20 min", chapters = listOf("Seeds" to 0, "Rain" to 3_600)),
-        Book("tide", "Tide Tables for Beginners", listOf("Emil Strand"), "48 min", cover = null),
-        Book("ferry", "How the Last Ferry Learned to Wait: A Journal in Twelve Crossings", listOf("Noor Haddad"), "9 h 2 min"),
+        Book("lamp-2", "A Winter Without Boats", listOf("Ellen Winther"), "11 h 5 min", "The Keepers", "2", 300 to 460),
+        Book("garden", "The Garden Under Glass", listOf("Susse Wold", "Erik Mørk"), "7 h 20 min", chapters = listOf("Seeds" to 0, "Rain" to 3_600)),
+        Book("tide", "Tide Tables for Beginners", listOf("Erik Mørk"), "48 min", cover = null),
+        Book("ferry", "How the Last Ferry Learned to Wait: A Journal in Twelve Crossings", listOf("Susse Wold"), "9 h 2 min"),
     )
     private val harbour = Show("harbour-talk", "Harbour Talk", "Coast Radio", 200f)
-    private val atlas = Show("atlas", "Atlas of Small Inventions", "Henry Marsh and June Abbott", null)
+    private val atlas = Show("atlas", "Atlas of Small Inventions", "Preben Kaas and Jørgen Ryg", null)
     val shows = listOf(harbour, atlas)
 
     /** The newest first. */
@@ -162,7 +162,7 @@ class SampleListening(private val core: FakeCore) {
 
     private fun authors() = books.flatMap { it.authors }.distinct().sorted()
     private fun author(name: String) = group(name, books.filter { name in it.authors }, authors = "")
-    private fun series(name: String) = group(name, books.filter { it.series == name }, authors = "Ada Winter")
+    private fun series(name: String) = group(name, books.filter { it.series == name }, authors = "Ellen Winther")
     private fun group(name: String, books: List<Book>, authors: String) =
         """{"name":"$name","authorsText":"$authors","booksText":"${if (books.size == 1) "1 book" else "${books.size} books"}","coverUrl":"${coverOf(books.first())}"}"""
 
@@ -185,7 +185,7 @@ class SampleListening(private val core: FakeCore) {
     private fun progressOf(id: String, length: String) = if (id in finished) "Finished" else left[id] ?: length
 
     private fun row(book: Book) = """{"publicId":"${book.id}","title":"${book.title}","authors":[${book.authors.joinToString { "\"$it\"" }}],
-        "authorsText":"${book.authors.joinToString()}","narratorsText":"Tomas Reed","series":"${book.series}","coverUrl":"${coverOf(book)}",
+        "authorsText":"${book.authors.joinToString()}","narratorsText":"Morten Grunwald","series":"${book.series}","coverUrl":"${coverOf(book)}",
         "placeText":"${if (book.place.isEmpty()) "" else "Book ${book.place}"}","seriesText":"${if (book.series.isEmpty()) "" else "${book.series}, book ${book.place}"}",
         "factsText":"${listOf(book.length, "2019", "Slipway Press", left[book.id]).filterNotNull().joinToString(" · ")}","progressText":"${progressOf(book.id, book.length)}",
         "description":"${book.description}",${listening(book.id, book.length, book.chapters)}}"""
@@ -211,7 +211,7 @@ class SampleListening(private val core: FakeCore) {
 
         /** The notes come from outside. What would be markup elsewhere is text here. */
         private const val NOTES = """[{"text":"On the first cold morning the harbour master opens the drawer with the logbooks, and finds that <b>somebody</b> has been answering him.\n\nPictures and a map: ","address":null},
-            {"text":"$LINK","address":"$LINK"},{"text":"\nMusic by Mira Solberg.","address":null}]"""
+            {"text":"$LINK","address":"$LINK"},{"text":"\nMusic by Lily Broberg.","address":null}]"""
 
         private fun JsonObject.text(name: String) = this[name]?.jsonPrimitive?.content.orEmpty()
 

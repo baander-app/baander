@@ -322,7 +322,7 @@ TestCase {
     }
 
     function test_every_part_of_a_movie_has_its_place_data() {
-        const longTitle = "The Extraordinarily Long and Slightly Damp Expedition of Captain Aurelia Fennimore-Quist to the Very Last Lighthouse";
+        const longTitle = "The Extraordinarily Long and Slightly Damp Expedition of Captain Abelone Mikkelsen-Quist to the Very Last Lighthouse";
         const longText = "A linguist learns an alien language. ".repeat(60);
         // Beside the rail on the canvas of a 4:3, a 16:9 and a 21:9 screen.
         const widths = [932, 1412, 2052];
@@ -618,7 +618,7 @@ TestCase {
         const rows = [];
         for (const width of [932, 1412, 2052]) {
             rows.push({ tag: width + ", all", width: width, changes: {} });
-            rows.push({ tag: width + ", long", width: width, changes: { name: "The Extraordinarily Long Expedition of Captain Aurelia Fennimore-Quist", overview: "Work-life balance, severed. ".repeat(60) } });
+            rows.push({ tag: width + ", long", width: width, changes: { name: "The Extraordinarily Long Expedition of Captain Abelone Mikkelsen-Quist", overview: "Work-life balance, severed. ".repeat(60) } });
             rows.push({ tag: width + ", bare", width: width, changes: { posterUrl: null, backdropUrl: null, overview: "" } });
         }
         return rows;

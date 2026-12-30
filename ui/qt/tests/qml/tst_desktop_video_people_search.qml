@@ -180,11 +180,11 @@ TestCase {
 
     function test_people_page_search_and_paging() {
         const api = makeApi(testCase.Window.window.contentItem);
-        const router = makeRouter(testCase.Window.window.contentItem, "/people?q=Mira&page=2", "movies");
+        const router = makeRouter(testCase.Window.window.contentItem, "/people?q=Ghita&page=2", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         api.responder = function(method, path, body, query) {
             if (path === "/api/people") {
-                return respondOk({ data: [{ publicId: "person-1", name: "Mira Jensen",
+                return respondOk({ data: [{ publicId: "person-1", name: "Ghita Nørby",
                     profileUrl: "", movieCount: 2 }], meta: { current_page: Number(query.page) || 1,
                     last_page: 3, total: 120 } });
             }
@@ -196,18 +196,18 @@ TestCase {
         settle(api);
         compare(page.routeName, "people.list");
         compare(page.people.length, 1);
-        compare(page.people[0].name, "Mira Jensen");
+        compare(page.people[0].name, "Ghita Nørby");
         compare(page.totalPages, 3);
         const first = requestsFor(api, "GET", "/api/people")[0];
-        compare(first.query.q, "Mira");
+        compare(first.query.q, "Ghita");
         compare(first.query.page, 2);
         compare(first.query.limit, 48);
 
-        page.searchField.text = "Mira J";
+        page.searchField.text = "Grethe J";
         page.applySearch();
         settle(api);
         const second = requestsFor(api, "GET", "/api/people")[1];
-        compare(second.query.q, "Mira J");
+        compare(second.query.q, "Grethe J");
         compare(second.query.page, 1);
         page.setPage(3);
         settle(api);
@@ -221,7 +221,7 @@ TestCase {
         const router = makeRouter(testCase.Window.window.contentItem, "/people/person-1", "movies");
         const controller = createTemporaryObject(fakeControllerComponent, testCase.Window.window.contentItem);
         const person = {
-            publicId: "person-1", name: "Mira Jensen", profileUrl: "", biography: "A director and actor.",
+            publicId: "person-1", name: "Ghita Nørby", profileUrl: "", biography: "A director and actor.",
             aliases: ["M. Jensen"], birthDate: "1970-01-02", deathDate: null, birthplace: "Aarhus",
             sex: "female", gender: "Female", age: 56, isDeceased: false,
             movieCount: 2, seriesCount: 1, episodeCount: 0, songCount: 0, albumCount: 0
@@ -245,7 +245,7 @@ TestCase {
         });
         settle(api);
         compare(page.routeName, "people.person");
-        compare(page.displayTitle, "Mira Jensen");
+        compare(page.displayTitle, "Ghita Nørby");
         compare(page.profileLoading, false);
         compare(page.creditsKind, "movie");
         compare(page.credits.length, 1);
@@ -329,7 +329,7 @@ TestCase {
                 return respondOk({ data: {
                     movies: [{ publicId: "movie-1", title: "Night Signal", videos: [],
                                defaultVideoPublicId: null, watched: false, progress: 0 }],
-                    people: [{ publicId: "person-1", name: "Mira Jensen", profileUrl: "", movieCount: 2 }],
+                    people: [{ publicId: "person-1", name: "Ghita Nørby", profileUrl: "", movieCount: 2 }],
                     franchises: [{ collectionId: 41, name: "Night Signal series", count: 2 }],
                     collections: [{ publicId: "col-1", name: "Friday Picks", revision: 1, count: 3 }]
                 } });
@@ -477,7 +477,7 @@ TestCase {
         api.responder = function(method, path) {
             return respondOk({ data: {
                 movies: [{ publicId: "movie-1", title: "Night Signal", videos: [], watched: false }],
-                people: [{ publicId: "person-1", name: "Mira Jensen", movieCount: 2 }],
+                people: [{ publicId: "person-1", name: "Ghita Nørby", movieCount: 2 }],
                 franchises: [{ collectionId: 41, name: "Night Signal series", count: 2 }],
                 collections: [{ publicId: "col-1", name: "Friday Picks", count: 3 }]
             } });

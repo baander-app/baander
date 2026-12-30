@@ -7,7 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
-import app.baander.MIRA
+import app.baander.GRETHE
 import app.baander.PUBLIC_SERVER
 import app.baander.TestApp
 import app.baander.session
@@ -26,7 +26,7 @@ class HomeTest {
     private val app = TestApp()
     private val core = app.core
 
-    private fun open(account: String = MIRA) {
+    private fun open(account: String = GRETHE) {
         core.show("session", session(PUBLIC_SERVER, account))
         compose.setContent { app.Content() }
     }
@@ -69,13 +69,13 @@ class HomeTest {
 
     @Test
     fun anAccountWithAnUnconfirmedAddressGetsItsPageAndNoRowOfFailures() {
-        val waiting = """{"id":"user_1","name":"Mira","email":"mira@baander.app","awaitsVerification":true}"""
+        val waiting = """{"id":"user_1","name":"Grethe","email":"grethe@baander.app","awaitsVerification":true}"""
         core.show("library.libraries", """{"rows":[],"failure":{"message":"Verify your email address first."}}""")
         core.answer("session.resendVerificationEmail") { """{"message":"A new link is on its way."}""" }
         open(waiting)
         await("Verify your email address")
         compose.onNodeWithText("Verify your email address first.").assertDoesNotExist()
-        compose.onNodeWithText("mira@baander.app", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("grethe@baander.app", substring = true).assertIsDisplayed()
 
         compose.onNodeWithText("Send the email again").performClick()
         await("A new link is on its way.")
@@ -84,7 +84,7 @@ class HomeTest {
 
         // The link was opened in a browser in the meantime.
         core.answer("session.refresh") {
-            core.show("session", session(PUBLIC_SERVER, MIRA))
+            core.show("session", session(PUBLIC_SERVER, GRETHE))
             "null"
         }
         core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":["music"]}}""")

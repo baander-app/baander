@@ -162,7 +162,7 @@ class SpokenFlowTest {
         slider.performTouchInput { click(centerRight) }
         assertEquals("""{"rate":3.0}""", core.last("spoken.setRate"))
         core.showBook(rate = 3.0)
-        compose.waitUntil { app.mira.playing.spoken.rate == 3.0 }
+        compose.waitUntil { app.grethe.playing.spoken.rate == 3.0 }
         compose.onNodeWithContentDescription("Faster").assertIsNotEnabled()
     }
 
@@ -248,7 +248,7 @@ class SpokenFlowTest {
         shown.core.showBook(isPlaying = false)
         shown.core.showDevices()
         compose.waitUntil { has("Close") }
-        compose.onNodeWithText("Ada Winter").assertExists()
+        compose.onNodeWithText("Ellen Winther").assertExists()
     }
 
     @Test

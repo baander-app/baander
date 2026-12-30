@@ -689,7 +689,7 @@ private:
         }
         if (path == "/api/spoken-items/book-1") {
             return data(Json::object({
-                {"publicId", "book-1"}, {"title", "The Lighthouse Keeper"}, {"byline", "Ada Winter"}, {"coverUrl", "/api/images/cover-1/file"},
+                {"publicId", "book-1"}, {"title", "The Lighthouse Keeper"}, {"byline", "Ellen Winther"}, {"coverUrl", "/api/images/cover-1/file"},
                 {"duration", 7200},
                 {"files", Json::array({Json::object({{"publicId", "part-1"}, {"start", 0}, {"duration", 3600}}),
                                        Json::object({{"publicId", "part-2"}, {"start", 3600}, {"duration", 3600}})})},

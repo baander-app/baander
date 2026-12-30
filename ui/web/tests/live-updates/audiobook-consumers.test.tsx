@@ -49,7 +49,7 @@ describe('live updates of the audiobooks', () => {
     let book = aBook({ listening: stoppedAt(60_000) })
     get.mockImplementation(async (url) => {
       if (url === '/api/audiobooks/salt-road') return { data: { data: bookDetails(book) } }
-      return { data: pageOf<unknown>(url === '/api/audiobooks/authors' ? [aGroup('Nora Ellis')] : [book]) }
+      return { data: pageOf<unknown>(url === '/api/audiobooks/authors' ? [aGroup('Bodil Kjer')] : [book]) }
     })
     const reads = renderHook(() => ({
       book: useAudiobook('salt-road'),

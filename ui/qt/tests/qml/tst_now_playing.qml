@@ -20,7 +20,7 @@ TestCase {
 
     function tracks(count, name) {
         return Array.from({ length: count }, (_, i) => ({
-            kind: "song", publicId: (name || "song") + "-" + i, title: "Track " + i, artistName: "Mira Solberg", albumName: "Glass Harbour",
+            kind: "song", publicId: (name || "song") + "-" + i, title: "Track " + i, artistName: "Lily Broberg", albumName: "Glass Harbour",
             length: 243, lengthText: "4:03", artworkUrl: "image://sized/cover-" + i
         }));
     }
@@ -147,7 +147,7 @@ TestCase {
     function test_it_opens_with_the_names_and_the_focus_on_pause() {
         const screen = open();
         compare(screen.titleText.text, "Track 0");
-        compare(screen.artistText.text, "Mira Solberg");
+        compare(screen.artistText.text, "Lily Broberg");
         compare(screen.albumText.text, "Glass Harbour");
         compare(screen.artwork.source, "image://sized/cover-0");
         compare(screen.artwork.width, 600);
@@ -222,7 +222,7 @@ TestCase {
         tryCompare(screen, "showsQueue", true);
         verify(screen.queueButton.checked);
         const row = screen.queueList.rowAt(0);
-        compare([row.title, row.subtitle, row.time], ["Track 0", "Mira Solberg", "4:03"]);
+        compare([row.title, row.subtitle, row.time], ["Track 0", "Lily Broberg", "4:03"]);
         verify(row.playing);
         verify(!screen.queueList.rowAt(1).playing);
 
@@ -386,14 +386,14 @@ TestCase {
 
     function test_what_keeps_it_from_playing_stands_in_place_of_the_artist() {
         const screen = open({ waiting: true });
-        compare(screen.artistText.text, "Mira Solberg");
+        compare(screen.artistText.text, "Lily Broberg");
         tryCompare(screen.artistText, "text", "Loading…", 3000);
         screen.more = { reconnecting: true };
         compare(screen.artistText.text, "Waiting for the network…");
         screen.more = { message: "This song could not be played." };
         compare(screen.artistText.text, "This song could not be played.");
         screen.more = {};
-        compare(screen.artistText.text, "Mira Solberg");
+        compare(screen.artistText.text, "Lily Broberg");
     }
 
     function test_without_anything_to_play_it_says_so() {

@@ -18,7 +18,7 @@ Json json(const char *text)
 /** Ten hours in three chapters, with these members beside or instead of its own. */
 Json book(const char *more = "{}")
 {
-    Json book = json(R"({"publicId": "keeper", "title": "The Keeper", "subtitle": null, "authors": ["Ada Winter", "Tom Reed"], "narrators": ["Ida Holm"],
+    Json book = json(R"({"publicId": "keeper", "title": "The Keeper", "subtitle": null, "authors": ["Ellen Winther", "Poul Bundgaard"], "narrators": ["Helle Virkner"],
         "series": "Tides", "seriesPlace": "2.5", "year": 2019, "publisher": "Harbour Press", "description": null, "durationMs": 36000000,
         "chapters": [{"title": "Arrival", "startMs": 0}, {"title": null, "startMs": 5400000}, {"title": "Fog", "startMs": 18000000}],
         "listening": {"position": null, "finishedAt": null, "speed": null, "updatedAt": null}})");
@@ -42,9 +42,9 @@ constexpr const char *kFinished = R"({"listening": {"position": null, "finishedA
 TEST_CASE("a book says who made it, where it belongs and what of it is left")
 {
     const Json fresh = described();
-    CHECK(fresh["fullName"] == Json("The Keeper by Ada Winter, Tom Reed"));
-    CHECK(fresh["authorsText"] == Json("Ada Winter, Tom Reed"));
-    CHECK(fresh["narratorsText"] == Json("Ida Holm"));
+    CHECK(fresh["fullName"] == Json("The Keeper by Ellen Winther, Poul Bundgaard"));
+    CHECK(fresh["authorsText"] == Json("Ellen Winther, Poul Bundgaard"));
+    CHECK(fresh["narratorsText"] == Json("Helle Virkner"));
     CHECK(fresh["placeText"] == Json("Book 2.5"));
     CHECK(fresh["seriesText"] == Json("Tides, book 2.5"));
     CHECK(fresh["lengthText"] == Json("10 h"));
@@ -76,13 +76,13 @@ TEST_CASE("a book says who made it, where it belongs and what of it is left")
 TEST_CASE("an administrator reads what plays of each file")
 {
     const Json book = described(R"({"files": [
-        {"publicId": "a", "path": "Ada Winter/The Keeper/01.mp3", "size": 1048576, "durationMs": 3600000, "condition": "readable", "available": true},
+        {"publicId": "a", "path": "Ellen Winther/The Keeper/01.mp3", "size": 1048576, "durationMs": 3600000, "condition": "readable", "available": true},
         {"publicId": "b", "path": "02.mp3", "size": 1048576, "durationMs": 0, "condition": "damaged", "available": true},
         {"publicId": "c", "path": "x/03.mp3", "size": 1048576, "durationMs": 0, "condition": "unsupported", "available": true},
         {"publicId": "d", "path": "x/04.mp3", "size": 1048576, "durationMs": 3600000, "condition": "readable", "available": false}]})");
     CHECK(book["filesText"] == Json("4 files"));
     CHECK(book["files"].at(0)["name"] == Json("01.mp3"));
-    CHECK(book["files"].at(0)["factsText"] == Json("1 h · 1.0 MB · Ada Winter/The Keeper"));
+    CHECK(book["files"].at(0)["factsText"] == Json("1 h · 1.0 MB · Ellen Winther/The Keeper"));
     CHECK(book["files"].at(1)["factsText"] == Json("Damaged · 1.0 MB"));
     CHECK(book["files"].at(2)["factsText"] == Json("No audio that can be played · 1.0 MB · x"));
     CHECK(book["files"].at(3)["factsText"] == Json("Not available · 1.0 MB · x"));
@@ -92,10 +92,10 @@ TEST_CASE("an administrator reads what plays of each file")
 
 TEST_CASE("authors and series count their books, and a review says its reason")
 {
-    Json group = json(R"({"name": "Tides", "bookCount": 1, "coverUrl": null, "authors": ["Ada Winter"]})");
+    Json group = json(R"({"name": "Tides", "bookCount": 1, "coverUrl": null, "authors": ["Ellen Winther"]})");
     describeAudiobookGroup(group);
     CHECK(group["booksText"] == Json("1 book"));
-    CHECK(group["authorsText"] == Json("Ada Winter"));
+    CHECK(group["authorsText"] == Json("Ellen Winther"));
 
     const auto review = [](const char *reason) {
         Json one = Json::object({{"audiobook", book()}, {"path", "a.mp3"}, {"reason", reason}});
@@ -112,7 +112,7 @@ TEST_CASE("authors and series count their books, and a review says its reason")
 TEST_CASE("the form sends the fields that differ from what is stored")
 {
     const Json untouched = audiobookForm(book(), Json::object());
-    CHECK(untouched["fields"]["authors"] == Json("Ada Winter\nTom Reed"));
+    CHECK(untouched["fields"]["authors"] == Json("Ellen Winther\nPoul Bundgaard"));
     CHECK(untouched["fields"]["year"] == Json("2019"));
     CHECK(untouched["fields"]["subtitle"] == Json(""));
     CHECK(untouched["ready"] == Json(false));
@@ -122,15 +122,15 @@ TEST_CASE("the form sends the fields that differ from what is stored")
         CHECK(form["ready"] == Json(true));
         return form["changes"];
     };
-    CHECK(changes(R"({"title": " The Keeper of Hollow Point ", "narrators": "Ida Holm\n\n Per Lind \n", "year": "2020"})")
-          == json(R"({"title": "The Keeper of Hollow Point", "narrators": ["Ida Holm", "Per Lind"], "year": 2020})"));
+    CHECK(changes(R"({"title": " The Keeper of Hollow Point ", "narrators": "Helle Virkner\n\n Per Pallesen \n", "year": "2020"})")
+          == json(R"({"title": "The Keeper of Hollow Point", "narrators": ["Helle Virkner", "Per Pallesen"], "year": 2020})"));
     CHECK(changes(R"({"authors": " ", "year": "", "publisher": ""})") == json(R"({"authors": [], "year": null, "publisher": null})"));
     // A book that leaves its series has no place in it either, which the server knows.
     CHECK(changes(R"({"series": "", "seriesPlace": ""})") == json(R"({"series": null})"));
     CHECK(changes(R"({"seriesPlace": ""})") == json(R"({"seriesPlace": null})"));
     // What a person types stays as it is.
-    CHECK(audiobookForm(book(), json(R"({"authors": "Ada Winter\n"})"))["fields"]["authors"] == Json("Ada Winter\n"));
-    CHECK(audiobookForm(book(), json(R"({"authors": "Ada Winter\nTom Reed\n"})"))["ready"] == Json(false));
+    CHECK(audiobookForm(book(), json(R"({"authors": "Ellen Winther\n"})"))["fields"]["authors"] == Json("Ellen Winther\n"));
+    CHECK(audiobookForm(book(), json(R"({"authors": "Ellen Winther\nPoul Bundgaard\n"})"))["ready"] == Json(false));
 }
 
 TEST_CASE("the form says what is wrong with a field")

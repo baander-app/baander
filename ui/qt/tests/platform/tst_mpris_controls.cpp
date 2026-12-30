@@ -170,7 +170,7 @@ private slots:
         const QVariantMap metadata = panel_->metadata();
         QCOMPARE(metadata.value(u"xesam:title"_s).toString(), u"Chapter 2"_s);
         QCOMPARE(metadata.value(u"xesam:album"_s).toString(), u"The Lighthouse Keeper"_s);
-        QCOMPARE(metadata.value(u"xesam:artist"_s).toStringList(), QStringList{u"Ada Winter"_s});
+        QCOMPARE(metadata.value(u"xesam:artist"_s).toStringList(), QStringList{u"Ellen Winther"_s});
         QCOMPARE(metadata.value(u"mpris:length"_s).toLongLong(), 1'200'000'000);
         QCOMPARE(panel_->get(u"Position"_s).toLongLong(), 300'000'000);
 

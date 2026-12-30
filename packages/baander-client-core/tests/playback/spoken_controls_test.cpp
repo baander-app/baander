@@ -37,7 +37,7 @@ Json bookOf(const std::string &id)
         chapters.append(Json::object({{"title", chapter == 1 ? Json() : Json("Night " + std::to_string(chapter + 1))}, {"start", chapter * 1200},
                                       {"end", (chapter + 1) * 1200}}));
     }
-    return Json::object({{"publicId", id}, {"title", "The Lighthouse Keeper"}, {"byline", "Ada Winter"}, {"coverUrl", "/api/images/cover-1/file"},
+    return Json::object({{"publicId", id}, {"title", "The Lighthouse Keeper"}, {"byline", "Ellen Winther"}, {"coverUrl", "/api/images/cover-1/file"},
                          {"duration", 36'000}, {"files", std::move(files)}, {"chapters", std::move(chapters)}});
 }
 
@@ -462,7 +462,7 @@ TEST_CASE("a book is shown with its chapter, and the system's controls have the 
     REQUIRE(f.playSongs({"s1", "s2"}));
     REQUIRE(f.plays(1210));
     REQUIRE(f.until([&] { return f.now.item().kind == Kind::Spoken && f.now.item().playing; }));
-    CHECK(f.now.item() == PlayingItem{.kind = Kind::Spoken, .id = "book-1", .title = "The Lighthouse Keeper", .subtitle = "Ada Winter",
+    CHECK(f.now.item() == PlayingItem{.kind = Kind::Spoken, .id = "book-1", .title = "The Lighthouse Keeper", .subtitle = "Ellen Winther",
                                       .chapter = "Chapter 2", .chapterIndex = 1, .chapterStart = 1200, .chapterLength = 1200,
                                       .artworkUrl = "/api/images/cover-1/file", .playing = true, .duration = 36'000, .volume = 1,
                                       .canSkip = true, .canSeek = true});

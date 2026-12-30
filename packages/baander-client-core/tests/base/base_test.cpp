@@ -106,7 +106,7 @@ TEST_CASE("text")
 TEST_CASE("the initial of a name")
 {
     for (const auto &[name, initial] : std::initializer_list<std::pair<const char *, const char *>>{
-             {"Mira Solberg", "M"}, {"signe", "S"}, {" østen", "Ø"}, {"łódź", "Ł"}, {"ÿ", "Ÿ"}, {"žižkov", "Ž"}, {"ủa", "Ủ"}, {"якорь", "Я"},
+             {"Lily Broberg", "L"}, {"signe", "S"}, {" østen", "Ø"}, {"łódź", "Ł"}, {"ÿ", "Ÿ"}, {"žižkov", "Ž"}, {"ủa", "Ủ"}, {"якорь", "Я"},
              {"ωmega", "Ω"}, {"1984", "1"}, {"李雷", "李"}, {"မြန်မာ", "မ"}, {"🎧 Anna", "🎧"}, {"A\u030Arhus", "A\u030A"}, {"a\u030A", "A\u030A"}, {"  ", ""}, {"", ""}}) {
         CAPTURE(name);
         CHECK(initialOf(name) == initial);

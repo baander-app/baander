@@ -17,13 +17,13 @@ object SampleLibrary {
     class Movie(val id: String, val title: String, val year: Int)
 
     val albums = listOf(
-        Album("slate", "Brushes on Slate", "Ola Brandt Trio", 2009, 215f, "Hat on the Radiator", "Tram No. 6", "Brushes on Slate", "Ola’s Waltz"),
-        Album("ferry", "Ferry Hours", "Lantern Quay", 2021, 45f, "Ferry Hours", "First Boat"),
-        Album("notes", "Field Notes for Winter", "Kestrel & Pine", 2018, 150f, "Snow Fence", "Almanac for Small Hours"),
-        Album("harbour", "Glass Harbour", "Mira Solberg", 2020, 185f, "Glass Harbour", "Boats We Didn’t Take", "Salt on the Windowpane"),
-        Album("bloom", "Late Bloom", "Juno Vale", 2019, 340f, "After the Frost", "Borrowed Sunday"),
-        Album("tide", "Low Tide Radio", "Northbound Static", 2022, 20f, "Antenna Hill", "Breakwater"),
-        Album("neon", "Neon Cartography", "Sable Avenue", 2023, 265f, "Contour Lines", "Night Index"),
+        Album("slate", "Brushes on Slate", "Poul Krogh Trio", 2009, 215f, "Hat on the Radiator", "Tram No. 6", "Brushes on Slate", "Poul’s Waltz"),
+        Album("ferry", "Ferry Hours", "Kajplads 9", 2021, 45f, "Ferry Hours", "First Boat"),
+        Album("notes", "Field Notes for Winter", "Holm & Birk", 2018, 150f, "Snow Fence", "Almanac for Small Hours"),
+        Album("harbour", "Glass Harbour", "Lily Broberg", 2020, 185f, "Glass Harbour", "Boats We Didn’t Take", "Salt on the Windowpane"),
+        Album("bloom", "Late Bloom", "Buster Larsen", 2019, 340f, "After the Frost", "Borrowed Sunday"),
+        Album("tide", "Low Tide Radio", "Nordgående Tog", 2022, 20f, "Antenna Hill", "Breakwater"),
+        Album("neon", "Neon Cartography", "Sønder Allé", 2023, 265f, "Contour Lines", "Night Index"),
     )
     private val movies = listOf(
         Movie("cold", "Cold Platform", 2016), Movie("kite", "Kite Season", 2024), Movie("orchard", "Orchard Rules", 2021),
@@ -66,7 +66,7 @@ object SampleLibrary {
 
     /** Puts the whole library into the [app], whose account can see all kinds of media. */
     fun into(app: TestApp) = with(app.core) {
-        show("session", session(PUBLIC_SERVER, MIRA))
+        show("session", session(PUBLIC_SERVER, GRETHE))
         show("library.libraries", """{"rows":[],"loading":false}""")
         show("library.mediaTypes", """{"value":{"types":["music","movies","tv"],"filled":["music","movies","tv"]}}""")
         serveMusic(this)
@@ -99,7 +99,7 @@ object SampleLibrary {
         }
         serve("activity.notPlayed") { list(listOf(albums[0], albums[2]).map(::recentAlbum)) }
         serve("favorites.albums") { list(listOf(albumRow(albums[3]), albumRow(albums[4]))) }
-        serve("favorites.artists") { list(listOf(artistRow("Mira Solberg"))) }
+        serve("favorites.artists") { list(listOf(artistRow("Lily Broberg"))) }
         serve("favorites.songs") { list(songs.take(3).map { it.third }) }
         serve("favorites.state") { value("""{"publicId":"x","favorite":false}""") }
         answer("music.tracks") { asked -> """{"sourceId":"source","name":"Name","tracks":[{"publicId":"${asked.text("kind")}"}],"index":${asked["index"] ?: 0},"notice":""}""" }

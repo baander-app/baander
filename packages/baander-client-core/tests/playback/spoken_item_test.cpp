@@ -101,12 +101,12 @@ TEST_CASE("speeds have steps of a twentieth")
 TEST_CASE("an item is read from the server's answer")
 {
     CHECK(spokenItemPath("book-1") == "/api/spoken-items/book-1");
-    const auto item = spokenItemFrom(*Json::parse(R"({"data": {"publicId": "book-1", "title": "The Lighthouse Keeper", "byline": "Ada Winter",
+    const auto item = spokenItemFrom(*Json::parse(R"({"data": {"publicId": "book-1", "title": "The Lighthouse Keeper", "byline": "Ellen Winther",
         "coverUrl": "/api/images/cover-1/file", "duration": 1530.75,
         "files": [{"publicId": "part-1", "start": 0, "duration": 600.25}, {"publicId": "part-2", "start": 600.25, "duration": 930.5}],
         "chapters": [{"title": "The Storm", "start": 0, "end": 700}, {"title": null, "start": 700, "end": 1530.75}]}})"));
     CHECK(item == SpokenItem{
-        .publicId = "book-1", .title = "The Lighthouse Keeper", .byline = "Ada Winter", .coverUrl = "/api/images/cover-1/file", .duration = 1530.75,
+        .publicId = "book-1", .title = "The Lighthouse Keeper", .byline = "Ellen Winther", .coverUrl = "/api/images/cover-1/file", .duration = 1530.75,
         .files = {{.publicId = "part-1", .start = 0, .duration = 600.25}, {.publicId = "part-2", .start = 600.25, .duration = 930.5}},
         .chapters = {{.title = "The Storm", .start = 0, .end = 700}, {.title = {}, .start = 700, .end = 1530.75}}});
 

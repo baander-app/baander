@@ -101,7 +101,7 @@ describe('MusicFavoritesPage', () => {
 
   it('opens the page the address names and starts another tab on its first page', async () => {
     serve('/api/user/albums/loved', 2, [
-      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'The Quays', role: null }] },
+      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'Havnedrengene', role: null }] },
     ], 3, 97)
     serve('/api/user/songs/loved', 1, [
       { publicId: 'songHarbour0000000001', title: 'Harbour Lights', available: true, createdAt: '2026-12-01T10:00:00Z', albumId: 'albumLowTide000000001' },
@@ -109,7 +109,7 @@ describe('MusicFavoritesPage', () => {
     const user = userEvent.setup()
     show('/music/favorites?tab=albums&page=2')
 
-    expect(await screen.findByText('Low Tide by The Quays')).toBeInTheDocument()
+    expect(await screen.findByText('Low Tide by Havnedrengene')).toBeInTheDocument()
     const pages = screen.getByRole('navigation', { name: 'Favorite albums pages' })
     expect(pages).toHaveTextContent('2 / 3')
 
@@ -124,16 +124,16 @@ describe('MusicFavoritesPage', () => {
   })
 
   it('moves between pages of favorite artists', async () => {
-    serve('/api/user/artists/loved', 1, [{ publicId: 'artistTheQuays0000001', name: 'The Quays' }], 2, 49)
-    serve('/api/user/artists/loved', 2, [{ publicId: 'artistTheQuays0000049', name: 'Saltmarsh' }], 2, 49)
+    serve('/api/user/artists/loved', 1, [{ publicId: 'artistHavnedreng00001', name: 'Havnedrengene' }], 2, 49)
+    serve('/api/user/artists/loved', 2, [{ publicId: 'artistStrandeng000049', name: 'Strandeng' }], 2, 49)
     const user = userEvent.setup()
     show('/music/favorites?tab=artists')
-    expect(await screen.findByText('The Quays')).toBeInTheDocument()
+    expect(await screen.findByText('Havnedrengene')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
-    expect(await screen.findByText('Saltmarsh')).toBeInTheDocument()
+    expect(await screen.findByText('Strandeng')).toBeInTheDocument()
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/music/favorites?tab=artists&page=2')
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
   })
@@ -141,22 +141,22 @@ describe('MusicFavoritesPage', () => {
   it('moves to the last page when the page the address names is past it', async () => {
     serve('/api/user/albums/loved', 3, [], 2, 96)
     serve('/api/user/albums/loved', 2, [
-      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'The Quays', role: null }] },
+      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'Havnedrengene', role: null }] },
     ], 2, 96)
     show('/music/favorites?tab=albums&page=3')
 
-    expect(await screen.findByText('Low Tide by The Quays')).toBeInTheDocument()
+    expect(await screen.findByText('Low Tide by Havnedrengene')).toBeInTheDocument()
     expect(screen.getByRole('status', { name: 'Location' })).toHaveTextContent('/music/favorites?tab=albums&page=2')
     expect(screen.getByRole('navigation', { name: 'Favorite albums pages' })).toHaveTextContent('2 / 2')
   })
 
   it('asks for the whole page when the address names a fractional one', async () => {
     serve('/api/user/albums/loved', 2, [
-      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'The Quays', role: null }] },
+      { publicId: 'albumLowTide000000049', title: 'Low Tide', coverImage: null, artists: [{ name: 'Havnedrengene', role: null }] },
     ], 3, 97)
     show('/music/favorites?tab=albums&page=2.5')
 
-    expect(await screen.findByText('Low Tide by The Quays')).toBeInTheDocument()
+    expect(await screen.findByText('Low Tide by Havnedrengene')).toBeInTheDocument()
     expect(requested()).toEqual([`/api/user/albums/loved?page=2&limit=${LIMIT}`])
   })
 

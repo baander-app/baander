@@ -43,18 +43,18 @@ final class BookSidecarsTest extends TestCase
         yield 'no files' => [[], new BookFacts()];
         yield 'Audiobookshelf: metadata.json' => [
             ['metadata.json' => json_encode([
-                'title' => 'Salt Road', 'subtitle' => 'A Journey', 'authors' => ['Nora Ellis', 'Ole Hav'], 'narrators' => ['Ian Reed'], 'series' => ['Tides #2.5', 'Coast'],
+                'title' => 'Salt Road', 'subtitle' => 'A Journey', 'authors' => ['Bodil Kjer', 'Ove Sprogøe'], 'narrators' => ['Dirch Passer'], 'series' => ['Tides #2.5', 'Coast'],
                 'publishedYear' => '2004', 'publisher' => 'Harbour Press', 'description' => '<p>A road &amp; its salt.</p><p>The end.</p>', 'asin' => 'B0SAMPLE01', 'isbn' => null, 'genres' => ['Travel'],
             ], JSON_THROW_ON_ERROR)],
-            new BookFacts('Salt Road', 'A Journey', ['Nora Ellis', 'Ole Hav'], ['Ian Reed'], 'Tides', '2.5', 2004, 'Harbour Press', "A road & its salt.\nThe end.", 'B0SAMPLE01'),
+            new BookFacts('Salt Road', 'A Journey', ['Bodil Kjer', 'Ove Sprogøe'], ['Dirch Passer'], 'Tides', '2.5', 2004, 'Harbour Press', "A road & its salt.\nThe end.", 'B0SAMPLE01'),
         ];
         $package = <<<'XML'
             <?xml version='1.0' encoding='utf-8'?>
             <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
                 <dc:title>Salt Road</dc:title>
-                <dc:creator opf:role="aut">Nora Ellis</dc:creator>
-                <dc:creator opf:role="nrt">Ian Reed</dc:creator>
+                <dc:creator opf:role="aut">Bodil Kjer</dc:creator>
+                <dc:creator opf:role="nrt">Dirch Passer</dc:creator>
                 <dc:contributor opf:role="bkp">A Program</dc:contributor>
                 <dc:date>2004-05-01T00:00:00+00:00</dc:date>
                 <dc:publisher>Harbour Press</dc:publisher>
@@ -74,32 +74,32 @@ final class BookSidecarsTest extends TestCase
             new BookFacts(narrators: ['Søren Åberg'], description: 'En køl vej.'),
         ];
         yield 'text files with a byte order mark' => [
-            ['reader.txt' => "\xEF\xBB\xBFIan Reed", 'desc.txt' => "\xFF\xFE" . mb_convert_encoding('A road.', 'UTF-16LE')],
-            new BookFacts(narrators: ['Ian Reed'], description: 'A road.'),
+            ['reader.txt' => "\xEF\xBB\xBFDirch Passer", 'desc.txt' => "\xFF\xFE" . mb_convert_encoding('A road.', 'UTF-16LE')],
+            new BookFacts(narrators: ['Dirch Passer'], description: 'A road.'),
         ];
         yield 'an attribute file of macOS beside the package' => [
             ['metadata.opf' => $package, '._metadata.opf' => "\0\5\x16\7\0\2\0\0Mac OS X"],
-            new BookFacts('Salt Road', null, ['Nora Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
+            new BookFacts('Salt Road', null, ['Bodil Kjer'], ['Dirch Passer'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
         ];
         yield 'Calibre: metadata.opf' => [
             ['Metadata.OPF' => $package],
-            new BookFacts('Salt Road', null, ['Nora Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
+            new BookFacts('Salt Road', null, ['Bodil Kjer'], ['Dirch Passer'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
         ];
         yield 'metadata.json before the package, and the package before the texts' => [
-            ['metadata.json' => '{"title": "Salt Way"}', 'book.opf' => $package, 'desc.txt' => 'Another text.', 'reader.txt' => 'May Olsen'],
-            new BookFacts('Salt Way', null, ['Nora Ellis'], ['Ian Reed'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
+            ['metadata.json' => '{"title": "Salt Way"}', 'book.opf' => $package, 'desc.txt' => 'Another text.', 'reader.txt' => 'Kirsten Walther'],
+            new BookFacts('Salt Way', null, ['Bodil Kjer'], ['Dirch Passer'], 'Tides', '2', 2004, 'Harbour Press', 'A road.', 'B0SAMPLE01', '9780000000002'),
         ];
         yield 'Plex guide: desc.txt and reader.txt' => [
-            ['desc.txt' => " A road.\nIts salt.\n", 'reader.txt' => "Ian Reed, May Olsen\n"],
-            new BookFacts(narrators: ['Ian Reed', 'May Olsen'], description: "A road.\nIts salt."),
+            ['desc.txt' => " A road.\nIts salt.\n", 'reader.txt' => "Dirch Passer, Kirsten Walther\n"],
+            new BookFacts(narrators: ['Dirch Passer', 'Kirsten Walther'], description: "A road.\nIts salt."),
         ];
         yield 'files that cannot be understood' => [
-            ['metadata.json' => '{"title": ["x"], "authors": "Nora Ellis", "series": [1], "publishedYear": {}', 'metadata.opf' => '<package>', 'desc.txt' => "\0 \x01"],
+            ['metadata.json' => '{"title": ["x"], "authors": "Bodil Kjer", "series": [1], "publishedYear": {}', 'metadata.opf' => '<package>', 'desc.txt' => "\0 \x01"],
             new BookFacts(),
         ];
         yield 'values of other kinds' => [
-            ['metadata.json' => '{"title": ["x"], "authors": "Nora Ellis", "series": [1], "publishedYear": 2004, "narrators": [null, "", "Ian\u0000 Reed"]}'],
-            new BookFacts(authors: ['Nora Ellis'], narrators: ['Ian Reed'], year: 2004),
+            ['metadata.json' => '{"title": ["x"], "authors": "Bodil Kjer", "series": [1], "publishedYear": 2004, "narrators": [null, "", "Dirch\u0000 Passer"]}'],
+            new BookFacts(authors: ['Bodil Kjer'], narrators: ['Dirch Passer'], year: 2004),
         ];
     }
 

@@ -1275,7 +1275,7 @@ private slots:
             }
             if (request.path == u"/api/spoken-items/book-1"_s) {
                 return data(QJsonObject{
-                    {u"publicId"_s, u"book-1"_s}, {u"title"_s, u"The Lighthouse Keeper"_s}, {u"byline"_s, u"Ada Winter"_s}, {u"duration"_s, 7200},
+                    {u"publicId"_s, u"book-1"_s}, {u"title"_s, u"The Lighthouse Keeper"_s}, {u"byline"_s, u"Ellen Winther"_s}, {u"duration"_s, 7200},
                     {u"files"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"part-1"_s}, {u"start"_s, 0}, {u"duration"_s, 7200}}}},
                     {u"chapters"_s, QJsonArray{}}});
             }

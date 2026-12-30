@@ -34,7 +34,7 @@ final class MemberAudiobookTest extends TestCase
         $this->named('Winter Letters');
         $this->named('Salt Road');
         $this->book($this->library, new BookFacts(title: 'Gone'), ['Gone/01.mp3'], available: false);
-        $foreign = $this->book($this->library(), new BookFacts(title: 'Foreign', authors: ['Ole Hav'], series: 'Tides'), ['Foreign/01.mp3']);
+        $foreign = $this->book($this->library(), new BookFacts(title: 'Foreign', authors: ['Ove Sprogøe'], series: 'Tides'), ['Foreign/01.mp3']);
 
         $response = $this->authenticatedRequest('GET', '/api/audiobooks', $this->member);
         $page = $this->assertJsonResponse($response, 200, 'data');
@@ -52,7 +52,7 @@ final class MemberAudiobookTest extends TestCase
 
     public function testABookOfWhichNoFileCanBePlayedIsLeftToAdministrators(): void
     {
-        $facts = new BookFacts(title: 'Salt Road', authors: ['Nora Ellis'], series: 'Tides');
+        $facts = new BookFacts(title: 'Salt Road', authors: ['Bodil Kjer'], series: 'Tides');
         $damaged = $this->book($this->library, $facts, []);
         $this->file($damaged, $this->library, 'Salt Road.mp3', null, AudioCondition::Damaged);
 
@@ -63,32 +63,32 @@ final class MemberAudiobookTest extends TestCase
 
     /** @param list<string> $titles */
     #[TestWith(['salt', ['Salt Road']])]
-    #[TestWith(['road ellis', ['Salt Road']])]
-    #[TestWith(['no ellis', ['Salt Road']])]
-    #[TestWith(['n.o. ellis', ['Salt Road']])]
+    #[TestWith(['road kjer', ['Salt Road']])]
+    #[TestWith(['bo kjer', ['Salt Road']])]
+    #[TestWith(['b.o. kjer', ['Salt Road']])]
     #[TestWith(['Søren', ['Winter Letters']])]
     #[TestWith(['soeren', ['Winter Letters']])]
-    #[TestWith(['reed', ['Salt Road', 'Winter Letters']])]
+    #[TestWith(['passer', ['Salt Road', 'Winter Letters']])]
     #[TestWith(['tides', ['Salt Road']])]
     #[TestWith(['100%', []])]
     #[TestWith(['salt letters', []])]
     public function testBooksAreFoundByTitleAuthorNarratorAndSeries(string $words, array $titles): void
     {
-        $this->named('Salt Road', ['N. O. Ellis'], 'Tides', narrators: ['Ian Reed']);
-        $this->named('Winter Letters', ['Søren Holm'], narrators: ['Ian Reed']);
+        $this->named('Salt Road', ['B. O. Kjer'], 'Tides', narrators: ['Dirch Passer']);
+        $this->named('Winter Letters', ['Søren Holm'], narrators: ['Dirch Passer']);
 
         self::assertSame($titles, $this->titles('q=' . rawurlencode($words)));
     }
 
     public function testOrders(): void
     {
-        $this->named('The Tide', ['Nora Ellis'], 'Tides', '10');
-        $this->named('Salt Road', ['Nora Ellis'], 'Tides', '2');
-        $this->named('Winter Letters', ['Nora Ellis'], 'Tides', '3');
-        $this->named('Between', ['Nora Ellis'], 'Tides', '2.5');
-        $this->named('Afterword', ['Nora Ellis'], 'Tides');
-        $this->named('A Lone Book', ['Nora Ellis']);
-        $this->named('Zebra', ['Ada Holm']);
+        $this->named('The Tide', ['Bodil Kjer'], 'Tides', '10');
+        $this->named('Salt Road', ['Bodil Kjer'], 'Tides', '2');
+        $this->named('Winter Letters', ['Bodil Kjer'], 'Tides', '3');
+        $this->named('Between', ['Bodil Kjer'], 'Tides', '2.5');
+        $this->named('Afterword', ['Bodil Kjer'], 'Tides');
+        $this->named('A Lone Book', ['Bodil Kjer']);
+        $this->named('Zebra', ['Astrid Villaume']);
         $ofTides = ['Salt Road', 'Between', 'Winter Letters', 'The Tide', 'Afterword'];
 
         self::assertSame($ofTides, $this->titles('series=TIDES'));
@@ -100,28 +100,28 @@ final class MemberAudiobookTest extends TestCase
 
     public function testSpellingsOfOneAuthorAreOnePerson(): void
     {
-        $this->named('Salt Road', ['N. O. Ellis', 'Ole Hav'], 'Tides', '1');
-        $this->named('Winter Letters', ['N.O. Ellis'], 'Tides', '0.5');
-        $this->named('The Stone Pier', ['N. O. Ellis'], 'TIDES', '2');
+        $this->named('Salt Road', ['B. O. Kjer', 'Ove Sprogøe'], 'Tides', '1');
+        $this->named('Winter Letters', ['B.O. Kjer'], 'Tides', '0.5');
+        $this->named('The Stone Pier', ['B. O. Kjer'], 'TIDES', '2');
         $second = $this->library($this->member);
-        $this->book($second, new BookFacts(title: 'Elsewhere', authors: ['NO Ellis']), ['Elsewhere.mp3']);
+        $this->book($second, new BookFacts(title: 'Elsewhere', authors: ['BO Kjer']), ['Elsewhere.mp3']);
 
         self::assertSame(
             [
-                ['name' => 'N. O. Ellis', 'bookCount' => 4, 'coverUrl' => null, 'authors' => []],
-                ['name' => 'Ole Hav', 'bookCount' => 1, 'coverUrl' => null, 'authors' => []],
+                ['name' => 'B. O. Kjer', 'bookCount' => 4, 'coverUrl' => null, 'authors' => []],
+                ['name' => 'Ove Sprogøe', 'bookCount' => 1, 'coverUrl' => null, 'authors' => []],
             ],
             $this->read('/api/audiobooks/authors'),
         );
-        self::assertSame(['Elsewhere', 'Salt Road', 'The Stone Pier', 'Winter Letters'], $this->titles('author=' . rawurlencode('n.o. ellis')));
-        self::assertSame([['N. O. Ellis', 3], ['Ole Hav', 1]], array_map(
+        self::assertSame(['Elsewhere', 'Salt Road', 'The Stone Pier', 'Winter Letters'], $this->titles('author=' . rawurlencode('b.o. kjer')));
+        self::assertSame([['B. O. Kjer', 3], ['Ove Sprogøe', 1]], array_map(
             static fn (array $author): array => [$author['name'], $author['bookCount']],
             $this->read('/api/audiobooks/authors?library=' . $this->library->getPublicId()->toString()),
         ));
         self::assertSame(['Elsewhere'], $this->titles('library=' . $second->getPublicId()->toString()));
-        self::assertSame(['Ole Hav'], $this->names('authors?q=hav'));
+        self::assertSame(['Ove Sprogøe'], $this->names('authors?q=sprog'));
         self::assertSame(
-            [['name' => 'Tides', 'bookCount' => 3, 'coverUrl' => null, 'authors' => ['N.O. Ellis']]],
+            [['name' => 'Tides', 'bookCount' => 3, 'coverUrl' => null, 'authors' => ['B.O. Kjer']]],
             $this->read('/api/audiobooks/series?q=tid'),
         );
     }

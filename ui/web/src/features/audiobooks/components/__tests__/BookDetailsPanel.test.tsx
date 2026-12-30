@@ -93,8 +93,8 @@ describe('the details of a book', () => {
     }), { publisher: 'Harbour House', description: 'The road runs under the sea.' })
     const { panel } = await renderPanel()
 
-    expect(panel.getByRole('link', { name: 'Nora Ellis' })).toHaveAttribute('href', '/audiobooks/authors/Nora%20Ellis')
-    expect(panel.getByText('Ian Reed').closest('p')).toHaveTextContent('Read by Ian Reed')
+    expect(panel.getByRole('link', { name: 'Bodil Kjer' })).toHaveAttribute('href', '/audiobooks/authors/Bodil%20Kjer')
+    expect(panel.getByText('Dirch Passer').closest('p')).toHaveTextContent('Read by Dirch Passer')
     expect(panel.getByRole('link', { name: 'Tides' }).closest('p')).toHaveTextContent('Book 2.5 of Tides')
     expect(panel.getByText('9 h 42 min · 2004 · Harbour House · 42 min left')).toBeInTheDocument()
     expect(panel.getByText('The road runs under the sea.')).toBeInTheDocument()
@@ -110,9 +110,9 @@ describe('the details of a book', () => {
     const files = within(await panel.findByRole('list', { name: 'Files' }))
     expect(panel.getByRole('heading', { name: '3 files' })).toBeInTheDocument()
     expect(files.getAllByRole('listitem').map(file => file.textContent)).toEqual([
-      '01.mp31 h · 50.0 MB · Nora Ellis/Salt Road',
-      '02.mp3Damaged · 50.0 MB · Nora Ellis/Salt Road',
-      '03.mp3Not available · 50.0 MB · Nora Ellis/Salt Road',
+      '01.mp31 h · 50.0 MB · Bodil Kjer/Salt Road',
+      '02.mp3Damaged · 50.0 MB · Bodil Kjer/Salt Road',
+      '03.mp3Not available · 50.0 MB · Bodil Kjer/Salt Road',
     ])
   })
 
@@ -122,7 +122,7 @@ describe('the details of a book', () => {
 
     expect(panel.queryByRole('button', { name: 'Correct details' })).toBeNull()
     expect(get).not.toHaveBeenCalledWith('/api/admin/audiobooks/salt-road', expect.anything())
-    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' }) })
+    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' }) })
     expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Play', 'Open', 'Mark as finished'])
   })
 })
@@ -134,13 +134,13 @@ describe('correcting a book', () => {
     const authors = await dialog.findByRole('textbox', { name: 'Authors' })
     expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
 
-    await user.type(authors, '{Enter}Tobias Lind')
+    await user.type(authors, '{Enter}Preben Neergaard')
     await user.type(dialog.getByRole('textbox', { name: 'Series' }), 'Tides')
     await user.type(dialog.getByRole('textbox', { name: 'Place' }), '2.5{Enter}')
 
     await waitFor(() => expect(opener).toHaveFocus())
     expect(patch).toHaveBeenCalledWith('/api/admin/audiobooks/salt-road', {
-      authors: ['Nora Ellis', 'Tobias Lind'],
+      authors: ['Bodil Kjer', 'Preben Neergaard'],
       series: 'Tides',
       seriesPlace: '2.5',
     })
@@ -163,7 +163,7 @@ describe('correcting a book', () => {
       server.books = []
       return { data: null }
     })
-    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' }) })
+    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' }) })
     await user.click(await screen.findByRole('menuitem', { name: 'Correct details' }))
     const dialog = within(await screen.findByRole('dialog', { name: 'Correct details' }))
 

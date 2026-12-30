@@ -28,7 +28,7 @@ class TvFilmTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
     private val remote = Remote(compose)
-    private val tv by lazy { tvOf(member("Mira", isActive = true)) }
+    private val tv by lazy { tvOf(member("Grethe", isActive = true)) }
     private val core get() = tv.core
     private val film by lazy { SampleFilm(tv.core) }
 

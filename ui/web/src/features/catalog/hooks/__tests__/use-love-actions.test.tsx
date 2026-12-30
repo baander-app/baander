@@ -156,7 +156,7 @@ describe('useLoveActions', () => {
 
   it.each<[LoveKind, 'Album' | 'Artist', string, string]>([
     ['album', 'Album', 'albumIds', 'albumLowTide000000001'],
-    ['artist', 'Artist', 'artistIds', 'artistTheQuays0000001'],
+    ['artist', 'Artist', 'artistIds', 'artistHavnedreng00001'],
   ])('reads and writes an %s through its own endpoints', async (kind, name, parameter, publicId) => {
     serveLoves(name, new Set([publicId]))
     const hook = renderHook(() => useLoveActions(kind, publicId), { wrapper: Wrapper })

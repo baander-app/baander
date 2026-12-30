@@ -21,8 +21,8 @@ These layouts are read as they are:
 
 | Layout | Example |
 |--------|---------|
-| Author, series and title | `Nora Ellis/Tides/2 - Salt Road/01.mp3` |
-| Author and title | `Nora Ellis/Salt Road/01.mp3`, `Nora Ellis/Salt Road.m4b` |
+| Author, series and title | `Bodil Kjer/Tides/2 - Salt Road/01.mp3` |
+| Author and title | `Bodil Kjer/Salt Road/01.mp3`, `Bodil Kjer/Salt Road.m4b` |
 | Title | `Salt Road/01.mp3`, `Salt Road.m4b` |
 
 - **Discs and parts:** subfolders such as `CD1`, `Disc 1 - Arrival`, `Part 1`, `Teil 1` or `1. del` belong to the book of the folder above them. The words for disc, part and chapter are understood in Danish, English, German, Norwegian and Swedish. Subfolders that are named by a number alone belong there too when they have the same album tag, or none.
@@ -35,7 +35,7 @@ A folder or file name can say more than the title:
 |------|---------|
 | Place in the series | `2 - Salt Road`, `Vol 2.5 - Salt Road`, `Salt Road - Book 2`, `Salt Road [Tides 2]` |
 | Year | `2004 - Salt Road`, `Salt Road (2004)` |
-| Narrator | `Salt Road {Ian Reed}` |
+| Narrator | `Salt Road {Dirch Passer}` |
 | ASIN | `Salt Road [B0SAMPLE01]` |
 
 The files of a book play in the order of their disc and track tags, or of the numbers in their names when these tell more files apart. `Part 2` comes before `Part 10`.

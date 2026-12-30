@@ -68,13 +68,13 @@ it('opens an audiobook that the server found by its narrator', async () => {
   offered.types = ['music', 'audiobooks']
   get.mockResolvedValue({ data: pageOf([aBook()]) })
   const { router, search, user } = openSpotlight()
-  await search('ian reed')
+  await search('dirch passer')
 
-  await user.click(await screen.findByRole('option', { name: /^Salt Road ?Nora Ellis$/ }))
+  await user.click(await screen.findByRole('option', { name: /^Salt Road ?Bodil Kjer$/ }))
 
   expect(router.state.location.pathname).toBe('/audiobooks/books/salt-road')
   expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/audiobooks'])
-  expect(get).toHaveBeenCalledWith('/api/audiobooks', expect.objectContaining({ params: { q: 'ian reed', limit: 5 } }))
+  expect(get).toHaveBeenCalledWith('/api/audiobooks', expect.objectContaining({ params: { q: 'dirch passer', limit: 5 } }))
 })
 
 it('opens an episode or its show', async () => {

@@ -98,8 +98,8 @@ class ChangingWindowTest {
 
     /** An album with so many songs that a person has to look for theirs. */
     private fun serveLongAlbum() = core.serve("library.album") {
-        val songs = (1..60).joinToString { """{"publicId":"long-$it","title":"Song $it","track":$it,"artistName":"Ola Brandt Trio"}""" }
-        SampleLibrary.value("""{"publicId":"long","title":"Sixty Songs","artistName":"Ola Brandt Trio","playable":true,"songs":[$songs]}""")
+        val songs = (1..60).joinToString { """{"publicId":"long-$it","title":"Song $it","track":$it,"artistName":"Poul Krogh Trio"}""" }
+        SampleLibrary.value("""{"publicId":"long","title":"Sixty Songs","artistName":"Poul Krogh Trio","playable":true,"songs":[$songs]}""")
     }
 
     @Test
@@ -279,7 +279,7 @@ class ChangingWindowTest {
     @Test
     fun aQueueThatIsBeingEditedGoesOnInEveryLayout() {
         core.showSong()
-        val songs = (1..60).joinToString { """{"publicId":"q$it","title":"Queued $it","artistName":"Mira Solberg","length":200}""" }
+        val songs = (1..60).joinToString { """{"publicId":"q$it","title":"Queued $it","artistName":"Lily Broberg","length":200}""" }
         core.show("queue", """{"tracks":[$songs],"index":0,"name":"Glass Harbour"}""")
         open(FOLDED)
         compose.onNode(SamplePlaying.strip).performClick()

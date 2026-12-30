@@ -320,7 +320,7 @@ class ReaderFlowTest {
         open()
         pages("Page 12 of 64").assertIsFocused()
         val space = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE)
-        assertFalse(app.mira.takes(space, null))
+        assertFalse(app.grethe.takes(space, null))
         val meanings = listOf(
             Key.Spacebar to "pageDown", Key.PageUp to "pageUp", Key.DirectionRight to "right", Key.DirectionLeft to "left", Key.DirectionDown to "down",
             Key.DirectionUp to "up", Key.MoveHome to "home", Key.MoveEnd to "end", Key.Equals to "zoomIn", Key.Minus to "zoomOut", Key.Zero to "zoomReset",
@@ -333,7 +333,7 @@ class ReaderFlowTest {
 
         back()
         compose.await("Continue reading")
-        assertTrue(app.mira.takes(space, null))
+        assertTrue(app.grethe.takes(space, null))
     }
 
     @Test

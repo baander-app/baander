@@ -48,7 +48,7 @@ final class PartyJoinRequestTest extends TestCase
         $this->video = $this->video($this->library);
         $this->host = $this->viewer($this->library);
         $this->member = $this->viewer($this->library);
-        $this->asker = $this->createTestUser(name: 'Ben Asker');
+        $this->asker = $this->createTestUser(name: 'Kaj Mortensen');
         $this->party = $this->createParty($this->host, $this->video);
         $this->invite($this->host, $this->member, $this->party);
         $this->join($this->member, $this->party);
@@ -83,7 +83,7 @@ final class PartyJoinRequestTest extends TestCase
         self::assertCount(1, $requests);
         self::assertSame(['userId', 'displayName', 'requestedAt', 'expiresAt'], array_keys($requests[0]));
         self::assertSame($this->asker->getPublicId()->toString(), $requests[0]['userId']);
-        self::assertSame('Ben Asker', $requests[0]['displayName']);
+        self::assertSame('Kaj Mortensen', $requests[0]['displayName']);
         self::assertSame($preview['requestExpiresAt'], $requests[0]['expiresAt']);
         self::assertStringNotContainsString((string) $this->asker->getEmail(), (string) $this->listRequests($this->host)->getContent());
     }

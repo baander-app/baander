@@ -42,7 +42,7 @@ final class BookChaptersTest extends TestCase
             [['Arrival', 0, 4000], ['Winter', 4000, 9000]],
         ];
         yield 'nothing that names a chapter' => [
-            [new PlayedFile(4000, null, 'saltroad_01_ellis_64kb'), new PlayedFile(5000, null, '02')],
+            [new PlayedFile(4000, null, 'saltroad_01_kjer_64kb'), new PlayedFile(5000, null, '02')],
             [[null, 0, 4000], [null, 4000, 9000]],
         ];
         yield 'files with lists beside one without' => [

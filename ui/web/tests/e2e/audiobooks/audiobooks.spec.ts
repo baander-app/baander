@@ -55,10 +55,10 @@ test('goes on with a started book, and takes it off the shelf once it is marked 
   const server = await serveSampleBooks(page)
   await page.goto('/audiobooks')
   const shelf = page.getByRole('region', { name: 'Continue Listening' })
-  await shelf.getByRole('button', { name: 'Continue The Long Road by Nora Ellis' }).click()
+  await shelf.getByRole('button', { name: 'Continue The Long Road by Bodil Kjer' }).click()
   expect(await played(page)).toBe(`book ${LONG_BOOK} from where it stopped`)
 
-  await shelf.getByRole('article', { name: 'The Long Road by Nora Ellis' }).click({ button: 'right' })
+  await shelf.getByRole('article', { name: 'The Long Road by Bodil Kjer' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Mark as finished' }).click()
 
   await expect(shelf.getByText('Nothing to continue yet.')).toBeVisible()
@@ -69,7 +69,7 @@ test('goes on with a started book, and takes it off the shelf once it is marked 
 test('shows all of a tall cover in its square place', async ({ page }) => {
   await serveSampleBooks(page)
   await page.goto('/audiobooks/books')
-  const cover = page.getByRole('button', { name: 'Preview The Long Road by Nora Ellis', exact: true })
+  const cover = page.getByRole('button', { name: 'Preview The Long Road by Bodil Kjer', exact: true })
   const picture = cover.locator('img')
   await expect(picture).toBeVisible()
 

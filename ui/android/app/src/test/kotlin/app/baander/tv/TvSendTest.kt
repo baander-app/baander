@@ -32,7 +32,7 @@ class TvSendTest {
 
     @Test
     fun aSendAsksWhoeverUsesTheTvAndNoIsTheFirstAnswer() {
-        val tv = tvOf(member("Mira", isActive = true), member("Signe"))
+        val tv = tvOf(member("Grethe", isActive = true), member("Signe"))
         val film = SampleFilm(tv.core)
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
@@ -61,16 +61,16 @@ class TvSendTest {
 
     @Test
     fun aSendThatDoesNotPlayLeadsBackToWhatItHasEnded() {
-        val tv = tvOf(member("Mira"), member("Signe", isActive = true))
+        val tv = tvOf(member("Grethe"), member("Signe", isActive = true))
         compose.setContent { tv.OnTv() }
         remote.awaitFocus("Low Tide Radio")
         tv.core.show("members.send", """{"failure":{"name":"Signe","message":"Signe's send could not be played (unknown).",
-            "interrupted":{"member":"mira","name":"Mira","position":754,"resumeText":"Resume Mira's movie"}}}""")
+            "interrupted":{"member":"grethe","name":"Grethe","position":754,"resumeText":"Resume Grethe's movie"}}}""")
         remote.awaitFocus("Close")
         compose.await("What Signe sent does not play")
-        compose.await("Mira was at 12:34.")
+        compose.await("Grethe was at 12:34.")
         remote.right()
-        assertEquals("Resume Mira's movie", remote.focused)
+        assertEquals("Resume Grethe's movie", remote.focused)
         remote.ok()
         assertEquals(1, count(tv, "members.resumeInterrupted"))
 
@@ -82,12 +82,12 @@ class TvSendTest {
 
     @Test
     fun aSendWhileNobodyUsesTheTvTakesThePickerAwayAndShowsWhatPlays() {
-        val tv = tvOf(member("Mira"), member("Signe"))
+        val tv = tvOf(member("Grethe"), member("Signe"))
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         tv.core.showSong()
-        tv.core.show("members", household(member("Mira"), member("Signe", isActive = true)))
-        compose.await("Mira Solberg")
+        tv.core.show("members", household(member("Grethe"), member("Signe", isActive = true)))
+        compose.await("Lily Broberg")
         remote.awaitFocus("Pause")
         assertEquals("Now playing", compose.activity.getString(Entry.NowPlaying.title))
         remote.left(); remote.left()
@@ -96,12 +96,12 @@ class TvSendTest {
 
     @Test
     fun aSenderWithAPinGetsThePlayerAloneAndIsAskedWhenItIsLeft() {
-        val tv = tvOf(member("Mira"), member("Signe", asks = "pin"))
+        val tv = tvOf(member("Grethe"), member("Signe", asks = "pin"))
         val film = SampleFilm(tv.core)
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         tv.core.show("members.send", """{"playerOnly":true}""")
-        tv.core.show("members", household(member("Mira"), member("Signe", isActive = true, hasPin = true)))
+        tv.core.show("members", household(member("Grethe"), member("Signe", isActive = true, hasPin = true)))
         compose.await("Loading…")
         assertEquals("None of her pages is there.", 0, compose.onAllNodes(hasText("Music")).fetchSemanticsNodes().size)
         film.movie()
@@ -143,11 +143,11 @@ class TvSendTest {
 
     @Test
     fun theMusicOfASenderWithAPinHasNoWayIntoTheirLibrary() {
-        val tv = tvOf(member("Mira"), member("Signe", asks = "pin"))
+        val tv = tvOf(member("Grethe"), member("Signe", asks = "pin"))
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         tv.core.show("members.send", """{"playerOnly":true}""")
-        tv.core.show("members", household(member("Mira"), member("Signe", isActive = true, hasPin = true)))
+        tv.core.show("members", household(member("Grethe"), member("Signe", isActive = true, hasPin = true)))
         tv.core.showSong()
         remote.awaitFocus("Pause")
         assertEquals(0, compose.onAllNodes(hasText("Settings")).fetchSemanticsNodes().size)
@@ -164,9 +164,9 @@ class TvSendTest {
 
     @Test
     fun theOnlyMemberWithoutAPinNeedsNoChoiceWhenTheAppStarts() {
-        val alone = tvOf(member("Mira"))
+        val alone = tvOf(member("Grethe"))
         compose.setContent { alone.OnTv() }
         remote.awaitFocus("Low Tide Radio")
-        assertEquals("""{"member":"mira"}""", alone.core.last("members.choose"))
+        assertEquals("""{"member":"grethe"}""", alone.core.last("members.choose"))
     }
 }

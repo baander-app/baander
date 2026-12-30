@@ -23,15 +23,15 @@ class LibraryScreenshotTest(private val page: Sample, private val isDark: Boolea
     enum class Sample(val shown: String, val way: ComposeTestRule.() -> Unit, val prepare: TestApp.() -> Unit = {}) {
         MusicHome("Recently played", {}),
         Albums("Ferry Hours", { pressTab("Albums") }),
-        Artists("Juno Vale", { pressTab("Artists") }),
+        Artists("Buster Larsen", { pressTab("Artists") }),
         Songs("After the Frost", { pressTab("Songs") }, {
-            core.show("playback", """{"kind":"song","id":"tide-1","title":"Antenna Hill","subtitle":"Northbound Static","artworkUrl":"/covers/tide","canSkip":true}""")
+            core.show("playback", """{"kind":"song","id":"tide-1","title":"Antenna Hill","subtitle":"Nordgående Tog","artworkUrl":"/covers/tide","canSkip":true}""")
         }),
         Playlists("Sunday, slowly", { pressTab("Playlists") }),
         Genres("Folk", { pressTab("Genres") }),
         Favorites("After the Frost", { pressTab("Favorites") }),
         Album("Tram No. 6", { pressTab("Albums"); press("Brushes on Slate") }),
-        Artist("1 album", { pressTab("Artists"); press("Mira Solberg") }),
+        Artist("1 album", { pressTab("Artists"); press("Lily Broberg") }),
         Playlist("Antenna Hill", { pressTab("Playlists"); press("Sunday, slowly") }),
         PlaylistEditing("Done", { pressTab("Playlists"); press("Sunday, slowly"); press("Edit") }),
         SongMenu("Go to album", { pressTab("Songs"); hold("Antenna Hill") }),
@@ -70,7 +70,7 @@ class LibraryScreenshotTest(private val page: Sample, private val isDark: Boolea
         compose.setContent { app.Content() }
         page.way(compose)
         compose.await(page.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Library$page-Phone-${if (isDark) "Dark" else "Light"}-$textSize.png")
         compose.checkAccessibility(withKeys = isDark && textSize == 100)

@@ -1203,11 +1203,11 @@ TestCase {
                 return respondOk({ data: [movie], meta: { current_page: 1, last_page: 2 } });
             }
             if (path === "/api/movies/search/people" || path === "/api/movies/directors") {
-                return respondOk({ data: [{ publicId: "person-1", name: "Mira Jensen",
+                return respondOk({ data: [{ publicId: "person-1", name: "Ghita Nørby",
                     profileUrl: "", movieCount: 2 }], meta: { current_page: 1, last_page: 1 } });
             }
             if (path === "/api/movies/directors/person-1") {
-                return respondOk({ data: { publicId: "person-1", name: "Mira Jensen", profileUrl: "", movieCount: 2 } });
+                return respondOk({ data: { publicId: "person-1", name: "Ghita Nørby", profileUrl: "", movieCount: 2 } });
             }
             if (path === "/api/movies/directors/person-1/movies") {
                 return respondOk({ data: [movie], meta: { current_page: 1, last_page: 1 } });
@@ -1232,17 +1232,17 @@ TestCase {
         });
         settle(api);
         compare(people.gridRepeater.count, 1);
-        compare(people.people[0].name, "Mira Jensen");
-        people.searchField.text = "Mira";
+        compare(people.people[0].name, "Ghita Nørby");
+        people.searchField.text = "Ghita";
         people.applySearch();
         settle(api);
-        verify(requestsFor(api, "GET", "/api/movies/search/people")[requestsFor(api, "GET", "/api/movies/search/people").length - 1].query.q === "Mira");
+        verify(requestsFor(api, "GET", "/api/movies/search/people")[requestsFor(api, "GET", "/api/movies/search/people").length - 1].query.q === "Ghita");
 
         const directors = createTemporaryObject(directorsComponent, testCase.Window.window.contentItem, {
             client: api.client, controller: controller, router: router
         });
         settle(api);
-        compare(directors.directors[0].name, "Mira Jensen");
+        compare(directors.directors[0].name, "Ghita Nørby");
         directors.openDirector(directors.directors[0]);
         compare(router.navigated[router.navigated.length - 1], "/movies/directors/person-1");
 
@@ -1251,7 +1251,7 @@ TestCase {
             client: api.client, controller: controller, router: detailRouter, params: { publicId: "person-1" }
         });
         settle(api);
-        compare(directorDetail.director.name, "Mira Jensen");
+        compare(directorDetail.director.name, "Ghita Nørby");
         compare(directorDetail.movies.length, 1);
         compare(directorDetail.gridRepeater.count, 1);
         directorDetail.navigate("/people/person-1");

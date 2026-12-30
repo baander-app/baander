@@ -51,7 +51,7 @@ class FilmScreenshotTest(private val page: Sample, private val screen: Screen, p
         compose.await(if (page == Sample.Movie) "1h 52m" else "Season 1 · Episode 3")
         page.way(compose)
         compose.await(page.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Film$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
         compose.checkAccessibility(withKeys = isDark && textSize == 100)

@@ -26,7 +26,7 @@ class TvRestorationTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
     private val android = StateRestorationTester(compose)
     private val remote = Remote(compose)
-    private var tv = tvOf(member("Mira", isActive = true), member("Jonas"))
+    private var tv = tvOf(member("Grethe", isActive = true), member("Jonas"))
 
     /** The next turn of the same member begins at the start. */
     private fun endTheTurn() {
@@ -46,9 +46,9 @@ class TvRestorationTest {
         endTheTurn()
         remote.ok()
         remote.awaitFocus("Play")
-        tv = tvOf(member("Mira"), member("Jonas"))
+        tv = tvOf(member("Grethe"), member("Jonas"))
         android.emulateSavedInstanceStateRestore()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
     }
 
     @Test
@@ -61,11 +61,11 @@ class TvRestorationTest {
         remote.right()
         remote.right()
         val song = remote.focused
-        tv = tvOf(member("Mira"), member("Jonas"))
+        tv = tvOf(member("Grethe"), member("Jonas"))
         android.emulateSavedInstanceStateRestore()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         // The news of the choice can be here before the answer to it.
-        tv.core.show("members", household(member("Mira", isActive = true), member("Jonas")))
+        tv.core.show("members", household(member("Grethe", isActive = true), member("Jonas")))
         remote.ok()
         remote.awaitFocus(song)
         remote.back()
@@ -91,7 +91,7 @@ class TvRestorationTest {
         remote.go(Entry.Who)
         remote.awaitFocus("Jonas")
         remote.left()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.ok()
         compose.await("Recently played")
         assertEquals(0, compose.onAllNodes(hasText("Breakwater")).fetchSemanticsNodes().size)

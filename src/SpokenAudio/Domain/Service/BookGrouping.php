@@ -430,7 +430,7 @@ final readonly class BookGrouping
         return $album !== '' ? $album : null;
     }
 
-    /** A person's name in the form in which two are compared: `J. K. Ellis` is `J.K. Ellis`. */
+    /** A person's name in the form in which two are compared: `H. C. Kjer` is `H.C. Kjer`. */
     private static function comparable(string $name): string
     {
         return preg_replace('/[^\p{L}\p{N}]+/u', '', NameReading::readable($name)) |> strval(...) |> mb_strtolower(...);

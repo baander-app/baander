@@ -17,7 +17,7 @@ TestCase {
         id: controllerComponent
         QtObject {
             property string activeMemberId: "a"
-            property var settingsMember: ({ id: "a", displayName: "Mira" })
+            property var settingsMember: ({ id: "a", displayName: "Grethe" })
             property bool settingsHasPin: false
             property string boxServerUrl: "https://music.baander.app"
             property string boxConfigPath: "/home/baander/.config/baander/box.conf"
@@ -87,7 +87,7 @@ TestCase {
         verify(page.pinRow.activeFocus);
         compare(page.pinRow.valueText.text, "Off");
         keyClick(Qt.Key_Down);
-        compare(page.signOutRow.titleText.text, "Sign Mira out of this TV");
+        compare(page.signOutRow.titleText.text, "Sign Grethe out of this TV");
         keyClick(Qt.Key_Return);
         compare(leaving.signalArguments[0][0].id, "a");
         keyClick(Qt.Key_Down);
@@ -225,7 +225,7 @@ TestCase {
     }
 
     function test_a_long_name_stays_on_the_page() {
-        const settings = open({}, { settingsMember: { id: "a", displayName: "Maximiliana Alexandra Konstantinopolitanska-Wojciechowska von und zu der Musiksammlung im Keller" } });
+        const settings = open({}, { settingsMember: { id: "a", displayName: "Alexandrine Charlotte Tordenskjoldsgaardsen-Frederiksdatter ved Musiksamlingen i den dybe Kælder" } });
         const row = settings.navigationStack.currentScreen.signOutRow;
         verify(row.titleText.mapToItem(settings, row.titleText.width, 0).x <= settings.width);
     }

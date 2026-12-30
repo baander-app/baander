@@ -80,7 +80,7 @@ TestCase {
 
     function book(id, over) {
         return Object.assign({
-            publicId: id, title: "The Lighthouse Keeper", subtitle: null, authors: ["Ada Winter"], narrators: ["Ida Holm"], series: "Tides", seriesPlace: "2",
+            publicId: id, title: "The Lighthouse Keeper", subtitle: null, authors: ["Ellen Winther"], narrators: ["Helle Virkner"], series: "Tides", seriesPlace: "2",
             year: 2019, durationMs: 36000000, coverUrl: null, available: true, libraryPublicId: "shelf",
             listening: { position: null, finishedAt: null, speed: null, updatedAt: null }
         }, over || {});
@@ -101,7 +101,7 @@ TestCase {
     }
 
     function file(id, over) {
-        return Object.assign({ publicId: id, path: "Ada Winter/The Lighthouse Keeper/" + id + ".mp3", size: 1048576, durationMs: 3600000, position: null,
+        return Object.assign({ publicId: id, path: "Ellen Winther/The Lighthouse Keeper/" + id + ".mp3", size: 1048576, durationMs: 3600000, position: null,
             condition: "readable", available: true }, over || {});
     }
 
@@ -156,8 +156,8 @@ TestCase {
     readonly property var home: ({
         "GET /api/user/continue-listening": paged([book("keeper", { listening: at(17820000) })]),
         "GET /api/audiobooks": paged([book("fog", { title: "Fog", series: null, seriesPlace: null }), book("keeper", { listening: at(17820000) }), book("bell", { title: "The Bell", listening: testCase.finished })]),
-        "GET /api/audiobooks/series": paged([group("Tides", 3, ["Ada Winter"])]),
-        "GET /api/audiobooks/authors": paged([group("Ada Winter", 1)])
+        "GET /api/audiobooks/series": paged([group("Tides", 3, ["Ellen Winther"])]),
+        "GET /api/audiobooks/authors": paged([group("Ellen Winther", 1)])
     })
 
     function test_the_home_page_goes_on_with_a_book_and_previews_the_others() {
@@ -168,12 +168,12 @@ TestCase {
         waitForPolish(testCase.Window.window);
 
         const started = page.startedCards.list.itemAtIndex(0);
-        compare(screenReader.read(started).name, "The Lighthouse Keeper, Ada Winter, 5 h 3 min left");
+        compare(screenReader.read(started).name, "The Lighthouse Keeper, Ellen Winther, 5 h 3 min left");
         compare(screenReader.read(started).description, "Continue");
-        compare(screenReader.read(page.added.cards.itemAt(0)).name, "Fog, Ada Winter, 10 h");
-        compare(screenReader.read(page.added.cards.itemAt(2)).name, "The Bell, Ada Winter, Finished");
-        compare(screenReader.read(page.series.cards.itemAt(0)).name, "Tides, Ada Winter, 3 books");
-        compare(screenReader.read(page.authors.cards.itemAt(0)).name, "Ada Winter, 1 book");
+        compare(screenReader.read(page.added.cards.itemAt(0)).name, "Fog, Ellen Winther, 10 h");
+        compare(screenReader.read(page.added.cards.itemAt(2)).name, "The Bell, Ellen Winther, Finished");
+        compare(screenReader.read(page.series.cards.itemAt(0)).name, "Tides, Ellen Winther, 3 books");
+        compare(screenReader.read(page.authors.cards.itemAt(0)).name, "Ellen Winther, 1 book");
 
         mouseClick(started.cover);
         tryVerify(() => f.started.length === 1);
@@ -197,7 +197,7 @@ TestCase {
         f.router.back();
         page.authors.cards.itemAt(0).forceActiveFocus();
         keyClick(Qt.Key_Return);
-        compare(f.router.path, "/audiobooks/authors/Ada%20Winter");
+        compare(f.router.path, "/audiobooks/authors/Ellen%20Winther");
         f.router.back();
         page.added.heading.link.activate();
         compare(f.router.route, "/audiobooks/books?sort=added_desc");
@@ -286,7 +286,7 @@ TestCase {
     }
 
     function test_authors_and_series_have_a_page_each() {
-        const f = open(groupsComponent, { "GET /api/audiobooks/authors": paged([group("Ada Winter", 2), group("Åse Lund", 1)]) }, "/audiobooks/authors");
+        const f = open(groupsComponent, { "GET /api/audiobooks/authors": paged([group("Ellen Winther", 2), group("Åse Lund", 1)]) }, "/audiobooks/authors");
         tryCompare(f.page.cards, "count", 2);
         compare(f.page.title, "Authors");
         click(f.page.cards.itemAt(1).cover);
@@ -314,16 +314,16 @@ TestCase {
         const f = open(groupComponent, { "GET /api/audiobooks": books }, "/audiobooks/series/Tides", { params: { name: "Tides" } });
         tryCompare(f.page.cards, "count", 2);
         compare(screenReader.read(f.page.cards.itemAt(1)).name, "The Lighthouse Keeper, Book 2.5, 10 h");
-        compare(f.page.header.subtitle, "Ada Winter · 2 books");
+        compare(f.page.header.subtitle, "Ellen Winther · 2 books");
         const ofSeries = f.server.last("GET", "/api/audiobooks").query;
         compare([ofSeries.series, ofSeries.sort], ["Tides", undefined]);
 
-        const of = open(groupComponent, { "GET /api/audiobooks": books }, "/audiobooks/authors/Ada%20Winter", { params: { name: "Ada Winter" } });
+        const of = open(groupComponent, { "GET /api/audiobooks": books }, "/audiobooks/authors/Ellen%20Winther", { params: { name: "Ellen Winther" } });
         tryCompare(of.page.cards, "count", 2);
         compare(screenReader.read(of.page.cards.itemAt(1)).name, "The Lighthouse Keeper, Tides, book 2.5, 10 h");
         compare(of.page.header.subtitle, "2 books");
         const ofAuthor = of.server.last("GET", "/api/audiobooks").query;
-        compare([ofAuthor.author, ofAuthor.sort], ["Ada Winter", "author_asc"]);
+        compare([ofAuthor.author, ofAuthor.sort], ["Ellen Winther", "author_asc"]);
     }
 
     // ---- A book ----
@@ -365,14 +365,14 @@ TestCase {
         compare(f.started[1].position, undefined);
 
         page.header.link.activate();
-        compare(f.router.path, "/audiobooks/authors/Ada%20Winter");
+        compare(f.router.path, "/audiobooks/authors/Ellen%20Winther");
     }
 
     function test_the_page_marks_the_chapter_that_plays() {
-        const f = openBook({ listening: at(900000), authors: ["Ada Winter", "Tom Reed"] });
+        const f = openBook({ listening: at(900000), authors: ["Ellen Winther", "Poul Bundgaard"] });
         const page = f.page;
         compare(page.actions.chapter, 1);
-        compare(page.header.subtitle, "Ada Winter, Tom Reed · 9 h 45 min left");
+        compare(page.header.subtitle, "Ellen Winther, Poul Bundgaard · 9 h 45 min left");
         f.controller.nowPlaying = { kind: "spoken", id: "keeper", playing: true, chapterIndex: 5 };
         compare(page.actions.chapter, 5);
         compare(page.playButton.text, "Pause");
@@ -420,18 +420,18 @@ TestCase {
     }
 
     function test_the_details_tell_of_a_book_and_offer_what_the_member_can_do() {
-        const f = openDetails({ subtitle: "A Novel of the Coast", listening: at(17820000), authors: ["Ada Winter", "Tom Reed"] }, {
+        const f = openDetails({ subtitle: "A Novel of the Coast", listening: at(17820000), authors: ["Ellen Winther", "Poul Bundgaard"] }, {
             "PUT /api/audiobooks/keeper/finished": testCase.finished });
         const view = f.view;
         compare(findChild(view, "audiobookFacts").text, "10 h · 2019 · Harbour Press · 5 h 3 min left");
-        compare(findChild(view, "audiobookNarrators").text, "Read by Ida Holm");
+        compare(findChild(view, "audiobookNarrators").text, "Read by Helle Virkner");
         compare(findChild(view, "audiobookDescription").text, "A keeper hears a bell.\n\nNobody rings it.");
         verify(!findChild(view, "detailsAdministration").visible);
         compare(f.server.reads("/api/admin/audiobooks/keeper"), 0);
         view.authorLinks.links.itemAt(1).activate();
         view.seriesLink.links.itemAt(0).activate();
         view.chaptersLink.activate();
-        compare(f.paths, ["/audiobooks/authors/Tom%20Reed", "/audiobooks/series/Tides", "/audiobooks/books/keeper"]);
+        compare(f.paths, ["/audiobooks/authors/Poul%20Bundgaard", "/audiobooks/series/Tides", "/audiobooks/books/keeper"]);
         f.router.navigate("/audiobooks/books/keeper");
         verify(!view.chaptersLink.visible);
 
@@ -458,8 +458,8 @@ TestCase {
         tryCompare(f.view.fileList, "count", 3);
         verify(findChild(f.view, "detailsAdministration").visible);
         waitForPolish(testCase.Window.window);
-        compare(screenReader.read(f.view.fileList.itemAtIndex(1)).name, "02.mp3, Damaged · 1.0 MB · Ada Winter/The Lighthouse Keeper");
-        compare(screenReader.read(f.view.fileList.itemAtIndex(2)).name, "03.mp3, Not available · 1.0 MB · Ada Winter/The Lighthouse Keeper");
+        compare(screenReader.read(f.view.fileList.itemAtIndex(1)).name, "02.mp3, Damaged · 1.0 MB · Ellen Winther/The Lighthouse Keeper");
+        compare(screenReader.read(f.view.fileList.itemAtIndex(2)).name, "03.mp3, Not available · 1.0 MB · Ellen Winther/The Lighthouse Keeper");
         const labels = [];
         for (let i = 0; i < f.view.correctionButtons.buttons.count; ++i) labels.push(f.view.correctionButtons.buttons.itemAt(i).text);
         compare(labels, ["Correct details", "Choose cover", "Join with another book", "Split book"]);
@@ -482,7 +482,7 @@ TestCase {
         const field = name => findChild(corrections.form, "correctionField-" + name);
         tryCompare(field("title").input, "activeFocus", true);
         compare(field("title").text, "The Lighthouse Keeper");
-        compare(field("authors").text, "Ada Winter");
+        compare(field("authors").text, "Ellen Winther");
         compare(field("description").text, "A keeper hears a bell.\n\nNobody rings it.");
         verify(!corrections.saveButton.enabled);
 
@@ -496,9 +496,9 @@ TestCase {
         type("98");
         field("narrators").area.selectAll();
         field("narrators").focusInput();
-        type("Per Lind");
+        type("Per Pallesen");
         keyClick(Qt.Key_Return);
-        type("Ida Holm");
+        type("Helle Virkner");
         field("series").focusInput();
         keyClick(Qt.Key_Delete);
         compare(field("seriesPlace").errorText, "A place needs a series.");
@@ -515,7 +515,7 @@ TestCase {
         change(f, { "PATCH /api/admin/audiobooks/keeper": administered("keeper", null, { title: "Fog" }), "GET /api/audiobooks/keeper": detail("keeper", { title: "Fog" }) });
         corrections.saveButton.activate();
         tryCompare(corrections.dialog, "visible", false);
-        compare(f.server.last("PATCH", "/api/admin/audiobooks/keeper").body, { title: "Fog", narrators: ["Per Lind", "Ida Holm"], series: null, year: 1998 });
+        compare(f.server.last("PATCH", "/api/admin/audiobooks/keeper").body, { title: "Fog", narrators: ["Per Pallesen", "Helle Virkner"], series: null, year: 1998 });
         tryVerify(() => f.view.book.title === "Fog");
     }
 
@@ -630,7 +630,7 @@ TestCase {
         const f = connect({
             "GET /api/admin/audiobooks/review": paged([
                 { audiobook: book("tale", { title: "Old Tales", authors: [] }), filePublicId: null, path: "Old Tales", reason: "no_author" },
-                { audiobook: book("keeper"), filePublicId: "f2", path: "Ada Winter/The Lighthouse Keeper/02.mp3", reason: "damaged" }]),
+                { audiobook: book("keeper"), filePublicId: "f2", path: "Ellen Winther/The Lighthouse Keeper/02.mp3", reason: "damaged" }]),
             "PATCH /api/admin/audiobooks/tale": administered("tale")
         });
         const section = create(reviewComponent, { client: f.client });
@@ -660,7 +660,7 @@ TestCase {
         const f = connect(Object.assign({
             "GET /api/libraries": types.map(type => ({ publicId: type, name: type, type: type })),
             "GET /api/movies/search": {}, "GET /api/albums/": [], "GET /api/artists/": [], "GET /api/songs/": [],
-            "GET /api/audiobooks": paged([book("keeper")]), "GET /api/audiobooks/authors": paged([]), "GET /api/audiobooks/series": paged([group("Tides", 3, ["Ada Winter"])])
+            "GET /api/audiobooks": paged([book("keeper")]), "GET /api/audiobooks/authors": paged([]), "GET /api/audiobooks/series": paged([group("Tides", 3, ["Ellen Winther"])])
         }, over || {}), path);
         f.page = create(searchComponent, { client: f.client, router: f.router, controller: f.controller, auth: f.server.admin });
         return f;
@@ -775,7 +775,7 @@ TestCase {
         tryCompare(spotlight.input.input, "activeFocus", true);
         type("tides");
         tryVerify(() => spotlight.rows.length > 0);
-        compare(spotlight.rows.map(row => [row.label, row.meta].filter(part => part).join(", ")), ["Audiobooks", "The Lighthouse Keeper, Ada Winter"]);
+        compare(spotlight.rows.map(row => [row.label, row.meta].filter(part => part).join(", ")), ["Audiobooks", "The Lighthouse Keeper, Ellen Winther"]);
         keyClick(Qt.Key_Return);
         compare(f.shell.router.route, "/audiobooks/books/keeper");
     }

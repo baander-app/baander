@@ -55,7 +55,7 @@ describe('the current entry', () => {
     ['podcasts', '/podcasts/shows/harbour-talk', 'All Shows'],
     ['audiobooks', '/audiobooks', 'Home'],
     ['audiobooks', '/audiobooks/books/salt-road', 'All Audiobooks'],
-    ['audiobooks', '/audiobooks/authors/Nora%20Ellis', 'Authors'],
+    ['audiobooks', '/audiobooks/authors/Bodil%20Kjer', 'Authors'],
     ['audiobooks', '/audiobooks/series', 'Series'],
     ['ebooks', '/reading', 'Home'],
     ['ebooks', '/reading/publications', 'All Titles'],

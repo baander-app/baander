@@ -90,7 +90,7 @@ describe('the home of Audiobooks', () => {
     renderAt('/audiobooks', PAGES)
     const shelf = within(await screen.findByRole('region', { name: 'Continue Listening' }))
 
-    const cover = await shelf.findByRole('button', { name: 'Continue Salt Road by Nora Ellis' })
+    const cover = await shelf.findByRole('button', { name: 'Continue Salt Road by Bodil Kjer' })
     expect(shelf.getByText('5 h 42 min left')).toBeInTheDocument()
     expect(shelf.getByRole('link', { name: 'Salt Road' })).toHaveAttribute('href', '/audiobooks/books/salt-road')
     await user.click(cover)
@@ -105,7 +105,7 @@ describe('the home of Audiobooks', () => {
     put.mockResolvedValue({ data: { data: FINISHED } })
     renderAt('/audiobooks', PAGES)
     const shelf = within(await screen.findByRole('region', { name: 'Continue Listening' }))
-    const card = await shelf.findByRole('article', { name: 'Salt Road by Nora Ellis' })
+    const card = await shelf.findByRole('article', { name: 'Salt Road by Bodil Kjer' })
     const added = within(screen.getByRole('region', { name: 'Recently added' }))
     expect(await added.findByText('5 h 42 min left')).toBeInTheDocument()
     get.mockReturnValue(new Promise(() => undefined))
@@ -121,13 +121,13 @@ describe('the home of Audiobooks', () => {
   })
 
   it('has a shelf of series only when there is one, and leads to the books of an author', async () => {
-    server.authors = [aGroup('Nora Ellis'), aGroup('Ada/Winter', { bookCount: 1 })]
+    server.authors = [aGroup('Bodil Kjer'), aGroup('Ellen/Winther', { bookCount: 1 })]
     renderAt('/audiobooks', PAGES)
 
     const authors = within(await screen.findByRole('region', { name: 'Authors' }))
-    expect(authors.getByRole('link', { name: 'Nora Ellis' })).toHaveAttribute('href', '/audiobooks/authors/Nora%20Ellis')
-    expect(authors.getByRole('link', { name: 'Ada/Winter' })).toHaveAttribute('href', '/audiobooks/authors/Ada%2FWinter')
-    expect(within(authors.getByRole('article', { name: 'Ada/Winter' })).getByText('1 book')).toBeInTheDocument()
+    expect(authors.getByRole('link', { name: 'Bodil Kjer' })).toHaveAttribute('href', '/audiobooks/authors/Bodil%20Kjer')
+    expect(authors.getByRole('link', { name: 'Ellen/Winther' })).toHaveAttribute('href', '/audiobooks/authors/Ellen%2FWinther')
+    expect(within(authors.getByRole('article', { name: 'Ellen/Winther' })).getByText('1 book')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Series' })).toBeNull()
   })
 
@@ -141,7 +141,7 @@ describe('the home of Audiobooks', () => {
     get.mockImplementation(async url => ({ data: await answer(url) }))
     await user.click(added.getByRole('button', { name: 'Retry' }))
 
-    expect(await added.findByRole('article', { name: 'Salt Road by Nora Ellis' })).toBeInTheDocument()
+    expect(await added.findByRole('article', { name: 'Salt Road by Bodil Kjer' })).toBeInTheDocument()
   })
 })
 
@@ -149,7 +149,7 @@ describe('a book among others', () => {
   it('is selected by a click and opened by Enter', async () => {
     const user = userEvent.setup()
     const { router } = renderAt('/audiobooks/books', PAGES)
-    const cover = await screen.findByRole('button', { name: 'Preview Salt Road by Nora Ellis' })
+    const cover = await screen.findByRole('button', { name: 'Preview Salt Road by Bodil Kjer' })
 
     await user.click(cover)
     expect(useSelectionStore.getState()).toMatchObject({ selectedType: 'audiobook', selectedId: 'salt-road' })
@@ -164,7 +164,7 @@ describe('a book among others', () => {
     server.books = [aBook({ listening: FINISHED })]
     put.mockResolvedValue({ data: { data: NOT_BEGUN } })
     renderAt('/audiobooks/books', PAGES)
-    const card = await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' })
+    const card = await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' })
     expect(within(card).getByText('Finished')).toBeInTheDocument()
 
     await user.click((await openMenu(user, card)).getByRole('menuitem', { name: 'Play' }))
@@ -184,16 +184,16 @@ describe('all audiobooks', () => {
       return { data: pageOf(server.books, { current_page: page, last_page: 3 }) }
     })
     const { router } = renderAt('/audiobooks/books?sort=added_desc&page=2', PAGES)
-    await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' })
+    await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' })
     server.books = []
 
-    await user.type(screen.getByRole('textbox', { name: 'Search audiobooks' }), 'reed{Enter}')
+    await user.type(screen.getByRole('textbox', { name: 'Search audiobooks' }), 'passer{Enter}')
 
     expect(await screen.findByText(/^No audiobook has these words/)).toBeInTheDocument()
     expect(get).toHaveBeenLastCalledWith('/api/audiobooks', expect.objectContaining({
-      params: { page: 1, limit: 50, sort: 'added_desc', q: 'reed' },
+      params: { page: 1, limit: 50, sort: 'added_desc', q: 'passer' },
     }))
-    expect(router.state.location.search).toBe('?sort=added_desc&q=reed')
+    expect(router.state.location.search).toBe('?sort=added_desc&q=passer')
   })
 
   it('goes to the last page when the asked one no longer exists', async () => {
@@ -203,7 +203,7 @@ describe('all audiobooks', () => {
     })
     const { router } = renderAt('/audiobooks/books?page=9', PAGES)
 
-    await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' })
+    await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' })
     expect(router.state.location.search).toBe('?page=2')
   })
 })
@@ -217,7 +217,7 @@ describe('the books of a series', () => {
     renderAt('/audiobooks/series/Tides', PAGES)
 
     const cards = await screen.findAllByRole('article')
-    expect(names(cards)).toEqual(['Low Water by Nora Ellis', 'Slack Tide by Nora Ellis', 'Spring Tide by Nora Ellis'])
+    expect(names(cards)).toEqual(['Low Water by Bodil Kjer', 'Slack Tide by Bodil Kjer', 'Spring Tide by Bodil Kjer'])
     expect(cards.map(card => within(card).getByText(/^Book /).textContent)).toEqual(['Book 2', 'Book 2.5', 'Book 3'])
     expect(get).toHaveBeenCalledWith('/api/audiobooks', expect.objectContaining({
       params: { page: 1, limit: 50, series: 'Tides' },
@@ -228,12 +228,12 @@ describe('the books of a series', () => {
 describe('the books of an author', () => {
   it('are asked for by the name in the address, with the series they belong to', async () => {
     server.books = [aBook({ series: 'Tides', seriesPlace: '1' })]
-    renderAt('/audiobooks/authors/Ada%2FWinter', PAGES)
+    renderAt('/audiobooks/authors/Ellen%2FWinther', PAGES)
 
-    expect(await screen.findByRole('article', { name: 'Salt Road by Nora Ellis' })).toHaveTextContent('Tides, book 1')
-    expect(screen.getByRole('heading', { name: 'Ada/Winter', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByRole('article', { name: 'Salt Road by Bodil Kjer' })).toHaveTextContent('Tides, book 1')
+    expect(screen.getByRole('heading', { name: 'Ellen/Winther', level: 1 })).toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/api/audiobooks', expect.objectContaining({
-      params: { page: 1, limit: 50, author: 'Ada/Winter', sort: 'author_asc' },
+      params: { page: 1, limit: 50, author: 'Ellen/Winther', sort: 'author_asc' },
     }))
   })
 })

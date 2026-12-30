@@ -29,8 +29,8 @@ QJsonObject spokenListening(bool begun)
 }
 QJsonObject bookJson(int i, bool detail)
 {
-    QJsonObject book{{u"publicId"_s, u"book-%1"_s.arg(i)}, {u"title"_s, u"Book %1"_s.arg(i)}, {u"subtitle"_s, QJsonValue::Null}, {u"authors"_s, QJsonArray{u"Ada Winter"_s}},
-        {u"narrators"_s, QJsonArray{u"Ida Holm"_s}}, {u"series"_s, u"Tides"_s}, {u"seriesPlace"_s, u"%1"_s.arg(i)}, {u"year"_s, 2019}, {u"durationMs"_s, 7200000},
+    QJsonObject book{{u"publicId"_s, u"book-%1"_s.arg(i)}, {u"title"_s, u"Book %1"_s.arg(i)}, {u"subtitle"_s, QJsonValue::Null}, {u"authors"_s, QJsonArray{u"Ellen Winther"_s}},
+        {u"narrators"_s, QJsonArray{u"Helle Virkner"_s}}, {u"series"_s, u"Tides"_s}, {u"seriesPlace"_s, u"%1"_s.arg(i)}, {u"year"_s, 2019}, {u"durationMs"_s, 7200000},
         {u"coverUrl"_s, QJsonValue::Null}, {u"available"_s, true}, {u"libraryPublicId"_s, u"shelf"_s}, {u"listening"_s, spokenListening(i % 2 == 0)}};
     if (!detail) return book;
     QJsonArray chapters;
@@ -106,13 +106,13 @@ LocalHttpServer::Response householdHandler(const LocalHttpServer::Request &reque
     if (path == u"/api/user/continue-listening"_s) return list(QJsonArray{bookJson(0, false), bookJson(2, false)});
     if (path == u"/api/audiobooks"_s) { QJsonArray rows; for (int i = 0; i < 15; ++i) rows.append(bookJson(i, false)); return list(rows); }
     if (path == u"/api/audiobooks/series"_s || path == u"/api/audiobooks/authors"_s) {
-        return list(QJsonArray{QJsonObject{{u"name"_s, u"Tides"_s}, {u"bookCount"_s, 3}, {u"coverUrl"_s, QJsonValue::Null}, {u"authors"_s, QJsonArray{u"Ada Winter"_s}}}});
+        return list(QJsonArray{QJsonObject{{u"name"_s, u"Tides"_s}, {u"bookCount"_s, 3}, {u"coverUrl"_s, QJsonValue::Null}, {u"authors"_s, QJsonArray{u"Ellen Winther"_s}}}});
     }
     if (path.startsWith("/api/audiobooks/book-")) return data(bookJson(QString(path).remove(u"/api/audiobooks/book-"_s).section(u'/', 0, 0).toInt(), true));
     if (path.startsWith("/api/spoken-items/")) {
         QJsonArray chapters;
         for (int c = 0; c < 20; ++c) chapters.append(QJsonObject{{u"title"_s, u"Part %1"_s.arg(c)}, {u"start"_s, c * 360}});
-        return data(QJsonObject{{u"publicId"_s, path.section(u'/', 3, 3)}, {u"title"_s, u"A book"_s}, {u"byline"_s, u"Ada Winter"_s}, {u"duration"_s, 7200},
+        return data(QJsonObject{{u"publicId"_s, path.section(u'/', 3, 3)}, {u"title"_s, u"A book"_s}, {u"byline"_s, u"Ellen Winther"_s}, {u"duration"_s, 7200},
             {u"files"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"f1"_s}, {u"start"_s, 0}, {u"duration"_s, 7200}}}}, {u"chapters"_s, chapters}});
     }
     if (path == u"/api/podcasts/shows"_s) return list(QJsonArray{QJsonObject{{u"publicId"_s, u"talk"_s}, {u"title"_s, u"Harbour Talk"_s}, {u"author"_s, u"Coast"_s}, {u"episodeCount"_s, 0}, {u"coverUrl"_s, QJsonValue::Null}, {u"libraryPublicId"_s, u"shelf"_s}}});

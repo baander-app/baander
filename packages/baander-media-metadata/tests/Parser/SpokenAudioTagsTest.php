@@ -31,7 +31,7 @@ final class SpokenAudioTagsTest extends TestCase
     {
         $metadata = $this->mp4('chapter-track.m4b');
 
-        self::assertSame(['Noor Vale'], $metadata->getNarrators());
+        self::assertSame(['Ib Mossin'], $metadata->getNarrators());
         self::assertSame(['Harbour Nights', '2'], [$metadata->getSeries(), $metadata->getSeriesPlace()]);
         self::assertSame('A Harbour Story', $metadata->getSubtitle());
         self::assertSame('Bånder Press', $metadata->getPublisher());
@@ -44,8 +44,8 @@ final class SpokenAudioTagsTest extends TestCase
     {
         $metadata = new Id3Reader(new NullLogger())->read(self::FILES . 'id3-chapters.mp3');
 
-        self::assertSame(['Ida Brandt', 'Tom Reed'], $metadata->getArtists());
-        self::assertSame(['Noor Vale'], $metadata->getNarrators(), 'The composer is the narrator where no tag names one.');
+        self::assertSame(['Lone Hertz', 'Poul Bundgaard'], $metadata->getArtists());
+        self::assertSame(['Ib Mossin'], $metadata->getNarrators(), 'The composer is the narrator where no tag names one.');
         self::assertSame(['Harbour Nights', '2'], [$metadata->getSeries(), $metadata->getSeriesPlace()]);
         self::assertSame('A Harbour Story', $metadata->getSubtitle());
         self::assertSame('Bånder Press', $metadata->getPublisher());
@@ -59,16 +59,16 @@ final class SpokenAudioTagsTest extends TestCase
     {
         $metadata = new OggReader(new NullLogger())->read(self::FILES . 'comment-chapters.opus');
 
-        self::assertSame(['Noor Vale'], $metadata->getNarrators());
+        self::assertSame(['Ib Mossin'], $metadata->getNarrators());
         self::assertSame(['Harbour Nights', '2'], [$metadata->getSeries(), $metadata->getSeriesPlace()]);
     }
 
     public function testANarratorTagWinsOverTheComposers(): void
     {
-        $composers = ['COMPOSER' => ['Noor Vale', 'Tom Reed']];
+        $composers = ['COMPOSER' => ['Ib Mossin', 'Poul Bundgaard']];
 
-        self::assertSame(['Noor Vale', 'Tom Reed'], self::filled($composers)->getNarrators());
-        self::assertSame(['Ada Holm'], self::filled($composers + ['NARRATOR' => ['Ada Holm']])->getNarrators());
+        self::assertSame(['Ib Mossin', 'Poul Bundgaard'], self::filled($composers)->getNarrators());
+        self::assertSame(['Astrid Villaume'], self::filled($composers + ['NARRATOR' => ['Astrid Villaume']])->getNarrators());
     }
 
     /** A movement holds a whole number, so the free-form tag that can say `2.5` comes first. */

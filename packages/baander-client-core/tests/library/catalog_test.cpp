@@ -30,7 +30,7 @@ TEST_CASE_FIXTURE(Fixture, "a row that fails leaves the others, and an unreachab
 {
     catalog.search("tide", done);
     http.at(0).answer(500, *Json::parse(R"({"error": "internal_error", "error_description": "Boom"})"));
-    answer(1, R"([{"publicId": "mira", "name": "Mira Solberg"}])");
+    answer(1, R"([{"publicId": "lily", "name": "Lily Broberg"}])");
     answer(2, "[]");
     answer(3, "[]");
     SUBCASE("a refusal")

@@ -160,7 +160,7 @@ function describe({ id, files, chapters = [] }: Book) {
   return {
     publicId: id,
     title: 'The Lighthouse Keeper',
-    byline: 'Ada Winter',
+    byline: 'Ellen Winther',
     coverUrl: null,
     duration: files.reduce((sum, { seconds }) => sum + seconds, 0),
     files: files.map((file, index) => ({ publicId: file.id, start: starts[index], duration: file.seconds })),

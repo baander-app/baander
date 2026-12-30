@@ -47,8 +47,8 @@ class RestorationTest(private val size: String) {
             SampleLibrary.list(rows, total = 300, value = """{"next_cursor":"${from + 100}"}""")
         }
         app.core.serve("library.album") {
-            val songs = (1..60).joinToString { """{"publicId":"long-$it","title":"Track $it","track":$it,"artistName":"Ola Brandt Trio"}""" }
-            SampleLibrary.value("""{"publicId":"long","title":"Sixty Songs","artistName":"Ola Brandt Trio","playable":true,"songs":[$songs]}""")
+            val songs = (1..60).joinToString { """{"publicId":"long-$it","title":"Track $it","track":$it,"artistName":"Poul Krogh Trio"}""" }
+            SampleLibrary.value("""{"publicId":"long","title":"Sixty Songs","artistName":"Poul Krogh Trio","playable":true,"songs":[$songs]}""")
         }
         app.core.serve("favorites.songs") { SampleLibrary.list((1..40).map { """{"publicId":"loved-$it","title":"Loved $it","artistName":"Somebody"}""" }) }
     }
@@ -68,7 +68,7 @@ class RestorationTest(private val size: String) {
             core.arrive(name)
             compose.waitForIdle()
         }
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
     }
 
     private fun scrollTo(index: Int, text: String) {

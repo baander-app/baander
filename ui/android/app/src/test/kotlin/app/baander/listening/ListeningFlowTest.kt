@@ -223,7 +223,7 @@ class ListeningFlowTest {
         compose.onNode(hasText("All audiobooks") and isSelectable()).assertIsSelected()
         // Whoever comes back finds the order that they chose.
         compose.pressTab("Authors")
-        compose.await("Noor Haddad")
+        compose.await("Susse Wold")
         compose.pressTab("All audiobooks")
         compose.await("Order: Recently added")
     }
@@ -231,14 +231,14 @@ class ListeningFlowTest {
     @Test
     fun aBookLeadsToItsAuthorAndItsSeries() {
         openLamp()
-        compose.press("Ada Winter")
+        compose.press("Ellen Winther")
         compose.await("2 books")
         compose.await("The Keepers, book 2")
         back()
         compose.press("Details")
-        compose.await("Read by Tomas Reed")
+        compose.await("Read by Morten Grunwald")
         compose.press("The Keepers")
-        compose.await("Ada Winter · 2 books")
+        compose.await("Ellen Winther · 2 books")
         compose.await("Book 2")
         compose.press("A Winter Without Boats")
         compose.await("This audiobook has no chapters.")
@@ -248,14 +248,14 @@ class ListeningFlowTest {
     fun authorsAndSeriesHaveSectionsOfTheirOwn() {
         open("Audiobooks")
         compose.pressTab("Authors")
-        compose.onNodeWithContentDescription("Search authors").performTextInput("noor")
-        compose.awaitGone("Emil Strand")
-        compose.press("Noor Haddad")
+        compose.onNodeWithContentDescription("Search authors").performTextInput("susse")
+        compose.awaitGone("Erik Mørk")
+        compose.press("Susse Wold")
         compose.await("How the Last Ferry")
         back()
         compose.pressTab("Series")
         compose.press("The Keepers")
-        compose.await("Ada Winter · 2 books")
+        compose.await("Ellen Winther · 2 books")
     }
 
     @Test
@@ -436,7 +436,7 @@ class ListeningFlowTest {
     fun theSearchFindsBooksAuthorsAndEpisodes() {
         showTypes("music", "podcasts", "audiobooks")
         open("Search")
-        compose.onNodeWithContentDescription("Search your library").performTextInput("winter")
+        compose.onNodeWithContentDescription("Search your library").performTextInput("wint")
         compose.await("Podcast episodes")
         compose.await("Showing 1 of 40 episodes.")
         compose.onNodeWithText("A Winter Without Boats").assertIsDisplayed()

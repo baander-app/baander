@@ -45,8 +45,8 @@ final class SpokenAudioScannerTest extends TestCase
     {
         foreach (
             [
-                'Loose.m4b', 'Nora Ellis/Salt Road/CD1/01.mp3', 'Nora Ellis/Salt Road/CD2/01.mp3', 'Nora Ellis/Salt Road/cover.jpg',
-                'Nora Ellis/Tides/1/01.mp3', 'Nora Ellis/Tides/2/Part 1/01.mp3', 'Nora Ellis/Winter Letters/01.mp3',
+                'Loose.m4b', 'Bodil Kjer/Salt Road/CD1/01.mp3', 'Bodil Kjer/Salt Road/CD2/01.mp3', 'Bodil Kjer/Salt Road/cover.jpg',
+                'Bodil Kjer/Tides/1/01.mp3', 'Bodil Kjer/Tides/2/Part 1/01.mp3', 'Bodil Kjer/Winter Letters/01.mp3',
             ] as $file
         ) {
             $this->file($file);
@@ -57,9 +57,9 @@ final class SpokenAudioScannerTest extends TestCase
         self::assertEquals(
             [
                 '' => ['Loose.m4b'],
-                '/Nora Ellis/Salt Road' => ['Nora Ellis/Salt Road/CD1/01.mp3', 'Nora Ellis/Salt Road/CD2/01.mp3', 'Nora Ellis/Salt Road/cover.jpg'],
-                '/Nora Ellis/Tides' => ['Nora Ellis/Tides/1/01.mp3', 'Nora Ellis/Tides/2/Part 1/01.mp3'],
-                '/Nora Ellis/Winter Letters' => ['Nora Ellis/Winter Letters/01.mp3'],
+                '/Bodil Kjer/Salt Road' => ['Bodil Kjer/Salt Road/CD1/01.mp3', 'Bodil Kjer/Salt Road/CD2/01.mp3', 'Bodil Kjer/Salt Road/cover.jpg'],
+                '/Bodil Kjer/Tides' => ['Bodil Kjer/Tides/1/01.mp3', 'Bodil Kjer/Tides/2/Part 1/01.mp3'],
+                '/Bodil Kjer/Winter Letters' => ['Bodil Kjer/Winter Letters/01.mp3'],
             ],
             $this->published,
         );

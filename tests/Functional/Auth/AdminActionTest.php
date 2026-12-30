@@ -98,7 +98,7 @@ final class AdminActionTest extends TestCase
     {
         self::assertNotNull(static::$kernel);
         $person = new CommandTester(new Application(static::$kernel)->find('app:person:manage'));
-        self::assertSame(Command::SUCCESS, $person->execute(['action' => 'create', '--fields' => '{"name":"Alex Fields"}']), $person->getDisplay());
+        self::assertSame(Command::SUCCESS, $person->execute(['action' => 'create', '--fields' => '{"name":"Jesper Langberg"}']), $person->getDisplay());
 
         $publicId = json_decode($person->getDisplay(), true, flags: JSON_THROW_ON_ERROR)['publicId'];
         self::assertSame(

@@ -27,7 +27,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import app.baander.HOME_NOTICE
 import app.baander.HOME_SERVER
-import app.baander.MIRA
+import app.baander.GRETHE
 import app.baander.PUBLIC_SERVER
 import app.baander.TestApp
 import app.baander.client.KeyStoreState
@@ -73,7 +73,7 @@ class StartFlowTest {
 
     private fun signIn() {
         await("Password")
-        compose.onNodeWithText("Email").performTextReplacement("mira@baander.app")
+        compose.onNodeWithText("Email").performTextReplacement("grethe@baander.app")
         compose.onNodeWithText("Password").performTextInput("correct horse")
         compose.onNode(hasText("Sign in") and isButton).performClick()
     }
@@ -81,7 +81,7 @@ class StartFlowTest {
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
 
     private fun acceptSignIn() = core.answer("session.login") {
-        core.show("session", session(PUBLIC_SERVER, MIRA))
+        core.show("session", session(PUBLIC_SERVER, GRETHE))
         """{"message":""}"""
     }
 
@@ -209,7 +209,7 @@ class StartFlowTest {
         await(HOME_NOTICE)
 
         core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":["music"]}}""")
-        core.show("session", session(HOME_SERVER, MIRA))
+        core.show("session", session(HOME_SERVER, GRETHE))
         await("Music")
         val checks = core.calls.count { it.startsWith("server.check") }
         core.show("session", session(HOME_SERVER))
@@ -258,14 +258,14 @@ class StartFlowTest {
         open()
         signIn()
         await("Enter the code")
-        assertEquals("""{"email":"mira@baander.app","password":"correct horse"}""", core.last("session.login"))
+        assertEquals("""{"email":"grethe@baander.app","password":"correct horse"}""", core.last("session.login"))
         compose.onNodeWithText("Continue").assertIsNotEnabled()
 
         core.refuse("session.login", "That code was not accepted. Wait for the next code and try again.", "AUTH_INVALID_CREDENTIALS", 401)
         compose.onNodeWithContentDescription("Code").performTextInput("482 193")
         press("Continue")
         await("That code was not accepted. Wait for the next code and try again.")
-        assertEquals("""{"email":"mira@baander.app","password":"correct horse","secondFactor":"482193"}""", core.last("session.login"))
+        assertEquals("""{"email":"grethe@baander.app","password":"correct horse","secondFactor":"482193"}""", core.last("session.login"))
         compose.onNodeWithText("Enter the code").assertIsDisplayed()
         assertNull(core.last("server.set"))
 
@@ -283,7 +283,7 @@ class StartFlowTest {
         open()
         signIn()
         await("The email or password is wrong.")
-        assertEquals("mira@baander.app", app.start.email.text.toString())
+        assertEquals("grethe@baander.app", app.start.email.text.toString())
         assertEquals("correct horse", app.start.password.text.toString())
     }
 
@@ -324,7 +324,7 @@ class StartFlowTest {
                 writeBundle(app.keptByAndroid())
             }.marshall()
             val texts = String(all, Charsets.UTF_16LE) + String(all.copyOfRange(1, all.size), Charsets.UTF_16LE) + String(all, Charsets.UTF_8)
-            assertTrue("mira@baander.app" in texts)
+            assertTrue("grethe@baander.app" in texts)
             assertFalse("correct horse" in texts)
             assertFalse("482193" in texts)
         }
@@ -335,7 +335,7 @@ class StartFlowTest {
         leaveAndReturn()
         await("Password")
         assertGone("Enter the code")
-        assertEquals("mira@baander.app", later.start.email.text.toString())
+        assertEquals("grethe@baander.app", later.start.email.text.toString())
         assertEquals("", later.start.password.text.toString())
     }
 

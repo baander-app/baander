@@ -3,7 +3,7 @@ import { aBook, administered } from '../../__tests__/fixtures'
 import { bookFieldProblems, bookFields, changedBookFields, type BookFields } from '../book-form'
 
 const stored = administered(aBook({
-  authors: ['Nora Ellis', 'Ellis, Jon'],
+  authors: ['Bodil Kjer', 'Kjer, Jon'],
   series: 'Tides',
   seriesPlace: '2.5',
 }), { publisher: 'Harbour House' })
@@ -12,8 +12,8 @@ const correction = (changes: Partial<BookFields>) => changedBookFields(stored, {
 
 describe('the form of a book', () => {
   it('holds one name on each line, because a name can have a comma', () => {
-    expect(bookFields(stored).authors).toBe('Nora Ellis\nEllis, Jon')
-    expect(correction({ authors: 'Ellis, Jon\n\n Mia Ellis ' })).toEqual({ authors: ['Ellis, Jon', 'Mia Ellis'] })
+    expect(bookFields(stored).authors).toBe('Bodil Kjer\nKjer, Jon')
+    expect(correction({ authors: 'Kjer, Jon\n\n Mia Kjer ' })).toEqual({ authors: ['Kjer, Jon', 'Mia Kjer'] })
   })
 
   it('sends only what changed, and nothing for spaces around a text', () => {

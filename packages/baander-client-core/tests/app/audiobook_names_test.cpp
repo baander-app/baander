@@ -7,7 +7,7 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr const char *kBook = R"({"publicId": "keeper", "title": "The Keeper", "authors": ["Ada Winter"], "narrators": [], "series": "Tides", "seriesPlace": "2",
+constexpr const char *kBook = R"({"publicId": "keeper", "title": "The Keeper", "authors": ["Ellen Winther"], "narrators": [], "series": "Tides", "seriesPlace": "2",
     "durationMs": 36000000, "libraryPublicId": "shelf", "listening": {"position": {"file": "a", "offsetMs": 0, "timeMs": 17820000}, "finishedAt": null}})";
 
 std::string list(const char *row)
@@ -29,15 +29,15 @@ TEST_CASE_FIXTURE(Fixture, "books, authors and series come with their words and 
     CHECK(started->row(0)["progressText"] == Json("5 h 3 min left"));
     const auto added = watch("audiobooks.books", R"({"q": "", "sort": "added_desc", "limit": 12})");
     answer("GET /api/audiobooks?limit=12&page=1&sort=added_desc", list(kBook));
-    CHECK(added->row(0)["authorsText"] == Json("Ada Winter"));
+    CHECK(added->row(0)["authorsText"] == Json("Ellen Winther"));
     const auto authors = watch("audiobooks.authors", R"({"q": "wint"})");
-    answer("GET /api/audiobooks/authors?limit=50&page=1&q=wint", R"([{"name": "Ada Winter", "bookCount": 2, "coverUrl": null, "authors": []}])");
+    answer("GET /api/audiobooks/authors?limit=50&page=1&q=wint", R"([{"name": "Ellen Winther", "bookCount": 2, "coverUrl": null, "authors": []}])");
     CHECK(authors->row(0)["booksText"] == Json("2 books"));
     const auto series = watch("audiobooks.series", R"({"limit": 12})");
     answer("GET /api/audiobooks/series?limit=12&page=1", "[]");
     const auto book = watch("audiobooks.book", R"({"audiobookId": "keeper"})");
     answer("GET /api/audiobooks/keeper", kBook);
-    CHECK(book->value()["value"]["fullName"] == Json("The Keeper by Ada Winter"));
+    CHECK(book->value()["value"]["fullName"] == Json("The Keeper by Ellen Winther"));
 
     // A place that is saved changes the books, and neither the authors nor the series.
     SUBCASE("a position")
@@ -56,8 +56,8 @@ TEST_CASE_FIXTURE(Fixture, "books, authors and series come with their words and 
 
 TEST_CASE_FIXTURE(Fixture, "the server puts the books of an author and of a series into their order")
 {
-    const auto byAuthor = watch("audiobooks.books", R"({"author": "Ada Winter"})");
-    CHECK(asking() == std::vector<std::string>{"GET /api/audiobooks?author=Ada%20Winter&limit=50&page=1&sort=author_asc"});
+    const auto byAuthor = watch("audiobooks.books", R"({"author": "Ellen Winther"})");
+    CHECK(asking() == std::vector<std::string>{"GET /api/audiobooks?author=Ellen%20Winther&limit=50&page=1&sort=author_asc"});
     const auto ofSeries = watch("audiobooks.books", R"({"series": "Tides"})");
     CHECK(asking().back() == "GET /api/audiobooks?limit=50&page=1&series=Tides");
 }
@@ -146,9 +146,9 @@ TEST_CASE_FIXTURE(Fixture, "a search finds books, authors and series")
     answer("GET /api/audiobooks?limit=5&q=tides", list(kBook));
     CHECK(found->value()["loading"] == Json(true));
     answer("GET /api/audiobooks/authors?limit=12&q=tides", "[]");
-    answer("GET /api/audiobooks/series?limit=12&q=tides", R"([{"name": "Tides", "bookCount": 3, "coverUrl": null, "authors": ["Ada Winter"]}])");
+    answer("GET /api/audiobooks/series?limit=12&q=tides", R"([{"name": "Tides", "bookCount": 3, "coverUrl": null, "authors": ["Ellen Winther"]}])");
     CHECK(found->value()["loading"] == Json(false));
-    CHECK(found->value()["value"]["books"].at(0)["fullName"] == Json("The Keeper by Ada Winter"));
+    CHECK(found->value()["value"]["books"].at(0)["fullName"] == Json("The Keeper by Ellen Winther"));
     CHECK(found->value()["value"]["series"].at(0)["booksText"] == Json("3 books"));
     CHECK(found->value()["total"] == Json(2));
 

@@ -419,13 +419,13 @@ TestCase {
     }
 
     function test_a_notice_stands_over_the_film_and_the_warning_below_the_title() {
-        const screen = open({ creditWarning: "Mira does not see this film, so her progress is not saved." });
+        const screen = open({ creditWarning: "Grethe does not see this film, so her progress is not saved." });
         session.notice = "The subtitles cannot be shown.";
         verify(screen.noticeCard.visible);
         compare(screen.noticeText.text, "The subtitles cannot be shown.");
         verify(!screen.controlsShown);
         pressKey(Qt.Key_Down);
-        compare(screen.creditWarningLabel.text, "Mira does not see this film, so her progress is not saved.");
+        compare(screen.creditWarningLabel.text, "Grethe does not see this film, so her progress is not saved.");
         verify(screen.creditWarningLabel.visible);
     }
 

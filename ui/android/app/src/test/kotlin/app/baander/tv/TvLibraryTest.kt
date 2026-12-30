@@ -40,7 +40,7 @@ class TvLibraryTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
     private val remote = Remote(compose)
-    private val tv by lazy { tvOf(member("Mira", isActive = true)) }
+    private val tv by lazy { tvOf(member("Grethe", isActive = true)) }
 
     private fun open(): TestApp {
         compose.setContent { tv.OnTv() }
@@ -186,7 +186,7 @@ class TvLibraryTest {
         remote.ok()
         assertTrue("series.list retry" in tv.core.calls)
         SampleLibrary.into(tv)
-        tv.core.show("members", household(member("Mira", isActive = true)))
+        tv.core.show("members", household(member("Grethe", isActive = true)))
         tv.core.changed()
         remote.awaitFocus("Harbour Watch")
     }
@@ -221,7 +221,7 @@ class TvLibraryTest {
         assertEquals("library.album retry", tv.core.calls.last { it.endsWith("retry") })
 
         SampleLibrary.into(tv)
-        tv.core.show("members", household(member("Mira", isActive = true)))
+        tv.core.show("members", household(member("Grethe", isActive = true)))
         tv.core.changed()
         compose.awaitGone(message)
         remote.awaitFocus("1 | Glass Harbour")
@@ -377,7 +377,7 @@ class TvLibraryTest {
         compose.await("Nothing is playing.")
         assertEquals("Now playing", remote.focused)
 
-        tv.core.show("playback", """{"kind":"song","id":"tide-1","title":"Antenna Hill","subtitle":"Northbound Static","playing":true,"canSkip":true,"artworkUrl":"/covers/tide","message":""}""")
+        tv.core.show("playback", """{"kind":"song","id":"tide-1","title":"Antenna Hill","subtitle":"Nordgående Tog","playing":true,"canSkip":true,"artworkUrl":"/covers/tide","message":""}""")
         remote.awaitFocus("Pause")
         remote.playPause()
         assertTrue(tv.core.calls.last().startsWith("playback.toggle"))
@@ -525,7 +525,7 @@ class TvLibraryTest {
         compose.await("Nothing to play yet")
         compose.await("no music, films or series")
         remote.go(Entry.Search)
-        tv.miraOnTv.search.field.edit { append("harb") }
+        tv.gretheOnTv.search.field.edit { append("harb") }
         compose.await("Harbour 88")
         for (search in listOf("search.reading", "search.podcasts", "search.audiobooks")) assertTrue(search, search !in tv.core.followed)
     }
@@ -533,7 +533,7 @@ class TvLibraryTest {
     @Test
     fun aTitleThatOneOfAGroupCannotSeeSaysSo() {
         open()
-        tv.core.show("together", """{"members":["mira","jon"],"starter":"mira","warning":"Jon cannot see this movie, so Jon gets no progress."}""")
+        tv.core.show("together", """{"members":["grethe","jon"],"starter":"grethe","warning":"Jon cannot see this movie, so Jon gets no progress."}""")
         remote.go(Entry.Movies)
         remote.awaitFocus("The Lamp Keeper")
         remote.down()

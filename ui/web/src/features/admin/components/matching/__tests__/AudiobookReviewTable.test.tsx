@@ -23,7 +23,7 @@ const folkTale: BookReview = {
 const damaged: BookReview = {
   audiobook: aBook(),
   filePublicId: 'part-2',
-  path: 'Nora Ellis/Salt Road/02.mp3',
+  path: 'Bodil Kjer/Salt Road/02.mp3',
   reason: 'damaged',
 }
 
@@ -55,7 +55,7 @@ describe('the review of audiobook libraries', () => {
     expect(within(first).getAllByRole('cell').map(cell => cell.textContent))
       .toEqual(['The Mill on the FjordThe Mill on the Fjord/01.mp3', 'Nothing names the author', 'Correct'])
     expect(within(second).getAllByRole('cell').map(cell => cell.textContent))
-      .toEqual(['Salt RoadNora Ellis/Salt Road/02.mp3', 'File is damaged. Replace it and scan again', 'Correct'])
+      .toEqual(['Salt RoadBodil Kjer/Salt Road/02.mp3', 'File is damaged. Replace it and scan again', 'Correct'])
   })
 
   it('takes a book that has no author off the list, and keeps the focus when its row is gone', async () => {

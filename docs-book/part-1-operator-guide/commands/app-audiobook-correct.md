@@ -5,13 +5,13 @@ Correct the title, people, series, year or description of an audiobook for good.
 ## Quick start
 
 ```bash
-make exec cmd="php bin/console app:audiobook:correct sampleAudiobook000001 --title='Salt Road' --author='Nora Ellis'"
+make exec cmd="php bin/console app:audiobook:correct sampleAudiobook000001 --title='Salt Road' --author='Bodil Kjer'"
 ```
 
 Several narrators, and the place in a series:
 
 ```bash
-make exec cmd="php bin/console app:audiobook:correct sampleAudiobook000001 --narrator='Ian Reed' --narrator='May Olsen' --series=Tides --series-place=2"
+make exec cmd="php bin/console app:audiobook:correct sampleAudiobook000001 --narrator='Dirch Passer' --narrator='Kirsten Walther' --series=Tides --series-place=2"
 ```
 
 ## Arguments

@@ -146,7 +146,7 @@ function jamState(overrides: Partial<PartySessionResource> = {}, own: Partial<Pa
         mediaId: SONG_ID,
         state: 'queued',
         title: 'Harbour Lights',
-        subtitle: 'The Quays',
+        subtitle: 'Havnedrengene',
         addedBy: HOST_ID,
         addedByName: 'Anna',
       },

@@ -18,7 +18,7 @@ object SamplePlaying {
     /** The songs of the album "Glass Harbour", with this one playing. */
     fun FakeCore.showSong(index: Int = 0, isPlaying: Boolean = true, position: Double = 62.0, isRemote: Boolean = false, more: String = "") {
         val song = SampleLibrary.albums[3].songs[index]
-        show("playback", """{"kind":"song","id":"harbour-${index + 1}","title":"$song","subtitle":"Mira Solberg","album":"Glass Harbour",
+        show("playback", """{"kind":"song","id":"harbour-${index + 1}","title":"$song","subtitle":"Lily Broberg","album":"Glass Harbour",
             "artworkUrl":"/covers/harbour","remote":$isRemote,"playing":$isPlaying,"duration":243,"canSkip":true,"canSeek":true,"volume":0.5$more}""")
         show("playback.position", """{"position":$position}""")
         showQueue(index)
@@ -26,7 +26,7 @@ object SamplePlaying {
 
     fun FakeCore.showQueue(index: Int = 0, songs: List<Int> = listOf(0, 1, 2), more: String = "") {
         val tracks = songs.joinToString {
-            """{"publicId":"harbour-${it + 1}","title":"${SampleLibrary.albums[3].songs[it]}","artistName":"Mira Solberg","length":${243 - it * 23},"artworkUrl":"/covers/harbour"}"""
+            """{"publicId":"harbour-${it + 1}","title":"${SampleLibrary.albums[3].songs[it]}","artistName":"Lily Broberg","length":${243 - it * 23},"artworkUrl":"/covers/harbour"}"""
         }
         show("queue", """{"tracks":[$tracks],"index":$index,"name":"Glass Harbour"$more}""")
     }
@@ -46,7 +46,7 @@ object SamplePlaying {
         val start = if (hasChapters) CHAPTERS[index].second else 0
         val length = if (hasChapters) lengthOf(index) else BOOK_LENGTH
         val chapter = if (hasChapters) CHAPTERS[index].first else ""
-        show("playback", """{"kind":"spoken","id":"lamp-1","title":"The Lamp on Hollow Point","subtitle":"Ada Winter","artworkUrl":"/covers/tide",
+        show("playback", """{"kind":"spoken","id":"lamp-1","title":"The Lamp on Hollow Point","subtitle":"Ellen Winther","artworkUrl":"/covers/tide",
             "chapter":"$chapter","chapterIndex":$index,"chapterStart":$start,"chapterLength":$length,"rate":$rate,
             "remote":$isRemote,"playing":$isPlaying,"duration":$BOOK_LENGTH,"canSkip":$hasChapters,"canSeek":true,"volume":0.5$more}""")
         show("playback.position", """{"position":$position}""")

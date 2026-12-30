@@ -35,7 +35,7 @@ final class AudiobookCorrectionTest extends TestCase
         $this->library = $this->library();
         $this->book = $this->book(
             $this->library,
-            new BookFacts(title: 'Salt Road', authors: ['Nora Ellis'], series: 'Tides', place: '2'),
+            new BookFacts(title: 'Salt Road', authors: ['Bodil Kjer'], series: 'Tides', place: '2'),
             ['Salt Road/01.mp3', 'Salt Road/02.mp3', 'Salt Road/03.mp3'],
         );
     }
@@ -57,13 +57,13 @@ final class AudiobookCorrectionTest extends TestCase
 
     public function testCorrectingChangesTheGivenFieldsAndLocksThem(): void
     {
-        $corrected = $this->patch(['title' => ' Saltvejen ', 'authors' => ['Nora Ellis', '', 'Ole Hav'], 'year' => 2004]);
+        $corrected = $this->patch(['title' => ' Saltvejen ', 'authors' => ['Bodil Kjer', '', 'Ove Sprogøe'], 'year' => 2004]);
 
-        self::assertSame(['Saltvejen', ['Nora Ellis', 'Ole Hav'], 2004, 'Tides', '2'], [$corrected['title'], $corrected['authors'], $corrected['year'], $corrected['series'], $corrected['seriesPlace']]);
+        self::assertSame(['Saltvejen', ['Bodil Kjer', 'Ove Sprogøe'], 2004, 'Tides', '2'], [$corrected['title'], $corrected['authors'], $corrected['year'], $corrected['series'], $corrected['seriesPlace']]);
         self::assertSame(['title', 'authors', 'year'], $corrected['corrected']);
 
-        $placed = $this->json('app:audiobook:correct', ['book' => $this->id($this->book), '--series-place' => '2.5', '--narrator' => ['Ian Reed', 'May Olsen'], '--year' => '']);
-        self::assertSame(['Tides', '2.5', ['Ian Reed', 'May Olsen'], null], [$placed['series'], $placed['seriesPlace'], $placed['narrators'], $placed['year']]);
+        $placed = $this->json('app:audiobook:correct', ['book' => $this->id($this->book), '--series-place' => '2.5', '--narrator' => ['Dirch Passer', 'Kirsten Walther'], '--year' => '']);
+        self::assertSame(['Tides', '2.5', ['Dirch Passer', 'Kirsten Walther'], null], [$placed['series'], $placed['seriesPlace'], $placed['narrators'], $placed['year']]);
         self::assertSame(['title', 'authors', 'narrators', 'series', 'year'], $placed['corrected']);
 
         $empty = $this->patch(['series' => null, 'authors' => []]);
@@ -78,7 +78,7 @@ final class AudiobookCorrectionTest extends TestCase
                 : $this->authenticatedRequest('PATCH', self::ROOT . $this->id($this->book), $this->administrator, $body)->getStatusCode();
             self::assertSame(422, $response, json_encode($body, JSON_THROW_ON_ERROR));
         }
-        foreach ([['title' => str_repeat('ø', 501)], ['authors' => ['Nora Ellis', str_repeat('a', 501)]], ['seriesPlace' => str_repeat('1', 501)], ['description' => str_repeat('a', 20_001)]] as $body) {
+        foreach ([['title' => str_repeat('ø', 501)], ['authors' => ['Bodil Kjer', str_repeat('a', 501)]], ['seriesPlace' => str_repeat('1', 501)], ['description' => str_repeat('a', 20_001)]] as $body) {
             $refusal = $this->assertJsonResponse($this->authenticatedRequest('PATCH', self::ROOT . $this->id($this->book), $this->administrator, $body), 422);
             self::assertStringContainsString('at most', json_encode($refusal, JSON_THROW_ON_ERROR), array_key_first($body));
         }
@@ -201,12 +201,12 @@ final class AudiobookCorrectionTest extends TestCase
 
     public function testTheConsoleListsBooksAndShowsOne(): void
     {
-        $this->book($this->library, new BookFacts(title: 'Winter Letters', authors: ['Ole Hav'], narrators: ['May Olsen']), ['Winter Letters.m4b']);
+        $this->book($this->library, new BookFacts(title: 'Winter Letters', authors: ['Ove Sprogøe'], narrators: ['Kirsten Walther']), ['Winter Letters.m4b']);
         $this->book($this->library, new BookFacts(title: 'Gone'), ['Gone.m4b'], available: false);
         $library = $this->library->getPublicId()->toString();
 
         self::assertSame(['Salt Road', 'Winter Letters'], array_column($this->json('app:audiobook:list', ['--library' => $library]), 'title'));
-        self::assertSame(['Winter Letters'], array_column($this->json('app:audiobook:list', ['--query' => 'olsen WINTER']), 'title'));
+        self::assertSame(['Winter Letters'], array_column($this->json('app:audiobook:list', ['--query' => 'walther WINTER']), 'title'));
         self::assertSame([], $this->json('app:audiobook:list', ['--query' => '100%']));
         self::assertSame($this->read($this->id($this->book)), $this->json('app:audiobook:list', ['--book' => $this->id($this->book)]));
         self::assertStringContainsString('0:03:00', $this->console('app:audiobook:list', ['--book' => $this->id($this->book)])->getDisplay());

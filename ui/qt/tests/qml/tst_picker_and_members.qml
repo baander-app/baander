@@ -42,7 +42,7 @@ TestCase {
     }
 
     function family() {
-        return [member("a", "Mira"), member("b", "Signe", { hasPin: true }), member("c", "Jonas", { needsApproval: true })];
+        return [member("a", "Grethe"), member("b", "Signe", { hasPin: true }), member("c", "Jonas", { needsApproval: true })];
     }
 
     function tile(picker, index) {
@@ -170,15 +170,15 @@ TestCase {
         verify(tile(picker, 2).activeFocus);
 
         keyClick(Qt.Key_Return);
-        picker.members = [member("a", "Mira"), member("b", "Signe", { hasPin: true }), member("c", "Jonas")];
+        picker.members = [member("a", "Grethe"), member("b", "Signe", { hasPin: true }), member("c", "Jonas")];
         picker.welcome("c");
         verify(!picker.signInScreen.visible);
         tryVerify(() => tile(picker, 2).activeFocus);
     }
 
     function test_a_new_member_has_the_focus_after_the_sign_in() {
-        const picker = open({ members: [member("a", "Mira")], activeMemberId: "a" });
-        picker.members = [member("a", "Mira"), member("d", "Ola")];
+        const picker = open({ members: [member("a", "Grethe")], activeMemberId: "a" });
+        picker.members = [member("a", "Grethe"), member("d", "Ola")];
         picker.welcome("d");
         picker.open();
         verify(tile(picker, 1).activeFocus);
@@ -200,7 +200,7 @@ TestCase {
         compare([added.count, server.count, desktop.count], [1, 1, 1]);
         verify(!picker.canGoBack);
 
-        picker.members = [member("a", "Mira")];
+        picker.members = [member("a", "Grethe")];
         tryVerify(() => picker.anotherServerButton.visible === false);
         tryVerify(() => rings(picker) === 1);
         picker.activeMemberId = "a";
@@ -232,9 +232,9 @@ TestCase {
     function test_the_focus_stays_with_a_member_who_changes_or_goes() {
         const picker = open({ members: family(), activeMemberId: "a" });
         picker.focusMember(1);
-        picker.members = [member("a", "Mira"), member("b", "Signe")];
+        picker.members = [member("a", "Grethe"), member("b", "Signe")];
         tryVerify(() => tile(picker, 1).activeFocus);
-        picker.members = [member("a", "Mira")];
+        picker.members = [member("a", "Grethe")];
         tryVerify(() => tile(picker, 0).activeFocus);
         picker.addMemberButton.forceActiveFocus();
         picker.members = family();
@@ -243,7 +243,7 @@ TestCase {
     }
 
     function test_many_members_and_long_names_scroll_with_the_focus() {
-        const names = Array.from({ length: 12 }, (_, i) => member("m" + i, i % 2 ? "Maximiliana Konstantinopolitanska" : "美咲と健太の家族"));
+        const names = Array.from({ length: 12 }, (_, i) => member("m" + i, i % 2 ? "Alexandrine Tordenskjoldsgaardsen" : "美咲と健太の家族"));
         const picker = open({ members: names, activeMemberId: "m0" });
         for (let i = 0; i < 12; ++i) {
             verify(tile(picker, i).activeFocus);

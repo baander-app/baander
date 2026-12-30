@@ -30,7 +30,7 @@ TestCase {
     }
 
     function album(id, title, more) {
-        return Object.assign({ publicId: id, title: title, artists: [{ publicId: "mira", name: "Mira Solberg" }], year: 2022, coverImage: null }, more);
+        return Object.assign({ publicId: id, title: title, artists: [{ publicId: "lily", name: "Lily Broberg" }], year: 2022, coverImage: null }, more);
     }
 
     /** `count` things called "Aa 0", "Ab 1" and so on, in the order of their names. */
@@ -41,13 +41,13 @@ TestCase {
 
     function init() {
         testCase.library = {
-            albums: [testCase.album("low-tide", "Low Tide"), testCase.album("late-bloom", "Late Bloom", { artists: [{ name: "Juno Vale" }] })],
-            songs: many(3, (i, name) => song("song-" + i, name, { artistName: "Mira Solberg", albumName: "Low Tide" })),
+            albums: [testCase.album("low-tide", "Low Tide"), testCase.album("late-bloom", "Late Bloom", { artists: [{ name: "Buster Larsen" }] })],
+            songs: many(3, (i, name) => song("song-" + i, name, { artistName: "Lily Broberg", albumName: "Low Tide" })),
             playlists: [{ publicId: "slowly", name: "Sunday, slowly", songCount: 1, coverImages: [] }],
-            artists: [{ publicId: "mira", name: "Mira Solberg", coverImage: null }],
+            artists: [{ publicId: "lily", name: "Lily Broberg", coverImage: null }],
             genres: [{ publicId: "g2", name: "Techno", slug: "techno" }, { publicId: "g1", name: "Ambient", slug: "ambient" }],
             lovedAlbums: [], lovedArtists: [], lovedSongs: [], recent: [], notPlayed: [], refused: "",
-            lowTide: [song("one", "Antenna Hill", { track: 4 }), song("two", "Breakwater", { artistName: "Sable Avenue", length: 3726 }),
+            lowTide: [song("one", "Antenna Hill", { track: 4 }), song("two", "Breakwater", { artistName: "Sønder Allé", length: 3726 }),
                       song("gone", "Contour Lines", { available: false })]
         };
         testCase.failsFrom = Infinity;
@@ -69,7 +69,7 @@ TestCase {
         id: fake
 
         function songs(query) {
-            const wanted = testCase.library.songs.filter(song => !query.artistId || song.artistName === "Mira Solberg");
+            const wanted = testCase.library.songs.filter(song => !query.artistId || song.artistName === "Lily Broberg");
             const first = Number(query.cursor || 0), next = first + query.limit;
             if (1 + first / query.limit >= testCase.failsFrom) return fake.refusal(500, "The library is being repaired.");
             return fake.page(wanted.slice(first, next), { has_next_page: next < wanted.length, next_cursor: next < wanted.length ? "c" + next : null });
@@ -85,16 +85,16 @@ TestCase {
                 testCase.library.albums.filter(album => (!query.artistId || album.artists[0].publicId === query.artistId) && (!query.genre || album.genre === query.genre)), query)),
             "/api/albums/low-tide": () => fake.unlessRefused("album", testCase.album("low-tide", "Low Tide", { songs: testCase.library.lowTide })),
             "/api/albums/long": () => testCase.album("long", testCase.longName, {
-                artists: [{ name: "The Municipal Orchestra of a Town by the Sea and Its Many Friends" }],
+                artists: [{ name: "Harmoniorkestret fra den Lille Havneby ved Fjorden og Dets Venner" }],
                 songs: [testCase.song("one", testCase.longName, { artistName: testCase.longName })]
             }),
             "/api/artists/": query => testCase.numbered(testCase.library.artists, query),
-            "/api/artists/mira": () => ({ publicId: "mira", name: "Mira Solberg", coverImage: null }),
+            "/api/artists/lily": () => ({ publicId: "lily", name: "Lily Broberg", coverImage: null }),
             "/api/playlists/": query => fake.page(testCase.library.playlists, { total: testCase.library.playlists.length, limit: query.limit, offset: 0 }),
             "/api/playlists/slowly": () => ({
                 publicId: "slowly", name: "Sunday, slowly", description: "For the kitchen", isSmart: false,
                 coverImages: ["1", "2", "3", "4"].map(name => ({ url: "image://sized/" + name })),
-                songs: testCase.many(200, (i, name) => testCase.song("song-" + i, name, { artistName: "Juno Vale", coverImage: { url: "image://sized/song" + i } }))
+                songs: testCase.many(200, (i, name) => testCase.song("song-" + i, name, { artistName: "Buster Larsen", coverImage: { url: "image://sized/song" + i } }))
             }),
             "/api/songs/": query => fake.unlessRefused("songs", fake.songs(Object.assign({}, query, { cursor: String(query.cursor || "0").replace("c", "") }))),
             "/api/genres/": () => testCase.library.genres,
@@ -281,7 +281,7 @@ TestCase {
 
     function test_the_other_lists_have_their_names_and_lead_to_their_pages_data() {
         return [
-            { tag: "artists", kind: "artists", title: "Artists", first: "Mira Solberg", opens: "artist mira" },
+            { tag: "artists", kind: "artists", title: "Artists", first: "Lily Broberg", opens: "artist lily" },
             { tag: "playlists", kind: "playlists", title: "Playlists", first: "Sunday, slowly", opens: "playlist slowly" }
         ];
     }
@@ -301,12 +301,12 @@ TestCase {
     }
 
     function test_songs_are_read_as_the_focus_comes_near_their_end() {
-        testCase.library.songs = many(250, (i, name) => song("song-" + i, name, { artistName: "Juno Vale" }));
+        testCase.library.songs = many(250, (i, name) => song("song-" + i, name, { artistName: "Buster Larsen" }));
         const screen = openList("songs");
         const list = screen.page.list;
         tryCompare(list, "count", 100);
         tryVerify(() => list.rowAt(0) !== null && list.rowAt(0).activeFocus);
-        compare(list.rowAt(0).subtitle, "Juno Vale");
+        compare(list.rowAt(0).subtitle, "Buster Larsen");
         compare(list.rowAt(0).time, "3:15");
         press(Qt.Key_Down, 60);
         compare(fake.reads("/api/songs/"), 1);
@@ -338,7 +338,7 @@ TestCase {
         compare(albums.title, "Ambient");
         tryCompare(albums.grid, "count", 1);
         compare(albums.grid.tileAt(0).title, "Low Tide");
-        compare(albums.grid.tileAt(0).subtitle, "Mira Solberg");
+        compare(albums.grid.tileAt(0).subtitle, "Lily Broberg");
     }
 
     function test_favorites_have_rows_above_their_songs() {
@@ -401,7 +401,7 @@ TestCase {
             { tag: "albums", refused: "albums", open: root => root.openList("albums") },
             { tag: "songs", refused: "songs", open: root => root.openList("songs") },
             { tag: "album", refused: "album", open: root => root.openItem("album", "low-tide", {}) },
-            { tag: "songs of an artist", refused: "songs", open: root => root.openItem("artist", "mira", {}) }
+            { tag: "songs of an artist", refused: "songs", open: root => root.openItem("artist", "lily", {}) }
         ];
     }
 
@@ -423,7 +423,7 @@ TestCase {
         const screen = openItem("album", "low-tide");
         tryCompare(screen, "ready", true);
         compare(screen.titleText.text, "Low Tide");
-        compare(findChild(screen, "detailArtist").text, "Mira Solberg");
+        compare(findChild(screen, "detailArtist").text, "Lily Broberg");
         compare(screen.factsText.text, "2022 · 3 songs · 1h 9m");
         tryVerify(() => screen.playButton.activeFocus);
         const list = screen.music.list;
@@ -431,7 +431,7 @@ TestCase {
         const rows = [0, 1, 2].map(i => list.rowAt(i));
         compare(rows.map(row => row.number), ["4", "2", "3"]);
         compare(rows.map(row => row.time), ["3:15", "1:02:06", "3:15"]);
-        compare(rows.map(row => row.subtitle), ["", "Sable Avenue", ""]);
+        compare(rows.map(row => row.subtitle), ["", "Sønder Allé", ""]);
         verify(!rows[0].cover.visible, "its cover stands at the left");
         compare(rows[2].Accessible.description, "Not available");
         verify(screen.picture.x + screen.picture.width < list.rowAt(0).mapToItem(screen, 0, 0).x);
@@ -455,11 +455,11 @@ TestCase {
         tryCompare(device, "sourceId", "low-tide");
         compare(device.name, "Low Tide");
         compare(device.queue.map(track => track.title), ["Antenna Hill", "Breakwater"], "without the one that is gone");
-        compare(device.queue.map(track => track.artistName), ["Mira Solberg", "Sable Avenue"]);
+        compare(device.queue.map(track => track.artistName), ["Lily Broberg", "Sønder Allé"]);
         compare(device.queue.map(track => track.albumName), ["Low Tide", "Low Tide"]);
         compare(device.queue[0].lengthText, "3:15");
         compare(testCase.root.currentScreen.objectName, "nowPlayingScreen");
-        compare(testCase.root.currentScreen.screen.artistText.text, "Mira Solberg");
+        compare(testCase.root.currentScreen.screen.artistText.text, "Lily Broberg");
         compare(testCase.root.currentScreen.screen.albumText.text, "Low Tide");
         press(Qt.Key_Backspace);
         compare(testCase.root.currentScreen, screen);
@@ -506,7 +506,7 @@ TestCase {
         tryVerify(() => list.rowAt(0) !== null);
         verify(list.rowAt(0).cover.visible);
         tryCompare(list.rowAt(0).cover.image, "status", Image.Ready);
-        compare(list.rowAt(0).subtitle, "Juno Vale");
+        compare(list.rowAt(0).subtitle, "Buster Larsen");
         const made = Array.from({ length: 200 }, (_, i) => list.rowAt(i)).filter(row => row !== null).length;
         verify(made <= 16, made + " of 200 songs load their cover");
     }
@@ -524,12 +524,12 @@ TestCase {
     }
 
     function test_an_artist_plays_every_song_and_not_only_those_of_the_page() {
-        testCase.library.songs = many(130, (i, name) => song("song-" + i, name, { artistName: "Mira Solberg" }));
-        const screen = openItem("artist", "mira");
+        testCase.library.songs = many(130, (i, name) => song("song-" + i, name, { artistName: "Lily Broberg" }));
+        const screen = openItem("artist", "lily");
         tryVerify(() => screen.playButton.activeFocus);
         compare(screen.factsText.text, "1 album");
         press(Qt.Key_Return);
-        tryCompare(device, "sourceId", "mira");
+        tryCompare(device, "sourceId", "lily");
         compare(device.queue.length, 130);
     }
 
@@ -554,8 +554,8 @@ TestCase {
 
     function test_the_page_of_an_artist_scrolls_as_one(data) {
         testCase.library.albums = many(8, (i, name) => album("album-" + i, name));
-        testCase.library.songs = many(30, (i, name) => song("song-" + i, name, { artistName: "Mira Solberg" }));
-        const screen = testCase.open(root => root.openItem("artist", "mira", {}), data);
+        testCase.library.songs = many(30, (i, name) => song("song-" + i, name, { artistName: "Lily Broberg" }));
+        const screen = testCase.open(root => root.openItem("artist", "lily", {}), data);
         const music = screen.music;
         tryVerify(() => screen.playButton.activeFocus);
         verifyWhole(screen, screen.playButton);
@@ -578,7 +578,7 @@ TestCase {
 
     function test_an_album_opens_from_its_artist_and_back_leads_to_its_tile() {
         testCase.library.albums = many(8, (i, name) => album(i === 6 ? "low-tide" : "album-" + i, name));
-        const artist = openItem("artist", "mira");
+        const artist = openItem("artist", "lily");
         tryVerify(() => artist.playButton.activeFocus);
         press(Qt.Key_Right, 2);
         press(Qt.Key_Up);
@@ -632,9 +632,9 @@ TestCase {
 
     function test_the_start_page_has_what_there_is_and_the_ways_to_all_of_it() {
         testCase.library.recent = [
-            { publicId: "r1", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "one", songTitle: "Antenna Hill", artistName: "Mira Solberg", coverImage: null },
-            { publicId: "r3", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "two", songTitle: "Breakwater", artistName: "Mira Solberg", coverImage: null },
-            { publicId: "r2", songPublicId: "loose", songTitle: "Loose End", artistName: "Juno Vale", coverImage: null },
+            { publicId: "r1", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "one", songTitle: "Antenna Hill", artistName: "Lily Broberg", coverImage: null },
+            { publicId: "r3", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "two", songTitle: "Breakwater", artistName: "Lily Broberg", coverImage: null },
+            { publicId: "r2", songPublicId: "loose", songTitle: "Loose End", artistName: "Buster Larsen", coverImage: null },
             // Of a library that the member has lost.
             { publicId: "r4", songPublicId: null, songTitle: null, albumPublicId: null, albumTitle: null, artistName: null, coverImage: null }
         ];
@@ -652,7 +652,7 @@ TestCase {
         tryCompare(device, "queue", device.queue);
         tryVerify(() => device.queue.length === 1);
         compare(device.queue[0].title, "Loose End");
-        compare(device.queue[0].artistName, "Juno Vale");
+        compare(device.queue[0].artistName, "Buster Larsen");
         press(Qt.Key_Escape);
 
         const pages = { albums: "catalogGridScreen", artists: "catalogGridScreen", songs: "songsScreen", playlists: "catalogGridScreen",

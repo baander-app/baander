@@ -256,7 +256,7 @@ describe('the party player bar', () => {
           mediaId: 'songHarbour0000000001',
           state: 'queued',
           title: 'Harbour Lights',
-          subtitle: 'The Quays',
+          subtitle: 'Havnedrengene',
           addedBy: null,
           addedByName: null,
         },
@@ -298,7 +298,7 @@ describe('the party player bar', () => {
 
     const nowPlaying = screen.getByRole('group', { name: 'Now playing' })
     expect(within(nowPlaying).getByText('Harbour Lights')).toBeInTheDocument()
-    expect(within(nowPlaying).getByText('The Quays')).toBeInTheDocument()
+    expect(within(nowPlaying).getByText('Havnedrengene')).toBeInTheDocument()
     expect(within(nowPlaying).queryByText('Song')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('Stepped out of the party')
 

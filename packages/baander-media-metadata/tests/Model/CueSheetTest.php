@@ -24,7 +24,7 @@ final class CueSheetTest extends TestCase
     public function testReadsTheTimesAndTitlesThatToolsWrite(): void
     {
         $sheet = "\u{FEFF}FILE \"book.mp3\" MP3\r\n  TRACK 01 AUDIO\r\n    INDEX 01 00:00:00\r\n"
-            . "  track 02 audio\r\n    TITLE Ferry\r\n    PERFORMER \"Noor Vale\"\r\n    INDEX 00 119:58:00\r\n    INDEX 01 120:00:30\r\n";
+            . "  track 02 audio\r\n    TITLE Ferry\r\n    PERFORMER \"Ib Mossin\"\r\n    INDEX 00 119:58:00\r\n    INDEX 01 120:00:30\r\n";
 
         self::assertEquals([new Chapter('', 0.0, 7200.4), new Chapter('Ferry', 7200.4, 9000.0)], CueSheet::chapters($sheet, 9000.0));
     }

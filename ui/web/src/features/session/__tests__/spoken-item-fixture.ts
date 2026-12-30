@@ -11,7 +11,7 @@ export function spokenItem(lengths: number[], chapters: SpokenItemResource['chap
   return {
     publicId: 'spokenItem00000000001',
     title: 'The Lighthouse Keeper',
-    byline: 'Ada Winter',
+    byline: 'Ellen Winther',
     coverUrl: null,
     duration: lengths.reduce((sum, length) => sum + length, 0),
     files,

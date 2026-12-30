@@ -33,7 +33,7 @@ final class MemberPodcastTest extends TestCase
 
     public function testAMemberSeesTheShowsAndEpisodesOfOpenLibrariesThatAreThereAndPlay(): void
     {
-        $harbour = $this->show($this->library, 'Harbour Talk', ['2026-03-01', '2026-03-08'], 'Nora Ellis');
+        $harbour = $this->show($this->library, 'Harbour Talk', ['2026-03-01', '2026-03-08'], 'Bodil Kjer');
         $damaged = $this->episode($harbour, 'Damaged', '2026-03-15', condition: AudioCondition::Damaged);
         $gone = $this->show($this->library, 'Gone');
         $this->episode($gone, 'Gone', '2026-03-15', available: false);
@@ -45,7 +45,7 @@ final class MemberPodcastTest extends TestCase
         $page = $this->assertJsonResponse($response, 200, 'data');
 
         self::assertSame([[
-            'publicId' => $this->id($harbour), 'title' => 'Harbour Talk', 'author' => 'Nora Ellis', 'episodeCount' => 2, 'latestOn' => '2026-03-08', 'latestYear' => 2026,
+            'publicId' => $this->id($harbour), 'title' => 'Harbour Talk', 'author' => 'Bodil Kjer', 'episodeCount' => 2, 'latestOn' => '2026-03-08', 'latestYear' => 2026,
             'coverUrl' => null, 'libraryPublicId' => $this->library->getPublicId()->toString(),
         ]], $page['data']);
         self::assertSame(['Of 2026-03-08', 'Of 2026-03-01'], $this->titles(self::EPISODES));
@@ -64,7 +64,7 @@ final class MemberPodcastTest extends TestCase
     public function testShowsAreFoundByTitleAndAuthorAndOrdered(): void
     {
         $this->show($this->library, 'Harbour Talk', ['2026-03-08'], 'Søren Holm');
-        $this->show($this->library, 'Sea Notes', ['2026-03-15', '2025-01-01'], 'Nora Ellis');
+        $this->show($this->library, 'Sea Notes', ['2026-03-15', '2025-01-01'], 'Bodil Kjer');
         $second = $this->podcastLibrary($this->member);
         $this->show($second, 'Tower', ['2026-03-01']);
 
@@ -73,7 +73,7 @@ final class MemberPodcastTest extends TestCase
         self::assertSame(['Sea Notes', 'Harbour Talk', 'Tower'], $this->titles(self::SHOWS . '?sort=latest_desc'));
         self::assertSame(['Harbour Talk'], $this->titles(self::SHOWS . '?q=soeren'));
         self::assertSame(['Tower'], $this->titles(self::SHOWS . '?library=' . $second->getPublicId()->toString()));
-        self::assertSame(['Of 2026-03-15'], $this->titles(self::EPISODES . '?q=ellis+2026'));
+        self::assertSame(['Of 2026-03-15'], $this->titles(self::EPISODES . '?q=kjer+2026'));
         self::assertSame(['Of 2026-03-01'], $this->titles(self::EPISODES . '?library=' . $second->getPublicId()->toString()));
     }
 

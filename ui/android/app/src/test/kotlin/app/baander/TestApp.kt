@@ -74,11 +74,11 @@ class TestApp {
     val household by lazy { HouseholdModel(core, keys(), LocalNetwork(context), ServerSearch { emptyList() }, dns) }
     private val members by lazy { PersonalModels(core, context.pictureMemory, isShared = true) }
 
-    /** What the pages of Mira use while she has the TV. */
-    val miraOnTv get() = members.of("user_mira", "mira" to household.turn)
+    /** What the pages of Grethe use while she has the TV. */
+    val gretheOnTv get() = members.of("user_grethe", "grethe" to household.turn)
 
-    /** What the pages of Mira's account use. */
-    val mira get() = personal.of("user_1")
+    /** What the pages of Grethe's account use. */
+    val grethe get() = personal.of("user_1")
 
     /** As when Android has ended the app and the person opens it again. Only what Android keeps is still there. */
     fun reopened() = TestApp().also { it.saved = SavedStateHandle.createHandle(keptByAndroid(), null) }
@@ -127,7 +127,7 @@ class TestApp {
 fun session(server: String = "", account: String? = null, failure: String? = null) =
     """{"server":"$server","signedIn":${account != null},"account":${account ?: "null"},"failure":${failure?.let { """{"message":"$it","code":""}""" }}}"""
 
-const val MIRA = """{"id":"user_1","name":"Mira","email":"mira@baander.app"}"""
+const val GRETHE = """{"id":"user_1","name":"Grethe","email":"grethe@baander.app"}"""
 const val HOME_SERVER = "http://192.168.1.20:8080"
 const val PUBLIC_SERVER = "https://music.baander.app"
 const val HOME_NOTICE = "This address works only in your home network. For use on the way, enter the server's public address or use a VPN."

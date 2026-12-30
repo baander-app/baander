@@ -17,7 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
-import app.baander.MIRA
+import app.baander.GRETHE
 import app.baander.PUBLIC_SERVER
 import app.baander.Page
 import app.baander.SampleLibrary
@@ -85,11 +85,11 @@ class LibraryFlowTest {
     fun aKindOpensAtTheSectionLastShownInIt() {
         open()
         compose.pressTab("Artists")
-        compose.await("Kestrel & Pine")
+        compose.await("Holm & Birk")
         compose.press("TV")
         compose.await("Up next")
         compose.press("Music")
-        compose.await("Kestrel & Pine")
+        compose.await("Holm & Birk")
         compose.onNodeWithText("Artists").assertIsSelected()
 
         // Back leads to the first section, and not through the kinds that were open before.
@@ -178,7 +178,7 @@ class LibraryFlowTest {
         compose.press("Go to artist")
         compose.await("1 album")
         compose.press("Ferry Hours")
-        compose.press("Lantern Quay")
+        compose.press("Kajplads 9")
         compose.await("1 album")
     }
 
@@ -193,7 +193,7 @@ class LibraryFlowTest {
         compose.press("Add to favorites")
         compose.press("Ferry Hours")
         compose.await("First Boat")
-        compose.onNodeWithText("Lantern Quay").assertHasNoClickAction()
+        compose.onNodeWithText("Kajplads 9").assertHasNoClickAction()
     }
 
     @Test
@@ -251,7 +251,7 @@ class LibraryFlowTest {
         open()
         compose.pressTab("Playlists")
         compose.press("Sunday, slowly")
-        val order = { app.mira.playlist(Page.Playlist("sunday")).songs.map { it.title } }
+        val order = { app.grethe.playlist(Page.Playlist("sunday")).songs.map { it.title } }
         val before = order()
         compose.press("Edit")
         compose.onNodeWithContentDescription("Move ${before[0]}").performCustomAccessibilityActionWithLabel("Move down")
@@ -259,7 +259,7 @@ class LibraryFlowTest {
         assertEquals(before, order())
     }
 
-    private fun orderOf(playlist: String) = app.mira.playlist(Page.Playlist(playlist)).songs.map { it.title }
+    private fun orderOf(playlist: String) = app.grethe.playlist(Page.Playlist(playlist)).songs.map { it.title }
 
     @Test
     fun aSecondMoveWaitsForTheFirstAndIsMadeFromItsRevision() {
@@ -288,7 +288,7 @@ class LibraryFlowTest {
         open()
         compose.pressTab("Playlists")
         compose.press("Sunday, slowly")
-        val ids = app.mira.playlist(Page.Playlist("sunday")).songs.map { it.id }
+        val ids = app.grethe.playlist(Page.Playlist("sunday")).songs.map { it.id }
         val first = orderOf("sunday").first()
         compose.press("Edit")
         core.isAnswering = false
@@ -304,7 +304,7 @@ class LibraryFlowTest {
 
     /** Somebody else changes the playlist "Sunday, slowly". */
     private fun putFirstSongLastElsewhere() {
-        val shown = app.mira.playlist(Page.Playlist("sunday")).playlist.value!!
+        val shown = app.grethe.playlist(Page.Playlist("sunday")).playlist.value!!
         val songs = shown.items("songs").map { it.id }
         runBlocking {
             core.perform("playlists.reorder", "publicId" to "sunday", "songIds" to songs.drop(1) + songs.first(), "expectedRevision" to shown.text("revision"))
@@ -343,7 +343,7 @@ class LibraryFlowTest {
         compose.waitForIdle()
         compose.endDragging(rows = -1f)
         assertEquals(listOf(b, a, e, c, d), orderOf("sunday"))
-        val shown = app.mira.playlist(Page.Playlist("sunday")).playlist
+        val shown = app.grethe.playlist(Page.Playlist("sunday")).playlist
         assertEquals("The server has it.", listOf(b, a, e, c, d), shown.value!!.items("songs").map { it.title })
     }
 
@@ -395,7 +395,7 @@ class LibraryFlowTest {
         compose.await("Add to queue")
         compose.onNodeWithText("Go to album").assertDoesNotExist()
         compose.press("Add to queue")
-        compose.press("Lantern Quay")
+        compose.press("Kajplads 9")
         compose.await("1 album")
         compose.hold("Ferry Hours")
         compose.await("Add to queue")
@@ -433,7 +433,7 @@ class LibraryFlowTest {
         // Whoever signs in again begins at the library.
         core.show("session", session(PUBLIC_SERVER))
         compose.await("Password")
-        core.show("session", session(PUBLIC_SERVER, MIRA))
+        core.show("session", session(PUBLIC_SERVER, GRETHE))
         compose.await("Recently played")
     }
 
@@ -526,16 +526,16 @@ class LibraryFlowTest {
         compose.pressTab("Playlists")
         compose.press("Sunday, slowly")
         compose.await("5 songs")
-        compose.awaitPictures(app.mira.covers)
-        val covers = app.mira.covers
+        compose.awaitPictures(app.grethe.covers)
+        val covers = app.grethe.covers
         assertTrue(covers.kept > 0)
         core.show("session", session(PUBLIC_SERVER))
         compose.await("Sign in")
         core.serve("library.playlists") { SampleLibrary.list(emptyList()) }
-        core.show("session", session(PUBLIC_SERVER, MIRA.replace("user_1", "user_2").replace("Mira", "Bo")))
+        core.show("session", session(PUBLIC_SERVER, GRETHE.replace("user_1", "user_2").replace("Grethe", "Bo")))
         compose.await("Recently played")
         compose.onNodeWithText("Home").assertIsSelected()
         assertTrue(compose.onAllNodesWithText("Sunday, slowly").fetchSemanticsNodes().isEmpty())
-        assertTrue(app.mira.covers !== covers)
+        assertTrue(app.grethe.covers !== covers)
     }
 }

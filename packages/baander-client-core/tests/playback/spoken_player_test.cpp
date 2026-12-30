@@ -21,7 +21,7 @@ using Strings = std::vector<std::string>;
 /** Parts of ten minutes, with a chapter of 25 minutes across each two and a half of them. */
 SpokenItem book(int parts = 3, const std::string &id = "book-1")
 {
-    SpokenItem item{.publicId = id, .title = "The Lighthouse Keeper", .byline = "Ada Winter", .coverUrl = {}, .files = {}, .chapters = {}};
+    SpokenItem item{.publicId = id, .title = "The Lighthouse Keeper", .byline = "Ellen Winther", .coverUrl = {}, .files = {}, .chapters = {}};
     for (int part = 1; part <= parts; ++part) {
         item.files.push_back({.publicId = id + "-part-" + std::to_string(part), .start = item.duration, .duration = 600});
         item.duration += 600;

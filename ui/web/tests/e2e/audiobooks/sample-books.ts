@@ -8,8 +8,8 @@ function book(publicId: string, title: string, changes: object = {}) {
     publicId,
     title,
     subtitle: null,
-    authors: ['Nora Ellis'],
-    narrators: ['Ian Reed'],
+    authors: ['Bodil Kjer'],
+    narrators: ['Dirch Passer'],
     series: null,
     seriesPlace: null,
     year: 2004,
@@ -37,7 +37,7 @@ const CHAPTERS = Array.from({ length: 600 }, (_, index) => ({
 
 const FILES = Array.from({ length: 120 }, (_, index) => ({
   publicId: `file-${index + 1}`,
-  path: `Nora Ellis/The Long Road/${String(index + 1).padStart(3, '0')}.mp3`,
+  path: `Bodil Kjer/The Long Road/${String(index + 1).padStart(3, '0')}.mp3`,
   size: 14_000_000,
   durationMs: HOUR / 4,
   position: index + 1,
@@ -105,7 +105,7 @@ export async function serveSampleBooks(page: Page): Promise<SampleServer> {
       return answer(route, list(books.filter(({ listening }) => listening.position !== null)))
     }
     if (path === '/api/audiobooks/authors') {
-      return answer(route, list([{ name: 'Nora Ellis', bookCount: 2, coverUrl: null, authors: [] }]))
+      return answer(route, list([{ name: 'Bodil Kjer', bookCount: 2, coverUrl: null, authors: [] }]))
     }
     if (path === '/api/audiobooks/series') return answer(route, list([]))
     const found = books.find(({ publicId }) => path.endsWith(`/${publicId}`))

@@ -63,7 +63,7 @@ class TvStartTest {
             "null"
         }
         core.answer("members.choose") {
-            core.show("members", household(member("Mira", isActive = true), server = HOME_SERVER))
+            core.show("members", household(member("Grethe", isActive = true), server = HOME_SERVER))
             "null"
         }
         core.show("members.pair", pairing("waiting", "HRBR-4821"))
@@ -76,17 +76,17 @@ class TvStartTest {
         assertEquals("Cancel", remote.focused)
         compose.onNodeWithText("Sign in on your phone").assertIsDisplayed()
 
-        core.show("members", household(member("Mira"), server = HOME_SERVER))
-        core.show("members.pair", pairing("completed", "HRBR-4821", ",\"member\":\"mira\""))
-        remote.awaitFocus("Mira")
+        core.show("members", household(member("Grethe"), server = HOME_SERVER))
+        core.show("members.pair", pairing("completed", "HRBR-4821", ",\"member\":\"grethe\""))
+        remote.awaitFocus("Grethe")
         assertNull("The core has begun a turn before somebody chose one", core.last("members.choose"))
 
         remote.ok()
         remote.awaitFocus("Low Tide Radio")
-        assertEquals("""{"member":"mira"}""", core.last("members.choose"))
+        assertEquals("""{"member":"grethe"}""", core.last("members.choose"))
 
         // The one who uses the TV has the focus later, not the one who has signed in last.
-        core.show("members", household(member("Jon", isActive = true), member("Mira"), server = HOME_SERVER))
+        core.show("members", household(member("Jon", isActive = true), member("Grethe"), server = HOME_SERVER))
         remote.awaitFocus("Low Tide Radio")
         remote.left()
         repeat(6) { remote.down() }
@@ -156,10 +156,10 @@ class TvStartTest {
 
     @Test
     fun aSignInThatFailsSaysWhyAndBeginsAgain() {
-        val tv = tvOf(member("Mira"), member("Jon"))
+        val tv = tvOf(member("Grethe"), member("Jon"))
         tv.core.show("members.pair", pairing("failed", more = ",\"error\":\"The code was declined.\""))
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
         remote.down()
         remote.right()
         assertEquals("Add a member", remote.focused)
@@ -190,7 +190,7 @@ class TvStartTest {
 
     @Test
     fun aServerThatIsFoundAfterSomebodyWentBackIsNotTaken() {
-        val tv = tvOf(member("Mira", isActive = true))
+        val tv = tvOf(member("Grethe", isActive = true))
         tv.allowNetwork()
         tv.core.show("servers.nearby", """{"servers":[{"name":"Living room server","url":"$HOME_SERVER"}]}""")
         compose.setContent { tv.OnTv() }
@@ -211,7 +211,7 @@ class TvStartTest {
 
     @Test
     fun theSettingsAreThereWhenTheLibraryCannotBeRead() {
-        val tv = tvOf(member("Mira", isActive = true))
+        val tv = tvOf(member("Grethe", isActive = true))
         val down = """{"rows":[],"value":null,"loading":false,"failure":{"message":"The server cannot be reached.","code":"server_unreachable"}}"""
         tv.core.show("library.libraries", down)
         tv.core.show("library.mediaTypes", down)
@@ -224,18 +224,18 @@ class TvStartTest {
 
     @Test
     fun anotherAccountThanTheExpectedOneCanBecomeAMember() {
-        val tv = tvOf(member("Mira", asks = "approval"))
+        val tv = tvOf(member("Grethe", asks = "approval"))
         tv.core.show("members.pair", pairing("otherAccount", more = ",\"otherAccount\":\"Signe\""))
         compose.setContent { tv.OnTv() }
-        remote.awaitFocus("Mira | Approve again")
+        remote.awaitFocus("Grethe | Approve again")
         remote.ok()
-        compose.await("Signe has approved this TV instead of Mira.")
-        assertEquals("""members.pair {"member":"mira"}""", tv.core.following.last { it.startsWith("members.pair") })
+        compose.await("Signe has approved this TV instead of Grethe.")
+        assertEquals("""members.pair {"member":"grethe"}""", tv.core.following.last { it.startsWith("members.pair") })
         remote.awaitFocus("Add Signe as a new member")
         tv.core.show("members.pair", pairing("waiting", "HRBR-4821"))
         remote.awaitFocus("Cancel")
         remote.back()
-        remote.awaitFocus("Mira")
+        remote.awaitFocus("Grethe")
     }
 
     @Test

@@ -48,12 +48,12 @@ class PlayingScreenshotTest(private val sample: Sample, private val isDark: Bool
         Elsewhere({ showSong(isRemote = true); showDevices(isTvActive = true) }, "Play here", { openPage() }),
         FilmElsewhere({ showFilm(isRemote = true); showDevices(isTvActive = true) }, "Play here", { openPage() }),
         StripBook({ showBook() }, "The Keeper Takes Over the Lamp"),
-        Book({ showBook(sleep = """{"minutes":30,"minutesLeft":27}""") }, "Ada Winter", { openPage() }),
+        Book({ showBook(sleep = """{"minutes":30,"minutesLeft":27}""") }, "Ellen Winther", { openPage() }),
         BookChapters({ showBook() }, "A Letter from the Mainland", { openPage(); press("Chapters") }),
         BookSpeed({ showBook() }, "1.75×", { openPage(); press("Speed: 1.25×") }),
         BookSleep({ showBook(sleep = """{"minutes":null,"minutesLeft":null}""") }, "End of chapter", { openPage(); press("Sleep timer: end of chapter") }),
         BookPreparing({ showBook(more = ""","preparing":true""", hasMusic = false) }, "Preparing…", { openPage() }),
-        Episode({ showBook(position = 1_840.0, hasChapters = false, rate = 1.0) }, "Ada Winter", { openPage() }),
+        Episode({ showBook(position = 1_840.0, hasChapters = false, rate = 1.0) }, "Ellen Winther", { openPage() }),
         BookElsewhere({ showBook(isRemote = true); showDevices(isTvActive = true) }, "Play here", { openPage() }),
         Devices({ showSong(); showDevices() }, "Study", { openPage(); press("Play on another device") }),
         DeviceLost({
@@ -78,7 +78,7 @@ class PlayingScreenshotTest(private val sample: Sample, private val isDark: Bool
         sample.way(compose)
         sample.then(app.core)
         compose.await(sample.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Playing$sample-Phone-${if (isDark) "Dark" else "Light"}-$textSize.png")
         compose.checkAccessibility(withKeys = isDark && textSize == 100)

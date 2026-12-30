@@ -5,7 +5,7 @@ Correct the title, author or description of a podcast show for good. The command
 ## Quick start
 
 ```bash
-make exec cmd="php bin/console app:podcast:show:correct samplePodcastShow0001 --title='Harbour Talk' --author='Nora Ellis'"
+make exec cmd="php bin/console app:podcast:show:correct samplePodcastShow0001 --title='Harbour Talk' --author='Bodil Kjer'"
 ```
 
 ## Arguments

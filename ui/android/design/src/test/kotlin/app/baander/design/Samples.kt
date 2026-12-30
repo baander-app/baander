@@ -114,7 +114,7 @@ private fun TypeSample() {
     Column(Modifier.width(560.dp).padding(8.dp), Arrangement.spacedBy(8.dp)) {
         for (role in TextRole.entries) Text("${role.name}: Bånder 0123", role)
         for (weight in listOf(400, 500, 600, 700)) Text("Weight $weight", TextRole.Body, weight = weight)
-        Text("Low Tide Radio by Northbound Static, a title that has no room on one line", TextRole.Body, Modifier.width(320.dp), cut = true)
+        Text("Low Tide Radio by Nordgående Tog, a title that has no room on one line", TextRole.Body, Modifier.width(320.dp), cut = true)
         Text("Жёлтый Đường Łódź Ærø", TextRole.Body)
         Text("ภูเขาที่นี่ and 夜の海 share a line", TextRole.Title)
         Text("မြန်မာ ၁၂၃", TextRole.Body)
@@ -149,14 +149,14 @@ private fun ButtonSample() = Stack {
 private fun FieldSample() = Stack {
     Field(rememberTextFieldState(), "Search", showLabel = false, placeholder = "Search your library", icon = Lucide.Search)
     Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
-    Field(rememberTextFieldState("mira@baander.app"), "Email")
+    Field(rememberTextFieldState("grethe@baander.app"), "Email")
     PasswordField(rememberTextFieldState("correct horse"), "Password")
     CodeField(rememberTextFieldState("4821"), "Code", error = "That code was not accepted. Wait for the next code and try again.")
 }
 
 @Composable
 private fun HeaderSample() = Stack {
-    PageHead("Music") { PersonButton("Mira", "Settings", {}) }
+    PageHead("Music") { PersonButton("Grethe", "Settings", {}) }
     BackBar("Settings", {})
     BackBar("The Lamp Keeper and the Harbour Watch", {}) { IconButton(Lucide.Monitor, "Play on another device", {}) }
 }
@@ -198,9 +198,9 @@ private fun ChoiceSample() = Stack {
 
 @Composable
 private fun RowSample() = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    ListRow("Late Bloom", {}, subtitle = "Juno Vale", time = "3:25") { Cover() }
-    ListRow("Glass Harbour", {}, subtitle = "Mira Solberg", time = "4:03", isPlaying = true) { Cover() }
-    ListRow("Keeper of the Small Light and Other Lights", {}, subtitle = "Mira Solberg", time = "4:22", isSelected = true) { Cover() }
+    ListRow("Late Bloom", {}, subtitle = "Buster Larsen", time = "3:25") { Cover() }
+    ListRow("Glass Harbour", {}, subtitle = "Lily Broberg", time = "4:03", isPlaying = true) { Cover() }
+    ListRow("Keeper of the Small Light and Other Lights", {}, subtitle = "Lily Broberg", time = "4:22", isSelected = true) { Cover() }
     ListRow("Mooring Lines", {}, number = "6", time = "4:27")
     ListRow("Salt on the Windowpane", {}, number = "7", time = "3:40", isPlaying = true)
     ListRow("The Lamp Keeper", {}, subtitle = "2019", shape = ArtworkShape.Poster) { Cover() }
@@ -210,8 +210,8 @@ private fun RowSample() = Column(verticalArrangement = Arrangement.spacedBy(2.dp
 @Composable
 private fun CardSample() = Stack {
     Shelf("Recently played", onOpen = {}) {
-        item { Card("Low Tide Radio", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Northbound Static") { Cover() } }
-        item { Card("Glass Harbour", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Mira Solberg") { Cover(Color(0xFF1F8A9B)) } }
+        item { Card("Low Tide Radio", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Nordgående Tog") { Cover() } }
+        item { Card("Glass Harbour", {}, Modifier.width(ArtworkShape.Square.shelfWidth), "Lily Broberg") { Cover(Color(0xFF1F8A9B)) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Card("The Lamp Keeper", {}, Modifier.width(ArtworkShape.Poster.shelfWidth), "2019", ArtworkShape.Poster) { Cover() }
@@ -229,10 +229,10 @@ private fun LibrarySample() = Stack {
         CardSkeleton(Modifier.width(100.dp), ArtworkShape.Poster)
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        ListRow("Mira Solberg", {}, shape = ArtworkShape.Round) { Cover() }
+        ListRow("Lily Broberg", {}, shape = ArtworkShape.Round) { Cover() }
         for (name in listOf("Radio Kysten", "Station Amager", "Nordlys FM")) ListRow(name, {}, subtitle = "Denmark · Jazz", time = "AAC 192 kbps") { InitialMark(name) }
         val reordering = rememberReordering(rememberLazyListState(), first = 0, count = 1, onShift = { _, _ -> }, onDrop = {})
-        ListRow("Antenna Hill", {}, subtitle = "Northbound Static", end = {
+        ListRow("Antenna Hill", {}, subtitle = "Nordgående Tog", end = {
             IconButton(Lucide.X, "Remove Antenna Hill", {})
             DragHandle(reordering, 0, "Move Antenna Hill")
         })
@@ -245,7 +245,7 @@ private fun PlayerSample() = Stack {
     Well(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)) {
             Text("Glass Harbour", TextRole.Subtitle)
-            Text("Mira Solberg", TextRole.BodySm, color = BaanderTheme.colors.wellSecondaryText)
+            Text("Lily Broberg", TextRole.BodySm, color = BaanderTheme.colors.wellSecondaryText)
             SeekBar(61.seconds, 243.seconds, {})
         }
     }
@@ -301,7 +301,7 @@ private fun ListeningSample() = Stack {
     }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         val width = Modifier.width(ArtworkShape.Book.shelfWidth)
-        Card("The Lamp on Hollow Point", {}, width, shape = ArtworkShape.Book, lines = listOf(CardLine("Ada Winter"), CardLine("8 h 38 min left"))) {
+        Card("The Lamp on Hollow Point", {}, width, shape = ArtworkShape.Book, lines = listOf(CardLine("Ellen Winther"), CardLine("8 h 38 min left"))) {
             Box(Modifier.align(Alignment.Center).fillMaxHeight().aspectRatio(0.65f)) { Cover() }
         }
         Card("Tide Tables for Beginners", {}, width, shape = ArtworkShape.Book, lines = listOf(CardLine("Finished", isDone = true))) { IconMark(Lucide.BookHeadphones) }
@@ -360,10 +360,10 @@ private fun PressedAndHoveredSample() {
                     }
                     Tabs(listOf("Home", "Albums"), 0, {})
                     SidebarEntry("Movies", {})
-                    ListRow("Late Bloom", {}, subtitle = "Juno Vale", time = "3:25")
-                    ListRow("Glass Harbour", {}, subtitle = "Mira Solberg", time = "4:03", isPlaying = true)
+                    ListRow("Late Bloom", {}, subtitle = "Buster Larsen", time = "3:25")
+                    ListRow("Glass Harbour", {}, subtitle = "Lily Broberg", time = "4:03", isPlaying = true)
                     RadioRow("English subtitles", true, {})
-                    Card("Low Tide Radio", {}, Modifier.width(148.dp), "Northbound Static") { Cover() }
+                    Card("Low Tide Radio", {}, Modifier.width(148.dp), "Nordgående Tog") { Cover() }
                 }
             }
         }
@@ -384,7 +384,7 @@ private fun TvSample() = Stack {
     }
     Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
     Row(Modifier.padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.Top) {
-        TvTile("Glass Harbour", {}, subtitle = "Mira Solberg") { Cover(Color(0xFF1F8A9B)) }
+        TvTile("Glass Harbour", {}, subtitle = "Lily Broberg") { Cover(Color(0xFF1F8A9B)) }
         TvTile("Harbour Watch", {}, subtitle = "Episode 4: Slack Water", shape = ArtworkShape.Wide) { Cover() }
     }
     Row(Modifier.width(340.dp).padding(8.dp), Arrangement.spacedBy(8.dp)) {
@@ -392,7 +392,7 @@ private fun TvSample() = Stack {
         Key("Delete", {}, Modifier.weight(1f))
     }
     Row(Modifier.padding(8.dp), Arrangement.spacedBy(16.dp), Alignment.Top) {
-        PersonTile("Mira", {}, note = "PIN", icon = Lucide.Lock)
+        PersonTile("Grethe", {}, note = "PIN", icon = Lucide.Lock)
         PersonTile("Jonas", {}, note = "Watches", icon = Lucide.Check, isChosen = true)
     }
     StationTile("Radio Kysten", {}, Modifier.padding(8.dp), "Denmark · Jazz")

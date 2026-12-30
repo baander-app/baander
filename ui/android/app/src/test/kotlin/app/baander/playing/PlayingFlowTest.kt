@@ -83,7 +83,7 @@ class PlayingFlowTest {
 
         core.showSong(isPlaying = false)
         compose.waitUntil { compose.onAllNodes(strip).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(strip).assertTextContains("Glass Harbour").assertTextContains("Mira Solberg")
+        compose.onNode(strip).assertTextContains("Glass Harbour").assertTextContains("Lily Broberg")
         compose.onNodeWithContentDescription("Play").performClick()
         compose.waitUntil { core.last("playback.toggle") != null }
         // It stays on every page.
@@ -216,16 +216,16 @@ class PlayingFlowTest {
         core.showSong()
         core.showDevices()
         open()
-        assertFalse(compose.runOnUiThread { app.mira.playing.changeVolume(0.05) })
+        assertFalse(compose.runOnUiThread { app.grethe.playing.changeVolume(0.05) })
         core.showSong(isRemote = true)
         core.showDevices(isTvActive = true)
         compose.await("On Living room TV")
-        assertTrue(compose.runOnUiThread { app.mira.playing.changeVolume(0.05) && app.mira.playing.changeVolume(0.05) })
+        assertTrue(compose.runOnUiThread { app.grethe.playing.changeVolume(0.05) && app.grethe.playing.changeVolume(0.05) })
         compose.await("Volume of Living room TV: 60 %")
         assertEquals("""{"volume":0.6}""", core.last("playback.setVolume")!!.replace(Regex("0\\.6\\d*|0\\.5999\\d*"), "0.6"))
         core.showDevices(isTvActive = true, more = ""","unconfirmed":true""")
-        compose.waitUntil { !app.mira.playing.isElsewhere }
-        assertFalse(compose.runOnUiThread { app.mira.playing.changeVolume(0.05) })
+        compose.waitUntil { !app.grethe.playing.isElsewhere }
+        assertFalse(compose.runOnUiThread { app.grethe.playing.changeVolume(0.05) })
     }
 
     @Test
@@ -309,8 +309,8 @@ class PlayingFlowTest {
         compose.onNodeWithContentDescription("Move Glass Harbour").performCustomAccessibilityActionWithLabel("Move down")
         compose.waitUntil { core.last("queue.move") == """{"from":0,"to":1}""" }
         // The song that plays stays the one that plays.
-        assertEquals(1, app.mira.playing.queue.index)
-        assertEquals("harbour-2", app.mira.playing.queue.tracks[0].id)
+        assertEquals(1, app.grethe.playing.queue.index)
+        assertEquals("harbour-2", app.grethe.playing.queue.tracks[0].id)
         core.showQueue(index = 1, songs = listOf(1, 0, 2))
         compose.press("Done")
         compose.onNodeWithContentDescription("Move Glass Harbour").assertDoesNotExist()
@@ -332,14 +332,14 @@ class PlayingFlowTest {
     @Test
     fun aQueueThatBecomesShorterUnderAFingerStaysAsItCame() {
         dragWhile { core.showQueue(songs = listOf(1)) }
-        assertEquals(listOf("harbour-2"), app.mira.playing.queue.tracks.map { it.id })
+        assertEquals(listOf("harbour-2"), app.grethe.playing.queue.tracks.map { it.id })
         assertEquals(null, core.last("queue.move"))
     }
 
     @Test
     fun aQueueThatChangesUnderAFingerStaysAsItCame() {
         dragWhile { core.showQueue(songs = listOf(2, 1, 0)) }
-        assertEquals(listOf("harbour-3", "harbour-2", "harbour-1"), app.mira.playing.queue.tracks.map { it.id })
+        assertEquals(listOf("harbour-3", "harbour-2", "harbour-1"), app.grethe.playing.queue.tracks.map { it.id })
         assertEquals(null, core.last("queue.move"))
         // The next drag moves a song again.
         compose.onNodeWithContentDescription("Move Glass Harbour").performCustomAccessibilityActionWithLabel("Move up")
@@ -398,7 +398,7 @@ class PlayingFlowTest {
 
     @Test
     fun theAlbumOfASongInTheQueueIsNotOpenedTwice() {
-        core.serve("library.album") { SampleLibrary.value("""{"publicId":"harbour","title":"Glass Harbour","artistName":"Nine Harbours","detailText":"3 songs · 12 min"}""") }
+        core.serve("library.album") { SampleLibrary.value("""{"publicId":"harbour","title":"Glass Harbour","artistName":"Ni Havne","detailText":"3 songs · 12 min"}""") }
         core.showSong()
         core.show("queue", """{"tracks":[{"publicId":"harbour-1","title":"Glass Harbour","albumId":"harbour"}],"index":0,"name":"Glass Harbour"}""")
         open()
@@ -424,7 +424,7 @@ class PlayingFlowTest {
         compose.press("Edit")
         compose.onNodeWithContentDescription("Move Glass Harbour").performCustomAccessibilityActionWithLabel("Move down")
         compose.await("The queue cannot be changed now.")
-        assertEquals("harbour-1", app.mira.playing.queue.tracks[0].id)
+        assertEquals("harbour-1", app.grethe.playing.queue.tracks[0].id)
     }
 
     @Test
@@ -441,7 +441,7 @@ class PlayingFlowTest {
         compose.await("No lyrics for this station.")
         back()
         compose.press("Radio")
-        assertTrue(app.mira.playing.isStation("kysten"))
+        assertTrue(app.grethe.playing.isStation("kysten"))
     }
 
     @Test

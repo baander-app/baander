@@ -77,9 +77,9 @@ TestCase {
     }
 
     function test_a_member_who_approves_again_is_named() {
-        const screen = open(waiting({ memberName: "Mira" }));
+        const screen = open(waiting({ memberName: "Grethe" }));
         compare(screen.instructionText.text,
-            "Mira has to approve this TV again. Scan the code, or open music.baander.app/device in a browser where Mira is signed in, and type:");
+            "Grethe has to approve this TV again. Scan the code, or open music.baander.app/device in a browser where Grethe is signed in, and type:");
     }
 
     function test_while_the_server_makes_a_code_none_is_shown() {
@@ -98,7 +98,7 @@ TestCase {
     }
 
     function test_the_way_out_gets_the_focus_when_it_is_stuck(data) {
-        const screen = open(waiting({ memberName: "Mira", mismatchDisplayName: "Ben", errorMessage: "The server refused the sign-in request." }));
+        const screen = open(waiting({ memberName: "Grethe", mismatchDisplayName: "Ben", errorMessage: "The server refused the sign-in request." }));
         const asked = spy(screen, data.signal);
         screen.signInState = data.state;
         compare(screen.headingText.text, data.heading);
@@ -107,7 +107,7 @@ TestCase {
         tryVerify(() => screen.cancelButton.x >= button.width, 1000, "the buttons have their places");
         compare(button.text, data.text);
         if (data.state === "failed") compare(screen.instructionText.text, "The server refused the sign-in request.");
-        if (data.state === "mismatch") compare(screen.instructionText.text, "Ben has approved this TV instead of Mira.");
+        if (data.state === "mismatch") compare(screen.instructionText.text, "Ben has approved this TV instead of Grethe.");
         keyClick(Qt.Key_Return);
         compare(asked.count, 1);
         keyClick(Qt.Key_Right);
@@ -139,7 +139,7 @@ TestCase {
     }
 
     function test_long_names_and_messages_stay_on_the_page() {
-        const name = "Maximiliana Alexandra Konstantinopolitanska-Wojciechowska";
+        const name = "Alexandrine Charlotte Tordenskjoldsgaardsen-Frederiksdatter";
         const screen = open({ signInState: "mismatch", memberName: name, mismatchDisplayName: name, offersDesktopMode: true,
             noticeMessage: "The sign-in request was denied. ".repeat(12) });
         for (const item of [screen.headingText, screen.instructionText, screen.noticeText, screen.addMemberButton, screen.switchToDesktopButton]) {

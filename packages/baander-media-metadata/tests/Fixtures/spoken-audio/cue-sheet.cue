@@ -1,4 +1,4 @@
-PERFORMER "Ida Brandt"
+PERFORMER "Lone Hertz"
 TITLE "The Paper Lighthouse"
 FILE "cue-sheet.mp3" MP3
   TRACK 01 AUDIO

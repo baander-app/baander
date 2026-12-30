@@ -15,7 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
 import app.baander.FLAT_SOUND
 import app.baander.LIMIT
-import app.baander.MIRA
+import app.baander.GRETHE
 import app.baander.PUBLIC_SERVER
 import app.baander.TestApp
 import app.baander.design.Accent
@@ -42,7 +42,7 @@ class SettingsFlowTest {
 
     @Before
     fun signIn() {
-        core.show("session", session(PUBLIC_SERVER, MIRA))
+        core.show("session", session(PUBLIC_SERVER, GRETHE))
         core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":["music"]}}""")
     }
 

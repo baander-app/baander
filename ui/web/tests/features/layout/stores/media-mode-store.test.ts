@@ -50,7 +50,7 @@ describe('media-mode-store', () => {
         expect(mediaAt(`${MEDIA_ROUTES[mt]}/item`)).toBe(mt)
       })
       expect(mediaAt('/reading/issues/spring')).toBe('ebooks')
-      expect(mediaAt('/audiobooks/authors/Nora%20Ellis')).toBe('audiobooks')
+      expect(mediaAt('/audiobooks/authors/Bodil%20Kjer')).toBe('audiobooks')
     })
 
     it('is none for a page that belongs to no media type', () => {

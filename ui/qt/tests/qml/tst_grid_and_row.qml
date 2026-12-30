@@ -354,7 +354,7 @@ TestCase {
     }
 
     function test_a_long_second_line_takes_the_room_that_the_title_leaves() {
-        const tile = create(tileComponent, { kind: "square", item: { title: "Sunday Engine", subtitle: "The Marigold Exchange Orchestra" } });
+        const tile = create(tileComponent, { kind: "square", item: { title: "Sunday Engine", subtitle: "Vesterbros Store Harmoniorkester" } });
         waitForRendering(tile);
         const [title, subtitle] = tile.caption.children;
         compare(title.lineCount, 1);
@@ -391,7 +391,7 @@ TestCase {
 
     function test_two_lines_of_every_script_stay_on_the_card_data() {
         return [
-            { tag: "Latin", title: "Glass Harbour", subtitle: "Mira Solberg" },
+            { tag: "Latin", title: "Glass Harbour", subtitle: "Lily Broberg" },
             { tag: "Japanese", title: "ガラスの港", subtitle: "山田と海" },
             { tag: "Thai", title: "ท่าเรือที่นี่", subtitle: "ผู้ร้องเพลงนี้" },
             { tag: "Burmese", title: "မြန်မာသီချင်းကြီး", subtitle: "အဆိုတော်ကြီး" }
@@ -409,7 +409,7 @@ TestCase {
     function test_a_title_has_the_lines_it_needs_data() {
         return [
             { tag: "one", title: "Arrival", subtitle: "ABBA", lines: 1 },
-            { tag: "two", title: "Salt on the Windowpane", subtitle: "Mira Solberg", lines: 2 },
+            { tag: "two", title: "Salt on the Windowpane", subtitle: "Lily Broberg", lines: 2 },
             { tag: "more than there is room for", title: "The Extraordinarily Long and Slightly Damp Expedition", subtitle: "1998", lines: 2, cut: true },
             { tag: "tall ones", title: "မြန်မာသီချင်းကြီး မြန်မာသီချင်းကြီး", subtitle: "အဆိုတော်ကြီး", lines: 1, cut: true }
         ];

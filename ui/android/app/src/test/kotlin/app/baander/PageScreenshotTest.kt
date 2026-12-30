@@ -54,12 +54,12 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
         NetworkBlocked(emptyList(), "Open settings", { left("Servers", "NetworkBlocked") }),
         SignIn(listOf("Living room server"), HOME_NOTICE, {
             allowNetwork()
-            left("Servers", email = "mira@baander.app")
+            left("Servers", email = "grethe@baander.app")
             core.show("servers.nearby", """{"servers":[{"name":"Living room server","url":"$HOME_SERVER"}]}""")
             core.answer("server.check") { homeServer("Living room server") }
         }),
         Code(listOf("Sign in", "Continue"), "That code was not accepted. Wait for the next code and try again.", {
-            left("Servers", "SignIn", email = "mira@baander.app")
+            left("Servers", "SignIn", email = "grethe@baander.app")
             core.show("session", session(PUBLIC_SERVER))
             var tries = 0
             core.answer("session.login") {
@@ -71,7 +71,7 @@ class PageScreenshotTest(private val page: Sample, private val screen: Screen, p
             keyStore = keyStore.copy(usable = false, summary = "This device cannot keep the key of a sign-in. Android’s key storage failed.")
         }),
         VerifyEmail(listOf("Send the email again"), "A new link is on its way. Check your inbox and spam folder.", {
-            core.show("session", session(PUBLIC_SERVER, """{"id":"user_1","name":"Mira","email":"mira@baander.app","awaitsVerification":true}"""))
+            core.show("session", session(PUBLIC_SERVER, """{"id":"user_1","name":"Grethe","email":"grethe@baander.app","awaitsVerification":true}"""))
             core.answer("session.resendVerificationEmail") { """{"message":"A new link is on its way. Check your inbox and spam folder."}""" }
         }),
         NoLibrary(emptyList(), "Nothing to play yet", {
@@ -165,7 +165,7 @@ private fun TestApp.left(vararg pages: String, address: String = "", email: Stri
 }
 
 private fun TestApp.signedIn() {
-    core.show("session", session(PUBLIC_SERVER, MIRA))
+    core.show("session", session(PUBLIC_SERVER, GRETHE))
     core.show("library.mediaTypes", """{"value":{"types":["music"],"filled":["music"]}}""")
     core.show("playback.qualityLimit", LIMIT)
     core.show("playback.unavailableSettings", """{"settings":["crossfade"]}""")

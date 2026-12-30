@@ -92,15 +92,15 @@ TEST_CASE("a track takes from its album what the song does not say")
 TEST_CASE("the songs of an album go on to a queue with its artists and its name")
 {
     // The server says both once, in the album.
-    const Json album = described(R"({"publicId": "a", "title": "Low Tide", "language": "en", "artists": [{"name": "Mira Solberg"}, {"name": "Juno Vale"}], "songs": [
+    const Json album = described(R"({"publicId": "a", "title": "Low Tide", "language": "en", "artists": [{"name": "Lily Broberg"}, {"name": "Buster Larsen"}], "songs": [
         {"publicId": "s", "title": "Antenna Hill", "artistName": null, "albumName": null, "albumId": "a"},
-        {"publicId": "t", "title": "Breakwater", "artistName": "Sable Avenue", "albumName": null, "albumId": "a"}]})", describeAlbumPage);
+        {"publicId": "t", "title": "Breakwater", "artistName": "Sønder Allé", "albumName": null, "albumId": "a"}]})", describeAlbumPage);
     const Json track = trackFromSong(album["songs"].at(0));
-    CHECK(track["artistName"] == Json("Mira Solberg, Juno Vale"));
-    CHECK(track["subtitle"] == Json("Mira Solberg, Juno Vale"));
+    CHECK(track["artistName"] == Json("Lily Broberg, Buster Larsen"));
+    CHECK(track["subtitle"] == Json("Lily Broberg, Buster Larsen"));
     CHECK(track["albumName"] == Json("Low Tide"));
     CHECK(track["albumLanguage"] == Json("en"));
-    CHECK(trackFromSong(album["songs"].at(1))["artistName"] == Json("Sable Avenue"));
+    CHECK(trackFromSong(album["songs"].at(1))["artistName"] == Json("Sønder Allé"));
 }
 
 TEST_CASE("a page tells what is known of an item")

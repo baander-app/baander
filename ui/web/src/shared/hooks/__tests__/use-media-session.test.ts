@@ -142,7 +142,7 @@ describe('the media controls for a book', () => {
   it('show the chapter with its time, and the song again after the book', () => {
     renderMediaSession()
     openBook(100)
-    expect(controls.metadata).toMatchObject({ title: 'The harbour', artist: 'Ada Winter', album: 'The Lighthouse Keeper' })
+    expect(controls.metadata).toMatchObject({ title: 'The harbour', artist: 'Ellen Winther', album: 'The Lighthouse Keeper' })
     expect(controls.playbackState).toBe('playing')
     expect(controls.setPositionState).toHaveBeenLastCalledWith({ duration: 400, playbackRate: 1.5, position: 100 })
 

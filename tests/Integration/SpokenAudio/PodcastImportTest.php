@@ -36,7 +36,7 @@ final class PodcastImportTest extends KernelTestCase
 
     public function testAFolderIsAShowWithTheEpisodesOfItsSeasonsAndNothingOfItIsMusic(): void
     {
-        $show = ['album' => 'Harbour Talk', 'artist' => 'Nora Ellis', 'feed' => 'https://baander.app/feeds/harbour'];
+        $show = ['album' => 'Harbour Talk', 'artist' => 'Bodil Kjer', 'feed' => 'https://baander.app/feeds/harbour'];
         $this->mp3('Harbour/Trailer.mp3', 'trailer', [...$show, 'title' => 'Trailer', 'released' => '2025-12-24']);
         $this->mp3('Harbour/Season 1/01.mp3', 'one', [...$show, 'title' => 'The Old Pier', 'released' => '2026-01-07', 'guid' => 'harbour-1', 'description' => 'How it was built.']);
         // One episode was released as part of another podcast too.
@@ -44,7 +44,7 @@ final class PodcastImportTest extends KernelTestCase
 
         self::assertCount(1, $this->scanAndImport());
 
-        self::assertSame([['Harbour Talk', 'Nora Ellis', 'https://baander.app/feeds/harbour', 'Harbour']], $this->shows());
+        self::assertSame([['Harbour Talk', 'Bodil Kjer', 'https://baander.app/feeds/harbour', 'Harbour']], $this->shows());
         self::assertSame(
             [
                 ['Trailer', '2025-12-24', 'tag', null, null, null, null],

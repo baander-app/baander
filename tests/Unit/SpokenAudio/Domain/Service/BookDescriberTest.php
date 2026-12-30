@@ -35,8 +35,8 @@ final class BookDescriberTest extends TestCase
                 album: 'Salt Road',
                 title: 'Arrival',
                 subtitle: 'A Journey',
-                artists: ['Nora Ellis', 'Ian Reed'],
-                narrators: ['Ian Reed'],
+                artists: ['Bodil Kjer', 'Dirch Passer'],
+                narrators: ['Dirch Passer'],
                 series: 'Tides',
                 part: '2',
                 date: '2004-05-01',
@@ -46,7 +46,7 @@ final class BookDescriberTest extends TestCase
                 isbn: '9780000000002',
             )],
             [
-                'title' => 'Salt Road', 'subtitle' => 'A Journey', 'authors' => ['Nora Ellis'], 'narrators' => ['Ian Reed'], 'series' => 'Tides',
+                'title' => 'Salt Road', 'subtitle' => 'A Journey', 'authors' => ['Bodil Kjer'], 'narrators' => ['Dirch Passer'], 'series' => 'Tides',
                 'place' => '2', 'year' => 2004, 'publisher' => 'Harbour Press', 'description' => 'A road of salt.', 'asin' => 'B0SAMPLE01', 'isbn' => '9780000000002',
             ],
         ];
@@ -54,22 +54,22 @@ final class BookDescriberTest extends TestCase
             [new AudioTags(album: 'Salt Raod'), new AudioTags(album: 'Salt Road'), new AudioTags(album: 'Salt Road')],
             ['title' => 'Salt Road'],
         ];
-        yield 'the album artist before the artist' => [[new AudioTags(artists: ['Ian Reed'], albumArtists: ['Nora Ellis'])], ['authors' => ['Nora Ellis']]];
-        yield 'the narrator as artist' => [[new AudioTags(artists: ['ian reed'], narrators: ['Ian Reed'])], ['narrators' => ['Ian Reed']]];
+        yield 'the album artist before the artist' => [[new AudioTags(artists: ['Dirch Passer'], albumArtists: ['Bodil Kjer'])], ['authors' => ['Bodil Kjer']]];
+        yield 'the narrator as artist' => [[new AudioTags(artists: ['dirch passer'], narrators: ['Dirch Passer'])], ['narrators' => ['Dirch Passer']]];
         yield 'the narrators of all chapters' => [
-            [new AudioTags(narrators: ['Ian Reed']), new AudioTags(narrators: ['May Olsen']), new AudioTags(narrators: ['Ian Reed'])],
-            ['narrators' => ['Ian Reed', 'May Olsen']],
+            [new AudioTags(narrators: ['Dirch Passer']), new AudioTags(narrators: ['Kirsten Walther']), new AudioTags(narrators: ['Dirch Passer'])],
+            ['narrators' => ['Dirch Passer', 'Kirsten Walther']],
         ];
-        yield 'several names in one tag' => [[new AudioTags(albumArtists: ['Nora Ellis & Ole Hav; Kim Sund'])], ['authors' => ['Nora Ellis', 'Ole Hav', 'Kim Sund']]];
+        yield 'several names in one tag' => [[new AudioTags(albumArtists: ['Bodil Kjer & Ove Sprogøe; Karl Stegger'])], ['authors' => ['Bodil Kjer', 'Ove Sprogøe', 'Karl Stegger']]];
         yield 'the title tag of a single file' => [[new AudioTags(title: 'Salt Road')], ['title' => 'Salt Road']];
         yield 'title tags name the chapters of several files' => [[new AudioTags(title: 'Arrival'), new AudioTags(title: 'Winter')], []];
-        yield 'LibriVox: names of files in the tags' => [[new AudioTags(album: 'salt_road', artists: ['ellis_n'])], []];
+        yield 'LibriVox: names of files in the tags' => [[new AudioTags(album: 'salt_road', artists: ['kjer_b'])], []];
         yield 'LibriVox: number of the recording' => [[new AudioTags(album: 'Salt Road (version 10)')], ['title' => 'Salt Road']];
         yield 'LibriVox: author behind the title' => [
-            [new AudioTags(album: 'Salt Road and Other Tales by Nora Ellis', artists: ['Nora Ellis'])],
-            ['title' => 'Salt Road and Other Tales', 'authors' => ['Nora Ellis']],
+            [new AudioTags(album: 'Salt Road and Other Tales by Bodil Kjer', artists: ['Bodil Kjer'])],
+            ['title' => 'Salt Road and Other Tales', 'authors' => ['Bodil Kjer']],
         ];
-        yield 'a title that only sounds like it' => [[new AudioTags(album: 'Stand by Me', artists: ['Nora Ellis'])], ['title' => 'Stand by Me', 'authors' => ['Nora Ellis']]];
+        yield 'a title that only sounds like it' => [[new AudioTags(album: 'Stand by Me', artists: ['Bodil Kjer'])], ['title' => 'Stand by Me', 'authors' => ['Bodil Kjer']]];
         yield 'a date without a year' => [[new AudioTags(date: '0000')], []];
         yield 'an empty tag' => [[new AudioTags(album: '  ')], []];
     }
@@ -88,7 +88,7 @@ final class BookDescriberTest extends TestCase
 
     public function testThePlaceInAnotherSeriesDoesNotCount(): void
     {
-        $facts = new BookDescriber()->describe(new BookFacts(), [new AudioTags(series: 'Tides')], new BookName('Salt Road', 'Nora Ellis', 'Coast', '7'), 'file');
+        $facts = new BookDescriber()->describe(new BookFacts(), [new AudioTags(series: 'Tides')], new BookName('Salt Road', 'Bodil Kjer', 'Coast', '7'), 'file');
 
         self::assertSame(['Tides', null], [$facts->series, $facts->place]);
     }

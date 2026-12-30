@@ -342,12 +342,12 @@ final class Id3ParserTest extends TestCase
     public function testReadsTheFramesOfAudiobookTools(): void
     {
         $frames = $this->buildFrame('TXXX', "\x00Series\x00Day/Night") . $this->buildFrame('TXXX', "\x00series-part\x002.5")
-            . $this->buildFrame('TXXX', "\x00NARRATOR\x00Noor Vale") . $this->buildFrame('MVNM', "\x00Harbour Nights") . $this->buildFrame('MVIN', "\x003/4");
+            . $this->buildFrame('TXXX', "\x00NARRATOR\x00Ib Mossin") . $this->buildFrame('MVNM', "\x00Harbour Nights") . $this->buildFrame('MVIN', "\x003/4");
 
         $tags = $this->parse($this->buildId3v2File($frames))->getTags();
 
         $this->assertSame(
-            ['SERIES' => ['Day/Night'], 'SERIES-PART' => ['2.5'], 'NARRATOR' => ['Noor Vale'], 'MVNM' => ['Harbour Nights'], 'MVIN' => ['3/4']],
+            ['SERIES' => ['Day/Night'], 'SERIES-PART' => ['2.5'], 'NARRATOR' => ['Ib Mossin'], 'MVNM' => ['Harbour Nights'], 'MVIN' => ['3/4']],
             $tags,
         );
     }

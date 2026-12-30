@@ -87,7 +87,7 @@ internal class TestClient(context: Context, private val addressOf: (song: String
             }
             path == "/api/audiobooks/tones" -> """{"data":{"publicId":"tones","title":"The Book of Tones","listening":{"position":null,"speed":1.5}}}"""
             path == "/api/spoken-items/tones" ->
-                """{"data":{"publicId":"tones","title":"The Book of Tones","byline":"Ada Winter","coverUrl":"/api/albums/gold/cover","duration":120,
+                """{"data":{"publicId":"tones","title":"The Book of Tones","byline":"Ellen Winther","coverUrl":"/api/albums/gold/cover","duration":120,
                     "files":[{"publicId":"low-60","start":0,"duration":60},{"publicId":"high-60","start":60,"duration":60}],
                     "chapters":[{"title":"Low Tide","start":0,"end":30},{"title":"Fog","start":30,"end":120}]}}"""
             path == "/live" -> """{"status":"alive","checks":[]}"""

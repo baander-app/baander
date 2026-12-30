@@ -75,7 +75,7 @@ describe('the player bar for a book', () => {
     show(book, 2 * HOUR + 65)
 
     expect(display().getByText('The Lighthouse Keeper')).toBeInTheDocument()
-    expect(display().getByText('Chapter 2 · Ada Winter')).toBeInTheDocument()
+    expect(display().getByText('Chapter 2 · Ellen Winther')).toBeInTheDocument()
     expect(display().getByText('1:05')).toBeInTheDocument()
     expect(display().getByText('3:00:00')).toBeInTheDocument()
     expect(display().getByText('2:01:05 / 20:00:00')).toBeInTheDocument()

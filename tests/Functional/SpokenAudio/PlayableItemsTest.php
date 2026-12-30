@@ -38,7 +38,7 @@ final class PlayableItemsTest extends TestCase
 
     public function testABookPlaysAsOneItemOfTheFilesThatAreThere(): void
     {
-        $book = $this->book($this->library, new BookFacts(title: 'Salt Road', authors: ['N. O. Ellis', 'Søren Holm']), ['Salt Road/01 - Arrival.mp3', 'Salt Road/02 - Winter.mp3', 'Salt Road/03 - Thaw.mp3']);
+        $book = $this->book($this->library, new BookFacts(title: 'Salt Road', authors: ['B. O. Kjer', 'Søren Holm']), ['Salt Road/01 - Arrival.mp3', 'Salt Road/02 - Winter.mp3', 'Salt Road/03 - Thaw.mp3']);
         $files = $this->filesOf($book);
         $this->removeFromDisk($files[1]);
 
@@ -46,7 +46,7 @@ final class PlayableItemsTest extends TestCase
 
         self::assertNotNull($item);
         self::assertTrue($item->libraryId->equals($this->library->getId()));
-        self::assertSame(['Salt Road', 'N. O. Ellis, Søren Holm', null], [$item->title, $item->byline, $item->cover]);
+        self::assertSame(['Salt Road', 'B. O. Kjer, Søren Holm', null], [$item->title, $item->byline, $item->cover]);
         self::assertEquals([$files[0]->getPublicId(), $files[2]->getPublicId()], array_column($item->files, 'publicId'));
         self::assertSame([[0, 60_000], [60_000, 120_000]], array_map(null, array_column($item->chapters, 'startMs'), array_column($item->chapters, 'endMs')));
         self::assertEquals($this->library->getId(), $this->items()->libraryOf($book->getPublicId()));

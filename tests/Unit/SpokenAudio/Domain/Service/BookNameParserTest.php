@@ -33,22 +33,22 @@ final class BookNameParserTest extends TestCase
     public static function audiobookshelfNames(): iterable
     {
         yield 'Audiobookshelf: title' => ['The Glass Harbour', 'The Glass Harbour'];
-        yield 'Audiobookshelf: title and narrator' => ['The Glass Harbour {Ian Reed}', 'The Glass Harbour', ['narrator' => 'Ian Reed']];
+        yield 'Audiobookshelf: title and narrator' => ['The Glass Harbour {Dirch Passer}', 'The Glass Harbour', ['narrator' => 'Dirch Passer']];
         yield 'Audiobookshelf: year first' => ['2004 - The Glass Harbour', 'The Glass Harbour', ['year' => 2004]];
         yield 'Audiobookshelf: year in parentheses' => ['(2004) - The Glass Harbour', 'The Glass Harbour', ['year' => 2004]];
         yield 'Audiobookshelf: title and subtitle' => ['The Glass Harbour - A Coast in Winter', 'The Glass Harbour - A Coast in Winter'];
         yield 'Audiobookshelf: year, place, title' => ['2004 - Book 1 - The Glass Harbour', 'The Glass Harbour', ['place' => '1', 'year' => 2004]];
-        yield 'Audiobookshelf: place with a period' => ['2004 - Volume 1. The Glass Harbour {Ian Reed}', 'The Glass Harbour', ['place' => '1', 'year' => 2004, 'narrator' => 'Ian Reed']];
+        yield 'Audiobookshelf: place with a period' => ['2004 - Volume 1. The Glass Harbour {Dirch Passer}', 'The Glass Harbour', ['place' => '1', 'year' => 2004, 'narrator' => 'Dirch Passer']];
         yield 'Audiobookshelf: place, year, title' => ['Vol 1 - 2004 - The Glass Harbour', 'The Glass Harbour', ['place' => '1', 'year' => 2004]];
-        yield 'Audiobookshelf: place between two books' => ['Vol 2.5 - 2004 - The Glass Harbour {Ian Reed}', 'The Glass Harbour', ['place' => '2.5', 'year' => 2004, 'narrator' => 'Ian Reed']];
+        yield 'Audiobookshelf: place between two books' => ['Vol 2.5 - 2004 - The Glass Harbour {Dirch Passer}', 'The Glass Harbour', ['place' => '2.5', 'year' => 2004, 'narrator' => 'Dirch Passer']];
         yield 'Audiobookshelf: place at the end' => ['2004 - The Glass Harbour - Volume 1', 'The Glass Harbour', ['place' => '1', 'year' => 2004]];
         yield 'Audiobookshelf: place with a hyphen' => ['1 - The Glass Harbour', 'The Glass Harbour', ['place' => '1']];
         yield 'Audiobookshelf: place with a period alone' => ['1. The Glass Harbour', 'The Glass Harbour', ['place' => '1']];
         yield 'Audiobookshelf: ASIN' => ['1. The Glass Harbour [B0SAMPLE01]', 'The Glass Harbour', ['place' => '1', 'asin' => 'B0SAMPLE01']];
         yield 'Audiobookshelf: every part' => [
-            'Vol. 1 - 2004 - The Glass Harbour - A Coast in Winter {Ian Reed} [B0SAMPLE01]',
+            'Vol. 1 - 2004 - The Glass Harbour - A Coast in Winter {Dirch Passer} [B0SAMPLE01]',
             'The Glass Harbour - A Coast in Winter',
-            ['place' => '1', 'year' => 2004, 'narrator' => 'Ian Reed', 'asin' => 'B0SAMPLE01'],
+            ['place' => '1', 'year' => 2004, 'narrator' => 'Dirch Passer', 'asin' => 'B0SAMPLE01'],
         ];
     }
 
@@ -86,6 +86,6 @@ final class BookNameParserTest extends TestCase
         yield 'underscores' => ['The_Glass_Harbour', 'The Glass Harbour'];
         yield 'decomposed letters' => ["Ha\u{030A}bets by", 'Håbets by'];
         yield 'bytes that are no UTF-8' => ["H\xE5bets by", 'H?bets by'];
-        yield 'nothing but a narrator' => ['{Ian Reed}', '{Ian Reed}', ['narrator' => 'Ian Reed']];
+        yield 'nothing but a narrator' => ['{Dirch Passer}', '{Dirch Passer}', ['narrator' => 'Dirch Passer']];
     }
 }

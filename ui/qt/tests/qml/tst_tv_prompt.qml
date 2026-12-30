@@ -54,8 +54,8 @@ TestCase {
 
             Prompt {
                 id: prompt
-                title: "Sign Mira out of this TV?"
-                message: "To use it again, Mira signs in with a phone."
+                title: "Sign Grethe out of this TV?"
+                message: "To use it again, Grethe signs in with a phone."
                 acceptText: "Sign out"
             }
         }
@@ -113,7 +113,7 @@ TestCase {
     }
 
     function test_long_texts_leave_the_buttons_on_the_screen() {
-        const page = openQuestion({ title: "Sign Maximiliana Alexandra Konstantinopolitanska out? ".repeat(6), message: "The encoder failed. ".repeat(200) });
+        const page = openQuestion({ title: "Sign Alexandrine Charlotte Tordenskjoldsgaardsen out? ".repeat(6), message: "The encoder failed. ".repeat(200) });
         const button = page.prompt.acceptButton;
         verify(button.mapToItem(page, 0, button.height).y < page.height - 54);
     }
@@ -328,18 +328,18 @@ TestCase {
         fixture.behind.forceActiveFocus();
         failure.senderName = "Signe";
         failure.message = "Signe's send could not be played (audio_codec_unsupported).";
-        failure.resumeText = "Resume Mira's movie";
-        failure.previousMemberName = "Mira";
+        failure.resumeText = "Resume Grethe's movie";
+        failure.previousMemberName = "Grethe";
         failure.previousPosition = 754;
         failure.failureOpen = true;
         const prompt = failure.prompt;
         compare(prompt.titleText.text, "What Signe sent does not play");
-        compare(prompt.messageText.text, "Signe's send could not be played (audio_codec_unsupported). Mira was at 12:34.");
+        compare(prompt.messageText.text, "Signe's send could not be played (audio_codec_unsupported). Grethe was at 12:34.");
         compare([failure.clock(42.5), failure.clock(3723)], ["0:42", "1:02:03"]);
         verify(prompt.declineButton.activeFocus);
         compare(prompt.declineButton.text, "Close");
         pressKey(Qt.Key_Right);
-        compare(prompt.acceptButton.text, "Resume Mira's movie");
+        compare(prompt.acceptButton.text, "Resume Grethe's movie");
         pressKey(Qt.Key_Return);
         compare(fixture.resumeRequests, 1);
         failure.failureOpen = false;

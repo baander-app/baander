@@ -13,9 +13,9 @@ final class ShowDescriberTest extends TestCase
 {
     public function testAShowIsWhatMostOfItsEpisodesCarry(): void
     {
-        $survey = new ShowSurvey(episodes: 5, album: ['Harbour Talk', 3], author: ['Nora Ellis', 5], feedUrl: ['https://baander.app/feeds/harbour', 1]);
+        $survey = new ShowSurvey(episodes: 5, album: ['Harbour Talk', 3], author: ['Bodil Kjer', 5], feedUrl: ['https://baander.app/feeds/harbour', 1]);
 
-        self::assertEquals(new ShowFacts('Harbour Talk', 'Nora Ellis', feedUrl: 'https://baander.app/feeds/harbour'), new ShowDescriber()->describe(new ShowFacts(), $survey, 'harbour'));
+        self::assertEquals(new ShowFacts('Harbour Talk', 'Bodil Kjer', feedUrl: 'https://baander.app/feeds/harbour'), new ShowDescriber()->describe(new ShowFacts(), $survey, 'harbour'));
     }
 
     /** Some publishers number the album, as in "Harbour Talk No. 12". */
@@ -28,8 +28,8 @@ final class ShowDescriberTest extends TestCase
 
     public function testTheFilesInTheFolderComeFirstAndALongAddressIsLeftOut(): void
     {
-        $survey = new ShowSurvey(episodes: 1, album: ['Of the tag', 1], author: ['Nora Ellis', 1], feedUrl: ['https://baander.app/' . str_repeat('a', 2000), 1]);
+        $survey = new ShowSurvey(episodes: 1, album: ['Of the tag', 1], author: ['Bodil Kjer', 1], feedUrl: ['https://baander.app/' . str_repeat('a', 2000), 1]);
 
-        self::assertEquals(new ShowFacts('Beside', 'Nora Ellis', 'Boats.'), new ShowDescriber()->describe(new ShowFacts('Beside', description: 'Boats.'), $survey, 'Harbour'));
+        self::assertEquals(new ShowFacts('Beside', 'Bodil Kjer', 'Boats.'), new ShowDescriber()->describe(new ShowFacts('Beside', description: 'Boats.'), $survey, 'Harbour'));
     }
 }

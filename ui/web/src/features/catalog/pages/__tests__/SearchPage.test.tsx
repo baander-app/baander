@@ -44,7 +44,7 @@ beforeEach(() => {
     data: {
       data: {
         movies: [{ publicId: 'movie', title: 'Night Signal' }],
-        people: [{ publicId: 'person', name: 'Mira Jensen', movieCount: 2 }],
+        people: [{ publicId: 'person', name: 'Ghita Nørby', movieCount: 2 }],
         franchises: [{ collectionId: 41, name: 'Night Signal series', count: 2, posterUrl: null }],
         collections: [{ publicId: 'collection', name: 'Friday Picks', revision: 1, count: 3, posterUrl: null }],
       },
@@ -61,7 +61,7 @@ describe('SearchPage Movies scope', () => {
     mount('/search?q=night&scope=movies')
 
     expect(await screen.findByText('Night Signal')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Mira Jensen/ })).toHaveAttribute('href', '/people/person')
+    expect(screen.getByRole('link', { name: /Ghita Nørby/ })).toHaveAttribute('href', '/people/person')
     expect(screen.getByRole('link', { name: /Night Signal series/ })).toHaveAttribute('href', '/movies/franchises/41')
     expect(screen.getByRole('link', { name: /Friday Picks/ })).toHaveAttribute('href', '/movies/collections/collection')
     expect(screen.getByRole('link', { name: 'All matching people' })).toHaveAttribute('href', '/movies/people?q=night')
@@ -78,15 +78,15 @@ describe('SearchPage Movies scope', () => {
   it('continues a person search through the paginated movie-only endpoint', async () => {
     request.mockResolvedValue({
       data: {
-        data: [{ publicId: 'person', name: 'Mira Jensen', profileUrl: null }],
+        data: [{ publicId: 'person', name: 'Ghita Nørby', profileUrl: null }],
         meta: { current_page: 2, last_page: 3, total: 120 },
       },
     })
-    mount('/movies/people?q=Mira&page=2', true)
+    mount('/movies/people?q=Ghita&page=2', true)
 
-    expect(await screen.findByRole('link', { name: 'Mira Jensen' })).toHaveAttribute('href', '/people/person')
+    expect(await screen.findByRole('link', { name: 'Ghita Nørby' })).toHaveAttribute('href', '/people/person')
     expect(request).toHaveBeenCalledWith('/api/movies/search/people', expect.objectContaining({
-      params: { q: 'Mira', page: 2, limit: 50 },
+      params: { q: 'Ghita', page: 2, limit: 50 },
     }))
   })
 
@@ -111,14 +111,14 @@ describe('SearchPage Audiobooks scope', () => {
   }
 
   it('finds books, and the authors and series that have the name', async () => {
-    answer([aBook()], [aGroup('Nora Ellis')], [])
-    mount('/search?q=ellis&scope=audiobooks')
+    answer([aBook()], [aGroup('Bodil Kjer')], [])
+    mount('/search?q=kjer&scope=audiobooks')
 
     const books = within(await screen.findByRole('region', { name: 'Audiobooks' }))
     expect(books.getByRole('link', { name: 'Salt Road' })).toHaveAttribute('href', '/audiobooks/books/salt-road')
-    expect(books.getByRole('link', { name: 'All matching audiobooks' })).toHaveAttribute('href', '/audiobooks/books?q=ellis')
+    expect(books.getByRole('link', { name: 'All matching audiobooks' })).toHaveAttribute('href', '/audiobooks/books?q=kjer')
     const authors = within(screen.getByRole('region', { name: 'Authors' }))
-    expect(authors.getByRole('link', { name: 'Nora Ellis' })).toHaveAttribute('href', '/audiobooks/authors/Nora%20Ellis')
+    expect(authors.getByRole('link', { name: 'Bodil Kjer' })).toHaveAttribute('href', '/audiobooks/authors/Bodil%20Kjer')
     expect(screen.queryByRole('region', { name: 'Audiobook series' })).toBeNull()
     expect(screen.queryByText('Music results')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Search audiobooks')).toBeInTheDocument()
@@ -126,7 +126,7 @@ describe('SearchPage Audiobooks scope', () => {
 
   it('says when nothing has the words', async () => {
     answer([], [], [])
-    mount('/search?q=ellis&scope=audiobooks')
+    mount('/search?q=kjer&scope=audiobooks')
 
     expect(await screen.findByText(/^No audiobooks for/)).toBeInTheDocument()
   })

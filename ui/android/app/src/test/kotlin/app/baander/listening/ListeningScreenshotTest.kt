@@ -46,11 +46,11 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
             pressTab("All audiobooks")
             onNodeWithContentDescription("Search audiobooks").performTextInput("zebra")
         }),
-        Authors("Audiobooks", "Emil Strand", { pressTab("Authors") }),
-        BooksOfSeries("Audiobooks", "Ada Winter · 2 books", { pressTab("Series"); press("The Keepers") }),
+        Authors("Audiobooks", "Erik Mørk", { pressTab("Authors") }),
+        BooksOfSeries("Audiobooks", "Ellen Winther · 2 books", { pressTab("Series"); press("The Keepers") }),
         Book("Audiobooks", "The Second Keeper", { hold("The Lamp on Hollow Point"); press("Details") }),
         BookPlaying("Audiobooks", "The Second Keeper", { hold("The Lamp on Hollow Point"); press("Details") }, { showBook(position = 19_500.0) }),
-        BookDetails("Audiobooks", "Read by Tomas Reed", { hold("The Lamp on Hollow Point"); press("Details"); press("Details") }, { showDevices() }),
+        BookDetails("Audiobooks", "Read by Morten Grunwald", { hold("The Lamp on Hollow Point"); press("Details"); press("Details") }, { showDevices() }),
         BookMenu("Audiobooks", "Mark as finished", { pressTab("All audiobooks"); hold("The Lamp on Hollow Point") }, { showDevices() }),
         BookWithoutChapters("Audiobooks", "This audiobook has no chapters.", { pressTab("All audiobooks"); press("Tide Tables for Beginners") }),
         Podcasts("Podcasts", "Shows"),
@@ -65,7 +65,7 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         Episode("Podcasts", "Arrival", { hold("Ropes"); press("Details") }),
         EpisodeWithoutNotes("Podcasts", "This episode has no notes.", { pressTab("All shows"); press("Harbour Talk"); press("The winter that the bay froze") }),
         EpisodeDetails("Podcasts", "Podcast", { pressTab("All shows"); press("Harbour Talk"); press("Ropes"); press("Details") }),
-        Found("Search", "Showing", { onNodeWithContentDescription("Search your library").performTextInput("winter") }, {
+        Found("Search", "Showing", { onNodeWithContentDescription("Search your library").performTextInput("wint") }, {
             show("library.mediaTypes", """{"value":{"types":[],"filled":["music","podcasts","audiobooks"]}}""")
         }),
     }
@@ -86,7 +86,7 @@ class ListeningScreenshotTest(private val page: Sample, private val screen: Scre
         compose.press(page.kind)
         page.way(compose)
         compose.await(page.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Listening$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
         compose.checkAccessibility(withKeys = isDark && textSize == 100)

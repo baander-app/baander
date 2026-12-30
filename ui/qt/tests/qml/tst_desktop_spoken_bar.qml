@@ -44,7 +44,7 @@ TestCase {
                 signal refused(string reason, string message)
             }
             property var nowPlaying: ({
-                kind: "spoken", id: "book-1", title: "The Lighthouse Keeper", subtitle: "Ada Winter", album: "", artworkUrl: "",
+                kind: "spoken", id: "book-1", title: "The Lighthouse Keeper", subtitle: "Ellen Winther", album: "", artworkUrl: "",
                 chapter: "Chapter 13", chapterIndex: 12, chapterStart: 18000, chapterLength: 1500, duration: 36000,
                 remote: false, playing: true, preparing: false, rate: 1.25, canSeek: true, canSkip: true
             })
@@ -124,7 +124,7 @@ TestCase {
     function test_the_slider_spans_the_chapter() {
         const bar = barOf(1280);
         compare(findChild(bar, "spokenTitle").text, "The Lighthouse Keeper");
-        compare(findChild(bar, "spokenSubtitle").text, "Chapter 13 · Ada Winter");
+        compare(findChild(bar, "spokenSubtitle").text, "Chapter 13 · Ellen Winther");
         compare(findChild(bar, "spokenPosition").text, "1:30");
         compare(findChild(bar, "spokenLength").text, "25:00");
         compare(findChild(bar, "spokenTimeBeside").text, "5:01:30 / 10:00:00");
@@ -148,7 +148,7 @@ TestCase {
 
     function test_without_chapters_the_slider_spans_the_whole_item() {
         const bar = barOf(1280, { chapter: "", chapterIndex: 0, chapterStart: 0, chapterLength: 36000 }, { chapters: [], canReturnToMusic: false });
-        compare(findChild(bar, "spokenSubtitle").text, "Ada Winter");
+        compare(findChild(bar, "spokenSubtitle").text, "Ellen Winther");
         compare(findChild(bar, "spokenPosition").text, "5:01:30");
         compare(findChild(bar, "spokenLength").text, "10:00:00");
         verify(!findChild(bar, "spokenTimeBeside").visible);

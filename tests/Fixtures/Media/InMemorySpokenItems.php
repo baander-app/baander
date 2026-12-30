@@ -33,7 +33,7 @@ final class InMemorySpokenItems implements SpokenItemsInterface
             $list[] = new SpokenFile(new PublicId(), $book, $library, $path, $lengthMs, $codec, 0, 1, sourceHash: is_file($path) ? hash_file('xxh3', $path) : str_repeat('a', 16));
         }
 
-        return new SpokenItem($book, $library, 'The Lighthouse Keeper', 'Ada Winter', $cover, $list, $chapters);
+        return new SpokenItem($book, $library, 'The Lighthouse Keeper', 'Ellen Winther', $cover, $list, $chapters);
     }
 
     public function libraryOf(PublicId $item): ?Uuid

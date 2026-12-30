@@ -28,7 +28,7 @@ class CurtainTest {
     @get:Rule(order = 1)
     val compose = createAndroidComposeRule<ComponentActivity>()
     private val remote = Remote(compose)
-    private val tv = tvOf(member("Mira", isActive = true, hasPin = true), member("Jon"))
+    private val tv = tvOf(member("Grethe", isActive = true, hasPin = true), member("Jon"))
     private val isUpToDate = MutableStateFlow(true)
     private lateinit var curtain: Curtain
 
@@ -71,7 +71,7 @@ class CurtainTest {
         openMenu()
         home()
         comeBack()
-        tv.core.show("members", household(member("Mira", asks = "pin"), member("Jon")))
+        tv.core.show("members", household(member("Grethe", asks = "pin"), member("Jon")))
         isUpToDate.value = true
         compose.waitForIdle()
         assertFalse(isClosed())
@@ -103,7 +103,7 @@ class CurtainTest {
 
     @Test
     fun thePinsOfAGroupDoNotWaitForTheNextPerson() {
-        tv.core.show("members", household(member("Mira", asks = "pin"), member("Jon")))
+        tv.core.show("members", household(member("Grethe", asks = "pin"), member("Jon")))
         open()
         val household = tv.household
         compose.runOnIdle {
@@ -124,10 +124,10 @@ class CurtainTest {
         compose.runOnIdle {
             household.chooseSeveral()
             assertEquals(emptyList<String>(), household.chosen.toList())
-            household.toggle(household.household!!.member("mira")!!)
+            household.toggle(household.household!!.member("grethe")!!)
             household.startTogether()
         }
-        compose.await("PIN of Mira")
+        compose.await("PIN of Grethe")
         assertEquals(null, tv.core.last("together.start"))
     }
 }

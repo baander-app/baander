@@ -59,16 +59,16 @@ final class AudiobookImportTest extends KernelTestCase
     {
         foreach ([1, 2] as $disc) {
             foreach ([1, 2, 10] as $track) {
-                $this->mp3("Nora Ellis/Salt Road/CD{$disc}/{$track}.mp3", "{$disc}-{$track}", ['album' => 'Salt Road', 'artist' => 'Nora Ellis', 'track' => $track]);
+                $this->mp3("Bodil Kjer/Salt Road/CD{$disc}/{$track}.mp3", "{$disc}-{$track}", ['album' => 'Salt Road', 'artist' => 'Bodil Kjer', 'track' => $track]);
             }
         }
 
         self::assertCount(1, $this->scanAndImport());
 
         self::assertSame(
-            [['title' => 'Salt Road', 'authors' => ['Nora Ellis'], 'narrators' => [], 'series' => null, 'place' => null, 'length' => 6 * 2400, 'files' => [
-                'Nora Ellis/Salt Road/CD1/1.mp3', 'Nora Ellis/Salt Road/CD1/2.mp3', 'Nora Ellis/Salt Road/CD1/10.mp3',
-                'Nora Ellis/Salt Road/CD2/1.mp3', 'Nora Ellis/Salt Road/CD2/2.mp3', 'Nora Ellis/Salt Road/CD2/10.mp3',
+            [['title' => 'Salt Road', 'authors' => ['Bodil Kjer'], 'narrators' => [], 'series' => null, 'place' => null, 'length' => 6 * 2400, 'files' => [
+                'Bodil Kjer/Salt Road/CD1/1.mp3', 'Bodil Kjer/Salt Road/CD1/2.mp3', 'Bodil Kjer/Salt Road/CD1/10.mp3',
+                'Bodil Kjer/Salt Road/CD2/1.mp3', 'Bodil Kjer/Salt Road/CD2/2.mp3', 'Bodil Kjer/Salt Road/CD2/10.mp3',
             ]]],
             $this->books(),
         );
@@ -79,9 +79,9 @@ final class AudiobookImportTest extends KernelTestCase
 
     public function testFoldersOfASeriesAndALooseFileAreBooksOfTheirOwn(): void
     {
-        $this->mp3('Nora Ellis/Tides/1 - Salt Road {Ian Reed}/01.mp3', 'a');
-        $this->mp3('Nora Ellis/Tides/2 - Winter Letters/01.mp3', 'b');
-        $this->mp3('Nora Ellis/Tides/The Stone Pier.mp3', 'c');
+        $this->mp3('Bodil Kjer/Tides/1 - Salt Road {Dirch Passer}/01.mp3', 'a');
+        $this->mp3('Bodil Kjer/Tides/2 - Winter Letters/01.mp3', 'b');
+        $this->mp3('Bodil Kjer/Tides/The Stone Pier.mp3', 'c');
 
         // The loose file is named otherwise once the folders beside it are known, whatever comes first.
         foreach (array_reverse($this->scan()) as $message) {
@@ -90,9 +90,9 @@ final class AudiobookImportTest extends KernelTestCase
 
         self::assertSame(
             [
-                ['Salt Road', ['Nora Ellis'], ['Ian Reed'], 'Tides', '1'],
-                ['The Stone Pier', ['Nora Ellis'], [], 'Tides', null],
-                ['Winter Letters', ['Nora Ellis'], [], 'Tides', '2'],
+                ['Salt Road', ['Bodil Kjer'], ['Dirch Passer'], 'Tides', '1'],
+                ['The Stone Pier', ['Bodil Kjer'], [], 'Tides', null],
+                ['Winter Letters', ['Bodil Kjer'], [], 'Tides', '2'],
             ],
             array_map(static fn (array $book): array => array_slice(array_values($book), 0, 5), $this->books()),
         );
@@ -124,13 +124,13 @@ final class AudiobookImportTest extends KernelTestCase
 
         new Filesystem()->remove($this->root . '/Salt Raod');
         foreach ([1, 2, 3] as $track) {
-            $this->mp3("Nora Ellis/Salt Road/Chapter {$track}.mp3", "part {$track}", ['album' => 'Salt Road', 'artist' => 'Nora Ellis', 'track' => $track]);
+            $this->mp3("Bodil Kjer/Salt Road/Chapter {$track}.mp3", "part {$track}", ['album' => 'Salt Road', 'artist' => 'Bodil Kjer', 'track' => $track]);
         }
         $this->scanAndImport();
 
         self::assertSame($book, $this->bookOf('part 1'));
         self::assertSame($before, $this->filesByAudio());
-        self::assertSame([['Salt Road', ['Nora Ellis']]], array_map(static fn (array $book): array => [$book['title'], $book['authors']], $this->books()));
+        self::assertSame([['Salt Road', ['Bodil Kjer']]], array_map(static fn (array $book): array => [$book['title'], $book['authors']], $this->books()));
     }
 
     public function testANewFirstPartMovesAllOthersOnAndKeepsWhatEachFileIs(): void
@@ -166,9 +166,9 @@ final class AudiobookImportTest extends KernelTestCase
         $before = $this->position('Salt Raod/02.mp3', 700, 3100);
 
         new Filesystem()->remove($this->root . '/Salt Raod');
-        $this->mp3('Nora Ellis/Salt Road/Chapter 1.mp3', 'foreword', ['album' => 'Salt Road', 'track' => 1], 1200);
+        $this->mp3('Bodil Kjer/Salt Road/Chapter 1.mp3', 'foreword', ['album' => 'Salt Road', 'track' => 1], 1200);
         foreach ([1, 2, 3] as $track) {
-            $this->mp3('Nora Ellis/Salt Road/Chapter ' . ($track + 1) . '.mp3', "part {$track}", ['album' => 'Salt Road', 'track' => $track + 1]);
+            $this->mp3('Bodil Kjer/Salt Road/Chapter ' . ($track + 1) . '.mp3', "part {$track}", ['album' => 'Salt Road', 'track' => $track + 1]);
         }
         $this->scanAndImport();
 
@@ -234,7 +234,7 @@ final class AudiobookImportTest extends KernelTestCase
         $before = $this->filesByAudio();
         $position = $this->position('X/02.mp3', 700, 3100);
 
-        $this->taggedBooks(['X' => 'b', 'Y' => 'a'], ['artist' => 'Nora Ellis']);
+        $this->taggedBooks(['X' => 'b', 'Y' => 'a'], ['artist' => 'Bodil Kjer']);
         $this->scanAndImport();
 
         self::assertSame($before, $this->filesByAudio());
@@ -248,7 +248,7 @@ final class AudiobookImportTest extends KernelTestCase
         $before = $this->filesByAudio();
         $position = $this->position('Book 1/01.mp3', 700, 700);
 
-        $this->taggedBooks(['Book 2' => 'a'], ['artist' => 'Nora Ellis']);
+        $this->taggedBooks(['Book 2' => 'a'], ['artist' => 'Bodil Kjer']);
         $this->taggedBooks(['Book 1' => 'p']);
         $this->scanAndImport();
 
@@ -338,11 +338,11 @@ final class AudiobookImportTest extends KernelTestCase
 
     public function testAnotherBookInTheFolderLeavesTheFirstOneAlone(): void
     {
-        $this->mp3('Nora Ellis/First.mp3', 'one', ['album' => 'Salt Road'], 4800);
+        $this->mp3('Bodil Kjer/First.mp3', 'one', ['album' => 'Salt Road'], 4800);
         $this->scanAndImport();
         [$first] = $this->column('SELECT id FROM audiobooks');
 
-        $this->mp3('Nora Ellis/Second.mp3', 'two', ['album' => 'Winter Letters']);
+        $this->mp3('Bodil Kjer/Second.mp3', 'two', ['album' => 'Winter Letters']);
         $this->scanAndImport();
 
         self::assertSame(['Salt Road', 'Winter Letters'], array_column($this->books(), 'title'));
@@ -434,12 +434,12 @@ final class AudiobookImportTest extends KernelTestCase
 
     public function testATitleInTwoFoldersIsTwoBooks(): void
     {
-        $this->mp3('Nora Ellis/Collected Tales/01.mp3', 'one', ['album' => 'Collected Tales', 'artist' => 'Nora Ellis']);
-        $this->mp3('Ole Hav/Collected Tales/01.mp3', 'two', ['album' => 'Collected Tales', 'artist' => 'Ole Hav']);
+        $this->mp3('Bodil Kjer/Collected Tales/01.mp3', 'one', ['album' => 'Collected Tales', 'artist' => 'Bodil Kjer']);
+        $this->mp3('Ove Sprogøe/Collected Tales/01.mp3', 'two', ['album' => 'Collected Tales', 'artist' => 'Ove Sprogøe']);
 
         $this->scanAndImport();
 
-        self::assertSame([['Nora Ellis'], ['Ole Hav']], array_column($this->books(), 'authors'));
+        self::assertSame([['Bodil Kjer'], ['Ove Sprogøe']], array_column($this->books(), 'authors'));
     }
 
     public function testAFileThatCannotBePlayedIsKeptWithAReasonAndReadAgainByARescan(): void
@@ -501,17 +501,17 @@ final class AudiobookImportTest extends KernelTestCase
 
     public function testFilesBesideTheAudioDescribeTheBookAlsoWhenTheyArriveLater(): void
     {
-        $this->mp3('Salt Rd/01.mp3', 'one', ['album' => 'Salt Rd', 'artist' => 'N. Ellis']);
+        $this->mp3('Salt Rd/01.mp3', 'one', ['album' => 'Salt Rd', 'artist' => 'B. Kjer']);
         $this->scanAndImport();
 
-        $this->file('Salt Rd/metadata.json', json_encode(['title' => 'Salt Road', 'authors' => ['Nora Ellis'], 'series' => ['Tides #2.5'], 'publishedYear' => '2004', 'description' => '<p>A road.</p>'], JSON_THROW_ON_ERROR));
-        $this->file('Salt Rd/reader.txt', "Ian Reed\n");
+        $this->file('Salt Rd/metadata.json', json_encode(['title' => 'Salt Road', 'authors' => ['Bodil Kjer'], 'series' => ['Tides #2.5'], 'publishedYear' => '2004', 'description' => '<p>A road.</p>'], JSON_THROW_ON_ERROR));
+        $this->file('Salt Rd/reader.txt', "Dirch Passer\n");
         $this->scanAndImport();
-        $this->mp3('Salt Rd/02.mp3', 'two', ['album' => 'Salt Rd', 'artist' => 'N. Ellis']);
+        $this->mp3('Salt Rd/02.mp3', 'two', ['album' => 'Salt Rd', 'artist' => 'B. Kjer']);
         $this->scanAndImport();
 
         self::assertSame(
-            [['title' => 'Salt Road', 'authors' => ['Nora Ellis'], 'narrators' => ['Ian Reed'], 'series' => 'Tides', 'place' => '2.5', 'length' => 4800, 'files' => ['Salt Rd/01.mp3', 'Salt Rd/02.mp3']]],
+            [['title' => 'Salt Road', 'authors' => ['Bodil Kjer'], 'narrators' => ['Dirch Passer'], 'series' => 'Tides', 'place' => '2.5', 'length' => 4800, 'files' => ['Salt Rd/01.mp3', 'Salt Rd/02.mp3']]],
             $this->books(),
         );
         self::assertSame([[2004, 'A road.']], $this->connection()->fetchAllNumeric('SELECT published_year, description FROM audiobooks'));
@@ -578,7 +578,7 @@ final class AudiobookImportTest extends KernelTestCase
         $this->keepAnotherBook();
         $this->mp3('Dune/01.mp3', 'one', ['album' => 'Dune']);
         $this->mp3('Dune/02.mp3', 'two', ['album' => 'Dune']);
-        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Nora Ellis']], JSON_THROW_ON_ERROR));
+        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Bodil Kjer']], JSON_THROW_ON_ERROR));
         $this->file('Dune/cover.jpg', self::picture());
         $this->scanAndImport();
 
@@ -587,13 +587,13 @@ final class AudiobookImportTest extends KernelTestCase
         $this->scanAndImport();
 
         $edition = $this->connection()->fetchAssociative('SELECT title, authors, cover_image_id IS NOT NULL AS has_cover FROM audiobooks WHERE id = ?', [$this->bookOf('whole')]);
-        self::assertSame(['title' => 'Dune', 'authors' => '["Nora Ellis"]', 'has_cover' => true], $edition);
+        self::assertSame(['title' => 'Dune', 'authors' => '["Bodil Kjer"]', 'has_cover' => true], $edition);
     }
 
     public function testABookThatSharedItsFolderForAWhileGetsItsDetailsBack(): void
     {
         $this->mp3('Dune/Dune.mp3', 'one', ['album' => 'Dune']);
-        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Nora Ellis'], 'series' => ['Tides #1']], JSON_THROW_ON_ERROR));
+        $this->file('Dune/metadata.json', json_encode(['title' => 'Dune', 'authors' => ['Bodil Kjer'], 'series' => ['Tides #1']], JSON_THROW_ON_ERROR));
         $this->file('Dune/cover.jpg', self::picture());
         $this->scanAndImport();
         $before = $this->books();
@@ -683,14 +683,14 @@ final class AudiobookImportTest extends KernelTestCase
 
     public function testCorrectionsSurviveANewTagAndARescan(): void
     {
-        $this->mp3('Salt Road/01.mp3', 'one', ['album' => 'Salt Road', 'artist' => 'N. Ellis']);
+        $this->mp3('Salt Road/01.mp3', 'one', ['album' => 'Salt Road', 'artist' => 'B. Kjer']);
         $this->scanAndImport();
-        $this->dispatch(new CorrectBookCommand($this->publicIds()[0], new BookChange(['authors' => ['Nora Ellis']])));
+        $this->dispatch(new CorrectBookCommand($this->publicIds()[0], new BookChange(['authors' => ['Bodil Kjer']])));
 
-        $this->mp3('Salt Road/01.mp3', 'one', ['album' => 'The Salt Road', 'artist' => 'Ellis']);
+        $this->mp3('Salt Road/01.mp3', 'one', ['album' => 'The Salt Road', 'artist' => 'Kjer']);
         $this->scanAndImport();
 
-        self::assertSame([['The Salt Road', ['Nora Ellis']]], array_map(static fn (array $book): array => [$book['title'], $book['authors']], $this->books()));
+        self::assertSame([['The Salt Road', ['Bodil Kjer']]], array_map(static fn (array $book): array => [$book['title'], $book['authors']], $this->books()));
     }
 
     public function testJoinedBooksStayTogetherAndTakeWhatIsNewBesideThem(): void
@@ -728,7 +728,7 @@ final class AudiobookImportTest extends KernelTestCase
     {
         $music = $this->libraryAt($this->root . '-second', LibraryType::Music);
         $this->file('../' . basename($this->root) . '-second/Band/Song.mp3', SpokenMp3::bytes('song', ['album' => 'Tide Songs', 'title' => 'A Song', 'artist' => 'The Band']));
-        $this->file('../' . basename($this->root) . '-second/Salt Road/01.mp3', SpokenMp3::bytes('one', ['album' => 'Salt Road', 'title' => 'Arrival', 'artist' => 'Nora Ellis']));
+        $this->file('../' . basename($this->root) . '-second/Salt Road/01.mp3', SpokenMp3::bytes('one', ['album' => 'Salt Road', 'title' => 'Arrival', 'artist' => 'Bodil Kjer']));
         $this->scanAndImport(library: $music);
         self::assertSame(['Salt Road', 'Tide Songs'], $this->column('SELECT title FROM albums ORDER BY title'));
 

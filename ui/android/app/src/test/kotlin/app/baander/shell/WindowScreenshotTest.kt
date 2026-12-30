@@ -63,13 +63,13 @@ class WindowScreenshotTest(private val sample: Sample, private val screen: Scree
         Elsewhere("Play here", { press("Movies") }, { showSong(isRemote = true); showDevices(isTvActive = true) }),
         FilmElsewhere("Play here", { press("Movies") }, { showFilm(isRemote = true); showDevices(isTvActive = true) }),
         Devices("Study", { press("Play on another device") }, { showSong(); showDevices() }),
-        Book("The Keeper Takes Over the Lamp · Ada Winter", { press("Movies") }, { showBook(sleep = """{"minutes":30,"minutesLeft":27}""") }),
+        Book("The Keeper Takes Over the Lamp · Ellen Winther", { press("Movies") }, { showBook(sleep = """{"minutes":30,"minutesLeft":27}""") }),
         BookChapters("A Letter from the Mainland", { press("Movies"); press("Chapters") }, { showBook() }),
         BookSpeed("1.75×", { press("Movies"); press("Speed: 1.25×") }, { showBook() }),
         Settings("Equalizer", { press("Account and settings") }),
         NowPlaying("From Glass Harbour", { onNode(SamplePlaying.strip).performClick() }),
         NowPlayingQueue("3:17", { onNode(SamplePlaying.strip).performClick(); press("Queue") }),
-        NowPlayingBook("Ada Winter", { onNode(SamplePlaying.strip).performClick() }, { showBook() }),
+        NowPlayingBook("Ellen Winther", { onNode(SamplePlaying.strip).performClick() }, { showBook() }),
         NowPlayingElsewhere("Play here", { onNode(SamplePlaying.strip).performClick() }, { showSong(isRemote = true); showDevices(isTvActive = true) }),
     }
 
@@ -89,7 +89,7 @@ class WindowScreenshotTest(private val sample: Sample, private val screen: Scree
         compose.await("Recently played")
         sample.way(compose)
         compose.await(sample.shown)
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Window$sample-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
         compose.checkAccessibility(withKeys = isDark && textSize == 100)

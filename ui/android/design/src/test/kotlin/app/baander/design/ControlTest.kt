@@ -191,12 +191,12 @@ class ControlTest {
 
     @Test
     fun aRowIsReadAsOneItemAndSaysThatItPlays() {
-        show { ListRow("Glass Harbour", {}, subtitle = "Mira Solberg", time = "4:03", isPlaying = true) }
+        show { ListRow("Glass Harbour", {}, subtitle = "Lily Broberg", time = "4:03", isPlaying = true) }
         compose.onNodeWithText("Glass Harbour")
             .assertRole(Role.Button)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Playing"))
             .assert(SemanticsMatcher("has the artist and the time") { node ->
-                node.config[SemanticsProperties.Text].map { it.text } == listOf("Glass Harbour", "Mira Solberg", "4:03")
+                node.config[SemanticsProperties.Text].map { it.text } == listOf("Glass Harbour", "Lily Broberg", "4:03")
             })
     }
 
@@ -212,8 +212,8 @@ class ControlTest {
         compose.onNodeWithText("Password").assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentType, ContentType.Password))
         compose.onNodeWithText("Email")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, "This is not an email address."))
-            .performTextInput("mira@baander.app")
-        assertEquals("mira@baander.app", email.text.toString())
+            .performTextInput("grethe@baander.app")
+        assertEquals("grethe@baander.app", email.text.toString())
         compose.onNodeWithContentDescription("Search").assertExists()
 
         val secret = compose.onNodeWithText("Password").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
@@ -255,8 +255,8 @@ class ControlTest {
     fun somebodyWhoSharesATvIsChosenWithAnotherAndHasAMenu() {
         val done = mutableListOf<String>()
         var chosen by mutableStateOf<Boolean?>(null)
-        show(Form.Tv) { PersonTile("Mira", { done += "press" }, note = "PIN", icon = Lucide.Lock, isChosen = chosen, menu = { listOf(MenuItem("Sign out") { done += "out" }) }) }
-        val tile = compose.onNodeWithText("Mira")
+        show(Form.Tv) { PersonTile("Grethe", { done += "press" }, note = "PIN", icon = Lucide.Lock, isChosen = chosen, menu = { listOf(MenuItem("Sign out") { done += "out" }) }) }
+        val tile = compose.onNodeWithText("Grethe")
         tile.assertRole(Role.Button)
         tile.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
         tile.performClick()

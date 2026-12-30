@@ -50,7 +50,7 @@ class KeyboardTest {
     private fun open() {
         compose.setContent { app.Content() }
         compose.await("Recently played")
-        compose.awaitPictures(app.mira.covers)
+        compose.awaitPictures(app.grethe.covers)
     }
 
     /** As Android gives a key to the window on top. */
@@ -248,7 +248,7 @@ class KeyboardTest {
         core.showSong()
         open()
         val space = { action: Int, repeats: Int ->
-            compose.runOnIdle { app.mira.takes(KeyEvent(0, 0, action, KeyEvent.KEYCODE_SPACE, repeats), compose.activity.currentFocus) }
+            compose.runOnIdle { app.grethe.takes(KeyEvent(0, 0, action, KeyEvent.KEYCODE_SPACE, repeats), compose.activity.currentFocus) }
         }
         giveFocusTo("Low Tide Radio")
         assertTrue(space(KeyEvent.ACTION_DOWN, 0))
@@ -258,7 +258,7 @@ class KeyboardTest {
 
         // The tests of Compose give a text field no connection to a keyboard, so its view does not say that it takes text.
         val typing = object : View(compose.activity) { override fun onCheckIsTextEditor() = true }
-        assertFalse(app.mira.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), typing))
+        assertFalse(app.grethe.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), typing))
         assertEquals(1, core.calls.count { it.startsWith("playback.toggle") })
 
         film.tell()
@@ -273,7 +273,7 @@ class KeyboardTest {
         core.show("playback", """{"kind":"","playing":false}""")
         open()
         giveFocusTo("Low Tide Radio")
-        assertFalse(compose.runOnIdle { app.mira.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), compose.activity.currentFocus) })
+        assertFalse(compose.runOnIdle { app.grethe.takes(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE), compose.activity.currentFocus) })
         press(KeyEvent.KEYCODE_SPACE)
         compose.await("Antenna Hill")
     }
