@@ -52,6 +52,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Library(Form.Phone, { WithoutAndWithFocus { LibrarySample() } }),
     Player(Form.Phone, { WithoutAndWithFocus { PlayerSample() } }),
     Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
+    Marks(Form.Phone, { WithoutAndWithFocus { MarksSample() } }),
     Listening(Form.Phone, { WithoutAndWithFocus { ListeningSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
@@ -151,6 +152,7 @@ private fun FieldSample() = Stack {
     Field(rememberTextFieldState("harb"), "Search", showLabel = false, icon = Lucide.Search)
     Field(rememberTextFieldState("grethe@baander.app"), "Email")
     PasswordField(rememberTextFieldState("correct horse"), "Password")
+    Field(rememberTextFieldState("Show Ghita the new reading room before we go to the harbour"), "Note", showLabel = false, lines = 3)
     CodeField(rememberTextFieldState("4821"), "Code", error = "That code was not accepted. Wait for the next code and try again.")
 }
 
@@ -290,6 +292,21 @@ private fun ReadingSample() = Stack {
         PassageRow("Page 12", passage, {}, isSelected = true)
         PassageRow("Page 100", passage, {}, isWide = true)
     }
+}
+
+/** What an open issue adds: its pages as small pictures, and bookmarks with their notes. */
+@Composable
+private fun MarksSample() = Stack {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        val width = Modifier.width(128.dp)
+        PageTile("9", "Page 9, bookmarked", 0.7f, {}, width, isMarked = true) { FrontPage() }
+        PageTile("12", "Page 12", 0.7f, {}, width, isSelected = true) { FrontPage() }
+    }
+    val note = "Show Ghita the new reading room before we go to the harbour in the spring"
+    val menu = @Composable { emptyList<MenuItem>() }
+    PassageRow("Page 9", emptyList(), {}, menu = menu)
+    PassageRow("Page 48", listOf(PassagePiece(note, isMatch = false)), {}, lines = 2, menu = menu)
+    ListRow("Harbour Weekly, 24 December 2026", {}, subtitle = "Page 48", note = note, menu = menu, shape = ArtworkShape.FrontPage, wraps = true) { FrontPage() }
 }
 
 /** What the pages of audiobooks and podcasts add: covers of another form, episodes with a Play button, and notes with links. */

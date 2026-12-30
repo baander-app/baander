@@ -378,19 +378,37 @@ are in `app/src/main/kotlin/app/baander/reading`.
   and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one.
 - **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
   Only then is a pixel of the picture one of the screen.
-- **Window.** The controls and Android's bars go away together. Back makes a zoomed page fit before it leaves the reader.
+- **Window.** The controls and Android's bars go away together, and come back on the last page, where the way to the next
+  issue is among them. Back closes the panel, then makes a zoomed page fit, and then leaves the reader. It never leads
+  back a page.
+- **Panel.** `ReaderPanel` has the small pictures of all pages, the bookmarks and the search. It stands beside the pages,
+  which tell the core their smaller room, and covers them in a window below 768 dp. The core keeps for the device which of
+  the first two was open last.
+- **Small pictures.** `PageOverview` tells the core with `reading.overviewSight` which pages are in sight, and the core
+  loads those while `reading.overview` is followed. The grid follows a turn only while it stands where `Following` has
+  put it, so that it stays where a member has scrolled it.
+- **Bookmarks.** `Marks` sets and removes them, for the reader and for the section Bookmarks. A note is written in a
+  `NoteSheet` in the shell, because the notice that offers it can outlast the reader. What was typed stays there until
+  the server has it.
+- **Ribbon.** `ribbonOf` hangs it into the outer corner of what can be seen of a page. The web app has the same rule in
+  `placeSign`.
+- **Paper.** `Paper` is a color filter on the picture alone, with the values of `ReaderPaper` in the design tokens. The
+  ribbon and the controls are drawn without it.
+- **Jumps.** The core counts them and offers the way back. It reports no position before the member turns a page.
+- **Next issue.** It takes the place of the open one in the stack of pages. The new `ReaderModel` begins before the old
+  one is closed, and the core acts on the one that was opened last.
 - **After a restart.** The page keeps where the member stood and since when. The issue opens there, unless the server
-  knows a later position from another device.
-- **Keys.** While an issue is open the space bar reads on instead of pausing the music. Tab brings the controls back.
+  knows a later position from another device. A page that was only looked at after a jump is opened by a jump again.
+- **Keys.** While an issue is open the space bar reads on instead of pausing the music. Tab brings the controls back. B
+  sets the bookmark, O opens the panel and Backspace leads back after a jump, also while the panel has the focus.
 - **Search by name.** `Found` asks for titles and issues while somebody types, as for the other kinds, and shows the
   core's `message` where issues are missing.
 - **Search for words.** `WordsField` asks only when it is submitted. The pages of all issues are a page of their own,
   `Page.PageSearch`, so Back leads from an issue to the results and from there to the start page.
 - **A found page.** `Page.Reader` names it, and the core then reports no position until the member turns to another
   page. From then on `LeftPage` is there, and after a restart the found page counts no more.
-- **Search in the open issue.** `ReaderSearchList` stands beside the pages, which tell the core their smaller room, and
-  covers them in a window below 768 dp. The core keeps the words until the issue is closed. The page keeps them too, to
-  look for them again after a restart.
+- **Search in the open issue.** `ReaderSearchList` is a tab of the panel. The core keeps the words until the issue is
+  closed. The page keeps them too, to look for them again after a restart.
 - **Text of a page.** It comes from a file and is untrusted. `PassageText` joins its pieces and reads no markup.
 
 ## Audiobooks and podcasts

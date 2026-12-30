@@ -20,6 +20,7 @@ enum class Section(@param:StringRes val title: Int) {
     Playlists(R.string.section_playlists),
     AllMovies(R.string.section_all_movies),
     AllTitles(R.string.section_all_titles),
+    Bookmarks(R.string.section_bookmarks),
     AllAudiobooks(R.string.section_all_audiobooks),
     Authors(R.string.section_authors),
     BookSeries(R.string.section_series),
@@ -47,7 +48,7 @@ enum class Kind(@param:StringRes val title: Int, val key: String?, vararg val se
     Audiobooks(R.string.kind_audiobooks, "audiobooks", Section.Home, Section.AllAudiobooks, Section.Authors, Section.BookSeries),
 
     /** Magazines and newspapers. The core calls them by the name of a library for books. */
-    Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles),
+    Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles, Section.Bookmarks),
     Search(R.string.kind_search, null),
     ;
 

@@ -29,8 +29,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -43,9 +51,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** The lines of a field for a longer text that are in sight before it scrolls. */
+private const val MostLines = 8
+
+/** The Tab key leads out of a field, also one of several lines, which would otherwise take it as a character. */
+@Composable
+private fun Modifier.leftByTab(): Modifier {
+    val focus = LocalFocusManager.current
+    return onPreviewKeyEvent { event ->
+        if (event.key != Key.Tab) return@onPreviewKeyEvent false
+        if (event.type == KeyEventType.KeyDown) focus.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+        true
+    }
+}
+
 /**
- * A field for one line of text. Its [label] stands above it. A field that needs no visible label, such as the search,
- * sets [showLabel] to false and still gives its name to a screen reader. [error] says below the field what is wrong.
+ * A field for one line of text, or for a longer text of at least so many [lines]. Its [label] stands above it. A field that
+ * needs no visible label, such as the search, sets [showLabel] to false and still gives its name to a screen reader. [error]
+ * says below the field what is wrong.
  */
 @Composable
 fun Field(
@@ -58,20 +81,22 @@ fun Field(
     error: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onSubmit: (() -> Unit)? = null,
+    lines: Int = 1,
 ) {
     val interactions = rememberInteractions()
     BasicTextField(
         state,
-        modifier = modifier.fieldSemantics(label, showLabel, error),
+        modifier = modifier.fieldSemantics(label, showLabel, error).then(if (lines > 1) Modifier.leftByTab() else Modifier),
         textStyle = inputStyle(),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onSubmit?.let { submit -> KeyboardActionHandler { submit() } },
-        lineLimits = TextFieldLineLimits.SingleLine,
+        lineLimits = if (lines == 1) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(lines, MostLines),
         interactionSource = interactions,
         cursorBrush = cursor(),
         decorator = { input ->
             FieldFrame(interactions, label.takeIf { showLabel }, error, icon) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val place = Modifier.weight(1f).padding(vertical = if (lines == 1) 0.dp else 12.dp)
+                Box(place, contentAlignment = if (lines == 1) Alignment.CenterStart else Alignment.TopStart) {
                     if (state.text.isEmpty()) Text(placeholder, TextRole.Body, color = BaanderTheme.colors.mutedForeground, cut = true)
                     input()
                 }

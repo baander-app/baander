@@ -67,8 +67,9 @@ enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize)
 
 /**
  * A song, an episode or another item in a list. [number] is its place on an album and [time] its length. The [subtitle]
- * makes room for the [subtitleEnd], which is never cut. Holding the row, or the Menu key, opens [menu]. Controls of the row
- * itself stand at its [start] and its [end].
+ * makes room for the [subtitleEnd], which is never cut. A [note] that somebody has written has two lines below them. A title
+ * whose end matters [wraps]. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
+ * and its [end].
  */
 @Composable
 fun ListRow(
@@ -77,12 +78,14 @@ fun ListRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleEnd: String? = null,
+    note: String? = null,
     number: String? = null,
     time: String? = null,
     isPlaying: Boolean = false,
     isSelected: Boolean = false,
     menu: (@Composable () -> List<MenuItem>)? = null,
     shape: ArtworkShape = ArtworkShape.Square,
+    wraps: Boolean = false,
     start: @Composable RowScope.() -> Unit = {},
     end: @Composable RowScope.() -> Unit = {},
     artwork: (@Composable BoxScope.() -> Unit)? = null,
@@ -119,11 +122,12 @@ fun ListRow(
             Box(Modifier.size(shape.rowSize).clip(form).background(shape.ground), content = artwork)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = true)
+            Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = !wraps)
             Row {
                 if (!subtitle.isNullOrEmpty()) Text(subtitle, TextRole.BodySm, Modifier.weight(1f, fill = false), quiet, cut = true)
                 if (!subtitleEnd.isNullOrEmpty()) Text(subtitleEnd, TextRole.BodySm, color = quiet, cut = true)
             }
+            if (!note.isNullOrEmpty()) PassageText(listOf(PassagePiece(note, isMatch = false)), quiet, lines = 2)
             itemMenu?.Show()
         }
         if (time != null) Text(time, TextRole.MonoSm, color = quiet)

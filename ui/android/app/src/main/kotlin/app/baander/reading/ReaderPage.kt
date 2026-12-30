@@ -3,6 +3,7 @@ package app.baander.reading
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -70,6 +72,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -81,6 +84,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -93,6 +97,7 @@ import app.baander.core.WhileSeen
 import app.baander.design.BaanderTheme
 import app.baander.design.BackBar
 import app.baander.design.Button
+import app.baander.design.ButtonKind
 import app.baander.design.Field
 import app.baander.design.IconButton
 import app.baander.design.Lucide
@@ -100,7 +105,6 @@ import app.baander.design.Radius
 import app.baander.design.StepSlider
 import app.baander.design.Text
 import app.baander.design.TextRole
-import app.baander.design.ToggleButton
 import app.baander.design.below
 import app.baander.design.rememberStepChoice
 import app.baander.viewing.Controls
@@ -112,19 +116,23 @@ import app.baander.viewing.rememberControlsTime
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
-/** An open issue in the whole window. Its controls and Android's bars go away while nobody uses them. */
+/** An open issue in the whole window. Its controls and Android's bars go away while nobody uses them. [onIssue] opens another one in its place. */
 @Composable
-fun ReaderPage(page: Page.Reader, personal: Personal, onBack: () -> Unit) {
+fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> Unit, onBack: () -> Unit) {
     var left by rememberSaveable { mutableStateOf<LeftPage?>(null) }
     val model = remember(page) { personal.reader(page, left) }
     val reader = model.reader
     WhileSeen(model, model::beSeen)
-    if (reader.turned) LaunchedEffect(reader.page) { left = LeftPage(reader.page, System.currentTimeMillis()) }
+    if (reader.isReading) {
+        LaunchedEffect(reader.page, reader.turned, reader.returnPage) {
+            left = if (reader.turned || reader.returnPage > 0) LeftPage(reader.page, System.currentTimeMillis(), isLook = !reader.turned) else null
+        }
+    }
     var window by remember { mutableStateOf(IntSize.Zero) }
     val pixels = LocalDensity.current.density
-    var isSearching by rememberSaveable { mutableStateOf(false) }
-    val isListOver = window.width / pixels < ListBesideFrom.value
-    val beside = if (isSearching && reader.isReading && !isListOver) ListWidth + edgeAtEnd else 0.dp
+    var tab by rememberSaveable { mutableStateOf<PanelTab?>(null) }
+    val isOver = window.width / pixels < PanelBesideFrom.value
+    val beside = if (tab != null && reader.isReading && !isOver) PanelWidth + edgeAtEnd else 0.dp
     LaunchedEffect(model, window, pixels, beside) {
         if (window != IntSize.Zero) model.resize(window.width / pixels - beside.value, window.height / pixels, pixels)
     }
@@ -133,7 +141,7 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onBack: () -> Unit) {
     if (reader.isReading) LaunchedEffect(model) { if (words != model.search.words) model.find(words) }
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onSizeChanged { window = it }) {
         when {
-            reader.isReading -> OpenIssue(model, personal, isSearching, { isSearching = it }, isListOver, beside, onBack) {
+            reader.isReading -> OpenIssue(model, personal, tab, { tab = it }, isOver, beside, onIssue, onBack) {
                 words = it
                 model.find(it)
             }
@@ -148,89 +156,137 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onBack: () -> Unit) {
 private fun OpenIssue(
     model: ReaderModel,
     personal: Personal,
-    isSearching: Boolean,
-    onSearching: (Boolean) -> Unit,
-    isListOver: Boolean,
+    tab: PanelTab?,
+    onTab: (PanelTab?) -> Unit,
+    isOver: Boolean,
     beside: Dp,
+    onIssue: (Page.Reader) -> Unit,
     onBack: () -> Unit,
     onFind: (String) -> Unit,
 ) {
     val reader = model.reader
-    val isCovered = isSearching && isListOver
+    val isCovered = tab != null && isOver
     var isUsingControls by remember { mutableStateOf(false) }
-    val controls = rememberControls(staysFor = isUsingControls, rememberControlsTime(reader.controlsRest))
+    var isChoosingView by rememberSaveable { mutableStateOf(false) }
+    val controls = rememberControls(staysFor = isUsingControls || isChoosingView, rememberControlsTime(reader.controlsRest))
     val pages = remember { FocusRequester() }
     SystemBars(areGone = !controls.isShown && !isCovered)
     // A swipe from an edge of the screen brings Android's bars back, and they go away again with the controls.
     val areBarsThere = WindowInsets.areStatusBarsVisible
     LaunchedEffect(areBarsThere) { if (areBarsThere) controls.touch() }
     LaunchedEffect(model) { snapshotFlow { model.reader.taps }.drop(1).collect { controls.toggle() } }
-    // The keys belong to the pages while neither a control nor the search has them, and once the search is closed.
-    LaunchedEffect(controls.isShown) { if (!isSearching && !isUsingControls) pages.requestFocus() }
-    LaunchedEffect(isSearching) { if (!isSearching) pages.requestFocus() }
-    val list = rememberLazyListState()
+    // The way to the next issue is among them.
+    LaunchedEffect(reader.after) { if (!reader.after) controls.touch() }
+    // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
+    LaunchedEffect(controls.isShown) { if (tab == null && !isUsingControls) pages.requestFocus() }
+    LaunchedEffect(tab == null) { if (tab == null) pages.requestFocus() }
+    // Somebody has opened the panel, and nothing in it has the focus yet.
+    var takesFocus by remember { mutableStateOf(false) }
+    val open = { wanted: PanelTab? ->
+        takesFocus = wanted != null
+        onTab(wanted)
+    }
+    val openPanel = { open(if (tab == null || tab == PanelTab.Search) PanelTab.lastShown(reader.panel) else null) }
+    val openSearch = { open(if (tab == PanelTab.Search) null else PanelTab.Search) }
+    val close = { open(null) }
+    val choose = { page: Int ->
+        model.goTo(page)
+        if (isOver) close()
+    }
+    val found = rememberLazyListState()
+    val bookmarks = rememberLazyListState()
     val scope = rememberCoroutineScope()
     BackHandler(reader.zoom > 1) { model.press("zoomReset") }
-    BackHandler(isSearching) { onSearching(false) }
+    BackHandler(tab != null, close)
     Box(
-        Modifier
-            .fillMaxSize()
-            .padding(end = beside)
-            .below(isCovered)
-            .onPreviewKeyEvent { event ->
-                val bringsControls = event.key == Key.Tab && !controls.isShown
-                if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
-                bringsControls
+        Modifier.fillMaxSize().onKeyEvent { event ->
+            val act = when (event.plainKey) {
+                Key.B -> model::toggleBookmark
+                Key.O -> openPanel
+                Key.Backspace -> model::goBack
+                else -> return@onKeyEvent false
             }
-            .onKeyEvent { event ->
-                val name = nameOf(event) ?: return@onKeyEvent false
-                if (event.type == KeyEventType.KeyDown) model.press(name)
-                true
-            },
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) act()
+            true
+        },
     ) {
-        ReaderStage(model, Modifier.fillMaxSize().readAsPart(1).focusRequester(pages).focusable(), onTouch = pages::requestFocus)
-        var covered by remember { mutableStateOf(0.dp) }
-        AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
-            Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
-                TopBar(model, isSearching, { onSearching(!isSearching) }, onBack, Modifier.align(Alignment.TopCenter).readAsPart(0).keepsThere(controls))
-                TurnButton(model, controls, -1)
-                TurnButton(model, controls, 1)
-                BottomBar(
-                    model,
-                    onDone = pages::requestFocus,
-                    Modifier.align(Alignment.BottomCenter).readAsPart(4).heightOf { covered = it }.keepsThere(controls),
-                )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(end = beside)
+                .below(isCovered)
+                .onPreviewKeyEvent { event ->
+                    val bringsControls = event.key == Key.Tab && !controls.isShown
+                    if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
+                    bringsControls
+                }
+                .onKeyEvent { event ->
+                    val name = nameOf(event.plainKey) ?: return@onKeyEvent false
+                    if (event.type == KeyEventType.KeyDown) model.press(name)
+                    true
+                },
+        ) {
+            var above by remember { mutableStateOf(0.dp) }
+            var below by remember { mutableStateOf(0.dp) }
+            val covered by animateDpAsState(if (controls.isShown) above else 0.dp, tween(120, easing = EaseOut))
+            ReaderStage(model, { covered }, Modifier.fillMaxSize().readAsPart(1).focusRequester(pages).focusable(), onTouch = pages::requestFocus)
+            AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
+                Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
+                    TopBar(
+                        model, tab, openPanel, openSearch, { isChoosingView = true }, onBack,
+                        Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
+                    )
+                    TurnButton(model, controls, -1)
+                    TurnButton(model, controls, 1)
+                    Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
+                        WaysOn(model, controls, onIssue, Modifier.readAsPart(5))
+                        BottomBar(model, onDone = pages::requestFocus, Modifier.readAsPart(6).keepsThere(controls))
+                    }
+                }
+            }
+            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (controls.isShown) below else 0.dp).readAsPart(4))
+        }
+        if (tab != null) {
+            ReaderPanel(
+                tab,
+                {
+                    if (it.key != null && it.key != reader.panel) model.setView("panel", it.key)
+                    onTab(it)
+                },
+                isOver,
+                takesFocus,
+                isTyped = tab == PanelTab.Search && model.search.searchable && model.search.words.isEmpty(),
+                onFocused = { takesFocus = false },
+                close,
+                if (isOver) Modifier.fillMaxSize() else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(beside),
+            ) { first ->
+                // It goes on below Android's bar, which is not always there.
+                val end = PaddingValues(8.dp, 12.dp, 8.dp, 16.dp + edges.asPaddingValues().calculateBottomPadding())
+                when (tab) {
+                    PanelTab.Pages -> PageOverview(model, choose, first, end)
+                    PanelTab.Bookmarks -> IssueBookmarks(model.bookmarks, personal.reading.marks, bookmarks, choose, first, end)
+                    PanelTab.Search -> ReaderSearchList(
+                        model.search,
+                        found,
+                        onFind = {
+                            onFind(it)
+                            scope.launch { found.scrollToItem(0) }
+                        },
+                        choose,
+                        first,
+                        end,
+                    )
+                }
             }
         }
-        Notices(
-            personal,
-            Modifier.align(Alignment.BottomCenter).padding(8.dp).padding(bottom = if (controls.isShown) covered else 0.dp).widthIn(max = 480.dp),
-        )
+        if (isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(edges.asPaddingValues().calculateBottomPadding()))
     }
-    if (isSearching) {
-        Box(Modifier.fillMaxSize(), Alignment.CenterEnd) {
-            ReaderSearchList(
-                model.search,
-                list,
-                isListOver,
-                onFind = {
-                    onFind(it)
-                    scope.launch { list.scrollToItem(0) }
-                },
-                onChoose = {
-                    model.goTo(it)
-                    if (isListOver) onSearching(false)
-                },
-                onClose = { onSearching(false) },
-                if (isListOver) Modifier.fillMaxSize() else Modifier.fillMaxHeight().width(beside),
-            )
-        }
-    }
+    if (isChoosingView) ViewSheet(model) { isChoosingView = false }
 }
 
-/** The search has this place beside the pages in a window of this width, and lies over them in a narrower one. */
-private val ListWidth = 320.dp
-private val ListBesideFrom = 768.dp
+/** The panel has this place beside the pages in a window of this width, and lies over them in a narrower one. */
+private val PanelWidth = 320.dp
+private val PanelBesideFrom = 768.dp
 
 /** What Android and the camera take of the window at the end of a line. */
 private val edgeAtEnd: Dp
@@ -238,14 +294,19 @@ private val edgeAtEnd: Dp
 
 private val fading = tween<Float>(120, easing = EaseOut)
 
+private fun Modifier.noticePlace(above: Dp) = padding(8.dp).padding(bottom = above).widthIn(max = 480.dp)
+
 /** The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. */
 private fun Modifier.readAsPart(number: Int) = semantics {
     isTraversalGroup = true
     traversalIndex = number.toFloat()
 }
 
-/** What a key means to the client core. One with a modifier belongs to Android. */
-private fun nameOf(event: KeyEvent): String? = if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) null else when (event.key) {
+/** A key with a modifier belongs to Android. */
+private val KeyEvent.plainKey get() = key.takeUnless { isCtrlPressed || isAltPressed || isMetaPressed }
+
+/** What a key on the pages means to the client core. */
+private fun nameOf(key: Key?): String? = when (key) {
     Key.DirectionRight -> "right"
     Key.DirectionLeft -> "left"
     Key.DirectionDown -> "down"
@@ -266,7 +327,9 @@ internal val edges: WindowInsets
     @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).union(WindowInsets.ime)
 
 @Composable
-private fun TopBar(model: ReaderModel, isSearching: Boolean, onSearch: () -> Unit, onBack: () -> Unit, modifier: Modifier) {
+private fun TopBar(
+    model: ReaderModel, tab: PanelTab?, onPanel: () -> Unit, onSearch: () -> Unit, onView: () -> Unit, onBack: () -> Unit, modifier: Modifier,
+) {
     val reader = model.reader
     val colors = BaanderTheme.colors
     Row(
@@ -276,37 +339,72 @@ private fun TopBar(model: ReaderModel, isSearching: Boolean, onSearch: () -> Uni
             .drawBehind { drawRect(colors.border, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
             .windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .heightIn(min = 52.dp)
-            .padding(start = 4.dp, end = 8.dp, bottom = 1.dp),
-        Arrangement.spacedBy(4.dp),
-        Alignment.CenterVertically,
+            .padding(start = 4.dp, end = 4.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(Lucide.ChevronLeft, stringResource(R.string.back), onBack)
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(reader.issue?.publication?.title.orEmpty(), TextRole.Body, weight = 600, cut = true, heading = true)
             val issue = reader.issue?.text("issueLine").orEmpty()
             if (issue.isNotEmpty()) Text(issue, TextRole.Caption, color = colors.mutedForeground, cut = true)
         }
-        if (reader.twoPages) ToggleButton(stringResource(R.string.reader_shift_pairs), reader.shifted, model::shiftPairs)
-        ToggleButton(stringResource(R.string.reader_fit_width), reader.fitsWidth, model::switchFit)
-        IconButton(Lucide.Search, stringResource(R.string.reader_search), onSearch, on = isSearching)
+        reader.bookmark?.let { IconButton(Lucide.Bookmark, it.label, model::toggleBookmark, solid = it.set) }
+        IconButton(Lucide.Search, stringResource(R.string.reader_search), onSearch, on = tab == PanelTab.Search)
+        IconButton(Lucide.PanelRight, stringResource(R.string.reader_panel), onPanel, on = tab == PanelTab.Pages || tab == PanelTab.Bookmarks)
+        IconButton(Lucide.Settings2, stringResource(R.string.reader_view), onView)
     }
+}
+
+/** Above the lower bar: the way back after a jump at its start, and at its end the ways to the issues beside this one. */
+@Composable
+private fun WaysOn(model: ReaderModel, controls: Controls, onIssue: (Page.Reader) -> Unit, modifier: Modifier) {
+    val reader = model.reader
+    val neighbors = listOfNotNull(reader.previousIssue, reader.nextIssue)
+    if (reader.returnPage == 0 && neighbors.isEmpty()) return
+    val gap = Arrangement.spacedBy(8.dp)
+    Layout(
+        content = {
+            Box { if (reader.returnPage > 0) WayOn(reader.returnLabel, controls, model::goBack) }
+            Column(verticalArrangement = gap, horizontalAlignment = Alignment.End) {
+                for (neighbor in neighbors) WayOn(neighbor.label, controls) { onIssue(Page.Reader(neighbor.issueId)) }
+            }
+        },
+        modifier.fillMaxWidth().windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).padding(8.dp),
+    ) { ways, window ->
+        val (back, on) = ways.map { it.measure(Constraints(maxWidth = window.maxWidth)) }
+        // In a narrow window they stand below each other.
+        val between = gap.spacing.roundToPx()
+        val isRow = back.width + between + on.width <= window.maxWidth || back.width == 0 || on.width == 0
+        val height = if (isRow) maxOf(back.height, on.height) else back.height + between + on.height
+        layout(window.maxWidth, height) {
+            back.placeRelative(0, if (isRow) height - back.height else 0)
+            on.placeRelative(window.maxWidth - on.width, height - on.height)
+        }
+    }
+}
+
+@Composable
+private fun WayOn(label: String, controls: Controls, onClick: () -> Unit) =
+    OverPages(Modifier.keepsThere(controls)) { Button(label, onClick, kind = ButtonKind.Link) }
+
+/** The surface of a button that lies over the pages. */
+@Composable
+private fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    val shape = RoundedCornerShape(Radius.Md)
+    Box(modifier.background(BaanderTheme.colors.card, shape).border(1.dp, BaanderTheme.colors.border, shape), content = content)
 }
 
 /** Turns to the page before with a [step] of -1, and to the next one with 1. */
 @Composable
 private fun BoxScope.TurnButton(model: ReaderModel, controls: Controls, step: Int) {
     val isNext = step > 0
-    val shape = RoundedCornerShape(Radius.Md)
-    val colors = BaanderTheme.colors
-    Box(
+    OverPages(
         Modifier
             .align(if (isNext) Alignment.CenterEnd else Alignment.CenterStart)
             .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 8.dp)
             .readAsPart(if (isNext) 3 else 2)
-            .keepsThere(controls)
-            .background(colors.card, shape)
-            .border(1.dp, colors.border, shape),
+            .keepsThere(controls),
     ) {
         IconButton(
             if (isNext) Lucide.ChevronRight else Lucide.ChevronLeft,

@@ -2,9 +2,11 @@ package app.baander.reading
 
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import app.baander.Page
 import app.baander.SampleLibrary
@@ -15,6 +17,7 @@ import app.baander.checkAccessibility
 import app.baander.hold
 import app.baander.press
 import app.baander.pressTab
+import app.baander.reading.SampleReading.Companion.NOTE
 import app.baander.search.answerSearches
 import app.baander.turnOnScreenReader
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -49,8 +52,37 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }),
         ReaderFailed("This page could not be loaded.", { press("Harbour Weekly") }, { failed += 12 }),
         ReaderUnreadable("Try again", { press("Harbour Weekly") }, { problems["harbour-53"] = "File not available" }),
+        ReaderBookmarked("Next issue: 7 January 2027", { press("Harbour Weekly"); press("Next page") }, {
+            pages["harbour-53"] = 63
+            bookmarks.getValue("harbour-53")[64] = ""
+        }),
+        ReaderAfterAJump("Back to page 12", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Page 14") }),
+        ReaderAfterAJumpToTheEnd("Next issue: 7 January 2027", {
+            press("Harbour Weekly")
+            onNodeWithContentDescription("Page").performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        }),
+        ReaderPages("Bookmarks", { press("Harbour Weekly"); press("Pages and bookmarks") }, {
+            pages["harbour-53"] = 12
+            bookmarks.getValue("harbour-53")[13] = ""
+        }),
+        ReaderBookmarks("Page 48", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }),
+        ReaderBookmarksNone("No bookmarks yet", { press("Harbour Weekly"); press("Pages and bookmarks"); press("Bookmarks") }, { bookmarks.clear() }),
+        ReaderNotice("Page 12 is bookmarked", { press("Harbour Weekly"); press("Bookmark page 12") }),
+        ReaderNote("Save", {
+            press("Harbour Weekly")
+            press("Bookmark page 12")
+            press("Add a note")
+            onNodeWithContentDescription("Note").performTextInput(NOTE)
+        }),
+        ReaderView("Two where they fit", { press("Harbour Weekly"); press("View") }, { view["paper"] = "warm" }),
+        ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
+        ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
+        ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
         ReaderSearchWithoutText("This issue has no searchable text.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
+        Bookmarks("Page 48", { pressTab("Bookmarks") }),
+        BookmarksNone("No bookmarks yet", { pressTab("Bookmarks") }, { bookmarks.clear() }),
+        BookmarkMenu("Remove the bookmark", { pressTab("Bookmarks"); hold("Harbour Weekly, 24 December 2026, page 7") }),
         PageSearch("4 pages in 2 issues", { find("harbour") }),
         PageSearchNothing(SampleReading.NOT_FOUND, { find("zebra") }),
         LibrarySearch("Search inside the issues", { press("Search"); onNodeWithContentDescription("Search your library").performTextInput("Harbour December") }),
@@ -93,9 +125,15 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
 
     companion object {
         private val onTablet =
-            listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch)
+            listOf(
+                Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
+                Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
+            )
         private val inLargeText =
-            listOf(Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch)
+            listOf(
+                Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
+                Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
+            )
 
         @JvmStatic
         @Parameters(name = "{0}, {1}, dark {2}, {3} percent")

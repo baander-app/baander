@@ -127,7 +127,7 @@ class ReaderSearchTest {
         compose.waitUntil(10_000) { core.last("reading.resize") == """{"width":960.0,"height":800.0,"pixelRatio":1.0}""" }
         find("harbour")
         compose.await("8 pages")
-        assertEquals("Both pages are in sight.", 2, compose.onAllNodes(isSelected() and hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals("Both pages are in sight.", 2, compose.onAllNodes(isSelected() and hasText("Page 1", substring = true)).fetchSemanticsNodes().size)
         compose.press("Page 40")
         awaitPages("Pages 40 and 41 of 64")
         compose.onNodeWithText("8 pages").assertIsDisplayed()

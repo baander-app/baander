@@ -300,28 +300,32 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
 
     /** Every control has its turn, and shows it. */
     fun walk() {
-        val wanted = read.filter { it.isControl && it.isEnabled && !it.waitsBelowPane }.associateBy { it.id }
+        val wanted = read.filter { it.isControl && it.isEnabled && !it.waitsBelowPane }
         compose.runOnIdle {
             view.requestFocusFromTouch()
             val hasFocus = ClassParameter.from(Boolean::class.javaPrimitiveType, true)
             ReflectionHelpers.callInstanceMethod<Unit>(view.viewTreeObserver, "dispatchOnWindowFocusChange", hasFocus)
         }
         val visited = mutableSetOf<Int>()
+        val names = mutableSetOf<String>()
+        // A list that has scrolled meanwhile makes a row again, which then has another number.
+        fun wasVisited(node: SemanticsNode) = node.id in visited || node.isListed && node.spoken in names
         var misses = 0
         while (misses < 3 && visited.size < 200) {
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) compose.runOnIdle { view.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_TAB)) }
             val node = nodes().lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true && it.id != top.id }
             if (node == null || !visited.add(node.id)) {
-                if (visited.containsAll(wanted.keys)) break
+                if (wanted.all(::wasVisited)) break
                 misses++
                 continue
             }
+            names += node.spoken
             // A notice goes away by itself.
             val isBelowNotice = nodes().any { SemanticsProperties.LiveRegion in it.config && it.boundsInRoot.overlaps(node.boundsInRoot) }
             // Some rings are there one picture later.
             if (!isBelowNotice && (1..2).none { isRingSeen(node) }) problems += "no ring: ${node.told}"
         }
-        for ((id, node) in wanted) if (id !in visited) problems += "not reached by Tab: ${node.told}"
+        for (node in wanted) if (!wasVisited(node)) problems += "not reached by Tab: ${node.told}"
     }
 
     /** The rest of a page that a panel covers in part has its turn when the panel is closed. */
@@ -355,6 +359,7 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
     private val SemanticsNode.whole get() = Rect(positionInRoot, size.toSize())
     private val SemanticsNode.isScrolledOut
         get() = whole != boundsInRoot && generateSequence(parent) { it.parent }.any { SemanticsActions.ScrollBy in it.config }
+    private val SemanticsNode.isListed get() = generateSequence(parent) { it.parent }.any { SemanticsActions.ScrollToIndex in it.config }
     private val SemanticsNode.layout: TextLayoutResult?
         get() {
             val ask = config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: return null

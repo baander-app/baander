@@ -10,6 +10,7 @@ import app.baander.core.Shown
 import app.baander.core.dateWords
 import app.baander.core.perform
 import app.baander.core.shown
+import app.baander.listening.Browsed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.JsonObject
 
@@ -31,7 +32,11 @@ class ReadingModel(private val core: ClientCore, private val news: News) {
     fun namedLike(words: String, most: Int) =
         core.shown("search.reading", "q" to words, "titles" to most, "issues" to most, "dates" to dates)
 
-    fun reader(id: String, page: Int, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, id, page, dates, left)
+    /** What the member does with bookmarks, and those in all issues, the newest first. */
+    val marks = Marks(core, news)
+    val bookmarks by lazy { Browsed(core, "reading.allMarks", dates = dates) }
+
+    fun reader(id: String, page: Int, scope: CoroutineScope, left: LeftPage?) = ReaderModel(core, scope, id, page, dates, left, marks)
 
     fun setRead(issue: String, read: Boolean) = news.work { core.perform("reading.setRead", "issueId" to issue, "read" to read) }
 

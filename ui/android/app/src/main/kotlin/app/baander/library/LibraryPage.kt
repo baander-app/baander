@@ -27,6 +27,7 @@ import app.baander.listening.AudiobooksHome
 import app.baander.listening.AuthorsSection
 import app.baander.listening.BookSeriesSection
 import app.baander.listening.PodcastsHome
+import app.baander.reading.BookmarksSection
 import app.baander.reading.ReadingHome
 import app.baander.reading.TitlesSection
 import app.baander.search.SearchPage
@@ -84,7 +85,11 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
         Section.BookSeries -> BookSeriesSection(ways)
         else -> AudiobooksHome(ways, onSection)
     }
-    Kind.Reading -> if (section == Section.AllTitles) TitlesSection(ways) else ReadingHome(ways, onSection)
+    Kind.Reading -> when (section) {
+        Section.AllTitles -> TitlesSection(ways)
+        Section.Bookmarks -> BookmarksSection(ways)
+        else -> ReadingHome(ways, onSection)
+    }
     Kind.Search -> SearchPage(ways.personal.search, ways)
 }
 

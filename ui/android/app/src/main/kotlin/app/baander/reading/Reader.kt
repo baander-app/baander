@@ -14,6 +14,7 @@ import app.baander.core.Item
 import app.baander.core.failing
 import app.baander.core.parametersOf
 import app.baander.core.perform
+import app.baander.core.shown
 import app.baander.core.watch
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -42,11 +43,25 @@ data class Reader(
     val shownText: String = "",
     val before: Boolean = false,
     val after: Boolean = false,
-    /** The member has turned to another page since the issue was opened. */
+    /** The member has turned to the shown page, and has not only looked at it. */
     val turned: Boolean = false,
+    /** The page that the way back after a jump leads to, or 0. "Back to page 12" */
+    val returnPage: Int = 0,
+    val returnLabel: String = "",
+    val bookmark: Bookmark? = null,
+    /** The issues of the title beside this one, while its last or its first page is shown. */
+    val nextIssue: Neighbor? = null,
+    val previousIssue: Neighbor? = null,
     val twoPages: Boolean = false,
     val shifted: Boolean = false,
-    val fitsWidth: Boolean = false,
+    /** What is chosen among the [viewChoices]. */
+    val layout: String = "",
+    val fit: String = "",
+    val paper: String = "",
+    val viewChoices: ViewChoices = ViewChoices(),
+    val viewHeadings: ViewHeadings = ViewHeadings(),
+    /** The part of the panel that was open last on this device, see [PanelTab]. */
+    val panel: String = "",
     val zoom: Double = 1.0,
     /** A page is larger than the window. */
     val movable: Boolean = false,
@@ -82,6 +97,40 @@ data class Reader(
         val problemText: String = "",
         val mayRetry: Boolean = false,
         val text: String = "",
+        val bookmarked: Boolean = false,
+    )
+
+    /** Whether the [page] whose number stands in the page field has a bookmark. "Remove the bookmark of page 40" */
+    @Serializable
+    data class Bookmark(val page: Int, val set: Boolean = false, val note: String = "", val label: String = "")
+
+    /** "Next issue: 24 December 2026" */
+    @Serializable
+    data class Neighbor(val issueId: String, val label: String)
+
+    @Serializable
+    data class ViewChoices(val layout: List<ViewChoice> = emptyList(), val fit: List<ViewChoice> = emptyList(), val paper: List<ViewChoice> = emptyList())
+
+    @Serializable
+    data class ViewHeadings(val layout: String = "", val fit: String = "", val paper: String = "")
+
+    @Serializable
+    data class ViewChoice(val value: String, val label: String)
+}
+
+/** The state `reading.overview`: every page of the issue, also before its small picture is there. */
+@Serializable
+data class Overview(val pages: List<Page> = emptyList(), val current: Int = 0) {
+    /** The server has drawn the [picture] that wide. It is 0 for one that is not there. */
+    @Serializable
+    data class Page(
+        val page: Int,
+        val number: String = "$page",
+        val aspect: Float,
+        val shown: Boolean = false,
+        val bookmarked: Boolean = false,
+        val label: String = "",
+        val picture: Int = 0,
     )
 }
 
@@ -97,13 +146,13 @@ data class ReaderSearch(
     val pages: List<Item> = emptyList(),
 )
 
-/** The page that somebody has turned to before they left the app, and when. Android keeps it. */
-data class LeftPage(val page: Int, val at: Long) : java.io.Serializable
+/** The page that somebody has turned to before they left the app, or has only [looked at][isLook], and when. Android keeps it. */
+data class LeftPage(val page: Int, val at: Long, val isLook: Boolean = false) : java.io.Serializable
 
 /**
  * An issue that is open until [close]. The client core turns, zooms and moves its pages, holds their pictures and reports
- * where the member stands. The issue opens at a [page] that a search has found, or with 0 where the member stopped. After
- * Android has ended the app it opens at the page that was [left], and no longer at the found one.
+ * where the member stands. The issue opens at a [page] that a search or a bookmark has named, or with 0 where the member
+ * stopped. After Android has ended the app it opens at the page that was [left].
  */
 @Stable
 class ReaderModel(
@@ -113,8 +162,11 @@ class ReaderModel(
     page: Int,
     dates: JsonObject,
     private var left: LeftPage?,
+    private val marks: Marks,
 ) : AutoCloseable {
-    private val watched = core.watch<Reader>("reading.reader", "issueId" to id, "page" to page.takeIf { it > 0 && left == null }, "dates" to dates)
+    // Whoever has read on from the named page does not come back to it.
+    private val watched =
+        core.watch<Reader>("reading.reader", "issueId" to id, "page" to page.takeIf { it > 0 && left?.isLook != false }, "dates" to dates)
     private var window: JsonObject? = null
 
     var reader by mutableStateOf(Reader())
@@ -124,14 +176,22 @@ class ReaderModel(
     var search by mutableStateOf(ReaderSearch())
         private set
 
+    /** The small pictures of all pages, while they are [followed][followOverview]. */
+    var overview by mutableStateOf(Overview())
+        private set
+
+    /** The bookmarks in this issue. */
+    val bookmarks = core.shown("reading.marks", "issueId" to id)
+
     private val watching = scope.launch {
         var isNew = true
         watched.failing { Reader("failed", message = it.message) }.collect {
             // Whatever was asked before the core had begun has found no reader.
             if (isNew) window?.let { window -> act("resize", window) }
             isNew = false
-            val page = if (it.isReading) pageToGoBackTo(it) else null
-            if (page == null) reader = it else goTo(page)
+            val left = if (it.isReading) pageToGoBackTo(it) else null
+            // A turn, unlike a jump, makes the page the place where the member stands.
+            if (left == null) reader = it else act("goTo", "page" to left.page, "jump" to left.isLook)
         }
     }
 
@@ -140,11 +200,11 @@ class ReaderModel(
     }
 
     /** Asked once the issue is open. Somebody who has read on elsewhere since they left goes on from there. */
-    private fun pageToGoBackTo(opened: Reader): Int? {
+    private fun pageToGoBackTo(opened: Reader): LeftPage? {
         val left = left ?: return null
         this.left = null
         val saved = opened.issue?.item("reading")?.text("updatedAt").orEmpty()
-        return left.page.takeIf { it != opened.page && (timeOf(saved) ?: 0) <= left.at }
+        return left.takeIf { it.page != opened.page && (timeOf(saved) ?: 0) <= left.at }
     }
 
     private fun timeOf(text: String): Long? = try {
@@ -173,8 +233,25 @@ class ReaderModel(
 
     /** What a key means, as the core names it. */
     fun press(key: String) = act("press", "key" to key)
-    fun switchFit() = act("switchFit")
     fun shiftPairs() = act("shiftPairs")
+
+    /** Back to the page before the last jump. */
+    fun goBack() = act("goBack")
+
+    /** Chooses how the pages look, or which part of the panel comes first. The core keeps it for this device. */
+    fun setView(name: String, value: String) = act("setView", name to value)
+
+    /** Sets the bookmark of the page in the page field, or removes it. */
+    fun toggleBookmark() {
+        val bookmark = reader.bookmark ?: return
+        if (bookmark.set) marks.remove(id, bookmark.page, bookmark.note) else marks.set(id, bookmark.page)
+    }
+
+    /** Keeps the [overview] current for as long as the caller runs. The core loads its pictures only meanwhile. */
+    suspend fun followOverview() = core.watch<Overview>("reading.overview", "issueId" to id).failing { Overview() }.collect { overview = it }
+
+    /** The pages from [first] to [last] are in sight. */
+    fun seeOverview(first: Int, last: Int) = act("overviewSight", "first" to first, "last" to last)
     fun touch(phase: String, finger: Long, x: Float, y: Float, time: Long) =
         act("touch", "phase" to phase, "id" to finger, "x" to x, "y" to y, "time" to time, "mouse" to false)
 

@@ -49,6 +49,7 @@ import app.baander.playing.PlayingPage
 import app.baander.playing.SidePanel
 import app.baander.playing.rememberOpenPart
 import app.baander.playing.rememberQueueOrLyrics
+import app.baander.reading.NoteSheet
 import app.baander.shell.ShellLayout
 import app.baander.shell.Sidebar
 import app.baander.shell.currentShellLayout
@@ -180,6 +181,7 @@ fun Shell(
             }
         }
         PlaylistSheet(personal.picker, personal.news)
+        NoteSheet(personal.reading.marks)
         playing.start?.let { DevicesSheet(playing, { playing.start = null }, it) }
     }
 }

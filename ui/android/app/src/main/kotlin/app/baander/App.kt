@@ -132,6 +132,7 @@ fun App(start: StartModel, appearance: AppearanceModel, personalModels: Personal
                             PersonalPage(
                                 page, place, personal, start, appearance, account, filmPicture,
                                 onOpen = { next -> turn { pages.add(next) } },
+                                onIssue = { next -> turn { pages[pages.lastIndex] = next } },
                                 onBack = { turn { pages.removeLastOrNull() } },
                             )
                         }
@@ -162,6 +163,7 @@ private fun PersonalPage(
     account: Account,
     filmPicture: FilmPicture,
     onOpen: (Page) -> Unit,
+    onIssue: (Page.Reader) -> Unit,
     onBack: () -> Unit,
 ) {
     val onAnotherServer = start::chooseServer
@@ -184,7 +186,7 @@ private fun PersonalPage(
         is Page.PodcastShow -> Inside { PodcastShowPage(remember(page) { personal.podcastShow(page) }, ways, onBack) }
         is Page.PodcastEpisode -> Inside { PodcastEpisodePage(remember(page) { personal.podcastEpisode(page) }, ways, onBack) }
         is Page.PageSearch -> Inside { PageSearchPage(page.words, remember(page) { personal.pageSearch(page) }, ways, onBack) }
-        is Page.Reader -> ReaderPage(page, personal, onBack)
+        is Page.Reader -> ReaderPage(page, personal, onIssue, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
         Page.QualityLimit -> QualityLimitPage(settings, onBack)

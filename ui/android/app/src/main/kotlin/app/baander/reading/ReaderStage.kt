@@ -24,11 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -50,23 +52,27 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
+import app.baander.design.Ribbon
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.below
+import app.baander.design.drawRibbon
 import kotlin.math.roundToInt
 
 /**
  * The pages of the open issue where the client core places them, with those beside them for a finger to pull in. It hands
- * on what the fingers do, and says when one [begins][onTouch].
+ * on what the fingers do, and says when one [begins][onTouch]. The bar over the upper edge has [covered] so much.
  */
 @Composable
-internal fun ReaderStage(model: ReaderModel, modifier: Modifier, onTouch: () -> Unit) {
+internal fun ReaderStage(model: ReaderModel, covered: () -> Dp, modifier: Modifier, onTouch: () -> Unit) {
     val reader = model.reader
     val touched by rememberUpdatedState(onTouch)
     Box(
@@ -78,7 +84,7 @@ internal fun ReaderStage(model: ReaderModel, modifier: Modifier, onTouch: () -> 
                 contentDescription = reader.shownText
             },
     ) {
-        for (sheet in reader.sheets) key(sheet.key) { SheetOfPages(model, sheet, reader.settles) }
+        for (sheet in reader.sheets) key(sheet.key) { SheetOfPages(model, sheet, reader.settles, covered) }
     }
 }
 
@@ -143,8 +149,21 @@ private fun Reader.Sheet.placeOf(page: Reader.Page, sheet: Rect): IntRect {
     return IntRect(left.roundToInt(), sheet.top.roundToInt(), right.roundToInt(), sheet.bottom.roundToInt())
 }
 
+/**
+ * Where the ribbon of a bookmarked [page] hangs in a window of this [width]: in the outer corner of what can be seen of the
+ * page below the [covered] edge. Null when that is too narrow. The [left][isLeft] page of a pair has its corner there.
+ */
+internal fun Density.ribbonOf(page: IntRect, width: Float, isLeft: Boolean, covered: Dp): Offset? {
+    val ribbon = Ribbon.Size.width.toPx()
+    val inset = Ribbon.Inset.toPx()
+    val left = maxOf(page.left.toFloat(), 0f)
+    val right = minOf(page.right.toFloat(), width)
+    if (right - left < ribbon + 2 * inset) return null
+    return Offset(if (isLeft) left + inset else right - inset - ribbon, maxOf(page.top.toFloat(), covered.toPx()))
+}
+
 @Composable
-private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boolean) {
+private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boolean, covered: () -> Dp) {
     val pixels = LocalDensity.current.density
     val target = Rect(Offset(sheet.left, sheet.top) * pixels, Size(sheet.width, sheet.height) * pixels)
     val targetOffset = sheet.offset * pixels
@@ -152,7 +171,7 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
     val movingOffset by animateFloatAsState(targetOffset, settling(settles))
     // An animation is one picture late, also one that jumps. What follows a finger must not be.
     val place = { if (settles) moving else target }
-    val border = BaanderTheme.colors.border
+    val colors = BaanderTheme.colors
     val isShown = sheet.side == 0
     Layout(
         content = {
@@ -171,7 +190,15 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
                 val sides = place()
                 val corner = Offset(sides.left.roundToInt() - 0.5f, sides.top.roundToInt() - 0.5f)
                 val end = Offset(sides.right.roundToInt() + 0.5f, sides.bottom.roundToInt() + 0.5f)
-                drawRect(border, corner, Rect(corner, end).size, style = Stroke(1f))
+                drawRect(colors.border, corner, Rect(corner, end).size, style = Stroke(1f))
+            }
+            .drawWithContent {
+                drawContent()
+                for (page in sheet.pages) {
+                    if (!page.bookmarked) continue
+                    val isLeft = sheet.pages.size > 1 && page == sheet.pages.first()
+                    ribbonOf(sheet.placeOf(page, place()), size.width, isLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
+                }
             }
             .below(!isShown)
             .then(if (isShown) Modifier else Modifier.clearAndSetSemantics {}),
@@ -186,11 +213,11 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
 @Composable
 private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize) {
     val colors = BaanderTheme.colors
-    val picture = pictureOf(model, page, size)
+    val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
+    val picture = pictureOf(model, page.page, drawn, size)
+    val paper = Paper.of(model.reader.paper)
     Box(
-        Modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind {
-            if (picture != null) drawImage(picture, dstSize = IntSize(this.size.width.roundToInt(), this.size.height.roundToInt()), filterQuality = FilterQuality.Low)
-        },
+        Modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind { drawPage(picture, paper) },
         Alignment.Center,
     ) {
         if (page.text.isNotEmpty()) Box(Modifier.fillMaxSize().semantics { text = AnnotatedString(page.text) })
@@ -206,17 +233,25 @@ private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean,
     }
 }
 
+/** The [picture] of a page over the whole place, as it looks on this [paper]. */
+internal fun DrawScope.drawPage(picture: ImageBitmap?, paper: Paper) {
+    if (picture == null) return
+    drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), colorFilter = paper.filter, filterQuality = FilterQuality.Low)
+}
+
 /** While a page is zoomed step by step its picture is made once, a little after the last step. */
 private const val REST = 160L
 
-/** The picture of a page for a place of this [size]. Letters are clear only when a pixel of it is one of the screen, so each size has its own. */
+/**
+ * The picture of a page that the server has [drawn] so wide, or 0, for a place of this [size]. Letters are clear only when a
+ * pixel of it is one of the screen, so each size has its own.
+ */
 @Composable
-private fun pictureOf(model: ReaderModel, page: Reader.Page, size: IntSize): ImageBitmap? {
+internal fun pictureOf(model: ReaderModel, page: Int, drawn: Int, size: IntSize): ImageBitmap? {
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
-    val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
     LaunchedEffect(model, drawn, size) {
         if (drawn == 0 || size.width <= 0 || size.height <= 0) return@LaunchedEffect
-        picture = model.picture(page.page, drawn, size, rest = if (picture == null) 0 else REST) ?: picture
+        picture = model.picture(page, drawn, size, rest = if (picture == null) 0 else REST) ?: picture
     }
     return picture
 }

@@ -37,6 +37,7 @@ import app.baander.design.Lucide
 import app.baander.design.RadioRow
 import app.baander.design.Sheet
 import app.baander.search.wordsAtPauses
+import kotlinx.serialization.json.JsonObject
 
 /** An order of a list, with its [key] in the client core. */
 enum class Order(val key: String, @param:StringRes val title: Int) {
@@ -46,9 +47,12 @@ enum class Order(val key: String, @param:StringRes val title: Int) {
     NewestEpisode("latest_desc", R.string.order_newest_episode),
 }
 
-/** The list [name] of the server, which somebody searches for words and puts into one of the [orders], if there are any. */
+/**
+ * The list [name] of the server, which somebody searches for words and puts into one of the [orders], if there are any. The
+ * core writes its dates with these [dates].
+ */
 @Stable
-class Browsed(private val core: ClientCore, private val name: String, val orders: List<Order> = emptyList()) {
+class Browsed(private val core: ClientCore, private val name: String, val orders: List<Order> = emptyList(), private val dates: JsonObject? = null) {
     val field = TextFieldState()
     var words by mutableStateOf("")
         private set
@@ -57,7 +61,7 @@ class Browsed(private val core: ClientCore, private val name: String, val orders
     var list by mutableStateOf(read())
         private set
 
-    private fun read() = LongList(core, name, "q" to words, "sort" to order?.key, size = 48)
+    private fun read() = LongList(core, name, "q" to words, "sort" to order?.key, "dates" to dates, size = 48)
 
     fun showAllBy(order: Order) {
         field.setTextAndPlaceCursorAtEnd("")

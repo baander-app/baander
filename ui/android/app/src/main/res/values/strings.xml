@@ -36,6 +36,7 @@
     <string name="section_all_titles">All titles</string>
     <string name="section_artists">Artists</string>
     <string name="section_authors">Authors</string>
+    <string name="section_bookmarks">Bookmarks</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_genres">Genres</string>
     <string name="section_home">Home</string>
@@ -166,11 +167,15 @@
     <!-- The pages of an issue. -->
     <string name="reader_opening">Opening the issue…</string>
     <string name="reader_looking">Looking for the file…</string>
+    <!-- The button that opens the panel with the small pictures of all pages and the bookmarks, and the name of its first part. -->
+    <string name="reader_panel">Pages and bookmarks</string>
+    <string name="reader_pages">Pages</string>
+    <!-- The button that opens the search in the open issue. -->
+    <string name="reader_search">Search this issue</string>
+    <!-- How the pages look: the button, and the title of its sheet. -->
+    <string name="reader_view">View</string>
     <!-- Two pages stand side by side, and this moves the pairs by one page. -->
     <string name="reader_shift_pairs">Shift pairs</string>
-    <string name="reader_fit_width">Fit width</string>
-    <!-- The button that opens the search in the open issue, and its title. -->
-    <string name="reader_search">Search this issue</string>
     <string name="reader_next">Next page</string>
     <string name="reader_previous">Previous page</string>
     <!-- The slider and the field at the lower edge, for a screen reader. -->
@@ -182,6 +187,16 @@
     <string name="reader_of">of %1$d</string>
     <!-- The button on a page that could not be loaded, for a screen reader. -->
     <string name="reader_retry_page">Try page %1$d again</string>
+
+    <!-- The bookmarks of a member, and the notes that they write for them. -->
+    <string name="bookmarks_hint">Words in your notes</string>
+    <string name="bookmark_remove">Remove the bookmark</string>
+    <string name="note_add">Add a note</string>
+    <string name="note_edit">Edit the note</string>
+    <string name="note">Note</string>
+    <!-- The title of the sheet in which a note is written: Page 40 -->
+    <string name="note_page">Page %1$d</string>
+    <string name="note_save">Save</string>
 
     <!-- The film or the episode that plays. -->
     <string name="film_backward">Back 10 seconds</string>

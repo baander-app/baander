@@ -13,12 +13,15 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -105,6 +108,7 @@ class ReaderFlowTest {
         compose.activity.turnOnScreenReader()
         open(shown = "Pages 12 and 13 of 64")
         for (page in 12..13) compose.onNodeWithText("${SampleReading.headlineOf(page)}.", substring = true).assertIsDisplayed()
+        compose.press("View")
         compose.press("Shift pairs")
         awaitPages("Pages 11 and 12 of 64")
         // The pages have the whole window.
@@ -116,6 +120,7 @@ class ReaderFlowTest {
     fun anUprightTabletShowsOnePage() {
         open()
         assertFalse(isThere("Pages 12 and 13 of 64"))
+        compose.press("View")
         assertEquals(0, compose.onAllNodes(hasText("Shift pairs")).fetchSemanticsNodes().size)
     }
 
@@ -238,7 +243,20 @@ class ReaderFlowTest {
         open(textSize = 2f)
         for (label in listOf("Previous page", "Next page", "Page", "Page number")) compose.onNodeWithContentDescription(label).assertIsDisplayed()
         compose.onNodeWithText("of 64").assertIsDisplayed()
-        compose.onNodeWithText("Fit width").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-hdpi")
+    fun theUpperBarOfANarrowPhoneKeepsOneRow() {
+        compose.activity.turnOnScreenReader()
+        open(textSize = 2f)
+        val controls = listOf("Back", "Bookmark page 12", "Search this issue", "Pages and bookmarks", "View").map {
+            compose.onNodeWithContentDescription(it).assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).getUnclippedBoundsInRoot()
+        }
+        assertEquals("in one row", 1, controls.map { it.top }.distinct().size)
+        assertTrue("beside each other", controls.zipWithNext().all { (one, next) -> one.right <= next.left })
+        val name = compose.onNodeWithText("Harbour Weekly").getUnclippedBoundsInRoot()
+        assertTrue("with a part of the name", name.right - name.left > 80.dp)
     }
 
     private val field get() = compose.onNode(hasSetTextAction())
@@ -262,7 +280,6 @@ class ReaderFlowTest {
         field.assertTextContains("40")
 
         type("7")
-        compose.press("Fit width")
         pages("Page 40 of 64").performTouchInput { click(center) }
         awaitPages("Page 7 of 64")
     }

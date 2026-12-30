@@ -2,8 +2,11 @@ package app.baander.reading
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -71,8 +74,33 @@ class ReadingRestorationTest {
         readToPage14()
         returnInANewProcess()
         awaitPages("Page 14 of 64")
+        assertEquals("The member stands there, and has not only looked at it.", """{"page":14,"jump":false}""", app.core.last("reading.goTo"))
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.await("Continue reading")
+    }
+
+    @Test
+    fun aPageThatWasOnlyLookedAtIsLookedAtAgain() {
+        readToPage14()
+        compose.press("Pages and bookmarks")
+        compose.press("Page 16")
+        compose.await("Back to page 14")
+        returnInANewProcess { pages["harbour-53"] = 14 }
+        awaitPages("Page 16 of 64")
+        assertEquals("""{"page":16,"jump":true}""", app.core.last("reading.goTo"))
+        compose.press("Back to page 14")
+        awaitPages("Page 14 of 64")
+    }
+
+    @Test
+    fun thePanelComesBackWithItsPart() {
+        openReading()
+        compose.press("Harbour Weekly")
+        compose.press("Pages and bookmarks")
+        compose.press("Bookmarks")
+        returnInANewProcess()
+        compose.await("Page 48")
+        compose.onNode(hasText("Bookmarks") and isSelectable()).assertIsSelected()
     }
 
     @Test

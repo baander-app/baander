@@ -7,9 +7,14 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
@@ -187,6 +192,60 @@ class ReadingFlowTest {
         compose.pressTab("All titles")
         compose.press("Garden Almanac")
         compose.await("This issue is no longer in your libraries.")
+    }
+
+    private fun bookmark(page: Int, issue: String, note: String = "") =
+        compose.onNodeWithContentDescription("Harbour Weekly, $issue, page $page${if (note.isEmpty()) "" else ", $note"}")
+
+    @Test
+    fun theBookmarksOfAllIssuesOpenTheirPages() {
+        open()
+        compose.pressTab("Bookmarks")
+        bookmark(48, "31 December 2026", SampleReading.NOTE).assertIsDisplayed()
+        bookmark(7, "24 December 2026").performClick()
+        compose.waitUntil(10_000) { openIssue() == "harbour-52" }
+        assertTrue(""""page":7""" in core.following.last { it.startsWith("reading.reader ") })
+        back()
+
+        bookmark(7, "24 December 2026").performTouchInput { longClick() }
+        compose.press("Details")
+        compose.await("No. 52 · 64 pages")
+    }
+
+    @Test
+    fun theBookmarksAreFoundByTheWordsOfTheirNotes() {
+        open()
+        compose.pressTab("Bookmarks")
+        val field = compose.onNodeWithContentDescription("Words in your notes")
+        field.performTextInput("ove about")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Page 48")).fetchSemanticsNodes().isEmpty() }
+        compose.await("Page 2")
+        field.performTextInput(" zebras")
+        compose.await("No bookmark has these words.")
+
+        reading.bookmarks.clear()
+        field.performTextClearance()
+        compose.await("No bookmarks yet. Press Bookmark while you read a page.")
+        field.assertDoesNotExist()
+    }
+
+    @Test
+    fun aBookmarkOfAnyIssueIsRemovedOrGetsANote() {
+        open()
+        compose.pressTab("Bookmarks")
+        bookmark(48, "31 December 2026", SampleReading.NOTE).performTouchInput { longClick() }
+        compose.press("Remove the bookmark")
+        assertEquals("""{"issueId":"harbour-53","page":48,"note":"${SampleReading.NOTE}"}""", core.last("reading.removeMark"))
+        compose.waitUntil(10_000) { compose.onAllNodes(hasText("Page 48")).fetchSemanticsNodes().isEmpty() }
+        compose.press("Undo")
+        compose.await("Page 48")
+
+        bookmark(9, "31 December 2026").performTouchInput { longClick() }
+        compose.press("Add a note")
+        compose.onNodeWithContentDescription("Note").performTextInput("For Preben")
+        compose.press("Save")
+        compose.await("The note was saved")
+        bookmark(9, "31 December 2026", "For Preben").assertIsDisplayed()
     }
 
     @Test

@@ -46,6 +46,10 @@ class LongList(
     var total by mutableStateOf<Int?>(null)
         private set
 
+    /** What the core says of the list besides its rows. */
+    var value by mutableStateOf<Item?>(null)
+        private set
+
     /** Why a part that is to be seen is missing. */
     val problem: Problem? by derivedStateOf { problems.values.firstOrNull() }
 
@@ -104,6 +108,7 @@ class LongList(
         problems -= part
         parts[part] = reading.rows
         total = reading.total
+        value = reading.value
         remember(part + 1, reading)
     }
 

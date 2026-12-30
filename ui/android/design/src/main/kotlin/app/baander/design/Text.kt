@@ -71,14 +71,14 @@ fun Text(
 
 /** A text in pieces, of which those that match are bold and stand out of the quiet [color]. */
 @Composable
-internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier) {
+internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) {
     val role = TextRole.BodySm
     val match = SpanStyle(BaanderTheme.colors.foreground, fontWeight = FontWeight.Bold)
     val text = remember(pieces, match) {
         buildAnnotatedString { for (piece in pieces) if (piece.isMatch) withStyle(match) { append(piece.text) } else append(piece.text) }
     }
     val rules = remember(text) { scriptRules(text.text) }
-    BasicText(text, modifier, role.style(rules).copy(color = color))
+    BasicText(text, modifier, role.style(rules).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines)
 }
 
 /** A part of a text. One with an [address] is a link that leads there. */

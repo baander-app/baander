@@ -2,6 +2,7 @@ package app.baander
 
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.inspector.WindowInspector
 import android.view.View
 import android.view.ViewGroup
@@ -72,6 +73,15 @@ fun ComposeTestRule.pressTab(label: String) {
 
 fun ComposeTestRule.hold(label: String) {
     find(label).performTouchInput { longClick() }
+    waitForIdle()
+}
+
+/** As Android gives a key to the window on top. */
+fun ComposeTestRule.pressKey(code: Int, isShift: Boolean = false) {
+    for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+        val event = KeyEvent(0, 0, action, code, 0, if (isShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
+        runOnIdle { WindowInspector.getGlobalWindowViews().last().dispatchKeyEvent(event) }
+    }
     waitForIdle()
 }
 

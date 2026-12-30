@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import app.baander.FakeCore
 import app.baander.SampleLibrary
 import app.baander.TestApp
+import app.baander.client.ClientFailure
 import java.io.ByteArrayOutputStream
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -40,6 +41,14 @@ class SampleReading(private val core: FakeCore) {
     /** The pages that could not be loaded. */
     val failed = mutableSetOf<Int>()
 
+    /** The notes of the bookmarks, by the page and the issue. */
+    val bookmarks = mutableMapOf(
+        "harbour-53" to sortedMapOf(9 to "", 48 to NOTE), "harbour-52" to sortedMapOf(7 to ""), "garden" to sortedMapOf(2 to "Ask Ove about the pear tree"),
+    )
+
+    /** Why the server changes no bookmark. */
+    var refusal: String? = null
+
     /** When the server heard of the member's page last. The clock of a test begins in 1970. */
     var updatedAt = "1970-01-01T00:00:00+00:00"
 
@@ -49,7 +58,12 @@ class SampleReading(private val core: FakeCore) {
     private var height = 0f
     var page = 1
     private var zoom = 1.0
-    private var fitsWidth = false
+
+    /** The pages before each jump. */
+    private val jumps = mutableListOf<Int>()
+
+    /** How the pages of every issue look, and which part of the panel was open last. */
+    val view = mutableMapOf("layout" to "automatic", "fit" to "page", "paper" to "printed", "panel" to "pages")
     private var shifted = false
     private var settles = false
     private var taps = 0
@@ -67,6 +81,7 @@ class SampleReading(private val core: FakeCore) {
         SampleLibrary.into(app)
         serveLists()
         serveReader()
+        serveMarks()
         serveSearches()
         for (issue in issues) core.pictures["/fronts/${issue.id}"] = front(issue)
         core.pageOf = { picture(it) }
@@ -113,6 +128,7 @@ class SampleReading(private val core: FakeCore) {
                 open = asked
                 page = asked["page"]?.jsonPrimitive?.int ?: pages[issue.id] ?: 1
                 turned = false
+                jumps.clear()
             }
             state(issue)
         }
@@ -129,10 +145,21 @@ class SampleReading(private val core: FakeCore) {
         act("turn") { turn(it.text("step").toInt()) }
         act("goTo") {
             val wanted = it.text("page").toInt().coerceIn(1, COUNT)
-            turned = turned || wanted != page
+            if (it["jump"]?.jsonPrimitive?.content == "false") {
+                turned = turned || wanted != page
+            } else if (wanted !in inSight()) {
+                jumps += page
+                turned = false
+            }
             page = wanted
             settles = false
         }
+        act("goBack") {
+            page = jumps.removeLastOrNull() ?: page
+            turned = false
+        }
+        act("setView") { for ((name, value) in it) view[name] = value.jsonPrimitive.content }
+        act("overviewSight") {}
         act("press") {
             when (it.text("key")) {
                 "right", "pageDown" -> turn(1)
@@ -140,12 +167,63 @@ class SampleReading(private val core: FakeCore) {
                 "zoomReset" -> zoom = 1.0
             }
         }
-        act("switchFit") { fitsWidth = !fitsWidth }
         act("shiftPairs") { shifted = !shifted }
         act("retryPage") { failed -= it.text("page").toInt() }
         act("touch") {}
         act("find") { words = it.text("q") }
     }
+
+    private fun serveMarks() = with(core) {
+        serve("reading.overview") { asked ->
+            val marked = bookmarks[asked.text("issueId")].orEmpty()
+            val rows = (1..COUNT).joinToString {
+                val label = "Page $it${if (it in marked) ", bookmarked" else ""}"
+                """{"key":"$it","page":$it,"number":"$it","aspect":${if (it == WIDE) 2 * A4 else A4},"shown":${it in inSight()},"bookmarked":${it in marked},"label":"$label",
+                    "picture":${if (it in failed) 0 else 240},"failed":${it in failed}}"""
+            }
+            """{"loading":false,"current":$page,"pages":[$rows]}"""
+        }
+        serve("reading.marks") { asked ->
+            val id = asked.text("issueId")
+            val rows = bookmarks[id].orEmpty().map { (page, note) -> mark(id, page, note, "Bookmark, page $page") }
+            marks(rows, "No bookmarks yet. Press Bookmark while you read a page.")
+        }
+        serve("reading.allMarks") { asked ->
+            val words = asked.text("q")
+            val found = issues.flatMap { issue -> bookmarks[issue.id].orEmpty().filterValues { it.contains(words, ignoreCase = true) }.map { issue to it } }
+            val rows = found.map { (issue, bookmark) ->
+                val (page, note) = bookmark
+                val name = nameOf(issue)
+                mark(issue.id, page, note, "$name, page $page", ""","issueName":"$name","coverUrl":"/fronts/${issue.id}"""")
+            }
+            marks(rows, if (words.isEmpty()) "No bookmarks yet. Press Bookmark while you read a page." else "No bookmark has these words.")
+        }
+        fun change(name: String, change: (id: String, page: Int, note: String?) -> String) = answer("reading.$name") { asked ->
+            refusal?.let { throw ClientFailure(it, "server_error", 500) }
+            change(asked.text("issueId"), asked.text("page").toInt(), asked["note"]?.jsonPrimitive?.content).also { changed() }
+        }
+        change("setBookmark") { id, page, note ->
+            val own = bookmarks.getOrPut(id) { sortedMapOf() }
+            val message = when {
+                note == null -> "Page $page is bookmarked"
+                note.isEmpty() -> "The note was removed"
+                else -> "The note was saved"
+            }
+            own[page] = note ?: own[page].orEmpty()
+            """{"page":$page,"message":"$message"}"""
+        }
+        change("removeMark") { id, page, _ ->
+            val note = bookmarks[id]?.remove(page).orEmpty()
+            """{"page":$page,"message":"The bookmark of page $page was removed","restore":{"issueId":"$id","page":$page,"note":"$note","restores":true}}"""
+        }
+    }
+
+    private fun mark(id: String, page: Int, note: String, label: String, more: String = "") =
+        """{"key":"$id/bookmark-$page","markId":"$id-$page","issueId":"$id","page":$page,"openPage":${minOf(page, COUNT)},"kind":"bookmark","title":"Page $page",
+            "note":"$note","text":"$note","label":"$label${if (note.isEmpty()) "" else ", $note"}","shown":${id == open?.text("issueId") && page in inSight()}$more}"""
+
+    private fun marks(rows: List<String>, message: String) =
+        """{"rows":[${rows.joinToString()}],"total":${rows.size},"value":{"message":"${if (rows.isEmpty()) message else ""}"}}"""
 
     private fun serveSearches() = with(core) {
         serve("reading.search") { asked ->
@@ -163,9 +241,8 @@ class SampleReading(private val core: FakeCore) {
                 shown.isEmpty() -> NOT_FOUND
                 else -> "${shown.size} pages"
             }
-            val inSight = spreads().first { page in it }
             """{"searchable":$hasText,"words":"$words","loading":false,"failed":${isSearchBroken && words.isNotEmpty()},"message":"$message",
-                "pages":[${shown.joinToString { foundPage(it, isShown = it in inSight) }}]}"""
+                "pages":[${shown.joinToString { foundPage(it, isShown = it in inSight()) }}]}"""
         }
         serve("search.reading") { asked ->
             val words = asked.text("q")
@@ -204,8 +281,11 @@ class SampleReading(private val core: FakeCore) {
         turned = true
     }
 
+    private val hasPairs get() = view["layout"] == "two" || view["layout"] == "automatic" && width >= 900
+    private fun inSight() = spreads().first { page in it }
+
     private fun spreads(): List<List<Int>> = when {
-        width < 900 -> (1..COUNT).map { listOf(it) }
+        !hasPairs -> (1..COUNT).map { listOf(it) }
         shifted -> (1..COUNT).chunked(2)
         else -> listOf(listOf(1)) + (2..COUNT).chunked(2)
     }
@@ -217,21 +297,37 @@ class SampleReading(private val core: FakeCore) {
         val at = all.indexOfFirst { page in it }
         val shown = all[at]
         val text = if (shown.size == 1) "Page ${shown[0]}" else "Pages ${shown[0]} and ${shown[1]}"
-        val sheets = if (width == 0f) emptyList() else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side) } }
-        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
-            "twoPages":${width >= 900},"shifted":$shifted,"fitsWidth":$fitsWidth,"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
+        val marked = bookmarks[issue.id].orEmpty()
+        val signs = shown.filter { it in marked }
+        val sign = when (signs.size) {
+            0 -> ""
+            shown.size -> if (shown.size == 1) ", bookmarked" else ", both bookmarked"
+            else -> ", page ${signs[0]} bookmarked"
+        }
+        val label = if (page in marked) "Remove the bookmark of page $page" else "Bookmark page $page"
+        val place = harbour.indexOf(issue)
+        val next = harbour.getOrNull(place - 1).takeIf { at == all.lastIndex }
+        val previous = harbour.getOrNull(place + 1).takeIf { at == 0 && place >= 0 }
+        fun neighbor(issue: Issue?, words: String) = issue?.let { """{"issueId":"${it.id}","name":"${it.name}","label":"$words: ${it.name}"}""" }
+        val sheets = if (width == 0f) emptyList() else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side, marked.keys) } }
+        return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
+            "bookmark":{"page":$page,"set":${page in marked},"note":"${marked[page].orEmpty()}","label":"$label","pending":false},
+            "returnPage":${jumps.lastOrNull() ?: 0},"returnLabel":"${jumps.lastOrNull()?.let { "Back to page $it" }.orEmpty()}",
+            "nextIssue":${neighbor(next, "Next issue")},"previousIssue":${neighbor(previous, "Previous issue")},
+            ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":$VIEW_CHOICES,"viewHeadings":{"layout":"Pages","fit":"Size","paper":"Paper"},"noteLimit":2000,
+            "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
             "controlsRest":3000,"sheets":[${sheets.joinToString()}]}"""
     }
 
-    private fun sheet(pages: List<Int>, side: Int): String {
+    private fun sheet(pages: List<Int>, side: Int, marked: Set<Int>): String {
         val ratio = pages.size * A4
-        val wide = (if (fitsWidth) width else minOf(width, height * ratio)) * zoom.toFloat()
+        val wide = (if (view["fit"] == "width") width else minOf(width, height * ratio)) * zoom.toFloat()
         val high = wide / ratio
         val each = wide / pages.size
         val drawn = pages.withIndex().joinToString { (index, page) ->
             val problem = if (page in failed) ""","problemText":"This page could not be loaded.","mayRetry":true""" else ""","picture":1600"""
             val words = if (side == 0) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
-            """{"page":$page,"left":${index * each},"width":$each$problem$words}"""
+            """{"page":$page,"left":${index * each},"width":$each,"bookmarked":${page in marked}$problem$words}"""
         }
         return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${side * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
             "width":$wide,"height":$high,"pages":[$drawn]}"""
@@ -247,6 +343,7 @@ class SampleReading(private val core: FakeCore) {
             "unreadText":"${if (own.size > 1 && unread > 0) "$unread unread" else ""}","isRead":${unread == 0},"opensIssueId":"${if (own.size == 1) newest.id else ""}"}"""
     }
 
+    private fun nameOf(issue: Issue) = listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()
     private fun lineOf(issue: Issue) = issue.name.takeIf { it != issue.title }.orEmpty()
 
     private fun row(issue: Issue): String {
@@ -259,7 +356,7 @@ class SampleReading(private val core: FakeCore) {
         )
         return """{"publicId":"${issue.id}","publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
             "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}",
-            "designationLine":"${listOf(lineOf(issue), issue.caption).filter { it.isNotEmpty() }.joinToString(" · ")}","fullName":"${listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()}",
+            "designationLine":"${listOf(lineOf(issue), issue.caption).filter { it.isNotEmpty() }.joinToString(" · ")}","fullName":"${nameOf(issue)}",
             "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page == null) "Open" else "Continue"}",
             "factsLine":"${listOf(issue.caption, "$COUNT pages", progress).filter { it.isNotEmpty() }.joinToString(" · ")}","readMarks":[${marks.joinToString()}],
             "reading":{"page":$page,"updatedAt":"$updatedAt"}}"""
@@ -269,6 +366,13 @@ class SampleReading(private val core: FakeCore) {
         const val COUNT = 64
         private const val A4 = 210f / 297
         const val NOT_FOUND = "No page has these words."
+        const val NOTE = "Show Ghita the new reading room before we go to the harbour in the spring, and bring the old photographs of the ferry quay along"
+
+        /** A page that is as wide as two. */
+        private const val WIDE = 15
+        private const val VIEW_CHOICES = """{"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
+            "fit":[{"value":"page","label":"Fit page"},{"value":"width","label":"Fit width"}],
+            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]}"""
 
         /** The texts around a word that was found, one of them with what would be markup elsewhere. */
         private val PASSAGES = listOf(

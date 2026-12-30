@@ -1,0 +1,300 @@
+package app.baander.reading
+
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import app.baander.TestApp
+import app.baander.await
+import app.baander.awaitGone
+import app.baander.hold
+import app.baander.press
+import app.baander.pressKey
+import app.baander.turnOnScreenReader
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The bookmarks and the small pages of an open issue, the way back after a jump, and how the pages look. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w412dp-h892dp-hdpi")
+class ReaderPanelTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val app = TestApp()
+    private val core = app.core
+    private val reading = SampleReading(core).also { it.into(app) }
+
+    private fun open(shown: String = "Page 12 of 64") {
+        compose.activity.turnOnScreenReader()
+        compose.setContent { app.Content() }
+        compose.await("Recently played")
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages(shown)
+    }
+
+    private fun count(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
+    private fun isThere(label: String) = count(hasContentDescription(label)) > 0
+    private fun awaitPages(shown: String) = compose.waitUntil(shown, 10_000) { isThere(shown) }
+    private fun back() = compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }.also { compose.waitForIdle() }
+    private fun tab(name: String) = compose.onNode(hasText(name) and isSelectable())
+    private fun views() = core.calls.filter { it.startsWith("reading.setView ") }.map { it.substringAfter(' ') }
+
+    /** The issue of the reader that is open. */
+    private fun openIssue() = core.following.last { it.startsWith("reading.reader ") }.substringAfter("\"issueId\":\"").substringBefore('"')
+
+    @Test
+    fun aPressSetsTheBookmarkOfTheShownPageAndAnotherOneRemovesIt() {
+        open()
+        compose.press("Bookmark page 12")
+        assertEquals("""{"issueId":"harbour-53","page":12}""", core.last("reading.setBookmark"))
+        awaitPages("Page 12 of 64, bookmarked")
+        compose.await("Page 12 is bookmarked")
+
+        compose.press("Remove the bookmark of page 12")
+        assertEquals("""{"issueId":"harbour-53","page":12,"note":""}""", core.last("reading.removeMark"))
+        awaitPages("Page 12 of 64")
+        compose.await("The bookmark of page 12 was removed")
+        compose.press("Undo")
+        awaitPages("Page 12 of 64, bookmarked")
+    }
+
+    @Test
+    fun aRefusedBookmarkSaysWhy() {
+        reading.refusal = "This issue has too many bookmarks."
+        open()
+        compose.press("Bookmark page 12")
+        compose.await("This issue has too many bookmarks.")
+        assertFalse(isThere("Page 12 of 64, bookmarked"))
+    }
+
+    @Test
+    fun theNoticeLeadsToANoteThatStaysTypedUntilTheServerHasIt() {
+        open()
+        compose.press("Bookmark page 12")
+        compose.press("Add a note")
+        compose.onNode(isDialog()).assertExists()
+        compose.onNodeWithText("Page 12").assertIsDisplayed()
+        val field = compose.onNodeWithContentDescription("Note")
+        field.assertIsFocused()
+        field.performTextInput("Tell Ghita\nabout this")
+        reading.refusal = "The note could not be saved. Try again."
+        compose.press("Save")
+        compose.await("The note could not be saved. Try again.")
+        field.assertTextContains("Tell Ghita\nabout this")
+
+        reading.refusal = null
+        compose.press("Save")
+        compose.awaitGone("Save")
+        assertEquals("""{"issueId":"harbour-53","page":12,"note":"Tell Ghita\nabout this"}""", core.last("reading.setBookmark"))
+    }
+
+    @Test
+    fun cancelAndBackLeaveANoteAsItWas() {
+        open()
+        compose.press("Pages and bookmarks")
+        tab("Bookmarks").performClick()
+        for (leave in listOf({ compose.press("Cancel") }, { compose.pressKey(KeyEvent.KEYCODE_ESCAPE) })) {
+            compose.hold("Bookmark, page 48, ${SampleReading.NOTE}")
+            compose.press("Edit the note")
+            val field = compose.onNodeWithContentDescription("Note")
+            field.assertTextContains(SampleReading.NOTE)
+            field.performTextClearance()
+            leave()
+            compose.awaitGone("Save")
+        }
+        assertEquals(null, core.last("reading.setBookmark"))
+        assertTrue("The panel is still open.", isThere("Bookmark, page 48, ${SampleReading.NOTE}"))
+    }
+
+    @Test
+    fun aBookmarkOpensItsPageAndOnAPhoneThePanelMakesRoomForIt() {
+        open()
+        compose.press("Pages and bookmarks")
+        tab("Pages").assertIsSelected()
+        tab("Bookmarks").performClick()
+        compose.press("Bookmark, page 48, ${SampleReading.NOTE}")
+        awaitPages("Page 48 of 64, bookmarked")
+        assertEquals("""{"page":48}""", core.last("reading.goTo"))
+        assertEquals("Nothing of the panel is left.", 0, count(hasText("Bookmarks") and isSelectable()))
+
+        // It opens where it was last.
+        assertEquals(listOf("""{"panel":"bookmarks"}"""), views())
+        compose.press("Pages and bookmarks")
+        tab("Bookmarks").assertIsSelected()
+        compose.onNodeWithContentDescription("Bookmark, page 48, ${SampleReading.NOTE}").assertIsSelected()
+    }
+
+    @Test
+    fun aBookmarkThatIsRemovedInThePanelComesBackWithItsNote() {
+        open()
+        compose.press("Pages and bookmarks")
+        tab("Bookmarks").performClick()
+        // A screen reader offers the menu as an action of the row.
+        val hold = compose.onNodeWithContentDescription("Bookmark, page 48, ${SampleReading.NOTE}")
+        assertEquals("Open menu", hold.fetchSemanticsNode().config[SemanticsActions.OnLongClick].label)
+        hold.performSemanticsAction(SemanticsActions.OnLongClick)
+        compose.press("Remove the bookmark")
+        compose.waitUntil(10_000) { !isThere("Bookmark, page 48, ${SampleReading.NOTE}") }
+        compose.press("Undo")
+        compose.waitUntil(10_000) { isThere("Bookmark, page 48, ${SampleReading.NOTE}") }
+    }
+
+    @Test
+    fun anIssueWithoutBookmarksSaysHowToSetOne() {
+        reading.bookmarks.clear()
+        open()
+        compose.press("Pages and bookmarks")
+        tab("Bookmarks").performClick()
+        compose.await("No bookmarks yet. Press Bookmark while you read a page.")
+    }
+
+    @Test
+    fun theSmallPagesOpenAroundTheShownOneAndOnlyThoseInSightAreAskedFor() {
+        open()
+        compose.press("Pages and bookmarks")
+        compose.waitUntil(10_000) { core.last("reading.overviewSight") != null }
+        compose.onNodeWithContentDescription("Page 12").assertIsDisplayed().assertIsSelected()
+        val (first, last) = Regex("""\d+""").findAll(core.last("reading.overviewSight")!!).map { it.value.toInt() }.toList()
+        assertTrue("$first to $last around 12", first in 3..11 && last in 13..22)
+        val asked = core.calls.filter { it.startsWith("reading.picture ") && "240" in it }.map { it.substringAfter("\"page\":").substringBefore(',').toInt() }
+        assertTrue("$asked", asked.isNotEmpty() && asked.all { it in 1..24 })
+
+        val middle = compose.onNodeWithContentDescription("Page 12").fetchSemanticsNode().boundsInRoot.center.y / compose.density.density
+        assertEquals("The shown page is in the middle.", 892f / 2, middle, 120f)
+        compose.press("Page 14")
+        awaitPages("Page 14 of 64")
+        assertEquals("""{"page":14}""", core.last("reading.goTo"))
+        compose.waitUntil("The core loads no more of them.", 10_000) { core.following.none { it.startsWith("reading.overview ") } }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun besideThePagesTheSmallOnesFollowATurnUntilSomebodyScrollsThem() {
+        open("Pages 12 and 13 of 64")
+        compose.press("Pages and bookmarks")
+        compose.waitUntil(10_000) { core.last("reading.resize") == """{"width":960.0,"height":800.0,"pixelRatio":1.0}""" }
+        assertEquals("Both pages are in sight.", 2, count(isSelected() and hasContentDescription("Page 1", substring = true)))
+        compose.onNodeWithContentDescription("Pages and bookmarks").assertIsOn()
+        repeat(6) { compose.press("Next page") }
+        awaitPages("Pages 24 and 25 of 64")
+        compose.onNodeWithContentDescription("Page 24").assertIsDisplayed()
+
+        compose.onAllNodes(hasScrollToIndexAction()).onFirst().performScrollToIndex(0)
+        repeat(2) { compose.press("Next page") }
+        awaitPages("Pages 28 and 29 of 64")
+        compose.onNodeWithContentDescription("Page 1").assertIsDisplayed()
+        assertFalse(isThere("Page 28"))
+
+        // A press on the button that is on closes the panel, and one on the other changes what it shows.
+        compose.press("Search this issue")
+        tab("Search").assertIsSelected()
+        compose.onNodeWithContentDescription("Pages and bookmarks").assertIsOff()
+        compose.press("Pages and bookmarks")
+        compose.press("Pages and bookmarks")
+        assertEquals(0, count(hasText("Bookmarks") and isSelectable()))
+    }
+
+    @Test
+    fun afterAJumpOnePressLeadsBack() {
+        open()
+        compose.press("Next page")
+        awaitPages("Page 13 of 64")
+        assertEquals(0, count(hasText("Back to page", substring = true)))
+        compose.press("Pages and bookmarks")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(59)
+        compose.press("Page 60")
+        awaitPages("Page 60 of 64")
+        compose.press("Next page")
+        compose.press("Back to page 13")
+        assertEquals("{}", core.last("reading.goBack"))
+        awaitPages("Page 13 of 64")
+        assertEquals(0, count(hasText("Back to page", substring = true)))
+    }
+
+    @Test
+    fun androidsBackLeavesThePanelAndTheIssueAndNoPage() {
+        open()
+        compose.press("Pages and bookmarks")
+        compose.press("Page 14")
+        compose.press("Pages and bookmarks")
+        back()
+        awaitPages("Page 14 of 64")
+        compose.onNodeWithText("Back to page 12").assertIsDisplayed()
+        back()
+        compose.await("Continue reading")
+        assertEquals(null, core.last("reading.goBack"))
+    }
+
+    @Test
+    fun theNextIssueTakesThePlaceOfThisOne() {
+        reading.pages["harbour-53"] = 63
+        open("Page 63 of 64")
+        assertEquals(0, count(hasText("Next issue", substring = true)))
+        compose.press("Next page")
+        compose.press("Next issue: 7 January 2027")
+        compose.waitUntil(10_000) { openIssue() == "harbour-1" }
+        awaitPages("Page 1 of 64")
+        compose.waitUntil("The issue before is closed.", 10_000) { core.following.count { it.startsWith("reading.reader ") } == 1 }
+        // The one before that has begun nowhere, so both ways lead to a first page.
+        compose.press("Previous issue: 31 December 2026")
+        awaitPages("Page 63 of 64")
+        back()
+        compose.await("Continue reading")
+    }
+
+    @Test
+    fun theLastPageBringsTheControlsBack() {
+        reading.pages["harbour-53"] = 63
+        compose.setContent { app.Content() }
+        compose.press("Reading")
+        compose.press("Harbour Weekly")
+        awaitPages("Page 63 of 64")
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.waitForIdle()
+        assertFalse(isThere("Next page"))
+        compose.pressKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.await("Next issue: 7 January 2027")
+    }
+
+    @Test
+    fun theLookOfThePagesIsChosenInASheetThatStaysOpen() {
+        open()
+        compose.press("View")
+        compose.onNodeWithText("Two where they fit").assertIsSelected()
+        for (choice in listOf("Two pages", "Fit width", "Inverted")) compose.press(choice)
+        assertEquals(listOf("""{"layout":"two"}""", """{"fit":"width"}""", """{"paper":"inverted"}"""), views())
+        for (choice in listOf("Two pages", "Fit width", "Inverted")) compose.onNodeWithText(choice).assertIsSelected()
+        compose.press("Shift pairs")
+        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
+        awaitPages("Pages 11 and 12 of 64")
+    }
+}

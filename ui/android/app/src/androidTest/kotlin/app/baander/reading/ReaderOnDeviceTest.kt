@@ -5,11 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -57,6 +60,9 @@ class ReaderOnDeviceTest {
     /** The bodies of the positions that the server was told. */
     private val positions = CopyOnWriteArrayList<String>()
 
+    /** The bookmarked pages of the issue. */
+    private val bookmarks = CopyOnWriteArrayList<Int>()
+
     @Before
     fun signIn() {
         assumeFalse("Nobody reads magazines on a TV.", app.isTv)
@@ -87,6 +93,14 @@ class ReaderOnDeviceTest {
     private fun swipe(shown: Int, toNext: Boolean) = pages("Page $shown of $PAGES").performTouchInput {
         val reach = if (toNext) -width / 3f else width / 3f
         swipe(Offset(centerX - reach / 2, centerY), Offset(centerX + reach / 2, centerY), durationMillis = 120)
+    }
+
+    /** Presses a control of the open issue. They go away after three seconds, and a tap in the middle brings them back. */
+    private fun press(label: String, shown: String) {
+        val control = compose.onAllNodes((hasContentDescription(label) or hasText(label)) and hasClickAction())
+        if (control.fetchSemanticsNodes().isEmpty()) pages(shown).performTouchInput { click(center) }
+        compose.waitUntil(label, 10_000) { control.fetchSemanticsNodes().isNotEmpty() }
+        control.onFirst().performClick()
     }
 
     private fun back(scenario: ActivityScenario<MainActivity>) = scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -147,8 +161,37 @@ class ReaderOnDeviceTest {
         compose.await("1 page")
         compose.onNode(hasText("Page 9") and hasClickAction()).performClick()
         awaitPages("Page 9 of $PAGES")
-        compose.waitUntil("the position", 10_000) { "\"page\":9" in positions.lastOrNull().orEmpty() }
+        Thread.sleep(2_000)
+        assertEquals("This one was only looked at, too.", emptyList<String>(), positions)
+        swipe(9, toNext = true)
+        awaitPages("Page 10 of $PAGES")
+        compose.waitUntil("the position", 10_000) { "\"page\":10" in positions.lastOrNull().orEmpty() }
         assertEquals(1, positions.size)
+    }
+
+    @Test
+    fun aBookmarkAndTheSmallPagesLeadToAPageAndOnePressBack() = open {
+        val here = "Page 5 of $PAGES"
+        press("Bookmark page 5", here)
+        awaitPages("$here, bookmarked")
+        compose.waitUntil("the bookmark", 10_000) { bookmarks == listOf(5) }
+
+        press("Pages and bookmarks", "$here, bookmarked")
+        compose.waitUntil("small pictures", 20_000) { server.requests.count { it.url.queryParameter("width") == "240" } >= 4 }
+        compose.onNodeWithContentDescription("Page 8").performClick()
+        awaitPages("Page 8 of $PAGES")
+        press("Back to page 5", "Page 8 of $PAGES")
+        awaitPages("$here, bookmarked")
+        Thread.sleep(2_000)
+        assertEquals("The member still stands at page 5.", emptyList<String>(), positions)
+
+        press("Pages and bookmarks", "$here, bookmarked")
+        compose.onNode(hasText("Bookmarks") and isSelectable()).performClick()
+        compose.await("Page 5")
+        compose.onNodeWithContentDescription("Close").performClick()
+        press("Remove the bookmark of page 5", "$here, bookmarked")
+        awaitPages(here)
+        compose.waitUntil("no bookmark", 10_000) { bookmarks.isEmpty() }
     }
 
     private fun answer(request: RecordedRequest): MockResponse? {
@@ -167,12 +210,23 @@ class ReaderOnDeviceTest {
                 positions += body
                 json("""{"data":{"page":6,"readAt":null,"updatedAt":"2026-12-29T18:00:00+00:00"}}""")
             }
+            path == "/api/reading/issues/issue-1/marks" -> json("""{"data":[${bookmarks.sorted().joinToString { mark(it) }}]}""")
+            path.startsWith("/api/reading/issues/issue-1/bookmarks/") -> {
+                val page = path.substringAfterLast('/').toInt()
+                bookmarks -= page
+                if (request.method == "DELETE") return MockResponse(code = 204)
+                bookmarks += page
+                json("""{"data":${mark(page)}}""")
+            }
             path.endsWith("/text") -> json("""{"data":{"page":1,"text":"The harbour library opens its reading room again."}}""")
             path.startsWith("/api/reading/issues/issue-1/pages/") ->
                 MockResponse.Builder().addHeader("Content-Type", "image/jpeg").body(Buffer().write(drawn(request.url.queryParameter("width")!!.toInt()))).build()
             else -> null
         }
     }
+
+    private fun mark(page: Int) =
+        """{"publicId":"mark-$page","kind":"bookmark","page":$page,"note":null,"createdAt":"2026-12-30T20:00:00+00:00","updatedAt":"2026-12-30T20:00:00+00:00"}"""
 
     private fun drawn(width: Int): ByteArray {
         val picture = Bitmap.createBitmap(width, width * 297 / 210, Bitmap.Config.ARGB_8888)
@@ -184,6 +238,6 @@ class ReaderOnDeviceTest {
         val ISSUE = """{"publicId":"issue-1","publication":{"publicId":"harbour","title":"Harbour Weekly"},
             "designation":{"date":"2026-12-31","week":null,"number":53,"year":2026},"pageCount":$PAGES,"coverUrl":null,"state":"readable",
             "reading":{"page":5,"readAt":null,"updatedAt":"2026-12-29T10:00:00+00:00"},"libraryPublicId":"library-1",
-            "pageSizes":[${(1..PAGES).joinToString { "[595,842]" }}],"hasText":true,"canDownload":false}"""
+            "previous":null,"next":null,"pageSizes":[${(1..PAGES).joinToString { "[595,842]" }}],"hasText":true,"canDownload":false}"""
     }
 }

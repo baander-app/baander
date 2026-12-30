@@ -51,6 +51,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -220,6 +221,26 @@ class ControlTest {
         val hidden = secret.captureToImage().toPixelMap().buffer
         compose.onNodeWithContentDescription("Show password").assertIsOff().performClick().assertIsOn()
         assertFalse("The password is still hidden.", hidden.contentEquals(secret.captureToImage().toPixelMap().buffer))
+    }
+
+    @Test
+    fun theTabKeyLeadsOutOfAFieldOfSeveralLines() {
+        val note = TextFieldState("Show Ghita")
+        show {
+            Field(note, "Note", showLabel = false, lines = 3)
+            Button("Save", {})
+        }
+        useKeys()
+        val field = compose.onNodeWithContentDescription("Note")
+        field.requestFocus()
+        field.performKeyInput {
+            pressKey(Key.Enter)
+            pressKey(Key.Tab)
+        }
+        compose.onNodeWithText("Save").assertIsFocused()
+        assertEquals("Show Ghita\n", note.text.toString())
+        compose.onNodeWithText("Save").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        field.assertIsFocused()
     }
 
     @Test

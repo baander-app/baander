@@ -2,13 +2,14 @@ package app.baander
 
 import android.view.KeyEvent
 import android.view.View
-import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.requestFocus
@@ -53,14 +54,7 @@ class KeyboardTest {
         compose.awaitPictures(app.grethe.covers)
     }
 
-    /** As Android gives a key to the window on top. */
-    private fun press(code: Int, isShift: Boolean = false) {
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            val event = KeyEvent(0, 0, action, code, 0, if (isShift) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0)
-            compose.runOnIdle { WindowInspector.getGlobalWindowViews().last().dispatchKeyEvent(event) }
-        }
-        compose.waitForIdle()
-    }
+    private fun press(code: Int, isShift: Boolean = false) = compose.pressKey(code, isShift)
 
     private fun tab() = press(KeyEvent.KEYCODE_TAB)
     private fun enter() = press(KeyEvent.KEYCODE_ENTER)
@@ -223,7 +217,8 @@ class KeyboardTest {
 
         tab()
         assertTrue(isShown())
-        val controls = listOf("Back", "Fit width", "Search this issue", "Previous page", "Next page", "Page", "Page number")
+        val controls = 
+            listOf("Back", "Bookmark page 14", "Search this issue", "Pages and bookmarks", "View", "Previous page", "Next page", "Page", "Page number")
         assertEquals(listOf("Page 14 of 64") + controls, round())
         giveFocusTo("Next page")
         rest()
@@ -235,7 +230,8 @@ class KeyboardTest {
         // Over the pages the search has the focus for itself, and gives it back to them.
         giveFocusTo("Search this issue")
         enter()
-        assertEquals(listOf("Words on the pages", "Search the pages", "Close"), round().map { it.substringBefore(" | ") })
+        val inPanel = listOf("Words on the pages", "Search the pages", "Pages", "Bookmarks", "Search", "Close")
+        assertEquals(inPanel, round().map { it.substringBefore(" | ") })
         keys.back()
         assertEquals("Page 15 of 64", focused)
         keys.back()
@@ -298,6 +294,86 @@ class KeyboardTest {
         giveFocusTo("After the Frost")
         enter()
         compose.waitUntil { core.last("queue.start") != null }
+    }
+
+    /** An issue that is open at page 12, with the panel that a key has opened. */
+    private fun openPanel() {
+        SampleReading(core).into(app)
+        open()
+        giveFocusTo("Reading")
+        enter()
+        compose.await("Continue reading")
+        giveFocusTo("Harbour Weekly")
+        enter()
+        awaitPages("Page 12 of 64")
+        press(KeyEvent.KEYCODE_O)
+        assertEquals("Page 12", focused)
+    }
+
+    private fun awaitPages(shown: String) =
+        compose.waitUntil(shown, 10_000) { compose.onAllNodesWithContentDescription(shown).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theKeysOfTheReaderWorkInItsPanelToo() {
+        openPanel()
+        press(KeyEvent.KEYCODE_B)
+        assertEquals("Page 12, bookmarked", focused)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        enter()
+        awaitPages("Page 11 of 64")
+        press(KeyEvent.KEYCODE_DEL)
+        awaitPages("Page 12 of 64, bookmarked")
+        press(KeyEvent.KEYCODE_DEL)
+        assertEquals("No jump is left.", 0, compose.onAllNodes(hasText("Back to page", substring = true)).fetchSemanticsNodes().size)
+
+        // A second press of the key closes the panel, and Back does so before it leaves the issue.
+        for (close in listOf({ press(KeyEvent.KEYCODE_O) }, keys::back)) {
+            press(KeyEvent.KEYCODE_O)
+            assertEquals("Page 12, bookmarked", focused)
+            close()
+            assertEquals("Page 12 of 64, bookmarked", focused)
+        }
+        keys.back()
+        compose.await("Continue reading")
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theMenuOfABookmarkOpensWithoutAFinger() {
+        openPanel()
+        giveFocusTo("Bookmarks")
+        enter()
+        val bookmark = "Bookmark, page 48, ${SampleReading.NOTE}"
+        giveFocusTo(bookmark)
+        press(KeyEvent.KEYCODE_MENU)
+        assertEquals("Edit the note", focused)
+        enter()
+        tab()
+        tab()
+        assertEquals("Save", focused)
+        enter()
+        compose.awaitGone("Save")
+        assertTrue(focused, focused.endsWith(bookmark))
+
+        press(KeyEvent.KEYCODE_F10, isShift = true)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("Remove the bookmark", focused)
+        enter()
+        compose.waitUntil { core.last("reading.removeMark") != null }
+    }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theLettersThatSomebodyTypesInTheReaderAreThoseOfTheField() {
+        openPanel()
+        giveFocusTo("Search")
+        enter()
+        compose.onNodeWithContentDescription("Words on the pages").requestFocus()
+        for (key in listOf(KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_DEL)) press(key)
+        compose.onNodeWithContentDescription("Words on the pages").assertTextContains("bo")
+        assertEquals(null, core.last("reading.setBookmark"))
+        assertEquals(null, core.last("reading.goBack"))
     }
 
     private companion object {
