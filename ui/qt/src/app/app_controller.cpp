@@ -669,7 +669,31 @@ void AppController::connectPlayback()
         if (newTitle) emit playerTitleChanged();
         if (newOpen) emit playerOpenChanged();
         if (newError) emit videoErrorChanged();
+        followShownTitle();
     });
+    scope_.connect(shownTitle_.changed, [this] { emit playerFactsChanged(); });
+    // An episode that follows another by itself.
+    scope_.connect(playerSession_.coreSession().changed, [this](const client::VideoSessionChange &change) {
+        if (change.state) followShownTitle();
+    });
+}
+
+void AppController::followShownTitle()
+{
+    // The desktop's player shows none of it.
+    const client::VideoRequest title = desktopMode_ || !playerOpen() ? client::VideoRequest() : playerSession_.coreSession().request();
+    shownTitle_.show(coordinator_->account().api, title.titleKind, title.titleId);
+}
+
+QVariantMap AppController::playerFacts() const
+{
+    return {
+        {QStringLiteral("name"), core::toQt(shownTitle_.name())},
+        {QStringLiteral("line"), core::toQt(shownTitle_.line())},
+        {QStringLiteral("hasPrevious"), shownTitle_.previous().has_value()},
+        {QStringLiteral("hasNext"), shownTitle_.next().has_value()},
+        {QStringLiteral("reading"), shownTitle_.isReading()},
+    };
 }
 
 void AppController::onActiveMemberChanged()
@@ -895,6 +919,11 @@ void AppController::playViewingItem(const QVariantMap &item)
     if (const auto request = viewingItemRequest(item)) startVideo(*request);
 }
 
+void AppController::playEpisodeBeside(int direction)
+{
+    if (const auto episode = direction < 0 ? shownTitle_.previous() : shownTitle_.next()) startVideo(*episode);
+}
+
 void AppController::playDownload(const QVariantMap &download)
 {
     const auto text = [&download](const char *name) { return core::toCore(download.value(QLatin1String(name)).toString()); };
@@ -938,6 +967,11 @@ void AppController::requestLeavePlayer()
 
 void AppController::retryVideoPlayback()
 {
+    // What kept the film from playing may have kept its title from being read.
+    if (shownTitle_.name().empty()) {
+        shownTitle_.show(nullptr, {}, {});
+        followShownTitle();
+    }
     coordinator_->retryVideo();
 }
 

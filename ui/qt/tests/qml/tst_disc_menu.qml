@@ -45,6 +45,7 @@ TestCase {
                 property bool canSkip: false
                 property bool titlePlaying: false
                 property var presentationSource: ""
+                property bool lostDuringTitle: false
                 property var keyLog: []
                 property int closeCalls: 0
                 property int endedCalls: 0
@@ -90,8 +91,12 @@ TestCase {
                 property real duration: 100
                 property bool paused: false
                 property var played: []
+                property var steps: []
                 signal clientMessage(string name, var args)
                 signal finished()
+                function seekRelative(seconds) {
+                    steps = steps.concat([seconds]);
+                }
                 function playVideo(request) {
                     played = played.concat([request]);
                 }
@@ -101,9 +106,6 @@ TestCase {
                 id: player
                 anchors.fill: parent
                 title: "Fixture movie"
-                position: 25
-                duration: 100
-                chromeVisible: false
                 discMenu: fakeMenu
                 session: host.useSession ? fakeSession : null
                 engine: host.useSession ? null : fakeEngine
@@ -119,7 +121,7 @@ TestCase {
         verify(overlay !== null);
         verify(overlay.visible);
         verify(!overlay.loadingText.visible);
-        verify(!overlay.errorText.visible);
+        verify(!overlay.failure.visible);
         verify(String(overlay.image.source).indexOf("disc-overlay-1.png") >= 0);
 
         host.fake.overlay = { revision: 2, width: 1280, height: 720, popup: false };
@@ -136,17 +138,31 @@ TestCase {
         verify(overlay.visible);
         verify(overlay.loadingText.visible);
         compare(overlay.loadingText.text, "Preparing the disc menu…");
-        verify(!overlay.image.parent.visible);
+        verify(!overlay.image.visible);
+        // The title stands above the wait.
+        verify(host.player.titleBar.visible);
+        compare(host.player.titleText.text, "Fixture movie");
         compare(String(overlay.image.source).length, 0);
 
         host.fake.state = "failed";
         host.fake.overlayVisible = true;
         host.fake.errorMessage = "The disc menu stopped working. Close it and open it again.";
         wait(0);
-        verify(overlay.errorText.visible);
-        compare(overlay.errorText.text, "The disc menu stopped working. Close it and open it again.");
-        verify(overlay.closeButton.visible);
         verify(!overlay.loadingText.visible);
+        verify(overlay.failure.visible);
+        compare(overlay.failure.messageText.text, "The disc menu stopped working. Close it and open it again.");
+        verify(overlay.failure.actionButton.activeFocus);
+        let features = 0;
+        host.player.discFeatureRequested.connect(() => ++features);
+        pressKey(Qt.Key_Return);
+        compare(features, 1);
+        let leaves = 0;
+        host.player.backRequested.connect(() => ++leaves);
+        pressKey(Qt.Key_Right);
+        verify(overlay.failure.backButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(leaves, 1);
+        compare(host.fake.closeCalls, 1);
 
         host.fake.state = "closed";
         host.fake.overlayVisible = false;
@@ -175,15 +191,24 @@ TestCase {
         verify(overlay.skipButton.visible);
         compare(overlay.skipButton.text, "Skip to menu");
         overlay.skipButton.activated();
-        wait(0);
         compare(host.fake.skipCalls, 1);
+        // The disc takes the keys once it has a menu. Until then OK skips.
+        pressKey(Qt.Key_Return);
+        compare(host.fake.skipCalls, 1);
+        compare(host.fake.keyLog, ["enter"]);
+        host.fake.accepting = false;
+        verify(overlay.skipButton.focusRing.visible);
+        pressKey(Qt.Key_Return);
+        compare(host.fake.skipCalls, 2);
+        host.fake.accepting = true;
+        verify(!overlay.skipButton.focusRing.visible);
 
         // The overlay image still draws above the presentation video and keeps replacing revisions.
         host.fake.overlay = { revision: 3, width: 1920, height: 1080, popup: false };
         host.fake.overlayImage = "file:///tmp/disc-overlay-3.png";
         wait(0);
         verify(overlay.hasImage);
-        verify(overlay.image.parent.visible);
+        verify(overlay.image.visible);
         verify(String(overlay.image.source).indexOf("disc-overlay-3.png") >= 0);
         compare(overlay.background.color.a, 0);
     }
@@ -193,8 +218,6 @@ TestCase {
         verify(host !== null);
         wait(0);
         const overlay = host.player.discMenuOverlay;
-        const deltas = [];
-        host.player.seekRelativeRequested.connect(function(delta) { deltas.push(delta); });
         let leaves = 0;
         host.player.backRequested.connect(function() { leaves += 1; });
         verify(host.player.activeFocus);
@@ -206,8 +229,8 @@ TestCase {
         pressKey(Qt.Key_Down);
         pressKey(Qt.Key_Return);
         compare(host.fake.keyLog, ["right", "left", "up", "down", "enter"]);
-        compare(deltas.length, 0);
-        verify(!host.player.chromeVisible);
+        compare(host.fakeEngine.steps, []);
+        verify(!host.player.controlsShown);
 
         // Once the menu is gone the same keys drive the player again.
         host.fake.state = "content";
@@ -218,11 +241,10 @@ TestCase {
         host.player.forceActiveFocus();
         wait(0);
         pressKey(Qt.Key_Right);
-        compare(deltas.length, 1);
-        compare(deltas[0], 10);
+        compare(host.fakeEngine.steps, [10]);
         compare(host.fake.keyLog.length, 5);
         pressKey(Qt.Key_Return);
-        verify(host.player.chromeVisible);
+        verify(host.player.controlsShown);
         compare(host.fake.keyLog.length, 5);
         compare(leaves, 0);
 
@@ -231,7 +253,7 @@ TestCase {
         host.fake.overlayVisible = true;
         host.fake.accepting = true;
         host.fake.closeCalls = 0;
-        host.player.chromeVisible = false;
+        host.player.controlsShown = false;
         wait(0);
         host.player.forceActiveFocus();
         wait(0);
@@ -240,14 +262,13 @@ TestCase {
         compare(leaves, 1);
         compare(host.fake.keyLog.length, 5);
 
-        // The overlay Close button takes the same leave path.
-        host.fake.state = "menu";
-        host.fake.overlayVisible = true;
-        host.fake.accepting = true;
+        // A mouse has a control for the same.
         host.fake.closeCalls = 0;
-        wait(0);
-        overlay.close();
-        verify(host.fake.closeCalls >= 1);
+        host.player.handleRemoteKey("pointer");
+        verify(!host.player.controlsShown);
+        verify(host.player.pointerBackButton.visible);
+        host.player.pointerBackButton.activated();
+        compare(host.fake.closeCalls, 1);
         compare(leaves, 2);
     }
 
@@ -260,14 +281,14 @@ TestCase {
         host.fake.overlayVisible = false;
         host.fake.accepting = false;
         host.fake.titlePlaying = true;
-        host.player.chromeVisible = true;
+        host.player.controlsShown = true;
         wait(0);
         verify(!host.player.discMenuVisible);
         verify(host.player.discTitlePlaying);
         verify(host.player.discMenuButton.visible);
 
         // Back from a disc title calls the disc's root menu at the current position.
-        host.player.chromeVisible = false;
+        host.player.controlsShown = false;
         host.player.forceActiveFocus();
         pressKey(Qt.Key_Escape);
         compare(host.fake.returnCalls, 1);
@@ -275,7 +296,7 @@ TestCase {
         compare(leaves, 0);
 
         // The explicit Disc menu action has the same route.
-        host.player.chromeVisible = true;
+        host.player.controlsShown = true;
         host.player.returnToDiscMenu();
         compare(host.fake.returnCalls, 2);
         compare(host.fake.returnSeconds[1], 25);
@@ -285,6 +306,20 @@ TestCase {
         host.player.requestLeave();
         compare(host.fake.closeCalls, 1);
         compare(leaves, 1);
+    }
+
+    function test_a_menu_that_is_lost_under_its_title_leaves_the_title_alone() {
+        const host = create(hostComponent, {});
+        host.fake.state = "failed";
+        host.fake.titlePlaying = false;
+        host.fake.errorMessage = "The disc menu stopped working. Close it and open it again.";
+        host.fake.lostDuringTitle = true;
+        wait(0);
+        verify(!host.player.discMenuOverlay.visible);
+        verify(host.player.noticeCard.visible);
+        verify(host.player.noticeText.text.startsWith("The disc menu stopped working."));
+        pressKey(Qt.Key_Right);
+        compare(host.fakeEngine.steps, [10]);
     }
 
     function test_choosing_title_starts_presentation_through_engine_seam() {

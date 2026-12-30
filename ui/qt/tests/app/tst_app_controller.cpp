@@ -432,6 +432,70 @@ private slots:
         QCOMPARE(opened.size(), 2);
     }
 
+    void aFilmHasItsPlaceAndTheEpisodesBesideItOnlyInTvMode()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        const auto episode = [](int number) {
+            return QJsonObject{
+                {u"publicId"_s, u"episode-%1"_s.arg(number)}, {u"name"_s, u"Part %1"_s.arg(number)},
+                {u"seriesPublicId"_s, u"series-1"_s}, {u"seriesName"_s, u"Harbour Watch"_s},
+                {u"seasonPublicId"_s, u"season-1"_s}, {u"seasonNumber"_s, 1}, {u"episodeNumber"_s, number},
+                {u"videos"_s, QJsonArray{QJsonObject{{u"publicId"_s, u"video-%1"_s.arg(number)}}}},
+            };
+        };
+        /** Whose client asks for the episodes beside a title. */
+        QStringList readers;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path == u"/api/tv/series/series-1/episodes"_s) {
+                readers.append(QString::fromUtf8(request.headers.value("authorization")).section(u' ', 1));
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonArray{episode(1), episode(2), episode(3)}}});
+            }
+            if (request.path.startsWith("/api/tv/episodes/episode-") && request.path.count('/') == 4) {
+                return jsonResponse(200, QJsonObject{{u"data"_s, episode(QString::fromUtf8(request.path.last(1)).toInt())}});
+            }
+            return mediaFixtureHandler(request);
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
+        const QVariantMap second{{u"videoId"_s, u"video-2"_s}, {u"titleKind"_s, u"episode"_s}, {u"titleId"_s, u"episode-2"_s}, {u"title"_s, u"Part 2"_s}};
+
+        controller.playViewingItem(second);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.playerFacts().value(u"hasNext"_s).toBool(), 5000);
+        QCOMPARE(controller.playerFacts(), (QVariantMap{{u"name"_s, u"Part 2"_s}, {u"line"_s, u"Harbour Watch \u00b7 Season 1 \u00b7 Episode 2"_s},
+                                                        {u"hasPrevious"_s, true}, {u"hasNext"_s, true}, {u"reading"_s, false}}));
+        QCOMPARE(readers, QStringList{u"access-a"_s});
+
+        controller.playEpisodeBeside(1);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().videoId(), u"video-3"_s, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.playerFacts().value(u"name"_s).toString(), u"Part 3"_s, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerFacts().value(u"reading"_s).toBool(), 5000);
+        QVERIFY(!controller.playerFacts().value(u"hasNext"_s).toBool());
+        // There is nothing after the last one.
+        controller.playEpisodeBeside(1);
+        controller.playEpisodeBeside(-1);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().videoId(), u"video-2"_s, 5000);
+
+        controller.requestLeavePlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.playerOpen(), 5000);
+        QVERIFY(controller.playerFacts().value(u"name"_s).toString().isEmpty());
+
+        FileKeyStore keys(QDir(directory.path()).filePath(u"keys"_s));
+        ApiClient api;
+        signIn(api, keys, server);
+        controller.setDesktopSession(&api);
+        controller.setDesktopMode(true);
+        readers.clear();
+        controller.playViewingItem(second);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.videoEngine().state(), u"playing"_s, 5000);
+        QVERIFY(!controller.playerFacts().value(u"reading"_s).toBool());
+        QVERIFY(readers.isEmpty());
+    }
+
     void desktopApiClientDrivesMovieDetailAndPlayback()
     {
         QTemporaryDir directory;

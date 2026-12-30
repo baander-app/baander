@@ -39,7 +39,6 @@ FocusScope {
     property alias tvFailureOverlay: tvFailureOverlay
     property alias railPinEntry: railPinEntry
     readonly property alias backControl: backControl
-    property alias playbackFailureOverlay: playbackFailureOverlay
 
     function switchToDesktop() {
         if (root.uiMode && typeof root.uiMode.switchToDesktop === "function") root.uiMode.switchToDesktop();
@@ -219,15 +218,9 @@ FocusScope {
             }
         }
         function onVideoErrorChanged() {
-            if (root.controller && root.controller.videoError.length > 0) {
-                Qt.callLater(function() {
-                    if (playbackFailureOverlay.visible) playbackFailureOverlay.focusInitial();
-                });
-            } else {
-                Qt.callLater(function() {
-                    if (playerScreen.visible) playerScreen.focusInitial();
-                });
-            }
+            Qt.callLater(function() {
+                if (playerScreen.visible) playerScreen.focusInitial();
+            });
         }
     }
 
@@ -407,93 +400,15 @@ FocusScope {
         session: root.controller ? root.controller.videoSession : null
         discMenu: root.controller ? root.controller.discMenu : null
         title: root.controller ? root.controller.playerTitle : ""
+        facts: root.controller && root.controller.playerFacts ? root.controller.playerFacts : ({})
+        errorMessage: root.controller && root.controller.videoError ? String(root.controller.videoError) : ""
         creditWarning: root.controller ? root.controller.playbackCreditWarning : ""
         handlesDiscTitles: false
         handlesEngineMessages: !root.uiMode || String(root.uiMode.mode) !== "desktop"
         onBackRequested: if (root.controller) root.controller.requestLeavePlayer()
-    }
-
-    FocusScope {
-        id: playbackFailureOverlay
-        objectName: "playbackFailureOverlay"
-        anchors.fill: parent
-        z: 160
-        visible: root.controller && root.controller.playerOpen === true
-                 && root.controller.videoError !== undefined && root.controller.videoError.length > 0
-        enabled: visible
-        property alias retryButton: retryButton
-        property alias backButton: backButton
-
-        function focusInitial() {
-            if (backButton.visible) backButton.forceActiveFocus();
-        }
-
-        onVisibleChanged: {
-            if (visible) Qt.callLater(focusInitial);
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: Theme.color.background
-            opacity: 0.82
-        }
-
-        Column {
-            anchors.centerIn: parent
-            width: Math.min(parent.width - 2 * Theme.space.xl, Theme.space.xl3 * 8)
-            spacing: Theme.space.md
-
-            TypeText {
-                width: parent.width
-                text: "This video could not be played"
-                typeRole: Theme.text.title
-                color: Theme.color.foreground
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-            }
-
-            TypeText {
-                width: parent.width
-                text: root.controller ? root.controller.videoError : ""
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.Wrap
-                // A message of the server can be of any length, and the buttons stay on the screen below it.
-                maximumLineCount: 6
-                elide: Text.ElideRight
-            }
-
-            Row {
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: Theme.space.sm
-
-                FocusButton {
-                    id: retryButton
-                    text: "Retry"
-                    variant: "primary"
-                    onActivated: if (root.controller) root.controller.retryVideoPlayback()
-                }
-
-                FocusButton {
-                    id: backButton
-                    text: "Back"
-                    variant: "secondary"
-                    onActivated: if (root.controller) root.controller.requestLeavePlayer()
-                }
-            }
-        }
-
-        Keys.onPressed: function(event) {
-            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-                if (retryButton.activeFocus) backButton.forceActiveFocus();
-                else if (backButton.activeFocus) retryButton.forceActiveFocus();
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
-                if (root.controller) root.controller.requestLeavePlayer();
-                event.accepted = true;
-            }
-        }
+        onRetryRequested: if (root.controller) root.controller.retryVideoPlayback()
+        onEpisodeRequested: direction => root.controller.playEpisodeBeside(direction)
+        onDiscFeatureRequested: if (root.controller) root.controller.playDiscFeature()
     }
 
     TvSendFailureOverlay {

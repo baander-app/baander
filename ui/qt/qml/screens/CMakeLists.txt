@@ -16,6 +16,8 @@ qt_add_qml_module(screens
         ChapterList.qml
         ControlHint.qml
         DiscMenuOverlay.qml
+        FilmChoices.qml
+        FilmFailure.qml
         LibraryRoot.qml
         ListeningTiles.qml
         MovieDetailScreen.qml
