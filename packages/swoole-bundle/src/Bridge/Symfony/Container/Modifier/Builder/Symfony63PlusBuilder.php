@@ -51,6 +51,11 @@ final class Symfony63PlusBuilder implements Builder
             return;
         }
 
+        // A kernel that finds its container outdated loads it before it builds the next one. Equal contents give both the
+        // same name, so the loaded class can be the override, and only its parent has the lines of the file.
+        if (is_subclass_of($containerFqcn, $overriddenFqcn)) {
+            $reflContainer = new ReflectionClass($overriddenFqcn);
+        }
         $containerSource = file_get_contents($containerFile);
 
         if ($containerSource === false) {

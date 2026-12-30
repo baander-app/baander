@@ -112,6 +112,48 @@ final class ContainerInitializationBuilderTest extends TestCase
         self::assertStringContainsString('extends ' . basename($factory, '.php') . '__Overridden', file_get_contents($factory));
     }
 
+    /**
+     * In development a source file with a newer time makes the kernel load the container and build it again. Equal
+     * contents give it the same name, so the process still has the class of the override when it writes the next one.
+     */
+    public function testAContainerRedumpedWhileItsOverrideIsLoadedGetsTheSameOverride(): void
+    {
+        $services = new ContainerBuilder();
+        foreach (['first', 'second', 'third'] as $id) {
+            $services->register($id, ContainerInitializationBuilderService::class)->addArgument(new Reference('service_container'))->setPublic(true)->addTag('hot');
+        }
+        $services->compile();
+        $filesystem = new Filesystem();
+        $builder = new Symfony63PlusBuilder();
+        // Another process has written the override; its classes cannot be loaded twice here, so they get other names.
+        $written = 'BuilderProof' . bin2hex(random_bytes(8));
+        $class = 'BuilderProof' . bin2hex(random_bytes(8));
+        $files = (new PhpDumper($services))->dump(['class' => $written, 'base_class' => BlockingContainer::class, 'as_files' => true, 'hot_path_tag' => 'hot']);
+        self::assertIsArray($files);
+        foreach ($files as $name => $source) {
+            $filesystem->dumpFile($this->directory . '/' . $name, $source);
+        }
+        $reflection = new ReflectionClass(require $this->directory . '/' . $written . '.php');
+        $writtenFile = (string) $reflection->getFileName();
+        $named = static fn (string $text): string => str_replace([$reflection->getNamespaceName(), $written], ['Container' . $class, $class], $text);
+        $original = $named((string) file_get_contents($writtenFile));
+        $builder->overrideGeneratedContainer($reflection, $this->directory, false);
+        $filesystem->dumpFile($this->directory . '/' . $class . '.php', "<?php\n");
+        foreach (['_Overridden.php', '.php'] as $suffix) {
+            $copy = $named($from = substr($writtenFile, 0, -4) . $suffix);
+            $filesystem->dumpFile($copy, $named((string) file_get_contents($from)));
+            require $copy;
+        }
+        $file = $named($writtenFile);
+        $override = (string) file_get_contents($file);
+        self::assertStringContainsString("isset(\$container->services['second'])", $override);
+        $filesystem->dumpFile($file, $original);
+
+        $builder->overrideGeneratedContainer(new ReflectionClass('Container' . $class . '\\' . $class), $this->directory, false);
+
+        self::assertSame($override, file_get_contents($file));
+    }
+
     public function testAnUnchangedDirectoryIsReadOnceAndAReplacedFileIsNoticed(): void
     {
         [, $reflection, $factory] = $this->dumpContainer();
