@@ -2,6 +2,7 @@ package app.baander.playback.service
 
 import android.app.Activity
 import android.media.AudioManager
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,8 +112,7 @@ class PresentedPlayerTest {
 
     @Test
     fun `the position counts on by itself and follows a jump`() {
-        core.place = 50.0
-        open(song())
+        open(song().copy(position = 50.0))
         assertEquals(50_000.0, player.currentPosition.toDouble(), 100.0)
         pass(10.0)
         assertEquals(60_000.0, player.currentPosition.toDouble(), 100.0)
@@ -126,11 +126,9 @@ class PresentedPlayerTest {
 
     @Test
     fun `the next song begins at its start`() {
-        core.place = 199.0
-        open(song())
+        open(song().copy(position = 199.0))
         pass(1.0)
-        core.place = 0.1
-        core.playback.value = song("song-2")
+        core.playback.value = song("song-2").copy(position = 0.1)
         pass(5.0)
         assertEquals("The song-2", player.mediaMetadata.title)
         assertEquals(5_000.0, player.currentPosition.toDouble(), 200.0)
@@ -140,8 +138,7 @@ class PresentedPlayerTest {
     fun `music that comes from another device begins where it stood there`() {
         open(song())
         pass(10.0)
-        core.place = 83.0
-        core.playback.value = song("song-2")
+        core.playback.value = song("song-2").copy(position = 83.0)
         pass()
         assertEquals(83_000.0, player.currentPosition.toDouble(), 100.0)
     }
@@ -150,7 +147,7 @@ class PresentedPlayerTest {
     fun `a jump reaches the core and is shown at once`() {
         open(song())
         player.seekTo(30_000)
-        assertEquals("playback.seek position=30.0", core.last("playback"))
+        assertEquals("playback.seekControls position=30.0", core.last("playback"))
         assertEquals(30_000.0, player.currentPosition.toDouble(), 100.0)
     }
 
@@ -161,6 +158,66 @@ class PresentedPlayerTest {
         assertTrue(player.isCurrentMediaItemLive)
         assertEquals(listOf("P3"), titles)
         assertFalse(player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
+    }
+
+    @Test
+    fun `of a book it shows the chapter that plays, in the book`() {
+        core.queue.value = queue("a", "b")
+        open(book())
+        assertEquals("The queue waits meanwhile.", listOf("Low Tide"), titles)
+        assertEquals("The Lamp on Hollow Point", player.mediaMetadata.albumTitle)
+        assertEquals("Ada Winter", player.mediaMetadata.artist)
+        assertEquals(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER, player.mediaMetadata.mediaType)
+        assertEquals(1_200_000, player.duration)
+        core.playback.value = book().copy(id = "book-1", title = "The Lamp on Hollow Point", chapter = "", album = "")
+        pass()
+        assertEquals(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK, player.mediaMetadata.mediaType)
+    }
+
+    @Test
+    fun `the position in a chapter counts on at the speed of the book`() {
+        open(book())
+        assertEquals(1.5f, player.playbackParameters.speed)
+        pass(10.0)
+        assertEquals(115_000.0, player.currentPosition.toDouble(), 100.0)
+        core.queue.value = queue("a")
+        pass()
+        assertEquals("Other news leaves it where it is.", 115_000.0, player.currentPosition.toDouble(), 100.0)
+        core.pausesAt = 115.2
+        app.report(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        pass(10.0)
+        assertEquals("A call holds it.", 115_200.0, player.currentPosition.toDouble(), 100.0)
+    }
+
+    @Test
+    fun `while the server prepares a book it waits at its place`() {
+        open(book().copy(preparing = true))
+        assertEquals(true to Player.STATE_BUFFERING, state)
+        pass(60.0)
+        assertEquals(100_000, player.currentPosition)
+    }
+
+    @Test
+    fun `the skips, the chapters and the speed of a book are the core's`() {
+        open(book(position = 5.0))
+        player.seekBack()
+        assertEquals("It leads into the chapter before.", "spoken.skipBack", core.last("spoken", "playback"))
+        player.seekForward()
+        assertEquals("spoken.skipForward", core.last("spoken", "playback"))
+        player.seekToNext()
+        assertEquals("playback.next", core.last("spoken", "playback"))
+        player.seekTo(600_000)
+        assertEquals("playback.seekControls position=600.0", core.last("spoken", "playback"))
+        player.setPlaybackSpeed(1.25f)
+        assertEquals("spoken.setRate rate=1.25", core.last("spoken", "playback"))
+    }
+
+    @Test
+    fun `music has no skips and no speed`() {
+        open(song())
+        for (command in listOf(Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD, Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            assertFalse("$command", player.isCommandAvailable(command))
+        }
     }
 
     @Test

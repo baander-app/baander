@@ -13,7 +13,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** An icon without a name for a screen reader: the control or the text beside it says what it means. */
+/**
+ * An icon without a name for a screen reader: the control or the text beside it says what it means. Its [line] is that wide
+ * on the icon's square of 24.
+ */
 @Composable
 fun Icon(
     icon: Lucide,
@@ -21,11 +24,12 @@ fun Icon(
     size: Dp = 20.dp,
     color: Color = BaanderTheme.colors.foreground,
     solid: Boolean = false,
+    line: Float = 2f,
 ) {
     Canvas(modifier.size(size)) {
         scale(this.size.width / 24f, Offset.Zero) {
             if (solid) drawPath(icon.path, color)
-            drawPath(icon.path, color, style = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(icon.path, color, style = Stroke(line, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

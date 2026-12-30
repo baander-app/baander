@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
-class PageSliderTest {
+class StepSliderTest {
     @get:Rule
     val compose = createComposeRule()
 
@@ -45,12 +45,12 @@ class PageSliderTest {
     fun showPage3Of11() {
         compose.setContent {
             BaanderTheme {
-                val choice = rememberPageChoice(page, 11) {
+                val choice = rememberStepChoice(page, 11) {
                     chosen += it
                     page = it
                 }
                 held = choice.held
-                PageSlider(choice, "Page", "Page ${choice.shown} of 11", Modifier.width(300.dp))
+                StepSlider(choice, "Page", "Page ${choice.shown} of 11", Modifier.width(300.dp))
             }
         }
     }

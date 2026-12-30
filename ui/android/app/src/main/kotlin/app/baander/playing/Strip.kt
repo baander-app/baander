@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -26,6 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.baander.R
@@ -34,15 +37,18 @@ import app.baander.design.IconButton
 import app.baander.design.InitialMark
 import app.baander.design.Lucide
 import app.baander.design.PlayButton
+import app.baander.design.R as DesignR
 import app.baander.design.Radius
 import app.baander.design.SeekBar
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
+import app.baander.design.clock
 import app.baander.design.returnsHere
 import app.baander.library.Cover
 import app.baander.playback.service.Playback
 import kotlinx.coroutines.delay
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** What plays, here or on another device, in one line above the words of the kinds. A tap or a swipe upwards opens it. */
@@ -71,7 +77,7 @@ fun PlayerStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modif
                 Column(Modifier.weight(1f)) {
                     Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
                     Text(
-                        status ?: if (playback.remote && name.isNotEmpty()) stringResource(R.string.on_device, name) else playback.subtitle,
+                        status ?: if (playback.remote && name.isNotEmpty()) stringResource(R.string.on_device, name) else playback.chapter.ifEmpty { playback.subtitle },
                         TextRole.Caption,
                         color = BaanderTheme.colors.wellSecondaryText,
                         cut = true,
@@ -82,6 +88,7 @@ fun PlayerStrip(playing: Playing, onOpen: () -> Unit, modifier: Modifier = Modif
         }
         PlayButton(playback.playing, playing::toggle, large = false)
         if (playback.isSong) IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
+        if (playback.isSpoken) SkipForward(playing)
     }
 }
 
@@ -92,17 +99,43 @@ private fun PositionLine(playing: Playing, modifier: Modifier) {
     Box(
         modifier.padding(start = 12.dp, end = 12.dp, bottom = 3.dp).fillMaxWidth().height(2.dp).drawBehind {
             val corner = CornerRadius(size.height / 2)
-            val share = (playing.position / playing.playback.duration.seconds).coerceIn(0.0, 1.0).toFloat()
+            val stretch = stretchOf(playing.playback)
+            val share = ((playing.position - stretch.start) / stretch.length).coerceIn(0.0, 1.0).toFloat()
             drawRoundRect(colors.inputBoundary, cornerRadius = corner, alpha = 0.45f)
             drawRoundRect(colors.primary, size = Size(size.width * share, size.height), cornerRadius = corner)
         },
     )
 }
 
+/** What the line of the position spans: a song, or the chapter of a book. Such a line begins anew with the next chapter. */
+private data class Stretch(val start: Duration, val length: Duration)
+
+/** The core learns the chapters of a book on another device a moment after it hears of the book. */
+private fun stretchOf(playback: Playback) =
+    if (playback.chapterLength > 0) Stretch(playback.chapterStart.seconds, playback.chapterLength.seconds) else Stretch(Duration.ZERO, playback.duration.seconds)
+
 /** Where it plays, to be moved by a person. It reads the position itself, so that it alone is composed again while that changes. */
 @Composable
-internal fun PositionBar(playing: Playing, modifier: Modifier = Modifier) =
-    SeekBar(playing.position, playing.playback.duration.seconds, playing::seek, modifier)
+internal fun PositionBar(playing: Playing, modifier: Modifier = Modifier) {
+    val stretch = stretchOf(playing.playback)
+    val name = stringResource(if (playing.playback.chapter.isEmpty()) DesignR.string.design_position else R.string.position_in_chapter)
+    // A finger that holds the handle while the next chapter begins lets go of it.
+    key(stretch) { SeekBar(playing.position - stretch.start, stretch.length, { playing.seek(stretch.start + it) }, modifier, label = name) }
+}
+
+/** The time in the whole of a book with chapters, with its length when [isWide]. */
+@Composable
+internal fun WholeTime(playing: Playing, isWide: Boolean, modifier: Modifier = Modifier) {
+    val position = clock(playing.position)
+    val length = clock(playing.playback.duration.seconds)
+    val name = stringResource(R.string.time_in_book, position, length)
+    Text(
+        if (isWide) stringResource(R.string.time_of_length, position, length) else position,
+        TextRole.MonoSm,
+        modifier.semantics { contentDescription = name },
+        BaanderTheme.colors.wellSecondaryText,
+    )
+}
 
 /** The cover or the poster of what plays. A station shows its first letter, since the app loads pictures from the server only. */
 @Composable
@@ -123,6 +156,7 @@ internal fun statusOf(playback: Playback): String? {
         }
     }
     return when {
+        playback.preparing -> stringResource(R.string.playing_preparing)
         playback.reconnecting -> stringResource(R.string.playing_reconnecting)
         isLate -> stringResource(R.string.playing_waiting)
         else -> null

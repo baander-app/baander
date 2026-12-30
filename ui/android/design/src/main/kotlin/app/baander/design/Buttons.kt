@@ -14,16 +14,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -128,7 +132,8 @@ private val Lucide.isSolid get() = this == Lucide.Play || this == Lucide.Pause
 
 /**
  * A button that shows only its icon, so [label] is its name for a screen reader. One that switches something is given
- * its state in [on]: it then has the selected fill and a dot.
+ * its state in [on]: it then has the selected fill and a dot. What is set can stand beside the icon as a [value], which the
+ * label says too.
  */
 @Composable
 fun IconButton(
@@ -139,6 +144,7 @@ fun IconButton(
     on: Boolean? = null,
     solid: Boolean = false,
     enabled: Boolean = true,
+    value: String? = null,
 ) {
     val colors = BaanderTheme.colors
     val isTv = BaanderTheme.form == Form.Tv
@@ -148,15 +154,50 @@ fun IconButton(
     Box(
         modifier
             .alpha(if (enabled) 1f else DisabledAlpha)
-            .size(if (isTv) DpSize(60.dp, TvControlHeight) else DpSize(TouchSize, TouchSize))
+            .then(
+                when {
+                    value != null -> Modifier.defaultMinSize(TouchSize, TouchSize)
+                    isTv -> Modifier.size(60.dp, TvControlHeight)
+                    else -> Modifier.size(TouchSize)
+                },
+            )
             .returnsHere()
             .press(interactions, on, enabled, onClick)
             .semantics { contentDescription = label }
             .states(interactions, Look.of(colors, rest = if (isTv) colors.secondary else Color.Transparent, isSelected = isOn)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, color = color, solid = solid)
+        if (value == null) {
+            Icon(icon, color = color, solid = solid)
+        } else {
+            Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Icon(icon, color = color, solid = solid)
+                Text(value, TextRole.BodySm, Modifier.clearAndSetSemantics {}, color, weight = 600)
+            }
+        }
         if (isOn) OnMark(color)
+    }
+}
+
+/** Skips so many [seconds] of a book or an episode, which stand inside the round arrow. [isBack] turns it to the left. */
+@Composable
+fun SkipButton(seconds: Int, isBack: Boolean, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val interactions = rememberInteractions()
+    Box(
+        modifier
+            .alpha(if (enabled) 1f else DisabledAlpha)
+            .size(TouchSize)
+            .press(interactions, on = null, enabled, onClick)
+            .semantics { contentDescription = label }
+            .states(interactions, Look.of(BaanderTheme.colors)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(if (isBack) Lucide.RotateCcw else Lucide.RotateCw, size = 28.dp, line = 1.5f)
+        // It belongs to the icon, so it keeps its size at a larger text size, as icons do.
+        val fixed = Density(LocalDensity.current.density, fontScale = 1f)
+        CompositionLocalProvider(LocalDensity provides fixed) {
+            Text("$seconds", TextRole.Caption, Modifier.clearAndSetSemantics {}.offset(y = 1.dp), weight = 600)
+        }
     }
 }
 

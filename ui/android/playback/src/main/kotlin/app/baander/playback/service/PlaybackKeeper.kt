@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.media3.session.MediaSessionService
 import app.baander.playback.video.FilmOutputs
 import kotlin.time.Duration
@@ -20,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -32,8 +34,10 @@ import kotlinx.serialization.json.encodeToJsonElement
 
 /** What the notification and the lock screen show. */
 internal data class Shown(
-    /** The music of this device; null for [Reason], or for nothing. */
+    /** The music of this device, or its book or episode; null for [Reason], or for nothing. */
     val music: Playback? = null,
+    /** When the core said so, in the time of [SystemClock.elapsedRealtime]. The music stood at its position then. */
+    val toldAt: Long = 0,
     /** Why there is something to show without music. */
     val reason: Reason? = null,
     /** It plays or is about to. Android keeps the service in the foreground for nothing less, so it stays true through a call and an outage. */
@@ -73,6 +77,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private val wakefulness = Wakefulness(app)
 
     private val playback = MutableStateFlow(Playback())
+    private var toldAt = 0L
     private val devices = MutableStateFlow(Devices())
     private var isVisible = false
 
@@ -99,6 +104,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     /** A play from outside the app that the core does not have yet. */
     private var starting: Job? = null
     private var hasPlayed = false
+
+    /** Android asks what was played last. */
+    private var isAsked = false
 
     /** How often the service has come to the foreground. */
     private val foregrounds = MutableStateFlow(0)
@@ -144,7 +152,6 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
 
     private val state = MutableStateFlow(Shown())
     internal val shown: StateFlow<Shown> get() = state
-    internal val position: Flow<Position> get() = core.position
     internal val queue: Flow<Queue> get() = core.queue
 
     /** The one of a phone goes off in a pocket, where the music goes on. */
@@ -194,6 +201,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
     private fun follow(now: Playback) {
         val before = playback.value
         playback.value = now
+        toldAt = SystemClock.elapsedRealtime()
         if (!now.isHere) isHeld = false
         if (now.playsHere) {
             hasPlayed = true
@@ -249,8 +257,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
 
     /**
      * Plays once Android lets this app be heard, for which its service has to be in the foreground. In an app that has just
-     * started it also waits for the place where the music stood, which comes over the connection. When that says that the
-     * music has moved to another device, nothing plays: the person may be far from there.
+     * started it also waits for the [place]. When that says that the music has moved to another device, nothing plays: the
+     * person may be far from there.
      */
     internal fun play() = start("playback.play")
 
@@ -260,13 +268,11 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         val foregroundsBefore = foregrounds.value
         starting = scope.launch(Dispatchers.Main) {
             if (!isVisible) withTimeoutOrNull(FOREGROUND_LIMIT) { foregrounds.first { it > foregroundsBefore } }
-            if (withTimeoutOrNull(START_LIMIT) { playback.first { it.kind.isNotEmpty() } } != null) {
-                if (!hasPlayed) withTimeoutOrNull(PLACE_LIMIT) { devices.first { it.isRestored } }
-                // Asked anew, because the news of the devices can come before that of the music.
-                if (core.playback.firstOrNull()?.isHere == true) {
-                    tell(name, *parameters)
-                    withTimeoutOrNull(ANSWER_LIMIT) { playback.first { it.playsHere } }
-                }
+            place()
+            // Asked anew, because the news of the devices can come before that of the music.
+            if (core.playback.firstOrNull()?.isHere == true) {
+                tell(name, *parameters)
+                withTimeoutOrNull(ANSWER_LIMIT) { playback.first { it.playsHere } }
             }
             starting = null
             update()
@@ -274,12 +280,26 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         update()
     }
 
+    /**
+     * Waits until the core has what this device played last. The queue names a song at once. Its place comes over the
+     * connection, and so does a book or an episode at all.
+     */
+    private suspend fun place() {
+        val isThere = combine(playback, devices) { now, devices -> now.kind.isNotEmpty() && (hasPlayed || devices.isRestored) }
+        withTimeoutOrNull(PLACE_LIMIT) { isThere.first { it } }
+    }
+
     internal fun next() = skip("playback.next")
     internal fun previous() = skip("playback.previous")
-    internal fun seek(seconds: Double) = tell("playback.seek", "position" to JsonPrimitive(seconds))
+    internal fun skipBack() = tell("spoken.skipBack")
+    internal fun skipForward() = tell("spoken.skipForward")
+
+    /** Goes to a place in what is shown, which of a book is the chapter. */
+    internal fun seek(seconds: Double) = tell("playback.seekControls", "position" to JsonPrimitive(seconds))
+    internal fun setRate(rate: Double) = tell("spoken.setRate", "rate" to JsonPrimitive(rate))
     internal fun playAt(index: Int) = skip("queue.playAt", "index" to JsonPrimitive(index))
 
-    /** In the core another song also begins to play, so without music that plays it waits as [play] does. */
+    /** In the core another song also begins to play, so without music that plays it waits as [play] does. Another chapter stays paused. */
     private fun skip(name: String, vararg parameters: Pair<String, JsonElement>) {
         val begun = starting
         when {
@@ -288,16 +308,25 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
                 // The play has perhaps found the music on another device.
                 if (!begun.isCancelled) skip(name, *parameters)
             }
-            isVisible || isHeld || playback.value.playsHere -> tell(name, *parameters)
+            isVisible || isHeld || playback.value.playsHere || playback.value.isSpoken -> tell(name, *parameters)
             else -> start(name, *parameters)
         }
     }
 
     internal suspend fun picture(address: String, pixels: Int): ByteArray = core.picture(address, pixels)
 
-    /** The music that a card in Android's settings offers after a restart, or null. */
-    internal suspend fun lastMusic(): Playback? =
-        withTimeoutOrNull(START_LIMIT) { playback.first { it.kind.isNotEmpty() } }?.takeIf { it.isHere && !it.isVideo }
+    /** The music, the book or the episode that a card in Android's settings offers after a restart, or null. */
+    internal suspend fun lastMusic(): Playback? {
+        isAsked = true
+        update()
+        try {
+            place()
+        } finally {
+            isAsked = false
+            update()
+        }
+        return playback.value.takeIf { it.isHere && !it.isVideo }
+    }
 
     /** The service is in the foreground. */
     internal fun cameToForeground() {
@@ -324,7 +353,7 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         headphones.isWatched = isActive
         showPicture(isVisible)
         // A TV that was off meanwhile has perhaps nobody any more for whom it could connect.
-        connect(!isAsleep && (isVisible && !isBehind || isActive || moving.isRunning || resting.isRunning))
+        connect(!isAsleep && (isVisible && !isBehind || isActive || isAsked || moving.isRunning || resting.isRunning))
         wakefulness.isHeld = isActive || (isAsleep || !isVisible) && (isConnected || lettingGo != null)
         state.value = show(now)
         bind(state.value.wants)
@@ -337,7 +366,8 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         val plays = music?.playsHere == true
         val wants = plays || (music != null && isHeld) || starting != null || moving.isRunning
         val reason = if (starting != null) Shown.Reason.STARTS else Shown.Reason.MOVES.takeIf { moving.isRunning }
-        return Shown(music, reason.takeIf { music == null }, wants, waits = wants && (!plays || isHeld || now.waiting || now.reconnecting))
+        val waits = wants && (!plays || isHeld || now.waiting || now.reconnecting || now.preparing)
+        return Shown(music, if (music == null) 0 else toldAt, reason.takeIf { music == null }, wants, waits)
     }
 
     private fun showPicture(shown: Boolean) {
@@ -432,8 +462,9 @@ class PlaybackKeeper(private val app: Application, private val core: PlaybackCor
         /** It takes Android a few milliseconds, and longer on a TV that has just started. */
         val NEWS_LIMIT: Duration = 5.seconds
         val FOREGROUND_LIMIT: Duration = 2.seconds
-        val START_LIMIT: Duration = 5.seconds
         val PLACE_LIMIT: Duration = 10.seconds
-        val ANSWER_LIMIT: Duration = 1.seconds
+
+        /** Before a book plays, the core asks for up to three seconds whether it was heard on another device. */
+        val ANSWER_LIMIT: Duration = 5.seconds
     }
 }

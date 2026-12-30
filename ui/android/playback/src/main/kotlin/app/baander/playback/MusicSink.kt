@@ -10,14 +10,19 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.Extractor
+import androidx.media3.extractor.ExtractorInput
 import androidx.media3.extractor.ExtractorOutput
 import androidx.media3.extractor.ForwardingExtractor
+import androidx.media3.extractor.ForwardingExtractorInput
 import androidx.media3.extractor.ForwardingExtractorOutput
 import androidx.media3.extractor.ForwardingExtractorsFactory
 import androidx.media3.extractor.ForwardingTrackOutput
+import androidx.media3.extractor.PositionHolder
 import androidx.media3.extractor.TrackOutput
+import androidx.media3.extractor.mp4.Mp4Extractor
 import androidx.media3.extractor.ogg.OggExtractor
 import java.nio.ByteBuffer
+import kotlin.text.Charsets.ISO_8859_1
 import kotlin.math.roundToLong
 
 /**
@@ -95,7 +100,31 @@ internal class SongExtractors : ForwardingExtractorsFactory(DefaultExtractorsFac
 
     override fun createExtractors(uri: Uri, responseHeaders: Map<String, List<String>>) = marking(super.createExtractors(uri, responseHeaders))
 
-    private fun marking(extractors: Array<Extractor>) = extractors.map { if (it is OggExtractor) MarksVorbis(it) else it }.toTypedArray()
+    private fun marking(extractors: Array<Extractor>) = extractors.map {
+        when (it) {
+            is OggExtractor -> MarksVorbis(it)
+            is Mp4Extractor -> LeavesChapters(it)
+            else -> it
+        }
+    }.toTypedArray()
+
+    /**
+     * Media3 1.12 reads the title of every chapter in an MP4 file before the first sample, each with a request of its own
+     * because they lie between the sound. The chapters of a book come from the core, so the file keeps its reference to them.
+     */
+    private class LeavesChapters(mp4: Mp4Extractor) : ForwardingExtractor(mp4) {
+        override fun read(input: ExtractorInput, seekPosition: PositionHolder) = super.read(
+            object : ForwardingExtractorInput(input) {
+                override fun readFully(target: ByteArray, offset: Int, length: Int, allowEndOfInput: Boolean): Boolean {
+                    val isRead = super.readFully(target, offset, length, allowEndOfInput)
+                    // The header of a box is its size and its type.
+                    if (isRead && length == 8 && String(target, offset + 4, 4, ISO_8859_1) == "chap") "free".toByteArray(ISO_8859_1).copyInto(target, offset + 4)
+                    return isRead
+                }
+            },
+            seekPosition,
+        )
+    }
 
     private class MarksVorbis(ogg: OggExtractor) : ForwardingExtractor(ogg) {
         override fun init(output: ExtractorOutput) = super.init(object : ForwardingExtractorOutput(output) {

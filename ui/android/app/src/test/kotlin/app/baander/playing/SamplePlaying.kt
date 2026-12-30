@@ -37,6 +37,31 @@ object SamplePlaying {
         show("playback.position", """{"position":2830}""")
     }
 
+    /** A book in its fourth chapter of [CHAPTERS], or in its only one without them. The songs of [showSong] wait behind it. */
+    fun FakeCore.showBook(
+        isPlaying: Boolean = true, position: Double = 18_760.0, isRemote: Boolean = false, hasChapters: Boolean = true, rate: Double = 1.25,
+        sleep: String = "null", hasMusic: Boolean = true, more: String = "",
+    ) {
+        val index = if (hasChapters) CHAPTERS.indexOfLast { it.second <= position } else 0
+        val start = if (hasChapters) CHAPTERS[index].second else 0
+        val length = if (hasChapters) lengthOf(index) else BOOK_LENGTH
+        val chapter = if (hasChapters) CHAPTERS[index].first else ""
+        show("playback", """{"kind":"spoken","id":"lamp-1","title":"The Lamp on Hollow Point","subtitle":"Ada Winter","artworkUrl":"/covers/tide",
+            "chapter":"$chapter","chapterIndex":$index,"chapterStart":$start,"chapterLength":$length,"rate":$rate,
+            "remote":$isRemote,"playing":$isPlaying,"duration":$BOOK_LENGTH,"canSkip":$hasChapters,"canSeek":true,"volume":0.5$more}""")
+        show("playback.position", """{"position":$position}""")
+        val chapters = CHAPTERS.indices.filter { hasChapters }.joinToString { """{"name":"${CHAPTERS[it].first}","start":${CHAPTERS[it].second},"length":${lengthOf(it)}}""" }
+        show("spoken", """{"open":true,"chapters":[$chapters],"rate":$rate,"slowest":0.5,"fastest":3,"skipBack":15,"skipForward":30,"sleep":$sleep,
+            "sleepMinutes":[15,30,45,60],"canReturnToMusic":$hasMusic}""")
+    }
+
+    private const val BOOK_LENGTH = 49_854
+    private val CHAPTERS = listOf(
+        "Low Tide" to 0, "The Second Keeper" to 4_300, "What the Storm Left on the Rocks below the Lighthouse" to 9_120,
+        "The Keeper Takes Over the Lamp" to 17_805, "Chapter 5" to 18_992, "A Letter from the Mainland" to 25_400, "Fog" to 33_010, "The Long Night" to 41_777,
+    )
+    private fun lengthOf(chapter: Int) = (CHAPTERS.getOrNull(chapter + 1)?.second ?: BOOK_LENGTH) - CHAPTERS[chapter].second
+
     fun FakeCore.showStation() {
         show("playback", """{"kind":"station","id":"radio:kysten","title":"Radio Kysten","subtitle":"Denmark · Jazz","artworkUrl":"https://radio.baander.app/logo.png",
             "live":true,"playing":true}""")

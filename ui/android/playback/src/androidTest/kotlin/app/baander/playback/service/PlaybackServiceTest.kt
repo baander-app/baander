@@ -111,6 +111,30 @@ class PlaybackServiceTest {
     }
 
     @Test
+    fun aBookPlaysInTheBackgroundByItsChaptersAndTheQueueWaits() {
+        play("gold-60")
+        runBlocking { app.running.client.perform("spoken.start", json("""{"item":"tones"}""")) }
+        until("the book") { isPlaying && title == "Low Tide" }
+        hide()
+        val notification = app.getSystemService(NotificationManager::class.java)
+        val buttons = { notification.activeNotifications.singleOrNull()?.notification?.actions.orEmpty().map { "${it.title}" } }
+        until("the buttons of a book") { "Back 15 seconds" in buttons() && "Forward 30 seconds" in buttons() && "Next chapter" in buttons() }
+        assertEquals("The Book of Tones", shown.music?.album)
+        press("NEXT")
+        until("the next chapter") { isPlaying && title == "Fog" }
+        press("PREVIOUS")
+        until("its beginning, and then the first chapter") { press("PREVIOUS").let { title == "Low Tide" } }
+        assertEquals(1.5, shown.music?.rate)
+
+        runBlocking { app.running.client.perform("spoken.returnToMusic") }
+        until("the song") { title == "gold-60" }
+        assertFalse("The song waits.", shown.wants)
+        press("PLAY")
+        until("the music") { isPlaying && title == "gold-60" }
+        assertEquals(1.0, shown.music?.rate)
+    }
+
+    @Test
     fun musicReturnsAfterACall() {
         play("gold-60")
         hide()

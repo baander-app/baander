@@ -698,7 +698,8 @@ another chapter of it, and to the beginning of the present one after three secon
 - **Where it goes on.** `spoken.start` and `playback.play` begin where the person heard last, in whatever app that was.
   After a pause of a minute, an hour or a day they begin 3, 10 or 20 seconds earlier. When the server cannot tell where the
   person is, `spoken.start` fails, because playing from the beginning would overwrite the place. The server takes an item
-  as finished in its last minute: one that stands open there goes on where it stood, and starts again from its page.
+  as finished in its last minute: one that stands open there goes on where it stood, and starts again from its page. One
+  that was open when the app ended is there again after its next start, paused, as a song is.
 - **What it reports.** The place goes to the server after every 30 seconds of play, on a pause, after a seek and at the
   end. Without a connection the last one waits in `reports.json` and is sent later, also after the app has ended.
 - **Speed.** A book has its own, and one without has the person's setting `spoken_audio.speed_percent`. The pitch stays.

@@ -8,11 +8,8 @@ import android.os.Binder
 import android.os.Looper
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonObject
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.util.ReflectionHelpers
@@ -21,36 +18,34 @@ import org.robolectric.util.ReflectionHelpers
 internal class FakeCore : PlaybackCore {
     override val playback = MutableStateFlow(Playback())
 
-    /** Where the music stands, in seconds. A watch begins with it and then hears of [moveTo]. */
-    var place = 0.0
-    private val moves = MutableSharedFlow<Position>(extraBufferCapacity = 1)
-    override val position = flow {
-        emit(Position(place))
-        emitAll(moves)
-    }
-
     override val queue = MutableStateFlow(Queue())
     override val devices = MutableStateFlow(Devices(connected = true))
 
     /** While it is there, the core has not carried out the `live.pause` that it was told. */
     var pausing: CompletableDeferred<Unit>? = null
 
-    /** What it was told, as `playback.seek position=3.0`. */
+    /** Where the music stands when it is paused, unless that is where it was told last. */
+    var pausesAt: Double? = null
+
+    /** While it is there, the core has yet to begin with a `playback.play`. */
+    var playsAfter: CompletableDeferred<Unit>? = null
+
+    /** What it was told, as `playback.seekControls position=3.0`. */
     val told = mutableListOf<String>()
 
     override suspend fun perform(name: String, parameters: JsonObject) {
         told += listOf(name).plus(parameters.map { (key, value) -> "$key=$value" }).joinToString(" ")
         val now = playback.value
+        if (name == "playback.play") playsAfter?.await()
         when (name) {
-            "playback.pause" -> playback.value = now.copy(playing = false)
+            "playback.pause" -> playback.value = now.copy(playing = false, position = pausesAt ?: now.position)
             "live.pause" -> pausing?.await()
             "playback.play" -> if (now.kind.isNotEmpty()) playback.value = now.copy(playing = true)
         }
     }
 
     fun moveTo(seconds: Double) {
-        place = seconds
-        moves.tryEmit(Position(seconds))
+        playback.value = playback.value.copy(position = seconds)
     }
 
     override suspend fun picture(address: String, pixels: Int): ByteArray = error("There is no picture at $address.")
@@ -63,6 +58,13 @@ internal class FakeCore : PlaybackCore {
 internal fun song(id: String = "song-1", playing: Boolean = true) = Playback(
     kind = "song", id = id, title = "The $id", subtitle = "Anna Sørensen", album = "Gold", artworkUrl = "/api/albums/gold/cover",
     playing = playing, duration = 200.0, canSkip = true, canSeek = true,
+)
+
+/** The third chapter of a book, which plays in four files. */
+internal fun book(playing: Boolean = true, position: Double = 100.0) = Playback(
+    kind = "spoken", id = "book-1#2", title = "Low Tide", subtitle = "Ada Winter", album = "The Lamp on Hollow Point",
+    chapter = "Low Tide", chapterIndex = 2, chapterStart = 3000.0, chapterLength = 1200.0, artworkUrl = "/api/audiobooks/book-1/cover",
+    playing = playing, duration = 1200.0, rate = 1.5, position = position, canSkip = true, canSeek = true,
 )
 
 internal class TestApplication : Application(), PlaybackHost {

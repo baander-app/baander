@@ -116,11 +116,8 @@ private fun TypeSample() {
         Text("Жёлтый Đường Łódź Ærø", TextRole.Body)
         Text("ภูเขาที่นี่ and 夜の海 share a line", TextRole.Title)
         Text("မြန်မာ ၁၂၃", TextRole.Body)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (icon in Lucide.entries.take(14)) Icon(icon)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (icon in Lucide.entries.drop(14)) Icon(icon)
+        for (icons in Lucide.entries.chunked(14)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (icon in icons) Icon(icon) }
         }
     }
 }
@@ -250,6 +247,13 @@ private fun PlayerSample() = Stack {
             SeekBar(61.seconds, 243.seconds, {})
         }
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        SkipButton(15, isBack = true, "Back 15 seconds", {})
+        SkipButton(30, isBack = false, "Forward 30 seconds", {})
+        SkipButton(30, isBack = false, "Forward 30 seconds", {}, enabled = false)
+        IconButton(Lucide.Gauge, "Speed: 1.25×", {}, on = true, value = "1.25×")
+        IconButton(Lucide.Gauge, "Speed: 1×", {}, value = "1×")
+    }
     // A second surface that asks for the well while the first one is still there.
     BaanderTheme(mood = Mood.Dark) {
         Well(Modifier.fillMaxWidth()) { SeekBar(64.minutes, 112.minutes, {}, Modifier.padding(horizontal = 14.dp), loaded = 90.minutes) }
@@ -273,7 +277,7 @@ private fun ReadingSample() = Stack {
         ToggleButton("Shift pairs", false, {})
         ToggleButton("Fit width", true, {})
     }
-    PageSlider(rememberPageChoice(12, 64, {}), "Page", "Page 12 of 64")
+    StepSlider(rememberStepChoice(12, 64, {}), "Page", "Page 12 of 64")
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val passage = listOf(
             PassagePiece("…after a winter of repairs. The old ", isMatch = false),

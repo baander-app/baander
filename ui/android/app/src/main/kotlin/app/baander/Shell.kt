@@ -81,7 +81,7 @@ fun Shell(
     BackHandler(pages.size == 1 && kinds != null && place.canGoBack(kinds)) { place.goBack(kinds.orEmpty()) }
     LaunchedEffect(playing) {
         // A page that was open when Android ended the app waits until the core says what plays.
-        snapshotFlow { playing.isKnown && !playing.isAnything }.collect { if (it) open.isOver = false }
+        snapshotFlow { playing.isNothing }.collect { if (it) open.isOver = false }
     }
     if (open.isOver && playing.isFilmHere) {
         // It played elsewhere before.
@@ -96,7 +96,7 @@ fun Shell(
     val hasPlayer = playing.isAnything && !isAlone && (isTablet || !WindowInsets.isImeVisible)
     // The page of a phone with what plays.
     val isCovered = !isTablet && open.isOver && playing.isAnything
-    val panel = open.inPanel(layout).takeIf { hasPlayer && !playing.playback.isVideo }
+    val panel = open.inPanel(layout).takeIf { hasPlayer && playing.hasList }
     // The page or the panel that lies over the pages would hide what it leads to.
     val fromPlaying = Ways(personal) { page ->
         open.isOver = false
@@ -162,7 +162,7 @@ fun Shell(
                                     { open.toggle(it, layout) },
                                     onOpen = when {
                                         playing.isFilmHere -> onOpenFilm
-                                        playing.playback.isVideo -> null
+                                        !playing.hasList -> null
                                         else -> ({ open.toggle(panel ?: open.part.takeIf { it != Part.Artwork } ?: Part.Queue, layout) })
                                     },
                                 )

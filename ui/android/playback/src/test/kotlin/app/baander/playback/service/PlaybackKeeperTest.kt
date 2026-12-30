@@ -8,6 +8,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +59,7 @@ class PlaybackKeeperTest {
         pass()
     }
 
+    private val shown get() = keeper.shown.value.copy(toldAt = 0)
     private val isAwake get() = ShadowPowerManager.getLatestWakeLock()?.isHeld == true
     private val hasFocus get() = audio.lastAudioFocusRequest != null && audio.lastAbandonedAudioFocusRequest == null
     private val hasService get() = shadowOf(app).boundServiceConnections.isNotEmpty()
@@ -71,14 +76,14 @@ class PlaybackKeeperTest {
         play()
         focus(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertFalse(core.playback.value.playing)
-        assertEquals(Shown(core.playback.value, wants = true, waits = true), keeper.shown.value)
+        assertEquals(Shown(core.playback.value, wants = true, waits = true), shown)
         hide()
         pass(3600.0)
         assertTrue("The service stays in the foreground and the app reachable.", hasService && isConnected)
 
         focus(AudioManager.AUDIOFOCUS_GAIN)
         assertTrue(core.playback.value.playing)
-        assertEquals(Shown(core.playback.value, wants = true, waits = false), keeper.shown.value)
+        assertEquals(Shown(core.playback.value, wants = true, waits = false), shown)
     }
 
     @Test
@@ -301,7 +306,7 @@ class PlaybackKeeperTest {
         pass(2.0)
         assertFalse(isConnected)
         keeper.play()
-        assertEquals(Shown(core.playback.value, wants = true, waits = true), keeper.shown.value)
+        assertEquals(Shown(core.playback.value, wants = true, waits = true), shown)
         assertTrue("It opens the connection first.", isConnected)
         keeper.cameToForeground()
         core.devices.value = Devices(connected = true, recovery = "Previous local playback stopped. Resume when ready.")
@@ -405,7 +410,7 @@ class PlaybackKeeperTest {
         keeper.play()
         assertEquals(Shown(reason = Shown.Reason.STARTS, wants = true, waits = true), keeper.shown.value)
         assertTrue(hasService)
-        pass(8.0)
+        pass(13.0)
         assertTrue(keeper.shown.value.isNothing)
         assertFalse(hasService)
         assertEquals(0, core.count("playback"))
@@ -449,6 +454,77 @@ class PlaybackKeeperTest {
         keeper.pause()
         pass(60.0)
         assertEquals(0, core.count("playback.play"))
+    }
+
+    // Books and episodes
+
+    @Test
+    fun `a play button after a restart waits for the book, which only the server names`() {
+        core.devices.value = Devices()
+        keeper.play()
+        keeper.cameToForeground()
+        pass(7.0)
+        core.devices.value = Devices(connected = true, recovery = "Previous local playback stopped. Resume when ready.")
+        pass()
+        assertEquals(Shown(reason = Shown.Reason.STARTS, wants = true, waits = true), shown)
+        core.playback.value = book(playing = false)
+        core.devices.value = Devices(connected = true)
+        pass()
+        assertTrue(core.playback.value.playing)
+        assertEquals(Shown(core.playback.value, wants = true), shown)
+    }
+
+    @Test
+    fun `the card after a restart offers the book that was played after the music`() {
+        core.devices.value = Devices()
+        core.playback.value = song(playing = false)
+        keeper
+        val card = CoroutineScope(Dispatchers.Main).async { keeper.lastMusic() }
+        pass(5.0)
+        assertTrue("It keeps the connection that names the book.", isConnected)
+        assertFalse(card.isCompleted)
+        core.playback.value = book(playing = false)
+        core.devices.value = Devices(connected = true)
+        pass(2.0)
+        assertEquals(book(playing = false), card.getCompleted())
+        assertFalse(isConnected)
+    }
+
+    @Test
+    fun `the service stays while the core asks whether a book was heard elsewhere`() {
+        open(book(playing = false))
+        hide()
+        pass(3600.0)
+        core.playsAfter = CompletableDeferred()
+        keeper.play()
+        keeper.cameToForeground()
+        pass(3.0)
+        assertTrue(shown.wants && shown.waits && isConnected && hasService)
+        core.playsAfter?.complete(Unit)
+        pass()
+        assertEquals(Shown(core.playback.value, wants = true), shown)
+    }
+
+    @Test
+    fun `another chapter and the skips of a book that is paused start nothing`() {
+        open(book(playing = false))
+        hide()
+        pass(3600.0)
+        core.told.clear()
+        keeper.next()
+        keeper.previous()
+        keeper.skipBack()
+        keeper.skipForward()
+        pass()
+        assertEquals(listOf("playback.next", "playback.previous", "spoken.skipBack", "spoken.skipForward"), core.told)
+        assertFalse(shown.wants)
+    }
+
+    @Test
+    fun `a book that the server prepares waits`() {
+        open(book().copy(preparing = true))
+        assertTrue(isAwake)
+        assertEquals(Shown(core.playback.value, wants = true, waits = true), shown)
     }
 
     @Test

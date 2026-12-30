@@ -282,7 +282,7 @@ A phone cannot approve a code in the app yet. Open the address that the TV shows
 
 ## Playing in the background
 
-`PlaybackKeeper` in `playback/src/main/kotlin/app/baander/playback/service` follows the states `playback` and
+`PlaybackKeeper` in `playback/src/main/kotlin/app/baander/playback/service` follows the states `playback.controls` and
 `playback.devices` of the client core and does what Android expects of an app that plays. It lives as long as the
 client. `PlaybackService` is the foreground service with the media session, and shows what the keeper says.
 
@@ -303,6 +303,12 @@ client. `PlaybackService` is the foreground service with the media session, and 
 - **Play button after a restart.** Headsets and the card in Android's quick settings can start the app. It opens the
   connection first, waits up to ten seconds for the place where the music stood, and then plays. When the account's
   music has moved to another device meanwhile, nothing plays.
+- **Books and episodes.** Android's controls show the chapter as what plays and the book as its album, with the time in
+  the chapter, the speed, and the two skips beside play. The core reports a position only after a jump, and
+  `PresentedPlayer` counts on from there at the speed of the book. Another chapter and a skip start nothing in a book that
+  is paused. While the server prepares a file, the service waits as in an outage.
+- **Last book after a restart.** The queue of songs is stored on the device. A book comes back with the place that the
+  server has, so the play button and the card in the quick settings wait up to ten seconds for the connection.
 - **Other apps.** Only Android itself, what Android trusts to control media, such as a watch, and this app may connect to
   the session. Any other app would read there what the person listens to.
 - **Network.** The keeper calls `network.changed` when the client begins, when the device moves to another network, and
@@ -392,6 +398,9 @@ the same whether this device or another one of the person plays, so the strip, t
 - **Page.** `PlayingPage` lies over the whole window and not in the stack of pages. A finger that lets go beyond the middle
   or flings it down closes it. `adb shell input swipe` cannot fling: it waits for the app before it lifts the finger, so
   the speed is 0.
+- **Books and episodes.** No page starts one yet, so they come from another device. While `playback` has the kind
+  `spoken`, the state `spoken` has the chapters, the speed and the sleep timer, which `SpokenTools` offers. `ChapterList`
+  takes the place of the queue and the lyrics. The slider spans the chapter, and `playback.seek` counts in the whole book.
 - **Devices.** `DevicesButton` opens the list and works on any page. "Play on…" in the menu of an item starts it there
   with `playback.startOn`, and this device never loads it. Until the other device plays or refuses, a notice names it,
   because a TV can ask its people for half a minute.
@@ -420,6 +429,11 @@ on each other:
 Media3 is at the release candidate 1.12.0-rc02, because 1.11 cannot join every two songs without a gap. It cuts 529
 samples too many from the start of an MP3 file that LAME has made, and it plays the padding at the end of an AAC file
 that FFmpeg has written. Take 1.12.0 as soon as it is out.
+
+Before the first sample, 1.12 reads the title of every chapter in an MP4 file, with one request for each. On an emulator
+an M4B book of 3.7 hours with twelve chapters took 10 to 20 seconds to open that way, and the core begins again after ten.
+`SongExtractors` therefore hides the file's reference to its chapters, which come from the server. The same book then
+opened in 3.5 seconds. `FilmExtractors` leaves the reference in.
 
 ## Dependency checksums
 

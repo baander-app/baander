@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +35,15 @@ private val WellWidth = 600.dp
 /** The five buttons beside the well take this much, and a gap. */
 private val SideWidth = 288.dp
 
+/** What the four buttons at the other side of a book take. */
+private val BookButtonsWidth = 220.dp
+
+/** The least width of the well in which the slider of a book has some room between its times. */
+private val BookWellWidth = 400.dp
+
+/** The least width of the lines of a book that leaves room for the time in the whole of it beside the slider. */
+private val BookLinesWidth = 370.dp
+
 /**
  * The music console along the lower edge of a tablet, with everything that the page of a phone offers. [shown] is what
  * the panel shows now, [onPart] opens or closes it, and [onOpen] opens what a press on the title leads to.
@@ -46,20 +56,40 @@ fun MusicConsole(playing: Playing, ways: Ways, shown: Part?, onPart: (Part) -> U
         BoxWithConstraints(Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp)) {
             // The well stands in the middle where the window leaves its two sides the same width.
             val isCentered = maxWidth >= WellWidth + SideWidth * 2
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val side = if (isCentered) Modifier.weight(1f) else Modifier
-                Box(side, Alignment.CenterEnd) { Transport(playing, Modifier, Arrangement.spacedBy(4.dp)) }
-                NowInWell(playing, ways, onOpen, isCentered, if (isCentered) Modifier.width(WellWidth) else Modifier.weight(1f))
-                Row(side, Arrangement.spacedBy(4.dp)) {
-                    if (!playback.isVideo) {
-                        IconButton(Lucide.ListMusic, stringResource(R.string.part_queue), { onPart(Part.Queue) }, on = shown == Part.Queue)
-                        IconButton(Lucide.FileText, stringResource(R.string.part_lyrics), { onPart(Part.Lyrics) }, on = shown == Part.Lyrics)
+            val isTwoRows = playback.isSpoken && !isCentered &&
+                maxWidth < SideWidth + BookButtonsWidth + BookWellWidth * LocalDensity.current.fontScale
+            val transport = @Composable { Transport(playing, Modifier, Arrangement.spacedBy(4.dp)) }
+            if (isTwoRows) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NowInWell(playing, ways, onOpen, isWide = false, Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                        transport()
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { ConsoleButtons(playing, shown, onPart) }
                     }
-                    DevicesButton(playing)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val side = if (isCentered) Modifier.weight(1f) else Modifier
+                    Box(side, Alignment.CenterEnd) { transport() }
+                    NowInWell(playing, ways, onOpen, isCentered, if (isCentered) Modifier.width(WellWidth) else Modifier.weight(1f))
+                    Row(side, Arrangement.spacedBy(4.dp)) { ConsoleButtons(playing, shown, onPart) }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ConsoleButtons(playing: Playing, shown: Part?, onPart: (Part) -> Unit) {
+    when {
+        // The panel shows the chapters for either part.
+        playing.playback.isSpoken -> SpokenTools(playing, showsChapters = shown != null, { onPart(shown ?: Part.Queue) })
+        !playing.playback.isVideo -> {
+            IconButton(Lucide.ListMusic, stringResource(R.string.part_queue), { onPart(Part.Queue) }, on = shown == Part.Queue)
+            IconButton(Lucide.FileText, stringResource(R.string.part_lyrics), { onPart(Part.Lyrics) }, on = shown == Part.Lyrics)
+        }
+    }
+    DevicesButton(playing)
 }
 
 /** Names the device that plays, beside the way to bring its playback here. */
@@ -77,11 +107,22 @@ private fun Elsewhere(playing: Playing) = Row(
 private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWide: Boolean, modifier: Modifier) = Well(modifier) {
     val playback = playing.playback
     val quiet = BaanderTheme.colors.wellSecondaryText
-    val leads = stringResource(if (playback.isVideo) R.string.playing_open else R.string.panel_toggle)
+    val leads = stringResource(
+        when {
+            playback.isVideo -> R.string.playing_open
+            playback.isSpoken -> R.string.chapters_toggle
+            else -> R.string.panel_toggle
+        },
+    )
     val press = if (onOpen == null) Modifier else Modifier.returnsHere().clickable(onClickLabel = leads, role = Role.Button, onClick = onOpen)
     val hasStar = playback.isSong
     Row(press.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Artwork(playback, Radius.Md, Modifier.size(48.dp))
+        if (playback.isSpoken) {
+            BookLines(playing, Modifier.weight(1f))
+            if (playing.spoken.canReturnToMusic) BackToMusic(playing)
+            return@Row
+        }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // As much on this side as the star takes on the other one, so that the title stands over the middle of the bar.
@@ -94,6 +135,35 @@ private fun NowInWell(playing: Playing, ways: Ways, onOpen: (() -> Unit)?, isWid
             when {
                 playback.live -> Text(stringResource(R.string.playing_live), TextRole.BodySm, Modifier.padding(top = 4.dp), quiet, align = TextAlign.Center)
                 playback.canSeek -> PositionBar(playing, Modifier.overlapping())
+            }
+        }
+    }
+}
+
+/** The title, the chapter with the author or the show, and the position in the chapter. The time in the whole item stands where there is room. */
+@Composable
+private fun BookLines(playing: Playing, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val playback = playing.playback
+    val hasChapters = playback.chapter.isNotEmpty()
+    val isWide = maxWidth >= BookLinesWidth * LocalDensity.current.fontScale
+    val line = listOf(playback.chapter, playback.subtitle).filter(String::isNotEmpty).joinToString(" · ")
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(playback.title, TextRole.BodySm, weight = 500, cut = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                statusOf(playback) ?: playback.message.ifEmpty { line },
+                TextRole.Caption,
+                Modifier.weight(1f),
+                BaanderTheme.colors.wellSecondaryText,
+                align = TextAlign.Center,
+                cut = true,
+            )
+            if (hasChapters && !isWide) WholeTime(playing, isWide = false)
+        }
+        if (playback.canSeek) {
+            Row(Modifier.overlapping(), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                PositionBar(playing, Modifier.weight(1f))
+                if (hasChapters && isWide) WholeTime(playing, isWide = true)
             }
         }
     }

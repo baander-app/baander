@@ -366,8 +366,10 @@ class PlayingFlowTest {
         android.emulateSavedInstanceStateRestore()
         compose.waitUntil { isPageOpen() }
 
+        // The connection has brought nothing from before either.
         shown = TestApp().also(SampleLibrary::into)
         shown.core.show("playback", """{"kind":""}""")
+        shown.core.showDevices()
         android.emulateSavedInstanceStateRestore()
         compose.await("Recently played")
         shown.core.show("playback", """{"kind":"","message":"Radio Kysten cannot be reached."}""")

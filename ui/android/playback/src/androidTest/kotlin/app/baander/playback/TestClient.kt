@@ -39,7 +39,8 @@ internal fun JsonObject.text(name: String) = get(name)?.jsonPrimitive?.content
 
 /**
  * The client core of one person with the app's player, and a server that answers as far as playing needs it. The server
- * sends a song as the file that [addressOf] names, and the song `converted` itself.
+ * sends a song as the file that [addressOf] names, and the song `converted` itself. The book `tones` has two such files of a
+ * minute, with a chapter that begins in the middle of the first one.
  */
 internal class TestClient(context: Context, private val addressOf: (song: String) -> String) : AutoCloseable {
     private val folder = File(context.noBackupFilesDir, "client")
@@ -84,8 +85,13 @@ internal class TestClient(context: Context, private val addressOf: (song: String
                 if (name == "converted") """{"kind":"encoded","requestId":"$requestId","url":null}"""
                 else """{"kind":"original","requestId":"$requestId","url":"${addressOf(name)}"}"""
             }
+            path == "/api/audiobooks/tones" -> """{"data":{"publicId":"tones","title":"The Book of Tones","listening":{"position":null,"speed":1.5}}}"""
+            path == "/api/spoken-items/tones" ->
+                """{"data":{"publicId":"tones","title":"The Book of Tones","byline":"Ada Winter","coverUrl":"/api/albums/gold/cover","duration":120,
+                    "files":[{"publicId":"low-60","start":0,"duration":60},{"publicId":"high-60","start":60,"duration":60}],
+                    "chapters":[{"title":"Low Tide","start":0,"end":30},{"title":"Fog","start":30,"end":120}]}}"""
             path == "/live" -> """{"status":"alive","checks":[]}"""
-            path == "/api/devices" || path.startsWith("/api/user/") || path.startsWith("/api/activity/") -> """{"data":{}}"""
+            path == "/api/devices" || path.startsWith("/api/user/") || path.startsWith("/api/audiobooks/") || path.startsWith("/api/activity/") -> """{"data":{}}"""
             else -> null
         }
     }

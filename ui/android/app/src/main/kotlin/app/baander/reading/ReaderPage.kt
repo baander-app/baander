@@ -96,13 +96,13 @@ import app.baander.design.Button
 import app.baander.design.Field
 import app.baander.design.IconButton
 import app.baander.design.Lucide
-import app.baander.design.PageSlider
 import app.baander.design.Radius
+import app.baander.design.StepSlider
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.ToggleButton
 import app.baander.design.below
-import app.baander.design.rememberPageChoice
+import app.baander.design.rememberStepChoice
 import app.baander.viewing.Controls
 import app.baander.viewing.SystemBars
 import app.baander.viewing.heightOf
@@ -322,7 +322,7 @@ private fun BoxScope.TurnButton(model: ReaderModel, controls: Controls, step: In
 private fun BottomBar(model: ReaderModel, onDone: () -> Unit, modifier: Modifier) {
     val reader = model.reader
     val colors = BaanderTheme.colors
-    val choice = rememberPageChoice(reader.page, reader.pageCount, model::goTo)
+    val choice = rememberStepChoice(reader.page, reader.pageCount, model::goTo)
     Row(
         modifier
             .fillMaxWidth()
@@ -336,7 +336,7 @@ private fun BottomBar(model: ReaderModel, onDone: () -> Unit, modifier: Modifier
         if (reader.pageCount > 1) {
             val held = choice.held
             val state = if (held == null) reader.shownText else stringResource(R.string.reader_page_of, held, reader.pageCount)
-            PageSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f))
+            StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PageField(choice.shown, reader.pageCount, model::goTo, onDone)

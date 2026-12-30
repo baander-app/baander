@@ -11,8 +11,8 @@ import kotlinx.serialization.json.JsonObject
 
 /** The client core as the playback service uses it, by the names in the README of packages/baander-client-core. A test answers in its place. */
 interface PlaybackCore {
+    /** As Android's controls show it. It is there again after each jump, with the new [Playback.position]. */
     val playback: Flow<Playback>
-    val position: Flow<Position>
     val queue: Flow<Queue>
 
     /** The client of a household has none. */
@@ -25,7 +25,10 @@ interface PlaybackCore {
     suspend fun picture(address: String, pixels: Int): ByteArray
 }
 
-/** The state `playback`: what plays on this device, or with [remote] on another one. */
+/**
+ * The states `playback` and `playback.controls`: what plays on this device, or with [remote] on another one. In the second
+ * the chapter of a book is what plays, with the book as its [album], and only that one has the [position].
+ */
 @Serializable
 data class Playback(
     val kind: String = "",
@@ -33,16 +36,26 @@ data class Playback(
     val title: String = "",
     val subtitle: String = "",
     val album: String = "",
+    /** The chapter of a book or an episode that plays, empty without chapters. Then the item is its one chapter. */
+    val chapter: String = "",
+    val chapterIndex: Int = 0,
+    val chapterStart: Double = 0.0,
+    val chapterLength: Double = 0.0,
     val artworkUrl: String = "",
     val remote: Boolean = false,
     val live: Boolean = false,
     val playing: Boolean = false,
     val waiting: Boolean = false,
     val reconnecting: Boolean = false,
+    /** The server copies or converts it before it can play. */
+    val preparing: Boolean = false,
     /** Why it stopped, which songs were skipped, or that this one plays above the quality limit. */
     val message: String = "",
     val volume: Double = 1.0,
     val duration: Double = 0.0,
+    /** How fast it plays. Only a book or an episode has another one than 1. */
+    val rate: Double = 1.0,
+    val position: Double = 0.0,
     val canSkip: Boolean = false,
     val canSeek: Boolean = false,
 ) {
@@ -51,6 +64,9 @@ data class Playback(
     val isSong get() = kind == "song"
     val isStation get() = kind == "station"
     val isVideo get() = kind == "video"
+
+    /** A book or an episode. */
+    val isSpoken get() = kind == "spoken"
 }
 
 /** The state `playback.position`, in seconds. */
@@ -75,8 +91,7 @@ data class Devices(val connected: Boolean = false, val transfer: String = "", va
 }
 
 class ClientPlaybackCore(private val client: BaanderClient) : PlaybackCore {
-    override val playback = client.watch<Playback>("playback").newest()
-    override val position = client.watch<Position>("playback.position").newest()
+    override val playback = client.watch<Playback>("playback.controls").newest()
     override val queue = client.watch<Queue>("queue").newest()
     override val devices = client.watch<Devices>("playback.devices").newest()
 

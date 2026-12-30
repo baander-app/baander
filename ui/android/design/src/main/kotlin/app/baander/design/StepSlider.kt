@@ -11,14 +11,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlin.math.roundToInt
 
-/** A choice among the [count] pages of an issue. While a finger or a key holds the handle, [held] is the page under it. */
+/** A choice among [count] steps, such as the pages of an issue, from 1 on. While a finger or a key holds the handle, [held] is the step under it. */
 @Stable
-class PageChoice internal constructor(private val page: State<Int>, private val count: Int, private val onChoose: State<(Int) -> Unit>) : Slide {
+class StepChoice internal constructor(private val step: State<Int>, private val count: Int, private val onChoose: State<(Int) -> Unit>) : Slide {
     var held by mutableStateOf<Int?>(null)
         private set
 
-    /** The page that the handle has reached, or otherwise the open one. */
-    val shown get() = held ?: page.value
+    /** The step that the handle has reached, or otherwise the present one. */
+    val shown get() = held ?: step.value
 
     override val share get() = if (count > 1) (shown - 1f) / (count - 1) else 0f
     override val stops get() = (count - 2).coerceAtLeast(0)
@@ -43,12 +43,12 @@ class PageChoice internal constructor(private val page: State<Int>, private val 
 
 /** [onChoose] is called once, when the finger or the key is let go. */
 @Composable
-fun rememberPageChoice(page: Int, count: Int, onChoose: (Int) -> Unit): PageChoice {
-    val current = rememberUpdatedState(page)
+fun rememberStepChoice(step: Int, count: Int, onChoose: (Int) -> Unit): StepChoice {
+    val current = rememberUpdatedState(step)
     val currentOnChoose = rememberUpdatedState(onChoose)
-    return remember(count) { PageChoice(current, count, currentOnChoose) }
+    return remember(count) { StepChoice(current, count, currentOnChoose) }
 }
 
-/** The place of a page in its issue. An arrow key and a screen reader move by one page. */
+/** The place of a step among all of them. An arrow key and a screen reader move by one. */
 @Composable
-fun PageSlider(choice: PageChoice, label: String, state: String, modifier: Modifier = Modifier) = Track(choice, label, state, modifier)
+fun StepSlider(choice: StepChoice, label: String, state: String, modifier: Modifier = Modifier) = Track(choice, label, state, modifier)

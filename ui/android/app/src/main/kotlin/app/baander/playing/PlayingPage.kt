@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -56,12 +57,14 @@ import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.PlayButton
 import app.baander.design.Radius
+import app.baander.design.SkipButton
 import app.baander.design.Text
 import app.baander.design.TextRole
 import app.baander.design.Well
 import app.baander.design.over
 import app.baander.library.Ways
 import app.baander.playback.service.Playback
+import kotlin.math.roundToInt
 
 /**
  * Lays what plays over the whole window of a phone while [isOpen], with the [part] a person has chosen. Back closes it, and so does a finger that drags it beyond its
@@ -124,7 +127,7 @@ private fun PlayingContent(
     notices: @Composable BoxScope.() -> Unit,
 ) {
     val playback = playing.playback
-    val part = if (playback.isVideo) Part.Artwork else chosen
+    val part = if (playing.hasList) chosen else Part.Artwork
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Lucide.ChevronDown, stringResource(R.string.close), onClose)
@@ -147,7 +150,10 @@ private fun PlayingContent(
             Title(playing, ways)
             Transport(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween)
             if (playback.remote) PlayHere(playing, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-            if (!playback.isVideo) Parts(part, onPart)
+            when {
+                playback.isSpoken -> SpokenRow(playing, part, onPart)
+                !playback.isVideo -> Parts(part, onPart)
+            }
         }
         val window = LocalWindowInfo.current.containerDpSize
         if (window.width > window.height) {
@@ -163,7 +169,7 @@ private fun PlayingContent(
     }
 }
 
-/** Draws the part of a song that is no artwork. A queue says where its songs are from. */
+/** Draws the part of a song that is no artwork, and of a book its chapters for either part. A queue says where its songs are from. */
 typealias QueueOrLyrics = @Composable (part: Part, ways: Ways, where: String) -> Unit
 
 /** One for the page of a phone and the panel of a tablet, so that a person goes on where they were when the window changes. */
@@ -171,12 +177,13 @@ typealias QueueOrLyrics = @Composable (part: Part, ways: Ways, where: String) ->
 fun rememberQueueOrLyrics(playing: Playing): QueueOrLyrics =
     remember(playing) { movableContentOf { part: Part, ways: Ways, where: String -> QueueOrLyrics(part, playing, ways, where) } }
 
-/** A station has a sentence in its place. */
+/** A station has a sentence in its place, and a book or an episode its chapters. */
 @Composable
 private fun QueueOrLyrics(part: Part, playing: Playing, ways: Ways, where: String) {
     val playback = playing.playback
     val isSong = playback.isSong
     when {
+        playback.isSpoken -> ChapterList(playing)
         part == Part.Lyrics -> if (isSong) Lyrics(playing, playback.id) else Without(stringResource(R.string.lyrics_station))
         isSong -> QueueList(playing, ways, where)
         else -> Without(stringResource(R.string.queue_station))
@@ -209,6 +216,12 @@ private fun Title(playing: Playing, ways: Ways) = Well(Modifier.padding(horizont
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(playback.title, TextRole.Subtitle, cut = true, heading = true)
+                if (playback.chapter.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(playback.chapter, TextRole.BodySm, Modifier.weight(1f), quiet, cut = true)
+                        WholeTime(playing, isWide = false)
+                    }
+                }
                 Text(statusOf(playback) ?: playback.subtitle, TextRole.BodySm, color = quiet, cut = true)
                 if (playback.message.isNotEmpty()) Text(playback.message, TextRole.Caption, Modifier.padding(top = 4.dp), quiet)
             }
@@ -241,18 +254,28 @@ internal fun Favorite(playback: Playback, ways: Ways) {
     )
 }
 
-/** The five buttons of a song in this [arrangement], or play and pause alone in the middle. */
+/** The five buttons of a song, a book or an episode in this [arrangement], or play and pause alone in the middle. */
 @Composable
 internal fun Transport(playing: Playing, modifier: Modifier, arrangement: Arrangement.Horizontal) {
     val playback = playing.playback
     val queue = playing.queue
     val isSong = playback.isSong
-    Row(modifier, if (isSong) arrangement else Arrangement.Center, Alignment.CenterVertically) {
+    val isSpoken = playback.isSpoken
+    Row(modifier, if (isSong || isSpoken) arrangement else Arrangement.Center, Alignment.CenterVertically) {
         if (isSong) {
             IconButton(Lucide.Shuffle, stringResource(R.string.shuffle), playing::toggleShuffle, on = queue.shuffled)
             IconButton(Lucide.SkipBack, stringResource(R.string.previous), playing::previous, enabled = playback.canSkip)
         }
+        if (isSpoken) {
+            IconButton(Lucide.SkipBack, stringResource(R.string.previous_chapter), playing::previous, enabled = playback.canSeek)
+            SkipBack(playing)
+        }
         PlayButton(playback.playing, playing::toggle)
+        if (isSpoken) {
+            SkipForward(playing)
+            val isLast = playback.chapterStart + playback.chapterLength >= playback.duration
+            IconButton(Lucide.SkipForward, stringResource(R.string.next_chapter), playing::next, enabled = playback.canSkip && !isLast)
+        }
         if (isSong) {
             IconButton(Lucide.SkipForward, stringResource(R.string.next), playing::next, enabled = playback.canSkip)
             val isOne = queue.repeat == "one"
@@ -265,6 +288,27 @@ internal fun Transport(playing: Playing, modifier: Modifier, arrangement: Arrang
         }
     }
 }
+
+@Composable
+private fun SkipBack(playing: Playing) {
+    val seconds = playing.spoken.skipBack.roundToInt()
+    SkipButton(seconds, isBack = true, stringResource(R.string.skip_back, seconds), playing::skipBack, enabled = playing.playback.canSeek)
+}
+
+@Composable
+internal fun SkipForward(playing: Playing) {
+    val seconds = playing.spoken.skipForward.roundToInt()
+    SkipButton(seconds, isBack = false, stringResource(R.string.skip_forward, seconds), playing::skipForward, enabled = playing.playback.canSeek)
+}
+
+/** What a book or an episode has in place of the three words, with the chapters in the place of the artwork. */
+@Composable
+private fun SpokenRow(playing: Playing, part: Part, onPart: (Part) -> Unit) =
+    FlowRow(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), Arrangement.SpaceEvenly) {
+        val showsChapters = part != Part.Artwork
+        SpokenTools(playing, showsChapters, { onPart(if (showsChapters) Part.Artwork else Part.Queue) }, withValues = true)
+        if (playing.spoken.canReturnToMusic) BackToMusic(playing)
+    }
 
 /** Brings the playback of another device here, also from one that is lost. */
 @Composable

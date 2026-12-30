@@ -874,6 +874,12 @@ console. A device that the system calls a TV has the TV's.
   position in the well; five transport buttons; and three words that choose the part above.
   A station shows "Live" in place of the position and has only play and pause, and so does a
   film on another device, which also has no words.
+- A book or an episode has its own five transport buttons there, and below them four icon buttons in
+  place of the words: speed, chapters, sleep timer and "Back to music". Speed and the time that is left of
+  the sleep timer stand beside their icons. The chapters take the place of the artwork. The well has a line
+  for the chapter, with the time in the whole item at its end, and one for the author or the show.
+- The strip of a book or an episode names the chapter in place of the artist and has "Forward 30 seconds"
+  in place of next.
 - On a phone held sideways the artwork, the queue or the lyrics stand beside the controls.
 - While another device plays, the page has "Play here". The device button is then switched on,
   and warns when that device is lost.
@@ -916,6 +922,9 @@ console. A device that the system calls a TV has the TV's.
   The well is 600 dp wide in the middle, or as wide as the buttons leave it. While another
   device plays, a line above names it beside "Play here". The console stays while a person
   types, and it is not there before anything was played.
+- For a book or an episode the console has its transport, and speed, chapters and the sleep timer in place
+  of the queue and the lyrics. The side panel shows the chapters. Without chapters there is no panel. Where
+  one row would leave the well less than 400 dp, it has a row of its own above the buttons.
 - A notice is no wider than 480 dp and stands in the middle of the page above the console.
 - The open kind, section, page and position stay when a window is folded, turned or
   resized, and so do an open menu, what is typed, and the music. A person who reads the lyrics

@@ -14,6 +14,7 @@ import app.baander.awaitPictures
 import app.baander.checkAccessibility
 import app.baander.playing.SamplePlaying
 import app.baander.playing.SamplePlaying.serveLyrics
+import app.baander.playing.SamplePlaying.showBook
 import app.baander.playing.SamplePlaying.showDevices
 import app.baander.playing.SamplePlaying.showFilm
 import app.baander.playing.SamplePlaying.showSong
@@ -62,9 +63,13 @@ class WindowScreenshotTest(private val sample: Sample, private val screen: Scree
         Elsewhere("Play here", { press("Movies") }, { showSong(isRemote = true); showDevices(isTvActive = true) }),
         FilmElsewhere("Play here", { press("Movies") }, { showFilm(isRemote = true); showDevices(isTvActive = true) }),
         Devices("Study", { press("Play on another device") }, { showSong(); showDevices() }),
+        Book("The Keeper Takes Over the Lamp · Ada Winter", { press("Movies") }, { showBook(sleep = """{"minutes":30,"minutesLeft":27}""") }),
+        BookChapters("A Letter from the Mainland", { press("Movies"); press("Chapters") }, { showBook() }),
+        BookSpeed("1.75×", { press("Movies"); press("Speed: 1.25×") }, { showBook() }),
         Settings("Equalizer", { press("Account and settings") }),
         NowPlaying("From Glass Harbour", { onNode(SamplePlaying.strip).performClick() }),
         NowPlayingQueue("3:17", { onNode(SamplePlaying.strip).performClick(); press("Queue") }),
+        NowPlayingBook("Ada Winter", { onNode(SamplePlaying.strip).performClick() }, { showBook() }),
         NowPlayingElsewhere("Play here", { onNode(SamplePlaying.strip).performClick() }, { showSong(isRemote = true); showDevices(isTvActive = true) }),
     }
 
@@ -91,17 +96,21 @@ class WindowScreenshotTest(private val sample: Sample, private val screen: Scree
     }
 
     companion object {
-        private val onTablet = Sample.entries - setOf(Sample.NowPlaying, Sample.NowPlayingQueue, Sample.NowPlayingElsewhere)
+        private val onTablet = Sample.entries - setOf(Sample.NowPlaying, Sample.NowPlayingQueue, Sample.NowPlayingBook, Sample.NowPlayingElsewhere)
         private val samples = mapOf(
-            // The queue stands beside a lying page from the start.
-            Screen.TabletLying to onTablet - Sample.Queue,
+            // The queue and the chapters stand beside a lying page from the start.
+            Screen.TabletLying to onTablet - Sample.Queue - Sample.BookChapters,
             Screen.TabletUpright to onTablet,
-            Screen.FoldableLying to listOf(Sample.MusicHome, Sample.Album, Sample.Queue),
+            Screen.FoldableLying to listOf(Sample.MusicHome, Sample.Album, Sample.Queue, Sample.Book),
             Screen.FoldableUpright to listOf(Sample.MusicHome, Sample.Album, Sample.NewPlaylist, Sample.NowPlaying),
             Screen.PhoneSideways to
-                listOf(Sample.MusicHome, Sample.Album, Sample.NewPlaylist, Sample.NowPlaying, Sample.NowPlayingQueue, Sample.NowPlayingElsewhere),
+                listOf(
+                    Sample.MusicHome, Sample.Album, Sample.NewPlaylist, Sample.NowPlaying, Sample.NowPlayingQueue, Sample.NowPlayingBook, Sample.NowPlayingElsewhere,
+                ),
         )
-        private val inLargeText = setOf(Sample.MusicHome, Sample.Album, Sample.Queue, Sample.Elsewhere, Sample.NowPlaying, Sample.NowPlayingElsewhere)
+        private val inLargeText = setOf(
+            Sample.MusicHome, Sample.Album, Sample.Queue, Sample.Elsewhere, Sample.Book, Sample.NowPlaying, Sample.NowPlayingBook, Sample.NowPlayingElsewhere,
+        )
 
         @JvmStatic
         @Parameters(name = "{0}, {1}, dark {2}, {3} percent")

@@ -196,6 +196,8 @@
     <!-- On Living room TV -->
     <string name="on_device">On %1$s</string>
     <string name="playing_live">Live</string>
+    <!-- The server copies or converts a book before it can play, which can take minutes. -->
+    <string name="playing_preparing">Preparing…</string>
     <string name="playing_waiting">Loading…</string>
     <string name="playing_reconnecting">Waiting for the network…</string>
     <string name="part_artwork">Artwork</string>
@@ -216,6 +218,38 @@
     <string name="repeat">Repeat</string>
     <string name="repeat_one">Repeat one song</string>
     <string name="devices_play_on">Play on another device</string>
+
+    <!-- Books and podcast episodes. -->
+    <string name="back_to_music">Back to music</string>
+    <string name="chapters">Chapters</string>
+    <string name="next_chapter">Next chapter</string>
+    <string name="previous_chapter">Previous chapter</string>
+    <!-- Back 15 seconds -->
+    <string name="skip_back">Back %1$d seconds</string>
+    <string name="skip_forward">Forward %1$d seconds</string>
+    <string name="speed">Speed</string>
+    <!-- Speed: 1.25× -->
+    <string name="speed_of">Speed: %1$s</string>
+    <string name="slower">Slower</string>
+    <string name="faster">Faster</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="sleep_until_chapter_end">Sleep timer: end of chapter</string>
+    <plurals name="sleep_minutes_left">
+        <item quantity="one">Sleep timer: %1$d minute left</item>
+        <item quantity="other">Sleep timer: %1$d minutes left</item>
+    </plurals>
+    <string name="end_of_chapter">End of chapter</string>
+    <plurals name="minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <!-- What is left of the sleep timer, beside its icon. -->
+    <string name="minutes_short">%1$d min</string>
+    <string name="position_in_chapter">Position in the chapter</string>
+    <!-- 5:12:40 of 13:50:54, for a screen reader and as it is written. -->
+    <string name="time_in_book">Time in the whole book: %1$s of %2$s</string>
+    <string name="time_of_length">%1$s / %2$s</string>
+    <string name="chapters_toggle">Show or hide the chapters</string>
 
     <!-- The person's devices that can play. -->
     <string name="play_on">Play on</string>

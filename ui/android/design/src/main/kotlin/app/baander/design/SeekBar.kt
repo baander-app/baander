@@ -54,10 +54,17 @@ private class Seeking(position: State<Duration>, private val length: Duration, p
 /**
  * The position in a song or film between its two times, for a [Well]. A finger drags the handle, the arrow keys move it
  * by ten seconds, and a screen reader sets it. [onSeek] is called once, when the finger or the key is let go. What the
- * device has already loaded, up to [loaded], is lighter than the rest.
+ * device has already loaded, up to [loaded], is lighter than the rest. [label] is its name for a screen reader.
  */
 @Composable
-fun SeekBar(position: Duration, length: Duration, onSeek: (Duration) -> Unit, modifier: Modifier = Modifier, loaded: Duration = Duration.ZERO) {
+fun SeekBar(
+    position: Duration,
+    length: Duration,
+    onSeek: (Duration) -> Unit,
+    modifier: Modifier = Modifier,
+    loaded: Duration = Duration.ZERO,
+    label: String = stringResource(R.string.design_position),
+) {
     val currentPosition = rememberUpdatedState(position)
     val currentOnSeek = rememberUpdatedState(onSeek)
     val seeking = remember(length) { Seeking(currentPosition, length, currentOnSeek) }
@@ -67,7 +74,7 @@ fun SeekBar(position: Duration, length: Duration, onSeek: (Duration) -> Unit, mo
         val silent = Modifier.clearAndSetSemantics {}
         val times = stringResource(R.string.design_position_of, clock(seeking.shown), clock(length))
         Text(clock(seeking.shown), TextRole.MonoSm, silent, quiet)
-        Track(seeking, stringResource(R.string.design_position), times, Modifier.weight(1f), seeking.shareOf(loaded))
+        Track(seeking, label, times, Modifier.weight(1f), seeking.shareOf(loaded))
         Text(clock(length), TextRole.MonoSm, silent, quiet)
     }
 }

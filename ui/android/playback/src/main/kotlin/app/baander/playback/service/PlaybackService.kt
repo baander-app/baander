@@ -2,10 +2,14 @@ package app.baander.playback.service
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.os.Process
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -18,8 +22,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +55,9 @@ class PlaybackService : MediaLibraryService() {
         })
         // Without it Media3 would show nothing before another app or the system connects.
         addSession(session)
+        scope.launch {
+            keeper.shown.map { buttonsOf(it.music) }.distinctUntilChanged().collect { session.setMediaButtonPreferences(it) }
+        }
         scope.launch {
             // A button can have started it, whose press has not come this far yet.
             keeper.shown.dropWhile { it.isNothing }.filter { it.isNothing }.collect { stopSelf() }
@@ -100,3 +109,23 @@ class PlaybackService : MediaLibraryService() {
  * read here what the person listens to, and Media3 would let it.
  */
 internal fun mayControl(controller: ControllerInfo): Boolean = controller.isTrusted || controller.uid == Process.myUid()
+
+/**
+ * The buttons of a book or an episode. The skips stand beside play, as in the app. The chapters stand at the ends where a
+ * control has such places, and Android's own puts them behind the others. For music Android chooses the buttons itself.
+ */
+internal fun Context.buttonsOf(music: Playback?): List<CommandButton> {
+    fun button(icon: Int, command: Int, @StringRes name: Int, slot: Int): CommandButton =
+        CommandButton.Builder(icon).setPlayerCommand(command).setDisplayName(getString(name)).setSlots(slot, CommandButton.SLOT_OVERFLOW).build()
+
+    if (music?.isSpoken != true) return emptyList()
+    val skips = listOf(
+        button(CommandButton.ICON_SKIP_BACK_15, Player.COMMAND_SEEK_BACK, R.string.playback_skip_back, CommandButton.SLOT_BACK),
+        button(CommandButton.ICON_SKIP_FORWARD_30, Player.COMMAND_SEEK_FORWARD, R.string.playback_skip_forward, CommandButton.SLOT_FORWARD),
+    )
+    if (!music.canSkip) return skips
+    return skips + listOf(
+        button(CommandButton.ICON_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS, R.string.playback_previous_chapter, CommandButton.SLOT_BACK_SECONDARY),
+        button(CommandButton.ICON_NEXT, Player.COMMAND_SEEK_TO_NEXT, R.string.playback_next_chapter, CommandButton.SLOT_FORWARD_SECONDARY),
+    )
+}

@@ -62,6 +62,9 @@ data class Devices(
     /** The device that playback was moved to has not said whether it plays. */
     val isUncertain get() = transfer == "uncertain"
 
+    /** What this device played before a restart has arrived, or there is nothing. */
+    val isRestored get() = connected && recovery.isEmpty() && transfer.isEmpty()
+
     /** Playback is not on its way already, and no device has yet to say that it has stopped. */
     val mayMove get() = connected && transfer.isEmpty() && !unconfirmed
 }
@@ -99,6 +102,8 @@ class Playing(private val core: ClientCore, private val news: News) {
         private set
     var queue by mutableStateOf(Queue())
         private set
+    var spoken by mutableStateOf(Spoken())
+        private set
 
     /** Whether the core has said what plays. What it says first is no news: it can be long ago. */
     var isKnown by mutableStateOf(false)
@@ -120,7 +125,14 @@ class Playing(private val core: ClientCore, private val news: News) {
     var volumeChange by mutableStateOf<VolumeChange?>(null)
 
     val isAnything get() = playback.kind.isNotEmpty()
+    private var wasAnything = false
+
+    /** Nothing plays, and nothing is on its way: after a restart a book or an episode comes only with the connection. */
+    val isNothing get() = isKnown && !isAnything && (wasAnything || devices.isRestored)
     val isFilmHere get() = playback.isVideo && !playback.remote
+
+    /** Something stands beside what plays: the queue and the lyrics of music, or the chapters of a book. */
+    val hasList get() = !playback.isVideo && !(playback.isSpoken && spoken.chapters.isEmpty())
 
     /** Another device plays, and it hears this one. */
     val isElsewhere get() = playback.remote && devices.connected && !devices.unconfirmed
@@ -135,12 +147,14 @@ class Playing(private val core: ClientCore, private val news: News) {
         launch {
             core.watch<Playback>("playback").failing { Playback() }.collect {
                 if (isKnown && it.message != playback.message) news.tell(it.message)
+                if (it.kind.isNotEmpty()) wasAnything = true
                 playback = it
                 isKnown = true
             }
         }
         launch { core.watch<Position>("playback.position").failing { Position() }.collect { position = it.position.seconds } }
         launch { core.watch<Queue>("queue").failing { Queue() }.collect { queue = it } }
+        launch { core.watch<Spoken>("spoken").failing { Spoken() }.collect { spoken = it } }
         launch { core.watch<Devices>("playback.devices").failing { Devices() }.collect(::show) }
     }
 
@@ -160,6 +174,17 @@ class Playing(private val core: ClientCore, private val news: News) {
     fun toggleRepeat() = wish("queue.toggleRepeat")
     fun playAt(index: Int) = wish("queue.playAt", "index" to index)
     fun remove(index: Int) = wish("queue.remove", "index" to index)
+
+    fun skipBack() = wish("spoken.skipBack")
+    fun skipForward() = wish("spoken.skipForward")
+    fun playChapter(index: Int) = wish("spoken.playChapter", "chapter" to index)
+    fun setRate(rate: Double) = wish("spoken.setRate", "rate" to rate)
+    fun sleepAfter(minutes: Int) = wish("spoken.sleepAfter", "minutes" to minutes)
+    fun sleepAtChapterEnd() = wish("spoken.sleepAtChapterEnd")
+    fun stayAwake() = wish("spoken.stayAwake")
+
+    /** Closes the book or the episode for the queue of songs, which stands paused where it was. */
+    fun returnToMusic() = wish("spoken.returnToMusic")
 
     fun seek(place: Duration) {
         position = place
