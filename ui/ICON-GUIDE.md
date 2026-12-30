@@ -70,9 +70,11 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Repeat one song | `Repeat1` |
 | Back 10 seconds | `RotateCcw` |
 | Forward 10 seconds | `RotateCw` |
-| Back 15 and forward 30 seconds of a book or an episode | `RotateCcw` and `RotateCw` with the number inside |
+| Back 15 seconds in a book or an episode, with the number inside | `RotateCcw` |
+| Forward 30 seconds in a book or an episode, with the number inside | `RotateCw` |
 | Speed of a book or an episode | `Gauge` |
-| Slower and faster | `Minus` and `Plus` |
+| Slower | `Minus` |
+| Faster | `Plus` |
 | Chapters | `TableOfContents` |
 | Sleep timer | `Moon` |
 | Back to the queue of music | `ListMusic` |
