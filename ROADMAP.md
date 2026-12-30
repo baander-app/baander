@@ -77,7 +77,7 @@ for work are in their area sections, marked "owner, 2026-12-16". Waiting on the 
 
 ## Master CI
 
-The last run that passed every job is 51703140725 on `3524ba4f3` (2026-12-25). Open:
+The last run that passed every job is 52811950632 on `ead623982` (2026-12-30). Open:
 
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
