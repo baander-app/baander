@@ -15,7 +15,6 @@ FocusScope {
     readonly property alias contentArea: safeArea
     readonly property alias rail: rail
     readonly property alias navigationStack: stack
-    readonly property alias prompt: prompt
 
     signal railEntryActivated(string id)
     signal contentFocusRequested()
@@ -25,6 +24,14 @@ FocusScope {
 
     function focusInitial() {
         rail.focusInitial();
+    }
+
+    /** Opens the first kind of media that the member has when there is nothing of the open one. */
+    function leaveMissingEntry() {
+        if (!shell.kinds || rail.visibleEntries.some(entry => entry.id === shell.activeRailEntry)) return;
+        const fromRail = rail.activeFocus;
+        rail.entryActivated(rail.visibleEntries[0].id);
+        if (fromRail) rail.focusInitial();
     }
 
     Component.onCompleted: shell.focusInitial()
@@ -54,6 +61,7 @@ FocusScope {
         showNowPlaying: shell.musicPlaying
         kinds: shell.kinds
 
+        onVisibleEntriesChanged: shell.leaveMissingEntry()
         onEntryActivated: function(id) {
             if (!shell.visitedEntries.includes(id)) shell.activeRailEntry = id;
             shell.railEntryActivated(id);
@@ -72,14 +80,6 @@ FocusScope {
             id: stack
             anchors.fill: parent
         }
-    }
-
-    Prompt {
-        id: prompt
-        objectName: "shellPrompt"
-        anchors.fill: parent
-        z: 200
-        open: false
     }
 
     Keys.onPressed: function(event) {

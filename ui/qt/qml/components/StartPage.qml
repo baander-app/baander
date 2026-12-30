@@ -246,7 +246,7 @@ FocusScope {
                 }
             }
 
-            Item { width: 1; height: Theme.space.sm }
+            Item { width: 1; height: Theme.space.lg }
 
             Item {
                 visible: root.showsProblem

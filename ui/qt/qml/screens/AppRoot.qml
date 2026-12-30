@@ -100,6 +100,7 @@ FocusScope {
             appShell.activeRailEntry = "music";
             if (root.workspaceScreen) root.workspaceScreen.section = "library";
             appShell.focusInitial();
+            appShell.leaveMissingEntry();
         }
     }
 
@@ -159,6 +160,7 @@ FocusScope {
             appShell.activeRailEntry = "music";
             root.syncWorkspace(true);
             appShell.focusInitial();
+            appShell.leaveMissingEntry();
         }
         function onMemberSignedIn(memberId) {
             if (root.route !== "shell") pickerScreen.welcome(memberId);

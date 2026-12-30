@@ -1,6 +1,7 @@
 #include "core/member_store.h"
 #include "core/watch_together.h"
 
+#include <QDir>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -17,7 +18,7 @@ private slots:
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        MemberStore store(directory.path());
+        MemberStore store(QDir(directory.path()).filePath(u"members"_s));
         for (const QString &id : {u"member-a"_s, u"member-b"_s, u"member-c"_s}) {
             Member member;
             member.id = id;

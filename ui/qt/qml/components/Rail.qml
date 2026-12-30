@@ -34,10 +34,13 @@ FocusScope {
     implicitWidth: 300
     width: implicitWidth
 
-    onShowNowPlayingChanged: {
-        if (root.showNowPlaying) return;
-        const focused = root.Window.activeFocusItem;
-        if (focused && focused.objectName === "rail-entry-nowPlaying") root.focusInitial();
+    // An entry that goes while it has the focus would keep it without being seen.
+    onVisibleEntriesChanged: {
+        const focused = root.entries.find(entry => root.itemForEntry(entry.id)?.activeFocus);
+        if (!focused) return;
+        const index = root.visibleEntries.findIndex(entry => entry.id === focused.id);
+        if (index < 0) root.focusInitial();
+        else root.currentIndex = index;
     }
 
     function itemForEntry(id) {

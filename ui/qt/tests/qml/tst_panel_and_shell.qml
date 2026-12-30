@@ -212,6 +212,27 @@ TestCase {
         compare(labels(), "Music|Radio|Search|Now playing|Who's listening|Settings");
     }
 
+    function test_an_entry_that_goes_does_not_keep_the_focus() {
+        const shell = create(shellComponent);
+        const opened = [];
+        shell.railEntryActivated.connect(id => opened.push(id));
+        verify(shell.rail.itemForEntry("music").activeFocus);
+
+        shell.kinds = ["movies", "radio", "podcasts"];
+        compare(opened, ["movies"], "a member without music starts at what they have");
+        compare(shell.activeRailEntry, "movies");
+        verify(shell.rail.itemForEntry("movies").activeFocus);
+
+        verify(shell.rail.focusEntry("radio"));
+        shell.kinds = ["music", "movies", "radio", "podcasts"];
+        verify(shell.rail.itemForEntry("radio").activeFocus, "another entry above it changes nothing");
+        pressKey(Qt.Key_Down);
+        verify(shell.rail.itemForEntry("podcasts").activeFocus);
+        shell.kinds = null;
+        compare(opened.length, 1, "until the server says what there is, the page stays");
+        compare(activeFocusLeaves(shell), 1);
+    }
+
     function test_shell_shows_now_playing_entry_while_music_plays() {
         const shell = create(shellComponent);
         verify(shell !== null);
