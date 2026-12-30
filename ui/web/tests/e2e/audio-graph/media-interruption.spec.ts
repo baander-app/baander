@@ -175,10 +175,10 @@ class InterruptionServer {
   }
 
   async stop(): Promise<void> {
-    await this.tls?.close()
     if (this.server.listening) {
       await this.goDown()
     }
+    await this.tls?.close()
   }
 
   private listen(port: number): Promise<void> {
