@@ -179,6 +179,14 @@ describe('a book of many files', () => {
   })
 })
 
+it('plays a file whose length the browser learns only while it plays', async () => {
+  await open(spokenItem([60]), 0, 1, -60)
+  await play()
+
+  expect(heard.paused).toBe(false)
+  expect(ended).not.toHaveBeenCalled()
+})
+
 describe.each([
   ['shorter', -0.004],
   ['longer', 0.004],

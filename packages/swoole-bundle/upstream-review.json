@@ -1844,10 +1844,10 @@
             "recommended_disposition": "adopt",
             "rationale": "Port generator correctness fixes while preserving configured service containerDir loading; run GeneratedContainerLoadTest and new lazy/string/partial-cache cases.",
             "qualification": "Source-only recommendation; not a runtime proof or permission to change behavior.",
-            "current_local_sha256": "f85b237d3e2d90999c0aee319258139f779afb32fec381178d6486d4861759c6",
+            "current_local_sha256": "70add5eaac00c4e8893428eb1ef73ac0822fbd4ca03f68cd037165c32a91a95c",
             "current_source_presence": "present",
             "final_disposition": "adopted-adapted",
-            "final_reason": "Ported coordinated cold boot/container rewriting, reflected path/lazy-mode handling and final-class metadata replay; preserves local adapter and generated service-directory contracts. Local: a process reads the service files of a complete, unchanged container directory once.",
+            "final_reason": "Ported coordinated cold boot/container rewriting, reflected path/lazy-mode handling and final-class metadata replay; preserves local adapter and generated service-directory contracts. Local: a process reads the service files of a complete, unchanged container directory once, and a container that is dumped again under the name of a loaded override is read through that override's parent.",
             "source_review_status": "recorded",
             "runtime_qualification": {
                 "status": "pending-authoritative-gates",

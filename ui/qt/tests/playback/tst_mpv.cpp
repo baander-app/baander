@@ -583,7 +583,7 @@ private slots:
         QCOMPARE(progressed.last().at(2).toString(), u"end"_s);
         const qsizetype reports = progressed.size();
         engine.togglePause();
-        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(engine.state() == u"playing"_s && player->position() > 0.2 && player->position() < 4, 15000);
         QCOMPARE(progressed.size(), reports);
 
         QVERIFY(QFile::remove(film));

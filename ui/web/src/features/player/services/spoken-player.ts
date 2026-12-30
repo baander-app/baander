@@ -113,7 +113,9 @@ const canSeek = (file: LoadedFile) => file.kind !== 'encoded'
  * length differs from the server's by some milliseconds. Firefox does not call an element ended that
  * was brought there in a pause.
  */
-const isAtEnd = ({ audio }: LoadedFile) => audio.ended || (audio.paused && audio.currentTime >= audio.duration)
+const isAtEnd = ({ audio }: LoadedFile) => (
+  audio.currentTime > 0 && (audio.ended || (audio.paused && audio.currentTime >= audio.duration))
+)
 
 /**
  * Plays a book or an episode through the music player's two elements, as one item however many files
