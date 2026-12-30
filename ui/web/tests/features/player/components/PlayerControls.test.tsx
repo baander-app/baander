@@ -79,9 +79,11 @@ describe('NowPlayingBar', () => {
     mockState.currentIndex = -1
   })
 
-  it('renders nothing when no current track', () => {
+  it('shows nothing when no current track, but keeps the place where a lost device is announced', () => {
     const { container } = renderWithRouter(<NowPlayingBar />)
-    expect(container.firstChild).toBeNull()
+    expect(container).toHaveTextContent('')
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(container.querySelector('[aria-live="polite"]')).toBeEmptyDOMElement()
   })
 
   it('renders track info and controls when track is playing', () => {
