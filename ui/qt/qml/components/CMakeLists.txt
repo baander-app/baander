@@ -1,7 +1,7 @@
 # The desktop's components contain the same files.
 set(server_picture "${CMAKE_CURRENT_SOURCE_DIR}/../pictures/ServerPicture.qml")
 set_source_files_properties("${server_picture}" PROPERTIES QT_RESOURCE_ALIAS ServerPicture.qml)
-set_source_files_properties(TvCanvas.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Motion.qml TvCanvas.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set(lucide_icons "${CMAKE_CURRENT_SOURCE_DIR}/../desktop/components/LucideIcons.qml")
 set_source_files_properties("${lucide_icons}" PROPERTIES QT_RESOURCE_ALIAS LucideIcons.qml QT_QML_SINGLETON_TYPE TRUE)
 
@@ -12,6 +12,7 @@ qt_add_qml_module(components
     QML_FILES
         AppShell.qml
         ArtworkImage.qml
+        BackControl.qml
         TvCanvas.qml
         CastList.qml
         DetailActions.qml
@@ -20,18 +21,21 @@ qt_add_qml_module(components
         FocusList.qml
         FocusRing.qml
         Focusable.qml
+        Glide.qml
         Icon.qml
         LetterStrip.qml
         ListState.qml
         MediaGrid.qml
         MediaRow.qml
         MediaTile.qml
+        Motion.qml
         NavigationStack.qml
         OnScreenKeyboard.qml
         Panel.qml
         PosterHeader.qml
         Prompt.qml
         Rail.qml
+        StationTile.qml
         TileSize.qml
         TypeText.qml
         "${server_picture}"

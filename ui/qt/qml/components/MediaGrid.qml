@@ -65,7 +65,9 @@ FocusScope {
     function scrollTo(y) {
         const rows = Math.ceil(root.count / root.effectiveColumns);
         const end = rows * tiles.cellHeight - Theme.tile.gap + tiles.bottomMargin - tiles.height;
+        const from = tiles.contentY;
         tiles.contentY = Math.max(-tiles.topMargin, Math.min(end, y));
+        glide.movedY(tiles.contentY - from);
     }
 
     function ensureVisible(index) {
@@ -105,6 +107,7 @@ FocusScope {
         root.currentIndex = Math.max(0, Math.min(root.count - 1, state.currentIndex || 0));
         root.scrollTo(state.contentY || 0);
         root.ensureVisible(root.currentIndex);
+        glide.settle();
         root.focusTile();
     }
 
@@ -120,10 +123,12 @@ FocusScope {
         root.currentIndex = Math.min(root.count - 1, index);
         root.scrollTo(y);
         root.ensureVisible(root.currentIndex);
+        glide.settle();
         if (focused) root.focusTile();
     }
 
     TileSize { id: tileSize; kind: root.tileKind }
+    Glide { id: glide; limit: 2 * tiles.cellHeight }
 
     TypeText {
         id: titleText
@@ -132,7 +137,7 @@ FocusScope {
         width: Math.max(0, root.width - 2 * Theme.space.md)
         visible: root.title.length > 0
         text: root.title
-        typeRole: Theme.text.title
+        typeRole: Theme.text.titleLg
         color: Theme.color.foreground
         horizontalAlignment: Text.AlignLeft
     }
@@ -202,14 +207,19 @@ FocusScope {
         const index = root.currentIndex;
         const col = index % cols;
         if (event.key === Qt.Key_Left) {
-            if (col === 0) root.openLetterStrip();
-            else root.focusIndex(index - 1);
+            // From the first column the way goes on to the letters or to what lies beside the grid, but not at the end of a held key.
+            if (col > 0) root.focusIndex(index - 1);
+            else if (!event.isAutoRepeat) {
+                if (root.letters.length === 0) return;
+                root.openLetterStrip();
+            }
             event.accepted = true;
         } else if (event.key === Qt.Key_Right) {
             if (col < cols - 1 && index + 1 < root.count) root.focusIndex(index + 1);
             event.accepted = true;
         } else if (event.key === Qt.Key_Up) {
             if (index - cols >= 0) root.focusIndex(index - cols);
+            else if (!event.isAutoRepeat) return;
             event.accepted = true;
         } else if (event.key === Qt.Key_Down) {
             // Above a last row that is shorter, the way down leads to its end.

@@ -10,6 +10,9 @@ TestCase {
     width: 1728
     height: 972
 
+    // Where something is after the focus has moved, not on its way there.
+    function init() { Motion.reduced = true; }
+
     function create(component, properties) {
         return createTemporaryObject(component, testCase.Window.window.contentItem, properties);
     }
@@ -297,10 +300,9 @@ TestCase {
         compare(tile.artwork.height, Theme.tile.squareHeight);
 
         tile.kind = "wide";
-        compare(tile.width, Theme.tile.wideWidth);
-        compare(tile.height, Theme.tile.wideHeight);
-        compare(tile.artwork.height, Theme.tile.wideHeight);
-        compare(tile.artwork.width / tile.artwork.height, Theme.tile.posterWidth / Theme.tile.posterHeight, "a whole poster");
+        compare(tile.artwork.height, Theme.tile.squareHeight, "as high as a cover beside it");
+        fuzzyCompare(tile.artwork.width / tile.artwork.height, 16 / 9, 0.01);
+        compare(tile.width, tile.artwork.width);
     }
 
     function test_a_tile_shows_its_picture_or_its_colour_data() {
@@ -321,13 +323,12 @@ TestCase {
         const standIn = tile.artwork.standInText;
         compare(standIn.visible, data.status !== Image.Ready);
         compare(standIn.text, "A");
-        // The name stands below the picture on the card's own surface, whatever became of the picture.
+        // The name stands below the picture, whatever became of the picture.
         const name = tile.caption.children[0];
         compare(name.text, "Arrival");
         verify(name.visible && !name.truncated);
         verify(name.mapToItem(tile, 0, 0).y >= tile.artwork.height);
         verify(tile.caption.y + tile.caption.height <= tile.height);
-        verify(Qt.colorEqual(picture.pixel(tile.width - 4, tile.artwork.height + 4), Theme.color.card));
     }
 
     function test_the_covers_of_a_playlist_make_a_square() {
@@ -342,14 +343,50 @@ TestCase {
         compare(tile.artwork.image.status, Image.Null, "the first cover alone is not asked for");
     }
 
-    function test_a_wide_tile_names_everything_beside_the_poster() {
-        const tile = create(tileComponent, { kind: "wide", item: { title: "Signal Street", subtitle: "S01 E02 · A Rather Long Name for One Episode", detail: "Resume at 12:20" } });
+    function test_a_wide_tile_names_everything_below_the_still() {
+        const tile = create(tileComponent, { kind: "wide", item: { title: "Signal Street", subtitle: "S01 E02 · The Long Way Home", detail: "Resume at 12:20" } });
         waitForRendering(tile);
         for (const line of [0, 1, 2].map(i => tile.caption.children[i])) {
             verify(line.visible && !line.truncated, line.text);
-            verify(line.mapToItem(tile, 0, 0).x > tile.artwork.width);
+            verify(line.mapToItem(tile, 0, 0).y >= tile.artwork.height);
         }
         verify(tile.caption.y >= 0 && tile.caption.y + tile.caption.height <= tile.height);
+    }
+
+    function test_a_long_second_line_takes_the_room_that_the_title_leaves() {
+        const tile = create(tileComponent, { kind: "square", item: { title: "Sunday Engine", subtitle: "The Marigold Exchange Orchestra" } });
+        waitForRendering(tile);
+        const [title, subtitle] = tile.caption.children;
+        compare(title.lineCount, 1);
+        compare(subtitle.lineCount, 2);
+        verify(!subtitle.truncated);
+        verify(tile.caption.y + tile.caption.height <= tile.height);
+    }
+
+    function test_what_was_begun_shows_how_far() {
+        const tile = create(tileComponent, { kind: "wide", item: { title: "Signal Street", progress: 0.5 } });
+        const track = tile.children.find(item => item.visible && item.height === 6);
+        verify(track);
+        compare(track.children[0].width, Math.round(track.width / 2));
+        tile.item = { title: "Signal Street" };
+        verify(!track.visible);
+    }
+
+    function test_a_row_glides_to_where_it_has_scrolled() {
+        const row = create(rowComponent, { width: 1456, sourceKind: "square", sourceModel: manyItems(20) });
+        waitForRendering(row);
+        row.focusItem(4);
+        wait(0);
+        Motion.reduced = false;
+        const from = row.flickable.contentX;
+        row.focusItem(5);
+        verify(row.flickable.contentX > from, "the view is there at once");
+        verify(row.tileAt(5).activeFocus);
+        const glide = row.flickable.transform[0];
+        verify(glide.x > 0, "and its drawing follows");
+        tryCompare(glide, "x", 0);
+        row.focusItem(19);
+        compare(glide.x, 0, "a long way is a jump");
     }
 
     function test_two_lines_of_every_script_stay_on_the_card_data() {

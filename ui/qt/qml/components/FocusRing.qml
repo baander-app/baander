@@ -6,10 +6,11 @@ Item {
     id: ring
     property Item target: parent
     property real radius: 0
+    property int offset: Theme.focus.ringOffset
     readonly property color ringColor: Theme.focus.ringColor
     readonly property int strokeWidth: Theme.focus.ringWidth
     readonly property bool shown: target !== null && target.activeFocus
-    readonly property int extent: Theme.focus.ringOffset + ring.strokeWidth
+    readonly property int extent: ring.offset + ring.strokeWidth
 
     visible: shown
     x: -ring.extent

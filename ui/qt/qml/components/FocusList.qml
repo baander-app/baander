@@ -25,7 +25,9 @@ Item {
 
     function scrollTo(y) {
         const end = rows.count * root.step - rows.spacing + rows.bottomMargin - rows.height;
+        const from = rows.contentY;
         rows.contentY = Math.max(-rows.topMargin, Math.min(end, y));
+        glide.movedY(rows.contentY - from);
     }
 
     function ensureVisible(index) {
@@ -58,11 +60,15 @@ Item {
         rows.model = root.model;
         rows.currentIndex = -1;
         root.scrollTo(y);
+        glide.settle();
         if (index >= 0) root.focusRow(index);
     }
 
+    Glide { id: glide; limit: 4 * root.step }
+
     ListView {
         id: rows
+        transform: glide
         anchors.fill: parent
         anchors.leftMargin: root.ringSpace
         anchors.rightMargin: root.ringSpace

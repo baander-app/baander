@@ -744,42 +744,63 @@ moods and eight accents.
 
 ## TV mode
 
-`MediaTile` is a card with a picture and a name. `TileSize` has the sizes of its three kinds:
+The TV mode has the design of the Android app on a TV ([`ui/DESIGN.md`](../DESIGN.md#tv)).
 
-| Kind | Shows | Name |
-|---|---|---|
-| `square` | the cover of an album, a song or a playlist, or the photo of an artist | below the picture |
-| `poster` | the poster of a film or a series | below the picture |
-| `wide` | the whole poster of a film or an episode in Continue Watching and Up Next | beside the poster, with the episode and the position it resumes at |
+### The canvas
 
-The client core gives each tile its `artworkUrl`, a playlist its `artworkUrls`, and each row of the home page and the
-search its `shape` (`library/catalog.h`). `ArtworkImage` draws the picture over a coloured tile. Where there is no
-picture and where it fails, the tile shows the initial of the name, and that of an episode its number. The four covers of
-a playlist make a square. `GET /api/artists/` names no photos, so an artist has a photo only on their own page.
+Pages are laid out for 1920 by 1080 pixels. `Main.qml` scales that canvas to the window: a screen of another shape makes
+it wider or higher, never smaller. Nothing in a page reads the size of the window. `TvCanvas.factor` says how much larger
+than laid out everything is drawn; `ArtworkImage` asks for pictures of that size, and the film's surface renders as many
+pixels as the screen has.
+
+The window fills the screen. Under Wayland it is a layer surface where the compositor has them, which a window can only
+become before it is shown for the first time, so `main.cpp` holds it back (`tvWindowHeld`) until `PlaybackOverlay::attach()`
+has prepared it.
+
+### The frame
+
+`AppShell` has the `Rail` and the open page beside it. The rail shows a kind of media only when the member has something
+of it (`AppController::mediaKinds`), "Now playing" while something plays, and marks the open entry. "Who's listening"
+opens the picker over the whole screen. Back leads through the pages to the open entry; Left from the first element of a
+page leads there too, unless the key is held. `BackControl` is the way back for a mouse, in the margin above the page
+while the pointer moves.
+
+### Tiles, rows and grids
+
+`MediaTile` is a picture with the name below it. `TileSize` has the sizes of its kinds:
+
+| Kind | Shows |
+|---|---|
+| `square` | the cover of an album, a song or a playlist, or the photo of an artist |
+| `poster` | the poster of a film or a series, the cover of a book |
+| `wide` | the still of a film or an episode in Continue watching and Up next, as high as a cover beside it |
+| `station` | a radio station, with its name beside the picture (`StationTile`) |
+
+`ArtworkImage` draws the picture over a coloured tile. Where there is no picture and where it fails, the tile shows the
+initial of the name or the item's `icon`. The four covers of a playlist make a square. `GET /api/artists/` names no
+photos, so an artist has a photo only on their own page. An item's `cropY` says which part of a picture shows that is too
+high for its place, and `progress` draws how much of it has been seen or heard.
 
 A title takes two lines where it needs them. `NameLetters` has the core's two rules for letters (`base/text.h`): the
 initial of a name, and the letter under which the strip beside a grid has it. That letter counts without its marks, as in
 the order of the server's lists, so Århus is under A.
 
 `MediaRow`, `MediaGrid` and `FocusList` move the focus and scroll by themselves, so that the focused item is in view with
-its ring. `FocusList` holds the songs, the episodes and the queue. With other contents, such as a queue that changed on
-another device, the three keep the place and the focus, or go to the last item of a list that has become shorter. Only the
-items near the window exist: two more tiles on each side of a row, one more row above and below a grid, and four more rows
-in a list. An item that scrolls away cancels its picture.
-
-Every page begins 32 px (`Theme.space.md`) from the left of its place beside the rail. The pages fit a screen of 1280 by
-720 too. The songs of an artist take the place of the albums while one of them has the focus. The search has its
-results below the keyboard where two tiles have no room beside it, and they take the whole page while they have the focus.
+its ring. A row runs on beyond the safe area to the edge of the screen. With other contents, such as a queue that changed
+on another device, the three keep the place and the focus, or go to the last item of a list that has become shorter. Only
+the items near the window exist: two more tiles on each side of a row, one more row above and below a grid, and four more
+rows in a list. An item that scrolls away cancels its picture.
 
 `Focusable` grows with the focus and draws `FocusRing` around itself. A row that is as wide as its list sets
-`grows: false`, because the list would cut its sides. `PosterHeader` is the head of a film's page, and `DetailHeader` that
-of a series, an album, an artist or a playlist.
+`grows: false`, because the list would cut its sides.
 
-`tst_grid_and_row.qml` covers the three kinds of tiles with, without and with a failing picture, that focus moves nothing
-else, which tiles exist while a row or a grid scrolls, and that other contents keep the place. `tst_movies_and_tv.qml`
-checks at three screen sizes that nothing on a film's page covers its title, and `tst_music_and_search.qml` that the
-focused control is whole on the artist's page, the music home and the search. `tst_app_integration` opens a grid at a
-local HTTP server and checks which covers it asks for, and with whose credentials.
+`Motion.move` is the length of every transition, 0 where the system asks for less motion. A view that scrolls is at its
+end at once, so that the item which gets the focus exists; `Glide` then moves its drawing there. Tests that measure
+places set `Motion.reduced`.
+
+`tst_grid_and_row.qml` covers the kinds of tiles with, without and with a failing picture, that focus moves nothing else,
+which tiles exist while a row or a grid scrolls, and that other contents keep the place. `tst_panel_and_shell.qml` covers
+the rail, the frame and the ways back.
 
 ## Desktop mode
 

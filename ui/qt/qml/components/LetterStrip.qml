@@ -110,7 +110,8 @@ FocusScope {
         } else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
             root.dismissed();
             event.accepted = true;
-        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+        } else if (event.key === Qt.Key_Right) {
+            root.dismissed();
             event.accepted = true;
         }
     }

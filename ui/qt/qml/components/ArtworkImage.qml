@@ -11,6 +11,11 @@ Rectangle {
     property var sources: root.source.length > 0 ? [root.source] : []
     /** One or two characters, as a rule the initial of the name. */
     property string standIn: ""
+    /** A key of LucideIcons that stands there in place of `standIn`. */
+    property string icon: ""
+    /** See ServerPicture. */
+    property real cropY: 0.5
+    property bool whole: false
 
     readonly property bool hasSource: root.sources.length > 0
     readonly property bool parted: root.sources.length >= 4
@@ -22,10 +27,20 @@ Rectangle {
     radius: Theme.radius.lg
     color: Theme.color.muted
 
+    readonly property bool bare: !root.parted && (!root.hasSource || single.failed)
+
+    Icon {
+        anchors.centerIn: parent
+        visible: root.bare && root.icon.length > 0
+        name: root.icon
+        size: Math.round(Math.min(root.width, root.height) / 3)
+        color: Theme.color.mutedForeground
+    }
+
     TypeText {
         id: standInLabel
         anchors.centerIn: parent
-        visible: text.length > 0 && !root.parted && (!root.hasSource || single.failed)
+        visible: text.length > 0 && root.bare && root.icon.length === 0
         text: root.standIn
         typeRole: root.height >= Theme.space.xl3 ? Theme.text.hero : root.height >= Theme.row.listHeight ? Theme.text.title : Theme.text.body
         color: Theme.color.mutedForeground
@@ -35,6 +50,8 @@ Rectangle {
         id: single
         anchors.fill: parent
         drawnScale: TvCanvas.factor
+        cropY: root.cropY
+        whole: root.whole
         source: root.parted ? "" : String(root.sources[0] || "")
         radius: root.radius
         topLeftRadius: root.topLeftRadius

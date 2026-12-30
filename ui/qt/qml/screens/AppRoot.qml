@@ -17,6 +17,10 @@ FocusScope {
     property var workspaceScreen: null
     property var focusBeforePlayer: null
     property var focusBeforeRailPin: null
+    /** Whose pages the workspace holds. */
+    property string workspaceMemberId: ""
+    /** The entry of the rail that led to a page over the shell. */
+    property string visitedEntry: ""
 
     readonly property string route: root.controller && root.controller.route
         ? String(root.controller.route) : "signIn"
@@ -31,6 +35,7 @@ FocusScope {
     property alias tvPromptOverlay: tvPromptOverlay
     property alias tvFailureOverlay: tvFailureOverlay
     property alias railPinEntry: railPinEntry
+    readonly property alias backControl: backControl
     property alias playbackFailureOverlay: playbackFailureOverlay
 
     function switchToDesktop() {
@@ -43,7 +48,7 @@ FocusScope {
 
     function focusRail() {
         if (!appShell.rail) return;
-        if (!appShell.rail.focusEntry(appShell.activeRailEntry)) appShell.focusInitial();
+        if (!appShell.rail.focusEntry(appShell.markedEntry)) appShell.focusInitial();
     }
 
     function focusCurrentContent() {
@@ -59,13 +64,16 @@ FocusScope {
         if (reset || appShell.navigationStack.depth === 0
                 || appShell.navigationStack.currentScreen !== root.workspaceScreen) {
             root.workspaceScreen = appShell.navigationStack.reset(workspaceComponent);
+            root.workspaceMemberId = root.controller ? String(root.controller.activeMemberId || "") : "";
         }
     }
 
     function handleRailEntry(id) {
-        if (id === "boxSettings") {
-            if (root.controller && typeof root.controller.openBoxSettings === "function") {
-                root.controller.openBoxSettings();
+        if (id === "settings" || id === "who") {
+            root.visitedEntry = id;
+            if (root.controller) {
+                if (id === "who") root.controller.openPicker();
+                else root.controller.openBoxSettings();
             }
             return;
         }
@@ -80,6 +88,13 @@ FocusScope {
         else if (root.route === "memberSettings") memberSettingsScreen.focusInitial();
         else if (root.route === "boxSettings") root.boxSettingsScreen.focusInitial();
         else if (root.route === "shell") {
+            const visited = root.visitedEntry;
+            root.visitedEntry = "";
+            if (visited.length > 0 && root.workspaceScreen
+                    && root.workspaceMemberId === String(root.controller ? root.controller.activeMemberId || "" : "")) {
+                appShell.rail.focusEntry(visited);
+                return;
+            }
             root.syncWorkspace(true);
             appShell.activeRailEntry = "music";
             if (root.workspaceScreen) root.workspaceScreen.section = "library";
@@ -97,36 +112,25 @@ FocusScope {
                 && typeof root.playerScreen.handleRemoteKey === "function") {
             return root.playerScreen.handleRemoteKey(playerKey);
         }
-        const engine = root.controller.musicEngine;
-        if (!engine) return false;
-        if (key === Qt.Key_MediaTogglePlayPause) {
-            if (typeof engine.togglePause === "function") engine.togglePause();
+        // What plays decides who takes it: a song, a station or a book.
+        const playing = root.controller.nowPlaying || {};
+        if (key === Qt.Key_MediaTogglePlayPause || key === Qt.Key_MediaPlay && playing.playing !== true
+                || key === Qt.Key_MediaPause && playing.playing === true) {
+            root.controller.togglePlaying();
             return true;
         }
-        if (key === Qt.Key_MediaPlay) {
-            if (engine.paused === true && typeof engine.togglePause === "function") engine.togglePause();
-            return true;
-        }
-        if (key === Qt.Key_MediaPause) {
-            if (engine.paused === false && typeof engine.togglePause === "function") engine.togglePause();
-            return true;
-        }
+        if (key === Qt.Key_MediaPlay || key === Qt.Key_MediaPause) return true;
         if (key === Qt.Key_MediaNext) {
-            if (typeof engine.next === "function") engine.next();
-            else if (root.controller.playbackQueue && typeof root.controller.playbackQueue.next === "function") {
-                root.controller.playbackQueue.next();
-            }
+            root.controller.playNext();
             return true;
         }
         if (key === Qt.Key_MediaPrevious) {
-            if (typeof engine.previous === "function") engine.previous();
-            else if (root.controller.playbackQueue && typeof root.controller.playbackQueue.previous === "function") {
-                root.controller.playbackQueue.previous();
-            }
+            root.controller.playPrevious();
             return true;
         }
         if (key === Qt.Key_MediaStop) {
-            if (typeof engine.stop === "function") engine.stop();
+            const engine = root.controller.musicEngine;
+            if (engine && typeof engine.stop === "function") engine.stop();
             return true;
         }
         return false;
@@ -393,15 +397,23 @@ FocusScope {
         visible: root.route === "shell"
             && !(root.controller && root.controller.playerOpen === true)
         enabled: visible
-        musicPlaying: root.controller ? root.controller.musicPlaying === true : false
-        members: root.controller ? root.controller.shellMembers : []
+        musicPlaying: root.controller && root.controller.nowPlaying
+            ? ["song", "station", "spoken"].includes(root.controller.nowPlaying.kind) : false
+        kinds: root.controller ? root.controller.mediaKinds : null
+        nowPlayingOpen: root.workspaceScreen ? root.workspaceScreen.nowPlayingOpen === true : false
         onRailEntryActivated: function(id) { root.handleRailEntry(id); }
-        onMemberChosen: function(index, member) {
-            if (!root.controller || !member) return;
-            const id = member.id !== undefined && member.id !== null ? String(member.id) : "";
-            if (id.length > 0) root.controller.chooseShellMember(id);
-        }
         onContentFocusRequested: root.focusCurrentContent()
+    }
+
+    BackControl {
+        id: backControl
+        /** The page in front that has a way back. The film has a control of its own. */
+        readonly property var page: root.controller && root.controller.playerOpen === true ? null
+            : root.route === "shell" ? root.workspaceScreen
+            : [pickerScreen, rootSignIn, rootServerSetup].find(screen => screen.visible) || null
+        anchors.fill: parent
+        canGoBack: backControl.page ? backControl.page.canGoBack === true : false
+        onBackRequested: backControl.page.goBack()
     }
 
     PlayerScreen {

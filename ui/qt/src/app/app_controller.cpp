@@ -716,6 +716,11 @@ void AppController::activateMember(const QString &memberId)
     });
 }
 
+void AppController::openPicker()
+{
+    if (route_ == QStringLiteral("shell")) setRoute(QStringLiteral("picker"));
+}
+
 void AppController::chooseShellMember(const QString &memberId)
 {
     const auto member = memberStore_.find(memberId);

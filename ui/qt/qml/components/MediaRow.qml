@@ -8,11 +8,15 @@ FocusScope {
     property var model: []
     property int currentIndex: 0
     property string tileKind: "poster"
+    /** The `id` of the item that plays, which a station shows. */
+    property string playingId: ""
     property int focusPadding: Theme.space.md
+    /** How far the tiles go on beyond the row's own right side, up to the edge of the screen. */
+    property int overhang: Theme.safeArea.horizontal
 
     readonly property alias count: tiles.count
     readonly property alias tileSize: tileSize
-    readonly property int headerHeight: title.length > 0 ? titleText.height + Theme.space.sm : 0
+    readonly property int headerHeight: title.length > 0 ? titleText.height : 0
     readonly property int step: tileSize.width + Theme.tile.gap
 
     readonly property alias flickable: tiles
@@ -20,14 +24,21 @@ FocusScope {
     readonly property alias viewport: viewport
 
     signal activated(int index, var item)
+    /** Few tiles follow the focused one, for a list whose next part the page reads by then. */
+    signal endNeared()
 
     visible: count > 0
     implicitHeight: count > 0 ? headerHeight + tileSize.height + 2 * focusPadding : 0
     height: implicitHeight
 
     /** The tile of an item, or null while it is not near the window. */
-    function tileAt(index: int): MediaTile {
-        return tiles.itemAtIndex(index) as MediaTile;
+    function tileAt(index: int): Focusable {
+        return tiles.itemAtIndex(index) as Focusable;
+    }
+
+    function press(index, item) {
+        root.currentIndex = index;
+        root.activated(index, item);
     }
 
     function focusItem(index) {
@@ -49,16 +60,18 @@ FocusScope {
     }
 
     function scrollTo(x) {
-        const end = root.count * root.step - Theme.tile.gap + root.focusPadding - tiles.width;
+        const end = root.count * root.step - Theme.tile.gap + root.focusPadding - root.width;
+        const from = tiles.contentX;
         tiles.contentX = Math.max(-root.focusPadding, Math.min(end, x));
+        glide.movedX(tiles.contentX - from);
     }
 
     function ensureVisible(index) {
         const left = index * root.step - tileSize.reachX;
-        const right = left + Math.min(tiles.width, tileSize.width + 2 * tileSize.reachX);
+        const right = left + Math.min(root.width, tileSize.width + 2 * tileSize.reachX);
         if (index === 0) root.scrollTo(-root.focusPadding);
         else if (left < tiles.contentX) root.scrollTo(left);
-        else if (right > tiles.contentX + tiles.width) root.scrollTo(right - tiles.width);
+        else if (right > tiles.contentX + root.width) root.scrollTo(right - root.width);
     }
 
     function saveState() {
@@ -69,6 +82,7 @@ FocusScope {
     function restorePosition(state) {
         root.currentIndex = Math.max(0, Math.min(Math.max(0, root.count - 1), state.currentIndex || 0));
         root.scrollTo(state.contentX || 0);
+        glide.settle();
     }
 
     function restoreState(state) {
@@ -78,6 +92,7 @@ FocusScope {
         root.focusTile();
     }
 
+    onCurrentIndexChanged: if (root.currentIndex >= root.count - 12) root.endNeared()
     onModelChanged: root.takeModel()
     Component.onCompleted: root.takeModel()
 
@@ -90,10 +105,12 @@ FocusScope {
         root.currentIndex = Math.min(root.count - 1, index);
         root.scrollTo(x);
         root.ensureVisible(root.currentIndex);
+        glide.settle();
         if (focused) root.focusTile();
     }
 
     TileSize { id: tileSize; kind: root.tileKind }
+    Glide { id: glide; limit: 2 * root.step }
 
     TypeText {
         id: titleText
@@ -110,14 +127,15 @@ FocusScope {
     Item {
         id: viewport
         y: root.headerHeight
-        width: root.width
+        width: root.width + root.overhang
         height: tileSize.height + 2 * root.focusPadding
         clip: true
 
         ListView {
             id: tiles
             y: root.focusPadding
-            width: root.width
+            width: viewport.width
+            transform: glide
             height: tileSize.height
             orientation: ListView.Horizontal
             spacing: Theme.tile.gap
@@ -128,26 +146,43 @@ FocusScope {
             currentIndex: -1
             cacheBuffer: 2 * root.step
 
-            delegate: MediaTile {
-                required property int index
-                required property var modelData
+            delegate: tileSize.station ? stationTile : pictureTile
+        }
+    }
 
-                kind: root.tileKind
-                item: modelData
+    Component {
+        id: pictureTile
 
-                onActivated: {
-                    root.currentIndex = index;
-                    root.activated(index, modelData);
-                }
+        MediaTile {
+            required property int index
+            required property var modelData
 
-                onActiveFocusChanged: if (activeFocus) root.currentIndex = index
-            }
+            kind: root.tileKind
+            item: modelData
+            onActivated: root.press(index, modelData)
+            onActiveFocusChanged: if (activeFocus) root.currentIndex = index
+        }
+    }
+
+    Component {
+        id: stationTile
+
+        StationTile {
+            required property int index
+            required property var modelData
+
+            item: modelData
+            playing: root.playingId.length > 0 && modelData.id === root.playingId
+            onActivated: root.press(index, modelData)
+            onActiveFocusChanged: if (activeFocus) root.currentIndex = index
         }
     }
 
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Left) {
+            // From the first tile the way goes on to what lies beside the row, but not at the end of a held key.
             if (root.currentIndex > 0) root.focusItem(root.currentIndex - 1);
+            else if (!event.isAutoRepeat) return;
             event.accepted = true;
         } else if (event.key === Qt.Key_Right) {
             if (root.currentIndex < root.count - 1) root.focusItem(root.currentIndex + 1);

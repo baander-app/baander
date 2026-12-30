@@ -68,21 +68,30 @@ TestCase {
             id: shell
             width: 1920
             height: 1080
-            property int chosenIndex: -1
-            property var chosenMember: null
             property string lastRailEntry: ""
             property int railActivatedCount: 0
-            property int panelClosedCount: 0
 
-            onMemberChosen: function(index, member) {
-                chosenIndex = index;
-                chosenMember = member;
-            }
             onRailEntryActivated: function(id) {
                 lastRailEntry = id;
                 railActivatedCount += 1;
             }
-            onMemberPanelClosed: panelClosedCount += 1
+        }
+    }
+
+    Component {
+        id: buttonPageComponent
+
+        FocusButton { text: "Play" }
+    }
+
+    Component {
+        id: backComponent
+
+        BackControl {
+            property int backCount: 0
+            width: 1920
+            height: 1080
+            onBackRequested: backCount += 1
         }
     }
 
@@ -227,13 +236,15 @@ TestCase {
         const stackPos = shell.navigationStack.mapToItem(shell, 0, 0);
         verify(stackPos.x >= shell.contentArea.x + shell.rail.width);
         verify(stackPos.y >= shell.contentArea.y);
-        compare(shell.rail.visibleCount, 6);
-        compare(shell.rail.itemForEntry("nowPlaying").visible, false);
-
-        const labels = [];
-        const entries = shell.rail.visibleEntries();
-        for (let i = 0; i < entries.length; ++i) labels.push(entries[i].label);
-        compare(labels.join("|"), "Music|Movies|TV|Search|Who's listening|Box settings");
+        const labels = () => shell.rail.visibleEntries.map(entry => entry.label).join("|");
+        compare(labels(), "Music|Movies|TV|Search|Who's listening|Settings");
+        shell.kinds = ["music", "movies", "tv", "radio", "podcasts", "audiobooks"];
+        compare(labels(), "Music|Movies|TV|Radio|Podcasts|Audiobooks|Search|Who's listening|Settings");
+        const last = shell.rail.itemForEntry("settings");
+        verify(last.mapToItem(shell.rail, 0, 0).y + last.height <= shell.rail.height, "all of them fit");
+        shell.kinds = ["music", "radio"];
+        shell.musicPlaying = true;
+        compare(labels(), "Music|Radio|Search|Now playing|Who's listening|Settings");
     }
 
     function test_shell_shows_now_playing_entry_while_music_plays() {
@@ -271,10 +282,8 @@ TestCase {
         compare(visibleFocusRings(shell), 1);
     }
 
-    function test_shell_rail_activation_and_member_panel_toggle() {
-        const shell = create(shellComponent, {
-            members: [{ name: "Alex" }, { name: "Ben" }]
-        });
+    function test_a_start_page_becomes_the_open_entry_and_a_page_over_the_shell_does_not() {
+        const shell = create(shellComponent, { musicPlaying: true });
         verify(shell !== null);
         wait(0);
         shell.focusInitial();
@@ -285,79 +294,48 @@ TestCase {
         pressKey(Qt.Key_Return);
         compare(shell.activeRailEntry, "movies");
         compare(shell.lastRailEntry, "movies");
-        compare(shell.railActivatedCount, 1);
         compare(activeFocusLeaves(shell), 1);
         compare(visibleFocusRings(shell), 1);
 
-        verify(shell.rail.focusEntry("who"));
-        wait(0);
-        verify(shell.rail.itemForEntry("who").activeFocus);
-        pressKey(Qt.Key_Return);
-        verify(shell.memberPanel.open);
-        verify(shell.rail.itemForEntry("who").activeFocus);
-        compare(activeFocusLeaves(shell), 1);
-        compare(visibleFocusRings(shell), 1);
-
-        pressKey(Qt.Key_Return);
-        verify(!shell.memberPanel.open);
-        compare(shell.panelClosedCount, 1);
-        compare(shell.chosenIndex, -1);
-        verify(shell.rail.itemForEntry("who").activeFocus);
-        compare(activeFocusLeaves(shell), 1);
-        compare(visibleFocusRings(shell), 1);
+        for (const id of ["who", "nowPlaying"]) {
+            verify(shell.rail.focusEntry(id));
+            pressKey(Qt.Key_Return);
+            compare(shell.lastRailEntry, id);
+            compare(shell.activeRailEntry, "movies");
+        }
+        compare(shell.railActivatedCount, 3);
     }
 
-    function test_shell_member_panel_chooses_member_and_returns_focus() {
-        const shell = create(shellComponent, {
-            members: [{ name: "Alex" }, { name: "Ben" }]
-        });
-        verify(shell !== null);
-        wait(0);
-        shell.focusInitial();
-        wait(0);
-        verify(shell.rail.focusEntry("who"));
-        wait(0);
-        pressKey(Qt.Key_Return);
-        verify(shell.memberPanel.open);
-
-        pressKey(Qt.Key_Right);
-        verify(shell.memberPanel.activeFocus);
-        verify(shell.memberPanel.optionRepeater.itemAt(0).activeFocus);
-        compare(activeFocusLeaves(shell), 1);
-        compare(visibleFocusRings(shell), 1);
-
-        pressKey(Qt.Key_Down);
-        verify(shell.memberPanel.optionRepeater.itemAt(1).activeFocus);
-        pressKey(Qt.Key_Return);
-
-        verify(!shell.memberPanel.open);
-        compare(shell.chosenIndex, 1);
-        compare(shell.chosenMember.name, "Ben");
-        verify(shell.rail.itemForEntry("who").activeFocus);
-        compare(activeFocusLeaves(shell), 1);
-        compare(visibleFocusRings(shell), 1);
+    function test_left_leads_from_the_page_to_the_open_entry() {
+        const shell = create(shellComponent, { activeRailEntry: "movies" });
+        const page = shell.navigationStack.push(buttonPageComponent);
+        page.forceActiveFocus();
+        verify(shell.navigationStack.activeFocus);
+        pressKey(Qt.Key_Left);
+        verify(shell.rail.itemForEntry("movies").activeFocus);
     }
 
-    function test_shell_back_closes_open_panel_before_other_handling() {
-        const shell = create(shellComponent, {
-            members: [{ name: "Alex" }]
-        });
+    function test_now_playing_is_marked_while_it_is_open() {
+        const shell = create(shellComponent, { musicPlaying: true, activeRailEntry: "movies" });
         verify(shell !== null);
-        wait(0);
-        shell.focusInitial();
-        wait(0);
-        verify(shell.rail.focusEntry("who"));
-        wait(0);
-        pressKey(Qt.Key_Return);
-        verify(shell.memberPanel.open);
+        verify(shell.rail.itemForEntry("movies").open);
+        shell.nowPlayingOpen = true;
+        verify(shell.rail.itemForEntry("nowPlaying").open);
+        verify(!shell.rail.itemForEntry("movies").open);
+        shell.nowPlayingOpen = false;
+        verify(shell.rail.itemForEntry("movies").open);
+    }
 
-        pressKey(Qt.Key_Escape);
-
-        verify(!shell.memberPanel.open);
-        compare(shell.panelClosedCount, 1);
-        verify(shell.rail.itemForEntry("who").activeFocus);
-        compare(activeFocusLeaves(shell), 1);
-        compare(visibleFocusRings(shell), 1);
+    function test_a_mouse_gets_a_way_back_where_there_is_one() {
+        const control = create(backComponent);
+        mouseMove(control, 900, 500);
+        mouseMove(control, 910, 500);
+        verify(!control.button.visible);
+        control.canGoBack = true;
+        mouseMove(control, 920, 500);
+        tryVerify(() => control.button.visible);
+        mouseClick(control.button);
+        compare(control.backCount, 1);
     }
 
     function test_prompt_defaults_to_decline_and_restores_focus() {

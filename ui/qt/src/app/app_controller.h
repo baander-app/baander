@@ -304,6 +304,8 @@ public:
     Q_INVOKABLE void startReapproval(const QString &memberId);
     Q_INVOKABLE void submitPickerPin(const QString &memberId, const QString &pin);
     Q_INVOKABLE void activateMember(const QString &memberId);
+    /** Asks who is listening. Whoever listens now goes on until somebody else is chosen. */
+    Q_INVOKABLE void openPicker();
     Q_INVOKABLE void chooseShellMember(const QString &memberId);
     Q_INVOKABLE void startWatchTogether(const QVariantList &memberIds, const QString &starterId);
     Q_INVOKABLE void openMemberSettings(const QString &memberId);

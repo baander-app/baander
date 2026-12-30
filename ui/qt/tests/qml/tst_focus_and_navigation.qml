@@ -144,6 +144,17 @@ TestCase {
         return list;
     }
 
+    function init() { Motion.reduced = true; }
+
+    function test_the_focus_grows_in_a_short_time() {
+        const fixture = createTemporaryObject(focusFixture, testCase.Window.window.contentItem);
+        Motion.reduced = false;
+        verify(Motion.move <= 120);
+        fixture.firstButton.forceActiveFocus();
+        verify(fixture.firstButton.scale < Theme.focus.scale);
+        tryVerify(() => Math.abs(fixture.firstButton.scale - Theme.focus.scale) < 0.0001);
+    }
+
     function test_focusable_uses_ring_and_scale() {
         const fixture = createTemporaryObject(focusFixture, testCase.Window.window.contentItem);
         verify(fixture !== null);

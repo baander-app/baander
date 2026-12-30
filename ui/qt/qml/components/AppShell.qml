@@ -1,30 +1,33 @@
 import QtQuick
 import Baander.Theme
 
+/** The rail of the TV mode with the open page beside it, inside the safe area of the canvas. */
 FocusScope {
     id: shell
+    /** The start page that is open. */
     property string activeRailEntry: "music"
+    property bool nowPlayingOpen: false
     property bool musicPlaying: false
-    property var members: []
+    /** The kinds of media there is something of, see Rail. */
+    property var kinds: null
 
-    property alias contentArea: safeArea
-    property alias rail: rail
-    property alias navigationStack: stack
-    property alias memberPanel: memberPanel
-    property alias prompt: prompt
+    readonly property string markedEntry: shell.nowPlayingOpen ? "nowPlaying" : shell.activeRailEntry
+    readonly property alias contentArea: safeArea
+    readonly property alias rail: rail
+    readonly property alias navigationStack: stack
+    readonly property alias prompt: prompt
 
     signal railEntryActivated(string id)
-    signal memberChosen(int index, var member)
-    signal memberPanelClosed()
     signal contentFocusRequested()
+
+    /** Pages that open over the shell leave its start page as it is. */
+    readonly property var visitedEntries: ["nowPlaying", "who"]
 
     function focusInitial() {
         rail.focusInitial();
     }
 
-    Component.onCompleted: {
-        focusInitial();
-    }
+    Component.onCompleted: shell.focusInitial()
 
     Rectangle {
         anchors.fill: parent
@@ -47,26 +50,22 @@ FocusScope {
         y: safeArea.y
         width: implicitWidth
         height: safeArea.height
-        activeEntry: shell.activeRailEntry
+        activeEntry: shell.markedEntry
         showNowPlaying: shell.musicPlaying
+        kinds: shell.kinds
 
         onEntryActivated: function(id) {
-            if (id === "who") {
-                if (memberPanel.open) memberPanel.close();
-                else memberPanel.open = true;
-            } else {
-                shell.activeRailEntry = id;
-                shell.railEntryActivated(id);
-            }
+            if (!shell.visitedEntries.includes(id)) shell.activeRailEntry = id;
+            shell.railEntryActivated(id);
         }
     }
 
     Item {
         id: mainContentArea
         objectName: "shellContentArea"
-        x: safeArea.x + rail.width + Theme.space.md
+        x: safeArea.x + rail.width + Theme.space.sm
         y: safeArea.y
-        width: Math.max(0, safeArea.width - rail.width - Theme.space.md)
+        width: Math.max(0, safeArea.width - rail.width - Theme.space.sm)
         height: safeArea.height
 
         NavigationStack {
@@ -75,58 +74,20 @@ FocusScope {
         }
     }
 
-    Panel {
-        id: memberPanel
-        objectName: "shellMemberPanel"
-        x: safeArea.x + rail.width + Theme.space.sm
-        y: safeArea.y
-        z: 100
-        title: "Who's listening"
-        model: shell.members
-        open: false
-
-        onChosen: function(index, member) {
-            shell.memberChosen(index, member);
-        }
-
-        onClosed: {
-            shell.memberPanelClosed();
-        }
-    }
-
     Prompt {
         id: prompt
         objectName: "shellPrompt"
-        x: 0
-        y: 0
-        width: shell.width
-        height: shell.height
+        anchors.fill: parent
         z: 200
         open: false
     }
 
-    onMusicPlayingChanged: {
-        if (!musicPlaying && activeRailEntry === "nowPlaying") activeRailEntry = "music";
-    }
-
     Keys.onPressed: function(event) {
-        const back = event.key === Qt.Key_Escape || event.key === Qt.Key_Back;
-        if (back && memberPanel.open) {
-            memberPanel.close();
-            event.accepted = true;
-            return;
-        }
-        if (memberPanel.open && rail.activeFocus && event.key === Qt.Key_Right) {
-            memberPanel.focusFirst();
-            event.accepted = true;
-            return;
-        }
-        if (memberPanel.open && memberPanel.activeFocus && event.key === Qt.Key_Left) {
-            if (rail.focusEntry("who")) event.accepted = true;
-            return;
-        }
-        if (rail.activeFocus && !memberPanel.open && event.key === Qt.Key_Right) {
+        if (rail.activeFocus && event.key === Qt.Key_Right) {
             shell.contentFocusRequested();
+            event.accepted = true;
+        } else if (stack.activeFocus && event.key === Qt.Key_Left && !event.isAutoRepeat) {
+            rail.focusInitial();
             event.accepted = true;
         }
     }

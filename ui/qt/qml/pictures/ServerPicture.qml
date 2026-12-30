@@ -12,6 +12,8 @@ Item {
     id: root
     property string source: ""
     property bool whole: false
+    /** Which part of a picture shows that is too high for the item: how much of what is cut goes off its top. */
+    property real cropY: 0.5
     /** How much larger than laid out the item is drawn, where something around it has a scale. */
     property real drawnScale: 1
     property real radius: 0
@@ -49,6 +51,7 @@ Item {
         asynchronous: true
         cache: true
         fillMode: root.whole ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+        verticalAlignment: !root.whole && root.cropY < 0.5 ? Image.AlignTop : Image.AlignVCenter
         clip: true
         smooth: true
     }
@@ -65,7 +68,7 @@ Item {
             strokeWidth: -1
             fillItem: picture
             fillTransform: PlanarTransform.fromAffineMatrix(scaling, 0, 0, scaling,
-                (picture.width - picture.paintedWidth) / 2, (picture.height - picture.paintedHeight) / 2)
+                (picture.width - picture.paintedWidth) / 2, (picture.height - picture.paintedHeight) * (root.whole ? 0.5 : root.cropY))
 
             PathRectangle {
                 width: root.width

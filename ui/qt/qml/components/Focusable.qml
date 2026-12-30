@@ -16,6 +16,7 @@ FocusScope {
     focus: false
     activeFocusOnTab: true
     scale: activeFocus && root.grows ? Theme.focus.scale : 1
+    Behavior on scale { NumberAnimation { duration: Motion.move; easing.type: Easing.OutCubic } }
     // The ring lies over the neighbours, also where the gap to them is narrow.
     z: activeFocus ? 1 : 0
 

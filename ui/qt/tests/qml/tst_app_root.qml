@@ -55,7 +55,6 @@ TestCase {
             property var pickerEntries: []
             property string activeMemberId: ""
             property string keyStorageSummary: "Files (no TPM found)"
-            property var shellMembers: []
             property QtObject sendArbitrator: QtObject {
                 property bool promptOpen: false
                 property string promptSenderId: ""
@@ -261,7 +260,10 @@ TestCase {
             function startReapproval(id) { record("startReapproval", id); }
             function submitPickerPin(id, pin) { record("submitPickerPin", id + ":" + pin); }
             function activateMember(id) { record("activateMember", id); }
-            function chooseShellMember(id) { record("chooseShellMember", id); }
+            function togglePlaying() { musicEngine.togglePause(); }
+            function playNext() { record("playNext"); }
+            function playPrevious() { record("playPrevious"); }
+            function openPicker() { record("openPicker"); route = "picker"; }
             function startWatchTogether(ids, starter) { record("startWatchTogether", starter); }
             function openMemberSettings(id) { record("openMemberSettings", id); }
             function closeMemberSettings() { record("closeMemberSettings"); }
@@ -384,7 +386,6 @@ TestCase {
         verify(f.controller.calls.indexOf("activateMember:member-a") >= 0);
 
         f.controller.activeMemberId = "member-a";
-        f.controller.shellMembers = [{ id: "member-a", name: "Alice", label: "Alice" }];
         f.controller.route = "shell";
         wait(0);
         verify(f.root.shell.visible);
@@ -420,10 +421,11 @@ TestCase {
         const f = createRoot();
         f.controller.route = "shell";
         f.controller.activeMemberId = "member-a";
-        f.controller.shellMembers = [{ id: "member-a", name: "Alice", label: "Alice" }];
         wait(0);
         verify(f.root.shell.visible);
         verify(f.root.shell.rail.itemForEntry("music").activeFocus);
+        f.controller.musicEngine.currentTrack = { publicId: "song-a", title: "Glass Harbour" };
+        f.controller.musicEngine.state = "playing";
         f.controller.musicEngine.toggleCount = 0;
 
         pressKey(Qt.Key_MediaTogglePlayPause);
@@ -434,6 +436,9 @@ TestCase {
         pressKey(Qt.Key_MediaPause);
         compare(f.controller.musicEngine.toggleCount, 2);
         compare(f.controller.musicEngine.paused, true);
+        pressKey(Qt.Key_MediaNext);
+        pressKey(Qt.Key_MediaPrevious);
+        verify(f.controller.calls.includes("playNext") && f.controller.calls.includes("playPrevious"));
     }
 
     function test_rail_switching_and_now_playing_request() {
@@ -543,14 +548,45 @@ TestCase {
         verify(f.root.pickerScreen.visible);
     }
 
+    function test_who_is_listening_opens_over_the_shell_and_leads_back_to_its_entry() {
+        const f = createRoot();
+        f.controller.route = "shell";
+        f.controller.activeMemberId = "member-a";
+        wait(0);
+        verify(f.root.shell.rail.focusEntry("movies"));
+        pressKey(Qt.Key_Return);
+        wait(0);
+        const page = f.root.workspaceScreen;
+        verify(f.root.shell.rail.focusEntry("who"));
+        pressKey(Qt.Key_Return);
+        wait(0);
+        verify(f.controller.calls.includes("openPicker"));
+        verify(f.root.pickerScreen.visible && !f.root.shell.visible);
+
+        // The same member goes on where they were.
+        f.controller.route = "shell";
+        wait(0);
+        verify(f.root.shell.rail.itemForEntry("who").activeFocus);
+        compare(f.root.workspaceScreen, page);
+        compare(f.root.shell.activeRailEntry, "movies");
+
+        pressKey(Qt.Key_Return);
+        wait(0);
+        f.controller.activeMemberId = "member-b";
+        f.controller.route = "shell";
+        wait(0);
+        verify(f.root.workspaceScreen !== page, "another member has their own pages");
+        compare(f.root.shell.activeRailEntry, "music");
+    }
+
     function test_box_settings_rail_entry_toggles_and_returns() {
         const f = createRoot();
         f.controller.route = "shell";
         f.controller.activeMemberId = "member-a";
         wait(0);
-        verify(f.root.shell.rail.focusEntry("boxSettings"));
+        verify(f.root.shell.rail.focusEntry("settings"));
         wait(0);
-        verify(f.root.shell.rail.itemForEntry("boxSettings").activeFocus);
+        verify(f.root.shell.rail.itemForEntry("settings").activeFocus);
         pressKey(Qt.Key_Return);
         wait(0);
         verify(f.controller.calls.indexOf("openBoxSettings") >= 0);

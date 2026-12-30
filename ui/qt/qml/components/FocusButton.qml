@@ -13,16 +13,19 @@ Focusable {
     property string variant: "secondary"
     property int alignment: Text.AlignHCenter
     property int horizontalPadding: Theme.space.md
+    /** `link` leads elsewhere and has no surface, like `ghost`. */
+    readonly property bool bare: root.variant === "ghost" || root.variant === "link"
     readonly property color backgroundColor: {
         if (variant === "primary") return Theme.color.primary;
         if (variant === "destructive") return Theme.color.destructive;
-        if (variant === "ghost") return "transparent";
+        if (root.bare) return "transparent";
         return Theme.color.secondary;
     }
     readonly property color foregroundColor: {
         if (variant === "primary") return Theme.color.primaryForeground;
         if (variant === "destructive") return Theme.color.destructiveForeground;
         if (variant === "ghost") return Theme.color.foreground;
+        if (variant === "link") return Theme.color.accentText;
         return Theme.color.secondaryForeground;
     }
 
@@ -70,7 +73,7 @@ Focusable {
             height: content.height
             text: root.text
             typeRole: Theme.text.body
-            fontWeight: Theme.font.weightSemiBold
+            fontWeight: root.variant === "link" ? Theme.font.weightRegular : Theme.font.weightSemiBold
             color: root.foregroundColor
             horizontalAlignment: sign.visible ? Text.AlignLeft : root.alignment
             verticalAlignment: Text.AlignVCenter

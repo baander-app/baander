@@ -12,6 +12,10 @@ FocusScope {
     property string section: "library"
     property string viewingKind: "movies"
     property bool crossSectionDetail: false
+    readonly property bool nowPlayingOpen: workspace.section === "library" && libraryRoot.currentScreen !== null
+        && libraryRoot.currentScreen.objectName === "nowPlayingScreen"
+    readonly property bool canGoBack: workspace.section === "library" ? libraryRoot.navigationStack.depth > 1
+        : viewingStack.depth > 1 || workspace.crossSectionDetail
 
     property alias libraryRoot: libraryRoot
     property alias viewingStack: viewingStack
@@ -93,6 +97,11 @@ FocusScope {
         }
         crossSectionDetail = false;
         viewingStack.push(seriesDetailComponent);
+    }
+
+    function goBack() {
+        if (workspace.section === "library") libraryRoot.navigationStack.pop();
+        else workspace.detailBack();
     }
 
     function detailBack() {

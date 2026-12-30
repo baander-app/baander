@@ -670,12 +670,13 @@ styled-components and their accessible interactions retain Radix primitives:
 - Grid item: aspect-ratio `1/1` for album art cards.
 - Hover on list row: reveal inline action (play button replacing index number).
 - Hover on grid card: no visible change — content is the affordance.
-- In the TV mode of the Qt client a tile is a card with the picture at the top and the name below it. A cover or a photo
-  is square, a poster 2:3. A film or an episode that somebody is in the middle of has a wide card: the whole poster at
-  the left and, beside it, the title, the episode and the position. A title has two lines where it needs them. An item
-  without a picture keeps the coloured tile in the same place, with the first letter of its name on it.
-- The focused tile there grows by the focus scale and has the ring around it, with a gap between them. Neither reaches
-  the next tile. A row that is as wide as its list has the ring alone.
+- On a TV a tile is a picture with the name below it, without a card behind them. A cover or a photo is square, a poster
+  2:3. A film or an episode that somebody is in the middle of has a wide still, as high as a cover, with the title, the
+  episode and the position below. A title has two lines where it needs them. An item without a picture keeps the
+  coloured tile in the same place, with the first letter of its name on it.
+- The focused tile there grows by the focus scale and has the ring around picture and name, with a gap between them.
+  Neither reaches the next tile. A row that is as wide as its list has the ring alone.
+- A row of tiles runs on to the edge of the screen, beyond the safe area. The focused tile stays inside it.
 
 ### Icons in menu lists
 Icons in navigation menus, sidebar lists, and dropdown menus must be **extremely sparing**. A menu holds **at most 3 icons**, chosen from:
@@ -963,8 +964,10 @@ console. A device that the system calls a TV has the TV's.
 
 ### TV
 
+- These rules hold for the Android app on a TV and for the TV mode of the Qt client, which look the same.
 - A TV is always dark. A rail with the places stands at the left and the open page beside
-  it, inside the safe area of the TV canvas.
+  it, inside the safe area of the TV canvas. The canvas is as high as 1080 pixels and is scaled to the screen.
+- The title of a page has the role `titleLg`, the title of a row `title`.
 - Every function is reachable with the arrow keys, OK, Back and play/pause.
 - Exactly one element has the focus, and it shows it. A focused tile also grows by the
   focus scale of the design tokens, and nothing else changes its size.
@@ -972,7 +975,12 @@ console. A device that the system calls a TV has the TV's.
 - A page opens with the focus on what it is for, such as Play, or on its first tile. When a list
   loses the focused element, the nearest one gets the focus.
 - Back returns to the previous page and to the element that had the focus there. From a start
-  page it leads to the rail, and from there out of the app.
+  page it leads to the rail, and from there out of the app. Left from the first element of a page leads
+  to the rail as well.
+- What moves takes 120 ms at most, and no time where less motion is asked for.
+- Technical details, such as the decoder or where keys are stored, stand on a page of the settings only.
+- A page has no Back button for the remote. Where the app can be used with a mouse, one shows in the margin
+  while the pointer moves.
 - Buttons at the right of a start page's title lead to the whole library, such as Albums.
 - The page itself has the keyboard for a search or an address, at the side of what it finds.
 - The choice of who is listening, a code and a PIN have the whole screen, without the rail.
