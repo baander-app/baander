@@ -69,12 +69,13 @@ refresh_rate_matching=on
 ```
 
 `server_url` is the origin the client sends requests and live-socket
-connections to, and the sign-in screen shows it. If the file omits
-`server_url` or holds an invalid one, the client opens a server setup screen on
-the TV instead of failing sign-in: use the remote and the on-screen keyboard to
-enter the server's http/https origin, then select Save. The client writes
+connections to. If the file omits `server_url` or holds an invalid one, the
+client opens a server setup screen on the TV instead of failing sign-in: choose
+a server that it found in the network, or enter the server's http/https origin
+with the on-screen keyboard and select **Connect**. The client writes
 `server_url` back to `box.conf` atomically, keeping the other keys and
-comments, and begins sign-in without a restart. `device_name` is the name shown
+comments, and begins sign-in without a restart. **Settings** > **Server** on
+the TV opens the same screen later. `device_name` is the name shown
 when a member approves the box from a phone or the web app. Set
 `refresh_rate_matching=off` to stop the client from matching the TV's refresh
 rate to a video's frame rate; it defaults to on. Restart the session after
@@ -84,9 +85,10 @@ Members sign in on the TV by scanning the QR code or opening the address with
 the short code and approving the box from the web app or a phone. Each member
 gets their own entry on the box. A member's DPoP key stays in the box's TPM
 when the TPM probe signs 40 proofs within 500 ms; otherwise the client stores
-it in a `0600` file under the app's data directory. The member settings screen
-shows which storage is in use. In the web app, a member can see and revoke the
-box's sign-ins from device management.
+it in a `0600` file under the app's data directory. **Settings** >
+**Technical details** on the TV shows which storage is in use. A member who
+has forgotten their PIN removes it by approving the box again. In the web app,
+a member can see and revoke the box's sign-ins from device management.
 
 ## Run the arrival check on the day the box arrives
 
@@ -226,8 +228,8 @@ gamepad check.
   owned by `root:tss` with mode `0660`, and `baander` is in the `tss` group.
   A TPM that is absent makes the check skip; one that cannot be opened or
   signs 40 proofs over 500 ms fails and the client stores member keys in
-  `0600` files instead. The member settings screen shows which backend a key
-  uses.
+  `0600` files instead. **Settings** > **Technical details** on the TV shows
+  which backend new keys use.
 - **Audio passthrough or bit-perfect checks fail.** Check the HDMI or
   DisplayPort audio device in `/proc/asound/pcm` and the receiver's input. A
   missing audio device skips both families; a present analog device or a

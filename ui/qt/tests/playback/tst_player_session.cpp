@@ -671,6 +671,10 @@ private slots:
         QVERIFY2(line.contains(u"decoder vaapi"_s), qPrintable(line));
         QVERIFY2(line.contains(u"23.976 Hz"_s), qPrintable(line));
         QVERIFY2(line.contains(u"3 dropped frames"_s), qPrintable(line));
+
+        fixture.engine.stop();
+        QVERIFY(!fixture.engine.informationLine().contains(u"decoder vaapi"_s));
+        QCOMPARE(fixture.engine.lastInformationLine(), line);
     }
 
     void twoMembersFinishEpisodeBothCreditedUpNextAdvancesAndAutoplayKeepsStarter()

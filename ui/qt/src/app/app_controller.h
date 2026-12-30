@@ -117,21 +117,17 @@ class AppController : public QObject
 
     Q_PROPERTY(QVariantList pickerEntries READ pickerEntries NOTIFY pickerEntriesChanged)
     Q_PROPERTY(QString activeMemberId READ activeMemberId NOTIFY activeMemberIdChanged)
-    Q_PROPERTY(QString keyStorageSummary READ keyStorageSummary NOTIFY membersChanged)
-    Q_PROPERTY(QVariantList shellMembers READ shellMembers NOTIFY membersChanged)
     Q_PROPERTY(QObject *sendArbitrator READ sendArbitratorObject CONSTANT)
+    Q_PROPERTY(bool watchingTogether READ watchingTogether NOTIFY watchingTogetherChanged)
 
+    /** The member who listens, whose settings these are. */
     Q_PROPERTY(QVariantMap settingsMember READ settingsMember NOTIFY memberSettingsChanged)
     Q_PROPERTY(bool settingsHasPin READ settingsHasPin NOTIFY memberSettingsChanged)
-    Q_PROPERTY(QString settingsKeyStorageSummary READ settingsKeyStorageSummary NOTIFY memberSettingsChanged)
-    Q_PROPERTY(QString settingsKeyStorageBackend READ settingsKeyStorageBackend NOTIFY memberSettingsChanged)
-    Q_PROPERTY(QString settingsErrorMessage READ settingsErrorMessage NOTIFY memberSettingsChanged)
-    Q_PROPERTY(QString settingsStatusMessage READ settingsStatusMessage NOTIFY memberSettingsChanged)
-    Q_PROPERTY(bool settingsClearingPin READ settingsClearingPin NOTIFY memberSettingsChanged)
+    /** A member signs in again on a phone, which takes their PIN away. */
     Q_PROPERTY(bool pinApprovalActive READ pinApprovalActive NOTIFY pinApprovalChanged)
+    Q_PROPERTY(QString pinApprovalName READ pinApprovalName NOTIFY pinApprovalChanged)
     Q_PROPERTY(bool boxRefreshRateMatching READ boxRefreshRateMatching NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxKeyStorageSummary READ boxKeyStorageSummary NOTIFY boxSettingsChanged)
-    Q_PROPERTY(QString boxKeyStorageBackend READ boxKeyStorageBackend NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxServerUrl READ boxServerUrl NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxConfigPath READ boxConfigPath NOTIFY boxSettingsChanged)
     Q_PROPERTY(QString boxSettingsStatusMessage READ boxSettingsStatusMessage NOTIFY boxSettingsChanged)
@@ -216,22 +212,17 @@ public:
 
     QVariantList pickerEntries() const;
     QString activeMemberId() const;
-    QString keyStorageSummary() const;
-    QVariantList shellMembers() const;
     QObject *sendArbitratorObject() { return &sendArbitrator_; }
+
+    bool watchingTogether() const { return watchTogether_.isWatchingTogether(); }
 
     QVariantMap settingsMember() const;
     bool settingsHasPin() const;
-    QString settingsKeyStorageSummary() const;
-    QString settingsKeyStorageBackend() const;
-    QString settingsErrorMessage() const;
-    QString settingsStatusMessage() const { return settingsStatusMessage_; }
-    bool settingsClearingPin() const;
-    bool pinApprovalActive() const { return pinApprovalActive_; }
+    bool pinApprovalActive() const { return !pinApprovalMemberId_.isEmpty(); }
+    QString pinApprovalName() const;
 
     bool boxRefreshRateMatching() const { return boxRefreshRateMatching_; }
     QString boxKeyStorageSummary() const;
-    QString boxKeyStorageBackend() const;
     QString boxServerUrl() const { return boxServerUrl_; }
     QString boxConfigPath() const;
     QString boxSettingsStatusMessage() const { return boxSettingsStatusMessage_; }
@@ -299,23 +290,27 @@ public:
 
     // QML entry points.
     Q_INVOKABLE bool saveServerUrl(const QString &text);
+    /** Asks for another server. The present one stays until another is saved. */
+    Q_INVOKABLE void openServerSetup();
+    Q_INVOKABLE void closeServerSetup();
     Q_INVOKABLE void retrySignIn();
+    /** Ends the sign-in, whose code is worth nothing from then on. */
+    Q_INVOKABLE void cancelSignIn();
     Q_INVOKABLE void addMemberRequested();
     Q_INVOKABLE void startReapproval(const QString &memberId);
     Q_INVOKABLE void submitPickerPin(const QString &memberId, const QString &pin);
     Q_INVOKABLE void activateMember(const QString &memberId);
     /** Asks who is listening. Whoever listens now goes on until somebody else is chosen. */
     Q_INVOKABLE void openPicker();
-    Q_INVOKABLE void chooseShellMember(const QString &memberId);
     Q_INVOKABLE void startWatchTogether(const QVariantList &memberIds, const QString &starterId);
-    Q_INVOKABLE void openMemberSettings(const QString &memberId);
-    Q_INVOKABLE void closeMemberSettings();
+    Q_INVOKABLE void endWatchTogether();
+    /** Takes the member off this device: their sign-in, their key and their PIN. memberSwitchFinished() says how it went. */
+    Q_INVOKABLE void signOutMember(const QString &memberId);
     Q_INVOKABLE void setMemberPin(const QString &pin);
     Q_INVOKABLE void changeMemberPin(const QString &currentPin, const QString &newPin);
-    Q_INVOKABLE void clearMemberPin();
+    /** Removes a PIN that nobody has to enter for it: the member approves this device again instead, on a phone. */
+    Q_INVOKABLE void forgetPin(const QString &memberId);
     Q_INVOKABLE void cancelPinApproval();
-    Q_INVOKABLE void openBoxSettings();
-    Q_INVOKABLE void closeBoxSettings();
     Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
     /** The desktop shell's own setting, which holds instead of the box's while it is there. */
     void setDesktopRefreshRateMatching(std::optional<bool> enabled);
@@ -416,6 +411,8 @@ signals:
     void memberSettingsChanged();
     void memberSettingsPinResult(bool ok, const QString &message, int attemptsRemaining, int lockedForSeconds);
     void pinApprovalChanged();
+    void pinForgotten(bool ok, const QString &error);
+    void watchingTogetherChanged();
     void boxSettingsChanged();
     void memberSignedIn(const QString &memberId);
     void memberSwitchFinished(bool ok, const QString &error);
@@ -515,16 +512,14 @@ private:
     bool desktopMode_ = false;
     QString route_ = QStringLiteral("signIn");
     QString returnRoute_;
-    QString settingsMemberId_;
-    QString settingsStatusMessage_;
+    /** Whose PIN goes with the sign-in that is awaited. */
+    QString pinApprovalMemberId_;
     bool boxRefreshRateMatching_ = true;
     std::optional<bool> desktopRefreshRateMatching_;
     QString boxServerUrl_;
     QString boxSettingsStatusMessage_;
     QString serverSetupErrorMessage_;
     bool liveSessionsStarted_ = false;
-    bool explicitSignIn_ = false;
-    bool pinApprovalActive_ = false;
     bool shuttingDown_ = false;
     bool shutdownComplete_ = false;
     QString lastDeviceFlowState_;

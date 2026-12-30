@@ -143,21 +143,13 @@ class ShutdownControllerStub : public QObject
     Q_PROPERTY(QString mismatchDisplayName READ mismatchDisplayName CONSTANT)
     Q_PROPERTY(QVariantList pickerEntries READ emptyList CONSTANT)
     Q_PROPERTY(QString activeMemberId READ emptyString CONSTANT)
-    Q_PROPERTY(QString keyStorageSummary READ emptyString CONSTANT)
-    Q_PROPERTY(QVariantList shellMembers READ emptyList CONSTANT)
     Q_PROPERTY(bool boxRefreshRateMatching READ trueValue CONSTANT)
     Q_PROPERTY(QString boxKeyStorageSummary READ emptyString CONSTANT)
-    Q_PROPERTY(QString boxKeyStorageBackend READ fileBackend CONSTANT)
     Q_PROPERTY(QString boxServerUrl READ serverBaseUrl CONSTANT)
     Q_PROPERTY(QString boxConfigPath READ emptyString CONSTANT)
     Q_PROPERTY(QString boxSettingsStatusMessage READ emptyString CONSTANT)
     Q_PROPERTY(QVariantMap settingsMember READ emptyMap CONSTANT)
     Q_PROPERTY(bool settingsHasPin READ falseValue CONSTANT)
-    Q_PROPERTY(QString settingsKeyStorageSummary READ emptyString CONSTANT)
-    Q_PROPERTY(QString settingsKeyStorageBackend READ fileBackend CONSTANT)
-    Q_PROPERTY(QString settingsErrorMessage READ emptyString CONSTANT)
-    Q_PROPERTY(QString settingsStatusMessage READ emptyString CONSTANT)
-    Q_PROPERTY(bool settingsClearingPin READ falseValue CONSTANT)
     Q_PROPERTY(bool pinApprovalActive READ falseValue CONSTANT)
     Q_PROPERTY(QObject *videoEngine READ videoEngine CONSTANT)
     Q_PROPERTY(QObject *videoSession READ nullObject CONSTANT)
@@ -194,7 +186,6 @@ public:
     QObject *videoEngine() const { return engine; }
     QObject *discMenu() const { return menu; }
     QString emptyString() const { return {}; }
-    QString fileBackend() const { return u"file"_s; }
     bool trueValue() const { return true; }
     bool falseValue() const { return false; }
     int zeroValue() const { return 0; }

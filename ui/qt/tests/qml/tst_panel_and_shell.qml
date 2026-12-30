@@ -95,41 +95,6 @@ TestCase {
         }
     }
 
-    Component {
-        id: promptFixtureComponent
-
-        Item {
-            id: fixture
-            width: 1200
-            height: 800
-            property alias behind: behind
-            property alias prompt: prompt
-            property int acceptedCount: 0
-            property int declinedCount: 0
-            property int timedOutCount: 0
-            property int promptClosedCount: 0
-
-            FocusButton {
-                id: behind
-                x: 40
-                y: 40
-                text: "Behind"
-            }
-
-            Prompt {
-                id: prompt
-                width: fixture.width
-                height: fixture.height
-                title: "Play from Ben?"
-                message: "Ben sent a movie to this TV."
-                onAccepted: fixture.acceptedCount += 1
-                onDeclined: fixture.declinedCount += 1
-                onTimedOut: fixture.timedOutCount += 1
-                onClosed: fixture.promptClosedCount += 1
-            }
-        }
-    }
-
     function activeFocusLeaves(item) {
         let count = 0;
         const children = item.children || [];
@@ -336,67 +301,5 @@ TestCase {
         tryVerify(() => control.button.visible);
         mouseClick(control.button);
         compare(control.backCount, 1);
-    }
-
-    function test_prompt_defaults_to_decline_and_restores_focus() {
-        const fixture = create(promptFixtureComponent);
-        verify(fixture !== null);
-        fixture.behind.forceActiveFocus();
-        wait(0);
-
-        fixture.prompt.open = true;
-        wait(0);
-
-        verify(fixture.prompt.open);
-        verify(fixture.prompt.declineButton.activeFocus);
-        verify(fixture.prompt.countdownLabel.visible);
-        compare(fixture.prompt.countdownLabel.text, "30 s");
-        compare(fixture.prompt.countdownText, "30 s");
-        compare(fixture.prompt.remainingSeconds, 30);
-        compare(activeFocusLeaves(fixture), 1);
-        compare(visibleFocusRings(fixture), 1);
-
-        pressKey(Qt.Key_Right);
-        verify(fixture.prompt.acceptButton.activeFocus);
-        compare(activeFocusLeaves(fixture), 1);
-        compare(visibleFocusRings(fixture), 1);
-
-        pressKey(Qt.Key_Return);
-
-        verify(!fixture.prompt.open);
-        compare(fixture.acceptedCount, 1);
-        verify(fixture.behind.activeFocus);
-        compare(activeFocusLeaves(fixture), 1);
-        compare(visibleFocusRings(fixture), 1);
-
-        fixture.prompt.open = true;
-        wait(0);
-        verify(fixture.prompt.declineButton.activeFocus);
-        pressKey(Qt.Key_Return);
-
-        verify(!fixture.prompt.open);
-        compare(fixture.declinedCount, 1);
-        verify(fixture.behind.activeFocus);
-        compare(activeFocusLeaves(fixture), 1);
-        compare(visibleFocusRings(fixture), 1);
-    }
-
-    function test_prompt_times_out_and_restores_focus() {
-        const fixture = create(promptFixtureComponent);
-        verify(fixture !== null);
-        fixture.behind.forceActiveFocus();
-        wait(0);
-        fixture.prompt.timeoutSeconds = 1;
-        fixture.prompt.open = true;
-        wait(0);
-        compare(fixture.prompt.countdownLabel.text, "1 s");
-
-        wait(1200);
-
-        verify(!fixture.prompt.open);
-        compare(fixture.timedOutCount, 1);
-        verify(fixture.behind.activeFocus);
-        compare(activeFocusLeaves(fixture), 1);
-        compare(visibleFocusRings(fixture), 1);
     }
 }

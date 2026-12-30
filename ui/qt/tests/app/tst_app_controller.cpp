@@ -79,7 +79,7 @@ private slots:
         QVERIFY(switchSpy.last().at(0).toBool());
     }
 
-    void pickerPinSettingsAndMemberSwitchReleasesPreviousSession()
+    void pickerPinAndMemberSwitchReleasesPreviousSession()
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
@@ -95,19 +95,7 @@ private slots:
         QCOMPARE(controller.route(), u"picker"_s);
         QCOMPARE(controller.pickerEntries().size(), 2);
 
-        QSignalSpy settingsSpy(&controller, &AppController::memberSettingsPinResult);
-        controller.openMemberSettings(u"member-b"_s);
-        QCOMPARE(controller.route(), u"memberSettings"_s);
-        QVERIFY(controller.settingsKeyStorageSummary().contains(u"Files"_s));
-        QCOMPARE(controller.settingsKeyStorageBackend(), u"file"_s);
-        QVERIFY(!controller.settingsHasPin());
-        controller.setMemberPin(u"2468"_s);
-        QTRY_VERIFY_WITH_TIMEOUT(settingsSpy.count() >= 1, 5000);
-        QVERIFY(settingsSpy.last().at(0).toBool());
-        QVERIFY(controller.pinStore().hasPin(u"member-b"_s));
-        QVERIFY(controller.settingsHasPin());
-        controller.closeMemberSettings();
-        QCOMPARE(controller.route(), u"picker"_s);
+        QVERIFY(controller.pinStore().setPin(u"member-b"_s, u"2468"_s).ok());
 
         QSignalSpy pinSpy(&controller, &AppController::pickerPinResult);
         controller.submitPickerPin(u"member-b"_s, u"0000"_s);
@@ -145,6 +133,197 @@ private slots:
         QVERIFY(sessionA->endpoint()->endpoint().incarnationId != oldIncarnation);
         QVERIFY(sessionB->isRegistered());
         QCOMPARE(controller.pinStore().verifyPin(u"member-b"_s, u"2468"_s).ok(), true);
+    }
+
+    void theSettingsAreThoseOfTheMemberWhoListens()
+    {
+        QTemporaryDir directory;
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        server.extraHandler = [](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request); };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(controller.settingsMember().isEmpty());
+
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+        QCOMPARE(controller.settingsMember().value(u"displayName"_s).toString(), u"Alice"_s);
+        QVERIFY(!controller.settingsHasPin());
+        QSignalSpy results(&controller, &AppController::memberSettingsPinResult);
+        controller.setMemberPin(u"12"_s);
+        QCOMPARE(results.last().at(0).toBool(), false);
+        QCOMPARE(results.last().at(1).toString(), u"A PIN is 4 to 12 digits."_s);
+        controller.setMemberPin(u"2468"_s);
+        QCOMPARE(results.last().at(0).toBool(), true);
+        QVERIFY(controller.settingsHasPin());
+        controller.changeMemberPin(u"0000"_s, u"1357"_s);
+        QCOMPARE(results.last().at(0).toBool(), false);
+        QCOMPARE(results.last().at(2).toInt(), 4);
+        controller.changeMemberPin(u"2468"_s, u"1357"_s);
+        QVERIFY(controller.pinStore().verifyPin(u"member-a"_s, u"1357"_s).ok());
+
+        controller.activateMember(u"member-b"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.settingsMember().value(u"displayName"_s).toString(), u"Bob"_s, 5000);
+        QVERIFY(!controller.settingsHasPin());
+    }
+
+    void aSignInCanBeGivenUp()
+    {
+        QTemporaryDir directory;
+        FakeSessionServer server({});
+        bool approved = false;
+        server.extraHandler = [&approved](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request, &approved); };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.deviceFlow().stateName(), u"waiting"_s, 5000);
+
+        controller.cancelSignIn();
+        QCOMPARE(controller.route(), u"picker"_s);
+        QCOMPARE(controller.deviceFlow().stateName(), u"idle"_s);
+        QVERIFY(controller.userCode().isEmpty());
+
+        controller.addMemberRequested();
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.deviceFlow().stateName(), u"waiting"_s, 5000);
+    }
+
+    void aNewMemberIsChosenInThePickerWhileSomebodyListens()
+    {
+        QTemporaryDir directory;
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        bool approved = false;
+        server.extraHandler = [&approved](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request, &approved); };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+
+        controller.openPicker();
+        controller.addMemberRequested();
+        QTRY_COMPARE_WITH_TIMEOUT(controller.deviceFlow().stateName(), u"waiting"_s, 5000);
+        approved = true;
+        QTRY_COMPARE_WITH_TIMEOUT(controller.memberStore().count(), 2, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"picker"_s, 5000);
+        QCOMPARE(controller.activeMemberId(), u"member-a"_s);
+    }
+
+    void aMemberIsSignedOutOfThisDevice()
+    {
+        QTemporaryDir directory;
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        seedMember(directory.path(), {u"member-b"_s, u"access-b"_s, u"Bob"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}, {u"member-b"_s, u"access-b"_s}});
+        QStringList revoked;
+        bool reachable = false;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path != u"/api/oauth/revoke"_s) return mediaFixtureHandler(request);
+            if (!reachable) return jsonResponse(500, QJsonObject{{u"message"_s, u"The server has a fault."_s}});
+            revoked += QJsonDocument::fromJson(request.body).object().value(u"token"_s).toString();
+            return noContent();
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(controller.pinStore().setPin(u"member-a"_s, u"2468"_s).ok());
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+
+        QSignalSpy finished(&controller, &AppController::memberSwitchFinished);
+        controller.signOutMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 5000);
+        QCOMPARE(finished.last().at(0).toBool(), false);
+        QVERIFY(!finished.last().at(1).toString().isEmpty());
+        QCOMPARE(controller.memberStore().count(), 2);
+        QCOMPARE(controller.route(), u"picker"_s);
+
+        reachable = true;
+        controller.signOutMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 5000);
+        QCOMPARE(finished.last().at(0).toBool(), true);
+        QCOMPARE(revoked, QStringList{u"refresh-member-a"_s});
+        QVERIFY(!controller.memberStore().find(u"member-a"_s));
+        QVERIFY(!controller.pinStore().hasPin(u"member-a"_s));
+
+        controller.signOutMember(u"member-b"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.memberStore().count(), 0, 5000);
+        QCOMPARE(controller.route(), u"picker"_s);
+    }
+
+    void aForgottenPinGoesOnlyWithTheApprovalOfItsMember()
+    {
+        QTemporaryDir directory;
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}});
+        bool approved = false;
+        QString account = u"subject-somebody-else"_s;
+        server.extraHandler = [&](const LocalHttpServer::Request &request) {
+            if (request.path != u"/api/auth/me"_s) return mediaFixtureHandler(request, &approved);
+            return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"publicId"_s, account}, {u"name"_s, u"Alice"_s}}}});
+        };
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        QVERIFY(controller.pinStore().setPin(u"member-a"_s, u"2468"_s).ok());
+        QSignalSpy forgotten(&controller, &AppController::pinForgotten);
+
+        controller.forgetPin(u"member-a"_s);
+        QVERIFY(controller.pinApprovalActive());
+        QCOMPARE(controller.pinApprovalName(), u"Alice"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.deviceFlow().stateName(), u"waiting"_s, 5000);
+        controller.cancelPinApproval();
+        QVERIFY(!controller.pinApprovalActive());
+        QCOMPARE(forgotten.count(), 0);
+        QVERIFY(controller.pinStore().hasPin(u"member-a"_s));
+
+        approved = true;
+        controller.forgetPin(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(forgotten.count(), 1, 5000);
+        QCOMPARE(forgotten.last().at(0).toBool(), false);
+        QVERIFY(!controller.pinApprovalActive());
+        QVERIFY(controller.pinStore().hasPin(u"member-a"_s));
+
+        account = u"subject-member-a"_s;
+        controller.forgetPin(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(forgotten.count(), 2, 5000);
+        QCOMPARE(forgotten.last().at(0).toBool(), true);
+        QVERIFY(!controller.pinStore().hasPin(u"member-a"_s));
+
+        controller.forgetPin(u"member-a"_s);
+        QCOMPARE(forgotten.last().at(0).toBool(), false);
+    }
+
+    void anotherServerHasMembersOfItsOwn()
+    {
+        QTemporaryDir directory;
+        seedMember(directory.path(), {u"member-a"_s, u"access-a"_s, u"Alice"_s});
+        FakeSessionServer server({{u"member-a"_s, u"access-a"_s}}), other({});
+        bool approved = false;
+        const auto answer = [&approved](const LocalHttpServer::Request &request) { return mediaFixtureHandler(request, &approved); };
+        server.extraHandler = answer;
+        other.extraHandler = answer;
+        AppController controller(fixtureOptions(directory.path(), server));
+        controller.musicEngine().setLoudnessMeasurer(nullptr);
+        controller.activateMember(u"member-a"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(controller.route(), u"shell"_s, 5000);
+
+        controller.openServerSetup();
+        QCOMPARE(controller.route(), u"serverSetup"_s);
+        controller.closeServerSetup();
+        QCOMPARE(controller.route(), u"shell"_s);
+        QCOMPARE(controller.activeMemberId(), u"member-a"_s);
+
+        controller.openServerSetup();
+        QVERIFY(controller.saveServerUrl(other.baseUrl().toString()));
+        QCOMPARE(controller.route(), u"signIn"_s);
+        QCOMPARE(controller.activeMemberId(), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(controller.deviceFlow().stateName(), u"waiting"_s, 5000);
+
+        controller.cancelSignIn();
+        controller.openServerSetup();
+        QVERIFY(controller.saveServerUrl(server.baseUrl().toString()));
+        QCOMPARE(controller.route(), u"picker"_s);
+        QCOMPARE(controller.pickerEntries().size(), 1);
     }
 
     void catalogMusicPlaybackAndLyricsUseActiveMemberClient()
@@ -1090,19 +1269,16 @@ private slots:
         QVERIFY(!controller.boxRefreshRateMatching());
         QVERIFY(!controller.videoEngine().refreshRateMatchingEnabled());
         QVERIFY(controller.boxServerUrl().startsWith(u"http://127.0.0.1"_s));
-        QCOMPARE(controller.boxKeyStorageBackend(), u"file"_s);
         QVERIFY(controller.boxKeyStorageSummary().contains(u"Files"_s));
         QCOMPARE(controller.boxConfigPath(), path);
 
         controller.activateMember(u"member-a"_s);
         QTRY_VERIFY_WITH_TIMEOUT(controller.route() == u"shell"_s, 5000);
-        controller.openBoxSettings();
-        QCOMPARE(controller.route(), u"boxSettings"_s);
         QSignalSpy settingsSpy(&controller, &AppController::boxSettingsChanged);
         controller.setBoxRefreshRateMatching(true);
         QVERIFY(controller.boxRefreshRateMatching());
         QVERIFY(controller.videoEngine().refreshRateMatchingEnabled());
-        QVERIFY(controller.boxSettingsStatusMessage().contains(u"on"_s));
+        QVERIFY(controller.boxSettingsStatusMessage().isEmpty());
         QVERIFY(settingsSpy.count() >= 1);
         QFile written(path);
         QVERIFY(written.open(QIODevice::ReadOnly));
@@ -1128,10 +1304,6 @@ private slots:
         QFile updated(path);
         QVERIFY(updated.open(QIODevice::ReadOnly));
         QVERIFY(updated.readAll().contains("refresh_rate_matching=off"));
-        QVERIFY(controller.boxSettingsStatusMessage().contains(u"off"_s));
-
-        controller.closeBoxSettings();
-        QCOMPARE(controller.route(), u"shell"_s);
     }
 
     void boxSettingsSaveFailureLeavesStateAndEngineUnchanged()

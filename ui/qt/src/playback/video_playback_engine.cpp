@@ -148,6 +148,10 @@ VideoPlaybackEngine::VideoPlaybackEngine(QObject *parent)
     });
     connect(&player_, &MpvVideoPlayer::tracksChanged, this, &VideoPlaybackEngine::tracksChanged);
     connect(&player_, &MpvVideoPlayer::statisticsChanged, this, &VideoPlaybackEngine::informationLineChanged);
+    connect(this, &VideoPlaybackEngine::informationLineChanged, this, [this] {
+        // A player that has closed its film knows no decoder.
+        if (!player_.decoder().isEmpty()) lastInformationLine_ = informationLine();
+    });
     connect(&player_, &MpvVideoPlayer::clientMessage, this, &VideoPlaybackEngine::clientMessage);
     connect(&player_, &MpvVideoPlayer::renderUpdateRequested, this, &VideoPlaybackEngine::renderUpdateRequested);
     connect(&player_, &MpvVideoPlayer::prepared, this, &VideoPlaybackEngine::renderUpdateRequested);

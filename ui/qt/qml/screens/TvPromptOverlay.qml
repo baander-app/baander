@@ -2,9 +2,8 @@ import QtQuick
 import Baander.Components
 
 /**
- * The TV's send prompt. It names the sender, shows the countdown driven by SendArbitrator and
- * keeps Decline as the default focus, so OK declines, Back declines and Right then OK accepts.
- * It sits above the rail, picker and video player alike.
+ * Asks whoever uses the TV whether another member may play on it. SendArbitrator counts the seconds and declines at the
+ * end. It lies over every page and over a film.
  */
 Item {
     id: root
@@ -16,7 +15,7 @@ Item {
     property string message: ""
     property int remainingSeconds: 30
     property int timeoutSeconds: 30
-    property alias prompt: promptDialog
+    readonly property alias prompt: promptDialog
 
     signal accepted()
     signal declined()
@@ -28,34 +27,19 @@ Item {
     height: parent ? parent.height : 0
 
     function focusInitial() {
-        if (root.promptOpen) promptDialog.declineButton.forceActiveFocus();
+        if (root.promptOpen) promptDialog.focusInitial();
     }
 
-    onPromptOpenChanged: {
-        if (!promptDialog) return;
-        promptDialog.open = root.promptOpen;
-        if (root.promptOpen) promptDialog.declineButton.forceActiveFocus();
-    }
-
-    Component.onCompleted: {
-        if (promptDialog) promptDialog.open = root.promptOpen;
-    }
+    onPromptOpenChanged: promptDialog.open = root.promptOpen
+    Component.onCompleted: promptDialog.open = root.promptOpen
 
     Prompt {
         id: promptDialog
         anchors.fill: parent
-        width: root.width
-        height: root.height
-        externalCountdown: true
-        timeoutSeconds: root.timeoutSeconds
-        remainingSeconds: root.remainingSeconds
-        title: root.title.length > 0
-            ? root.title
-            : (root.senderName.length > 0 ? "Switch to " + root.senderName + "?" : "Switch member?")
-        message: root.message.length > 0
-            ? root.message
-            : (root.senderName.length > 0 ? root.senderName + " wants to play on this TV." : "")
-        acceptText: "Switch"
+        title: root.title.length > 0 ? root.title : "Switch to " + root.senderName + "?"
+        message: [root.message.length > 0 ? root.message : root.senderName + " sent something to this TV.",
+            "Without an answer it is declined in " + root.remainingSeconds + " s."].join(" ")
+        acceptText: "Play"
         declineText: "Decline"
         onAccepted: root.accepted()
         onDeclined: root.declined()

@@ -1,12 +1,11 @@
 import QtQuick
-import Baander.Theme
 import Baander.Components
 
 /**
- * Shown when an accepted send's prepare fails. It names the failure and offers the previous
- * member's item at its stored position, if one played; nothing restarts until Resume is chosen.
+ * Says why something that was sent and let in does not play, and offers to go back to what it has ended. Nothing starts
+ * before somebody chooses that.
  */
-FocusScope {
+Item {
     id: root
     objectName: "tvSendFailureOverlay"
     property bool failureOpen: false
@@ -17,167 +16,40 @@ FocusScope {
     readonly property bool canResume: resumeText.length > 0
     property string previousMemberName: ""
     property double previousPosition: 0
-    property bool wasOpen: false
-    property var savedFocusItem: null
-    property alias resumeButton: resumeControl
-    property alias dismissButton: dismissControl
-    property alias titleText: titleLabel
-    property alias messageText: messageLabel
-    property alias resumeDetailText: resumeDetailLabel
+    readonly property alias prompt: promptDialog
 
     signal resumeRequested()
     signal dismissed()
 
-    visible: failureOpen
-    enabled: failureOpen
     z: 310
+    visible: root.failureOpen
+    enabled: root.failureOpen
     width: parent ? parent.width : 0
     height: parent ? parent.height : 0
 
-    function formatPosition(seconds) {
+    function clock(seconds: real): string {
         const total = Math.max(0, Math.floor(seconds));
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        const secs = total % 60;
-        const two = function(value) { return value < 10 ? "0" + value : String(value); };
-        return hours > 0
-            ? hours + ":" + two(minutes) + ":" + two(secs)
-            : two(minutes) + ":" + two(secs);
+        const two = value => String(value).padStart(2, "0");
+        const minutes = Math.floor(total / 60) % 60, hours = Math.floor(total / 3600);
+        return hours > 0 ? hours + ":" + two(minutes) + ":" + two(total % 60) : minutes + ":" + two(total % 60);
     }
 
     function focusInitial() {
-        if (root.failureOpen) (root.canResume ? resumeControl : dismissControl).forceActiveFocus();
+        if (root.failureOpen) promptDialog.focusInitial();
     }
 
-    function resume() {
-        if (!root.failureOpen) return;
-        root.resumeRequested();
-    }
+    onFailureOpenChanged: promptDialog.open = root.failureOpen
+    Component.onCompleted: promptDialog.open = root.failureOpen
 
-    function dismiss() {
-        if (!root.failureOpen) return;
-        root.dismissed();
-    }
-
-    function activateOpen() {
-        if (root.wasOpen) return;
-        root.wasOpen = true;
-        root.savedFocusItem = root.Window.activeFocusItem;
-        root.focusInitial();
-    }
-
-    function deactivateOpen() {
-        if (!root.wasOpen) return;
-        root.wasOpen = false;
-        const target = root.savedFocusItem;
-        if (target && target.visible) target.forceActiveFocus();
-        root.savedFocusItem = null;
-    }
-
-    onFailureOpenChanged: {
-        if (failureOpen) activateOpen();
-        else deactivateOpen();
-    }
-
-    Component.onCompleted: {
-        if (failureOpen) activateOpen();
-    }
-
-    Rectangle {
+    Prompt {
+        id: promptDialog
         anchors.fill: parent
-        color: Theme.color.background
-        opacity: 0.75
-    }
-
-    Rectangle {
-        id: card
-        anchors.centerIn: parent
-        width: Math.min(Math.max(0, root.width) - 2 * Theme.space.xl, Theme.space.xl3 * 7)
-        height: content.implicitHeight + 2 * Theme.space.lg
-        radius: Theme.radius.xl
-        color: Theme.color.popover
-        border.color: Theme.color.border
-        border.width: 2
-
-        Column {
-            id: content
-            x: Theme.space.lg
-            y: Theme.space.lg
-            width: card.width - 2 * Theme.space.lg
-            spacing: Theme.space.md
-
-            TypeText {
-                id: titleLabel
-                width: parent.width
-                text: root.senderName.length > 0
-                    ? "Couldn't play " + root.senderName + "'s send"
-                    : "Couldn't play the send"
-                typeRole: Theme.text.title
-                color: Theme.color.foreground
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.WordWrap
-            }
-
-            TypeText {
-                id: messageLabel
-                width: parent.width
-                text: root.message
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.WordWrap
-            }
-
-            TypeText {
-                id: resumeDetailLabel
-                width: parent.width
-                visible: text.length > 0
-                text: root.previousMemberName.length > 0
-                    ? root.previousMemberName + " was at " + root.formatPosition(root.previousPosition)
-                    : ""
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignLeft
-                wrapMode: Text.WordWrap
-            }
-
-            Item {
-                width: parent.width
-                height: buttonsRow.height
-
-                Row {
-                    id: buttonsRow
-                    anchors.right: parent.right
-                    spacing: Theme.space.sm
-
-                    FocusButton {
-                        id: dismissControl
-                        text: "Dismiss"
-                        variant: "secondary"
-                        onActivated: root.dismiss()
-                    }
-
-                    FocusButton {
-                        id: resumeControl
-                        visible: root.canResume
-                        text: root.resumeText
-                        variant: "primary"
-                        onActivated: root.resume()
-                    }
-                }
-            }
-        }
-    }
-
-    Keys.onPressed: function(event) {
-        if (!root.failureOpen) return;
-        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
-            root.dismiss();
-            event.accepted = true;
-        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-            if (resumeControl.activeFocus) dismissControl.forceActiveFocus();
-            else if (dismissControl.activeFocus && root.canResume) resumeControl.forceActiveFocus();
-            event.accepted = true;
-        }
+        title: root.senderName.length > 0 ? "What " + root.senderName + " sent does not play" : "What was sent does not play"
+        message: root.canResume && root.previousMemberName.length > 0
+            ? root.message + " " + root.previousMemberName + " was at " + root.clock(root.previousPosition) + "." : root.message
+        acceptText: root.resumeText
+        declineText: "Close"
+        onAccepted: root.resumeRequested()
+        onDeclined: root.dismissed()
     }
 }

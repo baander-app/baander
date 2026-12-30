@@ -54,7 +54,6 @@ TestCase {
 
             property var pickerEntries: []
             property string activeMemberId: ""
-            property string keyStorageSummary: "Files (no TPM found)"
             property QtObject sendArbitrator: QtObject {
                 property bool promptOpen: false
                 property string promptSenderId: ""
@@ -82,15 +81,11 @@ TestCase {
 
             property var settingsMember: ({ id: "member-b", displayName: "Bob", avatar: "" })
             property bool settingsHasPin: true
-            property string settingsKeyStorageSummary: "Files (no TPM found)"
-            property string settingsKeyStorageBackend: "file"
-            property string settingsErrorMessage: ""
-            property string settingsStatusMessage: ""
-            property bool settingsClearingPin: false
             property bool pinApprovalActive: false
+            property string pinApprovalName: ""
+            property bool watchingTogether: false
             property bool boxRefreshRateMatching: true
             property string boxKeyStorageSummary: "Files (no TPM found)"
-            property string boxKeyStorageBackend: "file"
             property string boxServerUrl: "https://baander.app"
             property string boxConfigPath: "/home/baander/.config/baander/box.conf"
             property string boxSettingsStatusMessage: ""
@@ -182,6 +177,7 @@ TestCase {
             property QtObject videoEngine: QtObject {
                 property string title: ""
                 property string informationLine: ""
+                property string lastInformationLine: ""
                 property real position: 0
                 property real duration: 0
                 property bool paused: true
@@ -249,6 +245,8 @@ TestCase {
             signal memberSwitchFinished(bool ok, string error)
             signal viewingChanged()
             signal railPinChanged()
+            signal pinApprovalChanged()
+            signal pinForgotten(bool ok, string error)
             signal nowPlayingRequested()
             signal shutdownChanged()
             signal shutdownFinished()
@@ -265,14 +263,19 @@ TestCase {
             function playPrevious() { record("playPrevious"); }
             function openPicker() { record("openPicker"); route = "picker"; }
             function startWatchTogether(ids, starter) { record("startWatchTogether", starter); }
-            function openMemberSettings(id) { record("openMemberSettings", id); }
-            function closeMemberSettings() { record("closeMemberSettings"); }
+            function endWatchTogether() { record("endWatchTogether"); }
+            function signOutMember(id) { record("signOutMember", id); }
+            function cancelSignIn() { record("cancelSignIn"); route = "picker"; }
+            function openServerSetup() { record("openServerSetup"); route = "serverSetup"; }
+            function closeServerSetup() { record("closeServerSetup"); route = "shell"; }
             function setMemberPin(pin) { record("setMemberPin", pin); }
             function changeMemberPin(current, next) { record("changeMemberPin", current + ">" + next); }
-            function clearMemberPin() { record("clearMemberPin"); }
+            function forgetPin(id) { record("forgetPin", id); }
+            function approve(active) {
+                pinApprovalActive = active;
+                pinApprovalChanged();
+            }
             function cancelPinApproval() { record("cancelPinApproval"); }
-            function openBoxSettings() { record("openBoxSettings"); route = "boxSettings"; }
-            function closeBoxSettings() { record("closeBoxSettings"); route = "shell"; }
             function setBoxRefreshRateMatching(enabled) {
                 record("setBoxRefreshRateMatching", String(enabled));
                 boxRefreshRateMatching = enabled;
@@ -312,49 +315,38 @@ TestCase {
         return { controller: controller, overlay: overlay, root: root };
     }
 
-    function test_unconfigured_server_routes_to_keyboard_setup() {
+    function test_a_page_over_the_picker_leads_back_to_its_button() {
         const f = createRoot();
-        f.controller.route = "serverSetup";
+        f.controller.pickerEntries = [{ id: "member-a", displayName: "Alice", needsApproval: false, hasPin: false, isActive: false }];
+        f.controller.route = "picker";
+        const picker = f.root.pickerScreen;
+        tryVerify(() => picker.memberRepeater.itemAt(0)?.activeFocus);
+        picker.addMemberButton.forceActiveFocus();
+        f.controller.route = "signIn";
+        tryVerify(() => f.root.signInScreen.cancelButton.activeFocus);
+        pressKey(Qt.Key_Return);
+        compare(f.controller.route, "picker");
+        tryVerify(() => picker.addMemberButton.activeFocus);
+
+        f.controller.route = "signIn";
+        tryVerify(() => f.root.signInScreen.activeFocus);
+        f.controller.pickerEntries = f.controller.pickerEntries.concat([{ id: "member-b", displayName: "Ben", needsApproval: false, hasPin: false, isActive: false }]);
+        f.controller.memberSignedIn("member-b");
+        f.controller.route = "picker";
+        tryVerify(() => picker.memberRepeater.itemAt(1)?.activeFocus);
+    }
+
+    function test_a_tv_without_a_server_asks_for_one() {
+        const f = createRoot();
         f.controller.serverBaseUrl = "";
-        f.controller.boxConfigPath = "/home/baander/.config/baander/box.conf";
-        wait(0);
-        verify(f.root.serverSetupScreen.visible);
-        verify(!f.root.signInScreen.visible);
-        verify(f.root.serverSetupScreen.keyboard.keyRepeater.itemAt(0).activeFocus);
-        compare(activeFocusLeaves(f.root.serverSetupScreen), 1);
-
-        // Type "h:" with the remote, delete it, then type "http://baander.app" is long;
-        // verify keyboard content and save flow with a complete address.
-        const keyboard = f.root.serverSetupScreen.keyboard;
-        keyboard.focusKey(keyboard.keys.indexOf("h"));
+        f.controller.route = "serverSetup";
+        tryVerify(() => f.root.serverSetupScreen.keyboard.activeFocus);
+        verify(!f.root.backControl.canGoBack);
+        for (const sign of "music.baander.app") keyClick(sign);
         pressKey(Qt.Key_Return);
-        keyboard.focusKey(keyboard.keys.indexOf(":"));
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "h:");
-        compare(keyboard.previewText.text, "h:");
-        keyboard.focusKey(keyboard.keys.indexOf("backspace"));
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "h");
-
-        keyboard.text = "https://baander.app";
-        keyboard.focusKey(keyboard.keys.indexOf("backspace"));
-        pressKey(Qt.Key_Down);
-        verify(f.root.serverSetupScreen.saveButton.activeFocus);
-        pressKey(Qt.Key_Return);
-        verify(f.controller.calls.indexOf("saveServerUrl:https://baander.app") >= 0);
-
+        verify(f.controller.calls.includes("saveServerUrl:music.baander.app"));
         f.controller.serverSetupErrorMessage = "Enter a valid server address.";
-        f.controller.signInChanged();
-        wait(0);
-        verify(f.root.serverSetupScreen.errorText.visible);
         compare(f.root.serverSetupScreen.errorText.text, "Enter a valid server address.");
-
-        pressKey(Qt.Key_Up);
-        verify(keyboard.keyRepeater.itemAt(keyboard.activeKeyIndex).activeFocus);
-        pressKey(Qt.Key_Down);
-        verify(f.root.serverSetupScreen.saveButton.activeFocus);
-        pressKey(Qt.Key_Right);
-        verify(f.root.serverSetupScreen.switchToDesktopButton.activeFocus);
     }
 
     function test_startup_routes_sign_in_to_picker_to_shell() {
@@ -412,7 +404,8 @@ TestCase {
         f.controller.sendArbitrator.previousPosition = 42.5;
         wait(0);
         verify(f.root.tvFailureOverlay.visible);
-        verify(f.root.tvFailureOverlay.resumeButton.activeFocus);
+        verify(f.root.tvFailureOverlay.prompt.declineButton.activeFocus);
+        pressKey(Qt.Key_Right);
         pressKey(Qt.Key_Return);
         compare(f.controller.sendArbitrator.resumeCalls, 1);
     }
@@ -477,7 +470,7 @@ TestCase {
         compare(activeFocusLeaves(f.root), 1);
     }
 
-    function test_member_pin_settings_and_rail_pin_wiring() {
+    function test_member_pin_and_rail_pin_wiring() {
         const f = createRoot();
         f.controller.route = "picker";
         f.controller.pickerEntries = [{
@@ -503,25 +496,6 @@ TestCase {
         wait(0);
         verify(!f.root.pickerScreen.pinPromptOpen);
         verify(f.controller.calls.indexOf("activateMember:member-b") >= 0);
-
-        f.controller.route = "memberSettings";
-        wait(0);
-        verify(f.root.memberSettingsScreen.visible);
-        compare(f.root.memberSettingsScreen.memberText.text, "Bob");
-        f.root.memberSettingsScreen.setPinButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        wait(0);
-        verify(f.root.memberSettingsScreen.pinFlowOpen);
-        const settingsPin = f.root.memberSettingsScreen.pinEntry;
-        settingsPin.appendDigit("1"); settingsPin.appendDigit("3");
-        settingsPin.appendDigit("5"); settingsPin.appendDigit("7");
-        settingsPin.submit();
-        wait(0);
-        verify(f.controller.calls.indexOf("setMemberPin:1357") >= 0);
-        f.controller.memberSettingsPinResult(true, "", 5, 0);
-        wait(0);
-        verify(!f.root.memberSettingsScreen.pinFlowOpen);
 
         f.controller.route = "shell";
         f.controller.playerOpen = true;
@@ -579,43 +553,93 @@ TestCase {
         compare(f.root.shell.activeRailEntry, "music");
     }
 
-    function test_box_settings_rail_entry_toggles_and_returns() {
+    function openSettings() {
         const f = createRoot();
         f.controller.route = "shell";
-        f.controller.activeMemberId = "member-a";
+        f.controller.activeMemberId = "member-b";
         wait(0);
-        verify(f.root.shell.rail.focusEntry("settings"));
-        wait(0);
-        verify(f.root.shell.rail.itemForEntry("settings").activeFocus);
+        verify(f.root.shell.rail.activeFocus);
+        f.root.shell.rail.focusEntry("settings");
         pressKey(Qt.Key_Return);
-        wait(0);
-        verify(f.controller.calls.indexOf("openBoxSettings") >= 0);
-        compare(f.controller.route, "boxSettings");
-        verify(f.root.boxSettingsScreen.visible);
-        verify(!f.root.shell.visible);
-        compare(f.root.boxSettingsScreen.serverUrlText.text, "https://baander.app");
-        compare(f.root.boxSettingsScreen.keyStorageSummaryText.text, "Files (no TPM found)");
-        compare(f.root.boxSettingsScreen.keyStorageBackendText.text, "Files");
-        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: On");
-        wait(0);
-        verify(f.root.boxSettingsScreen.refreshRateButton.activeFocus);
-        compare(activeFocusLeaves(f.root), 1);
+        f.page = f.root.workspaceScreen.settingsRoot.navigationStack.currentScreen;
+        return f;
+    }
 
-        pressKey(Qt.Key_Return);
-        verify(f.controller.calls.indexOf("setBoxRefreshRateMatching:false") >= 0);
-        wait(0);
-        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: Off");
-        pressKey(Qt.Key_Return);
-        verify(f.controller.calls.indexOf("setBoxRefreshRateMatching:true") >= 0);
-        wait(0);
-        compare(f.root.boxSettingsScreen.refreshRateButton.text, "Refresh rate matching: On");
-
-        pressKey(Qt.Key_Escape);
-        verify(f.controller.calls.indexOf("closeBoxSettings") >= 0);
-        compare(f.controller.route, "shell");
-        wait(0);
-        verify(!f.root.boxSettingsScreen.visible);
+    function test_the_settings_stand_beside_the_rail() {
+        const f = openSettings();
         verify(f.root.shell.visible);
+        compare(f.root.shell.markedEntry, "settings");
+        verify(f.page.pinRow.activeFocus);
+        verify(!f.root.backControl.canGoBack);
+        f.page.refreshRateRow.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("setBoxRefreshRateMatching:false"));
+
+        f.page.detailsRow.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        verify(f.root.backControl.canGoBack);
+        f.root.backControl.backRequested();
+        verify(f.page.detailsRow.activeFocus);
+        pressKey(Qt.Key_Escape);
+        verify(f.root.shell.rail.itemForEntry("settings").activeFocus);
+        pressKey(Qt.Key_Right);
+        verify(f.page.detailsRow.activeFocus);
+    }
+
+    function test_signing_out_is_asked_about_first() {
+        const f = openSettings();
+        f.page.signOutRow.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        compare(f.root.signOutPrompt.titleText.text, "Sign Bob out of this TV?");
+        pressKey(Qt.Key_Return);
+        verify(!f.controller.calls.includes("signOutMember:member-b"));
+        verify(f.page.signOutRow.activeFocus);
+        pressKey(Qt.Key_Return);
+        pressKey(Qt.Key_Right);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("signOutMember:member-b"));
+    }
+
+    function test_another_server_and_back_to_the_same_row() {
+        const f = openSettings();
+        f.page.serverRow.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        compare(f.controller.route, "serverSetup");
+        tryVerify(() => f.root.serverSetupScreen.keyboard.activeFocus);
+        pressKey(Qt.Key_Escape);
+        compare(f.controller.route, "shell");
+        tryVerify(() => f.page.serverRow.activeFocus);
+    }
+
+    function test_a_forgotten_pin_takes_the_whole_screen_until_the_member_has_approved() {
+        const f = openSettings();
+        pressKey(Qt.Key_Return);
+        f.root.workspaceScreen.settingsRoot.navigationStack.currentScreen.pinEntry.linkButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("forgetPin:member-b"));
+        f.controller.pinApprovalName = "Bob";
+        f.controller.approve(true);
+        const approval = f.root.pinApprovalScreen;
+        verify(approval.visible);
+        verify(approval.instructionText.text.startsWith("Bob has to approve this TV again."));
+        tryVerify(() => approval.cancelButton.activeFocus);
+        compare(activeFocusLeaves(f.root), 1);
+        pressKey(Qt.Key_Return);
+        verify(f.controller.calls.includes("cancelPinApproval"));
+        f.controller.approve(false);
+        verify(!approval.visible);
+        verify(f.page.pinRow.activeFocus);
+    }
+
+    function test_back_in_the_picker_goes_on_with_whoever_listens() {
+        const f = createRoot();
+        f.controller.pickerEntries = [{ id: "member-a", displayName: "Alice", needsApproval: false, hasPin: false, isActive: true }];
+        f.controller.activeMemberId = "member-a";
+        f.controller.route = "picker";
+        tryVerify(() => f.root.pickerScreen.memberRepeater.itemAt(0)?.activeFocus);
+        verify(f.root.backControl.canGoBack);
+        pressKey(Qt.Key_Escape);
+        verify(f.controller.calls.includes("activateMember:member-a"));
     }
 
     function test_video_playback_failure_overlay_and_player_back() {

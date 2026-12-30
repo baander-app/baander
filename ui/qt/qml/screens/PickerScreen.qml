@@ -2,28 +2,21 @@ import QtQuick
 import Baander.Theme
 import Baander.Components
 
+/**
+ * Who's listening, over the whole screen: the members of this TV, those who watch together, and the code or the PIN that
+ * comes before some of them.
+ */
 FocusScope {
     id: root
     objectName: "pickerScreen"
     property var members: []
     property string activeMemberId: ""
-    property string settingsMemberId: ""
-    property bool showAddMember: true
-    property bool showSettings: true
-    property bool showWatchTogether: true
-    property string keyStorageSummary: ""
-    property int columns: 4
-    property int activeIndex: 0
-
-    property bool watchTogetherMode: false
-    property var watchTogetherSelection: []
-    property string watchTogetherStarterId: ""
-    property var watchTogetherPinQueue: []
-    property var watchTogetherPinVerifiedMembers: []
-    property bool watchTogetherPinFlow: false
     property var sendArbitrator: null
+    /** A group watches together now. */
+    property bool watchingTogether: false
+    /** The way out of the TV mode, for a computer where nobody has got to the settings yet. */
+    property bool offersDesktopMode: false
 
-    property string serverBaseUrl: ""
     property string signInState: "idle"
     property string userCode: ""
     property string verificationUri: ""
@@ -33,55 +26,106 @@ FocusScope {
     property string noticeMessage: ""
     property string mismatchDisplayName: ""
 
+    property bool watchTogetherMode: false
+    /** In the order in which they were chosen. The TV shows the pages of the first. */
+    property var watchTogetherSelection: []
+    readonly property string watchTogetherStarterId: root.watchTogetherSelection[0] ?? ""
+    property var watchTogetherPinQueue: []
+    property var watchTogetherPinVerifiedMembers: []
+    property bool watchTogetherPinFlow: false
+
     property bool signInOpen: false
     property string pendingSignInMemberId: ""
-    property string pendingSignInName: ""
     property bool pinPromptOpen: false
-    property var pinMember: null
     property string pendingPinMemberId: ""
-    property string pendingPinMemberName: ""
     property string pinErrorMessage: ""
     property int pinLockedForSeconds: 0
+    /** Why the last thing that somebody asked for has not happened. */
+    property string problem: ""
+    /** The change to another member waits for the server, which may be away. */
+    property bool changing: false
+    property bool changeTakesLong: false
+    /** Who has just signed in and gets the focus. */
+    property string arrivedMemberId: ""
+    property int activeIndex: -1
     property var savedFocusItem: null
 
-    readonly property string reapprovalNotice: pendingSignInName.length > 0
-        ? "Approve " + pendingSignInName + " again on a phone or in the web app." : ""
-    readonly property int memberCount: members ? members.length : 0
+    readonly property int memberCount: root.members ? root.members.length : 0
+    readonly property bool canGoBack: root.signInOpen || root.pinPromptOpen || root.watchTogetherMode || root.activeMemberId.length > 0
+    readonly property var buttons: [watchTogetherControl, endTogetherControl, cancelWatchTogetherControl, startWatchTogetherControl,
+        addMemberControl, anotherServerControl, desktopControl]
 
-    property alias headingText: headingLabel
-    property alias memberRepeater: memberRepeater
-    property alias memberGrid: memberGridContent
-    property alias addMemberButton: addMemberControl
-    property alias settingsButton: settingsControl
-    property alias keyStorageText: keyStorageLabel
-    property alias emptyText: emptyLabel
-    property alias pinEntry: pinEntry
-    property alias signInScreen: signInScreen
-    property alias watchTogetherButton: watchTogetherControl
-    property alias startWatchTogetherButton: startWatchTogetherControl
-    property alias cancelWatchTogetherButton: cancelWatchTogetherControl
-    property alias watchTogetherHintLabel: watchTogetherHintLabel
+    readonly property alias headingText: headingLabel
+    readonly property alias memberRepeater: memberRepeater
+    readonly property alias addMemberButton: addMemberControl
+    readonly property alias anotherServerButton: anotherServerControl
+    readonly property alias switchToDesktopButton: desktopControl
+    readonly property alias emptyText: emptyLabel
+    readonly property alias problemText: problemLabel
+    readonly property alias waitText: waitLabel
+    readonly property alias pinEntry: pinEntry
+    readonly property alias signInScreen: signInScreen
+    readonly property alias watchTogetherButton: watchTogetherControl
+    readonly property alias endWatchTogetherButton: endTogetherControl
+    readonly property alias startWatchTogetherButton: startWatchTogetherControl
+    readonly property alias cancelWatchTogetherButton: cancelWatchTogetherControl
+    readonly property alias watchTogetherHintLabel: hintLabel
 
     signal memberChosen(var member)
     signal reapprovalRequested(string memberId)
-    signal pinPromptRequested(string memberId)
     signal pinSubmitted(string memberId, string pin)
-    signal pinCancelled(string memberId)
-    signal memberPickConfirmed(string memberId)
+    signal pinForgotten(string memberId)
     signal watchTogetherStarted(var memberIds, string starterId)
-    signal watchTogetherCancelled()
+    signal watchTogetherEnded()
     signal addMemberRequested()
-    signal settingsRequested(string memberId)
+    /** The menu of a member has only this, so its key asks at once. */
+    signal signOutRequested(var member)
+    signal signInCancelled()
+    signal serverRequested()
+    signal switchToDesktopRequested()
     signal retryRequested()
     signal backRequested()
 
-    function isDescendant(item, ancestor) {
-        let node = item;
-        while (node) {
-            if (node === ancestor) return true;
-            node = node.parent;
-        }
-        return false;
+    // The focus
+
+    function memberItems(): var {
+        return Array.from({ length: memberRepeater.count }, (_, index) => memberRepeater.itemAt(index));
+    }
+
+    function focusMember(index) {
+        if (memberRepeater.count === 0) return;
+        root.activeIndex = Math.max(0, Math.min(memberRepeater.count - 1, index));
+        memberRepeater.itemAt(root.activeIndex)?.forceActiveFocus();
+    }
+
+    function indexOf(memberId): int {
+        return (root.members || []).findIndex(member => String(member.id) === memberId);
+    }
+
+    function focusInitial() {
+        if (root.signInOpen) return signInScreen.focusInitial();
+        if (root.pinPromptOpen) return pinEntry.focusInitial();
+        const arrived = root.indexOf(root.arrivedMemberId);
+        root.arrivedMemberId = "";
+        if (arrived >= 0) root.activeIndex = arrived;
+        else if (root.activeIndex < 0) root.activeIndex = Math.max(0, root.indexOf(root.activeMemberId));
+        if (memberRepeater.count > 0) root.focusMember(root.activeIndex);
+        else addMemberControl.forceActiveFocus();
+    }
+
+    /** Opened anew: the member who listens has the focus, and nothing is left of the last visit. */
+    function open() {
+        root.activeIndex = -1;
+        root.problem = "";
+        root.changing = false;
+        root.focusInitial();
+    }
+
+    /** Back from a page that lay over this one: to the button that led there, or to whoever has signed in on it. */
+    function returnFocus() {
+        const had = root.buttons.concat(root.memberItems()).some(item => item && item.visible && item.focus);
+        if (had && root.arrivedMemberId.length === 0) root.forceActiveFocus();
+        else root.focusInitial();
     }
 
     function saveFocus() {
@@ -95,326 +139,220 @@ FocusScope {
         else root.focusInitial();
     }
 
-    function focusMember(index) {
-        const count = root.memberRepeater.count;
-        if (count === 0) return;
-        const clamped = Math.max(0, Math.min(count - 1, index));
-        root.activeIndex = clamped;
-        const item = root.memberRepeater.itemAt(clamped);
-        if (item) item.forceActiveFocus();
+    /** Some button always stands where the one was that has gone. */
+    function keepFocus() {
+        if (!root.activeFocus || root.signInOpen || root.pinPromptOpen) return;
+        if (Arrows.focused(root.buttons.concat(root.memberItems())) === null) root.focusInitial();
     }
 
-    function focusAddMember() {
-        if (root.addMemberButton.visible) root.addMemberButton.forceActiveFocus();
-        else if (root.settingsButton.visible) root.settingsButton.forceActiveFocus();
-        else root.forceActiveFocus();
+    function goBack() {
+        if (root.signInOpen) root.cancelSignIn();
+        else if (root.pinPromptOpen) root.cancelPinPrompt();
+        else if (root.watchTogetherMode) root.exitWatchTogetherMode();
+        else if (root.activeMemberId.length > 0) root.backRequested();
     }
 
-    function focusSettings() {
-        if (root.settingsButton.visible) root.settingsButton.forceActiveFocus();
-        else if (root.addMemberButton.visible) root.addMemberButton.forceActiveFocus();
-        else root.forceActiveFocus();
-    }
-
-    function focusInitial() {
-        if (root.signInOpen) {
-            root.signInScreen.focusInitial();
-            return;
-        }
-        if (root.pinPromptOpen) {
-            root.pinEntry.focusInitial();
-            return;
-        }
-        if (root.memberRepeater.count > 0) root.focusMember(root.activeIndex);
-        else root.focusAddMember();
-    }
-
-    function footerControls() {
-        const controls = [];
-        if (root.watchTogetherMode) {
-            if (cancelWatchTogetherControl.visible) controls.push(cancelWatchTogetherControl);
-            if (startWatchTogetherControl.visible) controls.push(startWatchTogetherControl);
-            return controls;
-        }
-        if (addMemberControl.visible) controls.push(addMemberControl);
-        if (settingsControl.visible) controls.push(settingsControl);
-        if (watchTogetherControl.visible) controls.push(watchTogetherControl);
-        return controls;
-    }
-
-    function focusFooterFirst() {
-        const controls = root.footerControls();
-        if (controls.length > 0) controls[0].forceActiveFocus();
-        else root.forceActiveFocus();
-    }
-
-    function focusFooterLast() {
-        const controls = root.footerControls();
-        if (controls.length > 0) controls[controls.length - 1].forceActiveFocus();
-        else root.forceActiveFocus();
-    }
+    // Choosing
 
     function memberById(memberId) {
-        const list = root.members || [];
-        for (let i = 0; i < list.length; ++i) {
-            if (list[i] && String(list[i].id || "") === memberId) return list[i];
-        }
-        return null;
+        return (root.members || [])[root.indexOf(memberId)] ?? null;
     }
 
-    function isWatchTogetherSelected(memberId) {
-        return root.watchTogetherSelection.indexOf(memberId) >= 0;
+    function noteFor(member): string {
+        if (member.needsApproval === true) return "Approve again";
+        if (root.watchTogetherMode && root.watchTogetherSelection.includes(String(member.id))) return "Watches";
+        return member.hasPin === true ? "PIN" : "";
     }
+
+    function iconFor(member): string {
+        const note = root.noteFor(member);
+        return note === "PIN" ? "lock" : note === "Watches" ? "check" : "";
+    }
+
+    /** The one who was let in here owes no PIN for what they have sent. */
+    function notifyMemberPicked(memberId) {
+        if (root.sendArbitrator && typeof root.sendArbitrator.noteMemberPicked === "function") root.sendArbitrator.noteMemberPicked(memberId);
+    }
+
+    function chooseMember(member) {
+        if (!member || root.changing) return;
+        const memberId = String(member.id || "");
+        root.problem = "";
+        if (member.needsApproval === true) {
+            root.saveFocus();
+            root.pendingSignInMemberId = memberId;
+            root.signInOpen = true;
+            root.reapprovalRequested(memberId);
+        } else if (root.watchTogetherMode) {
+            root.toggleWatchTogetherMember(member);
+        } else if (member.hasPin === true) {
+            root.askPin(memberId);
+        } else {
+            root.pick(member);
+        }
+    }
+
+    function pick(member) {
+        root.notifyMemberPicked(String(member.id || ""));
+        root.changing = true;
+        root.memberChosen(member);
+    }
+
+    /** What became of the change to another member, of a group or of a sign-out. */
+    function finished(ok, message) {
+        root.changing = false;
+        root.problem = ok ? "" : message;
+    }
+
+    // Watching together
 
     function enterWatchTogetherMode() {
-        if (!root.showWatchTogether) return;
+        root.problem = "";
         root.watchTogetherSelection = [];
-        root.watchTogetherStarterId = "";
+        root.watchTogetherMode = true;
+        root.focusMember(0);
+    }
+
+    function leaveWatchTogetherMode() {
+        root.watchTogetherMode = false;
+        root.watchTogetherSelection = [];
         root.watchTogetherPinQueue = [];
         root.watchTogetherPinVerifiedMembers = [];
         root.watchTogetherPinFlow = false;
-        root.watchTogetherMode = true;
-        root.focusInitial();
     }
 
     function exitWatchTogetherMode() {
         if (!root.watchTogetherMode) return;
-        root.watchTogetherMode = false;
-        root.watchTogetherSelection = [];
-        root.watchTogetherStarterId = "";
-        root.watchTogetherPinQueue = [];
-        root.watchTogetherPinVerifiedMembers = [];
-        root.watchTogetherPinFlow = false;
-        root.watchTogetherCancelled();
-        if (root.watchTogetherButton.visible) root.watchTogetherButton.forceActiveFocus();
-        else root.focusInitial();
+        root.leaveWatchTogetherMode();
+        root.problem = "";
+        watchTogetherControl.forceActiveFocus();
     }
 
     function toggleWatchTogetherMember(member) {
-        if (!root.watchTogetherMode || !member) return;
         const memberId = String(member.id || "");
-        if (memberId.length === 0) return;
-        const selection = (root.watchTogetherSelection || []).slice();
-        const existing = selection.indexOf(memberId);
-        if (existing >= 0) {
-            selection.splice(existing, 1);
-            if (root.watchTogetherStarterId === memberId) {
-                root.watchTogetherStarterId = selection.length > 0 ? selection[0] : "";
-            }
-        } else {
-            selection.push(memberId);
-            if (root.watchTogetherStarterId.length === 0) root.watchTogetherStarterId = memberId;
-        }
-        root.watchTogetherSelection = selection;
-    }
-
-    function notifyMemberPicked(memberId) {
-        if (!memberId) return;
-        if (root.sendArbitrator && typeof root.sendArbitrator.noteMemberPicked === "function") {
-            root.sendArbitrator.noteMemberPicked(memberId);
-        }
-        root.memberPickConfirmed(memberId);
-    }
-
-    function chooseMember(member) {
-        if (!member) return;
-        if (member.needsApproval === true) {
-            root.saveFocus();
-            root.pendingSignInMemberId = member.id || "";
-            root.pendingSignInName = member.displayName || "";
-            root.signInOpen = true;
-            root.reapprovalRequested(root.pendingSignInMemberId);
-            return;
-        }
-        if (root.watchTogetherMode) {
-            root.toggleWatchTogetherMember(member);
-            return;
-        }
-        if (member.hasPin === true) {
-            root.saveFocus();
-            root.pinMember = member;
-            root.pendingPinMemberId = member.id || "";
-            root.pendingPinMemberName = member.displayName || "";
-            root.pinErrorMessage = "";
-            root.pinLockedForSeconds = member.lockedForSeconds || 0;
-            root.pinEntry.reset();
-            root.pinEntry.errorMessage = root.pinErrorMessage;
-            root.pinEntry.lockedForSeconds = root.pinLockedForSeconds;
-            root.pinPromptOpen = true;
-            root.pinPromptRequested(root.pendingPinMemberId);
-            return;
-        }
-        root.notifyMemberPicked(String(member.id || ""));
-        root.memberChosen(member);
-    }
-
-    function activateMemberIndex(index) {
-        const member = root.members && root.members[index] ? root.members[index] : null;
-        root.chooseMember(member);
+        const rest = root.watchTogetherSelection.filter(id => id !== memberId);
+        root.watchTogetherSelection = rest.length < root.watchTogetherSelection.length ? rest : rest.concat([memberId]);
     }
 
     function startWatchTogether() {
-        if (!root.watchTogetherMode) return;
-        if (root.watchTogetherSelection.length < 2) return;
-        root.watchTogetherPinQueue = [];
+        if (!root.watchTogetherMode || root.watchTogetherSelection.length < 2) return;
+        root.problem = "";
         root.watchTogetherPinVerifiedMembers = [];
-        for (let i = 0; i < root.watchTogetherSelection.length; ++i) {
-            const member = root.memberById(root.watchTogetherSelection[i]);
-            if (member && member.hasPin === true) root.watchTogetherPinQueue.push(root.watchTogetherSelection[i]);
-        }
+        root.watchTogetherPinQueue = root.watchTogetherSelection.filter(id => root.memberById(id)?.hasPin === true);
         root.askNextWatchTogetherPin();
     }
 
     function askNextWatchTogetherPin() {
-        if (root.watchTogetherPinQueue.length === 0) {
-            root.finishWatchTogetherStart();
-            return;
-        }
-        const memberId = root.watchTogetherPinQueue[0];
-        root.watchTogetherPinQueue = root.watchTogetherPinQueue.slice(1);
-        const member = root.memberById(memberId);
-        if (!member) {
-            root.askNextWatchTogetherPin();
-            return;
-        }
-        root.saveFocus();
+        const [memberId, ...others] = root.watchTogetherPinQueue;
+        if (memberId === undefined) return root.finishWatchTogetherStart();
+        root.watchTogetherPinQueue = others;
         root.watchTogetherPinFlow = true;
-        root.pinMember = member;
-        root.pendingPinMemberId = memberId;
-        root.pendingPinMemberName = member.displayName || "";
-        root.pinErrorMessage = "";
-        root.pinLockedForSeconds = member.lockedForSeconds || 0;
-        root.pinEntry.reset();
-        root.pinEntry.errorMessage = root.pinErrorMessage;
-        root.pinEntry.lockedForSeconds = root.pinLockedForSeconds;
-        root.pinPromptOpen = true;
-        root.pinEntry.focusInitial();
-        root.pinPromptRequested(memberId);
+        root.askPin(memberId);
     }
 
     function finishWatchTogetherStart() {
-        if (!root.watchTogetherMode) return;
-        const memberIds = (root.watchTogetherSelection || []).slice();
-        if (memberIds.length < 2) return;
-        const starterId = root.watchTogetherStarterId.length > 0
-            ? root.watchTogetherStarterId : memberIds[0];
-        for (let i = 0; i < memberIds.length; ++i) {
-            if (root.watchTogetherPinVerifiedMembers.indexOf(memberIds[i]) < 0) {
-                root.notifyMemberPicked(memberIds[i]);
-            }
-        }
-        root.watchTogetherMode = false;
-        root.watchTogetherSelection = [];
-        root.watchTogetherStarterId = "";
-        root.watchTogetherPinQueue = [];
-        root.watchTogetherPinVerifiedMembers = [];
-        root.watchTogetherPinFlow = false;
+        const memberIds = root.watchTogetherSelection.slice();
+        const starterId = root.watchTogetherStarterId;
+        for (const id of memberIds) if (!root.watchTogetherPinVerifiedMembers.includes(id)) root.notifyMemberPicked(id);
+        root.leaveWatchTogetherMode();
+        root.changing = true;
         root.watchTogetherStarted(memberIds, starterId);
         root.restoreFocus();
     }
 
-    function pinAccepted() {
-        if (!root.pinPromptOpen) return;
-        const member = root.pinMember;
-        const memberId = root.pendingPinMemberId;
+    // The PIN of a member
+
+    function askPin(memberId) {
+        if (!root.pinPromptOpen) root.saveFocus();
+        root.pendingPinMemberId = memberId;
+        root.pinErrorMessage = "";
+        root.pinLockedForSeconds = root.memberById(memberId)?.lockedForSeconds || 0;
+        pinEntry.reset();
+        root.pinPromptOpen = true;
+        pinEntry.focusInitial();
+    }
+
+    function closePinPrompt() {
         root.pinPromptOpen = false;
-        root.pinMember = null;
         root.pendingPinMemberId = "";
-        root.pendingPinMemberName = "";
         root.pinErrorMessage = "";
         root.pinLockedForSeconds = 0;
+        pinEntry.reset();
+    }
+
+    function pinAccepted() {
+        if (!root.pinPromptOpen) return;
+        const memberId = root.pendingPinMemberId;
         if (root.watchTogetherPinFlow) {
-            if (memberId.length > 0) {
-                const verified = (root.watchTogetherPinVerifiedMembers || []).slice();
-                if (verified.indexOf(memberId) < 0) verified.push(memberId);
-                root.watchTogetherPinVerifiedMembers = verified;
-                root.notifyMemberPicked(memberId);
-            }
-            if (root.watchTogetherPinQueue.length > 0) {
-                root.askNextWatchTogetherPin();
-                return;
-            }
-            root.watchTogetherPinFlow = false;
-            root.finishWatchTogetherStart();
-            root.restoreFocus();
-            return;
+            root.notifyMemberPicked(memberId);
+            root.watchTogetherPinVerifiedMembers = root.watchTogetherPinVerifiedMembers.concat([memberId]);
+            if (root.watchTogetherPinQueue.length > 0) return root.askNextWatchTogetherPin();
+            root.closePinPrompt();
+            return root.finishWatchTogetherStart();
         }
-        if (member) {
-            root.notifyMemberPicked(memberId || String(member.id || ""));
-            root.memberChosen(member);
-        } else if (memberId.length > 0) root.pinCancelled(memberId);
+        const member = root.memberById(memberId);
+        root.closePinPrompt();
         root.restoreFocus();
+        if (member) root.pick(member);
     }
 
     function pinRejected(message, attemptsRemaining, lockedForSeconds) {
-        let text = message || "";
-        if (text.length === 0) {
-            text = attemptsRemaining > 0
-                ? "Incorrect PIN. " + attemptsRemaining + " attempts left."
-                : "Incorrect PIN.";
-        }
-        root.pinErrorMessage = text;
-        root.pinLockedForSeconds = lockedForSeconds && lockedForSeconds > 0 ? lockedForSeconds : 0;
-        root.pinEntry.enteredPin = "";
-        root.pinEntry.errorMessage = root.pinErrorMessage;
-        root.pinEntry.lockedForSeconds = root.pinLockedForSeconds;
-        root.pinEntry.focusInitial();
+        root.pinErrorMessage = message || "That PIN is incorrect.";
+        root.pinLockedForSeconds = Math.max(0, lockedForSeconds || 0);
+        pinEntry.reset();
+        pinEntry.focusInitial();
     }
 
     function cancelPinPrompt() {
         if (!root.pinPromptOpen) return;
-        const memberId = root.pendingPinMemberId;
-        root.pinPromptOpen = false;
-        root.pinMember = null;
-        root.pendingPinMemberId = "";
-        root.pendingPinMemberName = "";
-        root.pinErrorMessage = "";
-        root.pinLockedForSeconds = 0;
-        if (root.watchTogetherPinFlow) {
-            root.watchTogetherPinFlow = false;
-            root.watchTogetherPinQueue = [];
-            root.watchTogetherPinVerifiedMembers = [];
-            if (memberId.length > 0) root.pinCancelled(memberId);
-            root.restoreFocus();
-            return;
-        }
-        root.pinCancelled(memberId);
+        root.closePinPrompt();
+        root.watchTogetherPinFlow = false;
+        root.watchTogetherPinQueue = [];
+        root.watchTogetherPinVerifiedMembers = [];
         root.restoreFocus();
     }
+
+    /** The member has approved this TV anew instead of entering the PIN, or why not. */
+    function pinForgottenResult(ok, message) {
+        if (!root.pinPromptOpen) return;
+        if (!ok) return root.pinRejected(message, 0, 0);
+        const memberId = root.pendingPinMemberId;
+        root.cancelPinPrompt();
+        root.focusMember(root.indexOf(memberId));
+    }
+
+    // Signing in and out
 
     function closeSignIn() {
         if (!root.signInOpen) return;
         root.signInOpen = false;
         root.pendingSignInMemberId = "";
-        root.pendingSignInName = "";
         root.restoreFocus();
     }
 
-    function openSignIn(memberId) {
-        const list = root.members || [];
-        let name = "";
-        for (let i = 0; i < list.length; ++i) {
-            if (list[i] && list[i].id === memberId) name = list[i].displayName || "";
-        }
-        root.saveFocus();
-        root.pendingSignInMemberId = memberId || "";
-        root.pendingSignInName = name;
-        root.signInOpen = true;
+    function cancelSignIn() {
+        root.closeSignIn();
+        root.signInCancelled();
     }
 
-    onSignInOpenChanged: {
-        if (root.signInOpen) root.signInScreen.focusInitial();
+    /** Somebody has signed in, here or on the page of a new member. */
+    function welcome(memberId) {
+        root.arrivedMemberId = memberId;
+        if (!root.signInOpen) return;
+        root.closeSignIn();
+        root.focusInitial();
     }
 
-    onSignInStateChanged: {
-        if (root.signInOpen) root.signInScreen.focusInitial();
-    }
+    onChangingChanged: root.changeTakesLong = false
+    onSignInOpenChanged: if (root.signInOpen) signInScreen.focusInitial()
+    onMembersChanged: Qt.callLater(root.keepFocus)
+    onWatchingTogetherChanged: Qt.callLater(root.keepFocus)
+    onActiveMemberIdChanged: Qt.callLater(root.keepFocus)
 
-    onPinPromptOpenChanged: {
-        if (root.pinPromptOpen) {
-            root.pinEntry.enteredPin = "";
-            root.pinEntry.focusInitial();
-        }
+    Timer {
+        interval: 600
+        running: root.changing
+        onTriggered: root.changeTakesLong = true
     }
 
     Rectangle {
@@ -422,227 +360,75 @@ FocusScope {
         color: Theme.color.background
     }
 
-    Item {
-        id: mainContent
-        anchors.fill: parent
+    Column {
+        anchors.centerIn: parent
         visible: !root.signInOpen && !root.pinPromptOpen
+        spacing: 56
 
         TypeText {
             id: headingLabel
-            x: Theme.safeArea.horizontal
-            y: Theme.safeArea.vertical
-            width: parent.width - 2 * Theme.safeArea.horizontal
-            text: root.watchTogetherMode ? "Watch together" : "Who's listening"
-            typeRole: Theme.text.title
-            color: Theme.color.foreground
-            horizontalAlignment: Text.AlignLeft
+            objectName: "pickerHeading"
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: root.watchTogetherMode ? "Who watches together?" : "Who’s listening?"
+            typeRole: Theme.text.hero
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
         }
 
-        Grid {
-            id: memberGridContent
-            x: Theme.safeArea.horizontal
-            y: headingLabel.y + headingLabel.height + Theme.space.md
-            width: parent.width - 2 * Theme.safeArea.horizontal
-            columns: root.columns
-            spacing: Theme.space.md
+        Flickable {
+            id: row
+            objectName: "pickerMembers"
+            readonly property int margin: Theme.focus.ringOffset + Theme.focus.ringWidth
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: root.memberCount > 0
+            width: Math.min(tiles.width + 2 * row.margin, root.width)
+            height: tiles.height + 2 * row.margin
+            contentWidth: tiles.width + 2 * (row.fits ? row.margin : Theme.safeArea.horizontal)
+            // The page moves the focus and scrolls by itself.
+            interactive: false
+            clip: !row.fits
+            readonly property bool fits: tiles.width + 2 * row.margin <= root.width - 2 * Theme.safeArea.horizontal
 
-            Repeater {
-                id: memberRepeater
-                model: root.members
-                // Any change of a member replaces every card, the focused one included.
-                onItemRemoved: (index, item) => { if (item.activeFocus) Qt.callLater(root.focusInitial); }
+            function show(tile: Item) {
+                const from = row.contentX;
+                const left = tile.x, right = tile.x + tile.width + 2 * Theme.safeArea.horizontal;
+                row.contentX = Math.max(0, Math.min(row.contentWidth - row.width, Math.max(right - row.width, Math.min(left, row.contentX))));
+                glide.movedX(row.contentX - from);
+            }
 
-                delegate: Focusable {
-                    id: memberCard
-                    readonly property var memberData: modelData
-                    readonly property string memberId: modelData && modelData.id ? String(modelData.id) : ""
-                    readonly property string avatarSource: modelData && modelData.avatar ? String(modelData.avatar) : ""
-                    readonly property bool hasImageAvatar: avatarSource.indexOf("http") === 0
-                    readonly property bool showsApprovalMark: modelData && modelData.needsApproval === true
-                    readonly property bool showsPinMark: modelData && modelData.hasPin === true
-                    readonly property bool isActiveMember: modelData && modelData.isActive === true
-                    readonly property bool isSelected: root.watchTogetherMode
-                        && root.isWatchTogetherSelected(memberId)
-                    readonly property bool isStarter: root.watchTogetherMode
-                        && root.watchTogetherStarterId === memberId
-                    objectName: "pickerMember-" + memberId
-                    width: 300
-                    height: 360
-                    radius: Theme.radius.xl
+            Glide { id: glide; limit: root.width }
 
-                    property alias nameText: nameLabel
-                    property alias avatar: avatarItem
-                    property alias avatarImage: avatarImage
-                    property alias approvalMark: approvalMarkItem
-                    property alias approvalMarkText: approvalLabel
-                    property alias pinMark: pinMarkItem
-                    property alias pinMarkText: pinMarkLabel
-                    property alias activeMark: activeMarkItem
-                    property alias selectionMark: selectionMarkItem
-                    property alias selectionMarkText: selectionMarkLabel
+            Row {
+                id: tiles
+                x: row.fits ? row.margin : Theme.safeArea.horizontal
+                y: row.margin
+                spacing: 40
+                transform: glide
 
-                    onActivated: root.chooseMember(memberData)
-                    onActiveFocusChanged: {
-                        if (activeFocus) root.activeIndex = index;
-                    }
+                Repeater {
+                    id: memberRepeater
+                    model: root.members
 
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radius.xl
-                        color: memberCard.isSelected
-                            ? Theme.color.highlight
-                            : (memberCard.isActiveMember && !root.watchTogetherMode
-                                ? Theme.color.highlight : Theme.color.card)
-                        border.color: memberCard.isSelected
-                            ? Theme.color.accentText
-                            : (memberCard.isActiveMember && !root.watchTogetherMode
-                                ? Theme.color.accentText : Theme.color.border)
-                        border.width: memberCard.isSelected || memberCard.isStarter ? 4 : 2
-                    }
+                    delegate: PersonTile {
+                        id: memberTile
+                        required property int index
+                        required property var modelData
+                        readonly property string memberId: String(memberTile.modelData.id || "")
 
-                    Item {
-                        id: avatarItem
-                        objectName: "pickerAvatar-" + memberCard.memberId
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: parent.top
-                        anchors.topMargin: Theme.space.md
-                        width: 160
-                        height: 160
-                        visible: true
+                        objectName: "pickerMember-" + memberTile.memberId
+                        name: String(memberTile.modelData.displayName || "")
+                        avatarUrl: String(memberTile.modelData.avatar || "")
+                        note: root.noteFor(memberTile.modelData)
+                        icon: root.iconFor(memberTile.modelData)
+                        choosable: root.watchTogetherMode && memberTile.modelData.needsApproval !== true
+                        chosen: root.watchTogetherMode && root.watchTogetherSelection.includes(memberTile.memberId)
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: width / 2
-                            color: Theme.color.secondary
-                            border.color: Theme.color.border
-                            border.width: 2
-                        }
-
-                        Image {
-                            id: avatarImage
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            source: memberCard.hasImageAvatar ? memberCard.avatarSource : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                            smooth: true
-                            visible: memberCard.hasImageAvatar && status === Image.Ready
-                        }
-
-                        TypeText {
-                            anchors.fill: parent
-                            visible: !avatarImage.visible
-                            text: modelData && modelData.displayName
-                                ? String(modelData.displayName).charAt(0).toUpperCase() : "?"
-                            typeRole: Theme.text.title
-                            color: Theme.color.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    TypeText {
-                        id: nameLabel
-                        anchors.top: avatarItem.bottom
-                        anchors.topMargin: Theme.space.sm
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.leftMargin: Theme.space.sm
-                        anchors.rightMargin: Theme.space.sm
-                        text: modelData && modelData.displayName ? String(modelData.displayName) : ""
-                        typeRole: Theme.text.subtitle
-                        color: Theme.color.foreground
-                        horizontalAlignment: Text.AlignHCenter
-                        elide: Text.ElideRight
-                    }
-
-                    Rectangle {
-                        id: approvalMarkItem
-                        objectName: "pickerApproval-" + memberCard.memberId
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: nameLabel.bottom
-                        anchors.topMargin: Theme.space.xs
-                        visible: memberCard.showsApprovalMark
-                        width: approvalLabel.implicitWidth + 2 * Theme.space.sm
-                        height: approvalLabel.implicitHeight + Theme.space.xs
-                        radius: Theme.radius.md
-                        color: Theme.color.warning
-
-                        TypeText {
-                            id: approvalLabel
-                            anchors.fill: parent
-                            text: "Approve again"
-                            typeRole: Theme.text.bodySm
-                            color: Theme.color.warningForeground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    Rectangle {
-                        id: pinMarkItem
-                        objectName: "pickerPinMark-" + memberCard.memberId
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: approvalMarkItem.visible ? approvalMarkItem.bottom : nameLabel.bottom
-                        anchors.topMargin: Theme.space.xs
-                        visible: memberCard.showsPinMark && !memberCard.showsApprovalMark
-                        width: pinMarkLabel.implicitWidth + 2 * Theme.space.sm
-                        height: pinMarkLabel.implicitHeight + Theme.space.xs
-                        radius: Theme.radius.md
-                        color: Theme.color.secondary
-
-                        TypeText {
-                            id: pinMarkLabel
-                            anchors.fill: parent
-                            text: "PIN"
-                            typeRole: Theme.text.bodySm
-                            color: Theme.color.mutedForeground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    Rectangle {
-                        id: activeMarkItem
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: Theme.space.sm
-                        height: Theme.space.xl
-                        radius: Theme.radius.md
-                        visible: memberCard.isActiveMember && !root.watchTogetherMode
-                        color: Theme.color.accentText
-
-                        TypeText {
-                            anchors.fill: parent
-                            text: "Listening"
-                            typeRole: Theme.text.bodySm
-                            color: Theme.color.background
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    Rectangle {
-                        id: selectionMarkItem
-                        objectName: "pickerSelection-" + memberCard.memberId
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: Theme.space.sm
-                        height: Theme.space.xl
-                        radius: Theme.radius.md
-                        visible: memberCard.isSelected
-                        color: memberCard.isStarter ? Theme.color.accentText : Theme.color.secondary
-
-                        TypeText {
-                            id: selectionMarkLabel
-                            anchors.fill: parent
-                            text: memberCard.isStarter ? "Starter" : "Selected"
-                            typeRole: Theme.text.bodySm
-                            color: memberCard.isStarter ? Theme.color.background : Theme.color.secondaryForeground
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
+                        onActivated: root.chooseMember(memberTile.modelData)
+                        onMenuRequested: if (!root.watchTogetherMode) root.signOutRequested(memberTile.modelData)
+                        onActiveFocusChanged: {
+                            if (!activeFocus) return;
+                            root.activeIndex = memberTile.index;
+                            row.show(memberTile);
                         }
                     }
                 }
@@ -651,75 +437,71 @@ FocusScope {
 
         TypeText {
             id: emptyLabel
-            x: Theme.safeArea.horizontal
-            y: headingLabel.y + headingLabel.height + Theme.space.md
-            width: parent.width - 2 * Theme.safeArea.horizontal
+            objectName: "pickerEmpty"
+            anchors.horizontalCenter: parent.horizontalCenter
             visible: root.memberCount === 0
-            text: "No members yet. Add a member to sign in on this box."
+            text: "Nobody is signed in on this TV yet."
             typeRole: Theme.text.body
             color: Theme.color.mutedForeground
-            horizontalAlignment: Text.AlignLeft
-            wrapMode: Text.WordWrap
         }
 
         TypeText {
-            id: watchTogetherHintLabel
+            id: hintLabel
             objectName: "pickerWatchTogetherHint"
-            x: Theme.safeArea.horizontal
-            y: footerRow.y - implicitHeight - Theme.space.sm
-            width: parent.width - 2 * Theme.safeArea.horizontal
+            readonly property string starterName: String(root.memberById(root.watchTogetherStarterId)?.displayName || "")
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(implicitWidth, root.width - 2 * Theme.safeArea.horizontal)
             visible: root.watchTogetherMode
-            text: {
-                if (!root.watchTogetherMode) return "";
-                if (root.watchTogetherSelection.length < 2) {
-                    return "Select at least two members to watch together";
-                }
-                const starter = root.memberById(root.watchTogetherStarterId);
-                const starterName = starter && starter.displayName
-                    ? starter.displayName : root.watchTogetherStarterId;
-                return "Starter: " + starterName + " · " + root.watchTogetherSelection.length + " selected";
-            }
-            typeRole: Theme.text.bodySm
+            text: root.watchTogetherSelection.length < 2 ? "Choose at least two. Progress is saved for each of them."
+                : "The TV shows the pages of " + hintLabel.starterName + ". Progress is saved for everybody."
+            typeRole: Theme.text.body
             color: Theme.color.mutedForeground
-            horizontalAlignment: Text.AlignLeft
-            elide: Text.ElideRight
+        }
+
+        TypeText {
+            id: problemLabel
+            objectName: "pickerProblem"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(implicitWidth, root.width - 2 * Theme.safeArea.horizontal)
+            visible: text.length > 0
+            text: root.problem
+            typeRole: Theme.text.body
+            color: Theme.color.destructive
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            horizontalAlignment: Text.AlignHCenter
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+
+        TypeText {
+            id: waitLabel
+            objectName: "pickerWait"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: root.changeTakesLong
+            text: "Your server is changing the member…"
+            typeRole: Theme.text.body
+            color: Theme.color.mutedForeground
         }
 
         Row {
-            id: footerRow
-            x: Theme.safeArea.horizontal
-            y: parent.height - Theme.safeArea.vertical - height
-            width: parent.width - 2 * Theme.safeArea.horizontal
-            spacing: Theme.space.sm
-
-            FocusButton {
-                id: addMemberControl
-                objectName: "pickerAddMember"
-                visible: root.showAddMember && !root.watchTogetherMode
-                text: "Add member"
-                variant: "primary"
-                onActivated: root.addMemberRequested()
-            }
-
-            FocusButton {
-                id: settingsControl
-                objectName: "pickerSettings"
-                visible: root.showSettings && !root.watchTogetherMode
-                text: "Member settings"
-                variant: "secondary"
-                onActivated: {
-                    const id = root.settingsMemberId.length > 0 ? root.settingsMemberId : root.activeMemberId;
-                    root.settingsRequested(id);
-                }
-            }
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 24
 
             FocusButton {
                 id: watchTogetherControl
                 objectName: "pickerWatchTogether"
-                visible: root.showWatchTogether && !root.watchTogetherMode
+                visible: !root.watchTogetherMode && !root.watchingTogether && root.memberCount > 1
                 text: "Watch together"
-                variant: "secondary"
                 onActivated: root.enterWatchTogetherMode()
+            }
+
+            FocusButton {
+                id: endTogetherControl
+                objectName: "pickerEndWatchTogether"
+                visible: !root.watchTogetherMode && root.watchingTogether
+                text: "Stop watching together"
+                onActivated: root.watchTogetherEnded()
             }
 
             FocusButton {
@@ -727,7 +509,6 @@ FocusScope {
                 objectName: "pickerCancelWatchTogether"
                 visible: root.watchTogetherMode
                 text: "Cancel"
-                variant: "ghost"
                 onActivated: root.exitWatchTogetherMode()
             }
 
@@ -736,23 +517,35 @@ FocusScope {
                 objectName: "pickerStartWatchTogether"
                 visible: root.watchTogetherMode
                 enabled: root.watchTogetherSelection.length >= 2
+                opacity: enabled ? 1 : 0.45
                 text: "Start"
                 variant: "primary"
                 onActivated: root.startWatchTogether()
             }
 
-            TypeText {
-                id: keyStorageLabel
-                objectName: "pickerKeyStorage"
-                visible: text.length > 0 && !root.watchTogetherMode
-                anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, footerRow.width - addMemberButton.width - settingsButton.width
-                                - watchTogetherButton.width - 3 * Theme.space.sm)
-                text: root.keyStorageSummary.length > 0 ? "Key storage: " + root.keyStorageSummary : ""
-                typeRole: Theme.text.bodySm
-                color: Theme.color.mutedForeground
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
+            FocusButton {
+                id: addMemberControl
+                objectName: "pickerAddMember"
+                visible: !root.watchTogetherMode
+                text: "Add a member"
+                variant: root.memberCount === 0 ? "primary" : "secondary"
+                onActivated: root.addMemberRequested()
+            }
+
+            FocusButton {
+                id: anotherServerControl
+                objectName: "pickerAnotherServer"
+                visible: !root.watchTogetherMode && root.memberCount === 0
+                text: "Another server"
+                onActivated: root.serverRequested()
+            }
+
+            FocusButton {
+                id: desktopControl
+                objectName: "pickerSwitchToDesktopButton"
+                visible: !root.watchTogetherMode && root.offersDesktopMode && root.activeMemberId.length === 0
+                text: "Switch to desktop mode"
+                onActivated: root.switchToDesktopRequested()
             }
         }
     }
@@ -760,105 +553,48 @@ FocusScope {
     PinEntryScreen {
         id: pinEntry
         objectName: "pickerPinEntry"
+        anchors.fill: parent
         visible: root.pinPromptOpen
-        enabled: root.pinPromptOpen
-        x: 0
-        y: 0
-        width: root.width
-        height: root.height
-        title: root.pendingPinMemberName.length > 0
-            ? "Enter " + root.pendingPinMemberName + "'s PIN" : "Enter PIN"
-        memberName: root.pendingPinMemberName
+        enabled: visible
+        memberName: String(root.memberById(root.pendingPinMemberId)?.displayName || "")
         errorMessage: root.pinErrorMessage
         lockedForSeconds: root.pinLockedForSeconds
-        onSubmitted: function(pin) {
-            root.pinSubmitted(root.pendingPinMemberId, pin);
-        }
+        linkText: "Forgot the PIN?"
+        onSubmitted: pin => root.pinSubmitted(root.pendingPinMemberId, pin)
+        onLinkActivated: root.pinForgotten(root.pendingPinMemberId)
         onCancelled: root.cancelPinPrompt()
     }
 
     SignInScreen {
         id: signInScreen
         objectName: "pickerSignInScreen"
+        anchors.fill: parent
         visible: root.signInOpen
-        enabled: root.signInOpen
-        x: 0
-        y: 0
-        width: root.width
-        height: root.height
-        serverBaseUrl: root.serverBaseUrl
+        enabled: visible
+        memberName: String(root.memberById(root.pendingSignInMemberId)?.displayName || "")
         signInState: root.signInState
         userCode: root.userCode
         verificationUri: root.verificationUri
         verificationUriComplete: root.verificationUriComplete
         qrMatrix: root.qrMatrix
         errorMessage: root.errorMessage
-        noticeMessage: root.noticeMessage.length > 0 ? root.noticeMessage : root.reapprovalNotice
+        noticeMessage: root.noticeMessage
         mismatchDisplayName: root.mismatchDisplayName
         onRetryRequested: root.retryRequested()
         onAddMemberRequested: root.addMemberRequested()
+        onCancelled: root.cancelSignIn()
     }
 
     Keys.onPressed: function(event) {
-        if (root.signInOpen) {
-            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
-                root.closeSignIn();
-                event.accepted = true;
-            }
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+            root.goBack();
+            event.accepted = root.canGoBack;
             return;
         }
-        if (root.pinPromptOpen) return;
-        const key = event.key;
-        const active = root.Window.activeFocusItem;
-        const inGrid = isDescendant(active, memberGridContent);
-        const footer = root.footerControls();
-        let footerIndex = -1;
-        for (let i = 0; i < footer.length; ++i) {
-            if (isDescendant(active, footer[i])) footerIndex = i;
-        }
-        const inFooter = footerIndex >= 0;
-        if (key === Qt.Key_Escape || key === Qt.Key_Back) {
-            if (root.watchTogetherMode) root.exitWatchTogetherMode();
-            else root.backRequested();
-            event.accepted = true;
-            return;
-        }
-        if (inGrid && root.memberRepeater.count > 0) {
-            const count = root.memberRepeater.count;
-            const cols = root.columns;
-            let next = root.activeIndex;
-            if (key === Qt.Key_Left) next = Math.max(0, root.activeIndex - 1);
-            else if (key === Qt.Key_Right) next = Math.min(count - 1, root.activeIndex + 1);
-            else if (key === Qt.Key_Up) next = Math.max(0, root.activeIndex - cols);
-            else if (key === Qt.Key_Down) {
-                if (root.activeIndex + cols < count) next = root.activeIndex + cols;
-                else if (footer.length > 0) {
-                    root.focusFooterFirst();
-                    event.accepted = true;
-                    return;
-                }
-            }
-            if (key === Qt.Key_Left || key === Qt.Key_Right || key === Qt.Key_Up || key === Qt.Key_Down) {
-                if (next !== root.activeIndex) root.focusMember(next);
-                event.accepted = true;
-            }
-        } else if (inFooter) {
-            if (key === Qt.Key_Up) {
-                if (root.memberRepeater.count > 0) root.focusMember(root.memberRepeater.count - 1);
-                else root.forceActiveFocus();
-                event.accepted = true;
-            } else if (key === Qt.Key_Left || key === Qt.Key_Right) {
-                if (footer.length > 0) {
-                    let nextIndex = footerIndex + (key === Qt.Key_Right ? 1 : -1);
-                    if (nextIndex < 0) nextIndex = footer.length - 1;
-                    if (nextIndex >= footer.length) nextIndex = 0;
-                    footer[nextIndex].forceActiveFocus();
-                }
-                event.accepted = true;
-            } else if (key === Qt.Key_Down) {
-                root.focusFooterLast();
-                event.accepted = true;
-            }
-        }
+        const items = root.memberItems().concat(root.buttons);
+        const next = Arrows.next(Arrows.focused(items), items, event.key);
+        if (!next) return;
+        next.forceActiveFocus();
+        event.accepted = true;
     }
 }

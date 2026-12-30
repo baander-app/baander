@@ -8,7 +8,6 @@ qt_add_qml_module(screens
     QML_FILES
         AppRoot.qml
         AppWorkspace.qml
-        BoxSettingsScreen.qml
         CatalogDetailScreen.qml
         CatalogGridScreen.qml
         DiscMenuOverlay.qml
@@ -18,16 +17,21 @@ qt_add_qml_module(screens
         MoviesHome.qml
         MusicHomeScreen.qml
         NowPlayingScreen.qml
+        NewPinScreen.qml
+        PersonTile.qml
         PickerScreen.qml
         PinEntryScreen.qml
         PlayerScreen.qml
         QrCodeView.qml
         SearchScreen.qml
         ServerSetupScreen.qml
-        MemberSettingsScreen.qml
+        SettingRow.qml
+        SettingsRoot.qml
+        SettingsScreen.qml
         SeriesDetailScreen.qml
         SeriesGrid.qml
         SignInScreen.qml
+        TechnicalDetailsScreen.qml
         TvHome.qml
         TvPromptOverlay.qml
         TvSendFailureOverlay.qml

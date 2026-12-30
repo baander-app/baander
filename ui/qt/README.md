@@ -37,7 +37,7 @@ the DPoP key stores, member sign-in, storage and entry PINs (salted Argon2id has
 `ARGON2ID` KDF in `0600` files, with a 60-second lock after five wrong entries), the active member whose
 switch releases the previous member's live session, the picker and member settings models, the per-member live WebSocket
 and `tv` playback endpoint with its offline report queue, and the client core's `SendArbitrator` for the TV's prompt. The
-`Baander.Screens` module holds the picker, PIN entry, member settings, TV prompt and send failure
+`Baander.Screens` module holds the picker, PIN entry, settings, TV prompt and send failure
 screens beside the catalog, sign-in and playback screens.
 
 `playback` puts the client core's `VideoPlayback` and `VideoSession` behind `VideoPlaybackEngine` and
@@ -186,16 +186,18 @@ current probe.
 which keeps automated tests and headless runners off the developer's personal keychain; the platform test
 `BAANDER_KEYCHAIN_SERVICE` and `WinCredKeyStorage`'s prefix argument isolate temporary service/target names.
 The active backend name is reported consistently as `tpm2`, `macos-keychain`,
-`windows-credential-manager` or `file` by `KeyStorage`, `DesktopAuthController`, `MemberSettingsModel` and
-the box settings screen. `tst_key_storage` covers Ed25519 DER/PEM round trips and DPoP proof verification,
+`windows-credential-manager` or `file` by `KeyStorage`, `DesktopAuthController` and `MemberSettingsModel`. In the TV mode
+only the technical details in the settings name it. `tst_key_storage` covers Ed25519 DER/PEM round trips and DPoP proof verification,
 native selection and fallback, the environment override, legacy backend-name aliases, and on macOS/Windows
 the real Keychain or Credential Manager round trip, rotation and deletion with unique test slots.
 
 When the box configuration at `$XDG_CONFIG_HOME/baander/box.conf` (usually `~/.config/baander/box.conf`;
 `/var/lib/baander/.config/baander/box.conf` for the packaged TV box user) has no `server_url` (missing or invalid),
-the TV shell opens its server setup screen instead of starting sign-in: the remote enters the http/https origin with
-the on-screen keyboard in URL layout, and saving writes `server_url` atomically to the box configuration while
-preserving comments and unrelated keys, then starts device sign-in without a restart. The desktop shell keeps its own
+the TV shell opens its server setup screen instead of starting sign-in. The screen lists the servers that
+`ServerDiscovery` finds in the network, and takes an address from the on-screen keyboard or a real one. Connecting writes
+`server_url` atomically to the box configuration while preserving comments and unrelated keys, then starts device sign-in
+without a restart. The settings and a picker without members lead to the same screen (`AppController::openServerSetup()`).
+The members of another server stay on the device and are listed again with its address. The desktop shell keeps its own
 address field on its authentication screen. The box configuration file accepts `refresh_rate_matching=off` (also
 `false`, `no`, `0`) to turn refresh-rate switching off; it defaults on. `DisplayModeController` switches displays
 within a 0.05 % relative match of the video frame rate, never changes the resolution, keeps the active mode when it
@@ -208,8 +210,7 @@ uses `EnumDisplaySettingsExW` and `ChangeDisplaySettingsExW` with the NTSC refre
 `59.94`, `119` to `119.88`). `main.cpp` passes the active window's screen identity (the kscreen output name, Win32
 device name or CoreGraphics display id) so multi-monitor playback switches the right output. It also accepts
 `cec_device` (default `/dev/cec0`) and `cec_physical_address` (default `1.0.0.0`) for the HDMI-CEC wake device and the
-box's HDMI physical address. The rail's Box settings screen shows the server URL, the active key storage backend and
-availability summary (`tpm2`, `macos-keychain`, `windows-credential-manager` or `file`), and the refresh-rate matching
+box's HDMI physical address. The settings of the TV mode have the refresh-rate matching
 toggle; toggling applies to the running `VideoPlaybackEngine` immediately (switching or restoring the active video)
 and saves the file atomically while preserving comments and unrelated keys, keeping 0600 or 0644 permissions.
 `tst_box_config`, `tst_playback_engine` and `tst_app_controller` cover the write path, live toggle and controller
@@ -245,7 +246,7 @@ deliver the remote as kernel key events, reading `CEC_RECEIVE` messages from `/d
 `AppController` in `src/app` owns the startup lifecycle and the seams between the core, playback and QML layers. When
 the box has no configured server address it routes to `ServerSetupScreen` and waits; saving a valid address updates
 the API clients and starts `DeviceFlow`. With no signed-in member it starts `DeviceFlow` and shows the sign-in screen; a
-signed-in box without an active member shows the picker, and picking a member (with PIN entry or member settings when
+signed-in box without an active member shows the picker, and picking a member (with PIN entry when
 needed) switches the active member and lands on the shell. The controller starts `MemberLiveSessions` for every signed-in member, gates their transfer prepares through
 `SendArbitrator` and `WatchTogether` with the TV prompt and failure overlays, and binds the active member's catalog and
 lyrics models to that member's client. The client core decides about playback: `PlaybackCoordinator` which engine
@@ -256,7 +257,11 @@ creates `DesktopAuthController` and `DesktopClient`, exposes them as `desktopAut
 passes `DesktopAuthRoot` as the desktop window's auth component. `Main.qml` owns the
 TV and desktop windows, binding `appController`, `uiModeController`, `playbackOverlay` and the desktop auth bridge
 from the context; `AppRoot` and `AppWorkspace` in `Baander.Screens` route the TV screen seams, rail entries, player overlay,
-prompts, member settings, box settings and rail-PIN prompt. Closing either window shuts the live sessions down so every
+prompts, settings and rail-PIN prompt. `SettingsRoot` holds the settings beside the rail: the PIN of the member who
+listens, their sign-out, the server, refresh-rate matching, the way to the desktop mode, and the technical details (server,
+settings file, key storage, `lastInformationLine` of the last film and whether the music is bit-perfect), which no other
+page of the TV mode shows. A forgotten PIN goes only when its member approves the device again on a phone
+(`AppController::forgetPin()`). Closing either window shuts the live sessions down so every
 member receives a close report, unless music goes on in the tray (see [System integration](#system-integration)).
 
 ## Desktop authentication
@@ -916,11 +921,10 @@ same "Quit" and lets the request pass once playback has ended.
 
 "Switch to TV Mode" is in the menu of the title bar, in macOS's View menu, in Settings and on `Ctrl+Shift+M`. All of
 them call `DesktopShell.switchToTv()`, which asks the first time and says how to come back; `UiModeStore` remembers
-on the device that somebody went on. The TV box settings screen has a "Switch to desktop mode" button and
-`switchToDesktop()`/`switchToTv()` hooks. The TV sign-in screen offers "Switch to desktop mode" too. On a TV box
-(`UiModeStore::isTvBox()`) it does so only when the server is unreachable, sign-in failed or a different account
-approved the request. The 10-foot Left/Right keys move between its visible actions. While it waits for a phone,
-nothing has the focus, so OK on the remote does not leave the TV mode.
+on the device that somebody went on. The settings of the TV mode have "Switch to desktop mode", and so do its server
+setup, its sign-in screen and, while nobody listens, its picker. On a TV box (`UiModeStore::isTvBox()`) the picker does
+not offer it, and the sign-in screen only when the server is unreachable, sign-in failed or a different account
+approved the request. While it waits for a phone, Cancel has the focus, so OK on the remote does not leave the TV mode.
 
 ### System integration
 
@@ -1701,7 +1705,7 @@ lyrics, panel size and recent items), `tst_desktop_metadata.qml` (the metadata f
 `tst_desktop_music_playlists.qml` (the music pages), `tst_desktop_radio_player.qml` (the station beyond its page),
 `tst_desktop_title_bar.qml` (frameless title-bar dragging, window
 controls and their sides, window menu, maximize toggle and resize grips), `tst_typography.qml` (role metadata, script rules, input rules, mono
-tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings mode action),
+tabular numerals and bundled fonts), `tst_tv_settings.qml`, `tst_search.qml`, `tst_on_screen_keyboard.qml` and `tst_server_setup.qml` (those pages of the TV mode),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
 `live.changed(families)` once `watch(page)` has connected the page. `tst_mpv_music_player` covers what the core's player does with mpv,
@@ -1824,7 +1828,7 @@ group membership; the CEC udev rule gives `/dev/cec0` to `baander`. The package 
 `/var/lib/baander/.config/baander/box.conf` is a `%config(noreplace)` file with mode `0664` owned by
 `root:baander`: the owner sets `server_url` to the Bånder server's base URL (the `APP_URL` origin), and can set
 `device_name`, `refresh_rate_matching`, `cec_device` and `cec_physical_address`. The `baander` user owns the
-configuration directory, so the box settings screen saves `refresh_rate_matching` and the TV server setup screen
+configuration directory, so the settings of the TV mode save `refresh_rate_matching` and the TV server setup screen
 saves `server_url` through atomic renames without write access to `/etc`.
 
 `bash ui/qt/packaging/tests/check-packaging.sh` checks the packaging sources, script syntax, desktop entries,

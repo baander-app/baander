@@ -128,202 +128,114 @@ TestCase {
         }
     }
 
-    function test_watch_together_toggles_ask_pin_on_start_and_confirm_group() {
-        const picked = [];
-        const confirmed = [];
-        const pinRequests = [];
-        const pinSubmissions = [];
-        const started = [];
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-a", "Alice"),
-                memberData("member-b", "Ben", { hasPin: true }),
-                memberData("member-c", "Casey")
-            ],
-            sendArbitrator: {
-                noteMemberPicked: function(id) { picked.push(id); }
-            }
-        });
-        verify(picker !== null);
-        wait(0);
-        picker.memberPickConfirmed.connect(function(id) { confirmed.push(id); });
-        picker.pinPromptRequested.connect(function(id) { pinRequests.push(id); });
-        picker.pinSubmitted.connect(function(id, pin) { pinSubmissions.push(id + ":" + pin); });
-        picker.watchTogetherStarted.connect(function(ids, starter) {
-            started.push({ ids: ids, starter: starter });
-        });
+    Component {
+        id: spyComponent
+        SignalSpy {}
+    }
 
+    function openPicker(picked) {
+        const picker = create(pickerComponent, {
+            members: [memberData("member-a", "Alice"), memberData("member-b", "Ben", { hasPin: true }), memberData("member-c", "Casey")],
+            sendArbitrator: { noteMemberPicked: function(id) { picked.push(id); } }
+        });
+        picker.open();
         verify(picker.watchTogetherButton.visible);
-        compare(picker.watchTogetherButton.text, "Watch together");
         picker.watchTogetherButton.forceActiveFocus();
-        wait(0);
         pressKey(Qt.Key_Return);
         verify(picker.watchTogetherMode);
-        compare(picker.headingText.text, "Watch together");
-        verify(picker.startWatchTogetherButton.visible);
-        verify(!picker.startWatchTogetherButton.enabled);
-        verify(picker.watchTogetherHintLabel.visible);
+        return picker;
+    }
 
-        picker.focusMember(0);
-        wait(0);
+    function choose(picker, index) {
+        picker.focusMember(index);
         pressKey(Qt.Key_Return);
-        compare(picker.watchTogetherSelection.length, 1);
-        compare(picker.watchTogetherStarterId, "member-a");
-        const first = picker.memberRepeater.itemAt(0);
-        verify(first.isSelected);
-        verify(first.isStarter);
-        verify(first.selectionMark.visible);
-        compare(first.selectionMarkText.text, "Starter");
-        verify(!picker.startWatchTogetherButton.enabled);
+    }
 
-        picker.focusMember(1);
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(picker.watchTogetherSelection.length, 2);
-        compare(picker.watchTogetherSelection[0], "member-a");
-        compare(picker.watchTogetherSelection[1], "member-b");
-        compare(picker.watchTogetherStarterId, "member-a");
-        const second = picker.memberRepeater.itemAt(1);
-        verify(second.isSelected);
-        verify(!second.isStarter);
-        compare(second.selectionMarkText.text, "Selected");
+    function test_a_group_starts_after_the_pins_of_its_members() {
+        const picked = [];
+        const picker = openPicker(picked);
+        const started = createTemporaryObject(spyComponent, testCase, { target: picker, signalName: "watchTogetherStarted" });
+        const submitted = createTemporaryObject(spyComponent, testCase, { target: picker, signalName: "pinSubmitted" });
+        compare(picker.headingText.text, "Who watches together?");
+        verify(picker.memberRepeater.itemAt(0).activeFocus);
+        verify(!picker.startWatchTogetherButton.enabled);
+        compare(picker.watchTogetherHintLabel.text, "Choose at least two. Progress is saved for each of them.");
+
+        choose(picker, 1);
+        compare(picker.memberRepeater.itemAt(1).note, "Watches");
+        verify(!picker.startWatchTogetherButton.enabled);
+        choose(picker, 0);
         verify(picker.startWatchTogetherButton.enabled);
-        verify(picker.watchTogetherHintLabel.text.indexOf("Alice") >= 0);
+        compare(picker.watchTogetherHintLabel.text, "The TV shows the pages of Ben. Progress is saved for everybody.");
 
         picker.startWatchTogetherButton.forceActiveFocus();
-        wait(0);
         pressKey(Qt.Key_Return);
-        verify(picker.pinPromptOpen);
-        verify(picker.pinEntry.visible);
-        compare(picker.pendingPinMemberId, "member-b");
-        compare(pinRequests.length, 1);
-        compare(pinRequests[0], "member-b");
-        verify(picker.pinEntry.titleText.text.indexOf("Ben") >= 0);
-        compare(started.length, 0);
-        compare(activeFocusLeaves(picker), 1);
-
-        picker.pinEntry.appendDigit("2");
-        picker.pinEntry.appendDigit("4");
-        picker.pinEntry.appendDigit("6");
-        picker.pinEntry.appendDigit("8");
-        picker.pinEntry.submit();
-        wait(0);
-        compare(pinSubmissions.length, 1);
-        compare(pinSubmissions[0], "member-b:2468");
-        compare(started.length, 0);
+        compare(picker.pinEntry.titleText.text, "PIN of Ben");
+        compare(started.count, 0);
+        for (const digit of "2468") keyClick(digit);
+        pressKey(Qt.Key_Return);
+        compare(submitted.signalArguments[0][0] + ":" + submitted.signalArguments[0][1], "member-b:2468");
         picker.pinAccepted();
-        wait(0);
 
-        compare(started.length, 1);
-        compare(started[0].ids.length, 2);
-        compare(started[0].ids[0], "member-a");
-        compare(started[0].ids[1], "member-b");
-        compare(started[0].starter, "member-a");
+        compare(started.count, 1);
+        compare(started.signalArguments[0][0], ["member-b", "member-a"]);
+        compare(started.signalArguments[0][1], "member-b", "the first one who was chosen");
         verify(!picker.watchTogetherMode);
-        compare(picker.watchTogetherSelection.length, 0);
-        compare(picker.watchTogetherStarterId, "");
-        verify(picked.indexOf("member-b") >= 0);
-        verify(confirmed.indexOf("member-b") >= 0);
-        verify(confirmed.indexOf("member-a") >= 0);
+        compare(picked.sort(), ["member-a", "member-b"]);
     }
 
-    function test_first_toggled_member_is_the_starter() {
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-a", "Alice"),
-                memberData("member-b", "Ben")
-            ]
-        });
-        verify(picker !== null);
-        wait(0);
-        picker.focusInitial();
-        picker.watchTogetherButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        picker.focusMember(1);
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(picker.watchTogetherStarterId, "member-b");
-        picker.focusMember(0);
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(picker.watchTogetherSelection.length, 2);
-        compare(picker.watchTogetherStarterId, "member-b");
-        verify(picker.memberRepeater.itemAt(1).isStarter);
-        verify(!picker.memberRepeater.itemAt(0).isStarter);
+    function test_a_member_is_taken_out_of_the_choice_again() {
+        const picker = openPicker([]);
+        choose(picker, 0);
+        choose(picker, 2);
+        compare(picker.watchTogetherStarterId, "member-a");
+        choose(picker, 0);
+        compare(picker.watchTogetherSelection, ["member-c"]);
+        compare(picker.watchTogetherStarterId, "member-c");
+        verify(!picker.memberRepeater.itemAt(0).chosen);
     }
 
-    function test_back_in_watch_together_mode_leaves_with_no_group() {
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-a", "Alice"),
-                memberData("member-b", "Ben")
-            ]
-        });
-        verify(picker !== null);
-        wait(0);
-        let backs = 0;
-        let cancelled = 0;
-        let started = 0;
-        picker.backRequested.connect(function() { backs += 1; });
-        picker.watchTogetherCancelled.connect(function() { cancelled += 1; });
-        picker.watchTogetherStarted.connect(function() { started += 1; });
-
-        picker.watchTogetherButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        picker.focusMember(0);
-        pressKey(Qt.Key_Return);
-        picker.focusMember(1);
-        pressKey(Qt.Key_Return);
-        compare(picker.watchTogetherSelection.length, 2);
-
+    function test_back_leaves_the_choice_without_a_group() {
+        const picker = openPicker([]);
+        const back = createTemporaryObject(spyComponent, testCase, { target: picker, signalName: "backRequested" });
+        picker.activeMemberId = "member-a";
+        choose(picker, 0);
         pressKey(Qt.Key_Escape);
         verify(!picker.watchTogetherMode);
-        compare(picker.watchTogetherSelection.length, 0);
-        compare(picker.watchTogetherStarterId, "");
-        compare(backs, 0);
-        compare(cancelled, 1);
-        compare(started, 0);
-        verify(picker.watchTogetherButton.visible);
-
+        compare(picker.watchTogetherSelection, []);
+        verify(picker.watchTogetherButton.activeFocus);
+        compare(back.count, 0);
         pressKey(Qt.Key_Escape);
-        compare(backs, 1);
+        compare(back.count, 1);
     }
 
-    function test_cancelling_group_pin_keeps_mode_without_group() {
-        const picker = create(pickerComponent, {
-            members: [
-                memberData("member-a", "Alice"),
-                memberData("member-b", "Ben", { hasPin: true })
-            ]
-        });
-        verify(picker !== null);
-        wait(0);
-        let cancelledPins = [];
-        let started = 0;
-        picker.pinCancelled.connect(function(id) { cancelledPins.push(id); });
-        picker.watchTogetherStarted.connect(function() { started += 1; });
-
-        picker.watchTogetherButton.forceActiveFocus();
-        wait(0);
-        pressKey(Qt.Key_Return);
-        picker.focusMember(0);
-        pressKey(Qt.Key_Return);
-        picker.focusMember(1);
-        pressKey(Qt.Key_Return);
+    function test_back_from_a_pin_leads_to_the_choice() {
+        const picker = openPicker([]);
+        const started = createTemporaryObject(spyComponent, testCase, { target: picker, signalName: "watchTogetherStarted" });
+        choose(picker, 0);
+        choose(picker, 1);
         picker.startWatchTogetherButton.forceActiveFocus();
-        wait(0);
         pressKey(Qt.Key_Return);
         verify(picker.pinPromptOpen);
-        picker.pinEntry.cancel();
-        wait(0);
+        pressKey(Qt.Key_Escape);
         verify(!picker.pinPromptOpen);
         verify(picker.watchTogetherMode);
         compare(picker.watchTogetherSelection.length, 2);
-        compare(cancelledPins.length, 1);
-        compare(cancelledPins[0], "member-b");
-        compare(started, 0);
+        verify(picker.startWatchTogetherButton.activeFocus);
+        compare(started.count, 0);
+    }
+
+    function test_a_group_that_watches_can_be_ended() {
+        const picker = create(pickerComponent, { members: [memberData("member-a", "Alice"), memberData("member-c", "Casey")], watchingTogether: true });
+        const ended = createTemporaryObject(spyComponent, testCase, { target: picker, signalName: "watchTogetherEnded" });
+        picker.open();
+        verify(!picker.watchTogetherButton.visible);
+        picker.endWatchTogetherButton.forceActiveFocus();
+        pressKey(Qt.Key_Return);
+        compare(ended.count, 1);
+        picker.watchingTogether = false;
+        tryVerify(() => picker.watchTogetherButton.visible);
+        tryVerify(() => activeFocusLeaves(picker) === 1);
     }
 
     function test_credit_warning_names_excluded_members_before_play() {

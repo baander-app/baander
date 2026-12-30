@@ -2,10 +2,16 @@ import QtQuick
 import Baander.Theme
 import Baander.Components
 
+/**
+ * The code with which somebody approves this TV on a phone where they are signed in: a new member, or the one named by
+ * `memberName`, who approves it again. What stands in the way is said here too.
+ */
 FocusScope {
     id: root
-    property string serverBaseUrl: ""
+    objectName: "signInScreen"
+    /** `idle`, `requesting`, `waiting`, `serverUnreachable`, `mismatch`, `failed` or `completed`. */
     property string signInState: "waiting"
+    property string memberName: ""
     property string userCode: ""
     property string verificationUri: ""
     property string verificationUriComplete: ""
@@ -17,42 +23,42 @@ FocusScope {
     /** Also while it waits for a phone; otherwise only once the sign-in is stuck. */
     property bool offersDesktopMode: false
 
-    readonly property bool requesting: signInState === "requesting" || signInState === "idle"
-    readonly property bool waiting: signInState === "waiting"
-    readonly property bool unreachable: signInState === "serverUnreachable"
-    readonly property bool mismatch: signInState === "mismatch"
-    readonly property bool failed: signInState === "failed"
+    readonly property bool canGoBack: true
+    readonly property bool unreachable: root.signInState === "serverUnreachable"
+    readonly property bool mismatch: root.signInState === "mismatch"
+    readonly property bool failed: root.signInState === "failed"
+    readonly property bool stuck: root.unreachable || root.mismatch || root.failed
+    readonly property bool showsCode: root.signInState === "waiting" && root.userCode.length > 0
     readonly property string heading: {
-        if (unreachable) return "The server cannot be reached";
-        if (mismatch) return "A different account approved this sign-in";
-        if (failed) return "Sign-in could not start";
-        if (waiting) return "Sign in on your phone";
-        return "Sign in to Bånder";
+        if (root.unreachable) return "Your server cannot be reached";
+        if (root.mismatch) return "Another account has approved";
+        return root.failed ? "The sign-in did not work" : "Sign in on your phone";
     }
     readonly property string instruction: {
-        if (unreachable) return "Check the connection and try again. Retrying automatically.";
-        if (mismatch) {
-            const name = mismatchDisplayName.length > 0 ? mismatchDisplayName : "That account";
-            return name + " approved instead of the member being re-approved. You can add that account as a new member.";
-        }
-        if (failed) return errorMessage;
-        if (waiting) return "Scan the QR code or open the address on a phone or the web app and enter the code.";
-        return "Requesting a sign-in code from the server…";
+        const other = root.mismatchDisplayName || "Another account", member = root.memberName;
+        const address = root.verificationUri.replace(/^[a-z]+:\/\//, "");
+        if (root.unreachable) return "The TV keeps trying. You can check the connection meanwhile.";
+        if (root.mismatch) return other + " has approved this TV instead of " + (member || "the member") + ".";
+        if (root.failed) return root.errorMessage;
+        if (!root.showsCode) return "Your server is making a code…";
+        if (member.length === 0) return "Scan the code, or open " + address + " in a browser where you are signed in, and type:";
+        return member + " has to approve this TV again. Scan the code, or open " + address + " in a browser where " + member + " is signed in, and type:";
     }
 
-    property alias serverUrlText: serverLabel
-    property alias codeText: codeLabel
-    property alias verificationUriText: uriLabel
-    property alias headingText: headingLabel
-    property alias instructionText: instructionLabel
-    property alias noticeText: noticeLabel
-    property alias qrView: qrView
-    property alias retryButton: retryButton
-    property alias switchToDesktopButton: switchToDesktopButton
-    property alias addMemberButton: addMemberButton
+    readonly property alias codeText: codeLabel
+    readonly property alias headingText: headingLabel
+    readonly property alias instructionText: instructionLabel
+    readonly property alias noticeText: noticeLabel
+    readonly property alias qrView: qrView
+    readonly property alias retryButton: retryButton
+    readonly property alias switchToDesktopButton: switchToDesktopButton
+    readonly property alias addMemberButton: addMemberButton
+    readonly property alias cancelButton: cancelButton
+    readonly property var buttons: [retryButton, addMemberButton, cancelButton, switchToDesktopButton]
 
     signal retryRequested()
     signal addMemberRequested()
+    signal cancelled()
     signal switchToDesktopRequested()
 
     function switchToDesktop() {
@@ -60,193 +66,140 @@ FocusScope {
         else root.switchToDesktopRequested();
     }
 
-    function visibleActionButtons() {
-        const buttons = [];
-        if (retryButton.visible) buttons.push(retryButton);
-        if (switchToDesktopButton.visible) buttons.push(switchToDesktopButton);
-        if (addMemberButton.visible) buttons.push(addMemberButton);
-        return buttons;
-    }
-
-    Keys.onPressed: function(event) {
-        if (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) return;
-        const buttons = root.visibleActionButtons();
-        if (buttons.length === 0) return;
-        const index = buttons.findIndex(button => button.activeFocus);
-        const next = index < 0 ? 0 : index + (event.key === Qt.Key_Right ? 1 : buttons.length - 1);
-        buttons[next % buttons.length].forceActiveFocus();
-        event.accepted = true;
+    function goBack() {
+        root.cancelled();
     }
 
     function focusInitial() {
-        if (mismatch) addMemberButton.forceActiveFocus();
-        else if (unreachable || failed) retryButton.forceActiveFocus();
-        else {
-            // The scope would give the focus to the button that had it last, and OK would leave the TV mode.
-            for (const button of [retryButton, switchToDesktopButton, addMemberButton]) button.focus = false;
-            root.forceActiveFocus();
-        }
+        (root.buttons.find(button => button.visible) ?? cancelButton).forceActiveFocus();
     }
+
+    /** What helps a stuck sign-in gets the focus, and any button does when the one with the focus has gone. */
+    function keepFocus() {
+        if (root.activeFocus && (root.stuck || Arrows.focused(root.buttons) === null)) root.focusInitial();
+    }
+
+    onSignInStateChanged: Qt.callLater(root.keepFocus)
 
     Rectangle {
         anchors.fill: parent
         color: Theme.color.background
     }
 
-    Column {
-        id: content
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        anchors.leftMargin: Theme.safeArea.horizontal
-        anchors.rightMargin: Theme.safeArea.horizontal
-        spacing: Theme.space.md
+    Row {
+        anchors.centerIn: parent
+        spacing: 120
 
-        TypeText {
-            width: parent.width
-            text: "Bånder"
-            typeRole: Theme.text.label
-            color: Theme.color.accentText
-            horizontalAlignment: Text.AlignHCenter
-        }
+        Column {
+            id: textColumn
+            width: 760
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 20
 
-        TypeText {
-            id: headingLabel
-            width: parent.width
-            text: root.heading
-            typeRole: Theme.text.title
-            color: Theme.color.foreground
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.WordWrap
-        }
+            TypeText {
+                id: headingLabel
+                objectName: "signInHeading"
+                width: parent.width
+                text: root.heading
+                typeRole: Theme.text.hero
+                wrapMode: Text.Wrap
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
 
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(parent.width, 1280)
-            height: cardColumn.implicitHeight + 2 * Theme.space.md
-            radius: Theme.radius.xl
-            color: Theme.color.card
-            border.color: Theme.color.border
-            border.width: 2
+            TypeText {
+                id: instructionLabel
+                objectName: "signInInstruction"
+                width: parent.width
+                text: root.instruction
+                typeRole: Theme.text.body
+                color: root.failed ? Theme.color.destructive : Theme.color.foreground
+                wrapMode: Text.Wrap
+                maximumLineCount: 6
+            }
 
-            Column {
-                id: cardColumn
-                anchors.fill: parent
-                anchors.margins: Theme.space.md
-                spacing: Theme.space.sm
+            TypeText {
+                id: noticeLabel
+                objectName: "signInNotice"
+                width: parent.width
+                visible: text.length > 0
+                text: root.noticeMessage
+                typeRole: Theme.text.bodySm
+                color: Theme.color.mutedForeground
+                wrapMode: Text.Wrap
+                maximumLineCount: 4
+            }
 
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Theme.space.xs
+            TypeText {
+                id: codeLabel
+                objectName: "signInCode"
+                visible: root.showsCode
+                text: root.userCode
+                typeRole: Theme.text.hero
+                mono: true
+            }
 
-                    TypeText {
-                        text: "Server"
-                        typeRole: Theme.text.bodySm
-                        color: Theme.color.mutedForeground
-                    }
+            Flow {
+                topPadding: Theme.space.sm
+                width: parent.width
+                spacing: 24
 
-                    TypeText {
-                        id: serverLabel
-                        objectName: "signInServerUrl"
-                        text: root.serverBaseUrl
-                        typeRole: Theme.text.bodySm
-                        color: Theme.color.secondaryForeground
-                    }
+                FocusButton {
+                    id: retryButton
+                    objectName: "signInRetryButton"
+                    visible: root.unreachable || root.failed
+                    text: "Try again"
+                    variant: "primary"
+                    onActivated: root.retryRequested()
                 }
 
-                TypeText {
-                    id: instructionLabel
-                    width: parent.width
-                    visible: text.length > 0
-                    text: root.instruction
-                    typeRole: Theme.text.body
-                    color: Theme.color.mutedForeground
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
+                FocusButton {
+                    id: addMemberButton
+                    objectName: "signInAddMemberButton"
+                    width: Math.min(implicitWidth, textColumn.width)
+                    visible: root.mismatch
+                    text: root.mismatchDisplayName.length > 0 ? "Add " + root.mismatchDisplayName + " as a new member" : "Add as a new member"
+                    variant: "primary"
+                    onActivated: root.addMemberRequested()
                 }
 
-                TypeText {
-                    id: noticeLabel
-                    width: parent.width
-                    visible: text.length > 0
-                    text: root.noticeMessage
-                    typeRole: Theme.text.body
-                    color: Theme.color.warning
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
+                FocusButton {
+                    id: cancelButton
+                    objectName: "signInCancelButton"
+                    text: "Cancel"
+                    onActivated: root.cancelled()
                 }
 
-                Item {
-                    visible: root.waiting
-                    width: parent.width
-                    height: waitingColumn.implicitHeight
-
-                    Column {
-                        id: waitingColumn
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: Theme.space.sm
-
-                        QrCodeView {
-                            id: qrView
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 400
-                            height: 400
-                            visible: hasMatrix
-                            matrix: root.qrMatrix
-                        }
-
-                        TypeText {
-                            id: codeLabel
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.userCode
-                            typeRole: Theme.text.timecode
-                            color: Theme.color.foreground
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-
-                        TypeText {
-                            id: uriLabel
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: root.verificationUri.length > 0 ? root.verificationUri : root.verificationUriComplete
-                            typeRole: Theme.text.bodySm
-                            color: Theme.color.mutedForeground
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-                    }
-                }
-
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: Theme.space.sm
-
-                    FocusButton {
-                        id: retryButton
-                        visible: root.unreachable || root.failed
-                        text: "Retry"
-                        variant: "primary"
-                        onActivated: root.retryRequested()
-                    }
-
-                    FocusButton {
-                        id: switchToDesktopButton
-                        objectName: "signInSwitchToDesktopButton"
-                        visible: root.offersDesktopMode || root.unreachable || root.failed || root.mismatch
-                        text: "Switch to desktop mode"
-                        variant: "secondary"
-                        onActivated: root.switchToDesktop()
-                    }
-
-                    FocusButton {
-                        id: addMemberButton
-                        visible: root.mismatch
-                        text: root.mismatchDisplayName.length > 0
-                            ? "Add " + root.mismatchDisplayName + " as a new member"
-                            : "Add as a new member"
-                        variant: "primary"
-                        onActivated: root.addMemberRequested()
-                    }
+                FocusButton {
+                    id: switchToDesktopButton
+                    objectName: "signInSwitchToDesktopButton"
+                    visible: root.offersDesktopMode || root.stuck
+                    text: "Switch to desktop mode"
+                    onActivated: root.switchToDesktop()
                 }
             }
         }
+
+        QrCodeView {
+            id: qrView
+            objectName: "signInQrCode"
+            anchors.verticalCenter: parent.verticalCenter
+            width: 492
+            height: 492
+            visible: root.showsCode && hasMatrix
+            matrix: root.qrMatrix
+        }
+    }
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Escape || event.key === Qt.Key_Back) {
+            root.goBack();
+            event.accepted = true;
+            return;
+        }
+        const next = Arrows.next(Arrows.focused(root.buttons), root.buttons, event.key);
+        if (!next) return;
+        next.forceActiveFocus();
+        event.accepted = true;
     }
 }

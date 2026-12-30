@@ -130,6 +130,7 @@ FocusScope {
         id: searchComponent
         SearchScreen {
             searchModel: root.searchModel
+            recent: (root.homeModel?.rows || []).find(row => row.id === "recentlyPlayed")?.items || []
             onItemActivated: function(kind, publicId, item) { root.openItem(kind, publicId, item); }
         }
     }

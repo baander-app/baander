@@ -2,264 +2,247 @@ import QtQuick
 import Baander.Theme
 import Baander.Components
 
+/**
+ * The search: the typed words and their keys at the left, and what they find beside them. Before anybody types, what was
+ * played last stands there. A real keyboard types wherever the focus is on the page.
+ */
 FocusScope {
     id: root
     objectName: "searchScreen"
     property var searchModel: null
+    /** What was played last, as MediaTile shows it. */
+    property var recent: []
     property int searchDelay: 120
     property int activeGroupIndex: 0
 
     readonly property alias query: keyboard.text
+    readonly property string words: root.query.trim()
     readonly property string state: searchModel && searchModel.state ? searchModel.state : "idle"
     readonly property string errorMessage: searchModel && searchModel.errorMessage ? searchModel.errorMessage : ""
-    readonly property var groups: searchModel && searchModel.groups ? searchModel.groups : []
-    readonly property var visibleGroups: {
-        const out = [];
-        for (let i = 0; i < groups.length; ++i) {
-            if (groups[i] && groups[i].items && groups[i].items.length > 0) out.push(groups[i]);
-        }
-        return out;
-    }
-    readonly property bool hasResultGroups: state === "ready" && visibleGroups.length > 0
-    readonly property int wideKeyboardWidth: 4 * 160 + 3 * Theme.space.sm
-    /** Where two tiles have no room beside the keyboard, the results are below it and take the whole page while they have the focus. */
-    readonly property bool narrow: root.width - root.wideKeyboardWidth - 2 * Theme.space.md < 2 * (Theme.tile.squareWidth + Theme.tile.gap)
-    readonly property bool resultsAlone: root.narrow && root.hasResultGroups && resultsPane.activeFocus
+    readonly property var visibleGroups: root.words.length === 0 ? [{ id: "recent", title: "Recently played", items: root.recent }].filter(group => group.items.length > 0)
+        : (root.state === "ready" ? root.searchModel.groups || [] : []).filter(group => group?.items?.length > 0)
+    readonly property bool failed: root.words.length > 0 && (root.state === "serverUnreachable" || root.state === "rowError")
 
-    property alias keyboard: keyboard
-    property alias resultsFlickable: resultsFlickable
-    property alias resultsColumn: resultsColumn
-    property alias groupRepeater: groupRepeater
-    property alias loadingState: loadingState
-    property alias messageState: messageState
-    property alias hintText: hintLabel
+    readonly property bool isInResults: beside.activeFocus && !failureState.activeFocus
+
+    readonly property alias keyboard: keyboard
+    readonly property alias typedText: typedText
+    readonly property alias resultsFlickable: results
+    readonly property alias groupRepeater: groupRepeater
+    readonly property alias loadingState: loadingState
+    readonly property alias failureState: failureState
+    readonly property alias nothingText: nothingLabel
 
     signal itemActivated(string kind, string publicId, var item)
 
-    function isDescendant(item, ancestor) {
-        let node = item;
-        while (node) {
-            if (node === ancestor) return true;
-            node = node.parent;
-        }
-        return false;
+    function groupAt(index: int): MediaRow {
+        return groupRepeater.itemAt(index) as MediaRow;
     }
 
-    function scheduleSearch(text) {
-        searchTimer.stop();
-        const trimmed = String(text || "").trim();
-        if (trimmed.length === 0) {
-            if (root.searchModel && typeof root.searchModel.clear === "function") root.searchModel.clear();
-            return;
-        }
-        if (!root.searchModel || typeof root.searchModel.search !== "function") return;
-        if (root.searchDelay <= 0) root.searchModel.search(trimmed);
-        else searchTimer.restart();
+    function search() {
+        if (root.words.length > 0) root.searchModel?.search(root.words);
     }
 
     function retrySearch() {
-        if (!root.searchModel) return;
-        const trimmed = root.query.trim();
-        if (trimmed.length === 0) return;
-        if (typeof root.searchModel.retry === "function") root.searchModel.retry();
-        else if (typeof root.searchModel.search === "function") root.searchModel.search(trimmed);
+        if (typeof root.searchModel?.retry === "function") root.searchModel.retry();
+        else root.search();
     }
 
     function singularKind(groupKind) {
-        if (groupKind === "albums") return "album";
-        if (groupKind === "artists") return "artist";
-        if (groupKind === "songs") return "song";
-        if (groupKind === "movies") return "movie";
-        if (groupKind === "series") return "series";
-        return groupKind || "album";
-    }
-
-    function focusResults(rowIndex, column) {
-        if (groupRepeater.count === 0) return;
-        const clamped = Math.max(0, Math.min(groupRepeater.count - 1, rowIndex));
-        root.activeGroupIndex = clamped;
-        const row = groupRepeater.itemAt(clamped);
-        if (!row) return;
-        row.focusItem(column >= 0 ? column : row.currentIndex);
-        ensureGroupVisible(clamped);
-    }
-
-    function focusKeyboard() {
-        keyboard.focusInitial();
-    }
-
-    function ensureGroupVisible(index) {
-        const row = groupRepeater.itemAt(index);
-        if (!row) return;
-        const top = resultsColumn.y + row.y - Theme.space.md;
-        const bottom = resultsColumn.y + row.y + row.height - resultsFlickable.height;
-        resultsFlickable.contentY = Math.max(0, bottom, Math.min(top, resultsFlickable.contentY));
+        const singular = { albums: "album", artists: "artist", songs: "song", movies: "movie" };
+        return singular[groupKind] ?? (groupKind || "album");
     }
 
     function focusInitial() {
         keyboard.focusInitial();
     }
 
+    function focusResults(index, column) {
+        const clamped = Math.max(0, Math.min(groupRepeater.count - 1, index));
+        const group = root.groupAt(clamped);
+        if (!group) return;
+        root.activeGroupIndex = clamped;
+        group.focusItem(column ?? group.currentIndex);
+        const from = results.contentY;
+        const bottom = group.y + group.height - results.height + 2 * results.margin;
+        results.contentY = Math.max(0, bottom, Math.min(group.y, results.contentY));
+        glide.movedY(results.contentY - from);
+    }
+
+    /** The row of the results that lies nearest to a key. */
+    function groupBeside(key: Item): int {
+        const middle = key.mapToItem(groups, 0, key.height / 2).y;
+        let nearest = 0;
+        for (let i = 1; i < groupRepeater.count; ++i) {
+            const away = index => Math.abs(root.groupAt(index).y + root.groupAt(index).height / 2 - middle);
+            if (away(i) < away(nearest)) nearest = i;
+        }
+        return nearest;
+    }
+
+    function moveRight(): bool {
+        if (failureState.visible) failureState.focusInitial();
+        else if (groupRepeater.count > 0) root.focusResults(root.groupBeside(keyboard.keyRepeater.itemAt(keyboard.activeKeyIndex)));
+        else return false;
+        return true;
+    }
+
+    /** The results that had the focus go with the words that found them. */
+    function keepFocus() {
+        const isShown = failureState.activeFocus ? failureState.visible : results.visible;
+        if (beside.activeFocus && !isShown) keyboard.focusInitial();
+    }
+
     function saveState() {
-        return {
-            activeGroupIndex: root.activeGroupIndex,
-            contentY: resultsFlickable.contentY
-        };
+        return { activeGroupIndex: root.activeGroupIndex, contentY: results.contentY };
     }
 
     function restoreState(state) {
         if (!state) return;
         root.activeGroupIndex = state.activeGroupIndex || 0;
-        const maxY = Math.max(0, resultsFlickable.contentHeight - resultsFlickable.height);
-        resultsFlickable.contentY = Math.max(0, Math.min(maxY, state.contentY || 0));
+        results.contentY = Math.max(0, Math.min(Math.max(0, results.contentHeight - results.height), state.contentY || 0));
+        glide.settle();
     }
+
+    onWordsChanged: {
+        results.contentY = 0;
+        searchTimer.stop();
+        if (root.words.length === 0) root.searchModel?.clear();
+        else if (root.searchDelay <= 0) root.search();
+        else searchTimer.restart();
+    }
+    onStateChanged: Qt.callLater(root.keepFocus)
+    onVisibleGroupsChanged: Qt.callLater(root.keepFocus)
 
     Timer {
         id: searchTimer
         interval: root.searchDelay
-        repeat: false
-        onTriggered: {
-            if (root.searchModel && typeof root.searchModel.search === "function") {
-                const trimmed = root.query.trim();
-                if (trimmed.length > 0) root.searchModel.search(trimmed);
-            }
+        onTriggered: root.search()
+    }
+
+    // A tile would take the key for OK, but here it belongs to the words.
+    Shortcut {
+        sequence: "Space"
+        enabled: root.visible && root.enabled && root.isInResults
+        onActivated: {
+            keyboard.add(" ");
+            keyboard.typed();
         }
     }
 
-    Connections {
-        target: keyboard
-        function onTextChanged() {
-            root.scheduleSearch(keyboard.text);
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.color.background
-    }
-
-    OnScreenKeyboard {
-        id: keyboard
-        objectName: "searchKeyboard"
+    Column {
+        id: typing
         x: Theme.space.md
-        y: Theme.space.md
-        opacity: root.resultsAlone ? 0 : 1
-        columns: root.narrow ? 10 : 4
-        keyGap: root.narrow ? Theme.space.xs : Theme.space.sm
-        keyWidth: root.narrow ? Math.floor((root.width - 2 * Theme.space.md + keyboard.keyGap) / keyboard.columns) - keyboard.keyGap : 160
-        keyHeight: Theme.space.xl
-        previewLines: root.narrow ? 1 : 2
-        allowFocusExit: true
+        width: 620
+        spacing: 24
 
-        onFocusExitRequested: function(direction) {
-            if (direction === "down" && root.hasResultGroups) root.focusResults(0, 0);
+        TypeText {
+            height: Theme.row.listHeight - parent.spacing
+            text: "Search"
+            typeRole: Theme.text.titleLg
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
+
+        TypedText {
+            id: typedText
+            objectName: "searchWords"
+            width: parent.width
+            text: keyboard.text
+            placeholder: "Search your library"
+            icon: "search"
+        }
+
+        OnScreenKeyboard {
+            id: keyboard
+            objectName: "searchKeyboard"
+            width: parent.width
+            // As many as have room above the keys.
+            maxLength: 120
+            onTyped: if (!keyboard.activeFocus) keyboard.focusInitial()
         }
     }
 
     FocusScope {
-        id: resultsPane
-        objectName: "searchResultsPane"
-        x: root.narrow ? 0 : keyboard.x + keyboard.width
-        y: root.resultsAlone ? 0 : root.narrow ? keyboard.y + keyboard.height + Theme.space.md : Theme.space.md
+        id: beside
+        x: typing.x + typing.width
         width: root.width - x
-        height: root.height - y
+        height: root.height
 
-        TypeText {
-            id: resultsHeading
-            x: Theme.space.md
-            width: parent.width - 2 * Theme.space.md
-            visible: !root.narrow
-            text: "Results"
-            typeRole: Theme.text.title
-            color: Theme.color.foreground
+        ListState {
+            id: loadingState
+            objectName: "searchLoadingState"
+            anchors.fill: parent
+            visible: root.words.length > 0 && root.state === "loading"
+            state: "loading"
         }
 
-        Item {
-            id: resultsArea
-            x: 0
-            y: root.narrow ? 0 : resultsHeading.height + Theme.space.sm
-            width: parent.width
-            height: Math.max(0, parent.height - y)
+        ListState {
+            id: failureState
+            objectName: "searchFailureState"
+            anchors.fill: parent
+            visible: root.failed
+            state: root.failed ? root.state : "noResults"
+            message: root.state === "rowError" ? root.errorMessage : ""
+            onRetryRequested: root.retrySearch()
+        }
 
-            TypeText {
-                id: hintLabel
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: Theme.space.md
-                anchors.rightMargin: Theme.space.md
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.state === "idle"
-                text: root.query.length > 0
-                    ? "Press OK on a character, then Down to reach the results."
-                    : "Use the on-screen keyboard to search your library."
-                typeRole: Theme.text.body
-                color: Theme.color.mutedForeground
-                wrapMode: Text.WordWrap
-            }
+        TypeText {
+            id: nothingLabel
+            objectName: "searchNothing"
+            x: Theme.space.md
+            y: Theme.space.sm
+            width: parent.width - 2 * x
+            visible: root.words.length > 0 && root.state === "noResults"
+            text: "Nothing in your library matches “" + root.words + "”."
+            typeRole: Theme.text.body
+            color: Theme.color.mutedForeground
+            wrapMode: Text.Wrap
+        }
 
-            ListState {
-                id: loadingState
-                objectName: "searchLoadingState"
-                anchors.fill: parent
-                visible: root.state === "loading"
-                state: "loading"
-            }
+        Flickable {
+            id: results
+            objectName: "searchResults"
+            readonly property int margin: Theme.safeArea.vertical
+            // The rows run on to the edges of the screen.
+            y: -results.margin
+            width: parent.width + Theme.safeArea.horizontal
+            height: parent.height + 2 * results.margin
+            visible: groupRepeater.count > 0
+            clip: true
+            // The page moves the focus and scrolls by itself.
+            interactive: false
+            contentWidth: width
+            contentHeight: groups.height + 2 * results.margin
 
-            ListState {
-                id: messageState
-                objectName: "searchMessageState"
-                anchors.fill: parent
-                visible: root.state === "noResults" || root.state === "serverUnreachable"
-                    || root.state === "rowError"
-                state: root.state
-                query: root.query.trim()
-                message: (root.state === "serverUnreachable" || root.state === "rowError")
-                    && root.errorMessage.length > 0 ? root.errorMessage : ""
-                onRetryRequested: root.retrySearch()
-            }
+            Glide { id: glide; limit: results.height }
 
-            Flickable {
-                id: resultsFlickable
-                objectName: "searchResultsFlickable"
-                anchors.fill: parent
-                visible: root.hasResultGroups
-                clip: true
-                interactive: false
-                contentWidth: width
-                contentHeight: resultsColumn.height + 2 * Theme.space.md
+            Column {
+                id: groups
+                y: results.margin
+                width: beside.width
+                transform: glide
 
-                Column {
-                    id: resultsColumn
-                    x: 0
-                    y: Theme.space.md
-                    width: resultsFlickable.width
-                    spacing: Theme.row.gap
+                Repeater {
+                    id: groupRepeater
+                    // By number, so that a row that is read again keeps its place and the focus.
+                    model: root.visibleGroups.length
 
-                    Repeater {
-                        id: groupRepeater
-                        model: root.visibleGroups
+                    delegate: MediaRow {
+                        id: groupRow
+                        required property int index
+                        readonly property var group: root.visibleGroups[groupRow.index] ?? ({})
 
-                        delegate: MediaRow {
-                            id: groupRow
-                            objectName: "searchGroup-" + (modelData.id || index)
-                            width: resultsColumn.width
-                            title: modelData.title || ""
-                            model: modelData.items || []
-                            tileKind: modelData.shape || "square"
+                        objectName: "searchGroup-" + (groupRow.group.id || groupRow.index)
+                        width: groups.width
+                        title: groupRow.group.title || ""
+                        model: groupRow.group.items || []
+                        tileKind: groupRow.group.shape || "square"
 
-                            readonly property int groupIndex: index
-                            readonly property string groupKind: modelData.kind || modelData.id || ""
-
-                            onActivated: function(index, item) {
-                                root.activeGroupIndex = groupRow.groupIndex;
-                                const kind = item && item.kind ? item.kind : root.singularKind(groupRow.groupKind);
-                                const publicId = item && item.publicId ? item.publicId : "";
-                                root.itemActivated(kind, publicId, item);
-                            }
-                            onActiveFocusChanged: {
-                                if (activeFocus) root.activeGroupIndex = groupRow.groupIndex;
-                            }
+                        onActivated: function(index, item) {
+                            root.itemActivated(item.kind || root.singularKind(groupRow.group.kind || groupRow.group.id), item.publicId || "", item);
                         }
+                        onActiveFocusChanged: if (activeFocus) root.activeGroupIndex = groupRow.index
                     }
                 }
             }
@@ -267,23 +250,16 @@ FocusScope {
     }
 
     Keys.onPressed: function(event) {
-        const key = event.key;
-        if (key === Qt.Key_Escape || key === Qt.Key_Back) return;
-        if (!root.hasResultGroups) return;
-        const active = root.Window.activeFocusItem;
-        if (!isDescendant(active, resultsFlickable)) return;
-        const row = groupRepeater.itemAt(root.activeGroupIndex);
-        if (key === Qt.Key_Up) {
-            if (root.activeGroupIndex > 0) {
-                focusResults(root.activeGroupIndex - 1, row ? row.currentIndex : 0);
-            } else {
-                focusKeyboard();
-            }
+        if (keyboard.type(event)) {
             event.accepted = true;
-        } else if (key === Qt.Key_Down) {
-            if (root.activeGroupIndex + 1 < groupRepeater.count) {
-                focusResults(root.activeGroupIndex + 1, row ? row.currentIndex : 0);
-            }
+        } else if (root.isInResults && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            const next = root.activeGroupIndex + (event.key === Qt.Key_Down ? 1 : -1);
+            if (next >= 0 && next < groupRepeater.count) root.focusResults(next);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Right && keyboard.activeFocus) {
+            event.accepted = root.moveRight();
+        } else if (event.key === Qt.Key_Left && !keyboard.activeFocus) {
+            keyboard.focusInitial();
             event.accepted = true;
         }
     }

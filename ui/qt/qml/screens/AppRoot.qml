@@ -4,7 +4,7 @@ import Baander.Components
 
 /**
  * The signed-out and signed-in surface of the 10-foot client. It binds the screens and overlays
- * to an AppController and routes between sign-in, the picker, member settings and the shell.
+ * to an AppController and routes between the server, the sign-in, the picker and the shell.
  */
 FocusScope {
     id: root
@@ -17,10 +17,13 @@ FocusScope {
     property var workspaceScreen: null
     property var focusBeforePlayer: null
     property var focusBeforeRailPin: null
+    property var focusBeforePinApproval: null
     /** Whose pages the workspace holds. */
     property string workspaceMemberId: ""
-    /** The entry of the rail that led to a page over the shell. */
+    /** The entry of the rail that led to a page over the shell, or `page` for something on the open page. */
     property string visitedEntry: ""
+    /** The page that had the focus last. */
+    property string focusedRoute: ""
 
     readonly property string route: root.controller && root.controller.route
         ? String(root.controller.route) : "signIn"
@@ -29,8 +32,8 @@ FocusScope {
     property alias serverSetupScreen: rootServerSetup
     property alias signInScreen: rootSignIn
     property alias pickerScreen: pickerScreen
-    property alias memberSettingsScreen: memberSettingsScreen
-    property alias boxSettingsScreen: boxSettingsView
+    readonly property alias pinApprovalScreen: pinApprovalScreen
+    readonly property alias signOutPrompt: signOutPrompt
     property alias playerScreen: playerScreen
     property alias tvPromptOverlay: tvPromptOverlay
     property alias tvFailureOverlay: tvFailureOverlay
@@ -69,12 +72,9 @@ FocusScope {
     }
 
     function handleRailEntry(id) {
-        if (id === "settings" || id === "who") {
+        if (id === "who") {
             root.visitedEntry = id;
-            if (root.controller) {
-                if (id === "who") root.controller.openPicker();
-                else root.controller.openBoxSettings();
-            }
+            if (root.controller) root.controller.openPicker();
             return;
         }
         if (!root.workspaceScreen) root.syncWorkspace(true);
@@ -82,17 +82,19 @@ FocusScope {
     }
 
     function focusRoute() {
+        const comesBack = ["signIn", "serverSetup"].includes(root.focusedRoute);
+        root.focusedRoute = root.route;
         if (root.route === "serverSetup") rootServerSetup.focusInitial();
         else if (root.route === "signIn") rootSignIn.focusInitial();
-        else if (root.route === "picker") pickerScreen.focusInitial();
-        else if (root.route === "memberSettings") memberSettingsScreen.focusInitial();
-        else if (root.route === "boxSettings") root.boxSettingsScreen.focusInitial();
+        else if (root.route === "picker" && comesBack) pickerScreen.returnFocus();
+        else if (root.route === "picker") pickerScreen.open();
         else if (root.route === "shell") {
             const visited = root.visitedEntry;
             root.visitedEntry = "";
             if (visited.length > 0 && root.workspaceScreen
                     && root.workspaceMemberId === String(root.controller ? root.controller.activeMemberId || "" : "")) {
-                appShell.rail.focusEntry(visited);
+                if (visited === "page") root.workspaceScreen.focusInitial();
+                else appShell.rail.focusEntry(visited);
                 return;
             }
             root.syncWorkspace(true);
@@ -153,9 +155,6 @@ FocusScope {
         ignoreUnknownSignals: true
 
         function onRouteChanged() { Qt.callLater(root.focusRoute); }
-        function onSignInChanged() {
-            if (root.route === "signIn") rootSignIn.focusInitial();
-        }
         function onActiveMemberIdChanged() {
             if (root.route !== "shell") return;
             appShell.activeRailEntry = "music";
@@ -163,15 +162,23 @@ FocusScope {
             appShell.focusInitial();
         }
         function onMemberSignedIn(memberId) {
-            if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
+            if (root.route !== "shell") pickerScreen.welcome(memberId);
+        }
+        function onMemberSwitchFinished(ok, error) { pickerScreen.finished(ok, error); }
+        function onPinForgotten(ok, error) { pickerScreen.pinForgottenResult(ok, error); }
+        function onPinApprovalChanged() {
+            if (root.controller.pinApprovalActive === true) {
+                root.focusBeforePinApproval = root.Window.activeFocusItem;
+                Qt.callLater(pinApprovalScreen.focusInitial);
+                return;
+            }
+            const target = root.focusBeforePinApproval;
+            root.focusBeforePinApproval = null;
+            if (target && target.visible) target.forceActiveFocus();
         }
         function onPickerPinResult(ok, message, attemptsRemaining, lockedForSeconds) {
             if (ok) pickerScreen.pinAccepted();
             else pickerScreen.pinRejected(message, attemptsRemaining, lockedForSeconds);
-        }
-        function onMemberSettingsPinResult(ok, message, attemptsRemaining, lockedForSeconds) {
-            if (ok) memberSettingsScreen.pinAccepted();
-            else memberSettingsScreen.pinRejected(message, attemptsRemaining, lockedForSeconds);
         }
         function onNowPlayingRequested() {
             if (!root.workspaceScreen) root.syncWorkspace(true);
@@ -229,6 +236,11 @@ FocusScope {
         AppWorkspace {
             controller: root.controller
             onBackToRailRequested: root.focusRail()
+            onSignOutRequested: member => signOutPrompt.askFor(member)
+            onServerRequested: {
+                root.visitedEntry = "page";
+                root.controller.openServerSetup();
+            }
         }
     }
 
@@ -239,14 +251,13 @@ FocusScope {
         visible: root.route === "serverSetup"
         enabled: visible
         serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
-        configPath: root.controller && root.controller.boxConfigPath !== undefined
-            ? String(root.controller.boxConfigPath) : ""
         errorMessage: root.controller && root.controller.serverSetupErrorMessage !== undefined
             ? String(root.controller.serverSetupErrorMessage) : ""
         uiMode: root.uiMode
         onSubmitted: function(url) {
             if (root.controller) root.controller.saveServerUrl(url);
         }
+        onBackRequested: root.controller.closeServerSetup()
         onSwitchToDesktopRequested: root.switchToDesktop()
     }
 
@@ -257,7 +268,6 @@ FocusScope {
         anchors.fill: parent
         visible: root.route === "signIn"
         enabled: visible
-        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
         signInState: root.controller ? root.controller.signInState : "idle"
         userCode: root.controller ? root.controller.userCode : ""
         verificationUri: root.controller ? root.controller.verificationUri : ""
@@ -269,11 +279,8 @@ FocusScope {
         uiMode: root.uiMode
         onRetryRequested: if (root.controller) root.controller.retrySignIn()
         onSwitchToDesktopRequested: root.switchToDesktop()
-        onAddMemberRequested: {
-            if (!root.controller) return;
-            if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
-            root.controller.addMemberRequested();
-        }
+        onAddMemberRequested: if (root.controller) root.controller.addMemberRequested()
+        onCancelled: if (root.controller) root.controller.cancelSignIn()
     }
 
     PickerScreen {
@@ -284,9 +291,9 @@ FocusScope {
         enabled: visible
         members: root.controller ? root.controller.pickerEntries : []
         activeMemberId: root.controller ? root.controller.activeMemberId : ""
-        keyStorageSummary: root.controller ? root.controller.keyStorageSummary : ""
         sendArbitrator: root.controller ? root.controller.sendArbitrator : null
-        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
+        watchingTogether: root.controller ? root.controller.watchingTogether === true : false
+        offersDesktopMode: rootSignIn.offersDesktopMode
         signInState: root.controller ? root.controller.signInState : "idle"
         userCode: root.controller ? root.controller.userCode : ""
         verificationUri: root.controller ? root.controller.verificationUri : ""
@@ -309,84 +316,18 @@ FocusScope {
             if (pickerScreen.signInOpen) pickerScreen.closeSignIn();
             root.controller.addMemberRequested();
         }
-        onSettingsRequested: function(memberId) {
-            if (root.controller) root.controller.openMemberSettings(memberId);
-        }
+        onPinForgotten: memberId => root.controller.forgetPin(memberId)
+        onSignOutRequested: member => signOutPrompt.askFor(member)
+        onSignInCancelled: root.controller.cancelSignIn()
+        onServerRequested: root.controller.openServerSetup()
+        onSwitchToDesktopRequested: root.switchToDesktop()
+        onWatchTogetherEnded: root.controller.endWatchTogether()
         onRetryRequested: if (root.controller) root.controller.retrySignIn()
         onWatchTogetherStarted: function(memberIds, starterId) {
             if (root.controller) root.controller.startWatchTogether(memberIds, starterId);
         }
         onBackRequested: {
             if (root.controller && root.controller.activeMemberId) root.controller.activateMember(root.controller.activeMemberId);
-        }
-    }
-
-    MemberSettingsScreen {
-        id: memberSettingsScreen
-        objectName: "rootMemberSettingsScreen"
-        anchors.fill: parent
-        visible: root.route === "memberSettings"
-        enabled: visible
-        member: root.controller ? root.controller.settingsMember : null
-        hasPin: root.controller ? root.controller.settingsHasPin === true : false
-        keyStorageSummary: root.controller ? root.controller.settingsKeyStorageSummary : ""
-        keyStorageBackend: root.controller ? root.controller.settingsKeyStorageBackend : "file"
-        errorMessage: root.controller ? root.controller.settingsErrorMessage : ""
-        statusMessage: root.controller ? root.controller.settingsStatusMessage : ""
-        clearingPin: root.controller ? root.controller.settingsClearingPin === true : false
-        reapprovalActive: root.controller ? root.controller.pinApprovalActive === true : false
-        serverBaseUrl: root.controller ? root.controller.serverBaseUrl : ""
-        signInState: root.controller ? root.controller.signInState : "idle"
-        userCode: root.controller ? root.controller.userCode : ""
-        verificationUri: root.controller ? root.controller.verificationUri : ""
-        verificationUriComplete: root.controller ? root.controller.verificationUriComplete : ""
-        qrMatrix: root.controller ? root.controller.qrMatrix : []
-        signInErrorMessage: root.controller ? root.controller.signInErrorMessage : ""
-        noticeMessage: root.controller ? root.controller.noticeMessage : ""
-        mismatchDisplayName: root.controller ? root.controller.mismatchDisplayName : ""
-        onSetPinRequested: function(pin) { if (root.controller) root.controller.setMemberPin(pin); }
-        onChangePinRequested: function(currentPin, newPin) {
-            if (root.controller) root.controller.changeMemberPin(currentPin, newPin);
-        }
-        onClearPinRequested: if (root.controller) root.controller.clearMemberPin()
-        onRetryRequested: if (root.controller) root.controller.retrySignIn()
-        onAddMemberRequested: {
-            if (!root.controller) return;
-            if (memberSettingsScreen.reapprovalActive) root.controller.cancelPinApproval();
-            root.controller.addMemberRequested();
-        }
-        onBackRequested: if (root.controller) root.controller.closeMemberSettings()
-        onReapprovalCancelled: if (root.controller) root.controller.cancelPinApproval()
-    }
-
-    BoxSettingsScreen {
-        id: boxSettingsView
-        objectName: "rootBoxSettingsScreen"
-        anchors.fill: parent
-        visible: root.route === "boxSettings"
-        enabled: visible
-        refreshRateMatching: root.controller && root.controller.boxRefreshRateMatching !== undefined
-            ? root.controller.boxRefreshRateMatching === true : true
-        keyStorageSummary: root.controller && root.controller.boxKeyStorageSummary !== undefined
-            ? String(root.controller.boxKeyStorageSummary) : ""
-        keyStorageBackend: root.controller && root.controller.boxKeyStorageBackend !== undefined
-            ? String(root.controller.boxKeyStorageBackend) : "file"
-        serverBaseUrl: root.controller && root.controller.boxServerUrl !== undefined
-            ? String(root.controller.boxServerUrl) : ""
-        configPath: root.controller && root.controller.boxConfigPath !== undefined
-            ? String(root.controller.boxConfigPath) : ""
-        uiMode: root.uiMode
-        statusMessage: root.controller && root.controller.boxSettingsStatusMessage !== undefined
-            ? String(root.controller.boxSettingsStatusMessage) : ""
-        onRefreshRateMatchingToggled: function(enabled) {
-            if (root.controller && typeof root.controller.setBoxRefreshRateMatching === "function") {
-                root.controller.setBoxRefreshRateMatching(enabled);
-            }
-        }
-        onBackRequested: {
-            if (root.controller && typeof root.controller.closeBoxSettings === "function") {
-                root.controller.closeBoxSettings();
-            }
         }
     }
 
@@ -405,13 +346,52 @@ FocusScope {
         onContentFocusRequested: root.focusCurrentContent()
     }
 
+    /** The sign-in with which a member who has forgotten their PIN approves this TV anew. */
+    SignInScreen {
+        id: pinApprovalScreen
+        objectName: "rootPinApprovalScreen"
+        anchors.fill: parent
+        visible: root.controller ? root.controller.pinApprovalActive === true : false
+        enabled: visible
+        memberName: root.controller && root.controller.pinApprovalName !== undefined ? String(root.controller.pinApprovalName) : ""
+        signInState: rootSignIn.signInState
+        userCode: rootSignIn.userCode
+        verificationUri: rootSignIn.verificationUri
+        verificationUriComplete: rootSignIn.verificationUriComplete
+        qrMatrix: rootSignIn.qrMatrix
+        noticeMessage: rootSignIn.noticeMessage
+        uiMode: root.uiMode
+        onRetryRequested: root.controller.retrySignIn()
+        onSwitchToDesktopRequested: root.switchToDesktop()
+        onCancelled: root.controller.cancelPinApproval()
+    }
+
+    Prompt {
+        id: signOutPrompt
+        objectName: "signOutPrompt"
+        property var member: null
+        readonly property string name: String(signOutPrompt.member?.displayName || "")
+
+        function askFor(member) {
+            signOutPrompt.member = member;
+            signOutPrompt.open = true;
+        }
+
+        anchors.fill: parent
+        title: "Sign " + signOutPrompt.name + " out of this TV?"
+        message: "To use it again, " + signOutPrompt.name + " signs in with a phone."
+        acceptText: "Sign out"
+        onAccepted: root.controller.signOutMember(String(signOutPrompt.member.id))
+    }
+
     BackControl {
         id: backControl
         /** The page in front that has a way back. The film has a control of its own. */
-        readonly property var page: root.controller && root.controller.playerOpen === true ? null
-            : root.route === "shell" ? root.workspaceScreen
+        readonly property var page: railPinEntry.visible ? railPinEntry : root.controller && root.controller.playerOpen === true ? null
+            : pinApprovalScreen.visible ? pinApprovalScreen : root.route === "shell" ? root.workspaceScreen
             : [pickerScreen, rootSignIn, rootServerSetup].find(screen => screen.visible) || null
         anchors.fill: parent
+        z: railPinEntry.visible ? railPinEntry.z + 1 : 0
         canGoBack: backControl.page ? backControl.page.canGoBack === true : false
         onBackRequested: backControl.page.goBack()
     }
@@ -563,8 +543,6 @@ FocusScope {
         z: 330
         visible: root.controller ? root.controller.railPinPromptOpen === true : false
         enabled: visible
-        title: root.controller && root.controller.railPinMemberName.length > 0
-               ? "Enter " + root.controller.railPinMemberName + "'s PIN" : "Enter PIN"
         memberName: root.controller ? root.controller.railPinMemberName : ""
         errorMessage: root.controller ? root.controller.railPinErrorMessage : ""
         lockedForSeconds: root.controller ? root.controller.railPinLockedForSeconds : 0

@@ -15,18 +15,25 @@ FocusScope {
     readonly property bool nowPlayingOpen: workspace.section === "library" && libraryRoot.currentScreen !== null
         && libraryRoot.currentScreen.objectName === "nowPlayingScreen"
     readonly property bool canGoBack: workspace.section === "library" ? libraryRoot.navigationStack.depth > 1
-        : viewingStack.depth > 1 || workspace.crossSectionDetail
+        : workspace.section === "settings" ? settingsRoot.navigationStack.depth > 1 : viewingStack.depth > 1 || workspace.crossSectionDetail
 
     property alias libraryRoot: libraryRoot
     property alias viewingStack: viewingStack
+    readonly property alias settingsRoot: settingsRoot
 
     signal backToRailRequested()
+    signal signOutRequested(var member)
+    signal serverRequested()
 
     function focusInitial() {
         if (section === "library") {
             const screen = libraryRoot.currentScreen;
             if (screen && typeof screen.focusInitial === "function") screen.focusInitial();
             else libraryRoot.forceActiveFocus();
+            return;
+        }
+        if (section === "settings") {
+            settingsRoot.focusInitial();
             return;
         }
         const screen = viewingStack.currentScreen;
@@ -44,6 +51,12 @@ FocusScope {
                 return true;
             }
             return libraryRoot.handleRailEntry(id);
+        }
+        if (id === "settings") {
+            section = "settings";
+            crossSectionDetail = false;
+            settingsRoot.open();
+            return true;
         }
         if (id === "movies") {
             section = "viewing";
@@ -101,6 +114,7 @@ FocusScope {
 
     function goBack() {
         if (workspace.section === "library") libraryRoot.navigationStack.pop();
+        else if (workspace.section === "settings") settingsRoot.navigationStack.pop();
         else workspace.detailBack();
     }
 
@@ -145,6 +159,17 @@ FocusScope {
             if (kind === "movie") workspace.openMovieDetail(publicId, true);
             else if (kind === "series") workspace.openSeriesDetail(publicId, true);
         }
+    }
+
+    SettingsRoot {
+        id: settingsRoot
+        anchors.fill: parent
+        visible: workspace.section === "settings"
+        enabled: visible
+        controller: workspace.controller
+        onSignOutRequested: member => workspace.signOutRequested(member)
+        onServerRequested: workspace.serverRequested()
+        onBackAtRoot: workspace.backToRailRequested()
     }
 
     Connections {

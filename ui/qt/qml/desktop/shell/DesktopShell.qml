@@ -697,7 +697,7 @@ FocusScope {
         objectName: "desktopTvModeDialog"
         title: "Switch to TV mode?"
         message: "TV mode is the view for a television, with large text, for a remote control or the arrow keys. It has a sign-in of its own, and Bånder opens in it again the next time you start the app.\n\n"
-            + "To come back, choose \"Switch to desktop mode\" on its sign-in page, or under \"Box settings\" in the menu on the left."
+            + "To come back, choose \"Switch to desktop mode\" on its sign-in page, or under \"Settings\" in the menu on the left."
         confirmText: "Switch"
         onAccepted: {
             root.uiMode.setTvModeExplained();

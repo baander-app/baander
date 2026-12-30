@@ -86,6 +86,8 @@ class VideoPlaybackEngine : public QObject
     Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QString informationLine READ informationLine NOTIFY informationLineChanged)
+    /** What `informationLine` said last while a film played, empty before the first one. */
+    Q_PROPERTY(QString lastInformationLine READ lastInformationLine NOTIFY informationLineChanged)
     Q_PROPERTY(QString outputRange READ outputRange NOTIFY informationLineChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY stateChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY tracksChanged)
@@ -163,6 +165,7 @@ public:
     double volume() const { return video_.volume(); }
     Q_INVOKABLE void setVolume(double volume);
     QString informationLine() const;
+    QString lastInformationLine() const { return lastInformationLine_; }
     QString outputRange() const;
     QString errorMessage() const { return core::toQt(video_.errorMessage()); }
     /** The server's code for a refusal that ended playback, such as `party_no_stream_free`. */
@@ -307,6 +310,7 @@ private:
     double refreshRateHz_ = 0;
     /** The frame rate of the open video, 0 when it is unknown. */
     double frameRate_ = 0;
+    QString lastInformationLine_;
 
     ViewingProgressReporter reporter_;
     MpvVideoPlayer player_;

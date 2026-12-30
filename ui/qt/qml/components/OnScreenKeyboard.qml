@@ -1,182 +1,161 @@
 import QtQuick
 import Baander.Theme
 
+/**
+ * The keys that a remote types with: rows of signs, and Space and Delete in the room that the last row leaves. The page
+ * shows what is typed, as with a TypedText. A real keyboard and the digits of a remote type too, also from elsewhere on
+ * the page when it hands its keys to type().
+ */
 FocusScope {
     id: root
     property string text: ""
-    property int columns: 6
-    property int keyWidth: Theme.tile.squareWidth
-    property int keyHeight: Theme.row.listHeight
-    property int keyGap: Theme.tile.gap
-    property int activeKeyIndex: 0
-    property bool allowFocusExit: false
-    /** "search" types letters for search; "url" adds digits and URL punctuation. */
+    /** `search`, `address` or `digits`. */
     property string layout: "search"
-    property string placeholder: "Use the arrows and OK to search."
-    /** Lines of the typed text to show. */
-    property int previewLines: 2
+    property int columns: 6
+    property int maxLength: 200
+    property int keyHeight: 76
+    property int keyGap: 12
+    property int activeKeyIndex: 0
 
-    readonly property var keys: buildKeys()
-    readonly property int keyCount: keys.length
-    /** A key too narrow for a word gives it the room of two. */
-    readonly property int wordSpan: root.keyWidth < Theme.space.xl3 ? 2 : 1
-    /** Where each key is: `row`, `column`, and how many columns it takes. */
-    readonly property var places: {
-        let cell = 0;
-        return root.keys.map(key => {
-            const span = key.length > 1 ? root.wordSpan : 1;
-            const column = cell % root.columns;
-            if (column + span > root.columns) cell += root.columns - column;
-            const place = { row: Math.floor(cell / root.columns), column: cell % root.columns, span: span };
-            cell += span;
-            return place;
-        });
+    readonly property bool hasSpace: root.layout === "search"
+    readonly property string signs: {
+        if (root.layout === "digits") return "1234567890";
+        if (root.layout === "address") return "abcdefghijklmnopqrstuvwxyz1234567890.:/-_[]";
+        return "abcdefghijklmnopqrstuvwxyzæøå1234567890";
     }
-    readonly property int rowCount: root.places[root.keyCount - 1].row + 1
+    /** The signs, and `space` and `delete`. */
+    readonly property var keys: root.signs.split("").concat(root.hasSpace ? ["space", "delete"] : ["delete"])
+    readonly property int keyCount: root.keys.length
+    readonly property real cell: (root.width - (root.columns - 1) * root.keyGap) / root.columns
+    readonly property int rowCount: Math.floor(root.signs.length / root.columns) + 1
 
-    property alias keyRepeater: keyRepeater
-    property alias previewText: previewLabel
+    readonly property alias keyRepeater: keyRepeater
 
-    signal submitted(string value)
-    signal focusExitRequested(string direction)
+    /** A real keyboard has typed something. */
+    signal typed()
 
-    implicitWidth: columns * keyWidth + (columns - 1) * keyGap
-    implicitHeight: previewArea.height + Theme.space.md + rowCount * keyHeight + (rowCount - 1) * keyGap
+    implicitWidth: root.columns * root.keyHeight + (root.columns - 1) * root.keyGap
+    implicitHeight: root.rowCount * root.keyHeight + (root.rowCount - 1) * root.keyGap
     width: implicitWidth
     height: implicitHeight
 
-    function buildKeys() {
-        if (root.layout === "url") {
-            const list = "abcdefghijklmnopqrstuvwxyz0123456789.:/-_[]".split("");
-            list.push("backspace");
-            return list;
-        }
-        const list = "abcdefghijklmnopqrstuvwxyz".split("");
-        list.push("backspace");
-        list.push("space");
-        return list;
+    function labelOf(key: string): string {
+        if (key === "space") return "Space";
+        return key === "delete" ? "Delete" : key;
     }
 
-    function keyLabel(value) {
-        if (value === "backspace") return "Backspace";
-        if (value === "space") return "Space";
-        return value.toUpperCase();
+    /** The left side and the width of a key. */
+    function spanOf(index: int): var {
+        const step = root.cell + root.keyGap;
+        const beforeWords = root.signs.length % root.columns;
+        if (index < root.signs.length) return { x: (index % root.columns) * step, width: root.cell };
+        const words = root.keyCount - root.signs.length;
+        const width = (root.width - beforeWords * step - (words - 1) * root.keyGap) / words;
+        return { x: beforeWords * step + (index - root.signs.length) * (width + root.keyGap), width: width };
     }
 
-    function keyAt(row, column) {
-        return root.places.findIndex(place => place.row === row && column >= place.column && column < place.column + place.span);
+    function add(signs: string) {
+        if (root.text.length + signs.length <= root.maxLength) root.text += signs;
     }
 
-    function activateKey(index) {
-        if (index < 0 || index >= root.keyCount) return;
+    function deleteLast() {
+        // A sign beyond the first 65,536 takes two places.
+        root.text = root.text.replace(/(?:[\ud800-\udbff][\udc00-\udfff]|[^])$/, "");
+    }
+
+    function activateKey(index: int) {
         const key = root.keys[index];
-        if (key === "backspace") root.text = root.text.slice(0, -1);
-        else if (key === "space") root.text += " ";
-        else root.text += key;
-    }
-
-    function focusKey(index) {
-        const clamped = Math.max(0, Math.min(root.keyCount - 1, index));
-        root.activeKeyIndex = clamped;
-        const item = keyRepeater.itemAt(clamped);
-        if (item) item.forceActiveFocus();
-    }
-
-    function focusInitial() {
-        root.focusKey(root.activeKeyIndex);
+        if (key === "delete") root.deleteLast();
+        else if (key !== undefined) root.add(key === "space" ? " " : key);
     }
 
     function clear() {
         root.text = "";
     }
 
-    Rectangle {
-        id: previewArea
-        x: 0
-        y: 0
-        width: root.width
-        height: root.previewLines * Theme.row.listHeight
-        radius: Theme.radius.lg
-        color: Theme.color.card
-        border.color: Theme.color.border
-        border.width: 2
-
-        TypeText {
-            id: previewLabel
-            anchors.fill: parent
-            anchors.margins: Theme.space.sm
-            text: root.text.length > 0 ? root.text : root.placeholder
-            typeRole: Theme.text.body
-            color: root.text.length > 0 ? Theme.color.foreground : Theme.color.mutedForeground
-            wrapMode: root.previewLines > 1 ? Text.Wrap : Text.NoWrap
-            // In one line the end is what has just been typed.
-            elide: root.previewLines > 1 ? Text.ElideNone : Text.ElideLeft
-        }
+    function canType(signs: string): bool {
+        if (signs.length === 0 || Array.from(signs).some(sign => sign < " " || sign >= "\u007f" && sign < "\u00a0")) return false;
+        if (root.layout === "digits") return /^[0-9]+$/.test(signs);
+        return root.hasSpace || !signs.includes(" ");
     }
 
-    Item {
-        y: previewArea.height + Theme.space.md
+    /** Takes what a real keyboard types. False for a key that types nothing here. */
+    function type(event: var): bool {
+        const [control, alt, meta] = [Qt.ControlModifier, Qt.AltModifier, Qt.MetaModifier].map(modifier => (event.modifiers & modifier) !== 0);
+        // On Windows both together are AltGr, which types signs.
+        if (meta || control !== alt) return false;
+        // The digits of a remote come without a text.
+        const signs = event.text.length === 0 && event.key >= Qt.Key_0 && event.key <= Qt.Key_9 ? String(event.key - Qt.Key_0) : event.text;
+        if (event.key === Qt.Key_Backspace) root.deleteLast();
+        else if (!root.canType(signs)) return false;
+        // A space alone would look like an empty field.
+        else if (root.text.length > 0 || signs.trim().length > 0) root.add(signs);
+        root.typed();
+        return true;
+    }
 
-        Repeater {
-            id: keyRepeater
-            model: root.keys
+    function focusKey(index: int) {
+        root.activeKeyIndex = Math.max(0, Math.min(root.keyCount - 1, index));
+        const key = keyRepeater.itemAt(root.activeKeyIndex);
+        if (key) key.forceActiveFocus();
+    }
 
-            delegate: Focusable {
-                id: keyItem
-                readonly property var place: root.places[index]
-                repeats: true
-                x: keyItem.place.column * (root.keyWidth + root.keyGap)
-                y: keyItem.place.row * (root.keyHeight + root.keyGap)
-                width: keyItem.place.span * (root.keyWidth + root.keyGap) - root.keyGap
-                height: root.keyHeight
-                radius: Theme.radius.md
+    function focusInitial() {
+        root.focusKey(root.activeKeyIndex);
+    }
 
-                onActivated: root.activateKey(index)
-                onActiveFocusChanged: {
-                    if (activeFocus) root.activeKeyIndex = index;
-                }
+    function keyItems(): var {
+        return root.keys.map((key, index) => keyRepeater.itemAt(index));
+    }
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: Theme.radius.md
-                    color: Theme.color.secondary
-                }
+    Repeater {
+        id: keyRepeater
+        model: root.keys
 
-                TypeText {
-                    anchors.fill: parent
-                    text: root.keyLabel(modelData)
-                    typeRole: modelData === "backspace" || modelData === "space"
-                        ? Theme.text.bodySm : Theme.text.subtitle
-                    color: Theme.color.foreground
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+        delegate: Focusable {
+            id: keyItem
+            required property int index
+            required property string modelData
+            readonly property var span: root.spanOf(keyItem.index)
+
+            objectName: "key-" + keyItem.modelData
+            repeats: true
+            grows: false
+            spaceActivates: !root.hasSpace
+            x: keyItem.span.x
+            y: Math.min(root.rowCount - 1, Math.floor(keyItem.index / root.columns)) * (root.keyHeight + root.keyGap)
+            width: keyItem.span.width
+            height: root.keyHeight
+            radius: Theme.radius.sm
+
+            Accessible.role: Accessible.Button
+            Accessible.name: root.labelOf(keyItem.modelData)
+            Accessible.onPressAction: root.activateKey(keyItem.index)
+
+            onActivated: root.activateKey(keyItem.index)
+            onActiveFocusChanged: if (activeFocus) root.activeKeyIndex = keyItem.index
+
+            Rectangle {
+                anchors.fill: parent
+                radius: keyItem.radius
+                color: Theme.color.secondary
+            }
+
+            TypeText {
+                anchors.fill: parent
+                text: root.labelOf(keyItem.modelData)
+                typeRole: Theme.text.body
+                color: Theme.color.secondaryForeground
+                horizontalAlignment: Text.AlignHCenter
+                Accessible.ignored: true
             }
         }
     }
 
+    // An arrow that leads out of the keys is the page's.
     Keys.onPressed: function(event) {
-        const index = root.activeKeyIndex;
-        const place = root.places[index];
-        let next = -1;
-        let direction = "";
-        if (event.key === Qt.Key_Left) {
-            direction = "left";
-            if (place.column > 0) next = index - 1;
-        } else if (event.key === Qt.Key_Right) {
-            direction = "right";
-            if (place.column + place.span < root.columns && index + 1 < root.keyCount) next = index + 1;
-        } else if (event.key === Qt.Key_Up) {
-            direction = "up";
-            next = root.keyAt(place.row - 1, place.column);
-        } else if (event.key === Qt.Key_Down) {
-            direction = "down";
-            next = root.keyAt(place.row + 1, place.column);
-        } else {
-            return;
-        }
-        event.accepted = true;
-        if (next >= 0) root.focusKey(next);
-        else if (root.allowFocusExit) root.focusExitRequested(direction);
+        const next = Arrows.next(keyRepeater.itemAt(root.activeKeyIndex), root.keyItems(), event.key, true);
+        if (next) next.forceActiveFocus();
+        event.accepted = next !== null || root.type(event);
     }
 }

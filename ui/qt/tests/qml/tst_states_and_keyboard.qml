@@ -24,13 +24,6 @@ TestCase {
     }
 
     Component {
-        id: keyboardComponent
-
-        OnScreenKeyboard {
-        }
-    }
-
-    Component {
         id: headerComponent
 
         DetailHeader {
@@ -172,88 +165,6 @@ TestCase {
         compare(view.messageText.text, "Try again, or choose something else.");
         verify(!view.retryButton.visible);
         verify(!view.actionButton.visible);
-    }
-
-    function test_on_screen_keyboard_types_abba_with_arrows_and_ok() {
-        const keyboard = create(keyboardComponent);
-        verify(keyboard !== null);
-        keyboard.focusInitial();
-        wait(0);
-
-        verify(keyboard.keyRepeater.itemAt(0).activeFocus);
-        compare(keyboard.activeKeyIndex, 0);
-        compare(keyboard.keys[0], "a");
-        compare(activeFocusLeaves(keyboard), 1);
-        compare(visibleFocusRings(keyboard), 1);
-        compare(keyboard.previewText.text, "Use the arrows and OK to search.");
-
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "a");
-        compare(activeFocusLeaves(keyboard), 1);
-        compare(visibleFocusRings(keyboard), 1);
-
-        pressKey(Qt.Key_Right);
-        verify(keyboard.keyRepeater.itemAt(1).activeFocus);
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "ab");
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "abb");
-        pressKey(Qt.Key_Left);
-        verify(keyboard.keyRepeater.itemAt(0).activeFocus);
-        pressKey(Qt.Key_Return);
-
-        compare(keyboard.text, "abba");
-        compare(activeFocusLeaves(keyboard), 1);
-        compare(visibleFocusRings(keyboard), 1);
-        compare(keyboard.previewText.text, "abba");
-
-        keyboard.focusKey(26);
-        wait(0);
-        verify(keyboard.keyRepeater.itemAt(26).activeFocus);
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "abb");
-
-        keyboard.focusKey(27);
-        wait(0);
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "abb ");
-    }
-
-    function test_on_screen_keyboard_url_layout_types_address() {
-        const keyboard = create(keyboardComponent, {
-            layout: "url",
-            placeholder: "Enter the server address."
-        });
-        verify(keyboard !== null);
-        keyboard.focusInitial();
-        wait(0);
-
-        verify(keyboard.keys.indexOf("h") >= 0);
-        verify(keyboard.keys.indexOf("0") >= 0);
-        verify(keyboard.keys.indexOf(":") >= 0);
-        verify(keyboard.keys.indexOf("/") >= 0);
-        verify(keyboard.keys.indexOf(".") >= 0);
-        verify(keyboard.keys.indexOf("-") >= 0);
-        verify(keyboard.keys.indexOf("[") >= 0);
-        verify(keyboard.keys.indexOf("backspace") >= 0);
-        compare(keyboard.previewText.text, "Enter the server address.");
-
-        keyboard.focusKey(keyboard.keys.indexOf("h"));
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "h");
-        compare(keyboard.previewText.text, "h");
-        keyboard.focusKey(keyboard.keys.indexOf(":"));
-        pressKey(Qt.Key_Return);
-        keyboard.focusKey(keyboard.keys.indexOf("/"));
-        pressKey(Qt.Key_Return);
-        keyboard.focusKey(keyboard.keys.indexOf("/"));
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "h://");
-        compare(keyboard.previewText.text, "h://");
-        keyboard.focusKey(keyboard.keys.indexOf("backspace"));
-        pressKey(Qt.Key_Return);
-        compare(keyboard.text, "h:/");
-        compare(activeFocusLeaves(keyboard), 1);
     }
 
     function test_detail_header_shows_metadata_and_actions() {
