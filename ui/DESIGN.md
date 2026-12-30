@@ -755,6 +755,28 @@ Every client shows a book in this way.
 - **Continue Listening:** a press on the cover goes on with the book. In every other list it selects the book,
   and Enter opens it.
 
+### Podcast
+Every client shows shows and episodes in this way. What is not named here is as for an audiobook.
+
+- **Cover:** a show or an episode without a cover shows the `Podcast` icon. An episode without one of its own has
+  the cover of its show.
+- **Episode in a list:** a row of 56px with a Play button, the title and a line below it. That line has the date, and
+  behind it the number of the episode; in a list of several shows it has the title of the show and the date, and a
+  cover at 40px stands before the title. At the end of the row stands what is left, the length, or "Finished".
+- **Date:** the day, such as "28 Dec 2026". The year stands alone where no source states the day. An
+  administrator reads in the details that a date is uncertain.
+- **Page of a show:** one line with Back, the cover at 40px, the title, the author, the number of episodes and
+  Details. Below it are the search in the titles, the order and the speed of the show. The episodes come in pages of
+  50 from the server, under a heading for each season when they have seasons. An episode without a season stays
+  among those around it.
+- **Page of an episode:** chapters and notes scroll beside each other from 48rem of the page's width on. On a
+  narrower page the chapters come first and take half of the window at most, so that the notes begin in sight.
+- **Notes:** they come from outside, so they are text. A web address in them is a link that opens a new tab, and no
+  markup of a feed is ever rendered.
+- **Continue Listening:** a card says what is left, or "Up next, 58 min" for one that follows the last
+  finished episode of a show with the oldest first.
+- **No podcasts:** the page says how episodes arrive, because Bånder subscribes to no feed.
+
 ### Reader
 The reader shows the pages of a magazine issue in the main area, on the background of the mood. A page
 is a plain sheet without rounding or shadow. The player bar stays, and full screen is a choice. Every

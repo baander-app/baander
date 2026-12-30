@@ -2,7 +2,7 @@
 
 A podcast library is a folder of episodes that another program downloaded. Bånder makes one show of each folder, reads the title, date and description of each episode, and keeps the order and the speed that each member chose for a show. Bånder never writes to the folder, and it does not download episodes itself.
 
-The apps do not show podcasts yet. This page covers the import, the corrections and what the server keeps for each member.
+Members listen to them in the web app under **Podcasts**, which appears once they can open such a library. The desktop app and the Android app do not show podcasts yet.
 
 ## Set up a library
 
@@ -44,7 +44,7 @@ For each detail the first of these sources counts that has it. A [correction](#c
 | Title and author of a show | The files in its folder; the album and the artist that more than half of the episodes carry; the name of the folder |
 | Picture of a show | `folder`, `cover` or `poster` in its folder; the picture that most episodes carry |
 
-**Uncertain dates:** the time of a file changes when it is copied. [app:podcast:review](../commands/app-podcast-review.md) lists the episodes whose date nothing else tells. The time that Bånder saw first stays when the file changes later.
+**Uncertain dates:** the time of a file changes when it is copied. [app:podcast:review](../commands/app-podcast-review.md) lists the episodes whose date nothing else tells. Members see only the year of such an episode. The time that Bånder saw first stays when the file changes later.
 
 The address of the feed and the ID that it gives each episode are kept when the files have them. Only administrators see the address, because that of a paid podcast can hold the subscriber's key.
 
@@ -90,6 +90,16 @@ A correction changes Bånder's catalog and not the files, and it stays when the 
 | Set the title, date, season, number or description of an episode | [app:podcast:episode:correct](../commands/app-podcast-episode-correct.md) |
 
 [app:podcast:list](../commands/app-podcast-list.md) prints the public IDs that these commands take, and [app:podcast:review](../commands/app-podcast-review.md) lists episodes that cannot be played and those with an uncertain date.
+
+In the web app an administrator makes the same corrections in the details of a show or an episode. The review list is on the admin library page, under **Metadata**.
+
+## Listening
+
+The start page shows the episodes to continue with, then the newest ones of all shows, then the shows. The page of a show lists its episodes under their seasons, 50 on a page. There a member searches the titles, turns the order around and sets the speed of the show.
+
+The page of an episode has its chapters and its notes. Pressing a chapter plays from there. The notes are shown as plain text, in which web addresses are links.
+
+The player has the same buttons as for [audiobooks](audiobooks.md#listening): 15 seconds back, 30 seconds forward, chapters, speed and the sleep timer. A speed that is set there also counts for the whole show. Some files are prepared before they play; [Audio transcoding](audio-transcoding.md#books-and-podcast-episodes) says which.
 
 ## What Bånder keeps for each member
 

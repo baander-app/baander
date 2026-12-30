@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { aBook, chaptersOf, FINISHED, HOUR, NOT_BEGUN, stoppedAt } from '../../__tests__/fixtures'
+import { chaptersOf, FINISHED, HOUR, MINUTE, NOT_BEGUN, stoppedAt } from '../../__tests__/fixtures'
 import { chapterOfPosition, leftText, lengthText } from '../listening'
-
-const MINUTE = 60_000
 
 describe('the length of a book', () => {
   it.each([
@@ -17,9 +15,10 @@ describe('the length of a book', () => {
   })
 
   it('tells what is left of a book that is started, and of no other', () => {
-    expect(leftText(aBook({ listening: stoppedAt(4 * HOUR) }))).toBe('5 h 42 min left')
-    expect(leftText(aBook({ listening: NOT_BEGUN }))).toBeNull()
-    expect(leftText(aBook({ listening: FINISHED }))).toBeNull()
+    const durationMs = 9 * HOUR + 42 * MINUTE
+    expect(leftText({ durationMs, listening: stoppedAt(4 * HOUR) })).toBe('5 h 42 min left')
+    expect(leftText({ durationMs, listening: NOT_BEGUN })).toBeNull()
+    expect(leftText({ durationMs, listening: FINISHED })).toBeNull()
   })
 })
 

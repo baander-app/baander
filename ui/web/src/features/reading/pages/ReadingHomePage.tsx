@@ -4,12 +4,13 @@ import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { Page, PageHeader, PageTitle, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
+import { SearchForm } from '@/shared/components/search-form'
 import { useContinueReading, usePublications } from '../api/hooks'
 import { ContinueReadingCard } from '../components/IssueCard'
 import { PublicationCard } from '../components/PublicationCard'
-import { PageSearchForm } from '../components/search/PageSearchForm'
 import { PageSearchResults } from '../components/search/PageSearchResults'
 import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
+import { MAX_QUERY_LENGTH } from '../lib/search-text'
 
 const UNFINISHED = { page: 1, limit: 50 }
 const TITLES = { page: 1, limit: 24 }
@@ -81,7 +82,13 @@ export function ReadingHomePage() {
     <Page>
       <PageHeader>
         <PageTitle>Reading</PageTitle>
-        <PageSearchForm query={query} onSearch={words => setParams(words === '' ? {} : { q: words })} />
+        <SearchForm
+          label="Search the pages of all issues"
+          field="Words on the pages"
+          query={query}
+          maxLength={MAX_QUERY_LENGTH}
+          onSearch={words => setParams(words === '' ? {} : { q: words })}
+        />
       </PageHeader>
       {query === '' ? <Shelves /> : <PageSearchResults query={query} />}
     </Page>

@@ -52,7 +52,7 @@ export interface SpokenOutput {
 export interface SpokenPlayerPorts {
   output: SpokenOutput
   source(audio: HTMLAudioElement, fileId: string, signal: AbortSignal, failedSource?: string): Promise<SpokenSource>
-  reporter(itemId: string): Pick<ListeningReporter, 'play' | 'stand' | 'close'>
+  reporter(item: SpokenItemResource): Pick<ListeningReporter, 'play' | 'stand' | 'close'>
   /** Play ended by itself: at the end of the item, or where the sleep timer stops it. */
   ended(reason: 'item' | 'sleep'): void
   /** Play gave up some time after it was asked for. */
@@ -166,7 +166,7 @@ export class SpokenPlayer {
       this.pause()
       this.forgetFiles()
       this.reporter?.close()
-      this.reporter = this.ports.reporter(item.publicId)
+      this.reporter = this.ports.reporter(item)
       this.unreported = false
     }
     this.item = item

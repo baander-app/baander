@@ -5,8 +5,8 @@ import { Button } from '@/shared/components/ui/button'
 import { useVirtualRows } from '@/shared/hooks/use-virtual-rows'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import type { BookChapter } from '../api/types'
-import { chapterName } from '../lib/book-text'
+import { chapterName } from '../lib/listening'
+import type { Chapter as SpokenChapter } from '../types'
 
 const ROW_HEIGHT = 48
 
@@ -107,13 +107,13 @@ const Name = styled(ContentText)`
 `
 
 interface ChapterListProps {
-  chapters: readonly BookChapter[]
-  /** The chapter that the member stopped in, or null for a book that is not started. */
+  chapters: readonly SpokenChapter[]
+  /** The chapter that the member stopped in, or null for an item that is not started. */
   current: number | null
-  onPlay: (chapter: BookChapter) => void
+  onPlay: (chapter: SpokenChapter) => void
 }
 
-/** The chapters of a book with the times that they begin at. A press plays from there. */
+/** The chapters of a book or an episode with the times that they begin at. A press plays from there. */
 export function ChapterList({ chapters, current, onPlay }: ChapterListProps) {
   const { scroller, onKeyDown, height, rows, rowControl } = useVirtualRows({
     count: chapters.length,

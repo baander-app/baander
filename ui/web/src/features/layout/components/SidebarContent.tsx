@@ -22,7 +22,7 @@ const Nav = styled.nav`
 `
 
 /** The media types whose home lists what was begun, and which the history of plays does not hold. */
-const KEEPS_ITS_OWN_PLACES: ReadonlySet<MediaType> = new Set(['audiobooks', 'ebooks'])
+const KEEPS_ITS_OWN_PLACES: ReadonlySet<MediaType> = new Set(['podcasts', 'audiobooks', 'ebooks'])
 
 interface SidebarContentProps {
   onItemClick?: (item: SidebarItemData) => void

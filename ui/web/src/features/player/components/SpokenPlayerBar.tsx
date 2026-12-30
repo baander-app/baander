@@ -1,8 +1,8 @@
-import { BookHeadphones, ListMusic, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react'
+import { BookHeadphones, ListMusic, Pause, Play, Podcast, RotateCcw, RotateCw, SkipBack, SkipForward } from 'lucide-react'
 import styled from 'styled-components'
 import { useNotificationStore } from '@/features/notification/stores/notification-store'
 import { formatVideoTime } from '@/features/catalog/utils/video-time'
-import { chapterAt, nextChapterStart } from '@/features/session/services/spoken-item'
+import { chapterAt, kindOf, nextChapterStart } from '@/features/session/services/spoken-item'
 import type { SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
@@ -104,12 +104,13 @@ const SkipSeconds = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
-function BookCover({ url }: { url: string | null }) {
-  const { src } = useImageBlob(url)
+function ItemCover({ item }: { item: SpokenItemResource }) {
+  const { src } = useImageBlob(item.coverUrl)
+  const Icon = kindOf(item) === 'episode' ? Podcast : BookHeadphones
 
   return src
     ? <Cover src={src} alt="" />
-    : <CoverPlaceholder><BookHeadphones size={18} aria-hidden="true" /></CoverPlaceholder>
+    : <CoverPlaceholder><Icon size={18} aria-hidden="true" /></CoverPlaceholder>
 }
 
 function SkipButton({ seconds }: { seconds: number }) {
@@ -191,7 +192,7 @@ export function SpokenPlayerBar({ item }: { item: SpokenItemResource }) {
           aria-label={t('player.nowPlaying')}
           data-well={paneHoldsWell ? 'yielded' : 'held'}
         >
-          <CoverThumbnail><BookCover url={item.coverUrl} /></CoverThumbnail>
+          <CoverThumbnail><ItemCover item={item} /></CoverThumbnail>
           <BookInfo>
             <TrackTitle textRole="body-sm" text={item.title} title={item.title} />
             <Subtitle item={item} />

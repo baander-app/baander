@@ -1,6 +1,7 @@
 import { Navigate, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { DirectorBrowseLayout } from '@/features/catalog/components/DirectorBrowseLayout'
+import { LoadingCovers } from '@/features/spoken-audio/components/LoadingCovers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { PageMessage } from '@/shared/components/page-layout'
@@ -10,7 +11,6 @@ import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useAudiobooks } from '../api/hooks'
 import type { BookOrder } from '../api/types'
 import { BookCard } from '../components/BookCard'
-import { LoadingBooks } from '../components/LoadingBooks'
 
 const ORDERS: { value: BookOrder; label: string }[] = [
   { value: 'title_asc', label: 'Title' },
@@ -45,7 +45,7 @@ export function BooksPage() {
   }
 
   function renderBooks() {
-    if (books.isPending) return <LoadingBooks label="Loading audiobooks" />
+    if (books.isPending) return <LoadingCovers label="Loading audiobooks" />
     if (books.isLoadingError) return <RetryNotice message="Audiobooks could not be loaded." retry={books.refetch} />
     if (books.data.data.length === 0) {
       return (

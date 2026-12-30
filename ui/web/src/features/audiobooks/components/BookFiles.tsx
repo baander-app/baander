@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
 import { formatFileSize } from '@/features/library/utils/format'
+import { lengthText } from '@/features/spoken-audio/lib/listening'
+import { useVirtualRows, type RowControl } from '@/shared/hooks/use-virtual-rows'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import type { BookFile } from '../api/types'
-import { useVirtualRows, type RowControl } from '@/shared/hooks/use-virtual-rows'
 import { fileName, folderName } from '../lib/book-text'
-import { lengthText } from '../lib/listening'
 
 const ROW_HEIGHT = 48
 

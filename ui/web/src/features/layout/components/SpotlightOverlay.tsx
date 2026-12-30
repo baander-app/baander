@@ -1,7 +1,7 @@
 import styled from 'styled-components'
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookHeadphones, BookOpen } from 'lucide-react'
+import { BookHeadphones, BookOpen, Podcast } from 'lucide-react'
 import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
@@ -9,6 +9,8 @@ import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-
 import type { MediaType } from '@/features/layout/stores/media-mode-store'
 import { useAudiobooks } from '@/features/audiobooks/api/hooks'
 import { bookRoute } from '@/features/audiobooks/lib/audiobook-routes'
+import { useEpisodes, useShows } from '@/features/podcasts/api/hooks'
+import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
 import { useIssuesNamed, usePublications } from '@/features/reading/api/hooks'
 import { issueLabel } from '@/features/reading/lib/issue-label'
 import { issueRoute, openPublicationRoute } from '@/features/reading/lib/reading-routes'
@@ -60,6 +62,10 @@ const ReadingIcon = styled(BookOpen).attrs({ size: 16, strokeWidth: 1.5 })`
   color: var(--color-muted-foreground);
 `
 
+const PodcastIcon = styled(Podcast).attrs({ size: 16, strokeWidth: 1.5 })`
+  color: var(--color-muted-foreground);
+`
+
 const AudiobookIcon = styled(BookHeadphones).attrs({ size: 16, strokeWidth: 1.5 })`
   color: var(--color-muted-foreground);
 `
@@ -85,6 +91,7 @@ function searchInvitation(offered: readonly MediaType[]): string {
     'albums',
     'artists',
     'songs',
+    ...(offered.includes('podcasts') ? ['podcasts'] : []),
     ...(offered.includes('audiobooks') ? ['audiobooks'] : []),
     ...(offered.includes('ebooks') ? ['magazines'] : []),
   ]
@@ -131,10 +138,12 @@ export function SpotlightOverlay() {
   const artists = (artistsData as { data?: ArtistSearchItem[] } | undefined)?.data ?? []
   const songs = (songsData as { data?: SongSearchItem[] } | undefined)?.data ?? []
   const searches = (type: MediaType) => offered.includes(type) && debouncedQuery !== ''
+  const shows = useShows({ q: debouncedQuery, limit: 3 }, searches('podcasts')).data?.data ?? []
+  const episodes = useEpisodes({ q: debouncedQuery, limit: 5 }, searches('podcasts')).data?.data ?? []
   const books = useAudiobooks({ q: debouncedQuery, limit: 5 }, searches('audiobooks')).data?.data ?? []
   const titles = usePublications({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
   const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
-  const hasResults = [albums, artists, songs, books, titles, issues].some((results) => results.length > 0)
+  const hasResults = [albums, artists, songs, shows, episodes, books, titles, issues].some((results) => results.length > 0)
 
   const openPage = (route: string) => {
     navigate(route)
@@ -242,6 +251,38 @@ export function SpotlightOverlay() {
         )}
 
         {/* The server matches narrators, months and spellings that the text of an item does not hold, so its keywords are the query. */}
+        {(shows.length > 0 || episodes.length > 0) && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Podcasts">
+              {shows.map((show) => (
+                <CommandItem
+                  key={show.publicId}
+                  value={`show-${show.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(showRoute(show.publicId))}
+                >
+                  <PodcastIcon />
+                  <ItemLabel><ContentText textRole="body" text={show.title} /></ItemLabel>
+                  <ItemMeta>Show</ItemMeta>
+                </CommandItem>
+              ))}
+              {episodes.map((episode) => (
+                <CommandItem
+                  key={episode.publicId}
+                  value={`episode-${episode.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(episodeRoute(episode.publicId))}
+                >
+                  <PodcastIcon />
+                  <ItemLabel><ContentText textRole="body" text={episode.title} /></ItemLabel>
+                  <ItemMeta><ContentText textRole="caption" text={episode.show.title} /></ItemMeta>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
+
         {books.length > 0 && (
           <>
             <CommandSeparator />

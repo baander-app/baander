@@ -24,6 +24,7 @@ import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-he
 import { MediatorDevPanel } from '@/shared/components/mediator-dev-panel'
 import { TitleBar } from './TitleBar'
 import { BookCorrectionProvider } from '@/features/audiobooks/components/corrections/BookCorrectionProvider'
+import { PodcastCorrectionProvider } from '@/features/podcasts/components/corrections/PodcastCorrectionProvider'
 import { MovieActionProvider } from '@/features/movies/components/MovieActionProvider'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { mediaAt, useMediaModeStore } from '../stores/media-mode-store'
@@ -86,15 +87,17 @@ export function AppShell() {
           <PartyRuntime />
           {window.BaanderElectron && <TitleBar />}
           <BookCorrectionProvider>
-            <ShellRow>
-              <Sidebar />
-              <MainContent>
-                <ErrorBoundary>
-                  <Outlet />
-                </ErrorBoundary>
-              </MainContent>
-              <ContextPanel />
-            </ShellRow>
+            <PodcastCorrectionProvider>
+              <ShellRow>
+                <Sidebar />
+                <MainContent>
+                  <ErrorBoundary>
+                    <Outlet />
+                  </ErrorBoundary>
+                </MainContent>
+                <ContextPanel />
+              </ShellRow>
+            </PodcastCorrectionProvider>
           </BookCorrectionProvider>
           <NowPlayingBar />
           <SidebarEditor />

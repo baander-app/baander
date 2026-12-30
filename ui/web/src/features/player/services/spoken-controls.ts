@@ -1,7 +1,14 @@
 import { toast } from 'sonner'
 import { playbackClock } from '@/features/session/services/playback-clock'
 import { requestPlayback } from '@/features/session/services/playback-execution'
-import { chapterAt, nextChapterStart, previousChapterStart, timeAfterPause } from '@/features/session/services/spoken-item'
+import {
+  chapterAt,
+  kindOf,
+  nextChapterStart,
+  previousChapterStart,
+  timeAfterPause,
+  type SpokenKind,
+} from '@/features/session/services/spoken-item'
 import type { PlaybackMediaResource, SpokenItemResource } from '@/shared/api-client/gen/endpoints'
 import { createLogger } from '@/shared/lib/logger'
 import { leftPosition } from '../stores/left-song'
@@ -9,6 +16,7 @@ import { usePlayerStore } from '../stores/player-store'
 import { getCurrentTime, spokenTime } from '../stores/player-time-tracker'
 import { useSpokenStore, type SleepChoice } from '../stores/spoken-store'
 import { audiobookPositions } from './audiobook-positions'
+import { episodePositions } from './episode-positions'
 import type { ListeningPositions, ListeningState } from './listening-positions'
 
 const logger = createLogger('SpokenControls')
@@ -23,16 +31,18 @@ const SHORT_PAUSE_MS = 60_000
 /** The player's own report is dated about when it stopped. The server knows of it whether the item is finished. */
 const SAME_MOMENT_MS = 1_000
 
-let positions = audiobookPositions
+const KEPT: Record<SpokenKind, ListeningPositions> = { book: audiobookPositions, episode: episodePositions }
 
-export function listeningPositions(): ListeningPositions {
-  return positions
+let provided: ListeningPositions | null = null
+
+export function listeningPositions(kind: SpokenKind): ListeningPositions {
+  return provided ?? KEPT[kind]
 }
 
 export function provideListeningPositions(next: ListeningPositions): () => void {
-  positions = next
+  provided = next
   return () => {
-    if (positions === next) positions = audiobookPositions
+    if (provided === next) provided = null
   }
 }
 
@@ -59,7 +69,8 @@ function resumeTime({ position, updatedAt }: ListeningState): number {
  * Plays a book or an episode: at a time in it, or where the member stopped. Play from the beginning
  * would overwrite a position that the server could not tell, so nothing plays then.
  */
-export async function playSpokenItem(itemId: string, time?: number): Promise<void> {
+export async function playSpokenItem(itemId: string, time?: number, kind: SpokenKind = 'book'): Promise<void> {
+  const positions = listeningPositions(kind)
   try {
     const [kept, defaultSpeed] = await Promise.all([positions.state(itemId), positions.defaultSpeed()])
     await requestPlayback({
@@ -103,7 +114,7 @@ async function resume(item: SpokenItemResource): Promise<void> {
     await submit({ action: 'play' })
     return
   }
-  const kept = await positions.state(item.publicId).catch((error: unknown) => {
+  const kept = await listeningPositions(kindOf(item)).state(item.publicId).catch((error: unknown) => {
     logger.warn('The listening position could not be read:', error)
     return null
   })
@@ -134,12 +145,12 @@ export const spokenControls = {
     if (useSpokenStore.getState().isPlaying) seek(start)
     else submit({ action: 'load', media: spokenMedia(item.publicId), position: start, desiredState: 'playing' })
   }),
-  setRate: (requested: number) => withItem(({ publicId }) => {
+  setRate: (requested: number) => withItem((item) => {
     const rate = Math.round(requested * 20) / 20
     const { requestRate } = useSpokenStore.getState()
     requestRate(rate)
     requestPlayback({ action: 'rate', rate })
-      .then(() => positions.saveSpeed(publicId, rate).catch((error: unknown) => {
+      .then(() => listeningPositions(kindOf(item)).saveSpeed(item.publicId, rate).catch((error: unknown) => {
         logger.warn('The speed could not be saved:', error)
       }), notify)
       .finally(() => {

@@ -159,7 +159,8 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Location | `MapPin` | Sidebar schema |
 | Layers / series | `Layers` | Sidebar schema |
 | Music note | `Music` | Player bar, song items |
-| Podcast | `Podcast` | Sidebar schema |
+| Podcast | `Podcast` | Media type, sidebar schema, and a show or an episode without a cover |
+| Speed | `Gauge` | Player of audiobooks and podcasts, page of a show |
 | Film | `Film` | Sidebar schema |
 | TV | `Tv` | Sidebar schema |
 | Book | `Book` | Sidebar schema |

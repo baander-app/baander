@@ -52,6 +52,7 @@ describe('the current entry', () => {
     ['tv', '/tv/shows', 'Shows'],
     ['tv', '/tv/shows?library=orbit', 'Orbit'],
     ['podcasts', '/podcasts', 'Home'],
+    ['podcasts', '/podcasts/shows/harbour-talk', 'All Shows'],
     ['audiobooks', '/audiobooks', 'Home'],
     ['audiobooks', '/audiobooks/books/salt-road', 'All Audiobooks'],
     ['audiobooks', '/audiobooks/authors/Nora%20Ellis', 'Authors'],

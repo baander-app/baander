@@ -6,6 +6,7 @@ namespace App\SpokenAudio\Interface\Resource;
 
 use App\Shared\Interface\Resource\AbstractResource;
 use App\SpokenAudio\Application\Query\ListenedEpisode;
+use App\SpokenAudio\Domain\ValueObject\DateSource;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
@@ -31,8 +32,11 @@ final class PodcastEpisodeResource extends AbstractResource
      */
     public static function from(mixed $source): array
     {
+        $summary = PodcastEpisodeSummaryResource::from($source->summary);
+
         return [
-            ...PodcastEpisodeSummaryResource::from($source->summary),
+            ...$summary,
+            'publishedOn' => $source->summary->facts->date?->source === DateSource::File ? null : $summary['publishedOn'],
             'listening' => ListeningStateResource::from($source->listening),
         ];
     }

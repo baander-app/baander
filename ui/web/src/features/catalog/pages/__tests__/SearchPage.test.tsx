@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '../../../../../tests/test-utils'
 import { aBook, aGroup } from '@/features/audiobooks/__tests__/fixtures'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
+import { anEpisode, aShow } from '@/features/podcasts/__tests__/fixtures'
 import { anIssue, aPublication, pageOf } from '@/features/reading/__tests__/fixtures'
 import type { IssueSummary, Publication } from '@/features/reading/api/types'
 import { MoviesPeoplePage } from '@/features/movies/pages/MoviesPeoplePage'
@@ -139,6 +140,48 @@ describe('SearchPage Audiobooks scope', () => {
     offered.types = ['music', 'movies', 'audiobooks']
     mount('/search?q=night&scope=all')
     await waitFor(() => expect(request).toHaveBeenCalledWith('/api/audiobooks', expect.anything()))
+  })
+})
+
+describe('SearchPage Podcasts scope', () => {
+  function answer(shows: unknown[], episodes: unknown[], total = episodes.length) {
+    request.mockImplementation(async (url: string) => {
+      if (url === '/api/podcasts/shows') return { data: pageOf(shows) }
+      const page = pageOf(episodes)
+      return { data: { ...page, meta: { ...page.meta, total } } }
+    })
+  }
+
+  it('finds shows and episodes, and says when there are more of these', async () => {
+    answer([aShow()], [anEpisode()], 312)
+    mount('/search?q=harbour&scope=podcasts')
+
+    const shows = within(await screen.findByRole('region', { name: 'Podcast shows' }))
+    expect(shows.getByRole('link', { name: 'Harbour Talk' })).toHaveAttribute('href', '/podcasts/shows/harbour-talk')
+    expect(shows.getByRole('link', { name: 'All matching shows' })).toHaveAttribute('href', '/podcasts/shows?q=harbour')
+    const episodes = within(screen.getByRole('region', { name: 'Podcast episodes' }))
+    expect(episodes.getByRole('link', { name: 'The old pier' })).toHaveAttribute('href', '/podcasts/episodes/old-pier')
+    expect(episodes.getByText('These are the newest 50 of 312 episodes. Add a word to find fewer.')).toBeInTheDocument()
+    expect(screen.queryByText('Music results')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Search podcasts')).toBeInTheDocument()
+  })
+
+  it('says when nothing has the words', async () => {
+    answer([], [])
+    mount('/search?q=harbour&scope=podcasts')
+
+    expect(await screen.findByText(/^No podcasts for/)).toBeInTheDocument()
+  })
+
+  it('is part of All media only for a member who can open a podcast library', async () => {
+    mount('/search?q=night&scope=all')
+    expect(await screen.findByText('Night Signal')).toBeInTheDocument()
+    expect(request).not.toHaveBeenCalledWith('/api/podcasts/episodes', expect.anything())
+    cleanup()
+
+    offered.types = ['music', 'movies', 'podcasts']
+    mount('/search?q=night&scope=all')
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/api/podcasts/episodes', expect.anything()))
   })
 })
 

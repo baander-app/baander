@@ -43,7 +43,10 @@ import { TVSeriesPage } from '../tv/pages/TVSeriesPage'
 import { TVSeriesDetailPage, TVEpisodeDetailPage } from '../tv/pages/TVDetailPage'
 import { PeoplePage } from '../catalog/pages/PeoplePage'
 import { PersonDetailPage } from '../catalog/pages/PersonDetailPage'
+import { EpisodePage } from '../podcasts/pages/EpisodePage'
 import { PodcastsHomePage } from '../podcasts/pages/PodcastsHomePage'
+import { ShowPage } from '../podcasts/pages/ShowPage'
+import { ShowsPage } from '../podcasts/pages/ShowsPage'
 import { ConcertsHomePage } from '../concerts/pages/ConcertsHomePage'
 import { AudiobooksHomePage } from '../audiobooks/pages/AudiobooksHomePage'
 import { BooksPage } from '../audiobooks/pages/BooksPage'
@@ -155,6 +158,9 @@ export const protectedRoutes: RouteObject[] = [
 
           // -- Podcasts routes --
           { path: '/podcasts', element: <PodcastsHomePage /> },
+          { path: '/podcasts/shows', element: <ShowsPage /> },
+          { path: '/podcasts/shows/:showId', element: <ShowPage /> },
+          { path: '/podcasts/episodes/:episodeId', element: <EpisodePage /> },
 
           // -- Audiobook routes --
           { path: '/audiobooks', element: <AudiobooksHomePage /> },

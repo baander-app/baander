@@ -1,0 +1,17 @@
+import { firstKeyMatches, keyStartsWith, type LiveQueryDescriptor } from '@/shared/live/descriptor-types'
+
+export const podcastLiveDescriptors: readonly LiveQueryDescriptor[] = [
+  {
+    // Episodes carry the member's place and finished mark, and shows their order and speed. A change of
+    // the catalog, such as an import or a correction, reaches this family too, because activity
+    // depends on catalog.
+    family: 'activity',
+    matches: key => firstKeyMatches(key, /^\/api\/podcasts\/(?:shows\/[^/]+(?:\/episodes)?|episodes(?:\/[^/]+)?)$/)
+      || keyStartsWith(key, '/api/user/continue-listening/episodes'),
+  },
+  {
+    // The list of shows holds nothing of the member, so listening does not read it again.
+    family: 'catalog',
+    matches: key => keyStartsWith(key, '/api/podcasts/shows') || firstKeyMatches(key, /^\/api\/admin\/podcasts\//),
+  },
+]

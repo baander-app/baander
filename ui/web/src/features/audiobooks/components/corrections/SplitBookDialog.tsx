@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import styled from 'styled-components'
+import { lengthText } from '@/features/spoken-audio/lib/listening'
 import { Field, Hint } from '@/shared/components/corrections/correction-styles'
 import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
 import { RetryNotice } from '@/shared/components/load-notices'
@@ -8,7 +9,6 @@ import { focusVisibleRing, noTextSelection } from '@/shared/theme'
 import { useAdministeredAudiobook, useCorrectBook, useSplitBook } from '../../api/hooks'
 import type { AdministeredAudiobook, BookFile, BookSummary } from '../../api/types'
 import { fileCountText, fileName } from '../../lib/book-text'
-import { lengthText } from '../../lib/listening'
 import { FileRows, FileTexts } from '../BookFiles'
 
 const Option = styled.div`

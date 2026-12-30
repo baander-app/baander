@@ -1,4 +1,4 @@
-import type { BookChapter, BookFile, BookSummary } from '../api/types'
+import type { BookFile, BookSummary } from '../api/types'
 
 /** The title and the authors in one line, for a page title or a screen reader. */
 export function bookFullName({ title, authors }: Pick<BookSummary, 'title' | 'authors'>): string {
@@ -26,8 +26,4 @@ export function fileName({ path }: Pick<BookFile, 'path'>): string {
 export function folderName({ path }: Pick<BookFile, 'path'>): string | null {
   const end = path.lastIndexOf('/')
   return end === -1 ? null : path.slice(0, end)
-}
-
-export function chapterName({ title }: Pick<BookChapter, 'title'>, index: number): string {
-  return title ?? `Chapter ${index + 1}`
 }

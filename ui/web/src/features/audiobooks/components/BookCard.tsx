@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { FinishedMark } from '@/features/spoken-audio/components/FinishedMark'
+import { isFinished, leftText, lengthText } from '@/features/spoken-audio/lib/listening'
 import { Card, CardLine, CardLink, CardText, CoverButton, NamesLine } from '@/shared/components/media-cards'
 import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText, ContentTextList } from '@/shared/typography'
@@ -9,9 +11,7 @@ import { useBookActions } from '../hooks/use-book-actions'
 import { usePlayAction } from '../hooks/use-played-book'
 import { bookRoute } from '../lib/audiobook-routes'
 import { bookFullName, placeText } from '../lib/book-text'
-import { isFinished, leftText, lengthText } from '../lib/listening'
 import { BookCover } from './BookCover'
-import { FinishedMark } from './FinishedMark'
 
 /** What stands below the title: who wrote the book, or where it belongs on the page of its series or author. */
 type BookCardLine = 'authors' | 'place' | 'series'

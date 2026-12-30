@@ -10311,7 +10311,7 @@ export interface PodcastEpisodeSummaryResource {
   title: string;
   show: PodcastEpisodeSummaryResourceShow;
   /**
-     * The day on which it came out; null when only the year is known
+     * The day on which it came out; null when only the year is known. A member gets null also when only the time of the file tells it, which is uncertain
      * @nullable
      */
   publishedOn: string | null;

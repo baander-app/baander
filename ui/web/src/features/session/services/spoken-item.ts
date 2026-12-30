@@ -1,6 +1,13 @@
 import type { SpokenItemResource, SpokenItemResourceFilesItem } from '@/shared/api-client/gen/endpoints'
 import { RESTART_AFTER_SECONDS } from './playback-execution'
 
+export type SpokenKind = 'book' | 'episode'
+
+/** An episode is one file, which has the episode's ID; the files of a book have IDs of their own. */
+export function kindOf({ publicId, files }: SpokenItemResource): SpokenKind {
+  return files[0]?.publicId === publicId ? 'episode' : 'book'
+}
+
 export interface SpokenPlace {
   index: number
   file: SpokenItemResourceFilesItem

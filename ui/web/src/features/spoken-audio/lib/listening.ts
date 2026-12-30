@@ -1,4 +1,4 @@
-import type { Audiobook, BookChapter, ListeningState } from '../api/types'
+import type { Chapter, ListenedItem, ListeningState } from '../types'
 
 const MINUTE_MS = 60_000
 
@@ -20,18 +20,22 @@ export function lengthText(milliseconds: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
 }
 
-/** How much of a started book is left, or null for one that is not begun or is finished. */
-export function leftText({ listening, durationMs }: Pick<Audiobook, 'listening' | 'durationMs'>): string | null {
+/** How much of a started item is left, or null for one that is not begun or is finished. */
+export function leftText({ listening, durationMs }: Pick<ListenedItem, 'listening' | 'durationMs'>): string | null {
   return isStarted(listening) ? `${lengthText(durationMs - listening.position.timeMs)} left` : null
 }
 
-/** The chapter that a member stopped in, or null for a book that is not started. */
-export function chapterOfPosition(chapters: readonly BookChapter[], listening: ListeningState): number | null {
+/** The chapter that a member stopped in, or null for an item that is not started. */
+export function chapterOfPosition(chapters: readonly Chapter[], listening: ListeningState): number | null {
   return isStarted(listening) ? chapterAtTime(chapters, listening.position.timeMs) : null
 }
 
-export function chapterAtTime(chapters: readonly BookChapter[], timeMs: number): number | null {
+export function chapterAtTime(chapters: readonly Chapter[], timeMs: number): number | null {
   if (chapters.length === 0) return null
 
   return Math.max(0, chapters.findLastIndex(({ startMs }) => startMs <= timeMs))
+}
+
+export function chapterName({ title }: Pick<Chapter, 'title'>, index: number): string {
+  return title ?? `Chapter ${index + 1}`
 }

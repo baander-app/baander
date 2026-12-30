@@ -1,27 +1,13 @@
+import { chaptersOf, HOUR, MINUTE, NOT_BEGUN } from '@/features/spoken-audio/__tests__/fixtures'
 import type {
   AdministeredAudiobook,
   Audiobook,
   AudiobookDetail,
-  BookChapter,
   BookFile,
   BookGroup,
-  ListeningState,
 } from '../api/types'
 
-const MINUTE = 60_000
-export const HOUR = 60 * MINUTE
-
-export const NOT_BEGUN: ListeningState = { position: null, finishedAt: null, speed: null, updatedAt: null }
-export const FINISHED: ListeningState = {
-  position: null,
-  finishedAt: '2026-12-20T10:00:00Z',
-  speed: null,
-  updatedAt: '2026-12-20T10:00:00Z',
-}
-
-export function stoppedAt(timeMs: number): ListeningState {
-  return { ...NOT_BEGUN, position: { file: 'part-1', offsetMs: timeMs, timeMs }, updatedAt: '2026-12-20T10:00:00Z' }
-}
+export * from '@/features/spoken-audio/__tests__/fixtures'
 
 /** A book of 9 hours and 42 minutes. */
 export function aBook(changes: Partial<Audiobook> = {}): Audiobook {
@@ -41,15 +27,6 @@ export function aBook(changes: Partial<Audiobook> = {}): Audiobook {
     listening: NOT_BEGUN,
     ...changes,
   }
-}
-
-/** Chapters that follow each other, each as long as the others. */
-export function chaptersOf(count: number, lengthMs = 10 * MINUTE): BookChapter[] {
-  return Array.from({ length: count }, (_, index) => ({
-    title: `Part ${index + 1}`,
-    startMs: index * lengthMs,
-    endMs: (index + 1) * lengthMs,
-  }))
 }
 
 export function bookDetails(book: Audiobook, changes: Partial<AudiobookDetail> = {}): AudiobookDetail {

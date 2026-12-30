@@ -1,6 +1,6 @@
 import type { useCorrections } from '@/shared/hooks/use-corrections'
 import type { OpenBookCorrection } from '../../lib/book-corrections'
-import { ChooseCoverDialog } from './ChooseCoverDialog'
+import { ChooseBookCoverDialog } from './ChooseBookCoverDialog'
 import { CorrectBookDialog } from './CorrectBookDialog'
 import { JoinBooksDialog } from './JoinBooksDialog'
 import { NoAuthorDialog } from './NoAuthorDialog'
@@ -13,7 +13,7 @@ export function BookCorrectionDialog({ corrections }: { corrections: ReturnType<
 
   switch (open.kind) {
     case 'correct': return <CorrectBookDialog {...dialog} />
-    case 'cover': return <ChooseCoverDialog {...dialog} />
+    case 'cover': return <ChooseBookCoverDialog {...dialog} />
     case 'join': return <JoinBooksDialog {...dialog} />
     case 'split': return <SplitBookDialog {...dialog} />
     case 'no-author': return <NoAuthorDialog {...dialog} />

@@ -1,28 +1,85 @@
 import styled from 'styled-components'
-import { MediaTypeHomePage } from '@/shared/components/media-type-home-page'
-import { Podcast } from 'lucide-react'
+import { LoadingCovers } from '@/features/spoken-audio/components/LoadingCovers'
+import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
+import { RetryNotice } from '@/shared/components/load-notices'
+import { CardGrid } from '@/shared/components/media-cards'
+import { Page, PageHeader, PageMessage, PageTitle, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
+import { useContinueListening, useEpisodes, useShows } from '../api/hooks'
+import { ContinueEpisodeCard } from '../components/ContinueEpisodeCard'
+import { EpisodeList } from '../components/EpisodeList'
+import { EpisodeRow } from '../components/EpisodeRow'
+import { LoadingEpisodes } from '../components/LoadingEpisodes'
+import { ShowCard } from '../components/ShowCard'
+import { SHOWS_ROUTE } from '../lib/podcast-routes'
+import { HOW_EPISODES_ARRIVE } from '../lib/podcast-text'
 
-const DimIcon = styled.span`
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
+const STARTED = { page: 1, limit: 50 }
+const NEWEST = { page: 1, limit: 20 }
+const SHOWS = { page: 1, limit: 24, sort: 'latest_desc' } as const
 
-  svg {
-    color: inherit;
-  }
+const RowItem = styled.div`
+  display: grid;
+  flex: 0 0 9.5rem;
+  min-width: 0;
 `
+
+function ContinueListening() {
+  const { data, isPending, isLoadingError, refetch } = useContinueListening(STARTED)
+
+  if (isPending) return <LoadingCovers label="Loading the episodes you started" />
+  if (isLoadingError) return <RetryNotice message="The episodes you started could not be loaded." retry={refetch} />
+  if (data.data.length === 0) return <PageMessage>Nothing to continue yet.</PageMessage>
+
+  return (
+    <HorizontalScrollRow>
+      {data.data.map(episode => <RowItem key={episode.publicId}><ContinueEpisodeCard episode={episode} /></RowItem>)}
+    </HorizontalScrollRow>
+  )
+}
+
+function NewestEpisodes() {
+  const { data, isPending, isLoadingError, refetch } = useEpisodes(NEWEST)
+
+  if (isPending) return <LoadingEpisodes label="Loading episodes" />
+  if (isLoadingError) return <RetryNotice message="Episodes could not be loaded." retry={refetch} />
+  if (data.data.length === 0) return <PageMessage>{HOW_EPISODES_ARRIVE}</PageMessage>
+
+  return (
+    <EpisodeList aria-label="Newest episodes">
+      {data.data.map(episode => <EpisodeRow key={episode.publicId} episode={episode} namesShow />)}
+    </EpisodeList>
+  )
+}
+
+function Shows() {
+  const { data, isPending, isLoadingError, refetch } = useShows(SHOWS)
+
+  if (isPending) return <LoadingCovers label="Loading shows" />
+  if (isLoadingError) return <RetryNotice message="Shows could not be loaded." retry={refetch} />
+  if (data.data.length === 0) return <PageMessage>No shows yet.</PageMessage>
+
+  return <CardGrid>{data.data.map(show => <ShowCard key={show.publicId} show={show} />)}</CardGrid>
+}
 
 export function PodcastsHomePage() {
   return (
-    <MediaTypeHomePage
-      title="Podcasts"
-      subtitle="Your podcast subscriptions"
-      mediaType="podcasts"
-      recentLabel="Recently Played"
-      emptyText="No podcasts played yet"
-      icon={
-        <DimIcon>
-          <Podcast size={48} strokeWidth={1} />
-        </DimIcon>
-      }
-    />
+    <Page>
+      <PageTitle>Podcasts</PageTitle>
+      <Section aria-labelledby="continue-listening">
+        <SectionTitle id="continue-listening">Continue Listening</SectionTitle>
+        <ContinueListening />
+      </Section>
+      <Section aria-labelledby="newest-episodes">
+        <SectionTitle id="newest-episodes">Newest episodes</SectionTitle>
+        <NewestEpisodes />
+      </Section>
+      <Section aria-labelledby="podcast-shows">
+        <PageHeader>
+          <SectionTitle id="podcast-shows">Shows</SectionTitle>
+          <TextLink to={SHOWS_ROUTE}>All shows</TextLink>
+        </PageHeader>
+        <Shows />
+      </Section>
+    </Page>
   )
 }

@@ -6,6 +6,7 @@ import { downloadsLiveDescriptors } from '@/features/downloads/live-descriptors'
 import { libraryLiveDescriptors } from '@/features/library/live-descriptors'
 import { notificationLiveDescriptors } from '@/features/notification/live-descriptors'
 import { partyLiveDescriptors } from '@/features/party/live-descriptors'
+import { podcastLiveDescriptors } from '@/features/podcasts/live-descriptors'
 import { playlistLiveDescriptors } from '@/features/playlist/live-descriptors'
 import { radioLiveDescriptors } from '@/features/radio/live-descriptors'
 import { readingLiveDescriptors } from '@/features/reading/live-descriptors'
@@ -25,6 +26,7 @@ export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...notificationLiveDescriptors,
   ...partyLiveDescriptors,
   ...playlistLiveDescriptors,
+  ...podcastLiveDescriptors,
   ...radioLiveDescriptors,
   ...readingLiveDescriptors,
   ...playerLiveDescriptors,

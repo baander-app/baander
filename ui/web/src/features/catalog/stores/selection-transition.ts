@@ -1,6 +1,18 @@
 import type { DebugValue, StoreTransitionDescriptor } from '@/shared/stores/debug'
 
-export type CatalogItemType = 'album' | 'artist' | 'song' | 'genre' | 'movie' | 'issue' | 'audiobook'
+const ITEM_TYPES = [
+  'album',
+  'artist',
+  'song',
+  'genre',
+  'movie',
+  'issue',
+  'audiobook',
+  'podcast-show',
+  'podcast-episode',
+] as const
+
+export type CatalogItemType = (typeof ITEM_TYPES)[number]
 
 export interface SelectionData {
   selectedId: string | null
@@ -16,8 +28,7 @@ export function calculateSelection(command: SelectionCommand): SelectionData {
 }
 
 function isItemType(value: unknown): value is CatalogItemType {
-  return value === 'album' || value === 'artist' || value === 'song' || value === 'genre' || value === 'movie'
-    || value === 'issue' || value === 'audiobook'
+  return ITEM_TYPES.some(type => type === value)
 }
 
 function isSelectionData(value: DebugValue): value is SelectionData & Record<string, DebugValue> {

@@ -6,7 +6,7 @@ export type LibraryType = (typeof LIBRARY_TYPES)[number]
 
 export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
   music: 'Music',
-  podcast: 'Podcast (not scanned yet)',
+  podcast: 'Podcast',
   audiobook: 'Audiobook',
   movie: 'Movie',
   tv_show: 'TV show',

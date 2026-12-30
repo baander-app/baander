@@ -9,6 +9,7 @@ import type { Track } from '../stores/player-types'
 import { usePlaybackSession } from '@/features/session/hooks/use-playback-session'
 import { registerPlaybackAdapter, requestPlayback, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { isBesideQueue, projectedPosition } from '@/features/session/services/playback-protocol'
+import { kindOf } from '@/features/session/services/spoken-item'
 import { createMusicPlaybackAdapter } from '../services/music-playback-adapter'
 import { audioService } from '@/features/player/services/audio-service'
 import { usePlayerStore, resolveNextIndex, syncPlaybackVolume, getPlaybackSelectionGeneration } from '@/features/player/stores/player-store'
@@ -494,7 +495,7 @@ export function useAudioPlayback() {
         setPlaying: playing => audioService.setPlayingState(playing),
       },
       source: resolveSpokenSource,
-      reporter: itemId => new ListeningReporter(itemId, listeningPositions()),
+      reporter: item => new ListeningReporter(item.publicId, listeningPositions(kindOf(item))),
       ended: (reason) => {
         if (reason === 'sleep') {
           fallAsleep()

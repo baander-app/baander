@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
+import { LoadingCovers } from '@/features/spoken-audio/components/LoadingCovers'
 import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
@@ -7,7 +8,6 @@ import { Page, PageHeader, PageMessage, PageTitle, Section, SectionTitle, TextLi
 import { useAudiobooks, useAuthors, useBookSeries, useContinueListening } from '../api/hooks'
 import { BookCard, ContinueListeningCard } from '../components/BookCard'
 import { BookGroupCard } from '../components/BookGroupCard'
-import { LoadingBooks } from '../components/LoadingBooks'
 import { AUTHORS_ROUTE, authorRoute, LAST_ADDED_ROUTE, SERIES_ROUTE, seriesRoute } from '../lib/audiobook-routes'
 
 const STARTED = { page: 1, limit: 50 }
@@ -42,7 +42,7 @@ function Shelf({ id, title, all, children }: ShelfProps) {
 function ContinueListening() {
   const { data, isPending, isLoadingError, refetch } = useContinueListening(STARTED)
 
-  if (isPending) return <LoadingBooks label="Loading the audiobooks you started" />
+  if (isPending) return <LoadingCovers label="Loading the audiobooks you started" />
   if (isLoadingError) return <RetryNotice message="The audiobooks you started could not be loaded." retry={refetch} />
   if (data.data.length === 0) return <PageMessage>Nothing to continue yet.</PageMessage>
 
@@ -56,7 +56,7 @@ function ContinueListening() {
 function LastAdded() {
   const { data, isPending, isLoadingError, refetch } = useAudiobooks(LAST_ADDED)
 
-  if (isPending) return <LoadingBooks label="Loading audiobooks" />
+  if (isPending) return <LoadingCovers label="Loading audiobooks" />
   if (isLoadingError) return <RetryNotice message="Audiobooks could not be loaded." retry={refetch} />
   if (data.data.length === 0) {
     return <PageMessage>No audiobooks yet. They appear here after a library scan.</PageMessage>

@@ -12,6 +12,14 @@ export const podcastsSidebar: MediaSidebarSchema = {
         { id: 'podcasts-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/podcasts' } },
       ],
     },
+    {
+      id: 'podcasts-library',
+      label: 'Library',
+      type: 'navigation',
+      items: [
+        { id: 'podcasts-shows', type: 'page_link', label: 'All Shows', icon: 'podcast', config: { route: '/podcasts/shows' } },
+      ],
+    },
     yoursSection('podcasts'),
   ],
 }

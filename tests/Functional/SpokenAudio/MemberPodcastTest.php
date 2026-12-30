@@ -89,6 +89,14 @@ final class MemberPodcastTest extends TestCase
         self::assertSame(['position' => null, 'finishedAt' => null, 'speed' => null, 'updatedAt' => null], $detail['listening']);
     }
 
+    public function testTheTimeOfAFileIsNoDayForMembers(): void
+    {
+        $episode = $this->episode($this->show($this->library, 'Harbour Talk'), 'The Old Pier', '2026-12-01', source: DateSource::File);
+
+        self::assertSame([null, 2026], [$this->read($this->path($episode))['publishedOn'], $this->read(self::EPISODES)[0]['year']]);
+        self::assertNull($this->read(self::EPISODES)[0]['publishedOn']);
+    }
+
     public function testAShowTurnedToOldestFirstStaysSoForTheMemberOnEveryDevice(): void
     {
         $show = $this->show($this->library, 'Harbour Talk', ['2026-03-01', '2026-03-15', '2026-03-08']);

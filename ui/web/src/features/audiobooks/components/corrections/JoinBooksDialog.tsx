@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import styled from 'styled-components'
+import { lengthText } from '@/features/spoken-audio/lib/listening'
 import { Choice, Choices } from '@/shared/components/corrections/Choices'
 import { Field, Hint } from '@/shared/components/corrections/correction-styles'
 import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
@@ -10,7 +11,6 @@ import { textRole } from '@/shared/theme'
 import { ContentText, ContentTextList } from '@/shared/typography'
 import { useAudiobooks, useJoinBooks } from '../../api/hooks'
 import type { BookSummary } from '../../api/types'
-import { lengthText } from '../../lib/listening'
 import { BookCover } from '../BookCover'
 
 const SEARCH_DELAY_MS = 200

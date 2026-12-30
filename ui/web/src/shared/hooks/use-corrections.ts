@@ -19,3 +19,11 @@ export function useCorrections<T>(fallback: () => HTMLElement | null) {
     },
   }
 }
+
+/** The heading of the page, for a correction that took the card away from which it was opened. */
+export function pageHeading(): HTMLElement | null {
+  const heading = document.querySelector<HTMLElement>('main h1')
+  if (heading) heading.tabIndex = -1
+
+  return heading
+}

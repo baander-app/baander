@@ -1,0 +1,53 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { isStarted } from '@/features/spoken-audio/lib/listening'
+import type { ListeningState } from '@/features/spoken-audio/types'
+import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
+import { podcastKeys } from '../query-keys'
+import type { ContinuedEpisode, Episode, EpisodeDetail, ShowChoice, ShowDetail } from './types'
+
+const EPISODE_LISTS = /^\/api\/podcasts\/(?:shows\/[^/]+\/)?episodes$/
+
+function pathOf(queryKey: readonly unknown[]): string {
+  return typeof queryKey[0] === 'string' ? queryKey[0] : ''
+}
+
+/** Shows a member's new place or finished mark wherever the episode is cached, before any list is read again. */
+export function applyListeningState(client: QueryClient, episodeId: string, listening: ListeningState): void {
+  const withState = <T extends Episode>(episode: T): T => (
+    episode.publicId === episodeId ? { ...episode, listening } : episode
+  )
+
+  client.setQueriesData<ItemResponse<EpisodeDetail>>(
+    { queryKey: podcastKeys.episode(episodeId), exact: true },
+    answer => answer && { ...answer, data: withState(answer.data) },
+  )
+  client.setQueriesData<PageResponse<Episode>>(
+    { predicate: ({ queryKey }) => EPISODE_LISTS.test(pathOf(queryKey)) },
+    answer => answer && { ...answer, data: answer.data.map(withState) },
+  )
+  client.setQueriesData<PageResponse<ContinuedEpisode>>(
+    { predicate: ({ queryKey }) => pathOf(queryKey) === '/api/user/continue-listening/episodes' },
+    answer => answer && {
+      ...answer,
+      data: answer.data.filter(({ publicId }) => publicId !== episodeId || isStarted(listening)).map(withState),
+    },
+  )
+}
+
+export function applyShowChoice(client: QueryClient, showId: string, choice: ShowChoice): void {
+  client.setQueriesData<ItemResponse<ShowDetail>>(
+    { queryKey: podcastKeys.show(showId), exact: true },
+    answer => answer && { ...answer, data: { ...answer.data, choice } },
+  )
+}
+
+export function invalidatePodcasts(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => {
+      const path = pathOf(queryKey)
+      return path.startsWith('/api/podcasts/')
+        || path.startsWith('/api/admin/podcasts/')
+        || path === '/api/user/continue-listening/episodes'
+    },
+  })
+}

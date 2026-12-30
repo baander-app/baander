@@ -5,6 +5,8 @@ import { ArtistDetailsPanel } from './panels/ArtistDetailsPanel'
 import { SongPreviewPanel } from '@/features/catalog/components/panels/SongPreviewPanel'
 import { InfoPanel } from '@/features/catalog/components/metadata/InfoPanel'
 import { BookDetailsPanel } from '@/features/audiobooks/components/BookDetailsPanel'
+import { EpisodeDetailsPanel } from '@/features/podcasts/components/EpisodeDetailsPanel'
+import { ShowDetailsPanel } from '@/features/podcasts/components/ShowDetailsPanel'
 import { MoviePreviewPanel } from '@/features/movies/components/MoviePreviewPanel'
 import { IssueDetailsPanel } from '@/features/reading/components/IssueDetailsPanel'
 import { textRole } from '@/shared/theme'
@@ -73,6 +75,14 @@ export function DetailsTab() {
 
   if (selectedItem.type === 'audiobook') {
     return <BookDetailsPanel bookId={selectedItem.publicId} />
+  }
+
+  if (selectedItem.type === 'podcast-show') {
+    return <ShowDetailsPanel showId={selectedItem.publicId} />
+  }
+
+  if (selectedItem.type === 'podcast-episode') {
+    return <EpisodeDetailsPanel episodeId={selectedItem.publicId} />
   }
 
   if (selectedItem.type === 'song') {

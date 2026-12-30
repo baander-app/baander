@@ -4,6 +4,7 @@ import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { SearchResults } from '../components/SearchResults'
 import { AudiobookSearchResults } from '@/features/audiobooks/components/search/AudiobookSearchResults'
+import { PodcastSearchResults } from '@/features/podcasts/components/search/PodcastSearchResults'
 import { MoviesSearchResults } from '@/features/movies/components/MoviesSearchResults'
 import { ReadingSearchResults } from '@/features/reading/components/search/ReadingSearchResults'
 import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
@@ -58,16 +59,18 @@ const EmptyText = styled.p`
 const SCOPE_LABELS: Record<string, string> = MEDIA_TYPE_LABELS
 
 /** The media types that have a search of their own; the others search music. */
-const OWN_SCOPES: readonly MediaType[] = ['movies', 'audiobooks', 'ebooks']
+const OWN_SCOPES: readonly MediaType[] = ['movies', 'podcasts', 'audiobooks', 'ebooks']
 
 const SCOPE_FIELDS: Record<string, string> = {
   movies: 'Search movies',
+  podcasts: 'Search podcasts',
   audiobooks: 'Search audiobooks',
   ebooks: 'Search titles and issues',
 }
 
 const SCOPE_INVITATIONS: Record<string, string> = {
   movies: 'Search movies, people, franchises, and your collections.',
+  podcasts: 'Search podcast shows and episodes by title or author.',
   audiobooks: 'Search audiobooks by title, series, author or narrator.',
   ebooks: 'Search magazines and newspapers by title, and their issues by date, week or number.',
 }
@@ -127,6 +130,7 @@ export function SearchPage() {
           <>
             {includesMovies ? <MoviesSearchResults query={query} containerRef={content} /> : null}
             {includesMusic ? <SearchResults query={query} /> : null}
+            {includes('podcasts') ? <PodcastSearchResults query={query} /> : null}
             {includes('audiobooks') ? <AudiobookSearchResults query={query} /> : null}
             {includes('ebooks') ? <ReadingSearchResults query={query} /> : null}
           </>

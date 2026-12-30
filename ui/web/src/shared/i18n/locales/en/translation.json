@@ -283,7 +283,7 @@
       "seekInChapter": "Seek in the chapter",
       "seek": "Seek",
       "timeOf": "{{time}} of {{length}}",
-      "wholeTime": "Time in the whole book",
+      "wholeTime": "Time from the beginning",
       "preparing": "Preparing…",
       "speed": {
         "title": "Speed",

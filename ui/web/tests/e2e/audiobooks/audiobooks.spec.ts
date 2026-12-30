@@ -1,22 +1,13 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { reachLoopback } from './loopback'
 import { LONG_BOOK, OTHER_BOOK, serveSampleBooks } from './sample-books'
 
 const BOOK_PATH = `/audiobooks/books/${LONG_BOOK}`
 const PHONE = { width: 390, height: 844 }
 
-// WebKit cannot map a host name to the loopback, so its fixture requests are answered from the loopback server.
 test.beforeEach(async ({ context, baseURL }, testInfo) => {
   if (testInfo.project.name === 'webkit') await reachLoopback(context, baseURL!)
 })
-
-async function reachLoopback(context: BrowserContext, baseURL: string) {
-  const fixture = new URL(baseURL)
-  await context.route(url => url.host === fixture.host, async route => {
-    const target = new URL(route.request().url())
-    target.hostname = '127.0.0.1'
-    await route.fulfill({ response: await route.fetch({ url: target.href }) })
-  })
-}
 
 const chapters = (page: Page) => page.getByRole('list', { name: 'Chapters' })
 const chapter = (page: Page, number: number) => chapters(page).getByRole('button', { name: new RegExp(`^Stretch ${number} `) })
@@ -57,7 +48,7 @@ test('opens 600 chapters at the place of the member and draws only those in sigh
   await expect(chapter(page, 402)).toBeFocused()
   await expect(chapter(page, 402)).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Enter')
-  expect(await played(page)).toBe(`${LONG_BOOK} from ${20 * 3600 + 180}`)
+  expect(await played(page)).toBe(`book ${LONG_BOOK} from ${20 * 3600 + 180}`)
 })
 
 test('goes on with a started book, and takes it off the shelf once it is marked as finished', async ({ page }) => {
@@ -65,7 +56,7 @@ test('goes on with a started book, and takes it off the shelf once it is marked 
   await page.goto('/audiobooks')
   const shelf = page.getByRole('region', { name: 'Continue Listening' })
   await shelf.getByRole('button', { name: 'Continue The Long Road by Nora Ellis' }).click()
-  expect(await played(page)).toBe(`${LONG_BOOK} from where it stopped`)
+  expect(await played(page)).toBe(`book ${LONG_BOOK} from where it stopped`)
 
   await shelf.getByRole('article', { name: 'The Long Road by Nora Ellis' }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Mark as finished' }).click()

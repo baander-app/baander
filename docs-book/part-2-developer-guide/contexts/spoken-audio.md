@@ -150,7 +150,7 @@ A show whose folder another one took has no folder (`folder` is null) until an i
 
 ### Order and dates
 
-`published_at` orders the episodes of all shows. Within a show the day comes first (`published_on`, as the source states it, whatever its time zone), then season, number and time. When the date of one episode is a year alone or the time of its file, the days are left out of the order of the whole show. The time of a file is taken once and stays when the file changes.
+`published_at` orders the episodes of all shows. Within a show the day comes first (`published_on`, as the source states it, whatever its time zone), then season, number and time. When the date of one episode is a year alone or the time of its file, the days are left out of the order of the whole show. The time of a file is taken once and stays when the file changes. The members' routes answer no day (`publishedOn` is null) for such an episode, only the year. The administrators' routes answer the day of the file with its source (`dateSource`).
 
 ### Covers
 

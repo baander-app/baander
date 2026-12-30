@@ -1,4 +1,4 @@
-import { useMemo, type ElementType, type HTMLAttributes } from 'react';
+import { useMemo, type ElementType, type HTMLAttributes, type ReactNode } from 'react';
 import styled from 'styled-components';
 import { useInterfaceLanguage } from '@/shared/i18n';
 import { textRole, type TextRole } from '@/shared/theme';
@@ -14,6 +14,8 @@ export interface ContentTextProps extends Omit<HTMLAttributes<HTMLElement>, 'chi
   readonly language?: string | null;
   /** The element to render; a span by default. */
   readonly element?: ElementType;
+  /** What to show of the text, such as the same text with its addresses as links; the text itself by default. */
+  readonly children?: ReactNode;
 }
 
 const Text = styled.span<{ $role: TextRole }>`
@@ -25,7 +27,7 @@ const Text = styled.span<{ $role: TextRole }>`
  * characters call for. Always writing `lang` keeps an item from inheriting another
  * item's language; `data-script` appears only when a script rule applies.
  */
-export function ContentText({ textRole: role, text, language, element, ...attributes }: ContentTextProps) {
+export function ContentText({ textRole: role, text, language, element, children = text, ...attributes }: ContentTextProps) {
   const interfaceLanguage = useInterfaceLanguage();
   const { lang, tokens } = useMemo(() => {
     const profile = scriptProfile(text);
@@ -38,7 +40,7 @@ export function ContentText({ textRole: role, text, language, element, ...attrib
 
   return (
     <Text {...attributes} as={element} $role={role} lang={lang} data-script={tokens || undefined}>
-      {text}
+      {children}
     </Text>
   );
 }

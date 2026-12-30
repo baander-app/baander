@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ComponentType } from 'react'
 import styled from 'styled-components'
 import { Field, Hint } from '@/shared/components/corrections/correction-styles'
 import { CorrectionDialog, type CorrectionProps } from '@/shared/components/corrections/CorrectionDialog'
 import { Input } from '@/shared/components/ui/input'
-import { useChooseBookCover } from '../../api/hooks'
-import type { BookSummary } from '../../api/types'
-import { BookCover } from '../BookCover'
+import type { CoverProps } from './SpokenCover'
 
-const Preview = styled(BookCover)`
+const Preview = styled.div`
   justify-self: center;
   width: min(100%, 14rem);
+  overflow: hidden;
   border-radius: var(--radius-lg);
 `
 
@@ -22,9 +21,16 @@ interface ChosenPicture {
   address: string
 }
 
-export function ChooseCoverDialog({ book, ...dialog }: CorrectionProps & { book: BookSummary }) {
+interface ChooseCoverDialogProps extends CorrectionProps {
+  /** The name of the book or the show. */
+  title: string
+  coverUrl: string | null
+  cover: ComponentType<CoverProps>
+  choose: (picture: File) => Promise<unknown>
+}
+
+export function ChooseCoverDialog({ title, coverUrl, cover: Cover, choose, ...dialog }: ChooseCoverDialogProps) {
   const [picture, setPicture] = useState<ChosenPicture | null>(null)
-  const choose = useChooseBookCover()
 
   useEffect(() => () => {
     if (picture) URL.revokeObjectURL(picture.address)
@@ -38,12 +44,12 @@ export function ChooseCoverDialog({ book, ...dialog }: CorrectionProps & { book:
     <CorrectionDialog
       {...dialog}
       title="Choose cover"
-      description={`“${book.title}” keeps this cover, whatever pictures the files have at the next scan.`}
+      description={`“${title}” keeps this cover, whatever pictures the files have at the next scan.`}
       submitLabel="Save cover"
       ready={picture !== null}
-      save={() => picture ? choose.mutateAsync({ bookId: book.publicId, picture: picture.file }) : Promise.resolve()}
+      save={() => picture ? choose(picture.file) : Promise.resolve()}
     >
-      <Preview source={picture?.address ?? book.coverUrl} />
+      <Preview><Cover source={picture?.address ?? coverUrl} /></Preview>
       <Field>
         Picture
         <PictureInput

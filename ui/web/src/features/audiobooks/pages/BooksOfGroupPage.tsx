@@ -1,4 +1,7 @@
 import { Navigate, useParams } from 'react-router-dom'
+import { BackButton } from '@/features/spoken-audio/components/BackButton'
+import { Fact, Header, Names, Title } from '@/features/spoken-audio/components/header-styles'
+import { LoadingCovers } from '@/features/spoken-audio/components/LoadingCovers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { Page, PageMessage } from '@/shared/components/page-layout'
@@ -6,10 +9,7 @@ import { Pager } from '@/shared/components/pager'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { useAudiobooks } from '../api/hooks'
 import { AuthorLinks } from '../components/AuthorLinks'
-import { BackButton } from '../components/BackButton'
 import { BookCard } from '../components/BookCard'
-import { Fact, Header, Names, Title } from '../components/header-styles'
-import { LoadingBooks } from '../components/LoadingBooks'
 import { AUTHORS_ROUTE, SERIES_ROUTE } from '../lib/audiobook-routes'
 import { bookCountText } from '../lib/book-text'
 import type { BookListParams } from '../query-keys'
@@ -28,7 +28,7 @@ function BooksOfGroup({ name, home, listed, none }: BooksOfGroupProps) {
   const outside = beyond(books.data?.meta)
 
   function renderBooks() {
-    if (books.isPending) return <LoadingBooks label="Loading audiobooks" />
+    if (books.isPending) return <LoadingCovers label="Loading audiobooks" />
     if (books.isLoadingError) return <RetryNotice message="Audiobooks could not be loaded." retry={books.refetch} />
     if (books.data.data.length === 0) return <PageMessage role="status">{none}</PageMessage>
 

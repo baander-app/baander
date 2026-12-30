@@ -21,7 +21,7 @@ use OpenApi\Spec as OA;
             properties: ['publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN), 'title' => new OA\Schema(type: 'string')],
             required: ['publicId', 'title'],
         ),
-        'publishedOn' => new OA\Schema(type: 'string', format: 'date', nullable: true, description: 'The day on which it came out; null when only the year is known'),
+        'publishedOn' => new OA\Schema(type: 'string', format: 'date', nullable: true, description: 'The day on which it came out; null when only the year is known. A member gets null also when only the time of the file tells it, which is uncertain'),
         'year' => new OA\Schema(type: 'integer'),
         'season' => new OA\Schema(type: 'integer', nullable: true, minimum: 0),
         'number' => new OA\Schema(type: 'integer', nullable: true, minimum: 0),

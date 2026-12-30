@@ -1,58 +1,27 @@
-import { useEffect } from 'react'
-import { Pause, Play } from 'lucide-react'
 import { useParams } from 'react-router-dom'
 import styled from 'styled-components'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import { BackButton } from '@/features/spoken-audio/components/BackButton'
+import { ChapterList } from '@/features/spoken-audio/components/ChapterList'
+import { FinishedMark } from '@/features/spoken-audio/components/FinishedMark'
+import { Fact, Names, Title } from '@/features/spoken-audio/components/header-styles'
+import { LoadingItem } from '@/features/spoken-audio/components/LoadingItem'
+import { HeaderActions, ItemHeader, ItemLayout } from '@/features/spoken-audio/components/page-styles'
+import { PlayButton } from '@/features/spoken-audio/components/PlayButton'
+import { useDetailsBeside } from '@/features/spoken-audio/hooks/use-details-beside'
+import { useCurrentChapter } from '@/features/spoken-audio/hooks/use-played-item'
+import { isFinished, leftText, lengthText } from '@/features/spoken-audio/lib/listening'
 import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { Page, PageMessage, TextLink } from '@/shared/components/page-layout'
 import { Button } from '@/shared/components/ui/button'
-import { Skeleton } from '@/shared/components/ui/skeleton'
 import { useAudiobook } from '../api/hooks'
 import type { AudiobookDetail } from '../api/types'
 import { AuthorLinks } from '../components/AuthorLinks'
-import { BackButton } from '../components/BackButton'
 import { BookCover } from '../components/BookCover'
-import { ChapterList } from '../components/ChapterList'
-import { FinishedMark } from '../components/FinishedMark'
-import { Fact, Header, Names, Title } from '../components/header-styles'
-import { useCurrentChapter, usePlayAction } from '../hooks/use-played-book'
+import { usePlayAction } from '../hooks/use-played-book'
 import { BOOKS_ROUTE } from '../lib/audiobook-routes'
-import { isFinished, leftText, lengthText } from '../lib/listening'
 import { playAudiobook } from '../services/play-audiobook'
-
-/** The header stays in its place while the chapters scroll below it. */
-const BookLayout = styled.div`
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-width: 0;
-  container-type: inline-size;
-`
-
-const BookHeader = styled(Header)`
-  flex-shrink: 0;
-  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-sm);
-
-  @container (max-width: 32rem) {
-    flex-wrap: wrap;
-  }
-`
-
-/** In a narrow page the buttons stand below the names, which need the line. */
-const Actions = styled.div`
-  display: flex;
-  gap: var(--space-sm);
-
-  @container (max-width: 32rem) {
-    flex-basis: 100%;
-    padding-inline-start: var(--space-sm);
-
-    > :last-child {
-      flex: 1;
-    }
-  }
-`
 
 const Cover = styled(BookCover)`
   flex-shrink: 0;
@@ -64,29 +33,15 @@ const Notice = styled.div`
   padding: 0 var(--space-lg);
 `
 
-const LoadingRow = styled(Skeleton)`
-  height: 2.5rem;
-  margin: 0 var(--space-md) var(--space-sm);
-`
-
-/** Shows the book in the details beside the page while they are open, and leaves closed ones closed. */
-function useDetailsBeside(bookId: string) {
-  useEffect(() => {
-    const { isOpen, setSelectedItem } = useContextPanelStore.getState()
-    if (isOpen) setSelectedItem({ type: 'audiobook', publicId: bookId }, { focus: false })
-  }, [bookId])
-}
-
 function OpenedBook({ book }: { book: AudiobookDetail }) {
   const { publicId, title, authors, chapters, listening } = book
   const showDetails = useContextPanelStore(state => state.setSelectedItem)
   const play = usePlayAction(book)
   const currentChapter = useCurrentChapter(book)
-  const PlayIcon = play.label === 'Pause' ? Pause : Play
 
   return (
     <>
-      <BookHeader>
+      <ItemHeader>
         <BackButton home={BOOKS_ROUTE} />
         <Cover source={book.coverUrl} />
         <Names>
@@ -94,14 +49,11 @@ function OpenedBook({ book }: { book: AudiobookDetail }) {
           <span><AuthorLinks authors={authors} /></span>
           {isFinished(listening) ? <FinishedMark /> : <Fact>{leftText(book) ?? lengthText(book.durationMs)}</Fact>}
         </Names>
-        <Actions>
+        <HeaderActions>
           <Button variant="ghost" onClick={() => showDetails({ type: 'audiobook', publicId })}>Details</Button>
-          <Button onClick={play.run}>
-            <PlayIcon size={14} fill="currentColor" aria-hidden="true" />
-            {play.label}
-          </Button>
-        </Actions>
-      </BookHeader>
+          <PlayButton action={play} />
+        </HeaderActions>
+      </ItemHeader>
       {chapters.length > 0 ? (
         <ChapterList
           chapters={chapters}
@@ -113,21 +65,10 @@ function OpenedBook({ book }: { book: AudiobookDetail }) {
   )
 }
 
-function LoadingBook() {
-  return (
-    <div role="status" aria-label="Loading audiobook">
-      <BookHeader as="div">
-        <Skeleton style={{ width: '20rem', height: '2.5rem' }} />
-      </BookHeader>
-      {[0, 1, 2, 3, 4, 5, 6, 7].map(index => <LoadingRow key={index} />)}
-    </div>
-  )
-}
-
 export function BookPage() {
   const { bookId = '' } = useParams<{ bookId: string }>()
   const book = useAudiobook(bookId)
-  useDetailsBeside(bookId)
+  useDetailsBeside('audiobook', bookId)
 
   if (isGone(book.error)) {
     return (
@@ -139,12 +80,12 @@ export function BookPage() {
   }
 
   return (
-    <BookLayout>
+    <ItemLayout>
       {book.data && <OpenedBook key={bookId} book={book.data.data} />}
-      {book.isPending && <LoadingBook />}
+      {book.isPending && <LoadingItem label="Loading audiobook" />}
       {book.isLoadingError && (
         <Page><RetryNotice message="The audiobook could not be loaded." retry={book.refetch} /></Page>
       )}
-    </BookLayout>
+    </ItemLayout>
   )
 }

@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
+import { isStarted } from '@/features/spoken-audio/lib/listening'
 import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
-import { isStarted } from '../lib/listening'
 import { audiobookKeys } from '../query-keys'
 import type { Audiobook, AudiobookDetail, ListeningState } from './types'
 
