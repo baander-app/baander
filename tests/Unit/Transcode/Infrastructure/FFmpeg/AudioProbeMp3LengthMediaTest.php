@@ -59,8 +59,22 @@ final class AudioProbeMp3LengthMediaTest extends TestCase
         $probe = $this->adapter()->probeAudio($this->samples . '/id3-chapters.mp3');
 
         self::assertSame(12.0, $probe->length());
-        self::assertSame(['Harbour', 'Ferry', 'Lamp Room'], array_column($probe->chapters, 'title'));
         self::assertSame(1, $this->calls());
+    }
+
+    /** A list of them would pass the bounded output of the probe, and the import then calls the file damaged. */
+    public function testAFileWithThousandsOfChaptersIsProbed(): void
+    {
+        $frames = '';
+        for ($index = 0; $index < 10_000; ++$index) {
+            $id = "c{$index}\0";
+            $frames .= 'CHAP' . pack('Nn', strlen($id) + 16, 0) . $id . pack('N4', $index, $index + 1, 0xFFFFFFFF, 0xFFFFFFFF);
+        }
+        $size = strlen($frames);
+        $tag = "ID3\x03\0\0" . pack('C4', $size >> 21 & 127, $size >> 14 & 127, $size >> 7 & 127, $size & 127) . $frames;
+        file_put_contents($this->folder . '/book.mp3', $tag . file_get_contents($this->samples . '/no-length.mp3'));
+
+        self::assertEqualsWithDelta(12.0, $this->adapter()->probeAudio($this->folder . '/book.mp3')->length(), 0.1);
     }
 
     private function adapter(): FFprobeAdapter

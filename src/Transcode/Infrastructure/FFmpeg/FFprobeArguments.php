@@ -10,11 +10,10 @@ namespace App\Transcode\Infrastructure\FFmpeg;
  */
 final class FFprobeArguments
 {
-    /** The entries AudioProbeResult reads. */
+    /** The entries AudioProbeResult reads. Its chapters are not among them: Bånder's own readers have those, and a file can hold thousands. */
     private const string AUDIO_ENTRIES = 'format=format_name,duration,start_time'
         . ':stream=index,codec_type,codec_name,channels,sample_rate,bit_rate,duration'
-        . ':stream_disposition=default'
-        . ':chapter=start_time,end_time:chapter_tags=title';
+        . ':stream_disposition=default';
 
     /**
      * The entries VideoProbeResult and CopySourceTiming read. The Matroska `DURATION` stream tag

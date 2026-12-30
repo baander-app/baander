@@ -94,20 +94,6 @@ final class AudioProbeResultTest extends TestCase
         self::assertNull($emptySpan->length());
     }
 
-    public function testChaptersAreInTheOrderOfTimeAndEndWithTheAudio(): void
-    {
-        $probe = AudioProbeResult::fromProbeOutput([
-            'format' => ['format_name' => 'mp3', 'start_time' => '0.046'],
-            'streams' => [['index' => 0, 'codec_type' => 'audio', 'codec_name' => 'mp3', 'duration' => '12.0']],
-            'chapters' => [
-                ['start_time' => '4.0', 'end_time' => '15.0', 'tags' => ['title' => 'Ferry']],
-                ['start_time' => '0.0', 'end_time' => '4.0', 'tags' => ['title' => 'Harbour']],
-            ],
-        ]);
-
-        self::assertSame([['start' => 0.0, 'end' => 4.0, 'title' => 'Harbour'], ['start' => 4.0, 'end' => 12.0, 'title' => 'Ferry']], $probe->chapters);
-    }
-
     /** The encoder's delay that a length header names moves the first packet past zero. */
     public function testOnlyAnMp3ThatBeginsAtZeroHasAnEstimatedLength(): void
     {

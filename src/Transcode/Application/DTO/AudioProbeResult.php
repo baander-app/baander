@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\DTO;
 
-use App\Transcode\Domain\ValueObject\ProbedChapters;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 #[Exclude]
@@ -17,7 +16,6 @@ final readonly class AudioProbeResult
      * @param ?float $duration the selected stream's own duration, never one taken from the container
      * @param ?float $containerDuration the container's duration as ffprobe reports it; for Matroska this is the end timestamp
      * @param ?float $containerStartTime the container's first timestamp
-     * @param list<array{start: float, end: float, title: string}> $chapters in the order of time and within the length
      */
     public function __construct(
         public string $containerFormat,
@@ -29,7 +27,6 @@ final readonly class AudioProbeResult
         public ?float $duration = null,
         public ?float $containerDuration = null,
         public ?float $containerStartTime = null,
-        public array $chapters = [],
     ) {
         if ($containerFormat === '' || $streamIndex < 0 || $codec === '' || $codec === 'unknown') {
             throw new \UnexpectedValueException('Audio probe requires an identified container, codec and absolute stream index.');
@@ -99,7 +96,6 @@ final readonly class AudioProbeResult
             $duration,
             self::positiveSeconds($format['duration'] ?? null),
             is_numeric($format['start_time'] ?? null) ? (float) $format['start_time'] : null,
-            ProbedChapters::normalize($raw['chapters'] ?? [], 0.0, $duration ?? 0.0),
         );
     }
 

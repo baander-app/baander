@@ -18,12 +18,12 @@ final class FFprobeArgumentsTest extends TestCase
         "noise=amount=0:drop='lt(pts,0)*lte(pts+duration,0)',setts=pts='max(PTS,0)':dts='max(DTS,0)':duration='DURATION+min(PTS,0)'",
     ];
 
-    public function testAudioProbeNamesTheContainerStreamAndChapterEntriesAndNoTagOfTheFile(): void
+    public function testAudioProbeNamesTheContainerAndStreamEntriesAndNoTagOfTheFile(): void
     {
         self::assertSame(
             ['/custom/ffprobe', '-threads', '2', '-v', 'error', '-print_format', 'json', '-show_entries',
                 'format=format_name,duration,start_time:stream=index,codec_type,codec_name,channels,sample_rate,bit_rate,duration'
-                . ':stream_disposition=default:chapter=start_time,end_time:chapter_tags=title',
+                . ':stream_disposition=default',
                 '-format_whitelist', 'mp3,flac,ogg,wav,aac,mov,asf,aiff', '-protocol_whitelist', 'file', '-i', '/audio with spaces.aac'],
             FFprobeArguments::audio('/audio with spaces.aac', '/custom/ffprobe'),
         );
