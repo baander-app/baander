@@ -1,13 +1,13 @@
 import QtQuick
 
-/** What a sidebar can list for the six media types, and how its items look and open. */
+/** What a sidebar can list for each media type, and how its items look and open. */
 QtObject {
     id: root
 
-    readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "concerts", "ebooks"]
+    readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "audiobooks", "concerts", "ebooks"]
     readonly property var mediaLabels: ({
         music: "Music", movies: "Movies", tv: "TV",
-        podcasts: "Podcasts", concerts: "Concerts", ebooks: "Reading"
+        podcasts: "Podcasts", audiobooks: "Audiobooks", concerts: "Concerts", ebooks: "Reading"
     })
     readonly property var iconOptions: [
         "home", "browse", "albums", "artists", "songs", "genres", "playlists", "favorites",
@@ -41,7 +41,6 @@ QtObject {
         case "tag": return "genres"
         case "star": return "favorites"
         case "sparkles": return "recommended"
-        case "book":
         case "book-open": return "ebooks"
         default: return String(name || "browse")
         }

@@ -15,6 +15,7 @@ Rectangle {
     readonly property alias decodedSize: picture.decodedSize
     readonly property alias hasImage: picture.ready
     readonly property alias hasRoundCorner: picture.hasRoundCorner
+    readonly property alias covers: picture.covers
 
     implicitWidth: 48
     implicitHeight: 48

@@ -29,7 +29,7 @@ Item {
     readonly property var mediaTypes: typesRead.value ? typesRead.value.types : []
     readonly property var mediaIcons: ({
         music: "music", movies: "movies", tv: "tv",
-        podcasts: "podcasts", concerts: "concerts", ebooks: "ebooks"
+        podcasts: "podcasts", audiobooks: "audiobook", concerts: "concerts", ebooks: "ebooks"
     })
 
     /** What `name` of the client core answers without asking the server, or null without a client. */

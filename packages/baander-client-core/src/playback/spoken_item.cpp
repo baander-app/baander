@@ -29,6 +29,11 @@ std::optional<SpokenItem::Chapter> chapterFrom(const Json &json)
 
 } // namespace
 
+std::string chapterName(const std::string &title, int number)
+{
+    return title.empty() ? "Chapter " + std::to_string(number) : title;
+}
+
 SpokenItem::Place SpokenItem::placeAt(double seconds) const
 {
     const auto next = std::ranges::upper_bound(files, seconds, std::ranges::less(), &File::start);
@@ -62,8 +67,7 @@ SpokenItem::Span SpokenItem::chapterAt(double seconds) const
 std::string SpokenItem::chapterName(int index) const
 {
     if (index < 0 || std::cmp_greater_equal(index, chapters.size())) return {};
-    const std::string &name = chapters[static_cast<std::size_t>(index)].title;
-    return name.empty() ? "Chapter " + std::to_string(index + 1) : name;
+    return client::chapterName(chapters[static_cast<std::size_t>(index)].title, index + 1);
 }
 
 double SpokenItem::previousChapter(double seconds) const

@@ -17,6 +17,8 @@ Item {
     /** Several covers in place of the one, as a `DesktopMosaic` shows them. */
     property var artworkSources: root.artworkSource.length > 0 ? [root.artworkSource] : []
     property bool artworkRound: false
+    /** The cover is as tall or as wide as its picture, and not cut to a square. */
+    property alias artworkWhole: artwork.whole
     /** A link before the subtitle, such as an album's artist. */
     property string linkText: ""
     default property alias actions: actionRow.data

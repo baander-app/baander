@@ -3,6 +3,7 @@
 #include "baander/client/app/admin_library_names.h"
 #include "baander/client/app/admin_operations_names.h"
 #include "baander/client/app/admin_people_names.h"
+#include "baander/client/app/audiobook_names.h"
 #include "baander/client/app/favorite_names.h"
 #include "baander/client/app/library_names.h"
 #include "baander/client/app/lyrics_names.h"
@@ -23,6 +24,7 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
 {
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
+    addAudiobookNames(names, loop, api, live);
     addFavoriteNames(names, loop, api, live);
     addLyricsNames(names, loop, api, live);
     addMusicNames(names, loop, api, live);

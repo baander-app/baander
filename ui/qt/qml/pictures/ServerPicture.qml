@@ -4,7 +4,7 @@ import QtQuick.Window
 
 /**
  * A cover, poster, still or photo that covers its item, decoded as large as it is shown and cut to the item's corners.
- * One that is shown `whole` leaves room beside it instead, and is not cut.
+ * One that is shown `whole` leaves room beside it instead, and is cut only when it has the shape of the item.
  * It draws nothing before the picture has loaded and when it fails; the item that holds it draws what stands in for it.
  * The desktop's components and those of the TV mode both contain this file.
  */
@@ -32,8 +32,10 @@ Item {
         Math.max(1, Math.round(width * root.sizeRatio)),
         Math.max(1, Math.round(height * root.sizeRatio)))
     readonly property bool hasRoundCorner: Math.max(root.topLeftRadius, root.topRightRadius, root.bottomLeftRadius, root.bottomRightRadius) > 0
+    /** No room is left beside the picture, but for a line of less than a pixel. */
+    readonly property bool covers: !root.whole || root.ready && root.width - picture.paintedWidth < 1 && root.height - picture.paintedHeight < 1
     /** `clip` cuts to a rectangle, so a shape filled with the image rounds the corners. The software renderer cannot fill one. */
-    readonly property bool rounded: root.hasRoundCorner && !root.whole && GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool rounded: root.hasRoundCorner && root.covers && GraphicsInfo.api !== GraphicsInfo.Software
 
     Image {
         id: picture

@@ -1,6 +1,7 @@
 #include "baander/client/library/search.h"
 
 #include "baander/client/base/text.h"
+#include "baander/client/library/audiobooks.h"
 #include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
@@ -84,6 +85,26 @@ std::string readingSearchMessage(const ResourceState &state, const Json &paramet
     const std::string words = searchedWords(parameters["q"].string());
     if (words.empty() || state.loading || state.failure || !state.value["issues"].empty()) return {};
     return state.value["titles"].empty() ? "No titles or issues for “" + words + "”." : "Add a date, a week or a number to find an issue.";
+}
+
+std::vector<SearchedList> audiobookSearch(const Json &parameters)
+{
+    const std::string words = searchedWords(parameters["q"].string());
+    const auto list = [&](const char *name, const char *path, const char *family, void (*describe)(Json &)) -> SearchedList {
+        return {name, {
+            .path = words.empty() ? "" : path,
+            .parameters = Json::object({{"q", words}, {"limit", parameters[name].integer(12)}}),
+            .families = {family},
+            .describeRow = describe,
+            .failure = "Audiobooks could not be searched.",
+        }};
+    };
+    return {
+        // The books have the member's place. A change of the catalog reaches this family too.
+        list("books", "/api/audiobooks", "activity", describeAudiobook),
+        list("authors", "/api/audiobooks/authors", "catalog", describeAudiobookGroup),
+        list("series", "/api/audiobooks/series", "catalog", describeAudiobookGroup),
+    };
 }
 
 ResourceRequest movieSearch()

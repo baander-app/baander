@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -22,32 +21,6 @@ Column {
 
     spacing: 14
 
-    component Heading: RowLayout {
-        id: heading
-        property string title: ""
-        property string linkText: ""
-        property alias linkName: headingLink.objectName
-        signal linked()
-
-        width: parent.width
-        spacing: 8
-
-        DesktopText {
-            Layout.fillWidth: true
-            text: heading.title
-            heading: true
-            typeRole: DesktopTheme.text.subtitle
-        }
-
-        DesktopButton {
-            id: headingLink
-            text: heading.linkText
-            variant: "link"
-            size: "sm"
-            onClicked: heading.linked()
-        }
-    }
-
     MediaStateView {
         id: stateView
         width: parent.width
@@ -62,7 +35,7 @@ Column {
         spacing: 10
         visible: root.found.titles.length > 0
 
-        Heading {
+        SectionHeading {
             title: "Titles"
             linkName: "searchAllTitlesLink"
             linkText: "All matching titles"
@@ -91,7 +64,7 @@ Column {
         spacing: 10
         visible: !stateView.active
 
-        Heading {
+        SectionHeading {
             visible: root.any
             title: "Issues"
             linkName: "searchPagesLink"

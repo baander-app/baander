@@ -3,7 +3,8 @@ import QtQuick
 
 /**
  * The item in the Details tab of the shell's context panel. The desktop shell assigns itself as
- * `host`; while no shell exists the calls do nothing. `kind` is `album`, `artist`, `song`, `movie` or `issue`.
+ * `host`; while no shell exists the calls do nothing. `kind` is `album`, `artist`, `song`, `movie`, `audiobook`
+ * or `issue`.
  *
  * `saved` announces that an administrator has changed an item of this kind there. A page that shows such items reads
  * them again.

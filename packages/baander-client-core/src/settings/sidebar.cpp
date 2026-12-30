@@ -94,6 +94,20 @@ Json readingSidebar()
     });
 }
 
+Json audiobooksSidebar()
+{
+    return Json::array({
+        section("audiobooks-quick-jump", "Quick Jump", "navigation", {
+            page("audiobooks-home", "Home", "home", "/audiobooks"),
+        }),
+        section("audiobooks-library", "Library", "navigation", {
+            page("audiobooks-books", "All Audiobooks", "book", "/audiobooks/books"),
+            page("audiobooks-authors", "Authors", "mic-2", "/audiobooks/authors"),
+            page("audiobooks-series", "Series", "layers", "/audiobooks/series"),
+        }),
+    });
+}
+
 /** A medium without pages beside its home. */
 Json homeSidebar(const std::string &mediaType)
 {
@@ -141,6 +155,7 @@ Json offeredMediaTypes(const Json &libraries)
 {
     Json types = Json::array({"music", "movies", "tv"});
     if (hasLibrary(libraries, "podcast")) types.append("podcasts");
+    if (hasLibrary(libraries, "audiobook")) types.append("audiobooks");
     if (hasLibrary(libraries, "publication")) types.append("ebooks");
     return types;
 }
@@ -148,7 +163,7 @@ Json offeredMediaTypes(const Json &libraries)
 Json filledMediaTypes(const Json &libraries)
 {
     static constexpr auto kLibraries = std::to_array<std::pair<std::string_view, std::string_view>>(
-        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}, {"ebooks", "publication"}});
+        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}, {"audiobooks", "audiobook"}, {"ebooks", "publication"}});
     Json types = Json::array();
     for (const auto &[type, library] : kLibraries) {
         if (hasLibrary(libraries, library)) types.append(type);
@@ -164,6 +179,7 @@ Json defaultSidebar(std::string_view mediaType)
     };
     if (mediaType == "movies") return with(moviesSidebar(), mediaType);
     if (mediaType == "tv") return with(tvSidebar(), mediaType);
+    if (mediaType == "audiobooks") return with(audiobooksSidebar(), mediaType);
     if (mediaType == "ebooks") return with(readingSidebar(), mediaType);
     if (mediaType == "podcasts" || mediaType == "concerts") return with(homeSidebar(std::string(mediaType)), mediaType);
     return with(musicSidebar(), "music");

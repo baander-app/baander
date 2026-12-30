@@ -208,7 +208,9 @@ bool ArrowGroup::passesOn(QQuickItem *item)
  */
 QQuickItem *ArrowGroup::entrance() const
 {
-    if (last_ && last_->isVisible() && last_->isEnabled()) return last_;
+    for (QQuickItem *stop : {last_.data(), first_.data()}) {
+        if (stop && stop->isVisible() && stop->isEnabled()) return stop;
+    }
     if (!page_) return nullptr;
     auto stops = stopsIn(scope_);
     stops.removeIf([this](const QQuickItem *stop) {

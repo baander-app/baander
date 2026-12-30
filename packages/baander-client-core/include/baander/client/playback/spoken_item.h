@@ -91,6 +91,9 @@ struct SpokenItem
     friend bool operator==(const SpokenItem &, const SpokenItem &) = default;
 };
 
+/** The title of a chapter, or its number, from 1 on, when nothing names it. */
+std::string chapterName(const std::string &title, int number);
+
 /** The two skips that a player offers, in seconds. */
 constexpr double kSkipBackSeconds = 15;
 constexpr double kSkipForwardSeconds = 30;

@@ -72,6 +72,11 @@ public:
 
     /** Tells of a change in these families, which are read again a moment later. */
     Q_INVOKABLE void change(const QStringList &families);
+    /**
+     * An operation that the application adds itself, such as the player's `spoken.start`. `function` gets the parameters
+     * and returns the value, or `{ refusal }` with a sentence.
+     */
+    Q_INVOKABLE void provide(const QString &name, const QJSValue &function);
     /** Takes part in parties, as an application that plays them does. It asks the server which party that is. */
     Q_INVOKABLE void followParty();
     /** What the live session says of a party, such as `{ type: "party.notice", sessionId, notice }`. */

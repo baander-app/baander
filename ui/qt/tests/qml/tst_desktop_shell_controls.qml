@@ -1111,9 +1111,12 @@ TestCase {
         const sidebar = f.shell.sidebar;
         tryCompare(sidebar.mediaRepeater, "count", 4);
         compare([0, 1, 2, 3].map(i => sidebar.mediaRepeater.itemAt(i).media), ["music", "movies", "tv", "podcasts"]);
-        f.shell.openMedia(3);
+        tryVerify(() => f.shell.routeView.currentScreen !== null);
+        f.shell.routeView.currentScreen.forceActiveFocus();
+        keyClick(Qt.Key_4, Qt.ControlModifier);
         compare(f.shell.router.path, "/podcasts");
-        f.shell.openMedia(4);
+        // The number of Reading, which this member is not offered.
+        keyClick(Qt.Key_6, Qt.ControlModifier);
         compare(f.shell.router.path, "/podcasts");
         f.shell.openShortcutsHelp();
         const chords = f.shell.shortcutsOverlay.groups.find(group => group.title === "Media type").entries;

@@ -118,7 +118,10 @@ Item {
                     }
                 }
 
-                ReadMark { visible: content.issue.isRead === true }
+                DoneMark {
+                    visible: content.issue.isRead === true
+                    text: "Read"
+                }
             }
 
             Flow {

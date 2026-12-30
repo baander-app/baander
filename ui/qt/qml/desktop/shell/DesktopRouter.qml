@@ -13,10 +13,10 @@ QtObject {
     /** Per history entry, what its page remembered; see `remember()`. */
     property var memories: [({})]
 
-    readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "concerts", "ebooks"]
+    readonly property var mediaTypes: ["music", "movies", "tv", "podcasts", "audiobooks", "concerts", "ebooks"]
     readonly property var mediaRoots: ({
         music: "/music", movies: "/movies", tv: "/tv",
-        podcasts: "/podcasts", concerts: "/concerts", ebooks: "/reading"
+        podcasts: "/podcasts", audiobooks: "/audiobooks", concerts: "/concerts", ebooks: "/reading"
     })
     readonly property string path: {
         const question = route.indexOf("?");

@@ -207,7 +207,7 @@ TestCase {
     function test_every_route_manifest_entry_loads_its_placeholder_screen() {        const f = createShell();
         const shell = f.shell;
         const routes = shell.routeView.routes;
-        compare(routes.length, 57);
+        compare(routes.length, 64);
         let staticCount = 0;
         for (let i = 0; i < routes.length; ++i) {
             const route = routes[i];

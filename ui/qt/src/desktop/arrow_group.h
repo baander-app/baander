@@ -24,6 +24,8 @@ class ArrowGroup : public QObject, public QQmlParserStatus
      * the part of it with the control that it goes to, which makes that control.
      */
     Q_PROPERTY(QQuickItem *page MEMBER page_)
+    /** The control that Tab goes to before any had the focus, such as the row where a person has stopped. */
+    Q_PROPERTY(QQuickItem *first MEMBER first_)
 
 public:
     using QObject::QObject;
@@ -51,6 +53,7 @@ private:
 
     QPointer<QQuickItem> scope_;
     QPointer<QQuickItem> page_;
+    QPointer<QQuickItem> first_;
     QPointer<QQuickWindow> window_;
     QPointer<QQuickItem> last_;
     /** The middle of `last_` in the scope when it lost the focus. */

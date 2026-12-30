@@ -2,7 +2,7 @@
 
 An audiobook library is a folder of audiobooks, each in one file or in many. Bånder finds out which files are one book, reads its title, authors, narrators, series and chapters, and keeps all of them together as one item with one length. Bånder never writes to the folder.
 
-Members listen to them in the web app under **Audiobooks**, which appears once they can open such a library. The desktop app and the Android app do not show audiobooks yet.
+Members listen to them in the web app and the desktop app under **Audiobooks**, which appears once they can open such a library. The Android app does not show audiobooks yet.
 
 ## Set up a library
 
@@ -81,7 +81,7 @@ A book whose files are gone is not listed. It returns, with its corrections, whe
 
 ## Corrections
 
-A correction changes Bånder's catalog and not the files, and it stays when the library is scanned again.
+Administrators correct books in the web app, in the desktop app or at the console. A correction changes Bånder's catalog and not the files, and it stays when the library is scanned again.
 
 | Correction | Command |
 |------------|---------|
@@ -90,7 +90,7 @@ A correction changes Bånder's catalog and not the files, and it stays when the 
 | Join two books that are one | [app:audiobook:join](../commands/app-audiobook-join.md) |
 | Make some files of a book a book of their own | [app:audiobook:split](../commands/app-audiobook-split.md) |
 
-[app:audiobook:list](../commands/app-audiobook-list.md) prints the public IDs that these commands take, and [app:audiobook:review](../commands/app-audiobook-review.md) lists files that cannot be played and books whose author nothing names.
+[app:audiobook:list](../commands/app-audiobook-list.md) prints the public IDs that these commands take, and [app:audiobook:review](../commands/app-audiobook-review.md) lists files that cannot be played and books whose author nothing names. The admin library page of both apps has the same list. There a book without a known author can also be left so.
 
 ## Listening
 

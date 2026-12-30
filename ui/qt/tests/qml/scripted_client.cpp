@@ -183,6 +183,17 @@ void ScriptedClient::change(const QStringList &families)
     tell("live.changed", families);
 }
 
+void ScriptedClient::provide(const QString &name, const QJSValue &function)
+{
+    registry_.addOperation(core::toCore(name), [this, function](const client::NamedCall &call, const client::Registry::Report &report) {
+        const client::Json value = parametersToCore(function.call({scriptOf(this, call.parameters)}).toVariant().toMap());
+        const auto refusal = value["refusal"].maybeString();
+        if (refusal) report(std::unexpected(client::failure("refused", *refusal)));
+        else report(client::NamedReply{.value = value});
+        return client::Connection();
+    });
+}
+
 void ScriptedClient::followParty()
 {
     party_.attach(session_.api(), session_.account().id, socket_);

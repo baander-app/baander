@@ -406,6 +406,10 @@ directory per layer, such as `tests/core`, and Qt Quick Tests in `tests/qml`.
 A Qt Quick Test that reads a layout before the frame that computes it fails now and then on a busy machine. Run the
 tests with `QT_QPA_UPDATE_IDLE_TIME=100`, which holds every frame back by 100 ms, to make it fail each time.
 
+That platform draws with Qt's software renderer, which does not clip an icon that lies wholly outside a list, and
+leaves the corners of pictures square. The app always draws with OpenGL, which does both. So take pictures of a page
+under Xvfb with `QT_QPA_PLATFORM=xcb` and `LIBGL_ALWAYS_SOFTWARE=1`.
+
 A QML `TestCase` is an invisible item. A page created inside it is invisible too: its `visible` bindings read
 false, and a check that something is hidden passes for the wrong reason. Give the page the window's
 `contentItem` as its parent, `testCase.Window.window.contentItem`.
@@ -959,16 +963,18 @@ button toggle full screen through the window's `FullScreen` visibility. The side
 media-type switcher, the navigation sections per media type, and a footer of one row with Settings, Admin when
 allowed, and the bell. The core gives the links of the footer (`sidebar.pinned`) and what the navigation shows of the
 saved sections (`sidebar.shown`); `ui/DESIGN.md` says what has its place where. The switcher shows the types of
-`library.mediaTypes`: music, movies and TV, and podcasts and Reading when the member has a library of them. The server
-has no libraries of concerts yet, so the switcher leaves those out. `Ctrl+1` and the numbers after it follow the
-same list. The sidebar collapses to a 56 px icon rail, which keeps every entry: the links become icons whose names
+`library.mediaTypes`: music, movies and TV, and podcasts, audiobooks and Reading when the member has a library of them.
+The server has no libraries of concerts yet, so the switcher leaves those out. `Ctrl` with a number opens a media type.
+The numbers are those of the web app (`DesktopShortcuts.mediaNumbers`), and a media type keeps its number when another
+one comes, so they do not follow the order of the switcher. The sidebar collapses to a 56 px icon rail, which keeps every entry: the links become icons whose names
 show on hover and on keyboard focus. Under `/admin` the sidebar switches to the Admin menu (Overview, Library,
 Security, Media, Radio and Analytics, plus Parties, Logs, Spans and Settings for super admins) with a Back to app link
 back to the active media root and the bell; the search field, media switcher and app footer links are hidden there.
 Television also lists the member's TV libraries, each a link to its shows, before the section "Yours" with the party
 rooms and the downloads. Below the sections `DesktopRecentItems` lists the five items of the media type that were
 played
-last and follows the live `activity` family; the server keeps recents for music and movies only. When the saved
+last and follows the live `activity` family; the server keeps recents for music and movies only. Audiobooks and Reading
+have their own places for what was begun, so the list is not there. When the saved
 sidebar configuration cannot be read, a notice above the default sections says why. Search and
 `DesktopRouter.searchPath()` navigate to `/search?q=...&scope=<media>`.
 
@@ -1028,10 +1034,10 @@ chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, 
 `F1`, `F6`, `F11`, `Ctrl+Shift+L`, `Ctrl+Shift+M`) also work in text fields. A new shortcut is one entry in
 `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
 sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
-forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over magazines and
-newspapers for a member who has some: it reads `search.music` and `search.reading` 200 ms after the last keystroke. An
-artist or album opens in the Details tab, a title or an issue on its page, and a song plays with the other results as the
-queue.
+forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over audiobooks,
+magazines and newspapers for a member who has some: it reads `search.music`, `search.audiobooks` and `search.reading`
+200 ms after the last keystroke. An artist or album opens in the Details tab, a book, a title or an issue on its page,
+and a song plays with the other results as the queue.
 
 `DesktopMenu` also opens `submenu` entries beside the main list; a menu taller than the window scrolls and shows an
 arrow where more entries are. `DesktopItemContextMenu` is the shared
@@ -1433,6 +1439,27 @@ for another device of the account.
 menu `entries` "Download…" and "Download with" the default preset, and carries them out in `trigger(id)`; a preset the
 server refuses with 409 opens the dialog with the server's reason. `DesktopVideoMenu` holds one as `download`, and
 `DesktopExtrasRow` one for its cards. Where `desktopDownloads` is absent, the entries are too.
+
+### Audiobooks
+
+The pages below `/audiobooks` are the start page with Continue Listening, all books, the authors, the series, the books
+of one author or series, and the page of a book with its chapters. They draw what the names of the client core that begin
+with `audiobooks.` read, and say of a book what these say. `AudiobookGroupsPage` and `AudiobookGroupPage` serve authors
+and series alike and take from the route which of them they show.
+
+- `AudiobookActions` holds what a member does with a book: playing with `spoken.start`, opening and marking it, and its
+  menu. While `AppController::nowPlaying` is the book, Play is Pause and the page marks the chapter that plays.
+- `AudiobookPage` opens at the chapter where the member stopped, and Back returns to the place it was left at. Tab
+  enters the list at the marked chapter (`ArrowGroup.first`).
+- `AudiobookDetails` is the book in the Details tab, for an administrator with its files.
+- `AudiobookCorrections` holds the dialog of an administrator's corrections. A page has one for the menus of its cards,
+  and "Audiobook reviews" in the Metadata tab of the admin library has one too. Joining and splitting take a second
+  step that says what stays.
+
+Audiobooks and Reading share the parts in `screens/media`: `PreviewCard`, `CorrectionDialog`, `CorrectionChoice`,
+`SectionHeading`, `DoneMark` and `MediaPager`. `ReviewSection` in `screens/admin/library` is the list of either.
+
+`SettingsSpeechSpeed` in the audio settings sets the speed of the books that have none of their own.
 
 ### Magazines and newspapers
 

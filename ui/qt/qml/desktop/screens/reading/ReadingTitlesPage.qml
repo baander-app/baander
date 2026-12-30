@@ -134,7 +134,7 @@ FocusScope {
                 }
             }
 
-            ReadingPager {
+            MediaPager {
                 id: pager
                 anchors.horizontalCenter: parent.horizontalCenter
                 read: titlesRead

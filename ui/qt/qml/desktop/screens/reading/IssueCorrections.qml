@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
@@ -36,10 +35,10 @@ Item {
     property string chosen: ""
 
     readonly property alias dialog: dialog
-    readonly property alias saveButton: saveButton
-    readonly property alias cancelButton: cancelButton
-    readonly property alias refusalText: refusalText
-    readonly property Item form: formLoader.item
+    readonly property Item saveButton: dialog.saveButton
+    readonly property Item cancelButton: dialog.cancelButton
+    readonly property Item refusalText: dialog.refusalText
+    readonly property Item form: dialog.formItem
 
     /** The designation as the client core has checked it. */
     readonly property var designationForm: {
@@ -94,7 +93,6 @@ Item {
     }
 
     function save() {
-        if (root.saving || !root.shownWords.ready) return;
         const issueId = root.issue.publicId;
         const requests = {
             correct: ["reading.correctIssue", { issueId: issueId, designation: root.issue.designation, fields: root.designation }],
@@ -118,90 +116,18 @@ Item {
     // Its answers come within the call, so they leave `busy` of the other one alone.
     ClientActions { id: checks; client: root.client }
 
-    DesktopPopup {
+    CorrectionDialog {
         id: dialog
         objectName: "issueCorrectionDialog"
-        accessibleName: root.shownWords.title
-        parent: Overlay.overlay
-        width: parent ? Math.min(480, parent.width - 48) : 480
-        x: parent ? Math.round((parent.width - width) / 2) : 0
-        y: parent ? Math.max(24, Math.round((parent.height - height) / 2)) : 24
-        padding: 20
-        modal: true
-        focus: true
-        closePolicy: root.saving ? Popup.NoAutoClose : Popup.CloseOnEscape
-        background: Rectangle {
-            color: DesktopTheme.color.popover
-            border.color: DesktopTheme.color.border
-            border.width: 1
-            radius: DesktopTheme.radius.xl
-        }
-
-        contentItem: Column {
-            spacing: 16
-            Keys.onReturnPressed: event => {
-                event.accepted = !event.isAutoRepeat;
-                if (event.accepted) root.save();
-            }
-
-            Column {
-                width: parent.width
-                spacing: 8
-
-                DesktopText {
-                    width: parent.width
-                    text: root.shownWords.title
-                    heading: true
-                    typeRole: DesktopTheme.text.title
-                    fit: "wrap"
-                }
-
-                DesktopText {
-                    objectName: "issueCorrectionText"
-                    width: parent.width
-                    text: root.shownWords.text
-                    typeRole: DesktopTheme.text.bodySm
-                    color: DesktopTheme.color.mutedForeground
-                    fit: "wrap"
-                }
-            }
-
-            Loader {
-                id: formLoader
-                width: parent.width
-                active: dialog.visible
-                sourceComponent: ({ correct: designationFields, rename: titleField, move: titleChoice, join: issueChoice, separate: copyPath })[root.kind]
-            }
-
-            DesktopErrorText {
-                id: refusalText
-                objectName: "issueCorrectionRefusal"
-                width: parent.width
-                text: root.refusal
-            }
-
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-
-                DesktopButton {
-                    id: cancelButton
-                    text: "Cancel"
-                    variant: "ghost"
-                    enabled: !root.saving
-                    onClicked: dialog.close()
-                }
-
-                DesktopButton {
-                    id: saveButton
-                    objectName: "issueCorrectionSave"
-                    text: root.saving ? "Saving…" : root.shownWords.save
-                    variant: "primary"
-                    enabled: !root.saving && root.shownWords.ready
-                    onClicked: root.save()
-                }
-            }
-        }
+        title: root.shownWords.title
+        text: root.shownWords.text
+        saveText: root.shownWords.save
+        ready: root.shownWords.ready
+        saving: root.saving
+        refusal: root.refusal
+        form: ({ correct: designationFields, rename: titleField, move: titleChoice, join: issueChoice, separate: copyPath })[root.kind]
+        onSaveRequested: root.save()
+        onCancelRequested: dialog.close()
     }
 
     Component {
@@ -308,7 +234,7 @@ Item {
 
             DesktopScrollArea {
                 width: parent.width
-                height: Math.min(titleRows.implicitHeight, DesktopTheme.scaled(240))
+                height: Math.min(titleRows.implicitHeight, DesktopTheme.scaled(240), dialog.listRoom)
 
                 Column {
                     id: titleRows
@@ -319,7 +245,7 @@ Item {
 
                     Repeater {
                         model: DesktopRowModel { items: titlesRead.rows }
-                        delegate: ReadingChoice {
+                        delegate: CorrectionChoice {
                             readonly property var publication: JSON.parse(model.json)
                             objectName: "issueCorrectionChoice-" + publication.publicId
                             width: titleRows.width
@@ -331,7 +257,7 @@ Item {
                         }
                     }
 
-                    ReadingChoice {
+                    CorrectionChoice {
                         objectName: "issueCorrectionChoice-new"
                         width: titleRows.width
                         visible: root.newTitle.length > 0
@@ -379,7 +305,7 @@ Item {
 
             DesktopScrollArea {
                 width: parent.width
-                height: Math.min(issueRows.implicitHeight, DesktopTheme.scaled(280))
+                height: Math.min(issueRows.implicitHeight, DesktopTheme.scaled(280), dialog.listRoom)
                 visible: othersRead.rows.length > 0
 
                 Column {
@@ -391,7 +317,7 @@ Item {
 
                     Repeater {
                         model: DesktopRowModel { items: othersRead.rows }
-                        delegate: ReadingChoice {
+                        delegate: CorrectionChoice {
                             readonly property var other: JSON.parse(model.json)
                             objectName: "issueCorrectionChoice-" + other.publicId
                             width: issueRows.width
@@ -420,7 +346,7 @@ Item {
                 onClicked: othersRead.retry()
             }
 
-            ReadingPager {
+            MediaPager {
                 id: issuePager
                 anchors.horizontalCenter: parent.horizontalCenter
                 read: othersRead

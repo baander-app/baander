@@ -13,7 +13,10 @@ QtObject {
     id: root
     property var shell: null
 
-    readonly property var mediaTypes: root.shell && root.shell.sidebar ? root.shell.sidebar.model.mediaTypes : []
+    /** The numbers of the media types. One keeps its number when another comes, so they do not follow the switcher. */
+    readonly property var mediaNumbers: ({ music: 1, movies: 2, tv: 3, podcasts: 4, concerts: 5, ebooks: 6, audiobooks: 7 })
+    readonly property var mediaTypes: (root.shell && root.shell.sidebar ? root.shell.sidebar.model.mediaTypes : [])
+        .slice().sort((one, other) => root.mediaNumbers[one] - root.mediaNumbers[other])
     readonly property var viewLabels: ["Grid", "List", "Column browser", "Timeline", "Activity feed", "Discover"]
 
     readonly property var groups: [
@@ -62,9 +65,10 @@ QtObject {
             { keys: ["Ctrl+K"], label: "Quick search" },
             { keys: ["/", "Ctrl+F"], label: "Focus the search field", text: "/", run: () => root.shell.focusSearch() }
         ] },
-        { title: "Media type", entries: root.mediaTypes.map((media, index) => ({
-            keys: ["Ctrl+" + (index + 1)], label: media === "tv" ? "TV shows" : root.shell.sidebar.model.labelForMedia(media), key: Qt.Key_1 + index, modifiers: Qt.ControlModifier,
-            run: () => root.shell.openMedia(index)
+        { title: "Media type", entries: root.mediaTypes.map(media => ({
+            keys: ["Ctrl+" + root.mediaNumbers[media]], label: media === "tv" ? "TV shows" : root.shell.sidebar.model.labelForMedia(media),
+            key: Qt.Key_0 + root.mediaNumbers[media], modifiers: Qt.ControlModifier,
+            run: () => root.shell.openMedia(media)
         })) },
         { title: "View mode", entries: root.viewLabels.map((label, index) => ({
             keys: [String(index + 1)], label: label, key: Qt.Key_1 + index, run: () => root.shell.showBrowseView(index)

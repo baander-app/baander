@@ -116,7 +116,7 @@ layout and the theme, so those names fail there with its answer.
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText`. It has no numbered parts: `value` names the end of a part as `next_cursor`, and with that as `cursor` a list begins there |
 | `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, `detailText`, and as `accentColor` the strongest color of its cover, such as `#6d8ac6`, or an empty text; its songs are those of a list |
-| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, `podcasts` when the account can see a library of them, and `ebooks` when it can see one of publications. The apps call that one Reading. The server has no libraries of concerts yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
+| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, `podcasts` and `audiobooks`, each when the account can see a library of them, and `ebooks` when it can see one of publications. The apps call that one Reading. The server has no libraries of concerts yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
@@ -141,6 +141,7 @@ layout and the theme, so those names fail there with its answer.
 | `favorites.songs`, `favorites.albums`, `favorites.artists` | Lists of 48 rows in a part |
 | `search.music` | `artists`, `albums` and `songs` for the words `q`, at most as many as the parameters of these names say, or 20. It is loading until all three are there; a failure of one leaves the others |
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
+| `search.audiobooks` | `books`, `authors` and `series` for the words `q`, at most as many as the parameters of these names say, or 12. It is loading until all three lists are there. An app has this in its general search when `library.mediaTypes` has `audiobooks` |
 | `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week or number. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
 | `library.libraries` | A list without parts: the libraries that the account can see |
 | `admin.users` | A list, with `role`, `disabled`. A row also has `label`, `roleLabels`, `admin`, `superAdmin` |
@@ -169,6 +170,12 @@ layout and the theme, so those names fail there with its answer.
 | `people.person`, `people.credits` | The person `personId`, and a list of the works of a `kind`, with `q` |
 | `viewing.continueWatching` | A list of what the member has begun, with `kind` for movies or episodes only. A row goes when its time runs out |
 | `viewing.upNext` | A list of the next episodes to watch |
+| `audiobooks.continueListening` | A list of the books that the member has begun, the last heard first |
+| `audiobooks.books` | A list of the books, with `q` for words in the title, the series and the names of authors and narrators, `library`, `author`, `series` and `sort`: `title_asc`, `author_asc` or `added_desc`. Without a `sort` the books of an `author` stand under their series and those of a `series` in its order. `except` leaves one out, for the choice of another |
+| `audiobooks.authors`, `audiobooks.series` | A list of the authors or series by name, with `q` and `library` |
+| `audiobooks.book` | The book `audiobookId` with its `chapters` |
+| `audiobooks.administered` | The same book for an administrator, who sees its files, those that do not play included |
+| `audiobooks.review` | A list of the files that do not play and the books without an author, each with its `audiobook`, `path`, `reasonText`, and `lacksAuthor`, whether `audiobooks.leaveWithoutAuthor` applies |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
 | `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `except` leaves one out, for the choice of another |
 | `reading.publication` | The title `publicationId` |
@@ -261,6 +268,18 @@ season 0 is `Specials`.
 | `people.person` | `facts` as `label` and `value`, `creditKinds` as `key` and `label`, and `creditKind`, the one to open |
 | `people.credits` | `roleLine` |
 | What is being watched | `label`, `positionText`, `resumes`, `resumeText`, `resumeLine`, `fileName`; for a card with a few short lines `cardTitle`, the series of an episode or the movie, and `cardLine`, the episode |
+
+The reads of audiobooks add these members. A length reads `9 h 42 min`.
+
+| Row | Members |
+|---|---|
+| A book | `lengthText`; `progressText`, which is `5 h 3 min left` for one that was begun, `Finished`, or the length; `isStarted` and `isFinished`; `authorsText` and `narratorsText`, the names in one line; `fullName` with title and authors; `placeText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Tides, book 2.5` for the page of its author; `factsText` with length, year, publisher and what is left; `playText`, `Play` or `Continue` for the button that plays it; and `marks`, each with `label` and `finished` for `audiobooks.setFinished` |
+| `audiobooks.book` | `chapterIndex`, the chapter that the member stopped in, or null. Each of its `chapters` has `number`, `name`, `start` in seconds for `spoken.start`, and `startText` |
+| `audiobooks.administered` | the same, `filesText`, how many files there are, and in each of its `files` `name` and `factsText`: the length or why nothing plays, the size and the folder |
+| An author or a series | `authorsText`, `booksText` |
+
+While the player has the book open, `playback` tells its chapter and whether it plays, and a page shows that instead of
+where the member stopped.
 
 The reads of magazines and newspapers take `dates`, how the device writes a date: `day` and `month`, patterns
 of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months` and `monthsAlone`, the names that `MMMM` and
@@ -546,6 +565,14 @@ again after a failure.
 | `equalizer.checkOutput` | the same | nothing, or what `equalizer.assignOutput` would refuse |
 | `equalizer.removeOutput` | `publicId` | the server's answer |
 | `series.neighbours` | `episode` as a state has it | the episodes beside it that have a video: the `previous` one, or null, and a list of those `following` it in its season. At the end of a season these are the episodes of the next one, and at its start the last episode of the season before is the previous one. The specials and the episodes without a season stand in no order with the seasons |
+| `audiobooks.setFinished` | `audiobookId`, `finished` | the member's place and mark. Without a mark the book has no place either |
+| `audiobooks.form` | `book` as `audiobooks.administered` has it; `fields` with what was entered as text: `title`, `subtitle`, `authors` and `narrators` with one name on each line, `series`, `seriesPlace`, `year`, `publisher` and `description` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
+| `audiobooks.correct` | `audiobookId`, `book`, `fields` | the book, as for the next four rows |
+| `audiobooks.leaveWithoutAuthor` | `audiobookId`. The book leaves the review list, and no scan gives it an author | |
+| `audiobooks.join` | `audiobookId`, and `audiobook`, a book of the same library whose files and places move into it | |
+| `audiobooks.split` | `audiobookId`, and the ids of the `files` that become a book of their own | the new book |
+| `audiobooks.setCover` | `audiobookId`, and the bytes of the picture with their media type | |
+| `audiobooks.splitForm` | `files` as `audiobooks.administered` has them, and the `chosen` ids | `leavingText` such as `2 files, 1 h 30 min`, `stayingText`, and whether the split is `ready`, without asking the server |
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
 | `reading.designationForm` | `designation` as a state has it; `fields` with the entered `date`, `week`, `number` and `year` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
 | `reading.correctIssue` | `issueId`, `designation`, `fields` | the server's, as for the next four rows |

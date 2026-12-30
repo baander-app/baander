@@ -18,10 +18,11 @@ ReadingCard {
     lines: root.continues ? [root.issue.issueLine, root.issue.progressText]
         : [root.namesTitle ? root.issue.issueLine : "", root.issue.caption, root.issue.problemText, root.issue.progressText]
     isRead: root.issue.isRead
-    coverOpens: root.continues
-    positionKey: (root.continues ? "continue:" : "issue:") + root.issueId
+    actText: root.continues ? root.issue.openText : ""
+    positionKey: (root.continues ? "continue:" : "issue:") + root.itemId
 
     onOpened: actions.open()
+    onActed: actions.open()
     onMenuRequested: (x, y) => actions.openMenu(root, x, y)
 
     IssueActions {

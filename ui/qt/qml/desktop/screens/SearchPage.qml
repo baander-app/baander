@@ -4,8 +4,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The movies, people, franchises, collections, music, magazines and newspapers that match some words. A song result
- * plays with the other song results queued behind it.
+ * The movies, people, franchises, collections, music, audiobooks, magazines and newspapers that match some words. A song
+ * result plays with the other song results queued behind it.
  */
 FocusScope {
     id: root
@@ -31,14 +31,17 @@ FocusScope {
     readonly property var musicSongs: root.musicResults.songs
     readonly property alias musicLoading: musicRead.loading
     readonly property alias musicError: musicRead.errorMessage
-    /** Whether the member has a library of magazines or newspapers. */
-    readonly property bool offersReading: typesRead.value !== null && typesRead.value.types.includes("ebooks")
+    /** The media types that the switcher offers the member. */
+    readonly property var offeredTypes: typesRead.value !== null ? typesRead.value.types : []
+    /** The scopes that are searched alone. Music has no such page, so its search goes through all media. */
+    readonly property var ownScopes: ["movies", "audiobooks", "ebooks"]
 
     readonly property string activeMedia: root.router && root.router.mediaMode
         ? String(root.router.mediaMode) : "music"
     readonly property bool includesMovies: root.scope === "movies" || root.scope === "all"
-    readonly property bool includesMusic: root.scope !== "movies" && root.scope !== "ebooks"
-    readonly property bool includesReading: root.scope === "ebooks" || root.scope === "all" && root.offersReading
+    readonly property bool includesMusic: !root.ownScopes.includes(root.scope)
+    readonly property bool includesAudiobooks: root.scope === "audiobooks" || root.scope === "all" && root.offeredTypes.includes("audiobooks")
+    readonly property bool includesReading: root.scope === "ebooks" || root.scope === "all" && root.offeredTypes.includes("ebooks")
     readonly property bool hasMovieResults: root.movieResults.movies.length > 0
         || root.movieResults.people.length > 0 || root.movieResults.franchises.length > 0
         || root.movieResults.collections.length > 0
@@ -55,9 +58,10 @@ FocusScope {
         : root.capitalize(root.labelOf(root.scope)) + " · Switch to all"
     readonly property string promptText: ({
         movies: "Search movies, people, franchises, and your collections.",
+        audiobooks: "Search audiobooks by title, series, author or narrator.",
         ebooks: "Search magazines and newspapers by title, and their issues by date, week or number."
     })[root.scope] || "Search your library."
-    readonly property string fieldPlaceholder: ({ movies: "Search movies", ebooks: "Search titles and issues" })[root.scope] || "Search library"
+    readonly property string fieldPlaceholder: ({ movies: "Search movies", audiobooks: "Search audiobooks", ebooks: "Search titles and issues" })[root.scope] || "Search library"
 
     readonly property alias searchField: searchFieldItem
     readonly property alias scopeButton: scopeButtonItem
@@ -71,6 +75,7 @@ FocusScope {
     readonly property alias albumRepeater: albumRepeaterItem
     readonly property alias artistRepeater: artistRepeaterItem
     readonly property alias songRepeater: songRepeaterItem
+    readonly property alias audiobookResults: audiobookResults
     readonly property alias readingResults: readingResults
     readonly property alias addDialog: addDialogItem
     readonly property alias selection: selection
@@ -120,7 +125,7 @@ FocusScope {
         root.queryText = root.queryParam("q", "");
         const explicitScope = root.queryParam("scope", "");
         if (explicitScope.length > 0) root.scope = explicitScope;
-        else root.scope = root.activeMedia === "movies" || root.activeMedia === "ebooks" ? root.activeMedia : "all";
+        else root.scope = root.ownScopes.includes(root.activeMedia) ? root.activeMedia : "all";
         if (root.searchField) root.searchField.text = root.queryText;
     }
 
@@ -129,7 +134,7 @@ FocusScope {
         root.queryText = root.searchField.text.trim();
         root.navigate(root.buildPath());
         root.readQuery();
-        if (again) for (const read of [moviesRead, musicRead, readingRead]) read.retry();
+        if (again) for (const read of [moviesRead, musicRead, audiobooksRead, readingRead]) read.retry();
     }
 
     function toggleScope() {
@@ -194,6 +199,13 @@ FocusScope {
     }
 
     ClientRead {
+        id: audiobooksRead
+        client: root.client
+        name: root.queryText.length > 0 && root.includesAudiobooks ? "search.audiobooks" : ""
+        parameters: ({ q: root.queryText })
+    }
+
+    ClientRead {
         id: readingRead
         client: root.client
         name: root.queryText.length > 0 && root.includesReading ? "search.reading" : ""
@@ -231,7 +243,7 @@ FocusScope {
         anchors.fill: parent
         anchors.bottomMargin: selectionBar.room
         router: root.router
-        ready: !root.moviesLoading && !root.musicLoading && !readingRead.loading
+        ready: !root.moviesLoading && !root.musicLoading && !audiobooksRead.loading && !readingRead.loading
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -634,6 +646,18 @@ FocusScope {
                         }
                     }
                 }
+            }
+
+            AudiobookSearchResults {
+                id: audiobookResults
+                width: parent.width
+                visible: root.queryText.length > 0 && root.includesAudiobooks
+                read: audiobooksRead
+                words: root.queryText
+                client: root.client
+                controller: root.controller
+                auth: root.auth
+                router: root.router
             }
 
             ReadingSearchResults {

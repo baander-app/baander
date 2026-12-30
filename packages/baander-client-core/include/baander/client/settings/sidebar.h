@@ -10,8 +10,8 @@
 namespace baander::client {
 
 /**
- * The media types to offer, in their order: podcasts only beside a library of them, and `ebooks`, which the apps call
- * Reading, beside one of publications. A library of the server cannot hold concerts, so they are not offered yet.
+ * The media types to offer, in their order: podcasts and audiobooks only beside a library of them, and `ebooks`, which the
+ * apps call Reading, beside one of publications. A library of the server cannot hold concerts, so they are not offered yet.
  */
 Json offeredMediaTypes(const Json &libraries);
 
@@ -19,8 +19,8 @@ Json offeredMediaTypes(const Json &libraries);
 Json filledMediaTypes(const Json &libraries);
 
 /**
- * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `concerts`
- * or `ebooks`. Any other medium has those of music.
+ * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `audiobooks`,
+ * `concerts` or `ebooks`. Any other medium has those of music.
  */
 Json defaultSidebar(std::string_view mediaType);
 

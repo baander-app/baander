@@ -2,9 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Tells of an issue whose last page was shown, or that the member has marked. */
+/** Tells of an issue or a book that the member has come to the end of, or has marked so. */
 Row {
     id: root
+    property alias text: label.text
     /** Whether something around it tells a screen reader the same. */
     property bool silent: false
 
@@ -18,7 +19,7 @@ Row {
     }
 
     DesktopText {
-        text: "Read"
+        id: label
         Accessible.ignored: root.silent
         typeRole: DesktopTheme.text.caption
         color: DesktopTheme.color.mutedForeground

@@ -32,6 +32,7 @@ add_library(baander-client STATIC
     src/app/admin_library_names.cpp
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
+    src/app/audiobook_names.cpp
     src/app/device_player.cpp
     src/app/download_names.cpp
     src/app/favorite_names.cpp
@@ -99,6 +100,7 @@ add_library(baander-client STATIC
     src/downloads/requests.cpp
     src/downloads/transfers.cpp
     src/library/artwork_color.cpp
+    src/library/audiobooks.cpp
     src/library/catalog.cpp
     src/library/duplicates.cpp
     src/library/favorites.cpp

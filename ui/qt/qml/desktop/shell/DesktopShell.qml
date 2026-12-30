@@ -399,8 +399,7 @@ FocusScope {
         root.playback.clearQueue();
     }
 
-    function openMedia(index) {
-        const media = root.sidebar.model.mediaTypes[index];
+    function openMedia(media) {
         const base = router.routeForMedia(media);
         if (router.path !== base && router.path.indexOf(base + "/") !== 0) router.switchMedia(media);
     }
@@ -710,6 +709,7 @@ FocusScope {
         client: root.client
         controller: root.controller
         offersReading: sidebar.model.mediaTypes.includes("ebooks")
+        offersAudiobooks: sidebar.model.mediaTypes.includes("audiobooks")
         onNavigateRequested: path => root.navigate(path)
     }
 
@@ -722,7 +722,7 @@ FocusScope {
     Connections {
         target: routeView
         function onCurrentMatchChanged() {
-            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue" };
+            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue", "audiobooks.book": "audiobook" };
             const match = routeView.currentMatch;
             if (kinds[match.name]) root.followItem(kinds[match.name], match.params.publicId);
         }

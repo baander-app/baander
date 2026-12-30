@@ -828,6 +828,200 @@
     },
     {
       "method": "get",
+      "path": "/api/audiobooks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.subtitle",
+          "data.authors",
+          "data.narrators",
+          "data.series",
+          "data.seriesPlace",
+          "data.year",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/audiobooks/authors",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.name",
+          "data.bookCount",
+          "data.coverUrl",
+          "data.authors",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/audiobooks/series",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.name",
+          "data.bookCount",
+          "data.coverUrl",
+          "data.authors",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/continue-listening",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.subtitle",
+          "data.authors",
+          "data.narrators",
+          "data.series",
+          "data.seriesPlace",
+          "data.year",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "data.listening.position.timeMs",
+          "data.listening.finishedAt",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/audiobooks/{publicId}/finished",
+      "request": [
+        "finished"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/audiobooks/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.subtitle",
+          "data.authors",
+          "data.narrators",
+          "data.series",
+          "data.seriesPlace",
+          "data.year",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "data.publisher",
+          "data.description",
+          "data.chapters.title",
+          "data.chapters.startMs",
+          "data.files.publicId",
+          "data.files.path",
+          "data.files.size",
+          "data.files.durationMs",
+          "data.files.condition",
+          "data.files.available"
+        ]
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/audiobooks/{publicId}",
+      "request": [
+        "title",
+        "subtitle",
+        "authors",
+        "narrators",
+        "series",
+        "seriesPlace",
+        "year",
+        "publisher",
+        "description"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/audiobooks/{publicId}/cover",
+      "request": [
+        "cover"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/audiobooks/{publicId}/join",
+      "request": [
+        "audiobook"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/audiobooks/{publicId}/split",
+      "request": [
+        "files"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/audiobooks/review",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.audiobook.publicId",
+          "data.audiobook.title",
+          "data.audiobook.subtitle",
+          "data.audiobook.authors",
+          "data.audiobook.narrators",
+          "data.audiobook.series",
+          "data.audiobook.seriesPlace",
+          "data.audiobook.year",
+          "data.audiobook.durationMs",
+          "data.audiobook.coverUrl",
+          "data.audiobook.libraryPublicId",
+          "data.filePublicId",
+          "data.path",
+          "data.reason",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
       "path": "/api/audiobooks/{publicId}",
       "request": [],
       "responses": {
@@ -835,7 +1029,22 @@
           "data.title",
           "data.listening.position.timeMs",
           "data.listening.updatedAt",
-          "data.listening.speed"
+          "data.listening.speed",
+          "data.publicId",
+          "data.subtitle",
+          "data.authors",
+          "data.narrators",
+          "data.series",
+          "data.seriesPlace",
+          "data.year",
+          "data.durationMs",
+          "data.coverUrl",
+          "data.libraryPublicId",
+          "data.listening.finishedAt",
+          "data.publisher",
+          "data.description",
+          "data.chapters.title",
+          "data.chapters.startMs"
         ]
       }
     },

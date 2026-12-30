@@ -31,4 +31,13 @@ TestCase {
         compare(artwork.sizeRatio, data.ratio);
         compare(image.implicitWidth, 96 * data.ratio);
     }
+
+    function test_a_whole_picture_is_cut_to_the_corners_only_where_it_reaches_them() {
+        const artwork = createTemporaryObject(desktopArtwork, testCase, { source: String(Qt.resolvedUrl("cover.png")), whole: true });
+        tryCompare(artwork, "covers", true);
+        artwork.width = 144;
+        compare(artwork.covers, false);
+        artwork.whole = false;
+        compare(artwork.covers, true);
+    }
 }

@@ -9,6 +9,8 @@ Item {
     property string iconName: "music"
     property int iconSize: 18
     property real radius: DesktopTheme.radius.md
+    /** Shows the one picture whole, as `DesktopArtwork` does. */
+    property alias whole: single.whole
 
     readonly property bool parted: root.sources.length >= 4
     /** How many of the four have loaded. The icon stands in until the first one has. */

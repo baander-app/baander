@@ -17,6 +17,11 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
         {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
             {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
             {"id": "ebooks-downloads", "type": "page_link", "label": "Downloads", "icon": "download", "config": {"route": "/downloads"}}]}])"));
+    const Json audiobooks = defaultSidebar("audiobooks").at(1);
+    CHECK(audiobooks == *Json::parse(R"({"id": "audiobooks-library", "label": "Library", "type": "navigation", "items": [
+        {"id": "audiobooks-books", "type": "page_link", "label": "All Audiobooks", "icon": "book", "config": {"route": "/audiobooks/books"}},
+        {"id": "audiobooks-authors", "type": "page_link", "label": "Authors", "icon": "mic-2", "config": {"route": "/audiobooks/authors"}},
+        {"id": "audiobooks-series", "type": "page_link", "label": "Series", "icon": "layers", "config": {"route": "/audiobooks/series"}}]})"));
     CHECK(defaultSidebar("tv").at(1)["items"].at(0)["config"]["route"] == Json("/tv/shows"));
     CHECK(defaultSidebar("radio") == defaultSidebar("music"));
 
@@ -28,7 +33,7 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
 
 TEST_CASE("every medium ends with the member's own places")
 {
-    for (const char *medium : {"music", "movies", "tv", "podcasts", "concerts", "ebooks"}) {
+    for (const char *medium : {"music", "movies", "tv", "podcasts", "audiobooks", "concerts", "ebooks"}) {
         const Json sections = defaultSidebar(medium);
         const Json &last = sections.at(sections.size() - 1);
         CHECK(last["id"] == Json(std::string(medium) + "-yours"));
@@ -73,8 +78,16 @@ TEST_CASE("the pinned links are the settings, and the administration for those w
 TEST_CASE("podcasts are offered beside a library of them")
 {
     const auto library = [](const char *type) { return Json::object({{"type", type}}); };
-    CHECK(offeredMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music", "movies", "tv"}));
+    CHECK(offeredMediaTypes(Json::array({library("music"), library("publication")})) == Json::array({"music", "movies", "tv", "ebooks"}));
     CHECK(offeredMediaTypes(Json::array({library("podcast"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts"}));
+}
+
+TEST_CASE("audiobooks are offered beside a library of them only")
+{
+    const auto library = [](const char *type) { return Json::object({{"type", type}}); };
+    CHECK(offeredMediaTypes(Json::array({library("publication"), library("audiobook"), library("podcast")}))
+          == Json::array({"music", "movies", "tv", "podcasts", "audiobooks", "ebooks"}));
+    CHECK(offeredMediaTypes(Json::array({library("music")})) == Json::array({"music", "movies", "tv"}));
 }
 
 TEST_CASE("Reading is offered beside a library of magazines and newspapers only")
@@ -88,7 +101,7 @@ TEST_CASE("Reading is offered beside a library of magazines and newspapers only"
 TEST_CASE("the filled media types are the offered ones with a library")
 {
     const auto library = [](const char *type) { return Json::object({{"type", type}}); };
-    CHECK(filledMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music"}));
+    CHECK(filledMediaTypes(Json::array({library("music"), library("audiobook")})) == Json::array({"music", "audiobooks"}));
     CHECK(filledMediaTypes(Json::array({library("podcast"), library("tv_show"), library("movie"), library("tv_show")}))
           == Json::array({"movies", "tv", "podcasts"}));
     CHECK(filledMediaTypes(Json::array()) == Json::array());

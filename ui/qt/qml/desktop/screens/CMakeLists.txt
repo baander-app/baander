@@ -1,5 +1,5 @@
 set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml reading/ReadingDates.qml
-    reading/ReadingRoutes.qml
+    reading/ReadingRoutes.qml audiobooks/AudiobookRoutes.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_screens STATIC)
@@ -49,7 +49,13 @@ qt_add_qml_module(desktop_screens
         music/MusicEditPlaylistDialog.qml
         common/DesktopPageHeader.qml
         common/ExtrasRecentHomePage.qml
+        media/CorrectionChoice.qml
+        media/CorrectionDialog.qml
+        media/DoneMark.qml
+        media/MediaPager.qml
         media/MediaStateView.qml
+        media/PreviewCard.qml
+        media/SectionHeading.qml
         media/DesktopPageFill.qml
         media/DesktopPageScrollArea.qml
         media/DesktopCardGrid.qml
@@ -125,6 +131,22 @@ qt_add_qml_module(desktop_screens
         tv/TvSeriesDetailPage.qml
         tv/TvEpisodeDetailPage.qml
         podcasts/PodcastsHomePage.qml
+        audiobooks/AudiobookActions.qml
+        audiobooks/AudiobookCard.qml
+        audiobooks/AudiobookChapterRow.qml
+        audiobooks/AudiobookCorrections.qml
+        audiobooks/AudiobookCover.qml
+        audiobooks/AudiobookDetails.qml
+        audiobooks/AudiobookFileRow.qml
+        audiobooks/AudiobookGroupCard.qml
+        audiobooks/AudiobookGroupPage.qml
+        audiobooks/AudiobookGroupsPage.qml
+        audiobooks/AudiobookPage.qml
+        audiobooks/AudiobookRoutes.qml
+        audiobooks/AudiobookSearchResults.qml
+        audiobooks/AudiobookShelf.qml
+        audiobooks/AudiobooksHomePage.qml
+        audiobooks/AudiobooksPage.qml
         concerts/ConcertsHomePage.qml
         reading/FoundPage.qml
         reading/IssueActions.qml
@@ -144,15 +166,12 @@ qt_add_qml_module(desktop_screens
         reading/ReaderStage.qml
         reading/ReaderTouch.qml
         reading/ReadingCard.qml
-        reading/ReadingChoice.qml
         reading/ReadingDates.qml
         reading/ReadingHomePage.qml
-        reading/ReadingPager.qml
         reading/ReadingRoutes.qml
         reading/ReadingSearchResults.qml
         reading/ReadingTitlePage.qml
         reading/ReadingTitlesPage.qml
-        reading/ReadMark.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml
@@ -176,6 +195,7 @@ qt_add_qml_module(desktop_screens
         settings/SettingsDevicesSection.qml
         settings/SettingsConnectionsSection.qml
         settings/SettingsSidebarSchemas.qml
+        settings/SettingsSpeechSpeed.qml
         settings/SettingsSidebarEditor.qml
         settings/SettingsAboutSection.qml
         settings/SettingsAppKeyDialog.qml
@@ -252,7 +272,9 @@ qt_add_qml_module(desktop_screens
         admin/library/MusicBrainzMatchDialog.qml
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
+        admin/library/AudiobookReviewSection.qml
         admin/library/ReadingReviewSection.qml
+        admin/library/ReviewSection.qml
         admin/library/VideoLibrarySettingsPanel.qml
         admin/library/IntroAnalysisPanel.qml
         admin/security/DialogActions.qml
