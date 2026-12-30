@@ -19,6 +19,8 @@ use App\Metadata\Application\Exception\MetadataProviderDisabled;
 use App\Metadata\Infrastructure\Api\Tvdb\TvdbAdapter;
 use App\Metadata\Infrastructure\Api\Tvdb\TvdbHttpException;
 use App\Metadata\Infrastructure\Api\Tvdb\TvdbNotConfiguredException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Throwable;
 use UnexpectedValueException;
 
@@ -28,7 +30,7 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
         'official', 'dvd', 'absolute', 'alternate', 'regional', 'altdvd', 'alttwo',
     ];
 
-    public function __construct(private TvdbAdapter $tvdb) {}
+    public function __construct(private TvdbAdapter $tvdb, private LoggerInterface $logger = new NullLogger()) {}
 
     public function provider(): VideoProviderId
     {
@@ -53,7 +55,7 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
 
             return array_map(self::searchCandidate(...), $this->tvdb->searchSeries($request->title, $request->year));
         } catch (Throwable $failure) {
-            return self::problem($failure);
+            return $this->problem($failure);
         }
     }
 
@@ -76,17 +78,15 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
                 return null;
             }
         } catch (TvdbHttpException $failure) {
-            return $failure->status === 404 ? null : self::problem($failure);
+            return $failure->status === 404 ? null : $this->problem($failure);
         } catch (Throwable $failure) {
-            return self::problem($failure);
+            return $this->problem($failure);
         }
 
         try {
             return $this->series($record, $request->ordering);
         } catch (Throwable $failure) {
-            return $failure instanceof TvdbHttpException && $failure->status === 404
-                ? VideoProviderProblem::Unavailable
-                : self::problem($failure);
+            return $this->problem($failure, isInTitle: true);
         }
     }
 
@@ -179,7 +179,27 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
         };
     }
 
-    private static function problem(Throwable $failure): VideoProviderProblem
+    /**
+     * An outage concerns every title of the provider. Once the entry of a title is read, a part of it that is
+     * missing or cannot be read concerns this title alone.
+     */
+    private function problem(Throwable $failure, bool $isInTitle = false): VideoProviderProblem
+    {
+        $problem = self::kindOf($failure, $isInTitle);
+        if ($problem === VideoProviderProblem::Refused || $problem === VideoProviderProblem::Unavailable) {
+            $this->logger->warning('A video title could not be read from its metadata provider.', [
+                'provider' => $this->provider()->value,
+                'problem' => $problem->name,
+                'exception' => $failure::class,
+                // A message of the transport may hold the address with its key.
+                'reason' => $failure instanceof UnexpectedValueException ? $failure->getMessage() : $failure->getCode(),
+            ]);
+        }
+
+        return $problem;
+    }
+
+    private static function kindOf(Throwable $failure, bool $isInTitle): VideoProviderProblem
     {
         if ($failure instanceof MetadataProviderDisabled) {
             return VideoProviderProblem::Disabled;
@@ -189,6 +209,9 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
         }
         if ($failure instanceof TvdbHttpException && $failure->login && in_array($failure->status, [400, 401, 403], true)) {
             return VideoProviderProblem::LoginFailed;
+        }
+        if ($isInTitle && $failure instanceof UnexpectedValueException) {
+            return VideoProviderProblem::Refused;
         }
         if ($failure instanceof TvdbHttpException && $failure->status >= 400 && $failure->status < 500
             && !in_array($failure->status, [401, 403, 408, 429], true)
@@ -258,22 +281,10 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
         foreach ($aired as $episode) {
             $canonical[self::positiveId($episode['id'] ?? null)] = $episode;
         }
-        $absolute = [];
-        $absoluteNumbers = [];
-        $absoluteEpisodes = [];
-        if (isset($orderings['absolute'])) {
-            $absoluteEpisodes = $this->tvdb->seriesEpisodes($seriesId, 'absolute');
-            foreach ($absoluteEpisodes as $episode) {
-                $id = self::positiveId($episode['id'] ?? null);
-                if (isset($canonical[$id]) && self::number($canonical[$id]['seasonNumber'] ?? null) !== 0) {
-                    $number = self::number($episode['number'] ?? null);
-                    if (isset($absolute[$id]) || isset($absoluteNumbers[$number])) {
-                        throw new UnexpectedValueException('TheTVDB absolute ordering contains conflicting episodes.');
-                    }
-                    $absolute[$id] = $number;
-                    $absoluteNumbers[$number] = true;
-                }
-            }
+        $absoluteEpisodes = isset($orderings['absolute']) ? $this->tvdb->seriesEpisodes($seriesId, 'absolute') : [];
+        $absolute = self::absoluteNumbers($absoluteEpisodes, $canonical);
+        if ($absolute === null && $selected === 'absolute') {
+            throw new UnexpectedValueException('TheTVDB absolute ordering contains conflicting episodes.');
         }
         $selectedEpisodes = match ($selected) {
             'aired' => $aired,
@@ -317,11 +328,40 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
         return $seasons;
     }
 
+    /**
+     * The absolute numbers of the episodes outside the specials, by episode ID. Null when TheTVDB gives one number to
+     * two episodes: no number is certain then, and another ordering does without all of them.
+     *
+     * @param list<array<string, mixed>> $episodes
+     * @param array<int, array<string, mixed>> $canonical
+     * @return array<int, int>|null
+     */
+    private static function absoluteNumbers(array $episodes, array $canonical): ?array
+    {
+        $absolute = [];
+        $taken = [];
+        foreach ($episodes as $episode) {
+            $id = self::positiveId($episode['id'] ?? null);
+            if (!isset($canonical[$id]) || self::number($canonical[$id]['seasonNumber'] ?? null) === 0) {
+                continue;
+            }
+            $number = self::number($episode['number'] ?? null);
+            if (isset($absolute[$id]) || isset($taken[$number])) {
+                return null;
+            }
+            $absolute[$id] = $number;
+            $taken[$number] = true;
+        }
+
+        return $absolute;
+    }
+
     /** @param array<string, mixed> $record */
     private function episode(array $record, int $number, ?int $absolute): VideoEpisode
     {
         $id = self::positiveId($record['id'] ?? null);
-        $name = self::text($record['name'] ?? null) ?? throw new UnexpectedValueException('TheTVDB episode has no name.');
+        // Specials are listed without a name at times.
+        $name = self::text($record['name'] ?? null) ?? 'Episode ' . $number;
         [$cast, $crew] = $this->credits($record['characters'] ?? null);
 
         return new VideoEpisode(
@@ -352,10 +392,11 @@ final readonly class TvdbVideoMetadata implements VideoProviderAdapter
             if (self::positiveId($person['id'] ?? null) !== $personId) {
                 throw new UnexpectedValueException('TheTVDB person response names another person.');
             }
-            $name = self::text($person['name'] ?? $character['personName'] ?? null)
-                ?? throw new UnexpectedValueException('TheTVDB credit has no person name.');
-            $job = self::text($character['peopleType'] ?? null)
-                ?? throw new UnexpectedValueException('TheTVDB credit has no role.');
+            $name = self::text($person['name'] ?? $character['personName'] ?? null);
+            $job = self::text($character['peopleType'] ?? null);
+            if ($name === null || $job === null) {
+                continue;
+            }
             $isCast = in_array(strtolower($job), ['actor', 'actress', 'guest star', 'self', 'host'], true);
             $credit = new VideoCredit(
                 identifiers: self::identifiers($person, person: true),

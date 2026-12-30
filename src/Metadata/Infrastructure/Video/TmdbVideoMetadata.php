@@ -18,12 +18,14 @@ use App\Metadata\Application\DTO\Video\VideoTitle;
 use App\Metadata\Application\Exception\MetadataProviderDisabled;
 use App\Metadata\Infrastructure\Api\Tmdb\TmdbAdapter;
 use App\Metadata\Infrastructure\Api\Tmdb\TmdbHttpException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Throwable;
 use UnexpectedValueException;
 
 final readonly class TmdbVideoMetadata implements VideoProviderAdapter
 {
-    public function __construct(private TmdbAdapter $tmdb) {}
+    public function __construct(private TmdbAdapter $tmdb, private LoggerInterface $logger = new NullLogger()) {}
 
     public function provider(): VideoProviderId
     {
@@ -49,7 +51,7 @@ final readonly class TmdbVideoMetadata implements VideoProviderAdapter
 
             return array_map(fn (array $row): VideoCandidate => $this->candidate($row, $request->kind), $results);
         } catch (Throwable $exception) {
-            return self::problem($exception);
+            return $this->problem($exception);
         }
     }
 
@@ -83,9 +85,9 @@ final readonly class TmdbVideoMetadata implements VideoProviderAdapter
                 }
             }
         } catch (TmdbHttpException $exception) {
-            return $exception->status === 404 ? null : self::problem($exception);
+            return $exception->status === 404 ? null : $this->problem($exception);
         } catch (Throwable $exception) {
-            return self::problem($exception);
+            return $this->problem($exception);
         }
 
         try {
@@ -93,9 +95,7 @@ final readonly class TmdbVideoMetadata implements VideoProviderAdapter
                 ? $this->series($record, $entry, $request->ordering)
                 : $this->movie($record, $entry);
         } catch (Throwable $exception) {
-            return $exception instanceof TmdbHttpException && $exception->status === 404
-                ? VideoProviderProblem::Unavailable
-                : self::problem($exception);
+            return $this->problem($exception, isInTitle: true);
         }
     }
 
@@ -108,10 +108,33 @@ final readonly class TmdbVideoMetadata implements VideoProviderAdapter
         return $this->isConfigured() ? null : VideoProviderProblem::NotConfigured;
     }
 
-    private static function problem(Throwable $exception): VideoProviderProblem
+    /**
+     * An outage concerns every title of the provider. Once the entry of a title is read, a part of it that is
+     * missing or cannot be read concerns this title alone.
+     */
+    private function problem(Throwable $failure, bool $isInTitle = false): VideoProviderProblem
+    {
+        $problem = self::kindOf($failure, $isInTitle);
+        if ($problem === VideoProviderProblem::Refused || $problem === VideoProviderProblem::Unavailable) {
+            $this->logger->warning('A video title could not be read from its metadata provider.', [
+                'provider' => $this->provider()->value,
+                'problem' => $problem->name,
+                'exception' => $failure::class,
+                // A message of the transport may hold the address with its key.
+                'reason' => $failure instanceof UnexpectedValueException ? $failure->getMessage() : $failure->getCode(),
+            ]);
+        }
+
+        return $problem;
+    }
+
+    private static function kindOf(Throwable $exception, bool $isInTitle): VideoProviderProblem
     {
         if ($exception instanceof MetadataProviderDisabled) {
             return VideoProviderProblem::Disabled;
+        }
+        if ($isInTitle && $exception instanceof UnexpectedValueException) {
+            return VideoProviderProblem::Refused;
         }
         if ($exception instanceof TmdbHttpException && $exception->status >= 400 && $exception->status < 500
             && !in_array($exception->status, [401, 403, 408, 429], true)

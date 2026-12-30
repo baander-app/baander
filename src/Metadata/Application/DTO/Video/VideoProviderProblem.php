@@ -10,6 +10,6 @@ enum VideoProviderProblem
     case NotConfigured;
     case Unavailable;
     case LoginFailed;
-    /** The provider refused this title's request. Other titles may continue. */
+    /** The provider refused this title's request, or its record cannot be read. Other titles may continue. */
     case Refused;
 }

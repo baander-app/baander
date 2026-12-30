@@ -221,14 +221,14 @@ final class TmdbVideoMetadataTest extends TestCase
     {
         $records = $this->seriesRecords();
         $records['/3/tv/10/season/5'] = new MockResponse('{}', ['http_code' => 404]);
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'])));
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'])));
     }
 
     public function testMissingAbsoluteGroupCannotApplyAnAiredStructureWithoutItsNumbers(): void
     {
         $records = $this->seriesRecords();
         $records['/3/tv/episode_group/absolute-group'] = new MockResponse('{}', ['http_code' => 404]);
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'])));
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'])));
     }
 
     public function testMissingAiredSpecialSeasonCannotApplyAPartialAlternateOrdering(): void
@@ -236,7 +236,7 @@ final class TmdbVideoMetadataTest extends TestCase
         $records = $this->seriesRecords();
         $records['/3/tv/10']['seasons'][] = ['season_number' => 0];
         $records['/3/tv/10/season/0'] = new MockResponse('{}', ['http_code' => 404]);
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'], ordering: 'dvd-group')));
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($this->http($records))->identify(new VideoRequest(VideoKind::Series, 'Show', externalIds: ['tmdb' => '10'], ordering: 'dvd-group')));
     }
 
     public function testASeriesWithNoTvdbCounterpartUsesItsSuppliedImdbId(): void

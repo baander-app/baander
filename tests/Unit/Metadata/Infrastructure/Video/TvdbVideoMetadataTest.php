@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Metadata\Infrastructure\Video;
 
+use App\Metadata\Application\DTO\Video\VideoEpisode;
 use App\Metadata\Application\DTO\Video\VideoKind;
 use App\Metadata\Application\DTO\Video\VideoProviderProblem;
 use App\Metadata\Application\DTO\Video\VideoRequest;
+use App\Metadata\Application\DTO\Video\VideoSeason;
 use App\Metadata\Application\DTO\Video\VideoTitle;
 use App\Metadata\Application\Settings\MetadataProvider;
 use App\Metadata\Infrastructure\Api\Tvdb\TvdbAdapter;
@@ -134,14 +136,44 @@ final class TvdbVideoMetadataTest extends TestCase
         self::assertContains('/v4/series/10/episodes/' . $ordering . '?page=0', $this->requests);
     }
 
-    public function testConflictingAbsoluteNumbersDoNotApplyAnAmbiguousMapping(): void
+    public function testConflictingAbsoluteNumbersAreLeftOutOfAnotherOrderingAndRefuseTheirOwn(): void
     {
         $records = $this->records();
         $records['/v4/series/10/episodes/absolute?page=0']['data']['episodes'][] = [
             'id' => 102, 'name' => 'Later', 'seasonNumber' => 1, 'number' => 138,
         ];
 
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($records)->identify($this->request()));
+        $aired = $this->provider($records)->identify($this->request());
+        self::assertInstanceOf(VideoTitle::class, $aired);
+        self::assertSame([null], array_column($aired->seasons[1]->episodes, 'absoluteNumber'));
+        self::assertSame(['102'], array_column($aired->seasons[1]->episodes, 'id'));
+
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($records)->identify($this->request('absolute')));
+    }
+
+    /** TheTVDB lists specials without a name. One of them kept its series, and then every other, from being read. */
+    public function testAnEpisodeWithoutANameIsCalledByItsNumber(): void
+    {
+        $records = $this->records();
+        foreach ($records as $path => $record) {
+            if (!is_array($record)) {
+                continue;
+            }
+            foreach ($record['data']['episodes'] ?? [] as $index => $episode) {
+                if ($episode['id'] === 102) {
+                    $records[$path]['data']['episodes'][$index]['name'] = null;
+                }
+            }
+        }
+        $records['/v4/episodes/102/extended']['data']['name'] = '';
+
+        $title = $this->provider($records)->identify($this->request());
+
+        self::assertInstanceOf(VideoTitle::class, $title);
+        $episodes = array_merge(...array_map(static fn(VideoSeason $season): array => $season->episodes, $title->seasons));
+        $nameless = array_find($episodes, static fn(VideoEpisode $episode): bool => $episode->id === '102');
+        self::assertInstanceOf(VideoEpisode::class, $nameless);
+        self::assertSame('Episode ' . $nameless->number, $nameless->title);
     }
 
     public function testAnUnavailableOrderingReturnsItsTitleWithoutAReplacementStructure(): void
@@ -253,14 +285,14 @@ final class TvdbVideoMetadataTest extends TestCase
         self::assertSame($problem, $this->provider($records)->identify($this->request()));
     }
 
-    public function testOnlyAnAbsentSeriesIsNoMatchAndAnAbsentEpisodeIsUnavailable(): void
+    public function testOnlyAnAbsentSeriesIsNoMatchAndAnAbsentEpisodeConcernsItsSeriesAlone(): void
     {
         $records = $this->records();
         $records['/v4/series/10/extended'] = 404;
         self::assertNull($this->provider($records)->identify($this->request()));
         $records = $this->records();
         $records['/v4/episodes/102/extended'] = 404;
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($records)->identify($this->request()));
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($records)->identify($this->request()));
     }
 
     public function testRejectedKeyIsReportedSeparatelyFromAnUnavailableLoginEndpoint(): void
@@ -464,7 +496,7 @@ final class TvdbVideoMetadataTest extends TestCase
             ['id' => '1499', 'sourceName' => 'TheMovieDB.com'],
         ];
 
-        self::assertSame(VideoProviderProblem::Unavailable, $this->provider($records)->identify($this->request()));
+        self::assertSame(VideoProviderProblem::Refused, $this->provider($records)->identify($this->request()));
     }
 
     public function testANumericRemoteLookupDoesNotTrustARecordFromAnotherSource(): void
