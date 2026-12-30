@@ -98,7 +98,11 @@ FocusScope {
         if (!actions.focusInitial() && !root.focusEpisode(root.currentEpisodeIndex) && !root.focusTabs()) root.forceActiveFocus();
     }
 
-    onShowsStateChanged: Qt.callLater(() => { if (root.visible && root.activeFocus) root.focusInitial(); })
+    function keepFocus() {
+        if (root.visible && root.activeFocus) root.focusInitial();
+    }
+
+    onShowsStateChanged: Qt.callLater(root.keepFocus)
 
     function saveState() {
         return {

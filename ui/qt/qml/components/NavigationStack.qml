@@ -32,8 +32,9 @@ FocusScope {
         return item && isDescendant(item, screen) ? item : null;
     }
 
+    /** A page that opens where nobody can see it takes the focus from no other. */
     function focusScreen(screen) {
-        if (!screen) return;
+        if (!screen || !root.enabled) return;
         if (typeof screen.focusInitial === "function") screen.focusInitial();
         else if (screen.initialFocusItem) screen.initialFocusItem.forceActiveFocus();
         else screen.forceActiveFocus();
@@ -88,7 +89,7 @@ FocusScope {
             screen.enabled = true;
             if (typeof screen.restoreState === "function") screen.restoreState(entry.state);
             const target = entry.focusItem;
-            if (target && target.visible && isDescendant(target, screen)) target.forceActiveFocus();
+            if (root.enabled && target && target.visible && isDescendant(target, screen)) target.forceActiveFocus();
             else focusScreen(screen);
         }
         if (removed) removed.destroy();

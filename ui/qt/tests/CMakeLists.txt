@@ -226,14 +226,16 @@ target_include_directories(tst_equalizer_integration PRIVATE "${PROJECT_SOURCE_D
 set_target_properties(tst_equalizer_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 add_test(NAME tst_equalizer_integration COMMAND tst_equalizer_integration)
 
-qt_add_executable(tst_app_integration qml/tst_app_integration.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.h)
-target_link_libraries(tst_app_integration
-    PRIVATE themeplugin typographyplugin componentsplugin screensplugin appsupport desktop core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
-target_include_directories(tst_app_integration PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/app" "${CMAKE_CURRENT_SOURCE_DIR}/core" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
-set_target_properties(tst_app_integration PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
-add_test(NAME tst_app_integration COMMAND tst_app_integration)
+foreach(tv_app_test tst_app_integration tst_tv_focus)
+    qt_add_executable(${tv_app_test} qml/${tv_app_test}.cpp qml/app_qml_fixture.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/desktop_image_provider.h)
+    target_link_libraries(${tv_app_test}
+        PRIVATE themeplugin typographyplugin typographycore componentsplugin screensplugin appsupport desktop core playback Qt6::Quick Qt6::Test Qt6::WebSockets)
+    target_include_directories(${tv_app_test} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/app" "${CMAKE_CURRENT_SOURCE_DIR}/core" "${CMAKE_CURRENT_SOURCE_DIR}/../src")
+    set_target_properties(${tv_app_test} PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+    add_test(NAME ${tv_app_test} COMMAND ${tv_app_test})
+endforeach()
 
 
 qt_add_executable(tst_desktop_server_config desktop/tst_desktop_server_config.cpp)
@@ -456,7 +458,7 @@ set_tests_properties(tst_identity tst_dpop_proof tst_key_storage tst_api_client 
     tst_device_flow tst_member_store tst_member_pin tst_member_switch tst_live_playback tst_send_arbitrator tst_playback_session_client tst_playback_queue tst_song_lookup
     tst_watch_together tst_playback_overlay tst_mpv_video_surface tst_desktop_image_provider tst_input_mapping tst_input_manager
     tst_app_controller tst_desktop_destinations tst_desktop_party tst_now_playing tst_application_menu tst_window_buttons tst_ui_mode_store tst_desktop_integration tst_catalog_models
-    tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration
+    tst_lyrics_model ${qml_tests} tst_now_playing_integration tst_equalizer_integration tst_app_integration tst_tv_focus
     tst_viewing_progress tst_refresh_rate tst_output_options tst_playback_engine tst_sound_output_watch tst_mpv tst_mpv_resilience tst_media_certificates
     tst_mpv_video_player tst_player_session tst_music_preferences tst_loudness tst_mpv_music_player tst_music_engine tst_music_local_playback tst_music_mpv tst_spoken_mpv tst_party_sync tst_audio_outputs tst_audio_analysis
     tst_disc_menu tst_qualify tst_qualify_qml tst_preview_integration tst_preview_desktop tst_preview_names

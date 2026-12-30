@@ -19,6 +19,8 @@ FocusScope {
     property bool handlesDiscTitles: true
     /** False while the desktop shell, which plays with the same engine, is the one in use. */
     property bool handlesEngineMessages: true
+    /** Something lies over the film, such as a PIN, and the keys that mpv's window sends are not for the film. */
+    property bool covered: false
     property string title: ""
     /** What the server knows of the film, see AppController::playerFacts. */
     property var facts: ({})
@@ -475,7 +477,7 @@ FocusScope {
         enabled: root.handlesEngineMessages
         ignoreUnknownSignals: true
         function onClientMessage(name, args) {
-            if (name === "key" && args && args.length > 0) root.handleRemoteKey(String(args[0]));
+            if (name === "key" && !root.covered && args && args.length > 0) root.handleRemoteKey(String(args[0]));
         }
         function onFinished() {
             root.discMenu?.titleEnded();

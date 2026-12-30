@@ -35,7 +35,11 @@ FocusScope {
         root.focusInitial();
     }
 
-    onShowsStateChanged: Qt.callLater(() => { if (root.visible && root.activeFocus) root.focusInitial(); })
+    function keepFocus() {
+        if (root.visible && root.activeFocus) root.focusInitial();
+    }
+
+    onShowsStateChanged: Qt.callLater(root.keepFocus)
 
     TypeText {
         id: heading

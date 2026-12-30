@@ -161,12 +161,13 @@ FocusScope {
     function noteFor(member): string {
         if (member.needsApproval === true) return "Approve again";
         if (root.watchTogetherMode && root.watchTogetherSelection.includes(String(member.id))) return "Watches";
+        if (!root.watchTogetherMode && root.activeMemberId.length > 0 && String(member.id) === root.activeMemberId) return "Listening";
         return member.hasPin === true ? "PIN" : "";
     }
 
     function iconFor(member): string {
         const note = root.noteFor(member);
-        return note === "PIN" ? "lock" : note === "Watches" ? "check" : "";
+        return note === "PIN" ? "lock" : note === "Watches" ? "check" : note === "Listening" ? "headphones" : "";
     }
 
     /** The one who was let in here owes no PIN for what they have sent. */

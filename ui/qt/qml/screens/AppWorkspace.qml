@@ -2,8 +2,9 @@ import QtQuick
 import Baander.Components
 
 /**
- * The in-shell content area: the persistent music/search root, the viewing flow for Movies and TV, and the one for radio,
- * podcasts and audiobooks. Rail entries switch the section; Back at a root leaves focus on the rail.
+ * The in-shell content area: the persistent music/search root, the viewing flow for Movies and TV, the one for radio,
+ * podcasts and audiobooks, and the settings. Rail entries switch the section; Back at a root leaves focus on the rail.
+ * Now playing opens over the page that is open, whichever section it is in.
  */
 FocusScope {
     id: workspace
@@ -12,13 +13,11 @@ FocusScope {
     property string section: "library"
     property string viewingKind: "movies"
     property bool crossSectionDetail: false
-    readonly property Item openScreen: workspace.section === "library" ? libraryRoot.currentScreen
-        : workspace.section === "listening" ? listeningStack.currentScreen : null
-    readonly property bool nowPlayingOpen: workspace.openScreen !== null && workspace.openScreen.objectName === "nowPlayingScreen"
-    readonly property bool canGoBack: workspace.section === "library" ? libraryRoot.navigationStack.depth > 1
-        : workspace.section === "listening" ? listeningStack.depth > 1
-        : workspace.section === "settings" ? settingsRoot.navigationStack.depth > 1
-        : viewingStack.depth > 1 || workspace.crossSectionDetail
+    /** The pages that are open in this part. */
+    readonly property NavigationStack stack: workspace.section === "library" ? libraryRoot.navigationStack
+        : workspace.section === "listening" ? listeningStack : workspace.section === "settings" ? settingsRoot.navigationStack : viewingStack
+    readonly property bool nowPlayingOpen: workspace.stack.currentScreen?.objectName === "nowPlayingScreen"
+    readonly property bool canGoBack: workspace.stack.depth > 1 || (workspace.section === "viewing" && workspace.crossSectionDetail)
     /** The names of the client core for the member who uses the TV. */
     readonly property var memberClient: workspace.controller?.memberClient ?? null
 
@@ -32,20 +31,9 @@ FocusScope {
     signal serverRequested()
 
     function focusInitial() {
-        if (section === "library") {
-            const screen = libraryRoot.currentScreen;
-            if (screen && typeof screen.focusInitial === "function") screen.focusInitial();
-            else libraryRoot.forceActiveFocus();
-            return;
-        }
-        if (section === "settings") {
-            settingsRoot.focusInitial();
-            return;
-        }
-        const stack = section === "listening" ? listeningStack : viewingStack;
-        const screen = stack.currentScreen;
+        const screen = workspace.stack.currentScreen;
         if (screen && typeof screen.focusInitial === "function") screen.focusInitial();
-        else stack.forceActiveFocus();
+        else workspace.stack.forceActiveFocus();
     }
 
     function handleRailEntry(id) {
@@ -56,19 +44,14 @@ FocusScope {
             listeningStack.reset(start);
             return true;
         }
-        if (id === "nowPlaying" && section === "listening") {
+        if (id === "nowPlaying") {
             showNowPlaying();
             focusInitial();
             return true;
         }
-        if (id === "music" || id === "search" || id === "nowPlaying") {
+        if (id === "music" || id === "search") {
             section = "library";
             crossSectionDetail = false;
-            if (id === "nowPlaying") {
-                if (libraryRoot.playbackQueue && !libraryRoot.playbackQueue.hasQueue) return false;
-                libraryRoot.openNowPlaying();
-                return true;
-            }
             return libraryRoot.handleRailEntry(id);
         }
         if (id === "settings") {
@@ -105,20 +88,9 @@ FocusScope {
         listeningStack.push(booksOfComponent, { title: name, series: isSeries });
     }
 
-    function showLibrary() {
-        section = "library";
-        crossSectionDetail = false;
-    }
-
-    /** Over the page of radio, podcasts or audiobooks that is open, so that Back leads there. */
+    /** Over the page that is open, so that Back leads there. */
     function showNowPlaying() {
-        if (section === "listening") {
-            if (!nowPlayingOpen) listeningStack.push(playingComponent);
-            return;
-        }
-        section = "library";
-        crossSectionDetail = false;
-        libraryRoot.openNowPlaying();
+        if (!workspace.nowPlayingOpen) workspace.stack.push(playingComponent);
     }
 
     function openMovieDetail(publicId, fromLibrary) {
@@ -146,25 +118,17 @@ FocusScope {
     }
 
     function goBack() {
-        if (workspace.section === "library") libraryRoot.navigationStack.pop();
-        else if (workspace.section === "listening") listeningStack.pop();
-        else if (workspace.section === "settings") settingsRoot.navigationStack.pop();
-        else workspace.detailBack();
+        workspace.stack.pop();
     }
 
-    function detailBack() {
-        if (viewingStack.depth > 1) {
-            viewingStack.pop();
-            return;
-        }
-        if (crossSectionDetail) {
-            crossSectionDetail = false;
-            section = "library";
-            focusInitial();
-            return;
-        }
-        if (viewingStack.depth === 1) viewingStack.pop();
-        else backToRailRequested();
+    /** Back from the first page of films and series: to the results of the search that led there, or to the rail. */
+    function leaveViewing() {
+        if (!workspace.crossSectionDetail) return workspace.backToRailRequested();
+        workspace.crossSectionDetail = false;
+        workspace.section = "library";
+        // The search has kept which of its results had the focus.
+        libraryRoot.forceActiveFocus();
+        if (!(workspace.Window.activeFocusItem instanceof Focusable)) workspace.focusInitial();
     }
 
     function activateViewingItem(item) {
@@ -179,15 +143,13 @@ FocusScope {
     LibraryRoot {
         id: libraryRoot
         anchors.fill: parent
-        controller: workspace.controller
         visible: workspace.section === "library"
         enabled: visible
         memberClient: workspace.memberClient
         searchModel: workspace.controller ? workspace.controller.searchModel : null
         playbackQueue: workspace.controller ? workspace.controller.playbackQueue : null
-        engine: workspace.controller ? workspace.controller.musicEngine : null
         nowPlaying: workspace.controller && workspace.controller.nowPlaying ? workspace.controller.nowPlaying : ({})
-        lyricsModel: workspace.controller ? workspace.controller.lyricsModel : null
+        onNowPlayingRequested: workspace.showNowPlaying()
         onDetailRequested: function(kind, publicId, item) {
             if (kind === "movie") workspace.openMovieDetail(publicId, true);
             else if (kind === "series") workspace.openSeriesDetail(publicId, true);
@@ -216,7 +178,7 @@ FocusScope {
         anchors.fill: parent
         visible: workspace.section === "viewing"
         enabled: visible
-        onBackAtRoot: workspace.backToRailRequested()
+        onBackAtRoot: workspace.leaveViewing()
     }
 
     NavigationStack {

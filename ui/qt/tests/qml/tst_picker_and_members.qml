@@ -65,8 +65,11 @@ TestCase {
         compare(picker.headingText.text, "Who’s listening?");
         verify(tile(picker, 1).activeFocus);
         compare(rings(picker), 1);
-        compare([0, 1, 2].map(i => tile(picker, i).note), ["", "PIN", "Approve again"]);
-        compare(reader.read(tile(picker, 1)).name, "Signe, PIN");
+        compare([0, 1, 2].map(i => tile(picker, i).note), ["", "Listening", "Approve again"]);
+        picker.activeMemberId = String(picker.members[0].id);
+        compare([0, 1, 2].map(i => tile(picker, i).note), ["Listening", "PIN", "Approve again"]);
+        picker.activeMemberId = String(picker.members[1].id);
+        compare(reader.read(tile(picker, 1)).name, "Signe, Listening");
         compare(reader.read(tile(picker, 1)).role, "Button");
         // They stand in the middle.
         const left = tile(picker, 0).mapToItem(picker, 0, 0).x;

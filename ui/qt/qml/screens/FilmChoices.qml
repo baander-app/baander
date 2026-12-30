@@ -148,8 +148,8 @@ FocusScope {
                         delegate: Focusable {
                             id: row
                             required property var modelData
-                            readonly property bool isChosen: row.modelData.key === root.chosenKeys[group.modelData.kind]
-                            readonly property string note: row.isChosen ? root.notes[group.modelData.kind] ?? "" : ""
+                            readonly property bool isChosen: row.modelData.key === root.chosenKeys[group?.modelData.kind]
+                            readonly property string note: row.isChosen ? root.notes[group?.modelData.kind] ?? "" : ""
 
                             width: group.width
                             height: Math.max(Theme.row.listHeight, texts.height + 2 * Theme.space.sm)

@@ -138,7 +138,14 @@ TestCase {
             playbackQueue: device
             nowPlaying: device.item
             autoOpenMusic: false
+            // As the shell opens it over whatever page there is.
+            onNowPlayingRequested: navigationStack.push(playingComponent)
         }
+    }
+
+    Component {
+        id: playingComponent
+        NowPlayingPage { playbackQueue: device; nowPlaying: device.item }
     }
 
     /** Opens a page alone or, with `size`, on another canvas. */

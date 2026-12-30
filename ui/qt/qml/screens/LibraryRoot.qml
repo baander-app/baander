@@ -6,21 +6,16 @@ import "musicTiles.js" as Tiles
 
 /**
  * The music and search part of the TV shell: a NavigationStack over the start page of the music, its lists, the pages of
- * an album, an artist and a playlist, Search and Now playing. The app shell calls openMusic() and openSearch() from its
- * rail; a rail entry can also be passed to handleRailEntry(). What plays goes on when Now playing is left, and that page
- * opens as it was.
+ * an album, an artist and a playlist, and Search. The app shell calls openMusic() and openSearch() from its rail; a rail
+ * entry can also be passed to handleRailEntry().
  */
 FocusScope {
     id: root
-    /** The AppController, whose commands reach whatever plays. */
-    property var controller: null
     /** The client core's names for the member who listens. */
     property var memberClient: null
     property var searchModel: null
     property var playbackQueue: null
-    property var engine: null
     property var nowPlaying: ({})
-    property var lyricsModel: null
     property bool autoOpenMusic: true
 
     readonly property bool musicPlaying: playbackQueue ? playbackQueue.playing === true : false
@@ -34,6 +29,8 @@ FocusScope {
     readonly property alias notice: notice
 
     signal detailRequested(string kind, string publicId, var item)
+    /** What was chosen on one of these pages plays. */
+    signal nowPlayingRequested()
 
     function currentScreenName() {
         return stack.currentScreen && stack.currentScreen.objectName
@@ -66,11 +63,6 @@ FocusScope {
         else stack.push(detailComponent, { kind: kind, publicId: publicId });
     }
 
-    function openNowPlaying() {
-        if (currentScreenName() === "nowPlayingScreen") return;
-        stack.push(nowPlayingComponent);
-    }
-
     function handleRailEntry(id) {
         if (id === "music") {
             root.openMusic();
@@ -78,11 +70,6 @@ FocusScope {
         }
         if (id === "search") {
             root.openSearch();
-            return true;
-        }
-        if (id === "nowPlaying") {
-            if (!root.playbackQueue || !root.playbackQueue.hasQueue) return false;
-            root.openNowPlaying();
             return true;
         }
         return false;
@@ -108,7 +95,8 @@ FocusScope {
         queue: root.playbackQueue
         onStarted: {
             notice.text = "";
-            root.openNowPlaying();
+            // Somebody may have gone on to another part while the songs were read.
+            if (root.visible) root.nowPlayingRequested();
         }
         onTold: text => root.tell(text)
     }
@@ -233,14 +221,4 @@ FocusScope {
         }
     }
 
-    Component {
-        id: nowPlayingComponent
-        NowPlayingPage {
-            controller: root.controller
-            playbackQueue: root.playbackQueue
-            engine: root.engine
-            nowPlaying: root.nowPlaying
-            lyricsModel: root.lyricsModel
-        }
-    }
 }

@@ -57,6 +57,21 @@ TestCase {
 
     /** The commands of the AppController. */
     Component {
+        id: stackComponent
+        NavigationStack { width: 1412; height: 972 }
+    }
+
+    Component {
+        id: belowComponent
+        FocusScope {}
+    }
+
+    Component {
+        id: overComponent
+        NowPlayingPage {}
+    }
+
+    Component {
         id: controlsComponent
         QtObject {
             property var engine: null
@@ -409,22 +424,19 @@ TestCase {
     }
 
     function test_the_page_opens_again_with_everything_in_place() {
-        const component = Qt.createQmlObject("import QtQuick; import Baander.Screens; Component { LibraryRoot { width: 1412; height: 972; autoOpenMusic: false } }", testCase);
-        const root = createTemporaryObject(component, testCase.Window.window.contentItem, {
+        const stack = createTemporaryObject(stackComponent, testCase.Window.window.contentItem);
+        const page = {
             controller: testCase.controls, playbackQueue: testCase.queue, engine: testCase.engine, lyricsModel: testCase.lyrics,
             nowPlaying: FakeNowPlaying.of({ playbackQueue: testCase.queue, musicEngine: testCase.engine })
-        });
-        root.openList("albums");
-        const before = root.currentScreen;
-        verify(root.handleRailEntry("nowPlaying"));
-        compare(root.currentScreen.objectName, "nowPlayingScreen");
-        verify(root.handleRailEntry("nowPlaying"));
-        compare(root.navigationStack.depth, 2);
+        };
+        const before = stack.push(belowComponent);
+        stack.push(overComponent, page);
+        compare(stack.currentScreen.objectName, "nowPlayingScreen");
         press(Qt.Key_Escape);
-        compare(root.currentScreen, before);
+        compare(stack.currentScreen, before);
         compare(testCase.controls.calls.length, 0, "the music goes on");
-        root.handleRailEntry("nowPlaying");
-        compare(root.currentScreen.screen.titleText.text, "Track 0");
+        stack.push(overComponent, page);
+        compare(stack.currentScreen.screen.titleText.text, "Track 0");
         compare(testCase.lyrics.loaded, ["song-0"], "the lyrics are there still");
     }
 }

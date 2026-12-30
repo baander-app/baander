@@ -171,7 +171,7 @@ same keys arrive as its messages, which name no release, so `SeekBar` seeks once
 has all pixels of the screen. The information line is no part of the film: the engine's `informationLine` has it for the technical
 details in the settings.
 
-`NowPlayingScreen` shows the song that plays: its cover, title, artist and album, the place in it, the controls, and below them the lyrics or the queue. What it shows and steers is the client core's `NowPlaying`, through `AppController`. The lyrics come from `core::LyricsModel`, which shows what the client core reads from `GET /api/songs/{publicId}/lyrics` for the member: the core parses synced LRC lines with the web synchronizer's default offset, and the page follows the line for the position; a song without synced lines shows its plain lyrics, and one without any leaves their room to the queue. While the lyrics of the next song load, the page stays as it is. OK on a song of the queue plays it, Space or the media play/pause keys toggle playback wherever focus is, and the volume keys, `+`, `-` and the mouse wheel over the speaker change the volume, which shows for a moment. Back leaves playback running. `LibraryRoot` gives each `NowPlayingScreen` the same players and lyrics and exposes `handleRailEntry()` for the rail's Now playing entry, so the page opens again as it was. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the page with the real `MusicEngine` and `LyricsModel`.
+`NowPlayingScreen` shows the song that plays: its cover, title, artist and album, the place in it, the controls, and below them the lyrics or the queue. What it shows and steers is the client core's `NowPlaying`, through `AppController`. The lyrics come from `core::LyricsModel`, which shows what the client core reads from `GET /api/songs/{publicId}/lyrics` for the member: the core parses synced LRC lines with the web synchronizer's default offset, and the page follows the line for the position; a song without synced lines shows its plain lyrics, and one without any leaves their room to the queue. While the lyrics of the next song load, the page stays as it is. OK on a song of the queue plays it, Space or the media play/pause keys toggle playback wherever focus is, and the volume keys, `+`, `-` and the mouse wheel over the speaker change the volume, which shows for a moment. Back leaves playback running. `AppWorkspace` gives each `NowPlayingPage` the same players and lyrics, so the page opens again as it was. The QML tests cover these scenarios with fakes, and `tst_now_playing_integration` drives the page with the real `MusicEngine` and `LyricsModel`.
 
 The playback endpoint's `queue` command replaces the queue and cursor without restarting the current track: append,
 insert, remove, reorder and clear update `PlaybackQueue`, remap the active index and rebuild `MusicEngine`'s prefetched
@@ -777,9 +777,17 @@ has prepared it.
 `AppShell` has the `Rail` and the open page beside it. The rail shows a kind of media only when the member has something
 of it (`AppController::mediaKinds`), "Now playing" while something plays, and marks the open entry. When
 there is nothing of the open kind any more, the first kind that is there opens, and an entry that goes hands its focus on.
-"Who's listening" opens the picker over the whole screen. Back leads through the pages to the open entry; Left from the first element of a
-page leads there too, unless the key is held. `BackControl` is the way back for a mouse, in the margin above the page
-while the pointer moves.
+"Who's listening" opens the picker over the whole screen. "Now playing" opens over the page that is open, whichever
+section it is in, so that Back leads there. Back leads through the pages to the open entry; Left from the first element
+of a page leads there too, unless the key is held. `BackControl` is the way back for a mouse, in the margin above the
+page while the pointer moves.
+
+`AppRoot` decides who has the focus. `topLayer` is what lies on top: a PIN, a question, the film, or the page of the
+route. `focusTopLayer()` gives it the focus, and a layer that comes to light again has it where it was before. Nothing
+below takes it: a `NavigationStack` that is disabled opens its pages without it. An item that is hidden keeps the focus
+in Qt, so `AppRoot` also looks for a focus that nobody can use and moves it on. `tst_tv_focus` walks through the pages
+with random keys, also while phones send something, and fails where no visible control has the focus;
+`BAANDER_WALK_SEED` and `BAANDER_WALKS` make other and longer walks.
 
 ### Tiles, rows and grids
 

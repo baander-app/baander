@@ -15,9 +15,10 @@ FocusScope {
     property real canvasFactor: 1
     property var uiMode: typeof uiModeController !== "undefined" ? uiModeController : null
     property var workspaceScreen: null
-    property var focusBeforePlayer: null
-    property var focusBeforeRailPin: null
-    property var focusBeforePinApproval: null
+    /** Something began to play here while another page than the shell was open. */
+    property bool nowPlayingWaits: false
+    /** The layers that lie over each other, the lowest first, as far as they have had the focus. */
+    property var openLayers: []
     /** Whose pages the workspace holds. */
     property string workspaceMemberId: ""
     /** The entry of the rail that led to a page over the shell, or `page` for something on the open page. */
@@ -29,6 +30,15 @@ FocusScope {
         ? String(root.controller.route) : "signIn"
 
     property alias shell: appShell
+    /** The page that belongs to the route. */
+    readonly property Item routeLayer: root.route === "shell" ? appShell : root.route === "picker" ? pickerScreen
+        : root.route === "serverSetup" ? rootServerSetup : rootSignIn
+    /** What lies on top of everything and takes the keys. */
+    readonly property Item topLayer: root.controller?.railPinPromptOpen === true ? railPinEntry
+        : tvFailureOverlay.failureOpen ? tvFailureOverlay : tvPromptOverlay.promptOpen ? tvPromptOverlay
+        : signOutPrompt.open ? signOutPrompt : root.controller?.playerOpen === true ? playerScreen
+        : root.controller?.pinApprovalActive === true ? pinApprovalScreen : root.routeLayer
+
     property alias serverSetupScreen: rootServerSetup
     property alias signInScreen: rootSignIn
     property alias pickerScreen: pickerScreen
@@ -61,6 +71,42 @@ FocusScope {
         appShell.focusInitial();
     }
 
+    /**
+     * Whether an item can be used with the keys: somebody sees it, and it is a control or waits for what its page loads.
+     * A page whose control has gone has the focus itself, and an item that is hidden keeps it.
+     */
+    function isUsable(item: Item): bool {
+        return item !== null && item.visible && item.enabled
+            && (item.focusRing !== undefined || item.loading === true || !(item instanceof FocusScope));
+    }
+
+    function holdsFocus(layer: Item): bool {
+        const focused = root.Window.activeFocusItem;
+        for (let item = focused; item; item = item.parent) {
+            if (item === layer) return focused !== layer && root.isUsable(focused);
+        }
+        return false;
+    }
+
+    /**
+     * Gives the focus to what lies on top. A layer that comes to light again has it where it was before. What happens
+     * below, such as a song that a phone starts, takes the focus from no layer above it.
+     */
+    function focusTopLayer() {
+        const layer = root.topLayer;
+        // focusRoute() knows how each page is opened, and comes back here.
+        if (layer === root.routeLayer && root.focusedRoute !== root.route) return;
+        const place = root.openLayers.indexOf(layer);
+        const isNew = place < 0;
+        root.openLayers = !isNew ? root.openLayers.slice(0, place + 1) : layer === root.routeLayer ? [layer] : root.openLayers.concat([layer]);
+        if (root.holdsFocus(layer)) return;
+        if (!isNew) layer.forceActiveFocus();
+        if (root.holdsFocus(layer)) return;
+        if (layer === appShell) root.focusCurrentContent();
+        else layer.focusInitial();
+        if (layer === appShell && !root.holdsFocus(layer)) root.focusRail();
+    }
+
     function syncWorkspace(reset) {
         if (!appShell.navigationStack) return;
         if (reset || appShell.navigationStack.depth === 0
@@ -88,12 +134,14 @@ FocusScope {
         else if (root.route === "picker" && comesBack) pickerScreen.returnFocus();
         else if (root.route === "picker") pickerScreen.open();
         else if (root.route === "shell") {
-            const visited = root.visitedEntry;
+            const visited = root.visitedEntry, waits = root.nowPlayingWaits;
             root.visitedEntry = "";
+            root.nowPlayingWaits = false;
             if (visited.length > 0 && root.workspaceScreen
                     && root.workspaceMemberId === String(root.controller ? root.controller.activeMemberId || "" : "")) {
                 if (visited === "page") root.workspaceScreen.focusInitial();
                 else appShell.rail.focusEntry(visited);
+                root.focusTopLayer();
                 return;
             }
             root.syncWorkspace(true);
@@ -101,7 +149,9 @@ FocusScope {
             if (root.workspaceScreen) root.workspaceScreen.section = "library";
             appShell.focusInitial();
             appShell.leaveMissingEntry();
+            if (waits) root.workspaceScreen.showNowPlaying();
         }
+        root.focusTopLayer();
     }
 
     function handleMediaKey(key) {
@@ -143,6 +193,15 @@ FocusScope {
     }
 
     Component.onCompleted: Qt.callLater(root.focusRoute)
+    onTopLayerChanged: Qt.callLater(root.focusTopLayer)
+
+    // A page moves the focus on by itself when a control of it goes. This is for what no page has thought of.
+    readonly property bool focusUsable: root.isUsable(root.Window.activeFocusItem)
+    Timer {
+        interval: 100
+        running: root.visible && !root.focusUsable
+        onTriggered: root.focusTopLayer()
+    }
 
     Binding {
         target: TvCanvas
@@ -156,72 +215,39 @@ FocusScope {
 
         function onRouteChanged() { Qt.callLater(root.focusRoute); }
         function onActiveMemberIdChanged() {
+            // The question was about somebody whose pages are gone.
+            signOutPrompt.open = false;
             if (root.route !== "shell") return;
             appShell.activeRailEntry = "music";
             root.syncWorkspace(true);
             appShell.focusInitial();
             appShell.leaveMissingEntry();
+            Qt.callLater(root.focusTopLayer);
         }
         function onMemberSignedIn(memberId) {
             if (root.route !== "shell") pickerScreen.welcome(memberId);
         }
         function onMemberSwitchFinished(ok, error) { pickerScreen.finished(ok, error); }
         function onPinForgotten(ok, error) { pickerScreen.pinForgottenResult(ok, error); }
-        function onPinApprovalChanged() {
-            if (root.controller.pinApprovalActive === true) {
-                root.focusBeforePinApproval = root.Window.activeFocusItem;
-                Qt.callLater(pinApprovalScreen.focusInitial);
-                return;
-            }
-            const target = root.focusBeforePinApproval;
-            root.focusBeforePinApproval = null;
-            if (target && target.visible) target.forceActiveFocus();
-        }
         function onPickerPinResult(ok, message, attemptsRemaining, lockedForSeconds) {
             if (ok) pickerScreen.pinAccepted();
             else pickerScreen.pinRejected(message, attemptsRemaining, lockedForSeconds);
         }
         function onNowPlayingRequested() {
+            // Whoever chooses a member or signs in is not taken away from it.
+            if (root.route !== "shell") {
+                root.nowPlayingWaits = true;
+                return;
+            }
             if (!root.workspaceScreen) root.syncWorkspace(true);
             if (!root.workspaceScreen) return;
             root.workspaceScreen.showNowPlaying();
-            if (root.route === "shell") root.workspaceScreen.focusInitial();
-        }
-        function onPlayerOpenChanged() {
-            const open = root.controller && root.controller.playerOpen === true;
-            if (open) {
-                root.focusBeforePlayer = root.Window.activeFocusItem;
-                Qt.callLater(function() {
-                    if (playerScreen.visible) playerScreen.focusInitial();
-                });
-            } else {
-                const target = root.focusBeforePlayer;
-                root.focusBeforePlayer = null;
-                Qt.callLater(function() {
-                    if (target && target.visible) target.forceActiveFocus();
-                    else if (root.route === "shell") root.focusRail();
-                });
-            }
-        }
-        function onRailPinChanged() {
-            const open = root.controller && root.controller.railPinPromptOpen === true;
-            if (open) {
-                root.focusBeforeRailPin = root.Window.activeFocusItem;
-                Qt.callLater(function() {
-                    if (railPinEntry.visible) railPinEntry.focusInitial();
-                });
-            } else {
-                const target = root.focusBeforeRailPin;
-                root.focusBeforeRailPin = null;
-                Qt.callLater(function() {
-                    if (playerScreen.visible) playerScreen.focusInitial();
-                    else if (target && target.visible) target.forceActiveFocus();
-                });
-            }
+            if (root.topLayer === appShell) root.workspaceScreen.focusInitial();
+            Qt.callLater(root.focusTopLayer);
         }
         function onVideoErrorChanged() {
             Qt.callLater(function() {
-                if (playerScreen.visible) playerScreen.focusInitial();
+                if (root.topLayer === playerScreen) playerScreen.focusInitial();
             });
         }
     }
@@ -407,6 +433,7 @@ FocusScope {
         creditWarning: root.controller ? root.controller.playbackCreditWarning : ""
         handlesDiscTitles: false
         handlesEngineMessages: !root.uiMode || String(root.uiMode.mode) !== "desktop"
+        covered: root.topLayer !== playerScreen
         onBackRequested: if (root.controller) root.controller.requestLeavePlayer()
         onRetryRequested: if (root.controller) root.controller.retryVideoPlayback()
         onEpisodeRequested: direction => root.controller.playEpisodeBeside(direction)
@@ -470,8 +497,8 @@ FocusScope {
     Binding {
         target: root.playbackOverlay
         property: "promptVisible"
-        value: root.controller && root.controller.sendArbitrator
-               ? root.controller.sendArbitrator.promptOpen === true : false
+        // Everything that can lie over a film takes the keyboard from mpv's window.
+        value: root.topLayer !== playerScreen && root.topLayer !== root.routeLayer
         when: root.playbackOverlay !== null && root.playbackOverlay !== undefined
         restoreMode: Binding.RestoreNone
     }

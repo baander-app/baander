@@ -152,6 +152,7 @@ TestCase {
                 property real position: 0
                 property real duration: 0
                 property bool paused: true
+                signal clientMessage(string name, var args)
                 function togglePause() {}
                 function seekRelative(delta) {}
             }
@@ -669,7 +670,110 @@ TestCase {
         verify(f.controller.calls.includes("cancelPinApproval"));
         f.controller.approve(false);
         verify(!approval.visible);
-        verify(f.page.pinRow.activeFocus);
+        tryVerify(() => f.page.pinRow.activeFocus);
+    }
+
+    /** A song plays, and somebody is at the films. */
+    function openMoviesWhileMusicPlays() {
+        const f = createRoot();
+        f.controller.movieRows = [{ id: "added", title: "Recently added", kind: "movie", items: [{ publicId: "heat", title: "Heat" }] }];
+        f.controller.musicEngine.currentTrack = { publicId: "song-a", title: "Glass Harbour" };
+        f.controller.playbackQueue.hasQueue = true;
+        f.controller.playbackQueue.currentTrack = { publicId: "song-a", title: "Glass Harbour" };
+        f.controller.activeMemberId = "member-a";
+        f.controller.route = "shell";
+        wait(0);
+        const home = openEntry(f, "movies");
+        tryVerify(() => home.rowAt(0)?.tileAt(0)?.activeFocus);
+        f.tile = home.rowAt(0).tileAt(0);
+        return f;
+    }
+
+    function test_back_from_now_playing_leads_to_the_page_below() {
+        const f = openMoviesWhileMusicPlays();
+        const workspace = f.root.workspaceScreen;
+        f.controller.nowPlayingRequested();
+        verify(workspace.nowPlayingOpen);
+        compare(f.root.shell.markedEntry, "nowPlaying");
+        compare(workspace.section, "viewing");
+        pressKey(Qt.Key_Escape);
+        verify(!workspace.nowPlayingOpen);
+        compare(f.root.shell.markedEntry, "movies");
+        verify(f.tile.activeFocus);
+    }
+
+    function test_music_that_starts_late_leaves_the_page_that_is_open_by_then() {
+        const f = openMoviesWhileMusicPlays();
+        f.root.workspaceScreen.libraryRoot.player.started();
+        wait(0);
+        verify(f.tile.activeFocus);
+        compare(f.root.workspaceScreen.section, "viewing");
+    }
+
+    function test_back_from_a_film_that_the_search_found_leads_to_the_results() {
+        const f = createRoot();
+        f.controller.searchModel.groups = [{ name: "Movies", items: [{ kind: "movie", publicId: "dune", title: "Dune" }, { kind: "movie", publicId: "heat", title: "Heat" }] }];
+        f.controller.searchModel.query = "he";
+        f.controller.searchModel.state = "ready";
+        f.controller.activeMemberId = "member-a";
+        f.controller.route = "shell";
+        wait(0);
+        openEntry(f, "search");
+        const search = f.root.workspaceScreen.libraryRoot.currentScreen;
+        const focused = () => f.root.Window.activeFocusItem;
+        const key = focused();
+        f.controller.movieDetail = { publicId: "heat", title: "Heat", playsVideoId: "v" };
+        f.root.workspaceScreen.libraryRoot.openItem("movie", "heat", {});
+        compare(f.root.workspaceScreen.section, "viewing");
+        pressKey(Qt.Key_Escape);
+        compare(f.root.workspaceScreen.section, "library");
+        compare(f.root.workspaceScreen.libraryRoot.currentScreen, search);
+        compare(focused(), key, "what led to the film has the focus again");
+    }
+
+    /** mpv's window has the keyboard while a film plays, and sends what is pressed there. */
+    function test_a_pin_over_a_film_gets_the_keys() {
+        const f = createRoot();
+        f.controller.videoEngine.paused = false;
+        f.controller.activeMemberId = "member-a";
+        f.controller.route = "shell";
+        f.controller.playerOpen = true;
+        tryVerify(() => f.root.playerScreen.activeFocus);
+        verify(!f.overlay.promptVisible);
+        f.controller.railPinMemberName = "Bob";
+        f.controller.railPinPromptOpen = true;
+        tryVerify(() => f.root.railPinEntry.activeFocus);
+        verify(f.overlay.promptVisible);
+        f.controller.videoEngine.clientMessage("key", ["down"]);
+        wait(0);
+        verify(f.root.railPinEntry.activeFocus);
+        verify(!f.root.playerScreen.controlsShown);
+
+        const first = f.root.Window.activeFocusItem;
+        pressKey(Qt.Key_Right);
+        const second = f.root.Window.activeFocusItem;
+        verify(second !== first);
+        f.controller.railPinErrorMessage = "That PIN is incorrect.";
+        f.controller.railPinChanged();
+        wait(0);
+        verify(f.root.railPinEntry.activeFocus);
+        f.controller.railPinPromptOpen = false;
+        tryVerify(() => f.root.playerScreen.activeFocus);
+        verify(!f.overlay.promptVisible);
+    }
+
+    function test_the_question_to_sign_out_goes_with_its_member() {
+        const f = createRoot();
+        f.controller.activeMemberId = "member-a";
+        f.controller.route = "shell";
+        wait(0);
+        f.root.signOutPrompt.askFor({ id: "member-a", displayName: "Alice" });
+        tryVerify(() => f.root.signOutPrompt.activeFocus);
+        f.controller.activeMemberId = "member-b";
+        verify(!f.root.signOutPrompt.open);
+        tryVerify(() => f.root.shell.activeFocus);
+        f.root.signOutPrompt.askFor({ id: "member-b", displayName: "Bob" });
+        tryVerify(() => f.root.signOutPrompt.activeFocus);
     }
 
     function test_back_in_the_picker_goes_on_with_whoever_listens() {
