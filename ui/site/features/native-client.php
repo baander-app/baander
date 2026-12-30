@@ -64,7 +64,7 @@ return [
         ],
     ],
     'planned' => [
-        ['title' => 'Android is in development.', 'text' => 'An app of its own for Android phones, tablets and TVs plays music, radio, films and series. It has no release yet.'],
+        ['title' => 'Android is in development.', 'text' => 'An app of its own for Android phones, tablets and TVs plays music, radio, films and series, and on phones and tablets also audiobooks, podcasts and magazines. It has no release yet.'],
     ],
     'limits' => [
         'You cannot download the app yet. Until its first release, it has to be built from source, on Linux. The packages for macOS and Windows have not been built or tried.',
