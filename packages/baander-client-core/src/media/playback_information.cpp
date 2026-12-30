@@ -75,15 +75,20 @@ std::optional<TimelinePreview> readPreview(const Json &json)
     return json["state"].string() == "ready" && hasFrames ? std::optional(preview) : std::nullopt;
 }
 
-std::string label(const std::string &title, const std::string &language, const std::string &key,
-                  std::vector<std::string> details)
+/** The text without the spaces around it, and nothing for `und`, with which a file says that nobody stated the language. */
+std::string stated(const std::string &text)
 {
-    std::string name(trimmed(title));
-    std::string code = uppered(trimmed(language));
+    std::string result(trimmed(text));
+    return uppered(result) == "UND" ? std::string() : result;
+}
+
+std::string label(const std::string &title, const std::string &language, std::vector<std::string> details)
+{
+    std::string name = stated(title);
+    std::string code = uppered(stated(language));
     if (name.empty()) name = std::exchange(code, {});
-    if (name.empty()) name = key;
-    // `und` is what a file says of a track whose language nobody stated.
-    if (!code.empty() && code != "UND" && code != uppered(name)) details.insert(details.begin(), std::move(code));
+    if (name.empty()) name = "Unknown language";
+    if (!code.empty() && code != uppered(name)) details.insert(details.begin(), std::move(code));
     details.insert(details.begin(), std::move(name));
     return join(details, " · ");
 }
@@ -109,7 +114,7 @@ std::string audioTrackLabel(const AudioTrack &track)
     if (!track.codec.empty()) details.push_back(uppered(track.codec));
     if (track.channels > 0) details.push_back(std::to_string(track.channels) + " ch");
     if (track.isCommentary) details.emplace_back("Commentary");
-    return label(track.title, track.language, track.key, std::move(details));
+    return label(track.title, track.language, std::move(details));
 }
 
 std::string subtitleTrackLabel(const SubtitleTrack &track)
@@ -117,7 +122,7 @@ std::string subtitleTrackLabel(const SubtitleTrack &track)
     std::vector<std::string> details;
     if (track.isForced) details.emplace_back("Forced");
     if (track.isSdh) details.emplace_back("SDH");
-    return label(track.title, track.language, track.key, std::move(details));
+    return label(track.title, track.language, std::move(details));
 }
 
 bool isSidecarSubtitleKey(std::string_view key)

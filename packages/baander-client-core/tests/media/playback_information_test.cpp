@@ -74,7 +74,7 @@ TEST_CASE("a timeline preview needs a ready sheet with frames")
     CHECK_FALSE(previewOf(Json(sheet).set("interval", 0)));
 }
 
-TEST_CASE("a track is called by its title and its language, or by its key")
+TEST_CASE("a track is called by its title and its language, if the file states them")
 {
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "dan", .title = " Dansk ", .codec = "aac", .channels = 6}) == "Dansk · DAN · AAC · 6 ch");
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "und", .title = "Comments", .codec = "aac"}) == "Comments · AAC");
@@ -82,7 +82,8 @@ TEST_CASE("a track is called by its title and its language, or by its key")
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "pt-BR", .title = {}, .codec = {}, .channels = 2, .isDefault = false, .isCommentary = true})
           == "PT-BR · 2 ch · Commentary");
     CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "dan", .title = {}, .codec = {}}) == "DAN");
-    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = {}, .title = {}, .codec = {}}) == "a-1");
+    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = {}, .title = {}, .codec = {}}) == "Unknown language");
+    CHECK(audioTrackLabel({.key = "a-1", .index = {}, .language = "und", .title = "und", .codec = "aac", .channels = 1}) == "Unknown language · AAC · 1 ch");
     SubtitleTrack subtitle;
     subtitle.language = "xx";
     CHECK(subtitleTrackLabel(subtitle) == "XX");
