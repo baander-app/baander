@@ -23,8 +23,8 @@ function played(row) {
     };
 }
 
-/** The same for what was played last, where an album comes once for each of its songs. */
+/** The same for what was played last, where an album comes once for each of its songs. What the member can no longer open is left out. */
 function playedOnce(rows) {
-    const seen = new Set();
-    return rows.filter(row => !seen.has(row.openId) && seen.add(row.openId)).map(played);
+    const seen = new Set([""]);
+    return rows.filter(row => !seen.has(row.openId || "") && seen.add(row.openId)).map(played);
 }

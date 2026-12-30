@@ -634,7 +634,9 @@ TestCase {
         testCase.library.recent = [
             { publicId: "r1", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "one", songTitle: "Antenna Hill", artistName: "Mira Solberg", coverImage: null },
             { publicId: "r3", albumPublicId: "low-tide", albumTitle: "Low Tide", songPublicId: "two", songTitle: "Breakwater", artistName: "Mira Solberg", coverImage: null },
-            { publicId: "r2", songPublicId: "loose", songTitle: "Loose End", artistName: "Juno Vale", coverImage: null }
+            { publicId: "r2", songPublicId: "loose", songTitle: "Loose End", artistName: "Juno Vale", coverImage: null },
+            // Of a library that the member has lost.
+            { publicId: "r4", songPublicId: null, songTitle: null, albumPublicId: null, albumTitle: null, artistName: null, coverImage: null }
         ];
         const screen = testCase.open(root => root.openMusic());
         tryVerify(() => screen.page.rows.length === 3);
