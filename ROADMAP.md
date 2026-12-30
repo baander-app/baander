@@ -563,11 +563,11 @@ qualified the Cinema matrix in Chromium 156 and Firefox 157
 - Recheck stream-copy pacing at the next FFmpeg major version, and the unverified claim
   that FFmpeg 8's `-shortest` buffers ten seconds
   ([pacing solution](docs/solutions/performance-issues/pace-a-stream-copy-with-a-read-rate-burst-counted-from-the-seek-boundary.md)).
-- GitHub listed 130 open Dependabot alerts on the default branch on 2026-12-25. 95 were in
-  the React Native app, which has since been removed; check that GitHub closed them. The
-  other 35 come from the `vercel` 65.9.0 CLI that deploys the website;
-  `javascript-dependencies.json` records why each stays. `vercel` 69.7.0 drops some of
-  them, and trying it needs a website deployment.
+- The website's `vercel` CLI went from 65.9.0 to 69.10.0. Linking the project and a dry run
+  of the prebuilt deployment work with it; the next website deployment is its first real
+  one.
+- Playwright stays at 1.64.1 until the browser image in `tooling-defaults.json` moves with
+  it; 1.66.1 is within the ranges of `ui/web` and `tests/e2e`.
 
 ### Offline downloads
 
@@ -1052,8 +1052,7 @@ plays music, radio, films and series online. Open:
 - Six operator-dependent tooling cases are separately unqualified.
 - Web dependencies follow the [maintenance
   guide](docs-book/part-2-developer-guide/contributing/contributing.md#javascript-dependency-maintenance);
-  the last inventory left site advisories that need incompatible transitive releases,
-  which policy exceptions cover, and three dash.js peer warnings.
+  the last inventory left no advisory and three dash.js peer warnings.
 
 ## Audio Core and codecs
 

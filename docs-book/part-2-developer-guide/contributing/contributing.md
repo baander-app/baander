@@ -106,14 +106,17 @@ php scripts/check-js-dependencies.php --advisories-only --format json
 
 Local mode is the default and makes no requests. The
 [JavaScript policy](../../../packages/baander-dev-dependencies/resources/javascript-dependencies.json)
-classifies eight manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
+classifies nine manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
 `ui/shared`, `ui/design-tokens`, and `tests/e2e`): web, player, site and shared own
 independent Yarn locks; `tests/e2e` owns an npm lock. The DPoP and
 BlurHash library manifests have no independent installs, and design tokens use Node
-builtins. Discovery reports unclassified manifests within those source trees. Local
-inspection checks lock presence, npm root requirements, browser versions,
-resolutions and authored patch hashes. It leaves Yarn lock semantics and
-resolved versions to the package manager in online mode.
+builtins. `ui/site/tools/not-installed` is an empty stand-in for `@vercel/cli-support`,
+the form of the Vercel CLI for systems without its native binary. Linux, macOS and
+Windows never install that package, and the stand-in keeps its dependency tree out of the
+site's lock. Discovery reports unclassified manifests within those source trees. Local
+inspection checks lock presence, npm root requirements, browser versions, resolutions
+and authored patch hashes. It leaves Yarn lock semantics and resolved versions to the
+package manager in online mode.
 
 Online mode requires Yarn and npm on `PATH`, registry access and the applicable
 Yarn project state. It collects resolved versions through `yarn info` or npm's
@@ -170,10 +173,8 @@ consumers. Node types follow the supported Node 24 runtime.
 
 Authored patches require a path, SHA-256 hash and rationale in the policy. Yarn
 builtin compatibility patches belong to the package manager and are reported
-separately from authored files. The site's exact transitive resolutions have
-matching policy rationales; they reduce advisory exposure within existing major
-versions. Remaining advisories stay visible. No mode installs dependencies,
-changes locks or runs application lifecycle scripts. The full online check is an
-explicit maintenance action. CI uses local inspection, and the
+separately from authored files. A resolution needs a matching policy rationale. No
+mode installs dependencies, changes locks or runs application lifecycle scripts. The
+full online check is an explicit maintenance action. CI uses local inspection, and the
 [Dependency advisories workflow](continuous-integration.md#dependency-advisories)
 runs advisories-only mode every day.

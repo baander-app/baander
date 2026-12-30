@@ -26,18 +26,14 @@ export function useVideoLibrarySettings(library: string, previewOpen: boolean) {
   const previewKey = getGetAdminVideoMatchesLibraryRematchPreviewQueryKey(library)
   const order = useQuery({
     queryKey: orderKey,
-    queryFn: async ({ signal }) => {
-      const response = await getAdminVideoMatchesProviderOrder(library, { signal })
-      return responseData(response)
-    },
+    queryFn: ({ signal }) => getAdminVideoMatchesProviderOrder(library, { signal }),
+    select: responseData,
     retry: false,
   })
   const preview = useQuery({
     queryKey: previewKey,
-    queryFn: async ({ signal }) => {
-      const response = await getAdminVideoMatchesLibraryRematchPreview(library, { signal })
-      return responseData(response)
-    },
+    queryFn: ({ signal }) => getAdminVideoMatchesLibraryRematchPreview(library, { signal }),
+    select: responseData,
     enabled: previewOpen,
     retry: false,
     refetchOnMount: 'always',
@@ -49,7 +45,7 @@ export function useVideoLibrarySettings(library: string, previewOpen: boolean) {
     }),
     onSuccess: async (data) => {
       await queryClient.cancelQueries({ queryKey: orderKey, exact: true })
-      queryClient.setQueryData(orderKey, data)
+      queryClient.setQueryData(orderKey, { data })
       await invalidate(libraryKeys.detail(library))
     },
   })

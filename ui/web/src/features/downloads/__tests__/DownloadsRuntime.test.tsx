@@ -100,8 +100,11 @@ function renderRuntime({ withPage = false } = {}) {
     </MemoryRouter>,
   )
   return {
-    /** Reads the lists again, as a live update makes them. */
-    refresh: () => act(() => client.invalidateQueries({ queryKey: ['/api/downloads'] })),
+    /** Reads the lists again, as a live update makes them. TanStack Query joins a first read that is still under way, so that ends before. */
+    refresh: async () => {
+      await waitFor(() => expect(client.isFetching()).toBe(0))
+      await act(() => client.invalidateQueries({ queryKey: ['/api/downloads'] }))
+    },
   }
 }
 

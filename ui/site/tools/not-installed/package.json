@@ -1,0 +1,6 @@
+{
+  "name": "@baander/not-installed",
+  "version": "0.0.0",
+  "description": "Empty stand-in for a package that is locked but never installed.",
+  "private": true
+}

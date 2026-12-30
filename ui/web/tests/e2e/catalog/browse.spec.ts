@@ -10,7 +10,7 @@ test.describe('Songs page', () => {
       await expect(main(page).getByRole('listbox', { name: column, exact: true })).toBeVisible()
     }
     await expect(
-      main(page).getByRole('button', { name: /^Play / }).or(main(page).getByText('No songs yet', { exact: true })).first(),
+      main(page).getByRole('button', { name: /^Play / }).or(main(page).getByText('No songs', { exact: true })).first(),
     ).toBeVisible()
   })
 
