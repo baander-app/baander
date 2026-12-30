@@ -38,6 +38,9 @@ export function mediaAt(pathname: string): MediaType | undefined {
 interface MediaModeState {
   activeMedia: MediaType
   setActiveMedia: (media: MediaType) => void
+  /** What the server offered last, so that the switcher has its length before it answers again. */
+  lastOffered: readonly MediaType[]
+  setLastOffered: (offered: readonly MediaType[]) => void
 }
 
 export const useMediaModeStore = create<MediaModeState>()(
@@ -45,12 +48,14 @@ export const useMediaModeStore = create<MediaModeState>()(
     withNoopGuard((set) => ({
       activeMedia: 'music' as MediaType,
       setActiveMedia: (activeMedia: MediaType) => set({ activeMedia }),
+      lastOffered: [] as readonly MediaType[],
+      setLastOffered: (lastOffered: readonly MediaType[]) => set({ lastOffered }),
     })),
     {
       name: 'baander-media-mode',
       storage: createSelectiveJSONStorage(),
       version: 1,
-      partialize: (state) => ({ activeMedia: state.activeMedia }),
+      partialize: ({ activeMedia, lastOffered }) => ({ activeMedia, lastOffered }),
     },
   )),
 )

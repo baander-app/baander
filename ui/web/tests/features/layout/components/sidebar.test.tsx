@@ -80,7 +80,7 @@ describe('Sidebar', () => {
       data: { data: url === '/api/libraries' ? libraries : [] },
     }))
     renderSidebar()
-    expect(await screen.findByTestId('media-tab-audiobooks')).toBeVisible()
+    expect(await screen.findByRole('tab', { name: 'Audiobooks' })).toBeVisible()
     expect(mediaTabs()).toEqual([
       'media-tab-music',
       'media-tab-movies',

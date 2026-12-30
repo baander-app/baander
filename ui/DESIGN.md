@@ -232,6 +232,9 @@ The switcher in the sidebar shows Podcasts, Audiobooks and Reading only to a mem
 of that type. Six buttons fit beside each other in the web app. A seventh puts them in two rows of four and
 three, and no button gets smaller.
 
+The switcher begins with the media types of the last time, and corrects them when the libraries are
+known, so that no button moves away from under the pointer while the app starts.
+
 Each media type keeps the number of its shortcut when another one is added, so the numbers do not follow the
 order of the switcher.
 

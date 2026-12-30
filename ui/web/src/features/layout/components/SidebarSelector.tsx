@@ -99,6 +99,7 @@ export function SidebarSelector() {
                   <MediaButton
                     type="button"
                     role="tab"
+                    aria-label={MEDIA_TYPE_LABELS[mt]}
                     aria-selected={isActive}
                     data-testid={`media-tab-${mt}`}
                     $isActive={isActive}

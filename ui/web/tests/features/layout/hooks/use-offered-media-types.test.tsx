@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { useMediaTypeExit, useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
+import { useMediaTypeExit, useOfferedMediaTypes, useRememberedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 
@@ -19,7 +19,7 @@ function answer(data: { type: string }[] | undefined) {
 
 beforeEach(() => {
   localStorage.clear()
-  useMediaModeStore.setState({ activeMedia: 'music' })
+  useMediaModeStore.setState({ activeMedia: 'music', lastOffered: [] })
 })
 
 describe('the media types that are offered', () => {
@@ -48,6 +48,17 @@ describe('the media types that are offered', () => {
 
     act(() => useMediaModeStore.setState({ activeMedia: 'audiobooks' }))
     expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(['music', 'movies', 'tv', 'audiobooks', 'concerts'])
+  })
+
+  it('are those of the last time until the libraries are known, so that no button moves', () => {
+    openLibraries('audiobook')
+    renderHook(() => useRememberedMediaTypes())
+    answer(undefined)
+    renderHook(() => useRememberedMediaTypes())
+    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(['music', 'movies', 'tv', 'audiobooks', 'concerts'])
+
+    openLibraries('music')
+    expect(renderHook(() => useOfferedMediaTypes()).result.current).toEqual(FOR_EVERYBODY)
   })
 
   it('are the same list until another one is offered', () => {

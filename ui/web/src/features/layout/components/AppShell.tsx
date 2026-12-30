@@ -19,7 +19,7 @@ import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
 import { useClearedQueueOffer } from '@/features/player/hooks/use-cleared-queue-offer'
 import { useElectronPlaybackIpc } from '@/shared/hooks/use-electron-playback-ipc'
 import { useMediaShortcuts } from '../hooks/use-media-shortcuts'
-import { useMediaTypeExit, useOfferedMediaTypes } from '../hooks/use-offered-media-types'
+import { useMediaTypeExit, useOfferedMediaTypes, useRememberedMediaTypes } from '../hooks/use-offered-media-types'
 import { KeyboardShortcutsHelp } from '@/shared/components/keyboard-shortcuts-help'
 import { MediatorDevPanel } from '@/shared/components/mediator-dev-panel'
 import { TitleBar } from './TitleBar'
@@ -58,6 +58,7 @@ export function AppShell() {
     if (media) useMediaModeStore.getState().setActiveMedia(media)
   }, [pathname])
 
+  useRememberedMediaTypes()
   useMediaTypeExit()
   useAudioPlayback()
   useRadioAudio()
