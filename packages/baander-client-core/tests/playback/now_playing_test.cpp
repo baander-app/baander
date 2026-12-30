@@ -569,8 +569,8 @@ TEST_CASE("a book on another device is shown with its length and at its pace")
     REQUIRE(f.join());
     REQUIRE(f.shows("The Lighthouse Keeper"));
     CHECK(f.item() == PlayingItem{.kind = Kind::Spoken, .id = "book-1", .title = "The Lighthouse Keeper", .subtitle = "Ada Winter",
-                                  .artworkUrl = "/api/images/cover-1/file", .remote = true, .playing = true, .duration = 7200, .volume = 1,
-                                  .canSkip = false, .canSeek = true});
+                                  .chapterLength = 7200, .artworkUrl = "/api/images/cover-1/file", .remote = true, .playing = true,
+                                  .duration = 7200, .volume = 1, .rate = 3, .canSkip = false, .canSeek = true});
     CHECK(toJson(f.item())["kind"].string() == "spoken");
     const double before = f.now.position();
     const int jumps = f.jumps;

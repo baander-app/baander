@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <expected>
 #include <functional>
 #include <optional>
 #include <set>
@@ -109,6 +110,33 @@ Json openVideoOf(const DevicePlayers &players, const PlaybackCoordinator &coordi
     });
 }
 
+Json spokenOf(const SpokenControls &spoken)
+{
+    Json chapters = Json::array();
+    if (const SpokenItem *item = spoken.item()) {
+        for (int index = 0; std::cmp_less(index, item->chapters.size()); ++index) {
+            const SpokenItem::Span chapter = item->chapter(index);
+            chapters.append(Json::object({{"name", chapter.name}, {"start", chapter.start}, {"length", chapter.length()}}));
+        }
+    }
+    Json sleep;
+    if (const auto &timer = spoken.sleepTimer()) {
+        sleep = Json::object({{"minutes", timer->minutes}, {"minutesLeft", timer->minutes ? Json(timer->minutesLeft) : Json()}});
+    }
+    return Json::object({
+        {"open", spoken.item() != nullptr},
+        {"chapters", std::move(chapters)},
+        {"rate", spoken.rate()},
+        {"slowest", kSlowestSpeech},
+        {"fastest", kFastestSpeech},
+        {"skipBack", kSkipBackSeconds},
+        {"skipForward", kSkipForwardSeconds},
+        {"sleep", std::move(sleep)},
+        {"sleepMinutes", Json::Array(SpokenControls::kSleepMinutes.begin(), SpokenControls::kSleepMinutes.end())},
+        {"canReturnToMusic", spoken.canReturnToMusic()},
+    });
+}
+
 Json partyOf(const PartyPlayback &party)
 {
     Json held;
@@ -192,6 +220,8 @@ void addControls(const Wishes &wishes, DevicePlayer &player)
     wishes.add("playback.next", [&playing] { playing.next(); });
     wishes.add("playback.previous", [&playing] { playing.previous(); });
     wishes.add("playback.seek", [&playing](const Json &given) { playing.seek(given["position"].number(std::nan(""))); });
+    wishes.add("playback.seekBy", [&playing](const Json &given) { playing.seekBy(given["seconds"].number(std::nan(""))); });
+    wishes.add("playback.seekControls", [&playing](const Json &given) { playing.seekControls(given["position"].number(std::nan(""))); });
     wishes.addRefusable("playback.setVolume", "The volume goes from 0 to 1.", [&playing](const Json &given) {
         const double volume = given["volume"].number(-1);
         if (volume < 0 || volume > 1) return false;
@@ -235,6 +265,53 @@ void addMusic(const Wishes &wishes, const DevicePlayers &players, NowPlaying &pl
         return NamedReply{};
     });
     wishes.add("radio.stop", [&radio = players.radio] { radio.stop(); });
+}
+
+/** Does what a listener can do with the book or the episode that is open here or on another device. */
+void addSpoken(const Wishes &wishes, Loop &loop, NowPlaying &playing, PlaybackQueue &queue, bool plays)
+{
+    SpokenControls &spoken = playing.spoken();
+    wishes.names.addState("spoken", loop, [&spoken] { return spokenOf(spoken); }, spoken.changed, queue.changed, playing.changed);
+    const auto addStart = [&names = wishes.names](const char *name, auto start) {
+        names.addOperation(name, [start](const NamedCall &call, Registry::Report report) {
+            const std::string item = call.parameters["item"].string();
+            if (item.empty()) {
+                report(std::unexpected(failure("not_possible", kNothingToPlay)));
+                return Connection();
+            }
+            start(call.parameters, item, [report](const std::expected<void, Failure> &started) {
+                if (started) report(NamedReply{});
+                else report(std::unexpected(withFallback(started.error(), "This book could not be started.")));
+            });
+            return Connection();
+        });
+    };
+    if (plays) {
+        addStart("spoken.start", [&spoken](const Json &given, const std::string &item, SpokenControls::Done done) {
+            spoken.start(item, given["position"].maybeNumber(), std::move(done));
+        });
+    }
+    addStart("spoken.startOn", [&spoken](const Json &given, const std::string &item, SpokenControls::Done done) {
+        spoken.startOn(given["device"].string(), item, given["position"].maybeNumber(), std::move(done));
+    });
+    wishes.add("spoken.skipBack", [&spoken] { spoken.skipBack(); });
+    wishes.add("spoken.skipForward", [&spoken] { spoken.skipForward(); });
+    wishes.add("spoken.playChapter", [&spoken](const Json &given) { spoken.playChapter(indexOf(given, "chapter")); });
+    wishes.addRefusable("spoken.setRate", "The speed goes from 0.5 to 3.", [&spoken](const Json &given) {
+        const double rate = given["rate"].number();
+        if (rate < kSlowestSpeech || rate > kFastestSpeech) return false;
+        spoken.setRate(rate);
+        return true;
+    });
+    wishes.addRefusable("spoken.sleepAfter", "This time is not one of the choices.", [&spoken](const Json &given) {
+        const int minutes = indexOf(given, "minutes");
+        if (!std::ranges::contains(SpokenControls::kSleepMinutes, minutes)) return false;
+        spoken.sleepAfter(minutes);
+        return true;
+    });
+    wishes.add("spoken.sleepAtChapterEnd", [&spoken] { spoken.sleepAtChapterEnd(); });
+    wishes.add("spoken.stayAwake", [&spoken] { spoken.stayAwake(); });
+    wishes.add("spoken.returnToMusic", [&spoken] { spoken.returnToMusic(); });
 }
 
 void addVideo(const Wishes &wishes, DevicePlayer &player, const VideoDoor &door)
@@ -323,6 +400,9 @@ void addPlayingStates(Registry &names, Loop &loop, DevicePlayer &player)
     names.addState("playback", loop, [&playing] { return toJson(playing.item()); }, playing.changed);
     names.addState("playback.position", loop, [&playing] { return Json::object({{"position", playing.position()}}); },
                    playing.positionChanged, playing.changed);
+    // The system counts the time on by itself, and hears of it where that would be wrong.
+    names.addState("playback.controls", loop, [&playing] { return toJson(playing.controlsItem()).set("position", playing.controlsPosition()); },
+                   playing.changed, playing.jumped);
     names.addState("queue", loop, [&players, &playing] { return queueOf(players, playing); }, players.queue.changed,
                    players.music.changed, playing.changed);
     if (!player.plays()) return;
@@ -343,6 +423,11 @@ void addPlayingOperations(Registry &names, DevicePlayer &player, const VideoDoor
     addVideo(wishes, player, door);
 }
 
+void addSpokenNames(Registry &names, Loop &loop, NowPlaying &playing, const DevicePlayers &players)
+{
+    addSpoken({names}, loop, playing, players.queue, true);
+}
+
 void addPlaybackNames(Registry &names, Loop &loop, DevicePlayer &player)
 {
     PlaybackCoordinator &coordinator = player.coordinator();
@@ -356,6 +441,7 @@ void addPlaybackNames(Registry &names, Loop &loop, DevicePlayer &player)
     });
     const Wishes wishes{names};
     addSession(wishes, loop, player);
+    addSpoken(wishes, loop, player.nowPlaying(), player.players().queue, player.plays());
     if (player.plays()) addPartyPlaying(wishes, loop, player.party());
     if (QualityLimit *const limit = player.qualityLimit()) addQualityLimit(wishes, loop, *limit);
 }

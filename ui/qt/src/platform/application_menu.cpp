@@ -18,8 +18,6 @@ namespace baander::platform {
 
 namespace {
 
-constexpr double kSeekSeconds = 10;
-
 void openPage(const QString &address)
 {
     QDesktopServices::openUrl(QUrl(address));
@@ -49,9 +47,9 @@ ApplicationMenu::ApplicationMenu(MediaPlayer *player, QObject *parent)
     connect(add(QStringLiteral("previous"), QStringLiteral("Previous")), &QAction::triggered, player, &MediaPlayer::previous);
     connect(add(QStringLiteral("next"), QStringLiteral("Next")), &QAction::triggered, player, &MediaPlayer::next);
     connect(add(QStringLiteral("seekBackward"), QStringLiteral("Seek Backward")), &QAction::triggered, player,
-            [player] { player->seekBy(-kSeekSeconds); });
+            [player] { player->seekBy(-player->state().skipBack); });
     connect(add(QStringLiteral("seekForward"), QStringLiteral("Seek Forward")), &QAction::triggered, player,
-            [player] { player->seekBy(kSeekSeconds); });
+            [player] { player->seekBy(player->state().skipForward); });
 
     QAction *settings = add(QStringLiteral("settings"), QStringLiteral("Settings…"));
     settings->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));

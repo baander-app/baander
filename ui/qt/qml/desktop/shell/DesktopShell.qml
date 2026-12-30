@@ -412,7 +412,7 @@ FocusScope {
     }
 
     function showLyricsOfTrack() {
-        if (!root.playback.hasTrack && !root.lyricsFullscreenOpen) return false;
+        if ((!root.playback.hasTrack || root.playback.spoken) && !root.lyricsFullscreenOpen) return false;
         root.toggleFullscreenLyrics();
     }
 

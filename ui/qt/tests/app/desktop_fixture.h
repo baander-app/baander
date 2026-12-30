@@ -52,6 +52,13 @@ struct Desktop
     PlaybackQueue &queue() { return controller->playbackQueue(); }
     bool joined() { return QTest::qWaitFor([this] { return session().isConnected(); }); }
 
+    /** Plays the book from where the member stopped. */
+    bool playBook()
+    {
+        controller->nowPlayingCore().spoken().start("book-1", {}, {});
+        return QTest::qWaitFor([this] { return controller->spokenPlayer().state() == baander::client::MusicState::Playing; });
+    }
+
     bool playAlbum()
     {
         return queue().startPlaylist(u"album"_s, u"Gold"_s,
@@ -68,6 +75,25 @@ struct Desktop
         return {};
     }
 };
+
+/** Two parts of half an hour with three chapters, of which the member has heard 25 minutes a moment ago. */
+LocalHttpServer::Response bookHandler(const LocalHttpServer::Request &request)
+{
+    if (request.path == u"/api/spoken-items/book-1"_s) {
+        return jsonResponse(200, QJsonDocument::fromJson(R"({"data": {"publicId": "book-1", "title": "The Lighthouse Keeper",
+            "byline": "Ada Winter", "coverUrl": null, "duration": 3600,
+            "files": [{"publicId": "part-1", "start": 0, "duration": 1800}, {"publicId": "part-2", "start": 1800, "duration": 1800}],
+            "chapters": [{"title": "The Storm", "start": 0, "end": 1200}, {"title": null, "start": 1200, "end": 2400},
+                         {"title": "Calm", "start": 2400, "end": 3600}]}})").object());
+    }
+    if (request.path == u"/api/audiobooks/book-1"_s) {
+        return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{{u"title"_s, u"The Lighthouse Keeper"_s}, {u"listening"_s, QJsonObject{
+            {u"position"_s, QJsonObject{{u"file"_s, u"part-1"_s}, {u"offsetMs"_s, 1500000}, {u"timeMs"_s, 1500000}}},
+            {u"finishedAt"_s, QJsonValue::Null}, {u"speed"_s, 1.25},
+            {u"updatedAt"_s, QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)}}}}}});
+    }
+    return mediaFixtureHandler(request);
+}
 
 QVariantMap film()
 {

@@ -65,6 +65,8 @@ void PlaybackCoordinator::followPlayers()
         if (change.state && plays && shown_.open && !showsParty()) closeVideo();
         tell();
     });
+    // The music tells of its state, and this of another item and another rate.
+    scope_.connect(players_.spoken.changed, [this] { parts_.session.localPlaybackChanged(); });
     scope_.connect(players_.video.changed, [this](const VideoChange &change) {
         auto tell = scope_.callback([this, change] {
             if (change.state || change.timing) parts_.session.localPlaybackChanged();
@@ -169,6 +171,8 @@ void PlaybackCoordinator::bind()
     players_.music.setApiClient(api);
     players_.music.setReports(account_.reports);
     players_.radio.setApiClient(api);
+    players_.spoken.setApiClient(api);
+    players_.spoken.setReports(account_.reports);
     players_.video.setApiClient(api);
     players_.videoSession.setApiClient(api);
     if (!account_.local) return;
@@ -203,6 +207,7 @@ void PlaybackCoordinator::reset()
     players_.videoSession.close();
     // What is left was watched by the account before.
     players_.progress.discardPending();
+    players_.spoken.discardPending();
     players_.queue.clear();
     closeDisc();
     shown_ = {};
@@ -309,9 +314,10 @@ void PlaybackCoordinator::play(const PlaybackIntent &intent)
         return;
     }
     if (kind == "song") {
-        players_.music.startQueue(intent.tracks, intent.index, intent.value, false);
+        players_.music.startQueue(intent.tracks, intent.index, intent.value, intent.paused);
         return;
     }
+    if (kind == "spoken") return players_.spoken.start(intent.media["publicId"].string(), intent.value, intent.rate.value_or(1), intent.paused);
     const Json &viewing = intent.media["viewing"];
     playVideo(videoOf(intent.media["publicId"].string(), viewing["titleKind"].string(), viewing["titleId"].string(), intent.title, intent.value));
 }

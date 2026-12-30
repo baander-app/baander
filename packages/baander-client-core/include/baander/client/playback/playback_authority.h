@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +29,10 @@ struct PlaybackIntent
     int index = 0;
     /** Load and Seek: seconds; Volume: 0 to 1; Rate of a book or an episode: 0.5 to 3 in steps of 0.05. */
     double value = 0;
+    /** Load of a book or an episode: how fast it plays. */
+    std::optional<double> rate{};
+    /** Load: it is only opened, and plays when somebody asks for that. */
+    bool paused = false;
     /** Load: keep a paused session paused, as when the current track leaves the queue. */
     bool keepState = false;
     /** Load: music of the listener's that comes back, which starts nothing new beside a party. */

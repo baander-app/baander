@@ -14,8 +14,6 @@ namespace baander::platform {
 
 namespace {
 
-constexpr double kSkipSeconds = 10;
-
 /** The player in the Now Playing panel of macOS, which also hands on the media keys. */
 class NowPlayingCenter : public MediaControls
 {
@@ -31,10 +29,8 @@ public:
         handle(center.stopCommand, [player](MPRemoteCommandEvent *) { player->pause(); });
         handle(center.nextTrackCommand, [player](MPRemoteCommandEvent *) { player->next(); });
         handle(center.previousTrackCommand, [player](MPRemoteCommandEvent *) { player->previous(); });
-        center.skipForwardCommand.preferredIntervals = @[ @(kSkipSeconds) ];
-        center.skipBackwardCommand.preferredIntervals = @[ @(kSkipSeconds) ];
-        handle(center.skipForwardCommand, [player](MPRemoteCommandEvent *) { player->seekBy(kSkipSeconds); });
-        handle(center.skipBackwardCommand, [player](MPRemoteCommandEvent *) { player->seekBy(-kSkipSeconds); });
+        handle(center.skipForwardCommand, [player](MPRemoteCommandEvent *) { player->seekBy(player->state().skipForward); });
+        handle(center.skipBackwardCommand, [player](MPRemoteCommandEvent *) { player->seekBy(-player->state().skipBack); });
         handle(center.changePlaybackPositionCommand, [player](MPRemoteCommandEvent *event) {
             player->seek(static_cast<MPChangePlaybackPositionCommandEvent *>(event).positionTime);
         });
@@ -78,6 +74,8 @@ private:
         // The panel has room for one pair of buttons, and a queue needs Next and Previous.
         commands.skipForwardCommand.enabled = state.canSeek && !state.canSkip;
         commands.skipBackwardCommand.enabled = state.canSeek && !state.canSkip;
+        commands.skipForwardCommand.preferredIntervals = @[ @(state.skipForward) ];
+        commands.skipBackwardCommand.preferredIntervals = @[ @(state.skipBack) ];
         commands.changePlaybackPositionCommand.enabled = state.canSeek;
 
         MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
@@ -93,7 +91,8 @@ private:
         info[MPMediaItemPropertyPlaybackDuration] = @(state.duration);
         info[MPNowPlayingInfoPropertyIsLiveStream] = @(state.duration <= 0);
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(player_->position());
-        info[MPNowPlayingInfoPropertyPlaybackRate] = @(playing ? 1.0 : 0.0);
+        info[MPNowPlayingInfoPropertyPlaybackRate] = @(playing ? state.rate : 0.0);
+        info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @(state.rate);
         NSImage *image = state.artwork.isEmpty()
             ? nil : [[NSImage alloc] initWithContentsOfFile:state.artwork.toNSString()];
         if (image != nil) {

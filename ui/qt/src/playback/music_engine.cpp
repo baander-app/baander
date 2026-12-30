@@ -123,7 +123,7 @@ QVariant MusicEngine::trackLoudnessLufs() const
 double MusicEngine::heardPosition() const
 {
     return playback_.state() == client::MusicState::Playing && positionAge_.isValid()
-        ? position() + static_cast<double>(positionAge_.elapsed()) / 1000 : position();
+        ? position() + static_cast<double>(positionAge_.elapsed()) / 1000 * playback_.speed() : position();
 }
 
 void MusicEngine::show(const client::MusicChange &change)

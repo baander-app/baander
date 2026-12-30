@@ -12,7 +12,7 @@ are in the [client core](client-core.md), a C++ library without Qt.
 ## What the two modes offer
 
 The desktop window has the web app's pages for music, movies, TV series, playlists, parties,
-radio, settings and administration. It adds three things:
+radio, settings and administration, and plays audiobooks with the web app's controls. It adds three things:
 
 - **Downloads.** Movies and episodes are fetched as files that play without the server
   ([Offline Downloads](../../part-1-operator-guide/media/offline-downloads.md)).

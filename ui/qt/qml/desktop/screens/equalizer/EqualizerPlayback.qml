@@ -21,6 +21,8 @@ QtObject {
     readonly property var item: root.controller && root.controller.nowPlaying ? root.controller.nowPlaying : ({})
     /** A radio station, which this device plays itself and which has no lyrics. */
     readonly property bool radio: root.item.kind === "station"
+    /** A book or an episode, which has no lyrics. */
+    readonly property bool spoken: root.item.kind === "spoken"
     /** Another device plays: the state is that device's, and the engine hands it the controls. */
     readonly property bool remote: root.item.remote === true
 
@@ -35,6 +37,7 @@ QtObject {
         return root.queueTrack;
     }
     readonly property string trackId: {
+        if (root.spoken) return "";
         const item = root.track;
         if (!item) return "";
         if (item.publicId) return String(item.publicId);
@@ -50,6 +53,7 @@ QtObject {
     readonly property bool playing: root.item.playing === true
     readonly property string state: root.musicEngine && root.musicEngine.state !== undefined ? String(root.musicEngine.state) : "idle"
     readonly property real position: {
+        if (root.spoken) return Math.max(0, Number(root.controller.playingPosition) || 0);
         if (root.remote) return Math.max(0, Number(root.session.position) || 0);
         if (root.musicEngine && root.musicEngine.position !== undefined && isFinite(Number(root.musicEngine.position))) {
             return Math.max(0, Number(root.musicEngine.position));
@@ -160,6 +164,7 @@ QtObject {
 
     function togglePlayPause() {
         if (!root.hasTrack) return;
+        if (root.spoken) return root.controller.togglePlaying();
         if (root.musicEngine && typeof root.musicEngine.togglePause === "function") {
             root.musicEngine.togglePause();
             return;
@@ -170,11 +175,13 @@ QtObject {
     }
 
     function playPrevious() {
+        if (root.spoken) return root.controller.playPrevious();
         if (root.musicEngine && typeof root.musicEngine.previous === "function") root.musicEngine.previous();
         else if (root.playbackQueue && typeof root.playbackQueue.previous === "function") root.playbackQueue.previous();
     }
 
     function playNext() {
+        if (root.spoken) return root.controller.playNext();
         if (root.musicEngine && typeof root.musicEngine.next === "function") root.musicEngine.next();
         else if (root.playbackQueue && typeof root.playbackQueue.next === "function") root.playbackQueue.next();
     }
@@ -182,6 +189,7 @@ QtObject {
     function seekTo(seconds) {
         const target = Math.max(0, Math.min(root.duration > 0 ? root.duration : Number.MAX_VALUE, Number(seconds)));
         if (!isFinite(target)) return;
+        if (root.spoken) return root.controller.seekPlaying(target);
         if (root.musicEngine && typeof root.musicEngine.seek === "function") root.musicEngine.seek(target);
         else if (root.playbackQueue && typeof root.playbackQueue.seek === "function") root.playbackQueue.seek(target);
     }

@@ -77,6 +77,36 @@ TEST_CASE("a film ends a radio station")
     CHECK(f.videoIs(VideoState::Playing));
 }
 
+// Books
+
+TEST_CASE("a film ends a book and has its place reported, and a book ends a film")
+{
+    WholeDevice f;
+    REQUIRE(f.join());
+    OfflineReportQueue reports(f.api, [] { return false; });
+    PlaybackAccount account = f.account();
+    account.reports = &reports;
+    f.coordinator.setAccount(account);
+    f.coordinator.play({.action = PlaybackIntent::Action::Load, .media = spokenMedia("book-1"), .value = 60, .rate = 1.5});
+    REQUIRE(f.until([&] { return f.spoken.state() == MusicState::Playing; }));
+    CHECK(f.musicPlayer.speed == 1.5);
+    f.musicPlayer.playTo(70);
+    f.coordinator.playVideo(f.film());
+    CHECK_FALSE(f.spoken.item());
+    REQUIRE(reports.reports().size() == 1);
+    CHECK(reports.reports().front().body["offsetMs"].integer() == 70000);
+    REQUIRE(f.videoIs(VideoState::Playing));
+
+    f.spoken.start("book-1", 0, 1, false);
+    CHECK(f.until([&] { return f.spoken.state() == MusicState::Playing && f.video.state() == VideoState::Idle; }));
+    CHECK_FALSE(f.coordinator.isVideoOpen());
+
+    // The end of the app keeps the place of what plays then.
+    f.musicPlayer.playTo(5);
+    f.coordinator.shutDown([] {});
+    CHECK(reports.reports().back().body["offsetMs"].integer() == 5000);
+}
+
 // The video player
 
 TEST_CASE("closing the video player reports where the film was left")

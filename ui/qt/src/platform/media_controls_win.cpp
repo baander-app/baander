@@ -103,6 +103,7 @@ private:
         controls_.IsPreviousEnabled(state.canSkip);
         controls_.PlaybackStatus(!hasItem ? media::MediaPlaybackStatus::Stopped
                                  : playing ? media::MediaPlaybackStatus::Playing : media::MediaPlaybackStatus::Paused);
+        controls_.PlaybackRate(state.rate);
 
         const auto updater = controls_.DisplayUpdater();
         updater.ClearAll();

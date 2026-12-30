@@ -75,6 +75,8 @@ public:
     QByteArray encodedBody = QByteArrayLiteral("encoded");
     QJsonObject preferences;
     int preferencesVersion = 0;
+    /** Where a track or a spoken file really is, for a player that opens it. */
+    QHash<QString, QString> urls;
     /** When the next answered URL expires, in Unix seconds. */
     qint64 urlExpires = 4102444800;
 
@@ -132,7 +134,7 @@ private:
         }
         return jsonResponse(200, {
             {QStringLiteral("kind"), QStringLiteral("original")},
-            {QStringLiteral("url"), QStringLiteral("https://media.baander.app/api/stream/original/track?id=%1&exp=%2&sig=test").arg(id).arg(urlExpires)},
+            {QStringLiteral("url"), urls.value(id, QStringLiteral("https://media.baander.app/api/stream/original/track?id=%1&exp=%2&sig=test").arg(id).arg(urlExpires))},
             {QStringLiteral("requestId"), QJsonValue::Null},
         });
     }

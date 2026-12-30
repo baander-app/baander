@@ -25,6 +25,15 @@ QtObject {
     /** Another device plays a video, which has no previous or next track. */
     readonly property bool remoteVideo: root.remote && root.item.kind === "video"
     readonly property bool videoActive: !root.remote && root.item.kind === "video"
+    /** A book or an episode, here or on another device. The queue of songs waits behind it. */
+    readonly property bool spoken: root.item.kind === "spoken"
+    /** The name of the chapter that plays, empty without chapters, and its place in the item, which is then the whole of it. */
+    readonly property string chapter: root.item.chapter || ""
+    readonly property int chapterIndex: root.item.chapterIndex || 0
+    readonly property real chapterStart: root.item.chapterStart || 0
+    readonly property real chapterLength: root.item.chapterLength || 0
+    /** The server copies or converts the file before it can play. */
+    readonly property bool preparing: root.item.preparing === true
 
     readonly property var queueTrack: playbackQueue && playbackQueue.currentTrack ? playbackQueue.currentTrack : ({})
     readonly property var track: {
@@ -41,15 +50,16 @@ QtObject {
     /** The station with its logo, country and genres, which `track` leaves out. */
     readonly property var station: root.radio && DesktopRadio.stationId === root.track.stationId ? DesktopRadio.station : null
     readonly property string trackId: {
+        if (root.spoken) return "";
         const item = root.track;
         return item && item.publicId ? String(item.publicId) : (item && item.songId ? String(item.songId) : "")
     }
     readonly property string title: root.item.title || ""
     readonly property string artist: root.item.subtitle || ""
-    readonly property string album: root.videoActive ? root.describeVideoState() : (root.item.album || "")
+    readonly property string album: root.videoActive ? root.describeVideoState() : root.spoken ? root.chapter : (root.item.album || "")
     readonly property string artworkSource: root.item.artworkUrl || ""
-    readonly property string artworkIcon: root.radio ? "radio" : (root.videoActive || root.remoteVideo ? "movies" : "music")
-    readonly property string sourceTitle: !root.radio && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
+    readonly property string artworkIcon: root.radio ? "radio" : root.spoken ? "audiobook" : (root.videoActive || root.remoteVideo ? "movies" : "music")
+    readonly property string sourceTitle: !root.radio && !root.spoken && playbackQueue && playbackQueue.sourceTitle ? String(playbackQueue.sourceTitle) : ""
     readonly property var queueTracks: playbackQueue && playbackQueue.queue ? playbackQueue.queue : []
     readonly property int queueCount: queueTracks ? queueTracks.length : 0
     readonly property bool canUndoClearQueue: controller !== null && controller.canUndoClearQueue === true
@@ -62,6 +72,7 @@ QtObject {
     readonly property bool hasTrack: root.title.length > 0 || root.queueCount > 0
     readonly property bool playing: root.item.playing === true
     readonly property real position: {
+        if (root.spoken) return Math.max(0, Number(root.controller.playingPosition) || 0);
         if (root.remote) return Math.max(0, Number(root.session.position) || 0);
         if (root.videoActive) return videoEngine && isFinite(Number(videoEngine.position)) ? Math.max(0, Number(videoEngine.position)) : 0;
         if (musicEngine && musicEngine.position !== undefined && isFinite(Number(musicEngine.position))) return Math.max(0, Number(musicEngine.position));
@@ -182,6 +193,7 @@ QtObject {
 
     function togglePlayPause() {
         if (!root.hasTrack) return;
+        if (root.spoken) return root.controller.togglePlaying();
         if (root.videoActive) {
             if (videoEngine && typeof videoEngine.togglePause === "function") videoEngine.togglePause();
             return;
@@ -199,18 +211,21 @@ QtObject {
 
     function playPrevious() {
         if (root.videoActive) return;
+        if (root.spoken) return root.controller.playPrevious();
         if (musicEngine && typeof musicEngine.previous === "function") musicEngine.previous();
         else if (playbackQueue && typeof playbackQueue.previous === "function") playbackQueue.previous();
     }
 
     function playNext() {
         if (root.videoActive) return;
+        if (root.spoken) return root.controller.playNext();
         if (musicEngine && typeof musicEngine.next === "function") musicEngine.next();
         else if (playbackQueue && typeof playbackQueue.next === "function") playbackQueue.next();
     }
 
     function seekTo(seconds) {
         const target = Math.max(0, Math.min(root.duration > 0 ? root.duration : Number.MAX_SAFE_INTEGER, Number(seconds)));
+        if (root.spoken) return root.controller.seekPlaying(target);
         if (root.videoActive) {
             if (videoEngine && typeof videoEngine.seek === "function") videoEngine.seek(target);
             return;
@@ -268,12 +283,12 @@ QtObject {
     function syncLyrics() {
         if (!root.musicEngine && !root.playbackQueue) return;
         if (!lyricsModel || typeof lyricsModel.load !== "function") return;
-        const id = root.trackId;
-        if (id.length === 0) return;
-        if (root.radio) {
+        if (root.radio || root.spoken) {
             if (typeof lyricsModel.clear === "function") lyricsModel.clear();
             return;
         }
+        const id = root.trackId;
+        if (id.length === 0) return;
         const loadedId = lyricsModel.songId !== undefined ? String(lyricsModel.songId) : "";
         const state = lyricsModel.state !== undefined ? String(lyricsModel.state) : "";
         if (loadedId !== id || state === "idle") lyricsModel.load(id);

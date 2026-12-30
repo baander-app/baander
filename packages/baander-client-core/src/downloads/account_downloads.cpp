@@ -230,7 +230,7 @@ bool AccountDownloads::reportProgress(std::string_view downloadId, double positi
     const DownloadEntry entry = *manifest_.entry(*owner, downloadId);
     manifest_.putPosition(*owner, downloadId, action != "end" && std::isfinite(positionSeconds) ? std::max(0.0, positionSeconds) : 0);
     const WatchedTitle title{.videoId = entry.videoId, .titleKind = entry.title.kind, .titleId = entry.title.id, .sourceGeneration = {}};
-    const bool kept = progress_.add(*owner, progressReport(title, action, positionSeconds, loop_.wallNow()));
+    const bool kept = progress_.add(*owner, title.report(action, positionSeconds, loop_.wallNow()));
     if (kept && owner == signedIn()) sync();
     refresh();
     return kept;

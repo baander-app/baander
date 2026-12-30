@@ -18,6 +18,10 @@ constexpr milliseconds kExpiryMargin{60'000};
 constexpr std::ptrdiff_t kKeptEncodes = 4;
 constexpr milliseconds kSlotPatience{120'000};
 constexpr seconds kDefaultRetry{5};
+/** How often the server is asked whether a conversion is complete. */
+constexpr seconds kConversionPoll{5};
+/** The server answers for a copy when it has made it, and gives up after a minute. */
+constexpr seconds kCopyTimeout{75};
 
 TrackSources::Address refused(const Failure &failure)
 {
@@ -79,9 +83,10 @@ void TrackSources::setLimit(std::optional<int> kilobits, const std::set<BufferId
     servesLimit_ = true;
     lifted_.clear();
     dropEncodes(read);
-    const auto before = std::exchange(answers_, {});
-    for (const auto &[track, answer] : before) {
-        for (const Callback &done : answer.waiting) resolve(track, answer.bitrate, done);
+    auto before = std::exchange(answers_, {});
+    for (auto &[track, answer] : before) {
+        if (answer.spoken) answers_.emplace(track, std::move(answer));
+        else for (const Callback &done : answer.waiting) resolve(track, answer.bitrate, done);
     }
 }
 
@@ -109,16 +114,17 @@ bool TrackSources::liftLimit(const std::string &track)
     return true;
 }
 
-bool TrackSources::isKnown(const std::string &track) const
+bool TrackSources::isKnown(const std::string &track, double start) const
 {
     const auto answer = answers_.find(track);
-    return answer != answers_.end() && answer->second.address
+    return answer != answers_.end() && answer->second.address && !(answer->second.converting && start > 0)
         && (!answer->second.expires || *answer->second.expires - loop_.wallNow() > kExpiryMargin);
 }
 
-void TrackSources::resolve(const Json &track, Callback done)
+void TrackSources::resolve(const Json &track, Callback done, double start)
 {
-    resolve(track["publicId"].string(), track["bitrate"].number(), std::move(done));
+    if (track["kind"].string() == "spoken") resolveSpoken(track["publicId"].string(), start, std::move(done));
+    else resolve(track["publicId"].string(), track["bitrate"].number(), std::move(done));
 }
 
 void TrackSources::resolve(const std::string &track, double bitrate, Callback done)
@@ -128,18 +134,23 @@ void TrackSources::resolve(const std::string &track, double bitrate, Callback do
     if (api_ == nullptr) return done(std::unexpected(Refusal{.message = kNoClient, .reason = {}}));
     Answer &answer = answers_[track];
     if (answer.request == 0 && isAboveLimit(bitrate) && servesLimit(track)) {
-        answer = {.address = std::string(), .expires = {}, .waiting = {}, .bitrate = bitrate};
+        answer = {.address = std::string(), .expires = {}, .waiting = {}, .bitrate = bitrate, .again = {}, .copy = {}};
         return done(std::string());
     }
     answer.waiting.push_back(std::move(done));
     if (answer.request != 0) return;
     answer.bitrate = bitrate;
+    negotiate(track, answer);
+}
+
+void TrackSources::negotiate(const std::string &track, Answer &answer)
+{
     answer.request = ++lastRequest_;
     DeliveryRequest request;
-    request.kind = "track";
+    request.kind = answer.spoken ? "spoken" : "track";
     request.id = track;
     request.sourcePlaybackFailed = refusedFiles_.contains(track);
-    request.party = party_;
+    request.party = answer.spoken ? std::string() : party_;
     negotiateDelivery(loop_, *api_, request, capabilities_,
                       asking_.callback([this, track, number = answer.request](const std::expected<Delivery, Failure> &delivery) {
         answered(track, number, delivery);
@@ -150,6 +161,7 @@ void TrackSources::answered(const std::string &track, std::uint64_t request, con
 {
     const auto found = answers_.find(track);
     if (found == answers_.end() || found->second.request != request) return;
+    if (found->second.spoken) return answeredSpoken(track, found->second, delivery);
     Address address = addressOf(delivery);
     const std::vector<Callback> waiting = std::move(found->second.waiting);
     const double bitrate = found->second.bitrate;
@@ -162,7 +174,8 @@ void TrackSources::answered(const std::string &track, std::uint64_t request, con
             address = std::string();
             exceeds = false;
         }
-        found->second = {.address = *address, .expires = signedUrlExpiry(*address), .waiting = {}, .bitrate = bitrate, .exceeds = exceeds};
+        found->second = {.address = *address, .expires = signedUrlExpiry(*address), .waiting = {}, .bitrate = bitrate, .exceeds = exceeds,
+                         .again = {}, .copy = {}};
         if (const auto lifted = lifted_.find(track); exceeds && lifted != lifted_.end() && lifted->second) {
             servesLimit_ = false;
             std::erase_if(answers_, [this](const auto &other) {
@@ -170,6 +183,88 @@ void TrackSources::answered(const std::string &track, std::uint64_t request, con
             });
         }
         resolved(track);
+    }
+    for (const Callback &done : waiting) done(address);
+}
+
+// The files of books and episodes
+
+void TrackSources::resolveSpoken(const std::string &file, double start, Callback done)
+{
+    if (isKnown(file, start)) return done(*answers_[file].address);
+    if (api_ == nullptr) return done(std::unexpected(Refusal{.message = kNoClient, .reason = {}}));
+    // The address there is has expired, or does not play from there.
+    if (const auto known = answers_.find(file); known != answers_.end() && known->second.address) answers_.erase(known);
+    Answer &answer = answers_[file];
+    answer.waiting.push_back(std::move(done));
+    answer.start = start;
+    if (std::exchange(answer.spoken, true)) return;
+    negotiate(file, answer);
+}
+
+bool TrackSources::isConverting(const std::string &track) const
+{
+    const auto answer = answers_.find(track);
+    return answer != answers_.end() && answer->second.converting;
+}
+
+void TrackSources::stopPreparing()
+{
+    std::erase_if(answers_, [](const auto &answer) { return answer.second.spoken && !answer.second.address; });
+}
+
+void TrackSources::answeredSpoken(const std::string &file, Answer &answer, const std::expected<Delivery, Failure> &delivery)
+{
+    if (!delivery || (delivery->kind != DeliveryKind::Copy && delivery->kind != DeliveryKind::Encoded)) {
+        return settleSpoken(file, addressOf(delivery));
+    }
+    if (delivery->kind == DeliveryKind::Copy) awaitCopy(file, answer, delivery->url);
+    else if (delivery->url.empty() || answer.start > 0) askLater(file, answer, kConversionPoll);
+    else return settleSpoken(file, delivery->url, true);
+    preparing(file);
+}
+
+/** The server begins the copy when it is asked for the first byte, and answers once the copy is complete. */
+void TrackSources::awaitCopy(const std::string &file, Answer &answer, const std::string &address)
+{
+    ApiRequest request = getRequest(address);
+    request.credentials = Credentials::None;
+    request.headers = {{"Range", "bytes=0-0"}};
+    request.inactivityTimeout = kCopyTimeout;
+    answer.copy = api_->cancelAtEnd(api_->send(std::move(request), asking_.callback([this, file, address](const ApiAnswer &copy) {
+        copyAnswered(file, address, copy);
+    })));
+}
+
+void TrackSources::copyAnswered(const std::string &file, const std::string &address, const ApiAnswer &answer)
+{
+    if (answer.ok()) return settleSpoken(file, address);
+    Answer &waiting = answers_[file];
+    const Failure failure = failureOf(answer, loop_.wallNow());
+    if (answer.status == 503) return askLater(file, waiting, std::max(failure.retryAfter, kDefaultRetry));
+    // After a copy that failed the server gives the address of the file itself.
+    if (answer.status == 0 || std::exchange(waiting.copyFailed, true)) return settleSpoken(file, refused(failure));
+    negotiate(file, waiting);
+}
+
+void TrackSources::askLater(const std::string &file, Answer &answer, milliseconds delay)
+{
+    answer.again = std::make_unique<Timer>(loop_, [this, file] {
+        if (const auto waiting = answers_.find(file); waiting != answers_.end()) negotiate(file, waiting->second);
+    });
+    answer.again->start(delay);
+}
+
+void TrackSources::settleSpoken(const std::string &file, const Address &address, bool converting)
+{
+    const auto answer = answers_.find(file);
+    const std::vector<Callback> waiting = std::move(answer->second.waiting);
+    if (address) {
+        answer->second = {.address = *address, .expires = signedUrlExpiry(*address), .waiting = {}, .spoken = true, .converting = converting,
+                          .again = {}, .copy = {}};
+        resolved(file);
+    } else {
+        answers_.erase(answer);
     }
     for (const Callback &done : waiting) done(address);
 }

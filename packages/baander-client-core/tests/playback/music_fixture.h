@@ -7,6 +7,7 @@
 #include "support/fake_storage.h"
 
 #include <algorithm>
+#include <deque>
 #include <map>
 #include <memory>
 #include <set>
@@ -133,6 +134,10 @@ struct MusicFixture : ApiFixture
     /** The server does not answer for these tracks yet. */
     std::set<std::string> silentTracks;
     std::set<std::string> encodedTracks;
+    /** The answers of a delivery by track, in place of the original. */
+    std::map<std::string, Json> deliveryOf;
+    /** What the next requests for a copy get; 206 after the last. The server is still at work on one with 0. */
+    std::deque<int> copyStatuses;
     /** Why deliveries are refused, and the status that says so. */
     std::string refusalReason;
     int refusalStatus = 409;
@@ -183,6 +188,7 @@ private:
     bool answer(std::size_t index)
     {
         FakeHttp::Exchange &exchange = http.at(index);
+        if (!exchange.header("Range").empty()) return answerCopy(exchange);
         const std::string path = target(index);
         if (path.starts_with("/api/stream/track?")) {
             if (!std::ranges::contains(encodes, index)) encodes.push_back(index);
@@ -201,6 +207,17 @@ private:
         return true;
     }
 
+    bool answerCopy(FakeHttp::Exchange &exchange)
+    {
+        const int status = copyStatuses.empty() ? 206 : copyStatuses.front();
+        if (status == 0) return false;
+        if (!copyStatuses.empty()) copyStatuses.pop_front();
+        if (status == 503) exchange.answer(status, refusal("Busy."), {{"Retry-After", "20"}});
+        else if (status == 206) exchange.answer(status);
+        else exchange.answer(status, refusal("The copy failed.", Json::object({{"reason", "copy_failed"}})));
+        return true;
+    }
+
     void deliver(FakeHttp::Exchange &exchange, const Json &body)
     {
         deliveries.push_back(body);
@@ -210,6 +227,8 @@ private:
             exchange.answer(refusalStatus, refusal("Refused.", Json::object({{"reason", refusalReason}})));
         } else if (!incompatibility.empty() && !plays) {
             exchange.answer(200, Json::object({{"kind", "incompatible"}, {"reason", incompatibility}}));
+        } else if (const auto found = deliveryOf.find(id); found != deliveryOf.end()) {
+            exchange.answer(200, found->second);
         } else if (encodedTracks.contains(id)) {
             exchange.answer(200, Json::object({{"kind", "encoded"}}));
         } else {

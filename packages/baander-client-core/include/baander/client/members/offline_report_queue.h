@@ -16,6 +16,8 @@ struct QueuedReport
 {
     std::string path;
     Json body;
+    /** One with `PUT` states how things are, so that it takes the place of an earlier one that still waits. */
+    std::string method = "POST";
 
     friend bool operator==(const QueuedReport &, const QueuedReport &) = default;
 };

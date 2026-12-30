@@ -34,6 +34,7 @@ DestinationCapabilities DestinationCapabilities::music()
         .maxWidth = {},
         .maxHeight = {},
         .maxAudioChannels = {},
+        .findsPlacesInMp3 = true,
     }};
 }
 

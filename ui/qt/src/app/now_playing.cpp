@@ -22,6 +22,7 @@ constexpr qsizetype kMaxArtworkBytes = 20 * 1024 * 1024;
 MediaState stateOf(const client::PlayingItem &item, const QString &artwork)
 {
     if (item.kind == client::PlayingItem::Kind::None) return {};
+    const bool isSpoken = item.kind == client::PlayingItem::Kind::Spoken;
     return {
         .status = item.playing ? MediaState::Status::Playing : MediaState::Status::Paused,
         .id = core::toQt(item.id),
@@ -31,6 +32,11 @@ MediaState stateOf(const client::PlayingItem &item, const QString &artwork)
         .artwork = artwork,
         .duration = item.duration,
         .volume = item.volume,
+        .rate = item.rate,
+        .slowest = isSpoken ? client::kSlowestSpeech : 1,
+        .fastest = isSpoken ? client::kFastestSpeech : 1,
+        .skipBack = isSpoken ? client::kSkipBackSeconds : MediaState().skipBack,
+        .skipForward = isSpoken ? client::kSkipForwardSeconds : MediaState().skipForward,
         .canSkip = item.canSkip,
         .canSeek = item.canSeek,
     };
@@ -61,7 +67,7 @@ void NowPlaying::refresh()
 {
     const QString source = core::toQt(playing_.item().artworkUrl);
     if (source != artworkSource_) readArtwork(source);
-    const MediaState state = stateOf(playing_.item(), artwork_);
+    const MediaState state = stateOf(playing_.controlsItem(), artwork_);
     if (state == state_) return;
     state_ = state;
     emit stateChanged();

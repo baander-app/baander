@@ -24,6 +24,10 @@ constexpr const char *kStopped = "stopped";
 constexpr const char *kUnderWay = "unknown";
 constexpr const char *kNoSubtitle = "off";
 
+constexpr const char *kSong = "song";
+constexpr const char *kSpoken = "spoken";
+constexpr const char *kVideo = "video";
+
 std::unexpected<std::string> refused(std::string reason = "unknown")
 {
     return std::unexpected(std::move(reason));
@@ -32,7 +36,7 @@ std::unexpected<std::string> refused(std::string reason = "unknown")
 bool isPlayable(const Json &media)
 {
     const std::string kind = media["kind"].string();
-    return (kind == "song" || kind == "video") && !media["publicId"].string().empty();
+    return (kind == kSong || kind == kSpoken || kind == kVideo) && !media["publicId"].string().empty();
 }
 
 double positionOf(const Json &payload)
@@ -94,7 +98,7 @@ std::string_view observedState(VideoState state)
 Json videoMedia(const std::string &videoId, const std::string &titleKind, const std::string &titleId)
 {
     static constexpr std::array<std::string_view, 3> kKinds{"movie", "episode", "extra"};
-    Json media = Json::object({{"kind", "video"}, {"publicId", videoId}});
+    Json media = Json::object({{"kind", kVideo}, {"publicId", videoId}});
     if (std::ranges::contains(kKinds, titleKind) && !titleId.empty()) {
         media.set("viewing", Json::object({{"titleKind", titleKind}, {"titleId", titleId}}));
     }
@@ -107,7 +111,7 @@ PlaybackCommands::PlaybackCommands(Loop &loop, const DevicePlayers &players)
     , longest_(loop, [this] { finish(refused()); })
 {
     scope_.connect(players_.music.changed, [this](const MusicChange &change) {
-        if (change.state || change.paused) check();
+        if (change.state || change.paused || change.waiting) check();
     });
     scope_.connect(players_.video.changed, [this](const VideoChange &change) {
         if (change.state || change.paused) check();
@@ -129,6 +133,7 @@ PlaybackCommands::Kind PlaybackCommands::loadedKind() const
                               || (!opens && (players_.video.isPresentation() || players_.video.request().discTitle));
         return onlyHere ? Kind::Nothing : Kind::Video;
     }
+    if (players_.spoken.item()) return Kind::Spoken;
     return players_.music.state() != MusicState::Idle && !players_.music.radio() ? Kind::Song : Kind::Nothing;
 }
 
@@ -145,6 +150,12 @@ PlaybackObservation PlaybackCommands::observe()
     if (kind == Kind::Song) {
         seen.state = observedState(players_.music.state());
         seen.position = std::max(0.0, players_.music.position());
+    } else if (kind == Kind::Spoken) {
+        // What the server prepares can take longer than a command may, and play then begins by itself.
+        const bool isPreparing = players_.spoken.isPreparing() && players_.spoken.state() == MusicState::Loading;
+        seen.state = isPreparing ? kPlaying : observedState(players_.spoken.state());
+        seen.position = players_.spoken.position();
+        seen.rate = players_.spoken.rate();
     } else if (kind == Kind::Video) {
         const bool opens = local_ && players_.videoSession.state() == VideoSession::State::Loading;
         seen.state = opens ? kUnderWay : observedState(players_.video.state());
@@ -176,10 +187,15 @@ PlaybackContent PlaybackCommands::content()
     const VideoState video = players_.video.state();
     const MusicState music = players_.music.state();
     const Kind kind = loadedKind();
-    held.busy = (kind == Kind::Video && video != VideoState::Error) || (video != VideoState::Idle && video != VideoState::Error)
+    held.busy = (kind == Kind::Video && video != VideoState::Error) || (kind == Kind::Spoken && music != MusicState::Error) || (video != VideoState::Idle && video != VideoState::Error)
                 || (music != MusicState::Idle && music != MusicState::Error);
     if (kind == Kind::Video) {
         held.media = heldVideo();
+        held.loaded = held.busy;
+        return held;
+    }
+    if (kind == Kind::Spoken) {
+        held.media = spokenMedia(players_.spoken.item()->publicId);
         held.loaded = held.busy;
         return held;
     }
@@ -188,7 +204,7 @@ PlaybackContent PlaybackCommands::content()
     const int index = loaded ? players_.music.currentIndex() : queue.currentIndex;
     if (index < 0 || std::cmp_greater_equal(index, queue.tracks.size())) return held;
     held.queue = held.songs->ids;
-    held.media = Json::object({{"kind", "song"}, {"publicId", held.queue[static_cast<std::size_t>(index)]}});
+    held.media = Json::object({{"kind", kSong}, {"publicId", held.queue[static_cast<std::size_t>(index)]}});
     held.index = index;
     held.loaded = loaded && held.busy;
     return held;
@@ -232,7 +248,7 @@ void PlaybackCommands::check()
 {
     if (!start_ || !longest_.isActive()) return;
     if (const PlaybackObservation seen = observe(); seen.state == start_->wanted) return finish(seen);
-    if (start_->kind == Kind::Song) {
+    if (start_->kind != Kind::Video) {
         if (players_.music.state() == MusicState::Error) finish(refused(normalizedRejectionReason(players_.music.errorReason())));
     } else if (players_.video.state() == VideoState::Error) {
         finish(refused(normalizedRejectionReason(players_.video.errorReason())));
@@ -244,7 +260,7 @@ void PlaybackCommands::check()
 std::optional<std::string> PlaybackCommands::refusalOf(const Json &media) const
 {
     if (!isPlayable(media)) return kMediaUnavailable;
-    if (media["kind"].string() == "video" && !showsPicture_) return kBusy;
+    if (media["kind"].string() == kVideo && !showsPicture_) return kBusy;
     return std::nullopt;
 }
 
@@ -265,7 +281,14 @@ void PlaybackCommands::prepare(const PlaybackCommand &command, Done done)
         return done(PlaybackObservation{.state = kStopped, .position = positionOf(command.payload), .volume = {}});
     }
     // What plays here goes on until the start, so nothing is stopped for a transfer that fails.
-    if (media["kind"].string() == "video") return done(observe());
+    const std::string kind = media["kind"].string();
+    if (kind == kVideo) return done(observe());
+    if (kind == kSpoken) {
+        players_.spoken.read(media["publicId"].string(), scope_.callback([this, done = std::move(done)](const std::expected<SpokenItem, Failure> &item) {
+            done(item ? PlaybackOutcome(observe()) : refused(kMediaUnavailable));
+        }));
+        return;
+    }
     resolveQueue(command.payload, [this, done = std::move(done)](const std::expected<void, std::string> &resolved) {
         done(resolved ? PlaybackOutcome(observe()) : refused(resolved.error()));
     });
@@ -278,6 +301,7 @@ void PlaybackCommands::quiesce(Done done)
     supersede();
     const Kind kind = loadedKind();
     if (kind == Kind::Song) players_.music.pause();
+    else if (kind == Kind::Spoken) players_.spoken.pause();
     else if (kind == Kind::Video) players_.video.pause();
     done(observe());
 }
@@ -309,8 +333,8 @@ void PlaybackCommands::silenceLostPlayback()
 {
     if (local_) return stop([](const PlaybackOutcome &) {});
     if (observe().state != kPlaying) return;
-    if (started_ == Kind::Song) players_.music.stop();
-    else players_.videoSession.close();
+    if (started_ == Kind::Video) players_.videoSession.close();
+    else players_.music.stop();
 }
 
 // Commands
@@ -331,6 +355,7 @@ void PlaybackCommands::execute(const PlaybackCommand &command, Done done)
     const Kind kind = loadedKind();
     if (type == "pause") {
         if (kind == Kind::Song) players_.music.pause();
+        else if (kind == Kind::Spoken) players_.spoken.pause();
         else if (kind == Kind::Video) players_.video.pause();
         const PlaybackObservation seen = observe();
         return done(seen.state == kPaused ? PlaybackOutcome(seen) : refused());
@@ -338,11 +363,16 @@ void PlaybackCommands::execute(const PlaybackCommand &command, Done done)
     if (type == "seek") {
         const double position = positionOf(payload);
         if (kind == Kind::Song) players_.music.seek(position);
+        else if (kind == Kind::Spoken) players_.spoken.seek(position);
         else if (kind == Kind::Video) players_.video.seek(position);
         PlaybackObservation seen = observe();
         // The player reports the position only when it has reached it.
         seen.position = position;
         return done(seen);
+    }
+    if (type == "rate" && kind == Kind::Spoken) {
+        players_.spoken.setRate(payload["rate"].number(1));
+        return done(observe());
     }
     done(refused());
 }
@@ -359,6 +389,8 @@ void PlaybackCommands::play(const Json &payload, Done done)
     begin(kind, false, std::move(done));
     if (kind == Kind::Video) {
         if (players_.video.state() == VideoState::Paused) players_.video.resume();
+    } else if (kind == Kind::Spoken) {
+        players_.spoken.play();
     } else if (players_.music.state() == MusicState::Paused) {
         players_.music.resume();
     } else if (players_.music.state() == MusicState::Idle) {
@@ -387,9 +419,10 @@ void PlaybackCommands::startMedia(const Json &payload, bool paused, Done done)
 {
     const Json &media = payload["media"];
     if (const auto refusal = refusalOf(media)) return done(refused(*refusal));
-    const bool isSong = media["kind"].string() == "song";
-    begin(isSong ? Kind::Song : Kind::Video, paused, std::move(done));
-    if (isSong) startSong(payload);
+    const std::string kind = media["kind"].string();
+    begin(kind == kSong ? Kind::Song : kind == kSpoken ? Kind::Spoken : Kind::Video, paused, std::move(done));
+    if (kind == kSong) startSong(payload);
+    else if (kind == kSpoken) startSpoken(payload);
     else startVideo(payload);
 }
 
@@ -402,13 +435,30 @@ void PlaybackCommands::startSong(const Json &payload)
     }));
 }
 
+void PlaybackCommands::takeMusic(Kind kind)
+{
+    started_ = kind;
+    players_.videoSession.close();
+    musicStarted();
+}
+
+void PlaybackCommands::startSpoken(const Json &payload)
+{
+    players_.spoken.read(songOf(payload), starting_.callback([this, payload](const std::expected<SpokenItem, Failure> &item) {
+        if (!item) return finish(refused(kMediaUnavailable));
+        const PlaybackAuthority::Driver driver(players_.authority);
+        const bool paused = start_->wanted == kPaused;
+        takeMusic(Kind::Spoken);
+        players_.spoken.open(*item, positionOf(payload), payload["rate"].number(1), paused);
+        await(kLongestSongStart);
+    }));
+}
+
 void PlaybackCommands::playSong(const Json &payload, Json::Array tracks, int index)
 {
     const PlaybackAuthority::Driver driver(players_.authority);
     const bool paused = start_->wanted == kPaused;
-    started_ = Kind::Song;
-    players_.videoSession.close();
-    musicStarted();
+    takeMusic(Kind::Song);
     players_.music.startQueue(std::move(tracks), index, positionOf(payload), paused);
     await(kLongestSongStart);
 }

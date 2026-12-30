@@ -21,6 +21,9 @@ qt_add_qml_module(desktop_shell
         DesktopSidebar.qml
         DesktopSongDropPanel.qml
         DesktopSidebarModel.qml
+        DesktopSpokenDisplay.qml
+        DesktopSpokenTools.qml
+        DesktopSpokenTransport.qml
         DesktopSpotlight.qml
         DesktopTitleBar.qml
         DesktopTitleBarButton.qml

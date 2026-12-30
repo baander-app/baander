@@ -21,7 +21,7 @@ namespace baander::client {
 Json videoMedia(const std::string &videoId, const std::string &titleKind, const std::string &titleId);
 
 /**
- * Carries out the commands of a playback session on the music and the video of this device.
+ * Carries out the commands of a playback session on the music, the books and the videos of this device.
  *
  * On a device of its own the listener starts most of what plays, so with local playback this reports what
  * the players have loaded and not what it started. It then goes on with a song where the other device left
@@ -49,7 +49,7 @@ public:
     void dropPreparation() override {}
     void silenceLostPlayback() override;
 
-    /** A command starts a song. */
+    /** A command starts a song, a book or an episode. */
     Signal<> musicStarted;
     /** A command opens a video of this title. */
     Signal<const std::string &> videoStarted;
@@ -57,7 +57,7 @@ public:
     Signal<> stopped;
 
 private:
-    enum class Kind { Nothing, Song, Video };
+    enum class Kind { Nothing, Song, Spoken, Video };
 
     /** The start under way. The next one, a stop or a pause for a transfer ends it. */
     struct Start
@@ -89,6 +89,9 @@ private:
     void startMedia(const Json &payload, bool paused, Done done);
     void startSong(const Json &payload);
     void playSong(const Json &payload, Json::Array tracks, int index);
+    void startSpoken(const Json &payload);
+    /** Leaves the video for what the music playback is about to play. */
+    void takeMusic(Kind kind);
     void startVideo(const Json &payload);
     void openVideo(const Json &payload, const std::string &title);
     void selectSubtitle(const Json &payload, const Done &done);

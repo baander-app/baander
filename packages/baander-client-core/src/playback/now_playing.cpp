@@ -53,15 +53,21 @@ Json toJson(const PlayingItem &item)
         {"title", item.title},
         {"subtitle", item.subtitle},
         {"album", item.album},
+        {"chapter", item.chapter},
+        {"chapterIndex", item.chapterIndex},
+        {"chapterStart", item.chapterStart},
+        {"chapterLength", item.chapterLength},
         {"artworkUrl", item.artworkUrl},
         {"remote", item.remote},
         {"live", item.live},
         {"playing", item.playing},
         {"waiting", item.waiting},
         {"reconnecting", item.reconnecting},
+        {"preparing", item.preparing},
         {"message", item.message},
         {"duration", item.duration},
         {"volume", item.volume},
+        {"rate", item.rate},
         {"canSkip", item.canSkip},
         {"canSeek", item.canSeek},
     });
@@ -72,6 +78,7 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
     , players_(players)
     , parts_(parts)
     , coordinator_(coordinator)
+    , spoken_(loop, players, parts, coordinator)
     , lastPositionAt_(loop.now())
 {
     const auto soon = [this] { refreshSoon(); };
@@ -84,6 +91,7 @@ NowPlaying::NowPlaying(Loop &loop, const DevicePlayers &players, const PlaybackC
         refreshSoon();
     });
     scope_.connect(players_.radio.changed, soon);
+    scope_.connect(spoken_.changed, soon);
     scope_.connect(players_.video.changed, [this](const VideoChange &change) {
         if (change.position) followPosition();
         if (change.state || change.duration || change.volume || change.paused || change.waiting) refreshSoon();
@@ -112,7 +120,28 @@ bool NowPlaying::isVideoHere() const
 double NowPlaying::position() const
 {
     if (isRemote()) return std::max(0.0, parts_.session.position());
-    return std::max(0.0, isVideoHere() ? players_.video.position() : players_.music.position());
+    if (isVideoHere()) return std::max(0.0, players_.video.position());
+    return std::max(0.0, players_.spoken.item() ? players_.spoken.position() : players_.music.position());
+}
+
+PlayingItem NowPlaying::controlsItem() const
+{
+    PlayingItem item = item_;
+    if (item.chapter.empty()) return item;
+    item.id += "#" + std::to_string(item.chapterIndex);
+    item.album = std::exchange(item.title, item.chapter);
+    item.duration = item.chapterLength;
+    return item;
+}
+
+double NowPlaying::controlsPosition() const
+{
+    return item_.chapter.empty() ? position() : std::clamp(position() - item_.chapterStart, 0.0, item_.chapterLength);
+}
+
+void NowPlaying::seekControls(double seconds)
+{
+    if (std::isfinite(seconds)) seek(item_.chapter.empty() ? seconds : item_.chapterStart + std::clamp(seconds, 0.0, item_.chapterLength));
 }
 
 PlayingItem NowPlaying::read() const
@@ -124,7 +153,8 @@ PlayingItem NowPlaying::read() const
     if (item.kind == PlayingItem::Kind::None) return {};
 
     const bool hasControl = players_.authority.hasControl();
-    item.canSkip = item.kind == PlayingItem::Kind::Song && hasControl;
+    const SpokenItem *book = spoken_.item();
+    item.canSkip = hasControl && (item.kind == PlayingItem::Kind::Song || (book != nullptr && book->chapters.size() > 1));
     // The menu of a disc loops through scenes that have no place to seek to.
     const bool isMenu = item.kind == PlayingItem::Kind::Video && !item.remote && players_.video.isPresentation();
     item.canSeek = hasControl && item.duration > 0 && !isMenu;
@@ -136,6 +166,7 @@ void NowPlaying::readMusic(PlayingItem &item) const
 {
     const MusicPlayback &music = players_.music;
     if (music.radio()) readStation(item);
+    else if (players_.spoken.item()) readSpoken(item);
     else readSong(item);
     item.waiting = music.isBuffering();
     item.reconnecting = music.isRecovering();
@@ -190,6 +221,28 @@ void NowPlaying::readVideo(PlayingItem &item) const
     item.volume = video.volume();
 }
 
+void NowPlaying::readSpoken(PlayingItem &item) const
+{
+    item.kind = PlayingItem::Kind::Spoken;
+    item.title = "Spoken audio";
+    item.rate = spoken_.rate();
+    item.playing = spoken_.isPlaying();
+    item.preparing = !isRemote() && players_.spoken.isPreparing();
+    item.volume = players_.music.volume();
+    const SpokenItem *open = spoken_.item();
+    if (open == nullptr) return;
+    const SpokenItem::Span chapter = open->chapterAt(spoken_.position());
+    item.id = open->publicId;
+    if (!open->title.empty()) item.title = open->title;
+    item.subtitle = open->byline;
+    item.artworkUrl = open->coverUrl;
+    item.duration = open->duration;
+    item.chapter = chapter.name;
+    item.chapterIndex = chapter.index;
+    item.chapterStart = chapter.start;
+    item.chapterLength = chapter.length();
+}
+
 void NowPlaying::readRemote(PlayingItem &item) const
 {
     const PlaybackSessionClient &session = parts_.session;
@@ -200,12 +253,7 @@ void NowPlaying::readRemote(PlayingItem &item) const
         item.subtitle = "Video";
         item.artworkUrl = session.videoArtworkUrl();
     } else if (session.remoteKind() == "spoken") {
-        const SpokenItem spoken = session.spokenItem().value_or(SpokenItem());
-        item.kind = PlayingItem::Kind::Spoken;
-        item.id = spoken.publicId;
-        item.title = spoken.title.empty() ? "Spoken audio" : spoken.title;
-        item.subtitle = spoken.byline;
-        item.artworkUrl = spoken.coverUrl;
+        readSpoken(item);
     } else {
         readSong(item);
     }
@@ -253,11 +301,12 @@ void NowPlaying::askArtwork()
 void NowPlaying::followPosition()
 {
     const MonotonicTime now = loop_.now();
-    const double pace = isRemote() ? parts_.session.rate() : 1;
+    const double pace = item_.rate;
     const double elapsed = item_.playing ? std::chrono::duration<double>(now - lastPositionAt_).count() * pace : 0;
     const double expected = lastPosition_ + elapsed;
     lastPosition_ = position();
     lastPositionAt_ = now;
+    if (const SpokenItem *open = spoken_.item(); open != nullptr && open->chapterAt(lastPosition_).index != item_.chapterIndex) refreshSoon();
     const bool isJump = std::abs(lastPosition_ - expected) > kJumpSeconds;
     auto tell = scope_.callback([this] { positionChanged(); });
     if (isJump) jumped();
@@ -267,6 +316,7 @@ void NowPlaying::followPosition()
 void NowPlaying::play()
 {
     if (isVideoHere()) players_.video.resume();
+    else if (spoken_.item() != nullptr) spoken_.play();
     else if (players_.radio.state() == RadioPlayer::State::Failed) togglePause();
     else players_.music.play();
 }
@@ -274,12 +324,14 @@ void NowPlaying::play()
 void NowPlaying::pause()
 {
     if (isVideoHere()) players_.video.pause();
+    else if (spoken_.item() != nullptr) spoken_.pause();
     else players_.music.pause();
 }
 
 void NowPlaying::togglePause()
 {
     if (isVideoHere()) return players_.video.togglePause();
+    if (spoken_.item() != nullptr) return spoken_.togglePause();
     // A station whose streams have all failed has nothing to resume.
     if (players_.radio.state() != RadioPlayer::State::Failed) return players_.music.togglePause();
     // The station was playable before, and a new failure shows in the radio's state.
@@ -288,12 +340,19 @@ void NowPlaying::togglePause()
 
 void NowPlaying::next()
 {
-    if (item_.canSkip) players_.music.next();
+    if (!item_.canSkip) return;
+    if (spoken_.item() != nullptr) spoken_.nextChapter();
+    else players_.music.next();
 }
 
 void NowPlaying::previous()
 {
-    if (item_.canSkip) players_.music.previous();
+    // A book without chapters goes back to its beginning.
+    if (spoken_.item() != nullptr) {
+        if (item_.canSeek) spoken_.previousChapter();
+    } else if (item_.canSkip) {
+        players_.music.previous();
+    }
 }
 
 void NowPlaying::seek(double seconds)
@@ -301,6 +360,7 @@ void NowPlaying::seek(double seconds)
     if (!item_.canSeek || !std::isfinite(seconds)) return;
     const double target = std::clamp(seconds, 0.0, item_.duration);
     if (isVideoHere()) players_.video.seek(target);
+    else if (spoken_.item() != nullptr) spoken_.seek(target);
     else players_.music.seek(target);
 }
 
@@ -349,6 +409,7 @@ void NowPlaying::followRefusal()
 bool NowPlaying::isMusicWaiting() const
 {
     if (parts_.party.playsHere() || players_.music.radio()) return true;
+    if (!isRemote() && players_.spoken.item()) return true;
     if (isRemote()) return !parts_.session.isStopped() && (parts_.session.remoteKind() == "video" || parts_.session.remoteKind() == "spoken");
     return isVideoHere();
 }

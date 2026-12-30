@@ -6,6 +6,7 @@
 #include "baander/client/playback/playback_queue.h"
 #include "baander/client/playback/radio_player.h"
 #include "baander/client/playback/song_lookup.h"
+#include "baander/client/playback/spoken_player.h"
 #include "baander/client/playback/video_playback.h"
 #include "baander/client/playback/video_session.h"
 
@@ -18,6 +19,7 @@ struct DevicePlayers
     PlaybackQueue &queue;
     MusicPlayback &music;
     RadioPlayer &radio;
+    SpokenPlayer &spoken;
     VideoPlayback &video;
     VideoSession &videoSession;
     ViewingProgress &progress;

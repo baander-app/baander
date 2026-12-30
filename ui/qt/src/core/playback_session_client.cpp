@@ -19,11 +19,14 @@ namespace {
 client::PlaybackDevice thisDevice(const QString &deviceId)
 {
     const QString host = QSysInfo::machineHostName();
+    // The members in TV mode have no controls for books and episodes.
+    std::vector<std::string> capabilities = playbackCapabilities();
+    capabilities.emplace_back("spoken");
     return {
         .id = toCore(deviceId),
         .name = toCore(host.isEmpty() ? QStringLiteral("Bånder desktop") : host.left(128)),
         .kind = "browser",
-        .capabilities = playbackCapabilities(),
+        .capabilities = std::move(capabilities),
         .pageId = toCore(processPageIdentity()),
     };
 }

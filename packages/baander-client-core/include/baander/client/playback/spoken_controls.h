@@ -1,0 +1,144 @@
+#pragma once
+
+#include "baander/client/api/failure.h"
+#include "baander/client/base/loop.h"
+#include "baander/client/base/scope.h"
+#include "baander/client/base/signal.h"
+#include "baander/client/base/timer.h"
+#include "baander/client/playback/device_players.h"
+#include "baander/client/playback/playback_coordinator.h"
+#include "baander/client/playback/spoken_item.h"
+
+#include <array>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace baander::client {
+
+/** When play stops by itself. */
+struct SleepTimer
+{
+    /** What was chosen, one of kSleepMinutes; nothing for the end of the chapter. */
+    std::optional<int> minutes;
+    /** Begun minutes until then. */
+    int minutesLeft = 0;
+
+    friend bool operator==(const SleepTimer &, const SleepTimer &) = default;
+};
+
+/**
+ * What a listener does with a book or an episode, on this device or on the one that has the account's playback.
+ *
+ * Play goes on where the member heard last, in this app or another one, and a little before that after a pause. A
+ * speed belongs to the book, and one without a speed of its own has the member's default.
+ */
+class SpokenControls
+{
+public:
+    static constexpr std::array kSleepMinutes{15, 30, 45, 60};
+
+    using Done = SpokenPlayer::Done;
+
+    /** All of them outlive it. */
+    SpokenControls(Loop &loop, const DevicePlayers &players, const PlaybackCoordinator::Parts &parts, const PlaybackCoordinator &coordinator);
+
+    /** The one that is open on the device that plays; null without one and until it is known. */
+    const SpokenItem *item() const;
+    double position() const;
+    /** The one that was asked for last, until the other device reports it. */
+    double rate() const;
+    /** Also while it loads. */
+    bool isPlaying() const;
+    const std::optional<SleepTimer> &sleepTimer() const { return sleep_; }
+    /** There is a queue to come back to. */
+    bool canReturnToMusic() const { return !players_.queue.state().tracks.empty(); }
+
+    /**
+     * Plays an item from this time, or from where the member stopped. One that is open goes on. When another one is
+     * started meanwhile, this is done without it.
+     */
+    void start(const std::string &publicId, std::optional<double> seconds, Done done);
+    /** Plays it on this device of the account, whichever one plays now. */
+    void startOn(const std::string &incarnationId, const std::string &publicId, std::optional<double> seconds, Done done);
+
+    void play();
+    void pause();
+    void togglePause();
+    void seek(double seconds);
+    void skipBack() { seek(position() - kSkipBackSeconds); }
+    void skipForward() { seek(position() + kSkipForwardSeconds); }
+    void previousChapter();
+    void nextChapter();
+    /** Plays a chapter, also when the item stands paused. */
+    void playChapter(int index);
+    /** Also remembers the speed for this item. */
+    void setRate(double rate);
+    void sleepAfter(int minutes);
+    void sleepAtChapterEnd();
+    void stayAwake();
+    /** Closes the item for the music queue, which stands paused where the item took its place. */
+    void returnToMusic() { players_.music.returnToQueue(); }
+
+    /** The item, the rate or the sleep timer. */
+    Signal<> changed;
+
+private:
+    /** What the server keeps of a member's listening to an item. */
+    struct Heard
+    {
+        std::string title;
+        /** Nothing for the beginning. */
+        std::optional<double> seconds;
+        std::optional<WallTime> at;
+        std::optional<double> speed;
+    };
+
+    using Start = std::function<void(const PlaybackIntent &start, const Done &done)>;
+
+    bool isRemote() const;
+    bool isHeard() const;
+    void prepareStart(const std::string &publicId, std::optional<double> seconds, Done done, Start start);
+    /** Fails after `patience` without an answer; 0 for that of every request. */
+    void readHeard(const std::string &publicId, milliseconds patience, std::function<void(const std::expected<Heard, Failure> &)> done);
+    void readDefaultSpeed(std::function<void(double)> done);
+    /** Where play goes on after what the server knows. */
+    double resumeTime(const Heard &heard) const;
+    /** Whether somebody else has playback and took the intent. */
+    bool offered(PlaybackIntent::Action action, double value = 0) const;
+    void load(const PlaybackIntent &start, const Done &done);
+    /** Goes on playing at this time, which is where it stands or another one. */
+    void playFrom(double seconds);
+    void follow();
+    void followPosition();
+    void awaitChapterEnd(double before);
+    void tickSleep();
+    void fallAsleep();
+
+    Loop &loop_;
+    const DevicePlayers players_;
+    const PlaybackCoordinator::Parts parts_;
+    const PlaybackCoordinator &coordinator_;
+
+    /** The item that all below is about. */
+    std::string shown_;
+    /** When and where it was last heard or moved, by this device's clock; no time while nobody here knows. */
+    std::optional<WallTime> heardAt_;
+    double heardTo_ = 0;
+    std::optional<double> requestedRate_;
+    std::optional<SleepTimer> sleep_;
+    MonotonicTime sleepsAt_{};
+    /** Runs until another number of minutes is left. */
+    Timer sleepTimer_;
+    Timer chapterEnd_;
+    Done started_;
+    /** Ends with each start. */
+    Scope starting_;
+    /** Ends with each wish about the open item. */
+    Scope resuming_;
+    Scope scope_;
+};
+
+} // namespace baander::client

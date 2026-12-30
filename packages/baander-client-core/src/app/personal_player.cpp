@@ -6,27 +6,18 @@
 
 namespace baander::client {
 
-namespace {
-
-constexpr std::string_view kReports = "reports.json";
-
-} // namespace
-
 PersonalPlayer::PersonalPlayer(DevicePlayer &player, AccountSession &account, LiveSocket &socket, LiveUpdates &updates, Storage &storage,
                                Log &log)
-    : player_(player), account_(account), socket_(socket), storage_(storage), log_(log)
+    : player_(player), account_(account), socket_(socket), reports_(storage, log)
 {
     scope_.connect(account_.profileChanged, [this] { useAccount(); });
     scope_.connect(account_.authenticatedChanged, [this] { useAccount(); });
     scope_.connect(account_.signingOut, [this] {
         // The report that playback here ends needs the session that signing out revokes.
         player_.session().leave();
-        if (reports_) reports_->discard();
-        if (const auto removed = storage_.remove(kReports); !removed) log_.warning("The waiting reports could not be removed: " + removed.error());
+        reports_.discard();
     });
-    scope_.connect(socket_.connected, [this] {
-        if (reports_) reports_->flush();
-    });
+    scope_.connect(socket_.connected, [this] { reports_.flush(); });
     scope_.connect(updates.stopped, [this] { player_.coordinator().handleSessionEnded(); });
     scope_.connect(updates.changed, [this](const std::vector<std::string> &families) {
         if (std::ranges::contains(families, std::string("preferences"))) player_.players().music.refreshPreferences();
@@ -44,44 +35,26 @@ void PersonalPlayer::useAccount()
 {
     PlaybackAccount account;
     account.name = signedInAs();
-    if (account.name != reportsOf_) {
+    if (account.name != reports_.account()) {
         // What the player of the earlier account still reports belongs into that one's queue and entry.
-        if (reports_) player_.coordinator().setAccount({});
-        reports_.reset();
-        reportsOf_ = account.name;
-        if (!account.name.empty()) openReports(account.name);
+        if (reports_.queue() != nullptr) player_.coordinator().setAccount({});
+        reports_.close();
+        // The API client is the one of whoever is signed in, and no report may go out for somebody else.
+        if (!account.name.empty()) reports_.open(account.name, account_.api(), [this, name = account.name] { return signedInAs() == name; });
     }
     if (account_.isAuthenticated()) {
         account.api = &account_.api();
         account.socket = &socket_;
         account.user = account_.account().id;
-        account.reports = reports_ ? &*reports_ : nullptr;
+        account.reports = reports_.queue();
     }
     player_.coordinator().setAccount(std::move(account));
-    if (reports_) reports_->flush();
-}
-
-void PersonalPlayer::openReports(const std::string &account)
-{
-    // The API client is the one of whoever is signed in, and no report may go out for somebody else.
-    reports_.emplace(account_.api(), [this, account] { return signedInAs() == account; });
-    const auto bytes = storage_.read(kReports);
-    // What cannot be read is not replaced.
-    if (!bytes) return log_.warning("The waiting reports could not be read: " + bytes.error());
-    const auto save = [this, account](const Json &waiting) {
-        const auto saved = waiting.items().empty() ? storage_.remove(kReports)
-                                                   : storage_.write(kReports, Json::object({{"account", account}, {"reports", waiting}}).dump());
-        if (!saved) log_.warning("The waiting reports could not be saved: " + saved.error());
-    };
-    const Json stored = *bytes ? Json::parse(**bytes).value_or(Json()) : Json();
-    const bool isTheirs = stored["account"].string() == account;
-    if (*bytes && !isTheirs) save({});
-    reports_->keep(isTheirs ? stored["reports"] : Json(), save);
+    reports_.flush();
 }
 
 void PersonalPlayer::networkChanged()
 {
-    if (reports_) reports_->networkChanged();
+    reports_.networkChanged();
 }
 
 } // namespace baander::client

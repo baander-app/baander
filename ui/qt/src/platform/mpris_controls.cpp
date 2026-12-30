@@ -72,9 +72,9 @@ class MprisPlayer : public QDBusAbstractAdaptor
     Q_PROPERTY(QVariantMap Metadata READ metadata)
     Q_PROPERTY(double Volume READ volume WRITE setVolume)
     Q_PROPERTY(qlonglong Position READ position)
-    Q_PROPERTY(double Rate READ rate CONSTANT)
-    Q_PROPERTY(double MinimumRate READ rate CONSTANT)
-    Q_PROPERTY(double MaximumRate READ rate CONSTANT)
+    Q_PROPERTY(double Rate READ rate WRITE setRate)
+    Q_PROPERTY(double MinimumRate READ minimumRate)
+    Q_PROPERTY(double MaximumRate READ maximumRate)
     Q_PROPERTY(bool CanGoNext READ canSkip)
     Q_PROPERTY(bool CanGoPrevious READ canSkip)
     Q_PROPERTY(bool CanPlay READ hasItem)
@@ -118,7 +118,15 @@ public:
     double volume() const { return player_->state().volume; }
     void setVolume(double volume) { player_->setVolume(volume); }
     qlonglong position() const { return microseconds(player_->position()); }
-    double rate() const { return 1; }
+    double rate() const { return player_->state().rate; }
+    /** A panel that sets 0 wants a pause, as the specification has it. */
+    void setRate(double rate)
+    {
+        if (rate == 0) player_->pause();
+        else if (rate >= minimumRate() && rate <= maximumRate()) player_->setRate(rate);
+    }
+    double minimumRate() const { return player_->state().slowest; }
+    double maximumRate() const { return player_->state().fastest; }
     bool canSkip() const { return player_->state().canSkip; }
     bool hasItem() const { return !player_->state().id.isEmpty(); }
     bool canSeek() const { return player_->state().canSeek; }

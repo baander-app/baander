@@ -159,7 +159,7 @@ TEST_CASE("the starter's reports go out for the others who can open the title")
     Fixture f;
     const WatchedTitle episode{.videoId = "video/1", .titleKind = "episode", .titleId = "ep-1", .sourceGeneration = "gen-1"};
     const WallTime at{milliseconds(1'000'000)};
-    const ProgressReport report = progressReport(episode, "progress", 30, at);
+    const ProgressReport report = episode.report("progress", 30, at);
     f.reporter.watch(episode);
     f.reporter.mirror(report);
     CHECK(f.sent.empty());

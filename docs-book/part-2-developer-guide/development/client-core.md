@@ -126,11 +126,12 @@ of the quality limit goes on waiting for it.
 
 ## Reports that wait
 
-`OfflineReportQueue` in `src/members` holds the plays and the watched progress of one account and sends
-them one after another. In an app of the C interface it writes each report to storage before it sends it and
+`OfflineReportQueue` in `src/members` holds the plays, the watched progress and the places in books of one
+account and sends them one after another. It writes each report to storage before it sends it and
 removes it when the server has answered, so a report also survives the end of the app. The client of one
-person keeps them in `reports.json`, which names the account by server and user, and that of a household in
-an entry for each member.
+person and the desktop window of the Qt client keep them in `reports.json` with `AccountReports`, which names
+the account by server and user, and the client of a household in an entry for each member. The members in the Qt
+client's TV mode keep theirs only while the app runs.
 
 - A report goes out only for its own account and while that one is signed in. After a sign-in that the server
   has ended the reports wait for the same account.
@@ -138,6 +139,8 @@ an entry for each member.
   when a member is removed.
 - A report carries the time at which it was made. A play also has an id, by which the server counts it once
   if it is sent again.
+- A report with `PUT` states how things are, such as the place in a book or its speed. It takes the place of an
+  earlier one about the same thing that still waits.
 - A refusal settles a report, except for one that the sign-in or the device's clock causes.
 - Only an answer in the form of a Bånder server settles a report or ends a sign-in. In another network a
   router or a login page can have the server's address, and a proxy before the server has error pages of its own.
@@ -205,8 +208,8 @@ or ends the member's turn when none is open.
 
 ## Which player plays
 
-Music, a radio station, a film, a disc's menu, a party and a player on another device compete for
-one listener. `DevicePlayers` names the players of this device, and four classes in `src/playback`
+Music, a radio station, a book, a film, a disc's menu, a party and a player on another device compete for
+one listener. `DevicePlayers` names the players of this device, and five classes in `src/playback`
 decide between them:
 
 - `PlaybackCoordinator` starts what the listener chooses. Music that starts closes the film, and a
@@ -220,7 +223,18 @@ decide between them:
 - `DevicePartyPlayer` plays the item of a party beside the listener's own queue.
 - `NowPlaying` describes what plays, here or on another device: its kind, title, subtitle, cover and
   times, and whether it can be skipped or moved in. The player bar, the full-screen page and the
-  system's media controls all read this description, so they show the same.
+  system's media controls all read this description, so they show the same. The system shows the chapter
+  of a book as what plays, which is `controlsItem()`.
+- `SpokenControls` has what a listener does with a book or an episode besides, here or on another device: it
+  starts one where the member stopped, goes back a little after a pause, skips, changes the chapter or the
+  speed, and stops at the end of the sleep timer.
+
+`SpokenPlayer` plays a book or an episode on `MusicPlayback`, beside the queue, and maps the time in the item to
+one of its files and a place in it. The sources of these files differ from those of songs: each has a signed
+address that the player opens itself. When the server has to copy the sound first, `TrackSources` asks for the
+first byte of the address, which begins the copy, and hands the address to the player once the server answers. A
+file that is being converted plays from its beginning only, so at another place `TrackSources` asks again until the
+conversion is complete.
 
 An app with one `Player` for everything gives it to `PersonalClient` or `HouseholdClient`.
 `SharedPlayer` presents it to the core as one player for music and one for video, and `DevicePlayer`

@@ -7,6 +7,7 @@
 #include "baander/client/base/time.h"
 #include "baander/client/playback/device_players.h"
 #include "baander/client/playback/playback_coordinator.h"
+#include "baander/client/playback/spoken_controls.h"
 
 #include <optional>
 #include <string>
@@ -26,6 +27,11 @@ struct PlayingItem
     /** The artist, the country and genres of a station, `Video`, or the authors of a book or the show of an episode. */
     std::string subtitle;
     std::string album;
+    /** The chapter of a book or an episode that plays: its name, empty without chapters, and its place in the item. */
+    std::string chapter;
+    int chapterIndex = 0;
+    double chapterStart = 0;
+    double chapterLength = 0;
     /** A path at the server or the address of a station's logo; empty until it is known and without one. */
     std::string artworkUrl;
     /** Another device plays it. */
@@ -38,11 +44,16 @@ struct PlayingItem
     bool waiting = false;
     /** It was interrupted and is being connected again. */
     bool reconnecting = false;
+    /** The server copies or converts it before it can play, which can take minutes. */
+    bool preparing = false;
     /** Why the music or the radio of this device stopped, or which songs before it were skipped and why. */
     std::string message;
     /** Seconds; 0 when unknown. */
     double duration = 0;
     double volume = 1;
+    /** How fast it plays; 1 for all but books and episodes. */
+    double rate = 1;
+    /** next() and previous() go to another song, or to another chapter of a book. */
     bool canSkip = false;
     bool canSeek = false;
 
@@ -68,6 +79,14 @@ public:
 
     const PlayingItem &item() const { return item_; }
     double position() const;
+    /** What a listener can do with a book or an episode besides. */
+    SpokenControls &spoken() { return spoken_; }
+
+    /** The item as the system's media controls show it: of a book with chapters, the chapter that plays. */
+    PlayingItem controlsItem() const;
+    double controlsPosition() const;
+    /** Goes to a place in the controlsItem(). */
+    void seekControls(double seconds);
 
     void play();
     void pause();
@@ -75,6 +94,7 @@ public:
     void next();
     void previous();
     void seek(double seconds);
+    void seekBy(double seconds) { seek(position() + seconds); }
     void setVolume(double volume);
 
     /** Empties the music queue on the device that plays it, which ends its music. */
@@ -111,6 +131,7 @@ private:
     void readSong(PlayingItem &item) const;
     void readStation(PlayingItem &item) const;
     void readVideo(PlayingItem &item) const;
+    void readSpoken(PlayingItem &item) const;
     void readRemote(PlayingItem &item) const;
     /** Something else plays than music, so a queue that comes back only waits. */
     bool isMusicWaiting() const;
@@ -126,6 +147,7 @@ private:
     const DevicePlayers players_;
     const PlaybackCoordinator::Parts parts_;
     PlaybackCoordinator &coordinator_;
+    SpokenControls spoken_;
     PlayingItem item_;
     bool refreshing_ = false;
     std::optional<ClearedQueue> cleared_;

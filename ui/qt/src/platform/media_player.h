@@ -22,6 +22,13 @@ struct MediaState
     double duration = 0;
     /** 0 to 1. */
     double volume = 1;
+    /** How fast it plays, and between what it can be set; 1 for all but books and episodes. */
+    double rate = 1;
+    double slowest = 1;
+    double fastest = 1;
+    /** How far a skip goes, in seconds. */
+    double skipBack = 10;
+    double skipForward = 10;
     bool canSkip = false;
     bool canSeek = false;
 
@@ -49,9 +56,10 @@ public:
     virtual void next() = 0;
     virtual void previous() = 0;
     virtual void seek(double seconds) = 0;
+    /** Also past the ends of a chapter that the system shows by itself. */
+    virtual void seekBy(double seconds) = 0;
     virtual void setVolume(double volume) = 0;
-
-    void seekBy(double seconds) { seek(position() + seconds); }
+    virtual void setRate(double rate) = 0;
 
 signals:
     void stateChanged();

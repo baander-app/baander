@@ -188,6 +188,7 @@ public:
                 {"position", title["position"].number()},
                 {"desiredState", title["desiredState"].string("playing")},
             });
+            if (isSpoken(title["media"])) title_.set("rate", title["rate"].number(1));
         }
         transfer = Json::object({
             {"attemptId", newId("attempt")},
@@ -454,6 +455,7 @@ private:
     {
         Json payload = Json::object({
             {"media", media}, {"queue", queue}, {"currentTrackIndex", index}, {"position", position}, {"desiredState", desired}});
+        payload.setPresent("rate", rate);
         for (const auto &[name, value] : extra.members()) payload.set(name, value);
         const Endpoint *endpoint = byIncarnation(incarnation);
         REQUIRE(endpoint != nullptr);
@@ -536,6 +538,7 @@ private:
                 if (!title_.empty()) {
                     media = title_["media"];
                     queue = title_["queue"];
+                    rate = title_["rate"].maybeNumber();
                     index = static_cast<int>(title_["currentTrackIndex"].integer());
                 }
                 desired = observed = transfer["desiredState"].string();
@@ -573,6 +576,7 @@ private:
             const std::string outcome = message["outcome"].string();
             const double at = message["position"].number();
             if (endpoint != nullptr) endpoint->position = at;
+            takeRate(message);
             if (endpoint != nullptr && outcome == "quiesced") endpoint->observed = "paused";
             settle(message["commandId"].string(), outcome, at, message["rejectionReason"].string());
         } else if (type == "session.observe" && endpoint != nullptr) {
@@ -580,6 +584,7 @@ private:
             endpoint->position = message["position"].number();
             if (active != endpoint->incarnationId || !transfer.empty() || !commands.empty()) return;
             if (message["expectedRevision"].integer() != revision) return;
+            takeRate(message);
             if (endpoint->observed == "stopped" && desired != "stopped") {
                 release(endpoint->position);
             } else {
@@ -591,6 +596,14 @@ private:
             const Reply reply = coordinate("/api/session/control", message);
             if (reply.status == 200) sendTo(socket, snapshotMessage(reply.body["data"]));
         }
+    }
+
+    static bool isSpoken(const Json &title) { return title["kind"].string() == "spoken"; }
+
+    /** The rate is what the player of a book or an episode reports. */
+    void takeRate(const Json &message)
+    {
+        if (isSpoken(media) && message.contains("rate")) rate = message["rate"].number();
     }
 
     void registerEndpoint(const SocketPtr &socket, const Json &message)
@@ -774,6 +787,11 @@ private:
     void carryOut(const Json &body, const std::string &request)
     {
         const std::string action = body["action"].string();
+        if (action == "load") {
+            const bool isOther = media["publicId"] != body["media"]["publicId"];
+            if (!isSpoken(body["media"])) rate.reset();
+            else if (body.contains("rate") || isOther) rate = body["rate"].number(1);
+        }
         if (body.contains("media")) media = body["media"];
         if (body.contains("queue")) {
             queue = body["queue"];

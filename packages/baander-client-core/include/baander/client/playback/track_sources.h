@@ -30,6 +30,9 @@ namespace baander::client {
  *
  * Under a limit a track with more bits comes as an encode, for which the server is not asked how its file plays.
  * A server that makes none is asked for the file after all.
+ *
+ * A file of a book or an episode, whose `kind` is `spoken`, always has an address. The server may have to copy its
+ * sound first, or to convert it, which can take minutes: the answer waits for that.
  */
 class TrackSources
 {
@@ -74,9 +77,13 @@ public:
     bool liftLimit(const std::string &track);
 
     /** Whether resolve() has an answer that is good for another minute. */
-    bool isKnown(const std::string &track) const;
-    /** Takes a track of the queue. Calls back at once when the answer is known. */
-    void resolve(const Json &track, Callback done);
+    bool isKnown(const std::string &track, double start = 0) const;
+    /** Takes a track of the queue. Calls back at once when the answer is known. A spoken file has to play from `start`. */
+    void resolve(const Json &track, Callback done, double start = 0);
+    /** The server converted this spoken file when it gave the address, which therefore plays from the beginning only. */
+    bool isConverting(const std::string &track) const;
+    /** Whoever waits for the server to copy or convert a spoken file waits no longer. */
+    void stopPreparing();
     /** Forgets the answer, and whoever waits for one. Returns whether the address had expired. */
     bool forget(const std::string &track);
     /** The track's own file does not play here, so that an encode is asked for from now on. */
@@ -102,6 +109,8 @@ public:
     Signal<const std::string &> resolved;
     /** Bytes of the encode arrived, or the server asked to wait for a free slot. */
     Signal<const std::string &> progressed;
+    /** The answer for this spoken file waits until the server has copied or converted it. */
+    Signal<const std::string &> preparing;
 
 private:
     struct Answer
@@ -115,6 +124,14 @@ private:
         double bitrate = 0;
         /** What plays from the address has more bits than the limit allows. */
         bool exceeds = false;
+        bool spoken = false;
+        /** From where whoever waits for a spoken file wants to play it. */
+        double start = 0;
+        bool converting = false;
+        /** The server has refused the copy that it was to make. */
+        bool copyFailed = false;
+        std::unique_ptr<Timer> again;
+        Connection copy;
     };
 
     struct Encode
@@ -138,6 +155,14 @@ private:
     /** The server has not refused to make an encode of this track within the limit. */
     bool servesLimit(const std::string &track) const { return servesLimit_ && !lifted_.contains(track); }
     void answered(const std::string &track, std::uint64_t request, const std::expected<Delivery, Failure> &delivery);
+    void negotiate(const std::string &track, Answer &answer);
+
+    void resolveSpoken(const std::string &file, double start, Callback done);
+    void answeredSpoken(const std::string &file, Answer &answer, const std::expected<Delivery, Failure> &delivery);
+    void awaitCopy(const std::string &file, Answer &answer, const std::string &address);
+    void copyAnswered(const std::string &file, const std::string &address, const ApiAnswer &answer);
+    void askLater(const std::string &file, Answer &answer, milliseconds delay);
+    void settleSpoken(const std::string &file, const Address &address, bool converting = false);
     std::vector<Encode>::iterator find(const std::string &track);
     std::vector<Encode>::const_iterator find(const std::string &track) const;
     std::vector<Encode>::iterator find(BufferId id);

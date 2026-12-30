@@ -8,7 +8,8 @@ import Baander.Desktop.Screens
  * Bottom now-playing bar bound to the shared PlaybackQueue, MusicEngine and VideoPlaybackEngine
  * through DesktopPlaybackState. The centre display holds the footer's recessed well; queue,
  * lyrics, context and fullscreen buttons sit beside the volume control. A radio station has its state
- * and a Stop button in place of the position.
+ * and a Stop button in place of the position. A book or an episode has a transport and a display of its own,
+ * and speed, chapters and the sleep timer in place of the lyrics.
  */
 Rectangle {
     id: root
@@ -45,6 +46,11 @@ Rectangle {
     property alias stopRadioButton: stopRadioButton
     property alias inviteButton: inviteButton
     property alias partyChip: partyChip
+    readonly property Item spokenTransport: spokenTransport.item
+    readonly property Item spokenDisplay: spokenDisplay.item
+    readonly property Item spokenTools: spokenTools.item
+    /** What the client core says of the book or the episode that is open. */
+    property var spoken: spokenWatch.state || ({})
 
     signal queueRequested()
     signal lyricsRequested()
@@ -70,6 +76,15 @@ Rectangle {
         id: playback
         controller: root.controller
     }
+
+    ClientWatch {
+        id: spokenWatch
+        client: root.client
+        name: "spoken"
+        active: playback.spoken && root.client !== null
+    }
+
+    ClientActions { id: actions; client: root.client }
 
     Connections {
         target: playback.session
@@ -111,6 +126,11 @@ Rectangle {
         function onActiveFocusChanged() { root.followPosition() }
     }
 
+    function sleep(minutes) {
+        if (minutes > 0) actions.call("spoken.sleepAfter", { minutes: minutes })
+        else actions.call(minutes < 0 ? "spoken.sleepAtChapterEnd" : "spoken.stayAwake")
+    }
+
     function togglePlayPause() { playback.togglePlayPause() }
     function playPrevious() { playback.playPrevious() }
     function playNext() { playback.playNext() }
@@ -131,7 +151,8 @@ Rectangle {
 
     Item {
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(parent.width, 1216)
+        // A book has more buttons, and two times beside its slider.
+        width: Math.min(parent.width, playback.spoken ? 1400 : 1216)
         height: parent.height
 
         RowLayout {
@@ -142,7 +163,21 @@ Rectangle {
             anchors.rightMargin: root.compact ? 12 : 24
             spacing: root.compact ? 12 : 24
 
+            Loader {
+                id: spokenTransport
+                Layout.alignment: Qt.AlignVCenter
+                active: playback.spoken
+                visible: active
+                sourceComponent: DesktopSpokenTransport {
+                    playback: root.playbackState
+                    spoken: root.spoken
+                    onSkipBackRequested: actions.call("spoken.skipBack")
+                    onSkipForwardRequested: actions.call("spoken.skipForward")
+                }
+            }
+
             Row {
+                visible: !playback.spoken
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 8
 
@@ -247,7 +282,7 @@ Rectangle {
                     DesktopArtwork {
                         id: artwork
                         objectName: "nowPlayingArtwork"
-                        visible: well.width >= 260
+                        visible: well.width >= (playback.spoken ? 400 : 260)
                         Layout.preferredWidth: 48
                         Layout.preferredHeight: 48
                         Layout.alignment: Qt.AlignVCenter
@@ -256,7 +291,23 @@ Rectangle {
                         iconSize: 18
                     }
 
+                    Loader {
+                        id: spokenDisplay
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        active: playback.spoken
+                        visible: active
+                        sourceComponent: DesktopSpokenDisplay {
+                            playback: root.playbackState
+                            // The menu of a narrow bar has the same entry.
+                            canReturnToMusic: root.spoken.canReturnToMusic === true && root.spokenTools !== null && !root.spokenTools.collapsed
+                            enabled: root.enabled
+                            onMusicRequested: actions.call("spoken.returnToMusic")
+                        }
+                    }
+
                     ColumnLayout {
+                        visible: !playback.spoken
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         spacing: 0
@@ -388,6 +439,23 @@ Rectangle {
                     onCommitted: function(value) { playback.setVolume(value) }
                 }
 
+                Loader {
+                    id: spokenTools
+                    anchors.verticalCenter: parent.verticalCenter
+                    active: playback.spoken
+                    visible: active
+                    sourceComponent: DesktopSpokenTools {
+                        playback: root.playbackState
+                        spoken: root.spoken
+                        // Three buttons more would take the room that the slider and the times need.
+                        collapsed: root.width < DesktopTheme.scaled(root.compact ? 860 : 1060)
+                        onRateChosen: rate => actions.call("spoken.setRate", { rate: rate })
+                        onChapterChosen: index => actions.call("spoken.playChapter", { chapter: index })
+                        onSleepChosen: minutes => root.sleep(minutes)
+                        onMusicRequested: actions.call("spoken.returnToMusic")
+                    }
+                }
+
                 DesktopIconButton {
                     id: equalizerButton
                     objectName: "desktopEqualizerButton"
@@ -453,7 +521,7 @@ Rectangle {
                 DesktopIconButton {
                     id: lyricsButton
                     objectName: "desktopLyricsButton"
-                    visible: !root.compact
+                    visible: !root.compact && !playback.spoken
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: "lyrics"
                     tooltip: "Lyrics"

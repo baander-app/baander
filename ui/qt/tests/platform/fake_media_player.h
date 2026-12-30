@@ -17,7 +17,9 @@ public:
     void next() override { calls.append(QStringLiteral("next")); }
     void previous() override { calls.append(QStringLiteral("previous")); }
     void seek(double seconds) override { calls.append(QStringLiteral("seek %1").arg(seconds)); }
+    void seekBy(double seconds) override { calls.append(QStringLiteral("seek by %1").arg(seconds)); }
     void setVolume(double volume) override { calls.append(QStringLiteral("volume %1").arg(volume)); }
+    void setRate(double rate) override { calls.append(QStringLiteral("rate %1").arg(rate)); }
 
     void show(const baander::platform::MediaState &state)
     {

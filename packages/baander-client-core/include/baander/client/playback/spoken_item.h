@@ -1,6 +1,7 @@
 #pragma once
 
 #include "baander/client/base/json.h"
+#include "baander/client/base/time.h"
 
 #include <cstddef>
 #include <optional>
@@ -44,6 +45,20 @@ struct SpokenItem
         friend bool operator==(const Place &, const Place &) = default;
     };
 
+    /** The part of the item that a chapter lasts. */
+    struct Span
+    {
+        int index = 0;
+        /** The chapter's title or its number; empty for an item without chapters. */
+        std::string name;
+        double start = 0;
+        double end = 0;
+
+        double length() const { return end - start; }
+
+        friend bool operator==(const Span &, const Span &) = default;
+    };
+
     std::string publicId;
     std::string title;
     /** The authors of a book, or the show of an episode. */
@@ -61,8 +76,32 @@ struct SpokenItem
     Place placeAt(double seconds) const;
     double timeAt(const Place &place) const;
 
+    /**
+     * The chapter that a time lies in, or the whole item when it has no chapters. A chapter lasts until the next one
+     * begins, and the first one begins with the item, so that every time lies in one.
+     */
+    Span chapterAt(double seconds) const;
+    Span chapter(int index) const;
+    std::string chapterName(int index) const;
+    /** The beginning of the chapter, or of the one before while it has hardly begun. */
+    double previousChapter(double seconds) const;
+    /** Nothing in the last chapter. */
+    std::optional<double> nextChapter(double seconds) const;
+
     friend bool operator==(const SpokenItem &, const SpokenItem &) = default;
 };
+
+/** The two skips that a player offers, in seconds. */
+constexpr double kSkipBackSeconds = 15;
+constexpr double kSkipForwardSeconds = 30;
+
+constexpr double kSlowestSpeech = 0.5;
+constexpr double kFastestSpeech = 3;
+/** The nearest speed that a book or an episode can have: from 0.5 to 3 in steps of 0.05. */
+double speechSpeed(double wanted);
+
+/** Where play goes on after a pause: 3 seconds earlier after one minute, 10 after an hour and 20 after a day. */
+double timeAfterPause(double seconds, milliseconds paused);
 
 /** Where to read the item that playback media of the kind `spoken` names. */
 std::string spokenItemPath(std::string_view publicId);

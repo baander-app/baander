@@ -904,7 +904,9 @@ nothing has the focus, so OK on the remote does not leave the TV mode.
 - **Media controls.** `NowPlaying` describes what the now-playing bar controls, a remote destination included, and
   `createMediaControls()` shows it to the system: over MPRIS (`org.mpris.MediaPlayer2.baander`) on Linux,
   `SystemMediaTransportControls` on Windows and `MPNowPlayingInfoCenter` on macOS. Radio and disc menus offer no seek,
-  and neither does a party whose host has not given this member control (`PlaybackAuthority::hasControl()`).
+  and neither does a party whose host has not given this member control (`PlaybackAuthority::hasControl()`). Of a book
+  with chapters they show the chapter, with its length and the place in it, and the rate. A panel on Linux can also set
+  the rate, and a skip that it asks for goes past the ends of the chapter.
 - **Menus.** `ApplicationMenu` holds the commands once. The tray, the menu button of the title bar and, on macOS, the
   menu bar show them, and `Main.qml` carries out those that concern the window. The tray exists in desktop mode only.
   Its "Show/Hide" does not hide the window during video, which would play on out of view. The Edit menu of macOS
@@ -1006,7 +1008,11 @@ context-panel and fullscreen controls to the shared `AppController` playback obj
 It shows "Reconnecting…" in place of the position while the engine recovers a track, and the engine's error in place
 of the artist. `DesktopPlaybackState.track` is what plays, a song or a radio station; a station has `isRadio` and
 `stationId`. For a station the bar shows its country and genres, its state and a Stop button, and turns off shuffle,
-previous, next and repeat.
+previous, next and repeat. For a book or an episode it has a transport of its own (`DesktopSpokenTransport`), a display
+with a slider over the chapter (`DesktopSpokenDisplay`), and speed, chapters and the sleep timer in place of the lyrics
+(`DesktopSpokenTools`), which stand in one menu below 860 px and between 960 and 1060 px. The bar watches `spoken` of the
+client core for them and calls the operations that begin with `spoken.`; `AppController::addSpokenNames()` adds these names to
+`DesktopClient`, because the players belong to the controller. `ui/DESIGN.md` describes the bar under "Books and episodes".
 `DesktopToastOverlay` shows dismissible toasts in the bottom right corner, above the now-playing bar. An error stays
 until it is closed; no other message pushes it out, only a ninth error. The others leave after four seconds, or eight
 with a button, but wait while the pointer or the focus is on one of them. F6 reaches the toasts, Escape closes the
@@ -1642,7 +1648,9 @@ tabular numerals and bundled fonts), `tst_desktop_mode_ui.qml` (TV box settings 
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
 `live.changed(families)` once `watch(page)` has connected the page. `tst_mpv_music_player` covers what the core's player does with mpv,
-and `tst_music_engine` what the core tells the screens; the rules of music playback have their tests in the core.
+`tst_spoken_mpv` a book in the real mpv, and `tst_music_engine` what the core tells the screens. With the folder of
+`SpokenAudioFiles::writeHours()` (`packages/baander-media-metadata/tests`) in `BAANDER_SPOKEN_HOURS`, `tst_spoken_mpv` also
+checks that files of an hour go on at 50:00; the rules of music playback have their tests in the core.
 `tst_equalizer_integration` runs the page against the real engine; `tst_fonts` checks the bundled font resources and
 variable weights from C++.
 `ui/design-tokens` adds `desktop-theme.test.mjs` beside the existing token tests.

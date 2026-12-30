@@ -117,6 +117,7 @@ Json withTitle(Json body, const PlaybackIntent &intent, const Json &media, doubl
 {
     body.set("media", media).set("position", position).set("desiredState", state);
     if (!intent.tracks.empty()) body.set("queue", idsOf(intent.tracks)).set("currentTrackIndex", intent.index);
+    body.setPresent("rate", intent.rate);
     return body;
 }
 
@@ -813,8 +814,8 @@ Json PlaybackSessionClient::controlBody(const PlaybackIntent &intent) const
 
     switch (intent.action) {
     case Action::Load: {
-        const bool staysPaused = intent.keepState && session()["desiredState"].string() != "playing";
-        return load(intent.media, intent.value, staysPaused ? "paused" : "playing");
+        const bool isPaused = intent.paused || (intent.keepState && session()["desiredState"].string() != "playing");
+        return load(intent.media, intent.value, isPaused ? "paused" : "playing");
     }
     case Action::Play:
         return named("play");
@@ -961,8 +962,11 @@ void PlaybackSessionClient::playHereAnyway()
 void PlaybackSessionClient::localPlaybackChanged()
 {
     act([this] {
-        const std::string observed = player_.observe().state;
+        const PlaybackObservation here = player_.observe();
+        const std::string &observed = here.state;
         const bool isSilent = observed == "paused" || observed == "stopped";
+        // The session takes the rate of a book or an episode from what its player reports.
+        if (here.rate && isConnected() && activeIsOurs() && *here.rate != session()["rate"].number(1)) endpoint_.sendObserve();
         if (std::exchange(wasSilent_, isSilent) && !isSilent && (!isConnected() || !activeIsOurs())) startedAgain_ = true;
         update();
         publishTimer_.start(timings_.publish);
@@ -1256,7 +1260,8 @@ void PlaybackSessionClient::enqueueStart(const std::string &incarnationId, const
         .kind = Operation::Kind::Transfer,
         .body = [this, incarnationId, title] {
             const std::string &target = incarnationId.empty() ? ownIncarnation() : incarnationId;
-            return withTitle(Json::object({{"targetIncarnationId", target}}), title, title.media, std::max(0.0, title.value), "playing");
+            return withTitle(Json::object({{"targetIncarnationId", target}}), title, title.media, std::max(0.0, title.value),
+                             title.paused ? "paused" : "playing");
         },
         .done = [this](bool ok) {
             // What the listener chose here is still shown in place of the other device's queue.

@@ -76,6 +76,7 @@ qt_add_qml_module(desktop_components
         DesktopSkeleton.qml
         DesktopSlider.qml
         DesktopSongDrag.qml
+        DesktopSpeedControl.qml
         DesktopSpinner.qml
         DesktopSwitch.qml
         DesktopTable.qml

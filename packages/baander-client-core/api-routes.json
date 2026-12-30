@@ -827,6 +827,41 @@
       }
     },
     {
+      "method": "get",
+      "path": "/api/audiobooks/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.title",
+          "data.listening.position.timeMs",
+          "data.listening.updatedAt",
+          "data.listening.speed"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/audiobooks/{publicId}/position",
+      "request": [
+        "file",
+        "offsetMs",
+        "observedAt"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/audiobooks/{publicId}/speed",
+      "request": [
+        "speed"
+      ],
+      "responses": {
+        "200": []
+      }
+    },
+    {
       "method": "patch",
       "path": "/api/songs/{publicId}",
       "request": [

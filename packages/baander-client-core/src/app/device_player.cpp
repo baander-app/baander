@@ -22,6 +22,8 @@ PlaybackDevice DevicePlayer::endpointOf(const Services &services)
     endpoint.kind = services.device.kind;
     if (services.player != nullptr) {
         endpoint.capabilities = {"song", "video"};
+        // The screens for a television have no controls for books and episodes.
+        if (endpoint.kind != "tv") endpoint.capabilities.emplace_back("spoken");
         // Its own volume is not one that another device can change.
         if (endpoint.kind != "mobile") endpoint.capabilities.emplace_back("volume");
         if (services.player->abilities().subtitles) endpoint.capabilities.emplace_back("subtitle-rendering");
@@ -42,10 +44,11 @@ DevicePlayer::DevicePlayer(const Services &services)
              {.player = "baander", .capabilities = services.device.music, .skipsRefused = true, .patience = kPatience,
               .alwaysReconnects = true})
     , radio_(services.loop, music_)
+    , spoken_(services.loop, music_, authority_)
     , video_(services.loop, shared_.video(), progress_, services.device.video, kPatience)
     , videoSession_(services.loop, video_, progress_)
     , songs_(services.loop)
-    , players_{.authority = authority_, .queue = queue_, .music = music_, .radio = radio_, .video = video_,
+    , players_{.authority = authority_, .queue = queue_, .music = music_, .radio = radio_, .spoken = spoken_, .video = video_,
                .videoSession = videoSession_, .progress = progress_, .songs = songs_}
     , commands_(services.loop, players_)
     , store_(services.loop, services.storage, services.log, lock_, endpoint_.id)

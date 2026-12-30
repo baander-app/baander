@@ -54,6 +54,35 @@ TEST_CASE_FIXTURE(Fixture, "reports wait for the connection and go out one after
     CHECK(http.count() == 3);
 }
 
+TEST_CASE_FIXTURE(Fixture, "what states how things are takes the place of an earlier report that waits")
+{
+    const auto place = [](int book, int second) {
+        return QueuedReport{.path = "/api/audiobooks/book-" + std::to_string(book) + "/position", .body = Json::object({{"offsetMs", second}}), .method = "PUT"};
+    };
+    Json kept;
+    queue->keep({}, [&](const Json &waiting) { kept = waiting; });
+    queue->add(place(1, 10));
+    queue->add(report(1));
+    queue->add(place(2, 5));
+    queue->add(place(1, 40));
+    CHECK(std::vector(queue->reports().begin(), queue->reports().end()) == std::vector{report(1), place(2, 5), place(1, 40)});
+
+    // The one that is on its way stays, because the server may already have it.
+    ready = true;
+    queue->flush();
+    http.last().answer(200, kTaken);
+    CHECK(http.last().request.method == "PUT");
+    CHECK(http.last().json() == place(2, 5).body);
+    queue->add(place(2, 6));
+    CHECK(queue->reports().size() == 3);
+
+    // The next run of the app sends them as they are.
+    queue.emplace(api, [this] { return ready; });
+    ready = false;
+    queue->keep(kept, [](const Json &) {});
+    CHECK(std::vector(queue->reports().begin(), queue->reports().end()) == std::vector{place(2, 5), place(1, 40), place(2, 6)});
+}
+
 TEST_CASE_FIXTURE(Fixture, "a report stays until the server has answered it")
 {
     ready = true;

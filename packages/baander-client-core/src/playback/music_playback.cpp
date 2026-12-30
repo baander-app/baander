@@ -32,6 +32,7 @@ constexpr int kDefaultSampleRate = 48'000;
 constexpr const char *kLoudnessEntry = "loudness-cache.json";
 constexpr const char *kPlays = "/api/activity/play";
 constexpr const char *kCannotPlay = "The track could not be played.";
+constexpr const char *kFileCannotPlay = "The file could not be played.";
 constexpr const char *kAboveLimit = "The server cannot send this song within your quality limit, so its original plays.";
 constexpr const char *kRadioCannotPlay = "The radio stream could not be played.";
 /** A server that takes the connection and sends nothing keeps the player waiting without an end. */
@@ -122,6 +123,7 @@ MusicPlayback::MusicPlayback(Loop &loop, Player &player, Storage &storage, Log &
     });
     scope_.connect(sources_.resolved, [this](const std::string &track) { const Update update(*this); change_.resolvedTrack = track; });
     scope_.connect(sources_.progressed, [this](const std::string &track) { progressed(track); });
+    scope_.connect(sources_.preparing, [this](const std::string &file) { const Update update(*this); awaitPreparation(file); });
 
     scope_.connect(settings_.audibleChanged, [this] { setAudioPreferences(AudioPreferences::fromPayload(settings_.audible())); });
     scope_.connect(outputs_.selectedChanged, [this] {
@@ -280,6 +282,7 @@ void MusicPlayback::setAccount(const std::string &account)
     // The queue is saved as it was, not as stop() and the next account leave it.
     queueStore_.flush();
     stop();
+    own_.reset();
     changingQueue_ = true;
     const Json stored = queueStore_.open(account);
     changingQueue_ = false;
@@ -329,7 +332,7 @@ void MusicPlayback::queueStarted()
 
 void MusicPlayback::showIndex(int index)
 {
-    if (index < 0 || queue_->state().currentIndex == index) return;
+    if (index < 0 || playsFiles() || queue_->state().currentIndex == index) return;
     changingQueue_ = true;
     queue_->playAt(index);
     changingQueue_ = false;
@@ -445,7 +448,7 @@ bool MusicPlayback::editQueue(Json::Array tracks, int currentIndex)
 {
     const Update update(*this);
     if (offeredQueue(Action::Queue, tracks, currentIndex)) return true;
-    const std::string playing = trackAt(index_);
+    const std::string playing = isBesideQueue() ? std::string() : trackAt(index_);
     const std::string fadingIn = fade_ ? trackAt(items_[fade_->item].index) : std::string();
     changingQueue_ = true;
     const bool replaced = queue_->replace(std::move(tracks), currentIndex);
@@ -489,7 +492,7 @@ bool MusicPlayback::removeFromQueue(int index)
     }
     const int last = sizeOf(tracks) - 1;
     const int current = queue.currentIndex;
-    if (index != current || party_) return editQueue(std::move(tracks), std::min(index < current ? current - 1 : current, last));
+    if (index != current || party_ || playsFiles()) return editQueue(std::move(tracks), std::min(index < current ? current - 1 : current, last));
 
     const int next = std::min(index, last);
     if (offeredQueue(Action::Load, tracks, next, true)) return true;
@@ -569,7 +572,8 @@ bool MusicPlayback::offered(Action action, double value, std::optional<int> inde
     return authority_->offer(intent);
 }
 
-bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState, std::optional<double> comesBackAt) const
+bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState, std::optional<double> comesBackAt,
+                                 bool paused) const
 {
     if (radio_ || !authority_->isHeard()) return false;
     PlaybackIntent intent;
@@ -578,6 +582,7 @@ bool MusicPlayback::offeredQueue(Action action, const Json::Array &tracks, int i
     intent.index = index;
     intent.value = comesBackAt.value_or(0);
     intent.keepState = keepState;
+    intent.paused = paused;
     intent.comesBack = comesBackAt.has_value();
     if (index >= 0 && index < sizeOf(tracks)) {
         intent.media = Json::object({{"kind", "song"}, {"publicId", idOf(tracks[static_cast<std::size_t>(index)])}});
@@ -589,10 +594,11 @@ void MusicPlayback::play()
 {
     if (offered(Action::Play)) return;
     if (paused_) return resume();
-    if (radio_ || queue_->state().tracks.empty()) return;
+    if (radio_ || (!playsFiles() && queue_->state().tracks.empty())) return;
     if (state_ != MusicState::Idle && state_ != MusicState::Error) return;
     const Update update(*this);
     if (recovery_.isActive()) recovery_.resume();
+    else if (playsFiles()) begin(position_, false);
     else startTrack(queue_->state().currentIndex);
 }
 
@@ -649,7 +655,7 @@ void MusicPlayback::togglePause()
 
 void MusicPlayback::next()
 {
-    if (radio_ || (queue_->state().tracks.empty() && !party_)) return;
+    if (radio_ || playsFiles() || (queue_->state().tracks.empty() && !party_)) return;
     const int index = following(queue_->state().currentIndex);
     if (offered(Action::Next, 0, index) || party_) return;
     if (index >= 0) startTrack(index);
@@ -659,7 +665,7 @@ void MusicPlayback::next()
 void MusicPlayback::previous()
 {
     const QueueState &queue = queue_->state();
-    if (radio_ || (queue.tracks.empty() && !party_)) return;
+    if (radio_ || playsFiles() || (queue.tracks.empty() && !party_)) return;
     const int index = previousIndex(sizeOf(queue.tracks), queue.currentIndex, availableIn(queue.tracks));
     if (offered(Action::Previous, 0, index) || party_) return;
     if (local_ && state_ != MusicState::Error && position_ > kRestartAfterSeconds) return seek(0);
@@ -682,7 +688,7 @@ void MusicPlayback::seek(double seconds)
     change_.position = true;
     if (recovery_.moveTo(position_)) return;
     // An encode has no position before the whole of it has arrived, so the item is opened again and waits for it.
-    if (hasEnded || !started_ || (playsEncode() && !sources_.isWhole(id))) return load(position_);
+    if (hasEnded || !started_ || (playsEncode() && !sources_.isWhole(id)) || sources_.isConverting(id)) return load(position_);
     settling_ = true;
     player_.seek(current_, position_);
 }
@@ -692,9 +698,12 @@ void MusicPlayback::stop()
     const Update update(*this);
     ++load_;
     ++plan_;
+    sources_.stopPreparing();
     leaveRadio();
     leaveParty();
-    own_.reset();
+    // Another device may take over a book or an episode, and its listener can still come back to the queue.
+    if (!playsFiles()) own_.reset();
+    leaveFiles();
     recovery_.cancel();
     release();
     index_ = -1;
@@ -703,6 +712,7 @@ void MusicPlayback::stop()
     duration_ = 0;
     errorMessage_.clear();
     errorReason_.clear();
+    setPreparing(false);
     setState(MusicState::Idle);
     updateStall();
     change_.track = change_.position = change_.duration = change_.paused = change_.exactness = true;
@@ -805,7 +815,7 @@ void MusicPlayback::setPlayerPreferences(const PlayerPreferences &preferences)
 const Json &MusicPlayback::songAt(int index) const
 {
     static const Json none;
-    const Json::Array &tracks = queue_->state().tracks;
+    const Json::Array &tracks = playsFiles() ? files_ : queue_->state().tracks;
     return index < 0 || index >= sizeOf(tracks) ? none : tracks[static_cast<std::size_t>(index)];
 }
 
@@ -845,6 +855,7 @@ Json MusicPlayback::currentTrack() const
 int MusicPlayback::following(int index) const
 {
     if (index < 0) return -1;
+    if (playsFiles()) return index + 1 < sizeOf(files_) ? index + 1 : -1;
     const QueueState &queue = queue_->state();
     return nextIndex(sizeOf(queue.tracks), index, repeat(), queue.shuffleOrder, availableIn(queue.tracks));
 }
@@ -877,6 +888,8 @@ void MusicPlayback::startTrack(int index, double start, bool paused)
     cancelFade();
     leaveRadio();
     leaveParty();
+    leaveFiles();
+    own_.reset();
     index_ = index;
     unrecorded_ = true;
     showIndex(index);
@@ -892,8 +905,9 @@ void MusicPlayback::begin(double start, bool paused)
     retriedAt_.reset();
     earlyEnd_.reset();
     position_ = std::max(0.0, start);
-    duration_ = durationOf(currentTrack());
+    duration_ = durationOf(song());
     paused_ = paused;
+    setPreparing(false);
     change_.track = change_.position = change_.duration = change_.paused = true;
     load(position_);
 }
@@ -915,11 +929,13 @@ void MusicPlayback::load(double start)
 
     const std::string id = track();
     if (id.empty()) return fail("The queued track has no public id.");
+    sources_.stopPreparing();
     // The previous track would play on under the new one's title until the server answers.
-    if (!sources_.isKnown(id)) release();
+    if (!sources_.isKnown(id, start)) release();
     sources_.resolve(song(), scope_.callback([this, number, id, start](const TrackSources::Address &address) {
         if (number != load_) return;
         const Update update(*this);
+        setPreparing(false);
         if (!address) {
             const auto &[message, reason, temporary, outage, ofTrack] = address.error();
             // Whoever sent this here hears of a server that is only busy, and may play it elsewhere.
@@ -933,10 +949,11 @@ void MusicPlayback::load(double start)
             const Update changing(*this);
             openTrack(id, url, start);
         });
-        const int next = fades() || !abilities_.followingItems ? -1 : following(index_);
+        // The next file of a book can take the server minutes, and none is so short that it ends before.
+        const int next = fades() || playsFiles() || !abilities_.followingItems ? -1 : following(index_);
         if (next < 0) opening(address);
         else sources_.resolve(songAt(next), opening);
-    }));
+    }), start);
 }
 
 PlayerItem MusicPlayback::newItem(const std::string &track, const std::string &address, double start, int index)
@@ -956,7 +973,7 @@ void MusicPlayback::openTrack(const std::string &track, const std::string &addre
     if (const auto opened = player_.open(item, true); !opened) return fail(opened.error().empty() ? kCannotPlay : opened.error());
     current_ = open_ = item.id;
     // Measuring reads the file once more, which would take a stream of the party.
-    if (!party_) measure(track, address);
+    if (!isBesideQueue()) measure(track, address);
     prepareNext();
     extendFollowing();
     if (!paused_) player_.setPaused(current_, false);
@@ -964,7 +981,7 @@ void MusicPlayback::openTrack(const std::string &track, const std::string &addre
 
 void MusicPlayback::extendFollowing()
 {
-    if (!abilities_.followingItems || fades() || repeat() == RepeatMode::One || current_ == 0
+    if (!abilities_.followingItems || fades() || repeats() == RepeatMode::One || current_ == 0
         || following_.size() >= kTracksAhead) {
         return;
     }
@@ -1026,12 +1043,12 @@ void MusicPlayback::adopt(ItemId id)
     index_ = items_[id].index;
     errorMessage_.clear();
     fadeAsked_ = false;
-    unrecorded_ = true;
+    unrecorded_ = !playsFiles();
     retriedAt_.reset();
     earlyEnd_.reset();
     recovery_.cancel();
     position_ = 0;
-    duration_ = durationOf(currentTrack());
+    duration_ = durationOf(song());
     showIndex(index_);
     change_.track = change_.position = change_.duration = true;
     if (const auto measured = loudness(track()); measured && measured->sampleRate > 0) sampleRate_ = measured->sampleRate;
@@ -1040,9 +1057,11 @@ void MusicPlayback::adopt(ItemId id)
 
 void MusicPlayback::goOn()
 {
-    const int next = repeat() == RepeatMode::One ? index_ : following(index_);
-    if (next >= 0) startTrack(next, 0, paused_);
-    else finish();
+    const int next = repeats() == RepeatMode::One ? index_ : following(index_);
+    if (next < 0) return finish();
+    if (!playsFiles()) return startTrack(next, 0, paused_);
+    index_ = next;
+    begin(0, paused_);
 }
 
 void MusicPlayback::release()
@@ -1060,8 +1079,8 @@ void MusicPlayback::finish()
     recovery_.cancel();
     release();
     paused_ = false;
-    // The party still stands at the end of its track.
-    position_ = party_ ? duration_ : 0;
+    // The party still stands at the end of its track, and a listener at the end of the book.
+    position_ = isBesideQueue() ? duration_ : 0;
     setState(MusicState::Idle);
     updateStall();
     change_.paused = change_.position = change_.exactness = change_.finished = true;
@@ -1076,6 +1095,7 @@ void MusicPlayback::fail(std::string message, std::string reason)
     errorMessage_ = std::move(message);
     errorReason_ = std::move(reason);
     paused_ = false;
+    setPreparing(false);
     setState(MusicState::Error);
     // One that gave up keeps the position for the next play().
     if (recovery_.isWorking()) recovery_.cancel();
@@ -1085,7 +1105,7 @@ void MusicPlayback::fail(std::string message, std::string reason)
 
 void MusicPlayback::refuse(std::string message, std::string reason)
 {
-    if (!client_.skipsRefused || party_) return fail(std::move(message), std::move(reason));
+    if (!client_.skipsRefused || isBesideQueue()) return fail(std::move(message), std::move(reason));
     Skipped skipped = std::move(skipped_);
     skipped.songs.insert(track());
     const auto others = static_cast<std::int64_t>(skipped.songs.size()) - 1;
@@ -1140,6 +1160,8 @@ bool MusicPlayback::playRadio(const RadioStream &stream)
     ++plan_;
     cancelFade();
     leaveParty();
+    leaveFiles();
+    setPreparing(false);
     recovery_.cancel();
     radio_ = stream;
     radio_->title = trimmed(stream.title).empty() ? stream.url : std::string(trimmed(stream.title));
@@ -1207,11 +1229,10 @@ void MusicPlayback::loadPartyTrack(const std::string &party, Json track, double 
 {
     if (party.empty()) return;
     const Update update(*this);
-    if (!party_ && index_ >= 0 && state_ != MusicState::Idle && state_ != MusicState::Error) {
-        own_ = OwnTrack{.id = this->track(), .position = position_, .unrecorded = unrecorded_};
-    }
+    if (!party_) own_ = ownTrack();
     cancelFade();
     leaveRadio();
+    leaveFiles();
     sources_.setParty(party);
     party_ = Party{.id = party, .track = std::move(track)};
     index_ = -1;
@@ -1242,7 +1263,66 @@ void MusicPlayback::endParty(bool restore)
 
 void MusicPlayback::setSpeed(double speed)
 {
-    if (std::exchange(speed_, speed) != speed) player_.setSpeed(speed);
+    if (std::exchange(speed_, speed) == speed) return;
+    const Update update(*this);
+    player_.setSpeed(speed);
+    change_.exactness = true;
+}
+
+std::optional<MusicPlayback::OwnTrack> MusicPlayback::ownTrack() const
+{
+    if (isBesideQueue() || index_ < 0 || state_ == MusicState::Idle || state_ == MusicState::Error) return std::nullopt;
+    return OwnTrack{.id = track(), .position = position_, .unrecorded = unrecorded_};
+}
+
+void MusicPlayback::playFiles(Json::Array files, int index, double offset, bool paused)
+{
+    if (index < 0 || index >= sizeOf(files)) return;
+    const Update update(*this);
+    if (auto own = ownTrack()) own_ = std::move(own);
+    cancelFade();
+    leaveRadio();
+    leaveParty();
+    files_ = std::move(files);
+    index_ = index;
+    unrecorded_ = false;
+    showPlaying(false);
+    begin(offset, paused);
+}
+
+void MusicPlayback::leaveFiles()
+{
+    if (!playsFiles()) return;
+    files_.clear();
+    index_ = -1;
+    setSpeed(1);
+}
+
+void MusicPlayback::returnToQueue()
+{
+    const Update update(*this);
+    const QueueState &queue = queue_->state();
+    if (queue.tracks.empty()) return;
+    const bool isOwn = own_ && idOf(queue.tracks[static_cast<std::size_t>(queue.currentIndex)]) == own_->id;
+    const double position = isOwn ? own_->position : 0;
+    const bool unrecorded = !isOwn || own_->unrecorded;
+    if (offeredQueue(Action::Load, queue.tracks, queue.currentIndex, false, position, true)) return;
+    startTrack(queue.currentIndex, position, true);
+    unrecorded_ = unrecorded;
+}
+
+void MusicPlayback::awaitPreparation(const std::string &file)
+{
+    if (file != track() || current_ != 0 || state_ == MusicState::Idle || state_ == MusicState::Error) return;
+    setPreparing(true);
+    // The server has answered, so nothing is interrupted any more.
+    recovery_.cancel();
+    updateStall();
+}
+
+void MusicPlayback::setPreparing(bool preparing)
+{
+    if (std::exchange(preparing_, preparing) != preparing) change_.waiting = true;
 }
 
 // What the player reports.
@@ -1299,7 +1379,8 @@ void MusicPlayback::durationFound(ItemId id, double duration)
     // An encode that is still running has none, so the catalogue's stays.
     if (!std::isfinite(duration) || duration <= 0) return;
     if (fade_ && fade_->item == id) fade_->duration = duration;
-    if (id != current_) return;
+    // A player guesses the length of an MP3 file without a header, and the server has measured that of every spoken file.
+    if (id != current_ || playsFiles()) return;
     duration_ = duration;
     change_.duration = true;
     maybeFade();
@@ -1417,10 +1498,14 @@ void MusicPlayback::interrupted(StreamRecovery::Cause cause, double position)
 
 void MusicPlayback::retrySource(double position)
 {
-    if (retriedAt_ && position <= *retriedAt_ + kRecoveredAfterSeconds) return fail(kCannotPlay);
+    const bool isAgain = retriedAt_ && position <= *retriedAt_ + kRecoveredAfterSeconds;
+    retries_ = isAgain ? retries_ + 1 : 0;
+    // The address of a spoken file can also fail because the copy that the server made has gone, and the next answer has another.
+    const int refusal = playsFiles() ? 1 : 0;
+    if (retries_ > refusal) return fail(playsFiles() ? kFileCannotPlay : kCannotPlay);
     retriedAt_ = position;
     const std::string id = track();
-    if (!addressExpired_) sources_.refuseFile(id);
+    if (!addressExpired_ && retries_ == refusal) sources_.refuseFile(id);
     sources_.dropEncode(id);
     load(position);
 }
@@ -1428,7 +1513,7 @@ void MusicPlayback::retrySource(double position)
 void MusicPlayback::updateStall()
 {
     const bool waits = radio_ ? state_ == MusicState::Loading
-                              : reconnects() && !paused_ && !recovery_.isActive()
+                              : reconnects() && !paused_ && !preparing_ && !recovery_.isActive()
                                     && (state_ == MusicState::Loading || (state_ == MusicState::Playing && waiting_));
     if (!waits) stall_.stop();
     else if (!stall_.isActive()) stall_.start(radio_ ? kRadioStartsWithin : StreamRecovery::kStep);
@@ -1637,7 +1722,7 @@ void MusicPlayback::updateFollowingSound()
 
 bool MusicPlayback::isExact() const
 {
-    return exclusive_ && (state_ == MusicState::Playing || state_ == MusicState::Paused) && player_.isExact(current_);
+    return exclusive_ && speed_ == 1 && (state_ == MusicState::Playing || state_ == MusicState::Paused) && player_.isExact(current_);
 }
 
 std::vector<std::string> MusicPlayback::unavailableSettings() const
@@ -1664,7 +1749,7 @@ LoudnessCache &MusicPlayback::measurements() const
 void MusicPlayback::measure(int index)
 {
     const std::string id = trackAt(index);
-    if (id.empty() || loudness(id)) return;
+    if (id.empty() || playsFiles() || loudness(id)) return;
     sources_.resolve(songAt(index), scope_.callback([this, id](const TrackSources::Address &address) {
         if (address) measure(id, *address);
     }));

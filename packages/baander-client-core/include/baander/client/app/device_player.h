@@ -85,6 +85,7 @@ private:
     PlaybackQueue queue_;
     MusicPlayback music_;
     RadioPlayer radio_;
+    SpokenPlayer spoken_;
     VideoPlayback video_;
     VideoSession videoSession_;
     SongLookup songs_;

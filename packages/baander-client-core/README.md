@@ -73,7 +73,7 @@ and values are JSON objects. Every operation can fail with `message`, a sentence
 An app creates either the client of one person or the client of a device that a household shares.
 `session` and the operations that begin with `session.` belong to the first, and the names that
 begin with `members` or `together` to the second. Both have all others, except that a shared device has
-no `playback.devices`, `playback.moveTo`, `playback.startOn`, `playback.checkDevice`,
+no `spoken` and no name that begins with it, no `playback.devices`, `playback.moveTo`, `playback.startOn`, `playback.checkDevice`,
 `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery`, `party.playback`,
 `party.messages`, `party.playHere` and `party.resolveStart`. Without a player the first client has no
 `live.picture`, no `device.changed` and no names that play on the device, and the second none that begin with `playback`,
@@ -83,7 +83,7 @@ to one of the kind `mobile` with a player.
 
 On a shared device `server.set`, `server.check`, `servers.nearby`, `servers.receive`, `live.pause`,
 `live.resume`, `live.picture`, `device.changed`, `network.changed`, the names that begin with `members` or `together`, and the states `playback`,
-`playback.position`, `playback.unavailableSettings`, `queue` and `video` belong to the device. A watch
+`playback.position`, `playback.controls`, `playback.unavailableSettings`, `queue` and `video` belong to the device. A watch
 of them goes on when the member changes. All others, the operations on what plays among them, belong to
 the member who uses the device. They fail with `no_active_member` while nobody does. When that member's
 turn ends, their calls and watches fail with `member_changed`, and nothing follows; the app watches
@@ -102,8 +102,10 @@ layout and the theme, so those names fail there with its answer.
 | `servers.nearby` | The `servers` found on the local network, each with `name`, `url`, `version`, `address` (where its answer came from) and `encrypted`. Name and version are what anybody on the network may have sent. See below |
 | `session` | `server`, `signedIn`, `restoring`, `loading`, `account`, `secondFactorRequired`, `failure`, `notice`, `registration`, `emailChanged`, `guestSetup`, `device`, `access` |
 | `live` | `status` (`off`, `connecting`, `current` or `degraded`), `connected`, `ready`, `families` |
-| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, `spoken` for a book or an episode on another device, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `canSkip` and `canSeek`. What plays on this device also has `waiting` (it should play and waits for data) and `reconnecting` (it was interrupted and is being connected again, see below), and the music and the radio have `message`: why it stopped, which songs before this one were skipped and why, or that this one plays above the quality limit, see below |
-| `playback.position` | `position` in seconds |
+| `playback` | What plays on this device or, with `remote`, on the one that has the account's playback: `kind` (`song`, `station`, `video`, `spoken` for a book or an episode, or empty for nothing), `id`, `title`, `subtitle`, `album`, `artworkUrl`, `live`, `playing`, `duration`, `volume`, `rate`, `canSkip` and `canSeek`. A book also has the chapter that plays: `chapter`, its name, empty without chapters, `chapterIndex`, `chapterStart` and `chapterLength` in seconds, which are those of the whole item when it has no chapters. What plays on this device also has `waiting` (it should play and waits for data) and `reconnecting` (it was interrupted and is being connected again, see below) and `preparing` (the server copies or converts the file first, which can take minutes), and the music and the radio have `message`: why it stopped, which songs before this one were skipped and why, or that this one plays above the quality limit, see below |
+| `playback.position` | `position` in seconds; of a book in the whole of it, however many files it has |
+| `playback.controls` | What the system's media controls show: `playback`, except that of a book with chapters the chapter is what plays, with the book as its `album`, and `position`. It reports when that is not where playing on leads, so an app counts on from there at `rate` |
+| `spoken` | What a player offers besides while a book or an episode is `open`, here or on another device: `chapters` with `name`, `start` and `length`, `rate` and the `slowest` and `fastest` one, the seconds of `skipBack` and `skipForward`, `sleep`, null or the `minutes` that were chosen and the `minutesLeft`, both null for the end of the chapter, the `sleepMinutes` to choose from, and `canReturnToMusic` while there is a queue to go back to |
 | `playback.unavailableSettings` | `settings`: the sound settings that have no effect on this device, of `eq`, `compressor`, `stereo`, `crossfeed`, `loudness` (the loudness contour), `normalization` and `crossfade` |
 | `playback.qualityLimit` | The most that this device streams over a metered connection: `on`, `video` (lines of the picture) and `music` (kilobits in a second), and as `videoChoices` and `musicChoices` what each can be, with `value` and `label`. See below |
 | `playback.devices` | The `devices` that playback can move to, each with `id`, `name`, `kind`, `local`, `active` and `compatible`; whether this one is `connected` to the account's session, `activeName`, and what became of a move: `transfer` (`preparing`, `quiescing`, `starting`, `uncertain` or empty), `targetGone`, `unconfirmed`, `overridable`, `resumable`, `busy` and `message`, and in `failures` how many requests have failed so far, because the next one can fail with the same `message`. While the server is too old to know this kind of device, `message` says so, and the client asks it again at the next connection. `recovery` and `recoveryRetryable` are about playback that a crash left behind |
@@ -434,9 +436,17 @@ again after a failure.
 | `network.changed` | `metered`, whether the use of the connection costs something | nothing. An app calls it once it has a connection, when the device moves to another one, and when the present one begins or ceases to be metered. The live connection, the music or film that waits and the reports that could not be sent then use the new connection at once. Before the first call the connection counts as not metered |
 | `playback.play`, `playback.pause`, `playback.toggle`, `playback.next`, `playback.previous` | | nothing: the states show what follows, as for all names of `playback`, `queue`, `radio.play` and `video` |
 | `playback.seek`, `playback.setVolume` | `position` in seconds; `volume` from 0 to 1 | nothing |
+| `playback.seekBy`, `playback.seekControls` | `seconds`, negative for back; `position` in what `playback.controls` shows | nothing |
 | `playback.moveTo`, `playback.checkDevice` | `device`, an `id` of `playback.devices`; nothing for asking an uncertain device to stop | nothing |
 | `playback.startOn` | `device`, an `id` of `playback.devices`, and a title: what `queue.start` or `video.open` is given | nothing. The title starts on that device and is never loaded on this one, also while this one or a third one plays, which then stops. When the device refuses, everything goes on as it was, and `message` in `playback.devices` says why. With this device's own `id` the title plays here, also while another one is playing |
 | `playback.playHere`, `playback.playHereAnyway`, `playback.retryRecovery` | | nothing. The second one ends the hold of a device that is gone |
+| `spoken.start` | `item`, the ID of a book or an episode, and `position` in seconds, or none for where the person stopped | nothing, once it is open here or the device that has the account's playback was asked. Without a `position` one that is open goes on |
+| `spoken.startOn` | the same, and `device`, an `id` of `playback.devices` | as for `playback.startOn` |
+| `spoken.skipBack`, `spoken.skipForward` | | nothing |
+| `spoken.playChapter` | `chapter`, its place in `chapters` | nothing. It plays from there, also when the book is paused |
+| `spoken.setRate` | `rate`, which is rounded to a twentieth | nothing. The book keeps the speed |
+| `spoken.sleepAfter`, `spoken.sleepAtChapterEnd`, `spoken.stayAwake` | `minutes`, one of `sleepMinutes`; nothing for the others | nothing |
+| `spoken.returnToMusic` | | nothing. The queue stands paused where the book took its place |
 | `playback.setQualityLimit` | what changes of `on`, `video` and `music`, each one of the choices | nothing |
 | `queue.start` | what `music.tracks` answers | nothing |
 | `queue.playAt`, `queue.remove`, `queue.move` | `index`; `from` and `to` | nothing |
@@ -614,9 +624,9 @@ again after a failure.
 | `presetChoices` | what a preset would save, or null |
 
 An app without a player is a remote control. It has the states `playback`, `playback.position`,
-`playback.devices` and `queue`, and of the operations `playback.play`, `pause`, `toggle`, `next`, `previous`,
-`seek`, `setVolume`, `moveTo`, `startOn` and `checkDevice`, and `queue.playAt`. The other names of playing are
-unknown to it. An operation that cannot be carried out now fails with `not_possible`.
+`playback.controls`, `playback.devices`, `queue` and `spoken`, and of the operations `playback.play`, `pause`,
+`toggle`, `next`, `previous`, `seek`, `seekBy`, `seekControls`, `setVolume`, `moveTo`, `startOn` and `checkDevice`,
+`queue.playAt`, and those that begin with `spoken` except `spoken.start`. The other names of playing are unknown to it. An operation that cannot be carried out now fails with `not_possible`.
 
 A device of the kind `mobile` plays at its own volume. Its player stays at full level, whatever the volume and
 the mute of the account are, and `playback.setVolume` changes the volume only while another device plays.
@@ -631,6 +641,23 @@ convert, or one whose file or access to it is missing. Once another song plays, 
 the last one skipped, says how many more there were, and why. When no song is left, or after fifty skipped ones in a
 row, playback stops with that message, and `playback.play` goes on from there. A server that cannot be reached or
 answers with an error of its own skips nothing.
+
+A book or an episode plays beside the queue, which stays as it is. `playback.next` and `playback.previous` go to
+another chapter of it, and to the beginning of the present one after three seconds.
+
+- **Where it goes on.** `spoken.start` and `playback.play` begin where the person heard last, in whatever app that was.
+  After a pause of a minute, an hour or a day they begin 3, 10 or 20 seconds earlier. When the server cannot tell where the
+  person is, `spoken.start` fails, because playing from the beginning would overwrite the place.
+- **What it reports.** The place goes to the server after every 30 seconds of play, on a pause, after a seek and at the
+  end. Without a connection the last one waits in `reports.json` and is sent later, also after the app has ended.
+- **Speed.** A book has its own, and one without has the person's setting `spoken_audio.speed_percent`. The pitch stays.
+- **What does not touch it.** Shuffle, repeat, crossfade, the measurement of loudness, the play history and the
+  quality limit. The equalizer and the volume do.
+- **Preparing.** A file that the player cannot play is converted by the server. Until that is complete it plays from its
+  beginning only: at another place `preparing` is true, `playing` too, and no place is reported. A file that needs a copy
+  waits in the same way. In `music` of the device, `findsPlacesInMp3` says that the player goes to any place of
+  an MP3 file with a variable bit rate; without it the server sends such a file as a copy in MP4.
+- **Its end.** It stands paused at its end, and `playback.play` begins it again.
 
 On a metered connection a telephone or a tablet streams within `playback.qualityLimit`, which begins with 720 lines
 and 160 kilobits a second. The device stores it, so it stays the same when another account signs in.

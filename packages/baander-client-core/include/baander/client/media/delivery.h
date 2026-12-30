@@ -91,8 +91,8 @@ struct Delivery
      */
     std::string url;
     /** The work and its session that the server began with this answer, for the copy of a video. */
-    std::string jobId;
-    std::string sessionId;
+    std::string jobId{};
+    std::string sessionId{};
     std::string selectedSubtitleKey;
     std::string subtitleDelivery;
     bool sourceQualityAvailable = false;

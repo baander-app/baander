@@ -6,6 +6,7 @@
 #include <QImage>
 
 using baander::platform::MediaState;
+namespace client = baander::client;
 using Status = baander::platform::MediaState::Status;
 
 namespace {
@@ -72,6 +73,81 @@ private slots:
         player.setVolume(0.4);
         QTRY_COMPARE(player.state().volume, 0.4);
         QCOMPARE(desktop.music().volume(), 0.4);
+    }
+
+    void aBookHasNamesForItsControls()
+    {
+        Desktop desktop(*server_, directory_->path());
+        server_->others = bookHandler;
+        AppController &controller = *desktop.controller;
+        client::Registry names;
+        controller.addSpokenNames(names);
+        const auto call = [&names](std::string_view name, client::Json parameters = {}) {
+            std::optional<client::NamedOutcome> outcome;
+            const client::Connection called = names.call(name, {.parameters = std::move(parameters)}, [&](const client::NamedOutcome &answer) { outcome = answer; });
+            const bool answered = QTest::qWaitFor([&] { return outcome.has_value(); });
+            return answered && *outcome ? (*outcome)->value : client::Json("failed");
+        };
+        QVERIFY(desktop.playAlbum());
+        desktop.music().seek(42);
+        QSignalSpy positions(&controller, &AppController::playingPositionChanged);
+        QVERIFY(call("spoken.start", client::Json::object({{"item", "book-1"}})).isNull());
+        const client::SpokenPlayer &spoken = controller.spokenPlayer();
+        QTRY_COMPARE(spoken.state(), client::MusicState::Playing);
+        QTRY_COMPARE(controller.nowPlaying().value(u"kind"_s).toString(), u"spoken"_s);
+        QCOMPARE(controller.nowPlaying().value(u"chapter"_s).toString(), u"Chapter 2"_s);
+        QCOMPARE(controller.playingPosition(), 1500.0);
+        QVERIFY(!positions.isEmpty());
+        QCOMPARE(call("spoken")["rate"].number(), 1.25);
+
+        call("spoken.skipForward");
+        QCOMPARE(controller.playingPosition(), 1530.0);
+        controller.playPrevious();
+        QCOMPARE(controller.playingPosition(), 1200.0);
+        controller.playNext();
+        QCOMPARE(controller.playingPosition(), 2400.0);
+        controller.seekPlaying(10);
+        QCOMPARE(controller.playingPosition(), 10.0);
+        controller.togglePlaying();
+        QCOMPARE(spoken.state(), client::MusicState::Paused);
+
+        call("spoken.returnToMusic");
+        QTRY_COMPARE(controller.nowPlaying().value(u"title"_s).toString(), u"One"_s);
+        QCOMPARE(controller.playingPosition(), 42.0);
+        QCOMPARE(desktop.music().state(), u"paused"_s);
+    }
+
+    void aBookKeepsItsPlaceWhenTheAppEndsWithoutTheServer()
+    {
+        QStringList places;
+        bool isAway = false;
+        const auto answer = [&](const LocalHttpServer::Request &request) {
+            if (request.path == u"/api/audiobooks/book-1/position"_s) {
+                if (isAway) return jsonResponse(503, {});
+                const QJsonObject body = QJsonDocument::fromJson(request.body).object();
+                places.append(QString::fromUtf8(request.method) + u' ' + body.value(u"file"_s).toString() + u' ' + QString::number(body.value(u"offsetMs"_s).toInt()));
+                return jsonResponse(200, QJsonObject{{u"data"_s, QJsonObject{}}});
+            }
+            return bookHandler(request);
+        };
+        {
+            Desktop desktop(*server_, directory_->path());
+            server_->others = answer;
+            auto backend = std::make_unique<FakeMusicBackend>();
+            FakeMusicBackend *mpv = backend.get();
+            desktop.music().setBackend(std::move(backend));
+            QVERIFY(desktop.playBook());
+            isAway = true;
+            mpv->emitPosition(1540);
+            QSignalSpy finished(desktop.controller.get(), &AppController::shutdownFinished);
+            desktop.controller->shutdown();
+            QTRY_COMPARE(finished.size(), 1);
+        }
+        QVERIFY(places.isEmpty());
+        isAway = false;
+        Desktop later(*server_, directory_->path());
+        server_->others = answer;
+        QTRY_COMPARE(places, QStringList{u"PUT part-1 1540000"_s});
     }
 
     void onlyAJumpIsAnnounced()

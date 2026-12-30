@@ -94,7 +94,7 @@ std::optional<ProgressReport> readReport(const Json &stored)
     };
     const auto at = parseIsoTime(stored["reportedAt"].string());
     if (!at) return std::nullopt;
-    ProgressReport report = progressReport(title, stored["action"].string(), stored["positionSeconds"].number(-1), *at);
+    ProgressReport report = title.report(stored["action"].string(), stored["positionSeconds"].number(-1), *at);
     return observedAt(report) ? std::optional(std::move(report)) : std::nullopt;
 }
 

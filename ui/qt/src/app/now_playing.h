@@ -20,15 +20,17 @@ public:
     explicit NowPlaying(AppController *controller, QObject *parent = nullptr);
 
     const platform::MediaState &state() const override { return state_; }
-    double position() const override { return playing_.position(); }
+    double position() const override { return playing_.controlsPosition(); }
 
     void play() override { playing_.play(); }
     void pause() override { playing_.pause(); }
     void togglePause() override { playing_.togglePause(); }
     void next() override { playing_.next(); }
     void previous() override { playing_.previous(); }
-    void seek(double seconds) override { playing_.seek(seconds); }
+    void seek(double seconds) override { playing_.seekControls(seconds); }
+    void seekBy(double seconds) override { playing_.seekBy(seconds); }
     void setVolume(double volume) override { playing_.setVolume(volume); }
+    void setRate(double rate) override { playing_.spoken().setRate(rate); }
 
 private:
     void refresh();

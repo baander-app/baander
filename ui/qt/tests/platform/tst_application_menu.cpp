@@ -105,11 +105,19 @@ private slots:
         FakeMediaPlayer player;
         ApplicationMenu menu(&player);
         player.show(FakeMediaPlayer::song());
-        player.setPosition(50);
         for (const QString &id : {u"toggle"_s, u"previous"_s, u"next"_s, u"seekBackward"_s, u"seekForward"_s, u"unknown"_s}) {
             menu.trigger(id);
         }
-        QCOMPARE(player.calls, (QStringList{u"toggle"_s, u"previous"_s, u"next"_s, u"seek 40"_s, u"seek 60"_s}));
+        QCOMPARE(player.calls, (QStringList{u"toggle"_s, u"previous"_s, u"next"_s, u"seek by -10"_s, u"seek by 10"_s}));
+
+        MediaState book = FakeMediaPlayer::song();
+        book.skipBack = 15;
+        book.skipForward = 30;
+        player.show(book);
+        player.calls.clear();
+        menu.trigger(u"seekBackward"_s);
+        menu.trigger(u"seekForward"_s);
+        QCOMPARE(player.calls, (QStringList{u"seek by -15"_s, u"seek by 30"_s}));
     }
 
     void windowEntryHidesOrShows()

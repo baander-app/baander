@@ -8,6 +8,7 @@
 #include "core/catalog_search_model.h"
 #include "core/box_config.h"
 #include "core/bridge/qt_loop_host.h"
+#include "core/bridge/qt_storage.h"
 #include "core/device_flow.h"
 #include "core/file_key_store.h"
 #include "core/key_storage.h"
@@ -36,13 +37,16 @@
 #include "playback/video_playback_engine.h"
 #include "playback/video_player_session.h"
 
+#include "baander/client/app/registry.h"
 #include "baander/client/library/title_pages.h"
+#include "baander/client/members/account_reports.h"
 #include "baander/client/members/household_playback.h"
 #include "baander/client/members/watch_together_access.h"
 #include "baander/client/playback/device_party_player.h"
 #include "baander/client/playback/now_playing.h"
 #include "baander/client/playback/playback_commands.h"
 #include "baander/client/playback/playback_coordinator.h"
+#include "baander/client/playback/spoken_player.h"
 
 #include <QObject>
 #include <QPointer>
@@ -180,6 +184,8 @@ class AppController : public QObject
     Q_PROPERTY(QString creditWarning READ creditWarning NOTIFY creditWarningChanged)
 
     Q_PROPERTY(QVariantMap nowPlaying READ nowPlaying NOTIFY nowPlayingChanged)
+    /** Seconds in `nowPlaying`: of a book in the whole of it, however many files it has. */
+    Q_PROPERTY(double playingPosition READ playingPosition NOTIFY playingPositionChanged)
     Q_PROPERTY(bool canUndoClearQueue READ canUndoClearQueue NOTIFY nowPlayingChanged)
     Q_PROPERTY(bool playerOpen READ playerOpen NOTIFY playerOpenChanged)
     Q_PROPERTY(QString playerTitle READ playerTitle NOTIFY playerTitleChanged)
@@ -277,6 +283,7 @@ public:
 
     /** The members of the client core's PlayingItem. */
     QVariantMap nowPlaying() const;
+    double playingPosition() const { return nowPlaying_->position(); }
     bool canUndoClearQueue() const { return nowPlaying_->canUndoClear(); }
     client::NowPlaying &nowPlayingCore() { return *nowPlaying_; }
     bool playerOpen() const { return coordinator_->isVideoOpen(); }
@@ -310,6 +317,12 @@ public:
     Q_INVOKABLE void setBoxRefreshRateMatching(bool enabled);
     /** The desktop shell's own setting, which holds instead of the box's while it is there. */
     void setDesktopRefreshRateMatching(std::optional<bool> enabled);
+
+    /** What the buttons of a book or an episode do, on the device that plays it. */
+    Q_INVOKABLE void togglePlaying() { nowPlaying_->togglePause(); }
+    Q_INVOKABLE void playNext() { nowPlaying_->next(); }
+    Q_INVOKABLE void playPrevious() { nowPlaying_->previous(); }
+    Q_INVOKABLE void seekPlaying(double seconds) { nowPlaying_->seek(seconds); }
 
     Q_INVOKABLE void clearQueue() { nowPlaying_->clearQueue(); }
     Q_INVOKABLE bool undoClearQueue() { return nowPlaying_->undoClearQueue(); }
@@ -350,6 +363,10 @@ public:
                            const QString &userId = {});
     /** The desktop account's live session ended without its socket reporting it. */
     void handleDesktopSessionEnded();
+    /** The person signs out: the report that playback here ends needs the session that this revokes. */
+    void handleDesktopSigningOut();
+    /** Adds the names of books and episodes to those of an app. They end with this controller. */
+    void addSpokenNames(client::Registry &names);
 
     /**
      * Chooses whose account the shared engines use: the signed-in desktop session, or the active
@@ -383,6 +400,7 @@ public:
     playback::PartyPlayback &party() { return *party_; }
     /** Follows the desktop account's party on the live connection. */
     client::PartyClient &partyClient() { return partyClient_.coreClient(); }
+    client::SpokenPlayer &spokenPlayer() { return spoken_; }
     const AppOptions &options() const { return options_; }
 
 signals:
@@ -403,6 +421,7 @@ signals:
     void viewingChanged();
     void creditWarningChanged();
     void nowPlayingChanged();
+    void playingPositionChanged();
     void playerOpenChanged();
     void playerTitleChanged();
     void videoErrorChanged();
@@ -466,6 +485,7 @@ private:
     playback::DiscMenuClient discMenu_;
     core::PlaybackAuthority authority_;
     core::SongLookup songLookup_;
+    client::SpokenPlayer spoken_;
     const client::DevicePlayers players_;
     client::PlaybackCommands playbackCommands_;
     std::unique_ptr<core::PlaybackSessionClient> playbackSession_;
@@ -486,6 +506,10 @@ private:
     QString desktopAccount_;
     QString desktopUserId_;
     QPointer<core::LiveSocket> desktopSocket_;
+    core::QtPrivateStorage desktopStorage_;
+    core::QtLog log_;
+    /** What the desktop account watched and heard and its server has yet to know. */
+    client::AccountReports desktopReports_;
     bool desktopMode_ = false;
     QString route_ = QStringLiteral("signIn");
     QString returnRoute_;

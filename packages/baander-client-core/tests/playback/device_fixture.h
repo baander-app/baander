@@ -55,6 +55,7 @@ struct DeviceFixture : FakeMedia
         songs.setApiClient(&api);
         music.setApiClient(&api);
         radio.setApiClient(&api);
+        spoken.setApiClient(&api);
         video.setApiClient(&api);
         videoSession.setApiClient(&api);
     }
@@ -145,10 +146,11 @@ struct DeviceFixture : FakeMedia
     PlaybackQueue queue;
     MusicPlayback music{clock.loop, musicPlayer, storage, log, settings, outputs, {.player = "baander-test", .capabilities = {}}};
     RadioPlayer radio{clock.loop, music};
+    SpokenPlayer spoken{clock.loop, music, authority};
     VideoPlayback video{clock.loop, videoPlayer, progress, DestinationCapabilities()};
     VideoSession videoSession{clock.loop, video, progress};
     SongLookup songs{clock.loop};
-    DevicePlayers players{authority, queue, music, radio, video, videoSession, progress, songs};
+    DevicePlayers players{authority, queue, music, radio, spoken, video, videoSession, progress, songs};
     PlaybackCommands commands{clock.loop, players};
 };
 

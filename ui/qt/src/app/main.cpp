@@ -211,6 +211,7 @@ int main(int argc, char *argv[])
     options.desktopDataDirectory = authController.dataDirectory();
     baander::app::AppController controller(options);
     baander::desktop::DesktopClient desktopClient(&authController, &desktopLive, &desktopDownloads, &controller.partyClient());
+    desktopClient.addNames([&controller](baander::client::Registry &names) { controller.addSpokenNames(names); });
     controller.musicEngine().audioOutputs()->setDeviceId(desktopDownloads.deviceId());
     controller.videoEngine().setNativeWindowPossible(nativeVideoWindow);
     const auto syncDesktopSession = [&controller, &authController, &desktopLive] {
@@ -232,9 +233,8 @@ int main(int argc, char *argv[])
 
     QObject::connect(&desktopLive, &baander::desktop::DesktopLive::sessionEnded, &controller,
                      &baander::app::AppController::handleDesktopSessionEnded);
-    // The report that playback here ends needs the session that signing out revokes.
     QObject::connect(&authController, &baander::desktop::DesktopAuthController::signingOut, &controller,
-                     [&controller] { controller.playbackSession().leave(); });
+                     &baander::app::AppController::handleDesktopSigningOut);
 
     QObject::connect(&desktopLive, &baander::desktop::DesktopLive::changed, &controller,
                      [&controller, &uiMode](const QStringList &families) {

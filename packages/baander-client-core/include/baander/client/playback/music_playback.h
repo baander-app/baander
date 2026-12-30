@@ -66,7 +66,7 @@ struct MusicChange
     bool waiting = false;
     /** An open or a seek has reached its position. */
     bool settled = false;
-    /** The queue, or the party's track, has come to its end. */
+    /** The queue, the party's track or the last of the spoken files has come to its end. */
     bool finished = false;
     bool failed = false;
     /** The track that the server has said how to play, or that has been measured. */
@@ -109,6 +109,9 @@ struct QueueSnapshot
  * as saved preferences, keeps the queue on the device, connects an interrupted track again, which some apps
  * do for everybody, and plays on the output that was chosen. A television's client leaves these to its device, and that of a telephone
  * or a tablet leaves it the volume and mute: its player stays at full level.
+ *
+ * The files of a book or an episode play in the place of the queue: one after the other without a gap, at the
+ * speed that is asked for. Nothing fades into them, repeats, is measured or goes into the play history.
  *
  * It asks a PlaybackAuthority before it carries out what the listener wants. A radio stream asks only
  * before it starts, because no other device can play it. A stream that has played and drops is connected
@@ -184,8 +187,22 @@ public:
     /** Ends that. `restore` puts back the own track, paused where it was, unless it has left the queue. */
     void endParty(bool restore);
     bool playsForParty() const { return party_.has_value(); }
-    /** The end of a party sets it back to 1. */
+    /** The end of a party or of the spoken files sets it back to 1. */
     void setSpeed(double speed);
+    double speed() const { return speed_; }
+
+    /**
+     * Plays the files of a book or an episode from `offset` in the one at `index`. They have the form of tracks, with
+     * `spoken` as their `kind`. The queue stays as it is and can be edited meanwhile.
+     */
+    void playFiles(Json::Array files, int index, double offset, bool paused);
+    bool playsFiles() const { return !files_.empty(); }
+    /** Which of the files is the present one. */
+    int fileIndex() const { return playsFiles() ? index_ : -1; }
+    /** The server still copies or converts the file that is to play. */
+    bool isPreparing() const { return preparing_; }
+    /** Puts back the track of the queue, paused where the files took its place. */
+    void returnToQueue();
 
     /** Resumes a paused track, or starts the current one when nothing plays. */
     void play();
@@ -255,8 +272,8 @@ public:
      * The place of the current track in the queue; -1 when nothing or something else plays. In the queue of
      * another device it is that one's track.
      */
-    int currentIndex() const { return showsOtherDevice() ? queue_->state().currentIndex : index_; }
-    /** The track, the party's track, or the radio station in the form of a track. Null when nothing plays. */
+    int currentIndex() const { return isBesideQueue() ? -1 : showsOtherDevice() ? queue_->state().currentIndex : index_; }
+    /** The track, the party's track, or the radio station in the form of a track. Null for spoken files and when nothing plays. */
     Json currentTrack() const;
     const std::optional<RadioStream> &radio() const { return radio_; }
 
@@ -310,7 +327,7 @@ private:
     /** An item of the player: the current one, or one that will become it. */
     struct Item
     {
-        /** Its place in the queue; -1 once the track has left it, and for what plays beside the queue. */
+        /** Its place in the queue or among the spoken files; -1 once the track has left it, and for what plays beside the queue. */
         int index = -1;
         BufferId buffer = 0;
     };
@@ -340,7 +357,7 @@ private:
         Json track;
     };
 
-    /** The track of the queue that the party's first track took the place of. */
+    /** The track of the queue that the party's first track or a spoken file took the place of. */
     struct OwnTrack
     {
         std::string id;
@@ -381,9 +398,10 @@ private:
 
     /** Whether somebody else has playback and took the intent. */
     bool offered(Action action, double value = 0, std::optional<int> index = {}) const;
-    bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false, std::optional<double> comesBackAt = {}) const;
+    bool offeredQueue(Action action, const Json::Array &tracks, int index, bool keepState = false, std::optional<double> comesBackAt = {},
+                      bool paused = false) const;
 
-    /** The track at this place of the queue; null without one. */
+    /** The track at this place of the queue, or the spoken file at this place; null without one. */
     const Json &songAt(int index) const;
     std::string trackAt(int index) const;
     /** What plays, unless it is a radio stream. */
@@ -391,15 +409,18 @@ private:
     std::string track() const;
     /** The current item reads a buffer. */
     bool playsEncode() const;
-    /** What plays is a radio stream or a party's track, not one of the queue. */
-    bool isBesideQueue() const { return radio_ || party_; }
+    /** What plays is a radio stream, a party's track or a spoken file, not one of the queue. */
+    bool isBesideQueue() const { return radio_ || party_ || playsFiles(); }
     /** The queue is another device's and nothing plays here, so `index_` belongs to the queue that is held back. */
     bool showsOtherDevice() const
     {
         return mirroring_ && !isBesideQueue() && (state_ == MusicState::Idle || state_ == MusicState::Error);
     }
-    /** The place of the track that plays after this one; -1 where the queue ends. */
+    /** The place of the track that plays after this one; -1 where the queue or the last file ends. */
     int following(int index) const;
+    RepeatMode repeats() const { return playsFiles() ? RepeatMode::Off : repeat(); }
+    /** The track of the queue that is loaded now, to come back to. */
+    std::optional<OwnTrack> ownTrack() const;
 
     void startTrack(int index, double start = 0, bool paused = false);
     void begin(double start, bool paused);
@@ -413,6 +434,10 @@ private:
     void release();
     void leaveRadio();
     void leaveParty();
+    void leaveFiles();
+    /** The server has to copy or convert this file before it can play. */
+    void awaitPreparation(const std::string &file);
+    void setPreparing(bool preparing);
     void fail(std::string message, std::string reason = {});
     /** The current track is refused for itself. The queue goes on behind it in an app that wants that. */
     void refuse(std::string message, std::string reason);
@@ -449,7 +474,7 @@ private:
     void stalled();
     void progressed(const std::string &track);
 
-    bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem; }
+    bool fades() const { return playerPreferences_.crossfadeEnabled && abilities_.secondItem && !playsFiles(); }
     void maybeFade();
     void startFade(int next, const std::string &address);
     void tickFade();
@@ -510,6 +535,8 @@ private:
     /** The stream that dropped has had its second try. */
     bool radioRetried_ = false;
     std::optional<Party> party_;
+    Json::Array files_;
+    bool preparing_ = false;
     std::optional<OwnTrack> own_;
     Skipped skipped_;
     bool toldAboveLimit_ = false;
@@ -557,6 +584,8 @@ private:
     Timer stall_;
     /** Where a new source was last asked for, so that the same failure does not ask for ever. */
     std::optional<double> retriedAt_;
+    /** How often in a row that has been there. */
+    int retries_ = 0;
     /** The address of the interrupted track had expired, which says nothing about its file. */
     bool addressExpired_ = false;
     /** Where the current track last ended before its duration. */

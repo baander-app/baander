@@ -12,7 +12,8 @@ namespace {
 
 ProgressReport reportFor(const char *video, const char *time, double position)
 {
-    return progressReport({.videoId = video, .titleKind = "movie", .titleId = "movie_1", .sourceGeneration = {}}, "pause", position, *parseIsoTime(time));
+    const WatchedTitle title{.videoId = video, .titleKind = "movie", .titleId = "movie_1", .sourceGeneration = {}};
+    return title.report("pause", position, *parseIsoTime(time));
 }
 
 std::vector<double> positions(const std::vector<ProgressReport> &reports)

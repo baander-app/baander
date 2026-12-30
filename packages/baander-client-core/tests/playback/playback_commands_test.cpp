@@ -40,6 +40,13 @@ struct CommandFixture : test::DeviceFixture
             {"position", position}, {"desiredState", "playing"}});
     }
 
+    static Json book(double position, std::string state = "playing", const std::string &id = "book-1")
+    {
+        return Json::object({
+            {"media", Json::object({{"kind", "spoken"}, {"publicId", id}})}, {"queue", Json::array({"s1", "s2"})}, {"currentTrackIndex", 1},
+            {"position", position}, {"rate", 1.5}, {"desiredState", std::move(state)}});
+    }
+
     /** What a step reports, or nothing while it has not. */
     struct Step
     {
@@ -373,6 +380,72 @@ TEST_CASE("a song that starts ends a film that still waits for the server")
     f.clock.advance(10s);
     CHECK(f.video.state() == VideoState::Idle);
     CHECK(f.music.state() == MusicState::Playing);
+}
+
+TEST_CASE("a book goes on where it was on the other device, at its rate")
+{
+    CommandFixture f(true);
+    REQUIRE(f.playSongs({"s1", "s2"}));
+    int started = 0;
+    const Connection starts = f.commands.musicStarted.connect([&] { ++started; });
+    REQUIRE(f.prepare(f.book(3700)).outcome->has_value());
+    CHECK(f.music.state() == MusicState::Playing);
+    CHECK(f.opened(f.musicPlayer) == "s1");
+    const auto begun = f.execute("start", f.book(3700));
+    CHECK(begun.outcome->value() == PlaybackObservation{.state = "playing", .position = 3700, .volume = 1.0, .rate = 1.5});
+    CHECK(started == 1);
+    CHECK(f.opened(f.musicPlayer) == "part-2");
+    CHECK(f.musicPlayer.opens.back().start == 100);
+    CHECK(f.asked("/api/spoken-items/book-1") == 1);
+    const PlaybackContent held = f.commands.content();
+    CHECK(held.media == Json::object({{"kind", "spoken"}, {"publicId", "book-1"}}));
+    CHECK(held.loaded);
+    CHECK(held.queue.empty());
+    CHECK(held.songs->ids == Strings{"s1", "s2"});
+
+    CHECK(f.execute("rate", Json::object({{"rate", 0.8}})).outcome->value().rate == 0.8);
+    CHECK(f.musicPlayer.speed == 0.8);
+    CHECK(f.execute("seek", Json::object({{"position", 40}})).outcome->value().position == 40);
+    CHECK(f.execute("pause").state() == "paused");
+    CHECK(f.execute("play", f.book(40)).state() == "playing");
+    // The queue changes behind the book.
+    CHECK(f.execute("queue", Json::object({{"queue", Json::array({"s3"})}, {"currentTrackIndex", 0}})).state() == "playing");
+    CHECK(f.queued() == Strings{"s3"});
+    CHECK(f.opened(f.musicPlayer) == "part-1");
+
+    // One that moves away from here pauses, and goes once the other device has it.
+    CommandFixture::Step quiesced;
+    f.commands.quiesce(f.to(quiesced));
+    CHECK(quiesced.state() == "paused");
+    CHECK(f.spoken.item());
+    CHECK(f.execute("stop").state() == "stopped");
+    CHECK_FALSE(f.spoken.item());
+    CHECK(f.execute("start", f.book(50, "paused")).state() == "paused");
+    CHECK(f.execute("rate", Json()).outcome->value().rate == 1);
+}
+
+TEST_CASE("a book that the server still prepares counts as playing")
+{
+    CommandFixture f(true);
+    f.data["/api/stream/delivery"] = {.status = 200, .body = Json::object({{"kind", "encoded"}, {"url", nullptr}})};
+    CHECK(f.execute("start", f.book(100)).state() == "playing");
+    f.clock.advance(30s);
+    CHECK(f.commands.observe().state == "playing");
+    CHECK(f.commands.observe().position == 100);
+    CHECK(f.execute("pause").state() == "paused");
+}
+
+TEST_CASE("a book that cannot play is refused")
+{
+    CommandFixture f(true);
+    CHECK(f.prepare(f.book(0, "playing", "gone")).reason() == "media_unavailable");
+    CHECK(f.execute("start", f.book(0, "playing", "gone")).reason() == "media_unavailable");
+    REQUIRE(f.execute("start", f.song({"s1"}, 0)).state() == "playing");
+    CHECK(f.execute("rate", Json::object({{"rate", 2}})).reason() == "unknown");
+    CHECK(f.musicPlayer.speed == 1);
+    f.incompatibility = "audio_too_long_to_convert";
+    CHECK(f.execute("start", f.book(0)).reason() == "audio_too_long_to_convert");
+    CHECK(f.commands.observe().state == "stopped");
 }
 
 TEST_CASE("a subtitle chosen on another device is shown here")

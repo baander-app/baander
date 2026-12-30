@@ -3,6 +3,8 @@
 #include "core/bridge/convert.h"
 #include "core/platform_key_store.h"
 
+#include "baander/client/app/playback_names.h"
+
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -23,6 +25,12 @@ QString resolveDataDirectory(const QString &configured)
 {
     if (!configured.isEmpty()) return configured;
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+}
+
+QString desktopDirectory(const AppOptions &options)
+{
+    if (!options.desktopDataDirectory.isEmpty()) return options.desktopDataDirectory;
+    return QDir(resolveDataDirectory(options.dataDirectory)).filePath(QStringLiteral("desktop"));
 }
 
 QVariantList rowsToQt(const client::Json &rows)
@@ -92,15 +100,19 @@ AppController::AppController(const AppOptions &options, QObject *parent)
     , videoEngine_()
     , playerSession_(&videoEngine_)
     , discMenu_()
+    , spoken_(core::appLoop(), musicEngine_.coreMusic(), authority_.coreAuthority())
     , players_{.authority = authority_.coreAuthority(),
                .queue = playbackQueue_.coreQueue(),
                .music = musicEngine_.coreMusic(),
                .radio = musicEngine_.radio()->corePlayer(),
+               .spoken = spoken_,
                .video = videoEngine_.coreVideo(),
                .videoSession = playerSession_.coreSession(),
                .progress = videoEngine_.progressReporter()->coreProgress(),
                .songs = songLookup_.coreLookup()}
     , playbackCommands_(core::appLoop(), players_)
+    , desktopStorage_(desktopDirectory(options))
+    , desktopReports_(desktopStorage_, log_)
 {
     const QString dataDirectory = resolveDataDirectory(options_.dataDirectory);
     memberStore_.setServerBaseUrl(options_.serverBaseUrl);
@@ -505,6 +517,17 @@ void AppController::handleDesktopSessionEnded()
     coordinator_->handleSessionEnded();
 }
 
+void AppController::handleDesktopSigningOut()
+{
+    playbackSession_->leave();
+    desktopReports_.discard();
+}
+
+void AppController::addSpokenNames(client::Registry &names)
+{
+    client::addSpokenNames(names, core::appLoop(), *nowPlaying_, players_);
+}
+
 void AppController::setDesktopSession(core::ApiClient *api, const QString &account, core::LiveSocket *socket,
                                       const QString &userId)
 {
@@ -573,14 +596,26 @@ void AppController::playForDesktop()
 {
     core::ApiClient *api = desktopApi_.data();
     core::LiveSocket *socket = desktopSocket_.data();
+    const std::string name = api == nullptr ? std::string() : core::toCore(desktopAccount_);
+    if (name != desktopReports_.account()) {
+        // What the players of the earlier account still report belongs into that one's queue.
+        if (desktopReports_.queue() != nullptr) coordinator_->setAccount({});
+        desktopReports_.close();
+        if (!name.empty()) {
+            desktopReports_.open(name, api->coreClient(), [this, name] { return desktopApi_ != nullptr && core::toCore(desktopAccount_) == name; });
+        }
+    }
     coordinator_->setAccount({
         .api = mediaCoreApi(),
         .socket = socket == nullptr ? nullptr : &socket->coreSocket(),
         .name = core::toCore(desktopAccount_),
         .user = core::toCore(desktopUserId_),
         .local = true,
+        .reports = desktopReports_.queue(),
     });
+    desktopReports_.flush();
     accountGuard_ = std::make_unique<QObject>();
+    if (socket != nullptr) connect(socket, &core::LiveSocket::connected, accountGuard_.get(), [this] { desktopReports_.flush(); });
     for (QObject *part : std::initializer_list<QObject *>{api, socket}) {
         if (part == nullptr) continue;
         connect(part, &QObject::destroyed, accountGuard_.get(), [this] {
@@ -592,10 +627,7 @@ void AppController::playForDesktop()
 void AppController::connectPlayback()
 {
     playbackSession_ = std::make_unique<core::PlaybackSessionClient>(
-        &authority_, playbackCommands_, &songLookup_,
-        options_.desktopDataDirectory.isEmpty()
-            ? QDir(resolveDataDirectory(options_.dataDirectory)).filePath(QStringLiteral("desktop"))
-            : options_.desktopDataDirectory);
+        &authority_, playbackCommands_, &songLookup_, desktopStorage_.directory());
     partyPlayer_ = std::make_unique<client::DevicePartyPlayer>(players_, playbackSession_->coreSession());
     party_ = std::make_unique<playback::PartyPlayback>(&partyClient_, *partyPlayer_, &authority_,
                                                        playbackSession_->endpointId());
@@ -627,6 +659,7 @@ void AppController::connectPlayback()
     });
     scope_.connect(titlePages_.changed, [this](client::TitlePages::Part part) { showPages(part); });
     scope_.connect(nowPlaying_->changed, [this] { emit nowPlayingChanged(); });
+    scope_.connect(nowPlaying_->positionChanged, [this] { emit playingPositionChanged(); });
     scope_.connect(playbackCommands_.musicStarted, [this] { emit nowPlayingRequested(); });
     scope_.connect(coordinator_->changed, [this] {
         const bool isOpen = playerOpen();

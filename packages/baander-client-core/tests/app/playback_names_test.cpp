@@ -246,7 +246,7 @@ TEST_CASE("a telephone plays at its own volume and changes that of another devic
         return request.path == "/api/user/player-preferences/" && request.method == "PUT";
     }));
     REQUIRE(app.clock.advanceUntil([&] { return app.server.clientIsActive(); }));
-    CHECK(app.server.client()->capabilities == Json::array({"song", "video", "subtitle-rendering"}));
+    CHECK(app.server.client()->capabilities == Json::array({"song", "video", "spoken", "subtitle-rendering"}));
     CHECK(std::ranges::none_of(app.server.messages, [](const Json &message) { return message.contains("volume"); }));
 
     app.call("playback.pause");
@@ -255,6 +255,52 @@ TEST_CASE("a telephone plays at its own volume and changes that of another devic
     app.call("playback.setVolume", Json::object({{"volume", 0.4}}));
     CHECK(app.clock.advanceUntil([&] { return app.server.device("Kitchen").volume == 0.4; }));
     CHECK(app.player.volume == 1);
+}
+
+TEST_CASE("a book is started and steered by its names")
+{
+    App app(true, "jam", "mobile");
+    app.data["/api/audiobooks/book-1"] = {.status = 200, .body = *Json::parse(R"({"data": {"title": "The Lighthouse Keeper",
+        "listening": {"position": {"file": "part-2", "offsetMs": 100000, "timeMs": 3700000}, "finishedAt": null, "speed": null, "updatedAt": null}}})")};
+    app.data["/api/user/settings"] = {.status = 200, .body = Json::object({{"data", Json::array()}})};
+    CHECK(app.get("spoken")["open"] == Json(false));
+    CHECK(app.call("spoken.start") == "not_possible");
+    app.call("queue.start", app.album({"song-1"}));
+    REQUIRE(app.plays("The song-1"));
+    CHECK(app.call("spoken.start", Json::object({{"item", "book-1"}})).empty());
+    REQUIRE(app.plays("The Lighthouse Keeper"));
+    CHECK(app.get("playback")["kind"] == Json("spoken"));
+    CHECK(app.get("playback.position")["position"] == Json(3700));
+    CHECK(app.get("playback.controls")["position"] == Json(3700));
+    CHECK(app.get("spoken") == Json::object({
+        {"open", true}, {"chapters", Json::array()}, {"rate", 1}, {"slowest", 0.5}, {"fastest", 3}, {"skipBack", 15}, {"skipForward", 30},
+        {"sleep", nullptr}, {"sleepMinutes", Json::array({15, 30, 45, 60})}, {"canReturnToMusic", true}}));
+
+    app.call("spoken.skipForward");
+    CHECK(app.get("playback.position")["position"] == Json(3730));
+    app.call("spoken.skipBack");
+    app.call("playback.seekBy", Json::object({{"seconds", -115}}));
+    CHECK(app.get("playback.position")["position"] == Json(3600));
+    CHECK(app.call("spoken.setRate", Json::object({{"rate", 4}})) == "not_possible");
+    CHECK(app.call("spoken.setRate", Json::object({{"rate", 1.25}})).empty());
+    CHECK(app.player.speed == 1.25);
+    CHECK(app.get("playback")["rate"] == Json(1.25));
+    CHECK(app.call("spoken.sleepAfter", Json::object({{"minutes", 10}})) == "not_possible");
+    app.call("spoken.sleepAfter", Json::object({{"minutes", 15}}));
+    CHECK(app.get("spoken")["sleep"] == Json::object({{"minutes", 15}, {"minutesLeft", 15}}));
+    app.call("spoken.sleepAtChapterEnd");
+    CHECK(app.get("spoken")["sleep"] == Json::object({{"minutes", nullptr}, {"minutesLeft", nullptr}}));
+    app.call("spoken.stayAwake");
+    CHECK(app.get("spoken")["sleep"].isNull());
+    app.call("playback.pause");
+    REQUIRE(app.reaches("playback", "playing", false));
+
+    app.call("spoken.returnToMusic");
+    CHECK(app.reaches("playback", "title", "The song-1"));
+    CHECK(app.get("spoken")["open"] == Json(false));
+
+    app.data["/api/audiobooks/book-1"].status = 404;
+    CHECK(app.call("spoken.start", Json::object({{"item", "book-1"}})).empty());
 }
 
 TEST_CASE("a telephone keeps music on a metered connection within the limit that its person sets")

@@ -159,6 +159,45 @@ private slots:
         QTRY_COMPARE(panel_->changes.value(u"Volume"_s).toDouble(), 0.25);
     }
 
+    void aBookShowsItsChapterAndItsRate()
+    {
+        server_->others = bookHandler;
+        QCOMPARE(panel_->get(u"MaximumRate"_s).toDouble(), 1.0);
+        QVERIFY(desktop_->playBook());
+        QTRY_COMPARE(panel_->changes.value(u"Rate"_s).toDouble(), 1.25);
+        QCOMPARE(panel_->get(u"MinimumRate"_s).toDouble(), 0.5);
+        QCOMPARE(panel_->get(u"MaximumRate"_s).toDouble(), 3.0);
+        const QVariantMap metadata = panel_->metadata();
+        QCOMPARE(metadata.value(u"xesam:title"_s).toString(), u"Chapter 2"_s);
+        QCOMPARE(metadata.value(u"xesam:album"_s).toString(), u"The Lighthouse Keeper"_s);
+        QCOMPARE(metadata.value(u"xesam:artist"_s).toStringList(), QStringList{u"Ada Winter"_s});
+        QCOMPARE(metadata.value(u"mpris:length"_s).toLongLong(), 1'200'000'000);
+        QCOMPARE(panel_->get(u"Position"_s).toLongLong(), 300'000'000);
+
+        const auto &spoken = desktop_->controller->spokenPlayer();
+        panel_->call(kPlayer, u"Seek"_s, {qlonglong(30'000'000)});
+        QCOMPARE(spoken.position(), 1530.0);
+        const auto track = metadata.value(u"mpris:trackid"_s).value<QDBusObjectPath>();
+        panel_->call(kPlayer, u"SetPosition"_s, {QVariant::fromValue(track), qlonglong(60'000'000)});
+        QCOMPARE(spoken.position(), 1260.0);
+        // A skip goes past the beginning of the chapter.
+        panel_->call(kPlayer, u"Seek"_s, {qlonglong(-90'000'000)});
+        QCOMPARE(spoken.position(), 1170.0);
+        QTRY_COMPARE(panel_->metadata().value(u"xesam:title"_s).toString(), u"The Storm"_s);
+        panel_->call(kPlayer, u"Next"_s);
+        QCOMPARE(spoken.position(), 1200.0);
+
+        const auto setRate = [this](double rate) {
+            panel_->call(u"org.freedesktop.DBus.Properties"_s, u"Set"_s, {kPlayer, u"Rate"_s, QVariant::fromValue(QDBusVariant(rate))});
+        };
+        setRate(1.5);
+        QCOMPARE(spoken.rate(), 1.5);
+        setRate(4);
+        QCOMPARE(spoken.rate(), 1.5);
+        setRate(0);
+        QCOMPARE(spoken.state(), baander::client::MusicState::Paused);
+    }
+
     void radioOffersNoSeek()
     {
         QVERIFY(desktop_->playAlbum());
