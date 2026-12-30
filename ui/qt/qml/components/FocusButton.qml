@@ -34,6 +34,8 @@ Focusable {
     Accessible.checked: root.checked
     Accessible.onPressAction: root.activated()
 
+    // Only a tile grows with the focus.
+    grows: false
     radius: Theme.radius.md
     implicitWidth: Math.max(Theme.space.xl3, content.implicitWidth + 2 * horizontalPadding)
     implicitHeight: Theme.row.listHeight

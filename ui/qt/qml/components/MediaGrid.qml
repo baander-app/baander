@@ -10,6 +10,8 @@ FocusScope {
     property int currentIndex: 0
     property int verticalPadding: Theme.space.md
     property int stripWidth: Theme.space.xl2
+    /** False for tiles in another order than that of their names. */
+    property bool lettered: true
 
     readonly property alias count: tiles.count
     readonly property alias tileSize: tileSize
@@ -22,6 +24,7 @@ FocusScope {
     /** The letter of each item. */
     readonly property var itemLetters: Array.from(root.model || []).map(item => NameLetters.indexLetterOf(item.title || ""))
     readonly property var letters: {
+        if (!root.lettered) return [];
         const letters = Array.from(new Set(root.itemLetters)).sort();
         return letters[0] === "#" ? letters.slice(1).concat("#") : letters;
     }

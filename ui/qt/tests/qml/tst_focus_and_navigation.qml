@@ -15,6 +15,12 @@ TestCase {
     }
 
     Component {
+        id: tileComponent
+
+        MediaTile { item: ({ title: "Glass Harbour" }) }
+    }
+
+    Component {
         id: focusFixture
 
         FocusScope {
@@ -147,12 +153,12 @@ TestCase {
     function init() { Motion.reduced = true; }
 
     function test_the_focus_grows_in_a_short_time() {
-        const fixture = createTemporaryObject(focusFixture, testCase.Window.window.contentItem);
+        const tile = createTemporaryObject(tileComponent, testCase.Window.window.contentItem);
         Motion.reduced = false;
         verify(Motion.move <= 120);
-        fixture.firstButton.forceActiveFocus();
-        verify(fixture.firstButton.scale < Theme.focus.scale);
-        tryVerify(() => Math.abs(fixture.firstButton.scale - Theme.focus.scale) < 0.0001);
+        tile.forceActiveFocus();
+        verify(tile.scale < Theme.focus.scale);
+        tryVerify(() => Math.abs(tile.scale - Theme.focus.scale) < 0.0001);
     }
 
     function test_focusable_uses_ring_and_scale() {
@@ -165,7 +171,7 @@ TestCase {
         compare(fixture.firstButton.focusRing.visible, true);
         verify(Qt.colorEqual(fixture.firstButton.focusRing.ringColor, Theme.focus.ringColor));
         compare(fixture.firstButton.focusRing.strokeWidth, Theme.focus.ringWidth);
-        fuzzyCompare(fixture.firstButton.scale, Theme.focus.scale, 0.0001);
+        compare(fixture.firstButton.scale, 1, "a button has the ring alone");
         compare(activeFocusLeaves(fixture), 1);
         compare(visibleFocusRings(fixture), 1);
 
@@ -175,7 +181,7 @@ TestCase {
         verify(fixture.secondButton.activeFocus);
         verify(!fixture.firstButton.activeFocus);
         fuzzyCompare(fixture.firstButton.scale, 1, 0.0001);
-        fuzzyCompare(fixture.secondButton.scale, Theme.focus.scale, 0.0001);
+        compare(fixture.secondButton.scale, 1);
         compare(fixture.secondButton.focusRing.visible, true);
         compare(fixture.firstButton.focusRing.visible, false);
         compare(activeFocusLeaves(fixture), 1);
