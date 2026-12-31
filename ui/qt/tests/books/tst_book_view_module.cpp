@@ -175,11 +175,9 @@ private slots:
         QCOMPARE(book.ruleReads, 1);
 
         reading.open();
-        QTRY_VERIFY_WITH_TIMEOUT(!book.last(u"place"_s).isEmpty(), 40000);
-
-        // The script of the book would have taken these words away.
-        const QString text = book.last(u"place"_s)[u"pages"_s][0][u"text"_s].toString();
-        QVERIFY2(text.contains(u"Fyret blinkede to gange."_s), qPrintable(text));
+        // The script of the book would have taken these words away. The first places can be of a view that still gets its size.
+        const auto text = [&book] { return book.last(u"place"_s)[u"pages"_s][0][u"text"_s].toString(); };
+        QTRY_VERIFY2_WITH_TIMEOUT(text().contains(u"Fyret blinkede to gange."_s), qPrintable(text()), 40000);
         QCOMPARE(book.asked, QStringList{u"fyr/1.xhtml"_s});
 
         const double before = position;

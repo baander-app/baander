@@ -11,7 +11,9 @@ export function readerBrowsers(name: 'reading' | 'books', port: number) {
     testMatch: '**/*.spec.ts',
     workers: 1,
     fullyParallel: false,
-    timeout: 30_000,
+    timeout: 45_000,
+    // The first page of a run waits until Vite has built its modules, which takes a busy machine longer than 5 s.
+    expect: { timeout: 15_000 },
     globalTimeout: 600_000,
     retries: 0,
     forbidOnly: !!process.env.CI,
