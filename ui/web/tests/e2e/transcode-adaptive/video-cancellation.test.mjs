@@ -52,6 +52,29 @@ test('a replacement just below twelve seconds remains in bounds', () => {
   replacementTime(data, 23.999)
   assert.equal(classifyVideoCancellations(data).length, 1)
 })
+/** The player drops a request within milliseconds, before the browser has sent it. */
+function dropAtOnce(data, seconds = 0.005) {
+  data.network[0].failed = data.cancellations[0].failed = 10 + seconds
+  data.requests.shift()
+  replacementTime({ network: data.network, requests: [undefined, data.requests[0]] }, 10.004)
+}
+test('a request that was dropped before it was sent needs no receipt, only the same segment from another rendition', () => {
+  const data = evidence()
+  dropAtOnce(data)
+  const [result] = classifyVideoCancellations(data)
+  assert.equal(result.abandoned.serverReceipt, null)
+  assert.equal(result.replacement.resource.tier, '360p')
+})
+rejects('a request that was dropped later has to have reached the server', data => dropAtOnce(data, 0.05))
+rejects('a request that was answered has to have reached the server', data => {
+  dropAtOnce(data)
+  data.network[0].status = 200
+})
+rejects('another segment does not replace one that was dropped at once', data => {
+  dropAtOnce(data)
+  data.network[1].url = mediaUrl('low', 5)
+  Object.assign(data.requests[0], { path: new URL(data.network[1].url).pathname + new URL(data.network[1].url).search, index: 5 })
+})
 rejects('overlap earlier than half a second is rejected', data => replacementTime(data, 11.499))
 rejects('the twelve-second upper boundary is exclusive', data => replacementTime(data, 24))
 rejects('a completed replacement started before the abandoned request is not a successor', data => replacementTime(data, 9.9))

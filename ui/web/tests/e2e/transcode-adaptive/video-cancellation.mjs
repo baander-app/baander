@@ -42,16 +42,24 @@ export function canDeferVideoCancellation(failure, fixture) {
   try { return videoResource(failure.url, fixture, authenticatedSet(fixture)) !== null } catch { return false }
 }
 
-function serverReceipt(transfer, resource, requests, fixture, authority, terminal) {
+function receiptsOf(transfer, resource, requests, fixture, terminal) {
   requireEvidence(Number.isFinite(transfer.wallTime) && Number.isFinite(transfer.started) && Number.isFinite(terminal)
     && terminal >= transfer.started, 'missing transfer timestamps')
   const endWall = transfer.wallTime + terminal - transfer.started
-  const matches = requests.filter(receipt => {
+  return requests.filter(receipt => {
     try {
       return new URL(receipt.path, fixture.origin).href === resource.url
         && receipt.time >= transfer.wallTime - 0.5 && receipt.time <= endWall + 0.5
     } catch { return false }
   })
+}
+
+/** The player may think better of a request before it has left the browser. The server never hears of such a one. */
+const neverSent = (transfer, receipts) => receipts.length === 0 && transfer.status === undefined
+  && transfer.failed - transfer.started < 0.05
+
+function serverReceipt(transfer, resource, requests, fixture, authority, terminal) {
+  const matches = receiptsOf(transfer, resource, requests, fixture, terminal)
   requireEvidence(matches.length === 1, 'missing or ambiguous server receipt')
   const receipt = matches[0]
   // HTTP 200 here records the fixture server's actual signature validation.
@@ -76,7 +84,10 @@ export function classifyVideoCancellations({ fixture, cancellations, network, re
       && transfer.error === 'net::ERR_ABORTED' && !transfer.blockedReason && Number.isFinite(transfer.failed)
       && failure.failed === transfer.failed && transfer.finished === undefined && (transfer.status === undefined || transfer.status === 200), 'invalid abandoned transfer')
     const source = videoResource(transfer.url, fixture, authority)
-    const sourceReceipt = serverReceipt(transfer, source, requests, fixture, authority, transfer.failed)
+    const sourceReceipt = neverSent(transfer, receiptsOf(transfer, source, requests, fixture, transfer.failed))
+      ? null : serverReceipt(transfer, source, requests, fixture, authority, transfer.failed)
+    const coversTheSame = (receipt, resource) => sourceReceipt === null ? resource.index === source.index
+      : Math.abs(receipt.segmentStart - sourceReceipt.segmentStart) < 0.05 && Math.abs(receipt.segmentEnd - sourceReceipt.segmentEnd) < 0.05
     const candidates = network.flatMap(other => {
       const resource = videoResource(other.url, fixture, authority)
       const overlap = other.started - transfer.failed
@@ -89,8 +100,7 @@ export function classifyVideoCancellations({ fixture, cancellations, network, re
         || other.fromDiskCache !== false || other.fromServiceWorker !== false || !Number.isFinite(other.bytes) || other.bytes <= 0) return []
       let receipt
       try { receipt = serverReceipt(other, resource, requests, fixture, authority, other.finished) } catch { return [] }
-      if (Math.abs(receipt.segmentStart - sourceReceipt.segmentStart) >= 0.05
-        || Math.abs(receipt.segmentEnd - sourceReceipt.segmentEnd) >= 0.05) return []
+      if (!coversTheSame(receipt, resource)) return []
       return [{ transfer: other, serverReceipt: receipt, resource, secondsFromAbort: overlap }]
     })
     requireEvidence(candidates.length === 1, 'no unique completed replacement in the authenticated native interval')
