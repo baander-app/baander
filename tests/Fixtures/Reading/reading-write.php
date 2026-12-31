@@ -10,8 +10,12 @@ declare(strict_types=1);
  *   join <public ID of the issue that stays> <that of the joined one>
  *   change-mark <member's ID> <public ID of the mark> <color>
  *   bookmark <member's ID> <public ID of the issue> <page>, without a note
+ *   report <member's ID> <public ID of the issue> <page>, observed now
+ *   mark-read <member's ID> <public ID of the title>
+ *   undo-read <member's ID> <public ID of the title> <the time of the mark>, without places
  *   take-path <library's ID> <hash of a known file> <its former path> <the path it took from another file>
- * Prints {"done": true}, or {"failed": the database error}.
+ * Prints {"done": true}, for mark-read with its "issues" and "places" and for undo-read with the "count"
+ * of issues, or {"failed": the database error}.
  */
 
 use App\Library\Application\Message\DiscoveredFile;
@@ -19,12 +23,19 @@ use App\Library\Infrastructure\Doctrine\Repository\LibraryFileIndexRepository;
 use App\Library\Infrastructure\Filesystem\LibraryMediaFiles;
 use App\Reading\Application\Command\ChangeMarkCommand;
 use App\Reading\Application\Command\JoinIssuesCommand;
+use App\Reading\Application\Command\MarkPublicationReadCommand;
+use App\Reading\Application\Command\ReportReadingPositionCommand;
 use App\Reading\Application\Command\SetBookmarkCommand;
+use App\Reading\Application\Command\UndoPublicationReadCommand;
 use App\Reading\Application\CommandHandler\ChangeMarkHandler;
 use App\Reading\Application\CommandHandler\IssueCorrection;
 use App\Reading\Application\CommandHandler\JoinIssuesHandler;
+use App\Reading\Application\CommandHandler\MarkPublicationReadHandler;
+use App\Reading\Application\CommandHandler\ReportReadingPositionHandler;
 use App\Reading\Application\CommandHandler\SetBookmarkHandler;
+use App\Reading\Application\CommandHandler\UndoPublicationReadHandler;
 use App\Reading\Application\DTO\PreparedIssueFile;
+use App\Reading\Application\Query\PublicationRead;
 use App\Reading\Application\Service\IssueCoverStore;
 use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Service\IssueNameParser;
@@ -37,6 +48,7 @@ use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
+use App\Tests\Fixtures\Reading\ListedPublications;
 use App\Tests\Fixtures\Reading\ReadableIssueCopies;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Component\Clock\NativeClock;
@@ -69,6 +81,15 @@ $write = match ($command) {
     'change-mark' => static fn () => new ChangeMarkHandler(ReadableIssueCopies::memberWrite($manager, $transaction), $marks, new NativeClock())(
         new ChangeMarkCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted(), null, $arguments[2]),
     ),
+    'report' => static fn () => new ReportReadingPositionHandler(ReadableIssueCopies::memberWrite($manager, $transaction), new ReadingPositionStore($manager), new NativeClock())(
+        new ReportReadingPositionCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted(), (int) $arguments[2], new DateTimeImmutable()),
+    ),
+    'mark-read' => static fn () => new MarkPublicationReadHandler(ListedPublications::memberWrite($manager, $transaction), new ReadingPositionStore($manager), new NativeClock())(
+        new MarkPublicationReadCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted()),
+    ),
+    'undo-read' => static fn () => new UndoPublicationReadHandler(ListedPublications::memberWrite($manager, $transaction), new ReadingPositionStore($manager), new NativeClock())(
+        new UndoPublicationReadCommand(Uuid::fromString($arguments[0]), PublicId::fromString($arguments[1]), LibraryReadScope::unrestricted(), new DateTimeImmutable($arguments[2]), []),
+    ),
     'take-path' => static fn () => $transaction->run(static function () use ($publications, $filing, $arguments): void {
         [$library, $hash, $former, $path] = $arguments;
         $publications->lockLibrary(Uuid::fromString($library));
@@ -78,8 +99,12 @@ $write = match ($command) {
 };
 
 try {
-    $write();
-    $outcome = ['done' => true];
+    $result = $write();
+    $outcome = ['done' => true] + match (true) {
+        is_int($result) => ['count' => $result],
+        $result instanceof PublicationRead => ['issues' => $result->issues, 'places' => $result->places],
+        default => [],
+    };
 } catch (DriverException $failure) {
     $outcome = ['failed' => $failure->getSQLState() . ' ' . $failure->getMessage()];
 }

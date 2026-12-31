@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Reading\Infrastructure\Doctrine\Query;
 
+use App\Activity\Application\Port\LoveKind;
+use App\Activity\Application\Port\LovePortInterface;
 use App\Reading\Application\Port\IssueDownloadPermissionInterface;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
 use App\Reading\Application\Query\IssueCopyDetail;
 use App\Reading\Application\Query\IssueDetail;
 use App\Reading\Application\Query\IssueNeighbour;
+use App\Reading\Application\Query\IssueOrder;
 use App\Reading\Application\Query\IssueReview;
 use App\Reading\Application\Query\IssueReviewReason;
 use App\Reading\Application\Query\IssueSummary;
+use App\Reading\Application\Query\PublicationOrder;
 use App\Reading\Application\Query\PublicationSummary;
 use App\Reading\Application\Query\ReadingState;
 use App\Reading\Domain\ValueObject\CopyCondition;
@@ -42,6 +46,12 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
 {
     public const string NEWEST_FIRST = 'issue.sort_date DESC NULLS LAST, issue.sort_number DESC NULLS FIRST, issue.id DESC';
+
+    /** NEWEST_FIRST from its end. */
+    private const string OLDEST_FIRST = 'issue.sort_date ASC NULLS FIRST, issue.sort_number ASC NULLS LAST, issue.id ASC';
+
+    /** More titles than a member can love by hand. */
+    private const int ALL_LOVES = 100_000;
 
     /** Whether a file of the row `issue` is there. */
     public const string PRESENT = <<<'SQL'
@@ -87,12 +97,19 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     public function __construct(
         private Connection $connection,
         private IssueDownloadPermissionInterface $downloads,
+        private LovePortInterface $loves,
     ) {
     }
 
     #[\Override]
-    public function publications(SearchOptions $options, LibraryReadScope $scope, ?Uuid $member, ?PublicId $library = null): SearchResult
-    {
+    public function publications(
+        SearchOptions $options,
+        LibraryReadScope $scope,
+        ?Uuid $member,
+        ?PublicId $library = null,
+        PublicationOrder $order = PublicationOrder::Title,
+    ): SearchResult {
+        $lovedFirst = $order === PublicationOrder::Loved && $member !== null;
         [$allowed, $present, $named] = [self::inScope($scope, 'publication'), self::PRESENT, NameConditions::ofTitle($options->getQuery())];
         $from = <<<SQL
             FROM publications publication
@@ -110,8 +127,8 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         /** @var list<PublicationRow> $rows */
         $rows = $this->rows(
             "SELECT publication.id, publication.public_id, publication.title, library.public_id AS library_public_id {$from}"
-            . ' ORDER BY publication.title, publication.public_id LIMIT :limit OFFSET :offset',
-            $parameters + self::page($options),
+            . ' ORDER BY ' . ($lovedFirst ? 'publication.id = ANY(CAST(:loved AS uuid[])) DESC, ' : '') . 'publication.title, publication.public_id LIMIT :limit OFFSET :offset',
+            $parameters + self::page($options) + ($lovedFirst ? ['loved' => '{' . implode(',', $this->loves->page($member, LoveKind::Publication, 0, self::ALL_LOVES)) . '}'] : []),
         );
 
         return SearchResult::create($this->publicationSummaries($rows, $member), $this->count($from, $parameters));
@@ -137,17 +154,24 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     }
 
     #[\Override]
-    public function issues(PublicId $publication, SearchOptions $options, LibraryReadScope $scope, ?Uuid $member): ?SearchResult
-    {
+    public function issues(
+        PublicId $publication,
+        SearchOptions $options,
+        LibraryReadScope $scope,
+        ?Uuid $member,
+        IssueOrder $order = IssueOrder::Newest,
+        bool $unreadOnly = false,
+    ): ?SearchResult {
         $result = $this->issuePage(
-            'publication.public_id = :publication AND ' . self::inScope($scope, 'issue'),
-            self::NEWEST_FIRST,
+            'publication.public_id = :publication AND ' . self::inScope($scope, 'issue') . ($unreadOnly ? ' AND reading.read_at IS NULL' : ''),
+            $order === IssueOrder::Newest ? self::NEWEST_FIRST : self::OLDEST_FIRST,
             ['publication' => $publication->toString(), 'libraries' => $scope->getLibraryIds()],
             $options,
             $member,
         );
 
-        return $result->getTotal() === 0 ? null : $result;
+        // A title of which everything is read is there and has no unread issue.
+        return $result->getTotal() === 0 && !($unreadOnly && $this->publication($publication, $scope, $member) !== null) ? null : $result;
     }
 
     #[\Override]
@@ -277,13 +301,16 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         }
         $parameters = ['publications' => array_column($publications, 'id'), 'member' => $member?->toString()];
         $counts = array_column($this->rows(
-            'SELECT issue.publication_id, count(*) AS issues, count(*) FILTER (WHERE reading.read_at IS NULL) AS unread'
+            'SELECT issue.publication_id, count(*) AS issues, count(*) FILTER (WHERE reading.read_at IS NULL) AS unread,'
+            . ' count(reading.page) FILTER (WHERE reading.read_at IS NULL) AS started'
             . ' FROM publication_issues issue'
             . ' LEFT JOIN reading_positions reading ON reading.issue_id = issue.id AND reading.user_id = :member'
             . ' WHERE issue.publication_id IN (:publications) AND ' . self::PRESENT
             . ' GROUP BY issue.publication_id',
             $parameters,
         ), null, 'publication_id');
+        $ids = array_map(static fn (array $publication): Uuid => Uuid::fromString($publication['id']), $publications);
+        $loved = $member === null ? [] : $this->loves->lovedAt($member, LoveKind::Publication, $ids);
         /** @var array<string, IssueRow> $latest */
         $latest = array_column($this->rows(
             'SELECT ' . self::ISSUE_COLUMNS . ' ' . self::ISSUES
@@ -299,6 +326,8 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             libraryPublicId: $publication['library_public_id'],
             issueCount: $counts[$publication['id']]['issues'] ?? 0,
             unreadCount: $counts[$publication['id']]['unread'] ?? 0,
+            startedCount: $counts[$publication['id']]['started'] ?? 0,
+            isLoved: isset($loved[$publication['id']]),
             latestIssue: isset($latest[$publication['id']]) ? self::issueSummary($latest[$publication['id']]) : null,
         ), $publications);
     }

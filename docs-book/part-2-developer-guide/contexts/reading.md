@@ -89,6 +89,20 @@ A report locks the member's row `FOR SHARE`, then the issue's row, then the posi
 
 [`MemberIssueWrite`](../../../src/Reading/Application/CommandHandler/MemberIssueWrite.php) is that transaction for every write of a member about an issue. It locks the account and the issue, answers 404 for an issue that the member cannot open, and hands the best copy to the write.
 
+### All issues of a title
+
+`PUT /api/reading/publications/{publicId}/read` marks the issues of a title as read that the member sees and has not read, in one transaction. [`MemberPublicationWrite`](../../../src/Reading/Application/CommandHandler/MemberPublicationWrite.php) locks the account `FOR SHARE` and the title `FOR KEY SHARE`; the issues follow `FOR KEY SHARE` and then the positions, both in the order of the issues, as in a join. Issues that are read already stay as they are, also when the member is reading them again.
+
+Every issue that is marked in this way carries the same time, to the microsecond, as its read time and as the time of its report. The answer has that time and the pages that were lost, and it is the way back: `POST …/read/undo` takes it and makes exactly the issues unread again whose two times are still that one. Where the member opened or marked an issue since, one of the times differs and the newer state stays. The server keeps no list. A row that is undone gets the time of the undoing, so that a report from before the mark, which arrives late, changes nothing.
+
+### Lists of a title
+
+`GET /api/reading/publications/{publicId}/issues` lists the newest first. `sort=date_asc` is the same order from its other end, issues without a date included. The order also decides what `previous` and `next` of an issue are, so the next row of that list is always the next issue of the reader. `unread=true` leaves out what is read. An issue that is begun is unread; one that was read and is being read again is not. A title counts both, `unreadCount` and `startedCount`, for the question that a client asks before it marks everything.
+
+### Loved titles
+
+A member's love of a title is a kind of the [loves in Activity](activity.md). `SetPublicationLoveHandler` sets and removes it through `LovePortInterface` under the locks of `MemberPublicationWrite`, and `ReadingCatalogQuery` reads it there. A title says itself whether it is loved, and `sort=loved_desc` puts the loved ones first, each part by title. The love belongs to the title and not to its name, so it stays through a rename.
+
 ## Page Marks
 
 `page_marks` holds the marks of members, each with an optional note. A mark without a passage is a bookmark, and a partial unique key allows one for each member, issue and page. A highlight has its passage besides: the text, a color, and a box for each of its lines in ten-thousandths of the page as it is drawn. The boxes fit every picture width. A page can have many highlights. A mark belongs to the issue and to a page number, not to a file, so it stays through a renamed file, another copy and a file that is away for a while. It goes with its issue. A shorter file can leave marks past the end; their page number stays as it is, and a client opens the last page for them.

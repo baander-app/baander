@@ -445,13 +445,14 @@ order. [Franchise query](src/Catalog/Infrastructure/Doctrine/Query/MemberVideoCa
 
 ### Love
 
-A member's mark on a song, album, artist or movie they can see. A member has at
+A member's mark on a song, album, artist, movie or magazine title they can see. A member has at
 most one love per item, stored with the time it was set and apart from play
 history: a member can love an item without playing it, and removing a love
 leaves the play history intact. Bånder Web calls loves Favorites and lists them
 newest first. A merge moves loves to the surviving item; deleting the item or
 the account deletes them.
 [Member love service](src/Catalog/Infrastructure/MemberLove.php),
+[loves of titles](src/Reading/Application/CommandHandler/SetPublicationLoveHandler.php),
 [love store](src/Activity/Infrastructure/Doctrine/LoveStore.php).
 
 ### Rating

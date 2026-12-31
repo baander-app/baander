@@ -42,6 +42,8 @@ final class ReadingCatalogTest extends TestCase
                 'libraryPublicId' => $library->getPublicId()->toString(),
                 'issueCount' => 3,
                 'unreadCount' => 2,
+                'startedCount' => 0,
+                'loved' => false,
                 'latestIssue' => [
                     'publicId' => $newest->getPublicId()->toString(),
                     'publication' => ['publicId' => $weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly'],

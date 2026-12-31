@@ -27,14 +27,16 @@ trait RacesReadingWrites
     /** @var array{id: Uuid, publicId: string, email: string} */
     private array $member;
 
+    private Publication $publication;
+
     /** @var array{Issue, Issue} in the order of their IDs */
     private array $issues;
 
     protected function setUp(): void
     {
         $this->setUpRace();
-        FixtureTables::copy($this->observer, ['publications', 'publication_issues', 'issue_copies', 'reading_positions', 'page_marks']);
-        foreach (['reading_positions', 'page_marks'] as $table) {
+        FixtureTables::copy($this->observer, ['publications', 'publication_issues', 'issue_copies', 'library_file_index', 'reading_positions', 'page_marks', 'publication_loves']);
+        foreach (['reading_positions', 'page_marks', 'publication_loves'] as $table) {
             $this->observer->executeStatement(
                 "ALTER TABLE {$table} ADD CONSTRAINT fk_{$table}_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE",
             );
@@ -42,9 +44,9 @@ trait RacesReadingWrites
         $this->reading = ArtistImportIdentityRace::entityManager($this->writer);
         $this->member = $this->user('Member');
         $publications = new PublicationRepository($this->reading);
-        $publication = Publication::create(Uuid::v7(), 'sample weekly', 'Sample Weekly');
-        $publications->add($publication);
-        $this->issues = [Issue::create($publication, new IssueDesignation()), Issue::create($publication, new IssueDesignation())];
+        $this->publication = Publication::create(Uuid::v7(), 'sample weekly', 'Sample Weekly');
+        $publications->add($this->publication);
+        $this->issues = [Issue::create($this->publication, new IssueDesignation()), Issue::create($this->publication, new IssueDesignation())];
         self::assertLessThan($this->issues[1]->getId()->toString(), $this->issues[0]->getId()->toString());
         array_walk($this->issues, $publications->addIssue(...));
     }

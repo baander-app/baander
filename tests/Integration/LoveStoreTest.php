@@ -63,6 +63,29 @@ final class LoveStoreTest extends TestCase
         self::assertSame([[$movie->toString(), '2026-11-01 10:00:00.123456+00']], $this->lovesOf('movie'));
     }
 
+    public function testATitleIsLovedLikeEveryOtherItem(): void
+    {
+        $title = Uuid::v7();
+        $this->entityManager->getConnection()->insert('publications', [
+            'id' => $title->toString(),
+            'public_id' => str_repeat('p', 21),
+            'library_id' => $this->library()->toString(),
+            'title_key' => 'sample weekly',
+            'title' => 'Sample Weekly',
+            'title_locked' => 'false',
+            'created_at' => '2026-11-01 10:00:00+00',
+            'updated_at' => '2026-11-01 10:00:00+00',
+        ]);
+
+        $this->loves->set($this->member, LoveKind::Publication, $title);
+
+        self::assertSame([[$title->toString(), '2026-11-01 10:00:00.123456+00']], $this->lovesOf('publication'));
+        self::assertEquals([$title], $this->loves->page($this->member, LoveKind::Publication, 0, 10));
+        self::assertSame([$title->toString()], array_keys($this->loves->lovedAt($this->member, LoveKind::Publication, [$title])));
+        $this->loves->unset($this->member, LoveKind::Publication, $title);
+        self::assertSame([], $this->lovesOf('publication'));
+    }
+
     public function testAnUnsetOfAnItemTheMemberNeverLovedDoesNothing(): void
     {
         $this->loves->unset($this->member, LoveKind::Song, $this->song());

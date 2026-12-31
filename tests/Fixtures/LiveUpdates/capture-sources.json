@@ -1630,6 +1630,20 @@
       "capture": "before-parent-delete"
     },
     {
+      "parent": "publications",
+      "child": "publication_loves",
+      "foreign_key": "publication_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "users",
+      "child": "publication_loves",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
       "parent": "tv_series",
       "child": "video_match_states",
       "foreign_key": "series_id",
@@ -3221,6 +3235,18 @@
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
       "relevant_columns": ["movie_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "publication_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/PublicationLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["publication_id", "user_id", "loved_at"],
       "excluded_columns": [],
       "families": ["activity"],
       "scope_routes": ["user"],

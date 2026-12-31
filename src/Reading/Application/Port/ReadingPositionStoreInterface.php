@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reading\Application\Port;
 
+use App\Reading\Application\Query\PublicationRead;
 use App\Reading\Application\Query\ReadingState;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
@@ -31,6 +32,13 @@ interface ReadingPositionStoreInterface
     public function holdIssue(PublicId $issue, LibraryReadScope $scope): ?Uuid;
 
     /**
+     * Holds back a deletion of the title until the open transaction ends.
+     *
+     * @return Uuid|null null when there is no such title
+     */
+    public function holdPublication(PublicId $publication): ?Uuid;
+
+    /**
      * Stores a page, or that the issue was read, unless a newer report is stored. A page keeps the
      * time at which the issue was read before.
      */
@@ -43,6 +51,18 @@ interface ReadingPositionStoreInterface
     public function markUnread(Uuid $member, Uuid $issue, DateTimeImmutable $at): void;
 
     public function find(Uuid $member, Uuid $issue): ReadingState;
+
+    /** Marks the issues of the title as read whose file is there and that the member has not read. */
+    public function markAllRead(Uuid $member, Uuid $publication, DateTimeImmutable $at): PublicationRead;
+
+    /**
+     * Takes back what markAllRead() did at the time, except where a newer report or mark is stored.
+     *
+     * @param array<string, int> $places the page to open again, by the public ID of the issue
+     *
+     * @return int how many issues are unread again
+     */
+    public function undoAllRead(Uuid $member, Uuid $publication, DateTimeImmutable $readAt, array $places, DateTimeImmutable $at): int;
 
     /** Locks the issues and then all positions in them, for a write that changes or removes the positions. */
     public function holdAll(Uuid ...$issues): void;

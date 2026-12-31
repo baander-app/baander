@@ -63,6 +63,7 @@ graph TD
     Library -->|"discovered files"| Reading
     Reading -->|"PDF programs, page pictures"| Transcode
     Reading -->|"covers"| Media
+    Reading -->|"loves of titles"| Activity
 
     Library -->|"discovered files"| SpokenAudio
     SpokenAudio -->|"length and digest of audio"| Transcode
@@ -450,6 +451,7 @@ graph TD
     Reading -->|"PDF contract<br/><small>Application</small>"| Transcode
     Reading -->|"image contract<br/><small>Application</small>"| Media
     Reading -->|"download permission<br/><small>Infrastructure</small>"| Download
+    Reading -->|"loves of titles<br/><small>Application, Infrastructure</small>"| Activity
     SpokenAudio -->|"import contract, folders of a scan, media files<br/><small>Application</small>"| Library
     SpokenAudio -->|"audio probe, audio digest<br/><small>Infrastructure</small>"| Transcode
     SpokenAudio -->|"image contract<br/><small>Application</small>"| Media

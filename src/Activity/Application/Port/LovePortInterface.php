@@ -10,9 +10,10 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 
 /**
- * A member's loves of songs, albums, artists and movies: at most one per member and item, stamped
- * with the time it was set. Catalog, which owns the items and decides what a member can see, sets,
- * unsets and lists them through this port. An item's or a member's deletion removes its loves.
+ * A member's loves of songs, albums, artists, movies and magazine titles: at most one per member and
+ * item, stamped with the time it was set. Catalog, and Reading for titles, own the items and decide
+ * what a member can see; they set, unset and list the loves through this port. An item's or a member's
+ * deletion removes its loves.
  */
 interface LovePortInterface
 {
@@ -22,7 +23,7 @@ interface LovePortInterface
      * waited for, then kept if it commits.
      *
      * The caller holds the item's row lock in the open transaction: a song FOR SHARE, an album,
-     * artist or movie FOR KEY SHARE. A merge or deletion of the item then commits first, and the
+     * artist, movie or title FOR KEY SHARE. A merge or deletion of the item then commits first, and the
      * caller finds the item gone, rather than meeting this insert in a deadlock.
      *
      * @throws NotFoundException       when the item does not exist

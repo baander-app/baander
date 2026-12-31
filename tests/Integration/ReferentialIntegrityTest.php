@@ -190,6 +190,8 @@ final class ReferentialIntegrityTest extends TestCase
         'fk_artist_loves_user_id' => 'CASCADE',
         'fk_movie_loves_movie_id' => 'CASCADE',
         'fk_movie_loves_user_id' => 'CASCADE',
+        'fk_publication_loves_publication_id' => 'CASCADE',
+        'fk_publication_loves_user_id' => 'CASCADE',
         'fk_song_loves_song_id' => 'CASCADE',
         'fk_song_loves_user_id' => 'CASCADE',
     ];

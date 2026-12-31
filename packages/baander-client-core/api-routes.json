@@ -7459,6 +7459,8 @@
           "data.title",
           "data.issueCount",
           "data.unreadCount",
+          "data.startedCount",
+          "data.loved",
           "data.latestIssue.publicId",
           "data.latestIssue.publication.publicId",
           "data.latestIssue.publication.title",
@@ -7487,6 +7489,8 @@
           "data.title",
           "data.issueCount",
           "data.unreadCount",
+          "data.startedCount",
+          "data.loved",
           "data.latestIssue.publicId",
           "data.latestIssue.publication.publicId",
           "data.latestIssue.publication.title",
@@ -7527,6 +7531,55 @@
           "meta.total"
         ],
         "404": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/reading/publications/{publicId}/read",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.readAt",
+          "data.issues",
+          "data.places.issue",
+          "data.places.page"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/reading/publications/{publicId}/read/undo",
+      "request": [
+        "readAt",
+        "places"
+      ],
+      "responses": {
+        "200": [
+          "data.issues"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/publications/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.favorited"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/publications/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.favorited"
+        ]
       }
     },
     {

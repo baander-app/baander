@@ -2198,6 +2198,22 @@ export interface ChangeMarkRequest {
   color?: ChangeMarkRequestColor;
 }
 
+export type UndoPublicationReadRequestPlacesItem = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  issue: string;
+  /** @minimum 1 */
+  page: number;
+};
+
+/**
+ * The answer to the request that marked the issues as read; further fields of it are ignored
+ */
+export interface UndoPublicationReadRequest {
+  readAt: string;
+  /** @maxItems 10000 */
+  places: UndoPublicationReadRequestPlacesItem[];
+}
+
 export interface RenamePublicationRequest {
   /** @minLength 1 */
   title: string;
@@ -9289,6 +9305,28 @@ export type MarkInIssueResource = PageMarkResource & {
   issue: MarkInIssueResourceIssue;
 };
 
+export type PublicationReadResourcePlacesItem = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  issue: string;
+  /** @minimum 1 */
+  page: number;
+};
+
+/**
+ * The issues of a title that were marked as read together. Send it back as it is to undo that
+ */
+export interface PublicationReadResource {
+  /** Names these issues; with six fractional digits, all of which count */
+  readAt: string;
+  /**
+     * How many were marked
+     * @minimum 0
+     */
+  issues: number;
+  /** The issues among them that lost their page */
+  places: PublicationReadResourcePlacesItem[];
+}
+
 /**
  * Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there
  */
@@ -9367,6 +9405,13 @@ export interface PublicationResource {
   issueCount: number;
   /** @minimum 0 */
   unreadCount: number;
+  /**
+     * The unread issues that the member began
+     * @minimum 0
+     */
+  startedCount: number;
+  /** Whether the member loves the title */
+  loved: boolean;
   latestIssue: IssueSummaryResource | null;
 }
 
@@ -15933,6 +15978,37 @@ export type GetReadingMarks200 = PaginatedResponse & {
   data: MarkInIssueResource[];
 };
 
+export type ReadingPublicationRead200 = {
+  data: PublicationReadResource;
+};
+
+export type ReadingPublicationReadUndo200Data = {
+  /** @minimum 0 */
+  issues: number;
+};
+
+export type ReadingPublicationReadUndo200 = {
+  data: ReadingPublicationReadUndo200Data;
+};
+
+export type SetPublicationLove200Data = {
+  publicationPublicId: string;
+  favorited: boolean;
+};
+
+export type SetPublicationLove200 = {
+  data: SetPublicationLove200Data;
+};
+
+export type DeletePublicationLove200Data = {
+  publicationPublicId: string;
+  favorited: boolean;
+};
+
+export type DeletePublicationLove200 = {
+  data: DeletePublicationLove200Data;
+};
+
 export type AdminReadingPublicationRename200 = {
   data: PublicationResource;
 };
@@ -15971,6 +16047,8 @@ export type ReadingPublicationIndexParams = {
    * @pattern ^[0-9a-zA-Z_-]{21}$
    */
   library?: string;
+  /** Without it by title; `loved_desc` puts the titles first that the member loves */
+  sort?: ReadingPublicationIndexSort;
   /** @minimum 1 */
   page?: number;
   /**
@@ -15979,6 +16057,14 @@ export type ReadingPublicationIndexParams = {
    */
   limit?: number;
 };
+
+export type ReadingPublicationIndexSort = typeof ReadingPublicationIndexSort[keyof typeof ReadingPublicationIndexSort];
+
+
+export const ReadingPublicationIndexSort = {
+  title_asc: 'title_asc',
+  loved_desc: 'loved_desc',
+} as const;
 
 export type ReadingPublicationIndex200 = PaginatedResponse & {
   data: PublicationResource[];
@@ -15989,6 +16075,10 @@ export type ReadingPublicationShow200 = {
 };
 
 export type ReadingPublicationIssuesParams = {
+  /** Without it the newest first; `date_asc` is the same order from its end */
+  sort?: ReadingPublicationIssuesSort;
+  /** True leaves out the issues that the member has read */
+  unread?: boolean;
   /** @minimum 1 */
   page?: number;
   /**
@@ -15997,6 +16087,14 @@ export type ReadingPublicationIssuesParams = {
    */
   limit?: number;
 };
+
+export type ReadingPublicationIssuesSort = typeof ReadingPublicationIssuesSort[keyof typeof ReadingPublicationIssuesSort];
+
+
+export const ReadingPublicationIssuesSort = {
+  date_desc: 'date_desc',
+  date_asc: 'date_asc',
+} as const;
 
 export type ReadingPublicationIssues200 = PaginatedResponse & {
   data: IssueSummaryResource[];
@@ -54040,6 +54138,315 @@ export function useGetReadingMarks<TData = Awaited<ReturnType<typeof getReadingM
 
 
 
+export const getReadingPublicationReadUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/publications/${encodeURIComponent(String(publicId))}/read`
+}
+
+/**
+ * Issues that are read already stay as they are. The answer is what undoes it.
+ * @summary Mark all issues of a publication as read
+ * @param publicId Publication public ID
+ */
+export const readingPublicationRead = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<ReadingPublicationRead200> => {
+
+  return customInstance<ReadingPublicationRead200>(getReadingPublicationReadUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getReadingPublicationReadMutationKey = () => ['readingPublicationRead'] as const;
+
+export const getReadingPublicationReadMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingPublicationRead>>, TError,ReadingPublicationReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingPublicationRead>>, TError,ReadingPublicationReadMutationVariables, TContext> => {
+
+const mutationKey = getReadingPublicationReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingPublicationRead>>, ReadingPublicationReadMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  readingPublicationRead(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingPublicationReadMutationResult = NonNullable<Awaited<ReturnType<typeof readingPublicationRead>>>
+
+    export type ReadingPublicationReadMutationError = ErrorType<ApiError>
+    export type ReadingPublicationReadMutationVariables = {
+/** Publication public ID */
+publicId: string}
+
+    /**
+ * Issues that are read already stay as they are. The answer is what undoes it.
+ * @summary Mark all issues of a publication as read
+ */
+export const useReadingPublicationRead = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingPublicationRead>>, TError,ReadingPublicationReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingPublicationRead>>,
+        TError,
+        ReadingPublicationReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingPublicationReadMutationOptions(options), queryClient);
+    }
+
+export const getReadingPublicationReadUndoUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/reading/publications/${encodeURIComponent(String(publicId))}/read/undo`
+}
+
+/**
+ * The issues that were marked together are unread again and open at their pages. An issue that the member opened or marked since keeps its newer state.
+ * @summary Undo marking all issues of a publication as read
+ * @param publicId Publication public ID
+ */
+export const readingPublicationReadUndo = async (publicId: string,
+    undoPublicationReadRequest: UndoPublicationReadRequest, options?: Parameters<typeof customInstance>[1]): Promise<ReadingPublicationReadUndo200> => {
+
+  return customInstance<ReadingPublicationReadUndo200>(getReadingPublicationReadUndoUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(undoPublicationReadRequest)
+  }
+);}
+
+
+
+
+
+export const getReadingPublicationReadUndoMutationKey = () => ['readingPublicationReadUndo'] as const;
+
+export const getReadingPublicationReadUndoMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingPublicationReadUndo>>, TError,ReadingPublicationReadUndoMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof readingPublicationReadUndo>>, TError,ReadingPublicationReadUndoMutationVariables, TContext> => {
+
+const mutationKey = getReadingPublicationReadUndoMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readingPublicationReadUndo>>, ReadingPublicationReadUndoMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  readingPublicationReadUndo(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadingPublicationReadUndoMutationResult = NonNullable<Awaited<ReturnType<typeof readingPublicationReadUndo>>>
+    export type ReadingPublicationReadUndoMutationBody = BodyType<UndoPublicationReadRequest>
+    export type ReadingPublicationReadUndoMutationError = ErrorType<ApiError | ValidationError>
+    export type ReadingPublicationReadUndoMutationVariables = {
+/** Publication public ID */
+publicId: string;data: BodyType<UndoPublicationReadRequest>}
+
+    /**
+ * The issues that were marked together are unread again and open at their pages. An issue that the member opened or marked since keeps its newer state.
+ * @summary Undo marking all issues of a publication as read
+ */
+export const useReadingPublicationReadUndo = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readingPublicationReadUndo>>, TError,ReadingPublicationReadUndoMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readingPublicationReadUndo>>,
+        TError,
+        ReadingPublicationReadUndoMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadingPublicationReadUndoMutationOptions(options), queryClient);
+    }
+
+export const getSetPublicationLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/publications/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Favorite a publication
+ * @param publicId Publication public ID
+ */
+export const setPublicationLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetPublicationLove200> => {
+
+  return customInstance<SetPublicationLove200>(getSetPublicationLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetPublicationLoveMutationKey = () => ['setPublicationLove'] as const;
+
+export const getSetPublicationLoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPublicationLove>>, TError,SetPublicationLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setPublicationLove>>, TError,SetPublicationLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetPublicationLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPublicationLove>>, SetPublicationLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setPublicationLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetPublicationLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setPublicationLove>>>
+
+    export type SetPublicationLoveMutationError = ErrorType<ApiError>
+    export type SetPublicationLoveMutationVariables = {
+/** Publication public ID */
+publicId: string}
+
+    /** @summary Favorite a publication */
+export const useSetPublicationLove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPublicationLove>>, TError,SetPublicationLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setPublicationLove>>,
+        TError,
+        SetPublicationLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetPublicationLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeletePublicationLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/publications/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Remove a publication favorite
+ * @param publicId Publication public ID
+ */
+export const deletePublicationLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeletePublicationLove200> => {
+
+  return customInstance<DeletePublicationLove200>(getDeletePublicationLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeletePublicationLoveMutationKey = () => ['deletePublicationLove'] as const;
+
+export const getDeletePublicationLoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePublicationLove>>, TError,DeletePublicationLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePublicationLove>>, TError,DeletePublicationLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeletePublicationLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePublicationLove>>, DeletePublicationLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deletePublicationLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePublicationLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deletePublicationLove>>>
+
+    export type DeletePublicationLoveMutationError = ErrorType<ApiError>
+    export type DeletePublicationLoveMutationVariables = {
+/** Publication public ID */
+publicId: string}
+
+    /** @summary Remove a publication favorite */
+export const useDeletePublicationLove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePublicationLove>>, TError,DeletePublicationLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deletePublicationLove>>,
+        TError,
+        DeletePublicationLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeletePublicationLoveMutationOptions(options), queryClient);
+    }
+
 export const getAdminReadingPublicationRenameUrl = (publicId: string,) => {
 
 
@@ -54706,7 +55113,7 @@ export const getReadingPublicationIssuesUrl = (publicId: string,
 }
 
 /**
- * @summary List the issues of a publication, newest first
+ * @summary List the issues of a publication
  * @param publicId Publication public ID
  */
 export const readingPublicationIssues = async (publicId: string,
@@ -54758,7 +55165,7 @@ export type ReadingPublicationIssuesQueryError = ErrorType<ApiError>
 
 
 /**
- * @summary List the issues of a publication, newest first
+ * @summary List the issues of a publication
  * @param publicId Publication public ID
  */
 export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
@@ -54773,7 +55180,7 @@ export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof re
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingPublicationIssues>>, TError> }
 /**
- * @summary List the issues of a publication, newest first
+ * @summary List the issues of a publication
  * @param publicId Publication public ID
  */
 export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
@@ -54788,7 +55195,7 @@ export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof re
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingPublicationIssues>>, TError> }
 /**
- * @summary List the issues of a publication, newest first
+ * @summary List the issues of a publication
  * @param publicId Publication public ID
  */
 export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(
@@ -54797,7 +55204,7 @@ export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof re
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingPublicationIssues>>, TError> }
 /**
- * @summary List the issues of a publication, newest first
+ * @summary List the issues of a publication
  * @param publicId Publication public ID
  */
 export function useReadingPublicationIssues<TData = Awaited<ReturnType<typeof readingPublicationIssues>>, TError = ErrorType<ApiError>>(

@@ -75,6 +75,7 @@ final readonly class LoveStore implements LovePortInterface
             LoveKind::Album => new MemberItemTable($this->connection(), 'album_loves', 'album_id'),
             LoveKind::Artist => new MemberItemTable($this->connection(), 'artist_loves', 'artist_id'),
             LoveKind::Movie => new MemberItemTable($this->connection(), 'movie_loves', 'movie_id'),
+            LoveKind::Publication => new MemberItemTable($this->connection(), 'publication_loves', 'publication_id'),
         };
     }
 

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Reading\Application\Port;
 
 use App\Reading\Application\Query\IssueDetail;
+use App\Reading\Application\Query\IssueOrder;
 use App\Reading\Application\Query\IssueReview;
 use App\Reading\Application\Query\IssueSummary;
+use App\Reading\Application\Query\PublicationOrder;
 use App\Reading\Application\Query\PublicationSummary;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
@@ -21,21 +23,34 @@ use App\Shared\Domain\ValueObject\LibraryReadScope;
 interface ReadingCatalogReadInterface
 {
     /**
-     * By title; every word of the query is part of the title, whichever way one spells `ø` or `é`.
+     * Every word of the query is part of the title, whichever way one spells `ø` or `é`.
      *
      * @return SearchResult its items are {@see PublicationSummary}
      */
-    public function publications(SearchOptions $options, LibraryReadScope $scope, ?Uuid $member, ?PublicId $library = null): SearchResult;
+    public function publications(
+        SearchOptions $options,
+        LibraryReadScope $scope,
+        ?Uuid $member,
+        ?PublicId $library = null,
+        PublicationOrder $order = PublicationOrder::Title,
+    ): SearchResult;
 
     /** @param bool $administered also answers a publication none of whose files is there */
     public function publication(PublicId $id, LibraryReadScope $scope, ?Uuid $member, bool $administered = false): ?PublicationSummary;
 
     /**
-     * Newest first.
+     * @param bool $unreadOnly leaves out what the member has read; an issue that is begun is unread
      *
      * @return SearchResult|null its items are {@see IssueSummary}; null when the publication is not listed
      */
-    public function issues(PublicId $publication, SearchOptions $options, LibraryReadScope $scope, ?Uuid $member): ?SearchResult;
+    public function issues(
+        PublicId $publication,
+        SearchOptions $options,
+        LibraryReadScope $scope,
+        ?Uuid $member,
+        IssueOrder $order = IssueOrder::Newest,
+        bool $unreadOnly = false,
+    ): ?SearchResult;
 
     /**
      * The issues that the query names by title and date, week or number, newest first. Every word is part

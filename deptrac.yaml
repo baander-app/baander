@@ -2244,6 +2244,7 @@ deptrac:
       - 'Shared Domain'
     'Reading Application':
       - Core
+      - 'Activity Member Mark Contract'
       - 'Library Files Discovered Contract'
       - 'Library Media Files Contract'
       - 'Library Type Contract'
@@ -2254,6 +2255,7 @@ deptrac:
       - 'Shared Application'
     'Reading Infrastructure':
       - Core
+      - 'Activity Member Mark Contract'
       - 'Download Permission Contract'
       - 'Reading Application'
       - 'Reading Domain'

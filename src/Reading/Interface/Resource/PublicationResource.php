@@ -18,9 +18,11 @@ use OpenApi\Spec as OA;
         'libraryPublicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
         'issueCount' => new OA\Schema(type: 'integer', minimum: 0),
         'unreadCount' => new OA\Schema(type: 'integer', minimum: 0),
+        'startedCount' => new OA\Schema(type: 'integer', minimum: 0, description: 'The unread issues that the member began'),
+        'loved' => new OA\Schema(type: 'boolean', description: 'Whether the member loves the title'),
         'latestIssue' => new OA\Schema(ref: IssueSummaryResource::class, nullable: true),
     ],
-    required: ['publicId', 'title', 'libraryPublicId', 'issueCount', 'unreadCount', 'latestIssue'],
+    required: ['publicId', 'title', 'libraryPublicId', 'issueCount', 'unreadCount', 'startedCount', 'loved', 'latestIssue'],
     component: 'PublicationResource',
 )]
 final class PublicationResource extends AbstractResource
@@ -38,6 +40,8 @@ final class PublicationResource extends AbstractResource
             'libraryPublicId' => $source->libraryPublicId,
             'issueCount' => $source->issueCount,
             'unreadCount' => $source->unreadCount,
+            'startedCount' => $source->startedCount,
+            'loved' => $source->isLoved,
             'latestIssue' => $source->latestIssue === null ? null : IssueSummaryResource::from($source->latestIssue),
         ];
     }

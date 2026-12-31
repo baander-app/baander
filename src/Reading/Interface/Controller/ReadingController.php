@@ -9,6 +9,8 @@ use App\Library\Application\Port\LibraryReadScopeProviderInterface;
 use App\Reading\Application\Command\ReportReadingPositionCommand;
 use App\Reading\Application\Command\SetIssueReadCommand;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
+use App\Reading\Application\Query\IssueOrder;
+use App\Reading\Application\Query\PublicationOrder;
 use App\Reading\Interface\Request\ReadingPositionRequest;
 use App\Reading\Interface\Request\SetIssueReadRequest;
 use App\Reading\Interface\Resource\IssueDetailResource;
@@ -57,6 +59,7 @@ final readonly class ReadingController
         parameters: [
             new OA\Parameter(name: 'q', in: 'query', description: 'Part of the title', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'library', in: 'query', description: 'Library public ID', schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+            new OA\Parameter(name: 'sort', in: 'query', description: 'Without it by title; `loved_desc` puts the titles first that the member loves', schema: new OA\Schema(type: 'string', enum: [PublicationOrder::class])),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 50)),
         ],
@@ -79,7 +82,7 @@ final readonly class ReadingController
             ),
             new OA\Response(
                 response: '400',
-                description: 'Invalid page, limit or library',
+                description: 'Invalid page, limit, library or order',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
@@ -92,11 +95,14 @@ final readonly class ReadingController
     #[Route('/api/reading/publications', name: 'reading_publication_index', methods: ['GET'])]
     public function publications(Request $request): JsonResponse
     {
+        $sort = QueryParameters::optionalChoice($request->query, 'sort', array_column(PublicationOrder::cases(), 'value'));
+
         return $this->page($request, $this->catalog->publications(
             self::options($request),
             $this->scopes->current(),
             $this->member(),
             QueryParameters::optionalPublicId($request->query, 'library'),
+            $sort === null ? PublicationOrder::Title : PublicationOrder::from($sort),
         ), PublicationResource::class);
     }
 
@@ -138,9 +144,11 @@ final readonly class ReadingController
     #[OA\Operation\Get(
         path: '/api/reading/publications/{publicId}/issues',
         operationId: 'readingPublicationIssues',
-        summary: 'List the issues of a publication, newest first',
+        summary: 'List the issues of a publication',
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Publication public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
+            new OA\Parameter(name: 'sort', in: 'query', description: 'Without it the newest first; `date_asc` is the same order from its end', schema: new OA\Schema(type: 'string', enum: [IssueOrder::class])),
+            new OA\Parameter(name: 'unread', in: 'query', description: 'True leaves out the issues that the member has read', schema: new OA\Schema(type: 'boolean', default: false)),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'limit', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 100, default: 50)),
         ],
@@ -163,7 +171,7 @@ final readonly class ReadingController
             ),
             new OA\Response(
                 response: '400',
-                description: 'Invalid page or limit',
+                description: 'Invalid page, limit, order or filter',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
@@ -181,7 +189,15 @@ final readonly class ReadingController
     #[Route('/api/reading/publications/{publicId}/issues', name: 'reading_publication_issues', methods: ['GET'])]
     public function issues(string $publicId, Request $request): JsonResponse
     {
-        $issues = $this->catalog->issues(PublicId::fromString($publicId), self::options($request), $this->scopes->current(), $this->member());
+        $sort = QueryParameters::optionalChoice($request->query, 'sort', array_column(IssueOrder::cases(), 'value'));
+        $issues = $this->catalog->issues(
+            PublicId::fromString($publicId),
+            self::options($request),
+            $this->scopes->current(),
+            $this->member(),
+            $sort === null ? IssueOrder::Newest : IssueOrder::from($sort),
+            unreadOnly: QueryParameters::optionalBoolean($request->query, 'unread') === true,
+        );
 
         return $issues === null ? $this->notFound() : $this->page($request, $issues, IssueSummaryResource::class);
     }

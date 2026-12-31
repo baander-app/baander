@@ -10,4 +10,7 @@ enum LoveKind
     case Album;
     case Artist;
     case Movie;
+
+    /** A magazine or newspaper title of Reading. */
+    case Publication;
 }
