@@ -65,6 +65,23 @@ demuxer aiff
 # image file demuxer.
 demuxer webvtt
 demuxer image2
+# The page of a comic is a picture in one of these formats, or an AVIF file, which
+# the mov demuxer reads.
+demuxer jpeg_pipe
+demuxer png_pipe
+demuxer gif
+demuxer webp_pipe
+demuxer bmp_pipe
+demuxer tiff_pipe
+demuxer jpegxl_pipe
+decoder mjpeg
+decoder png
+decoder gif
+decoder webp
+decoder bmp
+decoder tiff
+decoder libjxl
+decoder libdav1d
 # The measure of how a song sounds reads a small spectrogram.
 filter showspectrumpic
 # The keyframe listing of a copied video stream sends its key packets through

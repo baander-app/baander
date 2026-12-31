@@ -80,6 +80,10 @@ notices belonging to bundled or installed dependencies.
   The copyright files stay at `/usr/share/doc/tesseract-ocr/copyright`,
   `/usr/share/doc/tesseract-ocr-eng/copyright` with the other languages beside it, and
   `/usr/share/doc/libleptonica6/copyright`. [Runtime image](Dockerfile)
+- The images carry Debian's `libarchive13t64` (BSD-2-Clause, with parts under similar
+  terms), unchanged. Bånder's own program `baander-comic` links to it to open the archives
+  of comics. The copyright file stays at `/usr/share/doc/libarchive13t64/copyright`.
+  [Comic reader](packages/baander-disc-runtime/src/comic.c) · [Runtime image](Dockerfile)
 - The application and worker images build Swoole 6.2.4 (Apache-2.0) from its PECL
   release with the patches in [docker/swoole/patches/](docker/swoole/patches/), each
   of which states what it changes. [Swoole stage](Dockerfile)

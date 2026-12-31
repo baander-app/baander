@@ -473,7 +473,8 @@ folder and looks for its `AACS` entries, so the whole folder is readable. Each
 `--write` names a directory the command writes into. Paths are absolute, with at
 least one `--read` and at most eight of each option. The program is
 `/usr/bin/ffmpeg`, `/usr/bin/ffprobe` or one of the
-[PDF programs](#confined-pdf-programs). Invalid arguments return status 2.
+[programs for documents](#confined-programs-for-documents). Invalid arguments return
+status 2.
 
 The mode closes inherited descriptors above standard error. It opens each read path
 with `openat2` and `RESOLVE_NO_SYMLINKS`: the caller passes the canonical path the
@@ -512,19 +513,28 @@ confinement failure also returns 1.
 [Command confinement](src/command_confinement.h) ·
 [Landlock](https://docs.kernel.org/userspace-api/landlock.html)
 
-## Confined PDF programs
+## Confined programs for documents
 
 Poppler's `/usr/bin/pdfinfo`, `/usr/bin/pdftotext` and `/usr/bin/pdftoppm` parse a PDF
 that anyone may have written, and `/usr/bin/tesseract` reads the picture of one of its
-pages. They run through the same mode under tighter rules:
+pages. `/usr/bin/baander-comic` opens a [comic](#comics). They run through the same mode
+under tighter rules:
 
 ```sh
 baander-disc-menu confine --read "/library/Sample Weekly 52.pdf" --write /tmp/scratch -- \
   /usr/bin/pdftoppm -jpeg -f 1 -l 8 "/library/Sample Weekly 52.pdf" /tmp/scratch/page
 ```
 
-The read path must be a regular file, the document or, for Tesseract, the picture; a
-folder is refused. The ruleset grants:
+With `--document` as the first option, FFmpeg and ffprobe run under these rules too: for
+the picture of a page, which the comic decides, instead of a disc.
+
+```sh
+baander-disc-menu confine --document --read /tmp/scratch/7 --write /tmp/scratch -- \
+  /usr/bin/ffmpeg -f jpeg_pipe -i /tmp/scratch/7 … /tmp/scratch/page-7.jpg
+```
+
+The read path must be a regular file, the document or the picture; a folder is refused.
+The ruleset grants:
 
 | Path | Access |
 | --- | --- |
@@ -536,7 +546,8 @@ folder is refused. The ruleset grants:
 
 The system paths are those that Debian's programs opened in the CI image. Inside the
 domain the mode sets two limits that the program cannot raise: 512 MiB of private memory
-(`RLIMIT_DATA`) and 16 MiB for each file it writes (`RLIMIT_FSIZE`). It then installs the
+(`RLIMIT_DATA`) and 16 MiB for each file it writes (`RLIMIT_FSIZE`), or 64 MiB for the
+comic reader, whose pages can be large PNG files. It then installs the
 [syscall filter](src/confinement.h) of the disc runtimes, which refuses sockets of every
 family, connections and new processes. Landlock alone leaves pathname Unix sockets, UDP
 and new processes open, and before ABI 4 TCP as well. The mode sets no time limit; the
@@ -546,6 +557,39 @@ at niceness 19, the lowest CPU priority.
 The exit status alone does not show that a run reached the memory limit. When `pdftoppm`
 gets no memory for a page, it writes a picture of one pixel, prints `Out of memory` and
 exits with 0.
+
+## Comics
+
+A comic is a ZIP, RAR, 7-Zip or TAR archive with a picture for each page. `baander-comic`
+reads it with [libarchive](https://libarchive.org/), whose development files the build
+needs (`libarchive-dev` in Debian).
+
+```sh
+baander-comic list ARCHIVE FILE
+baander-comic extract ARCHIVE DIRECTORY BYTES RANGES
+```
+
+`list` writes a line for each file of the archive: its number among all entries, its size
+or `-1` where the archive does not say it, and its name in hexadecimal digits. `extract`
+writes the entries of the given numbers, such as `3,7-12`, as files that are named by
+their number, each with its first `BYTES` bytes or, for `0`, whole. A name from the archive
+never becomes a path, an argument or a line of the output, so an entry named
+`../../etc/passwd` is a page like any other. Links and folders are left out. A name in a
+known encoding is printed as UTF-8, and any other one as its bytes.
+
+A damaged entry keeps the bytes that came before the fault, and the next one is read when
+libarchive can go on. A cut archive lists what stands before the cut.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | The archive cannot be read, or not to the last wanted entry |
+| 2 | Invalid arguments |
+| 3 | The archive needs a password |
+| 4 | It has more than 100,000 entries |
+| 5 | A file could not be written |
+
+[Comic reader](src/comic.c) · [Comic checks](tests/comic_test.c)
 
 ## Checks
 
@@ -559,13 +603,16 @@ and a seccomp filter simulates a kernel without Landlock. Given the built binary
 and an installed FFmpeg, the checks also convert a raw frame under the real mode
 and refuse a linked input and an output outside the write directory.
 
-`head` stands in for the PDF programs. It reads its document and is refused a second
+`head` stands in for the programs for documents. It reads its document and is refused a second
 file, `/etc/passwd` and its own `/proc` entries; a link and a folder are refused as the
 document. A confined process then tries a socket of every family in four types, a
 connection to a listening Unix socket in its own write directory and a new process. All
 are refused, under the kernel's Landlock version and under ABI 3, which has no network
-rules. Another process exceeds the memory limit and the file size limit. This package
-builds before Poppler and Tesseract are installed, so an application test runs them
-under the mode.
-[Application test](../../tests/Integration/Transcode/PopplerDocumentTest.php) ·
+rules. Another process exceeds the memory limit and the file size limit, and `truncate`
+the larger one of a program that has its own. `cat` reads `/etc/passwd` as a program for
+discs and is refused it with `--document`. This package builds before Poppler and Tesseract
+are installed, so application tests run them, and FFmpeg on the pages of comics, under the
+mode.
+[PDF test](../../tests/Integration/Transcode/PopplerDocumentTest.php) ·
+[Comic test](../../tests/Integration/Transcode/ComicArchiveTest.php) ·
 [Command checks](tests/command_confinement_test.c)

@@ -234,8 +234,8 @@ RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yqq -o=Dpkg::Use-Pty=0 /tmp/libbluray-package/libbluray2_*.deb && \
     rm -rf /var/lib/apt/lists/* /tmp/libbluray-package
 
-# Build the disc metadata reader and the DVD and Blu-ray menu runtime against
-# the same libraries as the worker.
+# Build the disc metadata reader, the DVD and Blu-ray menu runtime and the comic
+# reader against the same libraries as the worker.
 FROM base AS builder-disc-probe
 # The development package is the rebuild's, so the checks below compile and run
 # against the patched library, not Debian's.
@@ -243,7 +243,7 @@ COPY --from=builder-libbluray /opt/baander/libbluray-packages/libbluray-dev_*.de
 RUN set -xe && \
     DEBIAN_FRONTEND=noninteractive apt-get update -qq && \
     DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
-        g++ libdvdnav-dev libdvdread-dev pkg-config zlib1g-dev /tmp/libbluray-package/libbluray-dev_*.deb && \
+        g++ libarchive-dev libdvdnav-dev libdvdread-dev pkg-config zlib1g-dev /tmp/libbluray-package/libbluray-dev_*.deb && \
     rm -rf /var/lib/apt/lists/* /tmp/libbluray-package
 COPY packages/baander-disc-runtime /usr/src/baander-disc-runtime
 RUN make -C /usr/src/baander-disc-runtime OUTPUT=/opt/baander/bin/baander-disc-probe check
@@ -630,8 +630,9 @@ RUN set -xe && \
         mesa-va-drivers \
         vainfo && \
     # pdfinfo, pdftotext and pdftoppm, and Tesseract with the languages in which file names are read.
-    # All of them run under baander-disc-menu alone.
+    # libarchive reads comics for baander-comic. All of them run under baander-disc-menu alone.
     DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
+        libarchive13t64 \
         poppler-utils \
         tesseract-ocr tesseract-ocr-eng tesseract-ocr-dan tesseract-ocr-deu tesseract-ocr-nor tesseract-ocr-swe && \
     rm -rf /var/lib/apt/lists/* && \
@@ -639,7 +640,7 @@ RUN set -xe && \
 
 # The disc binaries land ahead of the gates: the disc library gate resolves
 # their libbluray.so.2 together with FFmpeg's.
-COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /opt/baander/bin/baander-disc-menu /usr/bin/
+COPY --from=builder-disc-probe /opt/baander/bin/baander-disc-probe /opt/baander/bin/baander-disc-menu /opt/baander/bin/baander-comic /usr/bin/
 
 # The project FFmpeg must list every accelerator and hardware encoder the
 # application can select, and the DVD and Blu-ray title inputs, and resolve all

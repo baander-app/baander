@@ -7,6 +7,8 @@ CPPFLAGS += $(shell $(PKG_CONFIG) --cflags dvdread libbluray)
 LDLIBS += $(shell $(PKG_CONFIG) --libs dvdread libbluray)
 MENU_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags dvdnav dvdread libbluray zlib)
 MENU_LDLIBS = $(shell $(PKG_CONFIG) --libs dvdnav dvdread libbluray zlib) -pthread
+COMIC_CPPFLAGS = $(shell $(PKG_CONFIG) --cflags libarchive)
+COMIC_LDLIBS = $(shell $(PKG_CONFIG) --libs libarchive)
 MENU_SOURCES = src/menu.cpp src/bluray_menu.cpp
 MENU_HEADERS = src/confinement.h src/command_confinement.h src/dvd_chain.h src/overlay.h src/spu.h src/protocol.h src/menu_protocol.h src/bluray_menu.h \
 	src/bluray_overlay.h src/bluray_confinement.h src/bluray_read_budget.h
@@ -34,9 +36,10 @@ ifndef OUTPUT
 $(error Set OUTPUT to a binary path in caller-owned scratch)
 endif
 MENU_OUTPUT ?= $(dir $(OUTPUT))baander-disc-menu
+COMIC_OUTPUT ?= $(dir $(OUTPUT))baander-comic
 
 .PHONY: all check bluray-fixture-check
-all: $(OUTPUT) $(MENU_OUTPUT)
+all: $(OUTPUT) $(MENU_OUTPUT) $(COMIC_OUTPUT)
 
 $(OUTPUT): src/probe.c src/confinement.h src/dvd_chain.h
 	mkdir -p "$(dir $(OUTPUT))"
@@ -48,10 +51,18 @@ $(MENU_OUTPUT): $(MENU_SOURCES) $(MENU_HEADERS)
 	$(CXX) $(MENU_CPPFLAGS) -DBAANDER_BLURAY_TITLE_SECONDS=$(BLURAY_TITLE_SECONDS) $(CXXFLAGS) $(HARDENING_CXXFLAGS) \
 		-std=c++26 -Wall -Wextra -Werror $(MENU_SOURCES) -o "$@" $(LDFLAGS) $(HARDENING_LDFLAGS) $(MENU_LDLIBS)
 
+$(COMIC_OUTPUT): src/comic.c
+	mkdir -p "$(dir $(COMIC_OUTPUT))"
+	$(CC) $(COMIC_CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=gnu11 -Wall -Wextra -Werror $< -o "$@" \
+		$(LDFLAGS) $(HARDENING_LDFLAGS) $(COMIC_LDLIBS)
+
 # BLURAY_FIXTURES names a directory with the generated hdmv, popup, bdj and
 # bdj-probe fixtures; without it the check runs only the self-contained checks.
 check: all $(if $(BLURAY_FIXTURES),bluray-fixture-check)
-	bash tests/hardening_check.sh "$(OUTPUT)" "$(MENU_OUTPUT)"
+	bash tests/hardening_check.sh "$(OUTPUT)" "$(MENU_OUTPUT)" "$(COMIC_OUTPUT)"
+	$(CC) $(COMIC_CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=gnu11 -Wall -Wextra -Werror tests/comic_test.c \
+		-o "$(COMIC_OUTPUT)-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(COMIC_LDLIBS)
+	"$(COMIC_OUTPUT)-test" "$(COMIC_OUTPUT)"
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(HARDENING_CFLAGS) -std=c11 -Wall -Wextra -Werror tests/probe_test.c \
 		-o "$(OUTPUT)-test" $(LDFLAGS) $(HARDENING_LDFLAGS) $(LDLIBS)
 	"$(OUTPUT)-test"

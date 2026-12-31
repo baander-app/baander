@@ -765,12 +765,13 @@ int main(int argc, char **argv)
     if (argc > 1 && std::strcmp(argv[1], "bluray") == 0) return baander::disc::runBlurayMenu(argc, argv);
     if (argc > 1 && std::strcmp(argv[1], "confine") == 0) {
         static const command_program programs[] = {
-            {"/usr/bin/ffmpeg", COMMAND_DISC, 0},
-            {"/usr/bin/ffprobe", COMMAND_DISC, 0},
-            {"/usr/bin/pdfinfo", COMMAND_PDF, 0},
-            {"/usr/bin/pdftotext", COMMAND_PDF, 0},
-            {"/usr/bin/pdftoppm", COMMAND_PDF, 0},
-            {"/usr/bin/tesseract", COMMAND_PDF, 1},
+            {"/usr/bin/ffmpeg", COMMAND_DISC, 0, 0},
+            {"/usr/bin/ffprobe", COMMAND_DISC, 0, 0},
+            {"/usr/bin/pdfinfo", COMMAND_DOCUMENT, 0, 0},
+            {"/usr/bin/pdftotext", COMMAND_DOCUMENT, 0, 0},
+            {"/usr/bin/pdftoppm", COMMAND_DOCUMENT, 0, 0},
+            {"/usr/bin/tesseract", COMMAND_DOCUMENT, 1, 0},
+            {"/usr/bin/baander-comic", COMMAND_DOCUMENT, 0, COMMAND_COMIC_FILE_BYTES},
         };
         return command_run(argc, argv, programs, sizeof(programs) / sizeof(programs[0]));
     }

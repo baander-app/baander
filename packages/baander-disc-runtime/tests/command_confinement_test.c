@@ -15,12 +15,13 @@
 
 /* The checks run the confine mode with a shell and cat in place of FFmpeg, so writes,
  * renames and executions can be tried from inside the domain, and with head in place of a
- * PDF program. */
+ * program for a document. */
 static const struct command_program test_programs[] = {
-    {"/usr/bin/sh", COMMAND_DISC, 0},
-    {"/usr/bin/cat", COMMAND_DISC, 0},
-    {"/usr/bin/head", COMMAND_PDF, 0},
-    {"/usr/bin/nice", COMMAND_PDF, 1},
+    {"/usr/bin/sh", COMMAND_DISC, 0, 0},
+    {"/usr/bin/cat", COMMAND_DISC, 0, 0},
+    {"/usr/bin/head", COMMAND_DOCUMENT, 0, 0},
+    {"/usr/bin/nice", COMMAND_DOCUMENT, 1, 0},
+    {"/usr/bin/truncate", COMMAND_DOCUMENT, 0, COMMAND_DOCUMENT_FILE_BYTES * 2},
 };
 
 static char root[] = "/tmp/baander-command-confinement-XXXXXX";
@@ -232,7 +233,7 @@ static void check_replaced_backup(void)
     pid_t child = fork();
     if (child == 0) {
         const char *reads[] = {backup};
-        if (command_confine(landlock_abi(), COMMAND_DISC, reads, 1, NULL, 0)) _exit(120);
+        if (command_confine(landlock_abi(), COMMAND_DISC, reads, 1, NULL, 0, 0)) _exit(120);
         char byte = 0;
         if (write(ready[1], &byte, 1) != 1 || read(swapped[0], &byte, 1) != 1) _exit(121);
         errno = 0;
@@ -270,7 +271,7 @@ static void check_process_boundary(int abi)
     pid_t child = fork();
     if (child == 0) {
         const char *reads[] = {backup};
-        if (command_confine(abi, COMMAND_DISC, reads, 1, NULL, 0)) _exit(120);
+        if (command_confine(abi, COMMAND_DISC, reads, 1, NULL, 0, 0)) _exit(120);
         int client = socket(AF_INET, SOCK_STREAM, 0);
         errno = 0;
         if (abi >= 4 && (client < 0 || connect(client, (struct sockaddr *)&loopback, sizeof(loopback)) != -1 || errno != EACCES)) _exit(121);
@@ -292,9 +293,9 @@ static void check_process_boundary(int abi)
     assert(close(tcp) == 0 && close(abstract) == 0);
 }
 
-/* A PDF program reads its document and none of the files, settings and process entries
+/* A program for a document reads it and none of the files, settings and process entries
  * around it. */
-static void check_pdf_reads(void)
+static void check_document_reads(void)
 {
     char output[64];
     const char *document[] = {"--read", member, "--write", out, "--", "/usr/bin/head", member, NULL};
@@ -325,8 +326,8 @@ static int listen_at(const char *path, struct sockaddr_un *name)
 
 /* The socket of the native execution daemon is a pathname socket, which no Landlock rule
  * covers. With ABI 3, which knows no network rules either, the syscall filter alone
- * stands between a PDF program and every socket. */
-static void check_pdf_boundary(int abi)
+ * stands between a program for a document and every socket. */
+static void check_document_boundary(int abi)
 {
     struct sockaddr_un name;
     int server = listen_at(format("%s/daemon.sock", out), &name);
@@ -336,7 +337,7 @@ static void check_pdf_boundary(int abi)
         int opened = socket(AF_UNIX, SOCK_STREAM, 0);
         if (connect(unconfined, (struct sockaddr *)&name, sizeof(name)) != 0) _exit(120);
         const char *reads[] = {member}, *writes[] = {out};
-        if (command_confine(abi, COMMAND_PDF, reads, 1, writes, 1)) _exit(121);
+        if (command_confine(abi, COMMAND_DOCUMENT, reads, 1, writes, 1, 0)) _exit(121);
         errno = 0;
         if (connect(opened, (struct sockaddr *)&name, sizeof(name)) != -1 || errno != EPERM) _exit(122);
         const int types[] = {SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET};
@@ -360,6 +361,35 @@ static void check_pdf_boundary(int abi)
     assert(close(server) == 0 && unlink(name.sun_path) == 0);
 }
 
+/* A program for discs that gets a picture is held to the rules for documents. */
+static void check_document_mode(void)
+{
+    char output[64];
+    const char *as_disc[] = {"--read", member, "--", "/usr/bin/cat", "/etc/passwd", NULL};
+    assert(run(NULL, as_disc, NULL, 0, -1) == 0);
+    const char *as_document[] = {COMMAND_DOCUMENT_OPTION, "--read", member, "--write", out, "--", "/usr/bin/cat", member, NULL};
+    assert(run(NULL, as_document, output, sizeof(output), -1) == 0 && strcmp(output, "disc") == 0);
+    const char *settings[] = {COMMAND_DOCUMENT_OPTION, "--read", member, "--write", out, "--", "/usr/bin/cat", "/etc/passwd", NULL};
+    assert(run(NULL, settings, output, sizeof(output), -1) != 0 && output[0] == '\0');
+    const char *folder[] = {COMMAND_DOCUMENT_OPTION, "--read", backup, "--write", out, "--", "/usr/bin/cat", member, NULL};
+    assert(run(NULL, folder, output, sizeof(output), -1) == 1 && output[0] == '\0');
+    const char *second_process[] = {COMMAND_DOCUMENT_OPTION, "--read", member, "--write", out, "--", "/usr/bin/sh", "-c", "/usr/bin/cat /dev/null; exit 0", NULL};
+    assert(run(NULL, second_process, NULL, 0, -1) != 0);
+    const char *misplaced[] = {"--read", member, COMMAND_DOCUMENT_OPTION, "--write", out, "--", "/usr/bin/cat", member, NULL};
+    assert(run(NULL, misplaced, NULL, 0, -1) == 2);
+}
+
+/* `truncate` stands in for the program whose files may be larger. */
+static void check_file_limit(void)
+{
+    char *file = format("%s/sparse", out);
+    const char *fitting[] = {"--read", member, "--write", out, "--", "/usr/bin/truncate", "-s", "20M", file, NULL};
+    assert(run(NULL, fitting, NULL, 0, -1) == 0);
+    const char *beyond[] = {"--read", member, "--write", out, "--", "/usr/bin/truncate", "-s", "33M", file, NULL};
+    assert(run(NULL, beyond, NULL, 0, -1) == 128 + SIGXFSZ);
+    assert(unlink(file) == 0);
+}
+
 /* Without a command `nice` prints its own niceness. */
 static void check_background(void)
 {
@@ -368,21 +398,21 @@ static void check_background(void)
     assert(run(NULL, arguments, output, sizeof(output), -1) == 0 && strcmp(output, "19\n") == 0);
 }
 
-static void check_pdf_limits(void)
+static void check_document_limits(void)
 {
     const char *file = format("%s/large", out);
     pid_t child = fork();
     if (child == 0) {
         const char *reads[] = {member}, *writes[] = {out};
-        if (command_confine(landlock_abi(), COMMAND_PDF, reads, 1, writes, 1)) _exit(120);
+        if (command_confine(landlock_abi(), COMMAND_DOCUMENT, reads, 1, writes, 1, 0)) _exit(120);
         const struct rlimit larger = {RLIM_INFINITY, RLIM_INFINITY};
         if (setrlimit(RLIMIT_DATA, &larger) == 0 || setrlimit(RLIMIT_FSIZE, &larger) == 0) _exit(121);
-        void *fitting = mmap(NULL, COMMAND_PDF_DATA_BYTES / 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        void *beyond = mmap(NULL, COMMAND_PDF_DATA_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        void *fitting = mmap(NULL, COMMAND_DOCUMENT_DATA_BYTES / 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        void *beyond = mmap(NULL, COMMAND_DOCUMENT_DATA_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (fitting == MAP_FAILED || beyond != MAP_FAILED) _exit(122);
         int file_fd = open(file, O_WRONLY | O_CREAT | O_EXCL, 0600);
-        if (file_fd < 0 || ftruncate(file_fd, COMMAND_PDF_FILE_BYTES) != 0) _exit(123);
-        ftruncate(file_fd, COMMAND_PDF_FILE_BYTES + 1) == 0 ? _exit(124) : _exit(125);
+        if (file_fd < 0 || ftruncate(file_fd, COMMAND_DOCUMENT_FILE_BYTES) != 0) _exit(123);
+        ftruncate(file_fd, COMMAND_DOCUMENT_FILE_BYTES + 1) == 0 ? _exit(124) : _exit(125);
     }
     assert(exit_status(child) == 128 + SIGXFSZ);
     assert(unlink(file) == 0);
@@ -394,10 +424,10 @@ static void check_binary(const char *binary)
 {
     const char *only_media[] = {"--read", backup, "--", "/usr/bin/sh", "-c", "exit 7", NULL};
     assert(run(binary, only_media, NULL, 0, -1) == 2);
-    /* Refusing a folder, which FFmpeg may read, shows that the binary knows the PDF programs. */
-    const char *const pdf_programs[] = {"/usr/bin/pdfinfo", "/usr/bin/pdftotext", "/usr/bin/pdftoppm", "/usr/bin/tesseract"};
-    for (size_t index = 0; index < sizeof(pdf_programs) / sizeof(pdf_programs[0]); ++index) {
-        const char *folder[] = {"--read", backup, "--write", out, "--", pdf_programs[index], "-v", NULL};
+    /* Refusing a folder, which FFmpeg may read, shows that the binary knows the programs for documents. */
+    const char *const programs[] = {"/usr/bin/pdfinfo", "/usr/bin/pdftotext", "/usr/bin/pdftoppm", "/usr/bin/tesseract", "/usr/bin/baander-comic"};
+    for (size_t index = 0; index < sizeof(programs) / sizeof(programs[0]); ++index) {
+        const char *folder[] = {"--read", backup, "--write", out, "--", programs[index], "-v", NULL};
         assert(run(binary, folder, NULL, 0, -1) == 1);
     }
     if (access("/usr/bin/ffmpeg", X_OK) != 0) {
@@ -463,11 +493,13 @@ int main(int argc, char **argv)
     check_missing_landlock("/usr/bin/head", "-c4", member);
     check_replaced_backup();
     check_process_boundary(abi);
-    check_pdf_reads();
-    check_pdf_boundary(3);
-    check_pdf_boundary(abi);
+    check_document_reads();
+    check_document_boundary(3);
+    check_document_boundary(abi);
+    check_document_mode();
+    check_file_limit();
     check_background();
-    check_pdf_limits();
+    check_document_limits();
     if (argc == 2) check_binary(argv[1]);
     if (abi < 4) puts("Landlock ABI below 4: TCP refusal not checked");
     if (abi < 6) puts("Landlock ABI below 6: signal and abstract socket scoping not checked");
