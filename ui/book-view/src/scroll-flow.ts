@@ -44,6 +44,7 @@ export class ScrollFlow implements Flow {
   private exact = 0
   private saying: ReturnType<typeof setTimeout> | undefined
   private finishMove: (() => void) | null = null
+  private readonly listening = new AbortController()
   sight: Sight | null = null
   anchor: Place | null = null
 
@@ -63,7 +64,7 @@ export class ScrollFlow implements Flow {
     this.scroller.dataset.scroller = ''
     this.strip.style.position = 'relative'
     this.scroller.append(this.strip)
-    this.scroller.addEventListener('scroll', () => this.onScroll())
+    this.scroller.addEventListener('scroll', () => this.onScroll(), { signal: this.listening.signal })
     host.stage.append(this.scroller)
   }
 
@@ -436,6 +437,8 @@ export class ScrollFlow implements Flow {
   mend(): void {}
 
   dispose(): void {
+    // An event can still be on its way, and the sheets belong to another flow by then.
+    this.listening.abort()
     clearTimeout(this.saying)
     this.finishMove?.()
     this.pending = null

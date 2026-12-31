@@ -85,6 +85,22 @@ test.describe('a section on its way', () => {
     })
   }
 
+  test('scrolling text that is gone lets go of nothing that the pages load', async ({ page }) => {
+    const reader = new Reader(page)
+    const release = await reader.hold('9.xhtml')
+    await reader.open(book([STORY, WILD, ARABIC, SHORT], { look: SCROLL }))
+    await reader.forget()
+    await page.evaluate(look => {
+      const scroller = document.querySelector('[data-scroller]')
+      window.send({ type: 'go', to: { section: 9, character: 0 } })
+      window.send({ type: 'look', look })
+      // WebKit still says that text has scrolled after it has been taken out of the page.
+      scroller?.dispatchEvent(new Event('scroll'))
+    }, LOOK)
+    release()
+    await expect.poll(async () => (await reader.events('place')).at(-1)?.start).toEqual({ section: 9, character: 0 })
+  })
+
   for (const look of [LOOK, SCROLL]) {
     test(`an address with a section that is not there opens the book at its start, with ${look.flow}`, async ({ page }) => {
       const reader = new Reader(page)
