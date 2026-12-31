@@ -127,8 +127,9 @@ class PlaybackServiceTest {
         assertEquals(1.5, shown.music?.rate)
 
         runBlocking { app.running.client.perform("spoken.returnToMusic") }
-        until("the song") { title == "gold-60" }
-        assertFalse("The song waits.", shown.wants)
+        // The move from one player to the other counts as wanted while it runs.
+        until("the song, which waits") { title == "gold-60" && !shown.wants }
+        assertFalse(isPlaying)
         press("PLAY")
         until("the music") { isPlaying && title == "gold-60" }
         assertEquals(1.0, shown.music?.rate)

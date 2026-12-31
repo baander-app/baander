@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
@@ -213,12 +212,15 @@ class ReaderOnDeviceTest {
     fun aLongPressSelectsAWordThatAColorHighlights() = open {
         val here = "Page 5 of $PAGES"
         compose.waitUntil("the words", 20_000) { server.requests.any { it.url.encodedPath.endsWith("/pages/5/words") } }
-        // The core knows them a moment later.
-        repeat(5) {
-            if (isThere("Copy")) return@repeat
-            pages(here).performTouchInput { longClick(onTheWord(), durationMillis = 1_000) }
+        // The core knows them a moment later. It measures how long the finger rests, so the time between the two has to pass.
+        for (attempt in 1..5) {
+            pages(here).performTouchInput { down(onTheWord()) }
+            Thread.sleep(800)
+            pages(here).performTouchInput { up() }
             Thread.sleep(500)
+            if (isThere("Copy")) break
         }
+        compose.waitUntil("the bar", 10_000) { isThere("Green highlight") }
         compose.onNodeWithContentDescription("Green highlight").performClick()
         compose.waitUntil("the highlight", 10_000) { highlight != null }
         assertTrue(highlight, "\"text\":\"harbour\"" in highlight!! && "\"color\":\"green\"" in highlight!!)
