@@ -8,9 +8,11 @@ use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPageSize;
+use App\Transcode\Application\Port\Pdf\PdfPageWords;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
@@ -197,6 +199,35 @@ final class PopplerDocumentTest extends TestCase
         } finally {
             new Filesystem()->remove($folder);
         }
+    }
+
+    #[TestWith([1, 'Error opening data file /usr/share/tesseract-ocr/5/tessdata/dan.traineddata', PdfOutcome::LimitReached])]
+    #[TestWith([128 + SIGSEGV, '', PdfOutcome::LimitReached])]
+    #[TestWith([1, 'Confined media command failed: the syscall filter could not be installed: Invalid argument', PdfOutcome::ConfinementUnavailable])]
+    public function testAFailureOfTheRecognitionIsNoDamageOfThePage(int $exitCode, string $error, PdfOutcome $expected): void
+    {
+        $answers = [
+            'pdfinfo' => ['exitCode' => 0, 'stdout' => "\nPages: 1\nPage 1 size: 595 x 842 pts\nPage 1 rot: 0\n", 'stderr' => ''],
+            'pdftoppm' => ['exitCode' => 0, 'stdout' => '', 'stderr' => ''],
+            'tesseract' => ['exitCode' => $exitCode, 'stdout' => '', 'stderr' => $error],
+        ];
+        $program = '';
+        $client = $this->createStub(NativeExecutionClientInterface::class);
+        $client->method('submit')->willReturnCallback(static function (array $command) use (&$program): NativeExecutionHandle {
+            $program = $command[array_search('--', $command, true) + 1];
+            if ($program === 'pdftoppm') {
+                file_put_contents(array_last($command) . '.pgm', "P5\n1653 2339\n255\n");
+            }
+
+            return new NativeExecutionHandle(str_repeat('a', 64), 1);
+        });
+        $client->method('inspect')->willReturnCallback(static function () use (&$program, $answers): array {
+            return ['state' => 'exited'] + $answers[$program];
+        });
+        $client->method('release')->willReturn(true);
+        ProcessExecutor::configureNativeExecution($client);
+
+        self::assertEquals(new PdfPageWords($expected), new PopplerDocument()->recognize('/media/Sample Weekly 52.pdf', 1));
     }
 
     /** Lets every run of pdftotext write the text. */

@@ -10,13 +10,14 @@ use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPages;
 use App\Transcode\Application\Port\Pdf\PdfPageSize;
+use App\Transcode\Application\Port\Pdf\PdfPageWords;
 use App\Transcode\Application\Port\Pdf\PdfText;
 use App\Transcode\Infrastructure\FFmpeg\LocalProcessTimeoutException;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Storage\WorkerOwnedTree;
 use RuntimeException;
 
-/** Runs Poppler's pdfinfo, pdftotext and pdftoppm under the disc runtime's `confine` mode. */
+/** Runs Poppler's pdfinfo, pdftotext and pdftoppm, and Tesseract, under the disc runtime's `confine` mode. */
 final readonly class PopplerDocument implements PdfDocumentPortInterface
 {
     /** In one run, a manual of 383 pages took 24.6 of the 30 seconds. */
@@ -42,6 +43,17 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
 
     /** The launcher limits the size of each file and not their number. Eight pictures at that limit take half of this. */
     private const int SCRATCH_BYTES = 256 * 1024 ** 2;
+
+    /** Tesseract finds 2 percent more words at 300 dots per inch, and takes a fifth longer. */
+    private const int RECOGNITION_DPI = 200;
+
+    /** A byte each in a grey picture, whose file the launcher limits to 16 MiB. A larger page is drawn smaller. */
+    private const int RECOGNITION_PIXELS = 15_000_000;
+
+    /** The slowest of 60 magazine pages took 18 seconds beside eleven others. */
+    private const int RECOGNITION_SECONDS = 120;
+
+    private const string LANGUAGES = 'dan+eng+deu+nor+swe';
 
     private const int KILLED = 128 + SIGKILL;
 
@@ -194,6 +206,60 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
         return PlacedWords::each($file, $first, $last, self::sizes($reports[0]), $keep) ? PdfOutcome::Done : PdfOutcome::Damaged;
     }
 
+    public function recognize(string $path, int $page): PdfPageWords
+    {
+        return self::inScratch(function (string $scratch) use ($path, $page): PdfPageWords {
+            $range = ['-f', (string) $page, '-l', (string) $page];
+            $info = $this->run($path, $scratch, ['pdfinfo', ...$range, $path]);
+            $outcome = self::outcome($info);
+            $size = self::sizes($info['output'])[0] ?? null;
+            if ($outcome !== PdfOutcome::Done || $size === null) {
+                return new PdfPageWords($outcome === PdfOutcome::Done ? PdfOutcome::Damaged : $outcome);
+            }
+            $dpi = self::recognitionDpi($size);
+            $picture = $scratch . '/page.pgm';
+            $outcome = self::outcome($this->run($path, $scratch, [
+                'pdftoppm', ...self::asSeen((int) round($size->width / 72 * $dpi)), '-gray', '-singlefile', ...$range, $path, $scratch . '/page',
+            ]));
+            if ($outcome !== PdfOutcome::Done) {
+                return new PdfPageWords($outcome);
+            }
+            [$width, $height] = self::greySize($picture);
+            $outcome = self::outcome($this->run($picture, $scratch, [
+                'tesseract', $picture, $scratch . '/words', '-l', self::LANGUAGES, '--dpi', (string) (int) round($dpi), '--psm', '3', 'tsv',
+            ], seconds: self::RECOGNITION_SECONDS));
+
+            return match ($outcome) {
+                PdfOutcome::Done => new PdfPageWords($outcome, RecognizedWords::read($scratch . '/words.tsv', $width, $height)),
+                // The server drew the picture, so what fails here says nothing about the page.
+                PdfOutcome::Damaged => new PdfPageWords(PdfOutcome::LimitReached),
+                default => new PdfPageWords($outcome),
+            };
+        });
+    }
+
+    private static function recognitionDpi(PdfPageSize $size): float
+    {
+        // A document can state sides whose product is zero.
+        $pixels = max(1.0, $size->width * $size->height * (self::RECOGNITION_DPI / 72) ** 2);
+
+        return self::RECOGNITION_DPI * min(1.0, sqrt(self::RECOGNITION_PIXELS / $pixels));
+    }
+
+    /**
+     * The width and height that a grey picture of pdftoppm states in its first lines.
+     *
+     * @return array{int, int}
+     */
+    private static function greySize(string $picture): array
+    {
+        if (preg_match('/^P5\n(\d+) (\d+)\n255\n/', (string) @file_get_contents($picture, length: 32), $size) !== 1) {
+            throw new RuntimeException('The picture of a page is missing.');
+        }
+
+        return [(int) $size[1], (int) $size[2]];
+    }
+
     /**
      * Stops the program when `$continue` says so or its scratch folder passes the limit.
      *
@@ -202,14 +268,14 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
      *
      * @return array{code: int, output: string, error: string}
      */
-    private function run(string $path, string $scratch, array $command, ?callable $continue = null): array
+    private function run(string $path, string $scratch, array $command, ?callable $continue = null, ?int $seconds = null): array
     {
         $follow = static fn(): bool => WorkerOwnedTree::bytes($scratch, self::SCRATCH_BYTES) <= self::SCRATCH_BYTES
             && ($continue === null || $continue());
         try {
             return ProcessExecutor::exec(
                 [NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', '--read', $path, '--write', $scratch, '--', ...$command],
-                $this->timeoutSeconds,
+                $seconds ?? $this->timeoutSeconds,
                 $follow,
             );
         } catch (LocalProcessTimeoutException $timeout) {
@@ -263,6 +329,15 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
         return str_replace("\0", '', mb_scrub($page, 'UTF-8')) |> trim(...);
     }
 
+    /** @return non-empty-list<string> */
+    private static function drawing(string $path, int $first, int $last, int $width, string $directory): array
+    {
+        return [
+            'pdftoppm', ...self::asSeen($width), '-jpeg', '-jpegopt', 'quality=80',
+            '-f', (string) $first, '-l', (string) $last, $path, $directory . '/page',
+        ];
+    }
+
     /**
      * The crop box and the page's turn decide what a reader sees; without the two options pdftoppm draws
      * the printer's margin too and measures the width of a turned page along its height. Annotations stay
@@ -270,12 +345,9 @@ final readonly class PopplerDocument implements PdfDocumentPortInterface
      *
      * @return non-empty-list<string>
      */
-    private static function drawing(string $path, int $first, int $last, int $width, string $directory): array
+    private static function asSeen(int $width): array
     {
-        return [
-            'pdftoppm', '-hide-annotations', '-cropbox', '-scale-dimension-before-rotation', '-scale-to-x', (string) $width, '-scale-to-y', '-1',
-            '-jpeg', '-jpegopt', 'quality=80', '-f', (string) $first, '-l', (string) $last, $path, $directory . '/page',
-        ];
+        return ['-hide-annotations', '-cropbox', '-scale-dimension-before-rotation', '-scale-to-x', (string) $width, '-scale-to-y', '-1'];
     }
 
     /**

@@ -8,7 +8,7 @@ use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
 /**
  * The commands the native execution daemon runs: FFmpeg or ffprobe, bare or under the disc runtime's
- * `confine` mode, and Poppler's PDF programs under that mode alone. The mode holds a command whose
+ * `confine` mode, and Poppler's PDF programs and Tesseract under that mode alone. The mode holds a command whose
  * input is a disc backup in a Landlock domain that reads only beneath the backup, because FFmpeg's DVD
  * demuxer and Blu-ray protocol open the backup's members by name and follow symbolic links. A PDF
  * program, whose memory faults a document can reach, also gets a syscall filter and resource limits.
@@ -26,10 +26,14 @@ final class NativeMediaCommand
      */
     public const int BACKGROUND_NICENESS = 19;
 
-    /** The environment of a command, which replaces the worker's and with it the worker's credentials. */
-    public const array ENVIRONMENT = ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C'];
+    /**
+     * The environment of a command, which replaces the worker's and with it the worker's credentials.
+     * Of the programs only Tesseract reads the OpenMP limit, which keeps it to one thread.
+     */
+    public const array ENVIRONMENT = ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C', 'OMP_THREAD_LIMIT' => '1'];
 
-    private const array PDF_PROGRAMS = ['pdfinfo', 'pdftotext', 'pdftoppm'];
+    /** Tesseract is one of them: it reads the picture of a page, which the document decides. */
+    private const array PDF_PROGRAMS = ['pdfinfo', 'pdftotext', 'pdftoppm', 'tesseract'];
 
     /** The launcher's limit on read paths and on write directories. */
     private const int CONFINED_PATHS = 8;
@@ -133,6 +137,7 @@ final class NativeMediaCommand
             'pdfinfo', '/usr/bin/pdfinfo' => '/usr/bin/pdfinfo',
             'pdftotext', '/usr/bin/pdftotext' => '/usr/bin/pdftotext',
             'pdftoppm', '/usr/bin/pdftoppm' => '/usr/bin/pdftoppm',
+            'tesseract', '/usr/bin/tesseract' => '/usr/bin/tesseract',
             default => throw new NativeExecutionException('Native executable is not allowed.', false),
         };
     }

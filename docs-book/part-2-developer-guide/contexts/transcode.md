@@ -108,7 +108,7 @@ This context defines the following port interfaces, among others:
 | `TranscodeStreamingPortInterface` | Streaming segment delivery to clients |
 | `StreamAuthPortInterface` | Stream signing/authentication |
 | `AudioRenditionPortInterface` | Cached on-the-fly audio transcoding of a track to a format and bitrate; published to Media through the `Transcode Audio Rendition Contract` Deptrac layer with `AudioRenditionFormat`, `AudioRenditionFailedException` and `TranscodeSettingDefinitions` |
-| `PdfDocumentPortInterface` | Page sizes, text, a cover, page pictures and words with their places of an untrusted PDF, from Poppler's programs under the [disc runtime's confinement](../../../packages/baander-disc-runtime/README.md#confined-pdf-programs); published through the `Transcode PDF Contract` Deptrac layer. Every answer carries a `PdfOutcome`. `LimitReached` stands for a run past its time, memory or file size or past 256 MiB in its scratch folder, a document of more than 10,000 pages, text past 8 MiB or five minutes, a cover of more than 10 million pixels and a page picture of more than 50 million |
+| `PdfDocumentPortInterface` | Page sizes, text, a cover, page pictures and words with their places of an untrusted PDF, and the words that Tesseract reads from the picture of a page, from Poppler's programs and Tesseract under the [disc runtime's confinement](../../../packages/baander-disc-runtime/README.md#confined-pdf-programs); published through the `Transcode PDF Contract` Deptrac layer. Every answer carries a `PdfOutcome`. `LimitReached` stands for a run past its time, memory or file size or past 256 MiB in its scratch folder, a document of more than 10,000 pages, text past 8 MiB or five minutes, a cover of more than 10 million pixels and a page picture of more than 50 million |
 | `PagePicturesInterface` | The picture of one PDF page at a width of 1,600 or 2,400 pixels, or of 240 for an overview, drawn on request; see [Page Pictures](#page-pictures). In the same Deptrac layer |
 | `PageWordsInterface` | The words of one PDF page with their boxes, lines and blocks, read on request; see [Page Words](#page-words). In the same Deptrac layer |
 
@@ -237,6 +237,26 @@ A batch holds 50 pages. `pdfinfo` gives the sizes of its pages and `pdftotext -b
 All words of a run are ready at its end. The page that a reader waits for therefore has a run of its own before that for the rest of the batch, and a page that no program can read fails the batch without taking the words of the requested one along. A page without words has a file with an empty list, and is not read again.
 
 In 55 magazines, `pdftotext` took 0.2 seconds for 50 pages, 0.4 at most. The middle page has 316 words, which take 2.6 KB, and the fullest 3,407 with 18 KB.
+
+### Recognized Words
+
+`PdfDocumentPortInterface::recognize()` answers the same for a page whose text the file does not hold. `pdftoppm` draws the page as a grey picture of 200 dots per inch, with the options of the page pictures, so that the boxes fit the page as readers see it; a page of more than 15 million pixels is drawn smaller, because the launcher limits a written file to 16 MiB. Tesseract reads the picture under the same `confine` mode, with the picture as its one file and the scratch folder to write to. The launcher starts it at niceness 19, and `OMP_THREAD_LIMIT` keeps it to one thread. `RecognizedWords` reads its table and leaves out words of which the program is less than 60 percent sure.
+
+A failure of Tesseract is answered as a limit and not as a damaged page: the server drew the picture, so the fault is seldom in the document.
+
+Nothing is queued or cached here. The caller, [Reading](reading.md#recognized-pages), stores the words, which take seconds to make.
+
+These figures decided the settings. The first four rows compare words of three letters or more with the text layer of 48 magazine pages, one of which stands upside down and is not read; Tesseract 5.5.0 ran on one thread per page, twelve pages at a time on 16 threads:
+
+| Resolution and languages | Found | Right | Seconds for the middle page |
+|--------------------------|-------|-------|-----------------------------|
+| 300 dpi, Danish and English | 90.7 % | 94.4 % | 5.1 |
+| 200 dpi, Danish and English | 89.1 % | 94.1 % | 4.2 |
+| 200 dpi, Danish | 90.1 % | 95.9 % | 3.8 |
+| 200 dpi, all five languages | 90.1 % | 94.6 % | 5.4 |
+| The same without the upside-down page, words of 60 percent and more | 91.3 % | 95.6 % | |
+
+Of 60 pages without any text, 33 have more than 100 words, and the slowest took 18 seconds. On 60 pages with 1 to 40 words in their text layer, Tesseract found no more than the layer has. Memory stayed below 200 MB.
 
 ## Domain Events
 

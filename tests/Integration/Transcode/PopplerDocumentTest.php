@@ -7,17 +7,22 @@ namespace App\Tests\Integration\Transcode;
 use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPageSize;
+use App\Transcode\Application\Port\Pdf\PdfPageWords;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use GdImage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 
-/** Runs the image's Poppler under the image's launcher, as a queue worker does. */
+/** Runs the image's Poppler and Tesseract under the image's launcher, as a queue worker does. */
 final class PopplerDocumentTest extends TestCase
 {
     private const array TEXTS = ['alpha', 'LØRDAG (bravo)', 'charlie'];
+
+    /** 170 of them, so that the product of two sides is below what a float can hold. */
+    private const string ZEROS = '00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000';
 
     private string $folder;
 
@@ -128,6 +133,50 @@ final class PopplerDocumentTest extends TestCase
         );
 
         self::assertSame([null, []], [$outcome, $kept]);
+    }
+
+    #[TestWith([''])]
+    #[TestWith(['/CropBox [40 600 500 800]'])]
+    public function testTheWordsOfAPictureAreRecognizedWhereTheyAreDrawn(string $pageEntries): void
+    {
+        $placed = [
+            ['Venstre', 60, 700, [0.0, 0.0, 0.0]], ['spalte', 140, 700, [0.0, 0.0, 0.0]], ['Rødgrød', 60, 670, [0.0, 0.0, 0.0]],
+            ['Anden', 330, 700, [0.0, 0.0, 0.0]], ['kolonne', 400, 700, [0.0, 0.0, 0.0]], ['fløde', 330, 670, [0.0, 0.0, 0.0]],
+        ];
+        $path = $this->pdf(SamplePdf::placed($placed, $pageEntries));
+
+        $read = new PopplerDocument()->recognize($path, 1);
+
+        self::assertSame(PdfOutcome::Done, $read->outcome);
+        $stored = array_column($this->words($path, 1, 1)[1], null, 'text');
+        self::assertEqualsCanonicalizing(['Venstre', 'spalte', 'Rødgrød', 'Anden', 'kolonne', 'fløde'], array_column($read->words, 'text'));
+        foreach ($read->words as $word) {
+            foreach ($word['box'] as $edge => $at) {
+                // The box of a word in the file reaches as high and low as its font, the recognized one as its letters.
+                self::assertEqualsWithDelta($stored[$word['text']]['box'][$edge], $at, $edge % 2 === 0 ? 40 : 350, $word['text']);
+            }
+        }
+    }
+
+    /** Two meters square, which are 15,748 pixels a side at 200 dots per inch; a strip on which Tesseract fails; and sides whose product is zero. */
+    #[TestWith(['5669 5669', PdfOutcome::Done])]
+    #[TestWith(['1 100000', PdfOutcome::LimitReached])]
+    #[TestWith(['0.'.self::ZEROS.'1 0.'.self::ZEROS.'1', null])]
+    public function testAPageOfAnUnusualSizeEndsWithinTheLimits(string $size, ?PdfOutcome $expected): void
+    {
+        $path = $this->pdf(SamplePdf::placed([['Venstre', 60, 700, [0.0, 0.0, 0.0]]], '/MediaBox [0 0 ' . $size . ']'));
+
+        $outcome = new PopplerDocument()->recognize($path, 1)->outcome;
+
+        self::assertContains($outcome, $expected === null ? [PdfOutcome::Done, PdfOutcome::Damaged, PdfOutcome::LimitReached] : [$expected]);
+    }
+
+    public function testAPageWithoutWordsHasNoneAndAMissingPageIsDamaged(): void
+    {
+        $path = $this->pdf(SamplePdf::document(['', 'alpha'], 'autumn'));
+
+        self::assertEquals(new PdfPageWords(PdfOutcome::Done), new PopplerDocument()->recognize($path, 1));
+        self::assertSame(PdfOutcome::Damaged, new PopplerDocument()->recognize($path, 3)->outcome);
     }
 
     public function testAPageKeepsItsPlaceWhenAFontMapsAGlyphToAFormFeedOrNul(): void
@@ -284,7 +333,7 @@ final class PopplerDocumentTest extends TestCase
             putenv('BAANDER_TEST_CREDENTIAL');
         }
 
-        self::assertSame("PATH=/usr/bin:/bin\0LANG=C\0LC_ALL=C\0", $environment);
+        self::assertSame("PATH=/usr/bin:/bin\0LANG=C\0LC_ALL=C\0OMP_THREAD_LIMIT=1\0", $environment);
     }
 
     /** @return array<int, list<array{text: string, box: array{int, int, int, int}, line: int, block: int}>> by page */

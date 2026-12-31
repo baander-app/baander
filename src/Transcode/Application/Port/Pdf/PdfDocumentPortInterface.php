@@ -61,4 +61,14 @@ interface PdfDocumentPortInterface
      * @throws RuntimeException
      */
     public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome;
+
+    /**
+     * The words that can be seen on a page, read from a picture of it: for a page whose text the file does not
+     * hold. Danish, English, German, Norwegian and Swedish are known. Some words are wrong or missing. Takes
+     * seconds, and runs at the lowest priority; a slow server gets two minutes for the words. `LimitReached` also
+     * says that the program failed on the picture, which another attempt can change.
+     *
+     * @throws RuntimeException
+     */
+    public function recognize(string $path, int $page): PdfPageWords;
 }

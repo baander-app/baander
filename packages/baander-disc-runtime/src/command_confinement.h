@@ -2,7 +2,7 @@
 #define BAANDER_DISC_COMMAND_CONFINEMENT_H
 
 /* Runs one command on untrusted input inside a Landlock domain: FFmpeg or ffprobe on a
- * disc backup, or a PDF program on one document.
+ * disc backup, or a PDF program on one document or on the picture of one page.
  * FFmpeg's DVD demuxer and Blu-ray protocol open disc members by name and follow
  * symbolic links. Landlock checks each open against the hierarchy of the inode the
  * name resolves to, so a member replaced by a link that leaves the pinned backup is
@@ -43,11 +43,15 @@
 #define COMMAND_PDF_DATA_BYTES (512UL << 20)
 #define COMMAND_PDF_FILE_BYTES (16UL << 20)
 
+#define COMMAND_BACKGROUND_NICENESS 19
+
 enum command_input { COMMAND_DISC, COMMAND_PDF };
 
 struct command_program {
     const char *path;
     enum command_input input;
+    /* Whether nobody waits for the program, so that it runs at the lowest CPU priority. */
+    int background;
 };
 
 /* What FFmpeg, its libraries and the VA-API drivers open besides the backup and the
@@ -79,7 +83,8 @@ static const struct command_system_path command_disc_paths[] = {
 
 /* What pdfinfo, pdftotext and pdftoppm open besides the document and the scratch folder,
  * traced in the CI image: the programs, libraries, encodings and fonts under /usr, the
- * linker cache, and fontconfig's configuration and cache. */
+ * linker cache, and fontconfig's configuration and cache. Tesseract has its language data
+ * under /usr and needs no more than they do. */
 static const struct command_system_path command_pdf_paths[] = {
     {"/usr", COMMAND_READ | LANDLOCK_ACCESS_FS_EXECUTE},
     {"/etc/ld.so.cache", COMMAND_READ},
@@ -275,6 +280,11 @@ static int command_run(int argc, char **argv, const struct command_program *prog
     if (!program) return command_usage(argv[0]);
     if (syscall(SYS_close_range, 3U, UINT_MAX, 0) != 0) {
         fprintf(stderr, "Confined media command failed: inherited descriptors could not be closed\n");
+        return 1;
+    }
+    /* Before the filter, which refuses setpriority. */
+    if (program->background && setpriority(PRIO_PROCESS, 0, COMMAND_BACKGROUND_NICENESS) != 0) {
+        fprintf(stderr, "Confined media command failed: the priority could not be lowered: %s\n", strerror(errno));
         return 1;
     }
     const char *failure = command_confine(landlock_abi(), program->input, reads, read_count, writes, write_count);

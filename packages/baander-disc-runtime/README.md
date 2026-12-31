@@ -515,18 +515,20 @@ confinement failure also returns 1.
 ## Confined PDF programs
 
 Poppler's `/usr/bin/pdfinfo`, `/usr/bin/pdftotext` and `/usr/bin/pdftoppm` parse a PDF
-that anyone may have written, so they run through the same mode under tighter rules:
+that anyone may have written, and `/usr/bin/tesseract` reads the picture of one of its
+pages. They run through the same mode under tighter rules:
 
 ```sh
 baander-disc-menu confine --read "/library/Sample Weekly 52.pdf" --write /tmp/scratch -- \
   /usr/bin/pdftoppm -jpeg -f 1 -l 8 "/library/Sample Weekly 52.pdf" /tmp/scratch/page
 ```
 
-The read path must be a regular file; a folder is refused. The ruleset grants:
+The read path must be a regular file, the document or, for Tesseract, the picture; a
+folder is refused. The ruleset grants:
 
 | Path | Access |
 | --- | --- |
-| The document | Read |
+| The document or the picture | Read |
 | The write directory | Read, list, write, truncate, create and remove regular files |
 | `/usr` | Read, list and execute |
 | `/etc/ld.so.cache`, `/etc/fonts`, `/var/cache/fontconfig` | Read and list |
@@ -538,7 +540,8 @@ domain the mode sets two limits that the program cannot raise: 512 MiB of privat
 [syscall filter](src/confinement.h) of the disc runtimes, which refuses sockets of every
 family, connections and new processes. Landlock alone leaves pathname Unix sockets, UDP
 and new processes open, and before ABI 4 TCP as well. The mode sets no time limit; the
-caller ends a run that takes too long.
+caller ends a run that takes too long. Nobody waits for Tesseract, so the mode starts it
+at niceness 19, the lowest CPU priority.
 
 The exit status alone does not show that a run reached the memory limit. When `pdftoppm`
 gets no memory for a page, it writes a picture of one pixel, prints `Out of memory` and
@@ -562,7 +565,7 @@ document. A confined process then tries a socket of every family in four types, 
 connection to a listening Unix socket in its own write directory and a new process. All
 are refused, under the kernel's Landlock version and under ABI 3, which has no network
 rules. Another process exceeds the memory limit and the file size limit. This package
-builds before Poppler is installed, so an application test runs Poppler itself under the
-mode.
+builds before Poppler and Tesseract are installed, so an application test runs them
+under the mode.
 [Application test](../../tests/Integration/Transcode/PopplerDocumentTest.php) ·
 [Command checks](tests/command_confinement_test.c)

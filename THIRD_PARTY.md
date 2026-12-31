@@ -73,6 +73,13 @@ notices belonging to bundled or installed dependencies.
   [poppler](https://packages.debian.org/source/trixie/poppler). Distribution review covers
   the programs and their corresponding source.
   [Runtime image](Dockerfile)
+- The images carry Debian's `tesseract-ocr` with its library `libtesseract5` (Apache-2.0),
+  its language data for Danish, English, German, Norwegian and Swedish and for the
+  direction of a page (Apache-2.0), and the library `libleptonica6` (BSD-2-Clause), all
+  unchanged. Bånder runs `tesseract` as a separate program and links to neither library.
+  The copyright files stay at `/usr/share/doc/tesseract-ocr/copyright`,
+  `/usr/share/doc/tesseract-ocr-eng/copyright` with the other languages beside it, and
+  `/usr/share/doc/libleptonica6/copyright`. [Runtime image](Dockerfile)
 - The application and worker images build Swoole 6.2.4 (Apache-2.0) from its PECL
   release with the patches in [docker/swoole/patches/](docker/swoole/patches/), each
   of which states what it changes. [Swoole stage](Dockerfile)

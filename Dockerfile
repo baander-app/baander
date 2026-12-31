@@ -629,9 +629,11 @@ RUN set -xe && \
         libdrm2 \
         mesa-va-drivers \
         vainfo && \
-    # pdfinfo, pdftotext and pdftoppm, which run under baander-disc-menu alone.
+    # pdfinfo, pdftotext and pdftoppm, and Tesseract with the languages in which file names are read.
+    # All of them run under baander-disc-menu alone.
     DEBIAN_FRONTEND=noninteractive apt-get install -yqq --no-install-recommends -o=Dpkg::Use-Pty=0 \
-        poppler-utils && \
+        poppler-utils \
+        tesseract-ocr tesseract-ocr-eng tesseract-ocr-dan tesseract-ocr-deu tesseract-ocr-nor tesseract-ocr-swe && \
     rm -rf /var/lib/apt/lists/* && \
     apt-get clean
 

@@ -17,9 +17,10 @@
  * renames and executions can be tried from inside the domain, and with head in place of a
  * PDF program. */
 static const struct command_program test_programs[] = {
-    {"/usr/bin/sh", COMMAND_DISC},
-    {"/usr/bin/cat", COMMAND_DISC},
-    {"/usr/bin/head", COMMAND_PDF},
+    {"/usr/bin/sh", COMMAND_DISC, 0},
+    {"/usr/bin/cat", COMMAND_DISC, 0},
+    {"/usr/bin/head", COMMAND_PDF, 0},
+    {"/usr/bin/nice", COMMAND_PDF, 1},
 };
 
 static char root[] = "/tmp/baander-command-confinement-XXXXXX";
@@ -359,6 +360,14 @@ static void check_pdf_boundary(int abi)
     assert(close(server) == 0 && unlink(name.sun_path) == 0);
 }
 
+/* Without a command `nice` prints its own niceness. */
+static void check_background(void)
+{
+    char output[64];
+    const char *arguments[] = {"--read", member, "--write", out, "--", "/usr/bin/nice", NULL};
+    assert(run(NULL, arguments, output, sizeof(output), -1) == 0 && strcmp(output, "19\n") == 0);
+}
+
 static void check_pdf_limits(void)
 {
     const char *file = format("%s/large", out);
@@ -386,7 +395,7 @@ static void check_binary(const char *binary)
     const char *only_media[] = {"--read", backup, "--", "/usr/bin/sh", "-c", "exit 7", NULL};
     assert(run(binary, only_media, NULL, 0, -1) == 2);
     /* Refusing a folder, which FFmpeg may read, shows that the binary knows the PDF programs. */
-    const char *const pdf_programs[] = {"/usr/bin/pdfinfo", "/usr/bin/pdftotext", "/usr/bin/pdftoppm"};
+    const char *const pdf_programs[] = {"/usr/bin/pdfinfo", "/usr/bin/pdftotext", "/usr/bin/pdftoppm", "/usr/bin/tesseract"};
     for (size_t index = 0; index < sizeof(pdf_programs) / sizeof(pdf_programs[0]); ++index) {
         const char *folder[] = {"--read", backup, "--write", out, "--", pdf_programs[index], "-v", NULL};
         assert(run(binary, folder, NULL, 0, -1) == 1);
@@ -457,6 +466,7 @@ int main(int argc, char **argv)
     check_pdf_reads();
     check_pdf_boundary(3);
     check_pdf_boundary(abi);
+    check_background();
     check_pdf_limits();
     if (argc == 2) check_binary(argv[1]);
     if (abi < 4) puts("Landlock ABI below 4: TCP refusal not checked");

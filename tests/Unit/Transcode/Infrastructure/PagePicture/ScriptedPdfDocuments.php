@@ -8,6 +8,7 @@ use App\Transcode\Application\Port\Pdf\PdfCover;
 use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Application\Port\Pdf\PdfPages;
+use App\Transcode\Application\Port\Pdf\PdfPageWords;
 use App\Transcode\Application\Port\Pdf\PdfText;
 use Closure;
 use LogicException;
@@ -77,6 +78,12 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
         }
 
         return PdfOutcome::Done;
+    }
+
+    #[\Override]
+    public function recognize(string $path, int $page): PdfPageWords
+    {
+        throw new LogicException('Not scripted.');
     }
 
     /** Every page has its number as its only word, except those of `$empty`. */

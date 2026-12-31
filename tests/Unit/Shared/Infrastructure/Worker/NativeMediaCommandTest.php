@@ -46,6 +46,16 @@ final class NativeMediaCommandTest extends TestCase
         );
     }
 
+    public function testTesseractReadsAPictureInItsScratchFolder(): void
+    {
+        self::assertSame(
+            [self::LAUNCHER, 'confine', '--read', '/scratch/pages/page.pgm', '--write', '/scratch/pages', '--',
+                '/usr/bin/tesseract', '/scratch/pages/page.pgm', '/scratch/pages/words', 'tsv'],
+            NativeMediaCommand::admit([self::LAUNCHER, 'confine', '--read', '/scratch/pages/page.pgm', '--write', '/scratch/pages', '--',
+                'tesseract', '/scratch/pages/page.pgm', '/scratch/pages/words', 'tsv']),
+        );
+    }
+
     /** @param non-empty-list<string> $argv */
     #[DataProvider('refusedCommands')]
     public function testOtherCommandsAreRefusedWithCertainty(array $argv): void
@@ -81,6 +91,7 @@ final class NativeMediaCommandTest extends TestCase
         yield 'an unconfined page count' => [['pdfinfo', '/media/Sample Weekly 52.pdf']];
         yield 'an unconfined text extraction' => [['/usr/bin/pdftotext', '/media/Sample Weekly 52.pdf', '/scratch/pages/text']];
         yield 'unconfined page pictures' => [['pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/pages/page']];
+        yield 'an unconfined recognition' => [['tesseract', '/scratch/pages/page.pgm', '/scratch/pages/words', 'tsv']];
         yield 'a PDF program from another folder' => [[self::LAUNCHER, 'confine', ...$document, ...$scratch, '--', '/usr/local/bin/pdfinfo', '-v']];
         yield 'a PDF program with a second document' => [[self::LAUNCHER, 'confine', ...$document, '--read', '/media/Sample Weekly 51.pdf', ...$scratch, '--', 'pdfinfo', '-v']];
         yield 'a PDF program with a second folder' => [[self::LAUNCHER, 'confine', ...$document, ...$scratch, '--write', '/cache', '--', 'pdfinfo', '-v']];
