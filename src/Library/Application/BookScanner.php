@@ -63,6 +63,8 @@ final class BookScanner
             fn (): bool => $this->fileIndex->findIndexedPathsByLibrary($library->getId()) !== [],
         );
         $books = array_filter($scan->sources, static fn (MediaFile $file): bool => $file->isBook());
+        // The first of two files with one text gives the book its details, whatever order the file system lists them in.
+        usort($books, static fn (MediaFile $one, MediaFile $other): int => strcmp($one->getRelativePath(), $other->getRelativePath()));
         $pdfFiles = count(array_filter($scan->sources, static fn (MediaFile $file): bool => $file->getExtension() === 'pdf'));
         $this->logger->info('Starting book library scan', [
             'library' => $library->getSlug()->toString(),
