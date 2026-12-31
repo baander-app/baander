@@ -28,7 +28,7 @@ final class PagePictureBatchEntity
     #[ORM\Column(name: 'source_modified_at', type: 'bigint')]
     private int $sourceModifiedAt;
 
-    /** Null for a batch that reads the words of its pages. */
+    /** Null for a batch that reads the words of its pages or prepares a book; the key tells them apart. */
     #[ORM\Column(name: 'width', type: 'integer', nullable: true)]
     private ?int $width;
 

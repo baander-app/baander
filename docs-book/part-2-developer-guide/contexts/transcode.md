@@ -112,6 +112,8 @@ This context defines the following port interfaces, among others:
 | `ComicArchivePortInterface` | Page sizes in pixels, the bytes of `ComicInfo.xml`, a cover and page pictures of an untrusted comic, from `baander-comic` and FFmpeg under the same confinement; see [Pages of Comics](#pages-of-comics). In the same Deptrac layer, with the same `DocumentOutcome` |
 | `PagePicturesInterface` | The picture of one page of a PDF or a comic at a width of 1,600 or 2,400 pixels, or of 240 for an overview, drawn on request; see [Page Pictures](#page-pictures). In the same Deptrac layer |
 | `PageWordsInterface` | The words of one PDF page with their boxes, lines and blocks, read on request; see [Page Words](#page-words). In the same Deptrac layer |
+| `BookDocumentPortInterface` | What an untrusted EPUB book says of itself, its contents, the text of its sections and its cover; see [Books](#books). In the same Deptrac layer, with the same `DocumentOutcome` |
+| `PreparedBooksInterface` | The files that a client shows of a book, rebuilt from what is allowed when somebody opens it; see [The prepared form](#the-prepared-form). In the same Deptrac layer |
 
 The `AacImplementation` value object maps the `transcode.aac_implementation` setting to FFmpeg's codec names (`libbac`, `libfdk_aac`, `aac`). `AudioRenditionExecutor` reads the setting per rendition and probes the source codec; `CreateTranscodeSessionHandler` reads it once and stores it in the session's `DesiredTranscodeState`, from which every FFmpeg spawn of that session takes it. `SegmentEncoder::buildStreamArgs` forces the selected decoder on the mapped AAC audio stream and names the selected encoder; without an implementation it emits the built-in codec, which is what `EncodePresentationIdentity` hashes, so the identity is the same for all three. `AacImplementationProbe` lists the implementations the binary offers once per job and refuses an unavailable selection before the spawn.
 
@@ -275,6 +277,54 @@ These figures decided the settings. The first four rows compare words of three l
 
 Of 60 pages without any text, 33 have more than 100 words, and the slowest took 18 seconds. On 60 pages with 1 to 40 words in their text layer, Tesseract found no more than the layer has. Memory stayed below 200 MB.
 
+## Books
+
+An EPUB book is a ZIP archive with a small website in it: XHTML documents, style sheets, pictures and fonts, and a package document that names them and their reading order. Anybody can have written one, so no client opens it. `BookArchive` answers the import with facts (`BookDocumentPortInterface`) and rebuilds the book for the clients (`PreparedBooksInterface`).
+
+### Reading a book
+
+Two programs read a book, both under the [disc runtime's confinement](../../../packages/baander-disc-runtime/README.md#confined-programs-for-documents). `baander-comic` lists the archive and unpacks it by the numbers of its entries, after `BookArchive` has seen the signature of a ZIP. PHP then reads what was unpacked: `bin/book-reader.php`, started without the settings and extensions of the image, sees its own code and the scratch folder, and nothing else. It runs in a process of its own because the parsers of XML and HTML take their memory outside of PHP's limit, and a hostile file can end the process. The launcher holds it to 512 MiB of private memory, of which PHP itself takes at most 256. When the process ends at a limit or crashes, the answer is `LimitReached` or `Damaged`, and the caller goes on. Something that the reader does not expect makes the book `Damaged` too and is logged as an error.
+
+| Limit | Value |
+|-------|-------|
+| Files in an archive | 10,000 |
+| A document, a style sheet or a drawing | 4 MiB |
+| All of them together | 64 MiB, and 32 MiB of text without the markup for the import, which holds it in memory |
+| A picture or a font | 64 MiB; a larger one is missing in the book |
+| All pictures and fonts of a prepared book | 1 GiB |
+| A run of the reader | 2 minutes |
+| The preparation of a book | 2.5 minutes, because it holds the only slot that draws pages |
+
+The classes below `Infrastructure/Book/Reader` run in that process and use nothing of the application or its packages. `Package` reads the package document in the words of EPUB 2, EPUB 3 and calibre, and `Contents` the navigation document, or the NCX, or else the headings of the text. Names are found as they are written, percent-decoded, or in other capitals. An entry of the reading order whose file is missing, or which has no form that a browser shows, is no section and takes no number. `Protection` tells scrambled fonts, whose two methods keep the key in the book, from protected files: a book with a protected document is `Encrypted`, and its statement is filled in nevertheless. A protected or missing picture is only missing.
+
+The file is decoded by its byte order mark, then by its XML declaration, then as UTF-8. `Markup` takes the document type off and turns named entities into characters before it parses, so an entity can neither grow nor name a file. A document that is no well-formed XML goes to the HTML parser.
+
+### Places and characters
+
+A place in a book is a section and a character in it. `CharacterCount` counts the text below `body`: a run of tab, line feed, form feed, carriage return and space is one character, across elements too, and none at the start; the contents of `rt` and `rp` are left out; and each `img`, outermost `svg` and outermost `math` is one character, U+FFFC in `BookSection::$text`. Everything else counts by its code points, without normalization. The clients count by the same rule in what they show, and `tests/Fixtures/Books/character-count.json` holds both sides to it. `PreparedBooksInterface::VERSION` goes up when the rebuilding changes what a section holds.
+
+### The prepared form
+
+A prepared book is a folder with `<number>.xhtml` for each section, `s/<number>.css` and `r/<number>.<extension>` for pictures and fonts. All addresses in it are relative.
+
+`SectionWriter` cleans nothing in place. It writes a new document from the nodes that `AllowedNodes` names for XHTML, SVG and MathML. Scripts, event attributes, frames, embedded objects, controls, comments and unknown attributes are not among them. An unknown element leaves its contents to its parent, so what a book offers in place of a film or a script shows. A link to another section becomes `<number>.xhtml#id`; a link to the web or a mail address keeps it in `data-outside` and has no `href`, and any other scheme is dropped. An animation in a drawing cannot change an address or a style.
+
+`StyleRewriter` reads styles into the tokens of CSS Syntax 3 and writes them anew from these, so an escaped name is the name that it stands for. An address survives where it names a file of the book. A declaration with a function that is not on the list is left out, among them `image-set()`, `src()` and an `attr()` with a type. An `@import` is replaced by the sheet in its conditions. The rewriting also makes the sizes follow the reader:
+
+| In the book | In the prepared form |
+|-------------|----------------------|
+| `font-size` and `line-height` in `px`, `pt` and other absolute units, and named sizes | `rem`, with 16 pixels to one |
+| The font size of `html` or `:root` | Left out, because the client sets it; `rem` and what `body` measures against the root are multiplied by it |
+| `vw`, `vh`, `vmin`, `vmax` and their variants | Multiples of `--book-width` and `--book-height`, one percent of the page's width and height, which the client sets |
+| Page breaks | Column breaks |
+| Properties with the prefix `-epub-` | Their standard names |
+
+Styles of drawings keep their lengths, since a drawing grows as a whole.
+
+`PreparedBooks` works as the [page pictures](#page-pictures) do, on the same queue and the same slot. A book is a batch of its own kind in `page_picture_batches`, told by `book` in its key, and a request waits up to 20 seconds for its folder. `PagePictureExecutor` prepares the book in the scratch folder and moves it to `prepared-books/<first two of key>/<key>-<version>` in one step, so a book is there whole or not at all. `file()` takes only names that the prepared form can have. Beyond `reading.book_cache_gib` (default 5), `PreparedBookFiles` deletes whole books, those unread for longest first, until 90 percent of the limit is left; the book read last stays whatever its size is. Folders of an older version go with the next eviction.
+
+On 31 December 2026, in the CI image on a desktop with 16 threads that ran other jobs, the import read an ordinary novel in 35 to 130 ms, and _War and Peace_ with 3.2 million characters in 0.3 seconds. The longest book tried, 2,014 sections with 6.3 million characters, took about three seconds to read and four to prepare. A start of the confined PHP takes 17 ms. 4 MiB of nested elements end at the memory limit after 0.6 seconds.
+
 ## Domain Events
 
 | Event | Trigger |
@@ -421,6 +471,7 @@ A copy or an encode of video with B-frames writes `trun` version 1 with signed c
 | `TranscodeFileStorage` | Persistent file storage for segments and manifests |
 | `SegmentFileResolver` | Resolves segment paths between cache and storage |
 | `PagePictureFiles` | The [page pictures](#page-pictures), their scratch folder and their limit |
+| `PreparedBookFiles` | The [prepared books](#the-prepared-form) and their limit |
 
 ### Worker pair execution
 
@@ -448,5 +499,5 @@ Encoding runs in the worker deployment pair, not in the web server. The control 
 | `app:transcode:session:show` (`TranscodeSessionShowCommand`) | Show one transcode session by `PublicId` (CLI counterpart of `GET /api/transcode/sessions/{publicId}`) |
 | `app:transcode:job:cleanup` (`TranscodeJobCleanupCommand`) | Remove transcode jobs that no session uses, with their output (CLI counterpart of `POST /api/transcode/jobs/cleanup`) |
 | `app:transcode:cache-sweep` (`SweepTranscodeCacheCommand`) | Sweep old transcode segment cache directories (TTL + LRU size budget; schedulable console command) |
-| `app:reading:page-cache` (`PagePictureCacheCommand`) | Show how much the page pictures take, or delete them with `--clear`. No route has the same action |
+| `app:reading:page-cache` (`PagePictureCacheCommand`) | Show how much the page pictures and the prepared books take, or delete them with `--clear`. No route has the same action |
 | `debug:hw-transcode` (`DebugHwTranscodeCommand`) | Show the last worker-published hardware encoder profile, its largest encode frame and sample FFmpeg commands |

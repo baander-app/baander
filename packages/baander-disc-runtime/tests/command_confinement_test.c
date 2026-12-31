@@ -14,12 +14,13 @@
 #include <sys/wait.h>
 
 /* The checks run the confine mode with a shell and cat in place of FFmpeg, so writes,
- * renames and executions can be tried from inside the domain, and with head in place of a
- * program for a document. */
+ * renames and executions can be tried from inside the domain, and with head and tail in place of
+ * a program and a script for a document. */
 static const struct command_program test_programs[] = {
     {"/usr/bin/sh", COMMAND_DISC, 0, 0},
     {"/usr/bin/cat", COMMAND_DISC, 0, 0},
     {"/usr/bin/head", COMMAND_DOCUMENT, 0, 0},
+    {"/usr/bin/tail", COMMAND_SCRIPT, 0, 0},
     {"/usr/bin/nice", COMMAND_DOCUMENT, 1, 0},
     {"/usr/bin/truncate", COMMAND_DOCUMENT, 0, COMMAND_DOCUMENT_FILE_BYTES * 2},
 };
@@ -313,6 +314,24 @@ static void check_document_reads(void)
     }
 }
 
+/* The code of a script can be a folder, which opens nothing beside it. */
+static void check_script_reads(void)
+{
+    char output[64];
+    const char *const code[] = {member, sibling};
+    for (size_t index = 0; index < sizeof(code) / sizeof(code[0]); ++index) {
+        const char *arguments[] = {"--read", backup, "--write", out, "--", "/usr/bin/tail", code[index], NULL};
+        assert(run(NULL, arguments, output, sizeof(output), -1) == 0 && strcmp(output, "disc") == 0);
+    }
+    const char *const others[] = {escape, outside, "/etc/passwd", "/proc/self/environ"};
+    for (size_t index = 0; index < sizeof(others) / sizeof(others[0]); ++index) {
+        const char *other[] = {"--read", backup, "--write", out, "--", "/usr/bin/tail", others[index], NULL};
+        assert(run(NULL, other, output, sizeof(output), -1) != 0 && output[0] == '\0');
+    }
+    const char *linked[] = {"--read", backup_link, "--write", out, "--", "/usr/bin/tail", member, NULL};
+    assert(run(NULL, linked, output, sizeof(output), -1) == 1 && output[0] == '\0');
+}
+
 static int listen_at(const char *path, struct sockaddr_un *name)
 {
     memset(name, 0, sizeof(*name));
@@ -327,7 +346,7 @@ static int listen_at(const char *path, struct sockaddr_un *name)
 /* The socket of the native execution daemon is a pathname socket, which no Landlock rule
  * covers. With ABI 3, which knows no network rules either, the syscall filter alone
  * stands between a program for a document and every socket. */
-static void check_document_boundary(int abi)
+static void check_document_boundary(int abi, enum command_input input)
 {
     struct sockaddr_un name;
     int server = listen_at(format("%s/daemon.sock", out), &name);
@@ -337,7 +356,7 @@ static void check_document_boundary(int abi)
         int opened = socket(AF_UNIX, SOCK_STREAM, 0);
         if (connect(unconfined, (struct sockaddr *)&name, sizeof(name)) != 0) _exit(120);
         const char *reads[] = {member}, *writes[] = {out};
-        if (command_confine(abi, COMMAND_DOCUMENT, reads, 1, writes, 1, 0)) _exit(121);
+        if (command_confine(abi, input, reads, 1, writes, 1, 0)) _exit(121);
         errno = 0;
         if (connect(opened, (struct sockaddr *)&name, sizeof(name)) != -1 || errno != EPERM) _exit(122);
         const int types[] = {SOCK_STREAM, SOCK_DGRAM, SOCK_RAW, SOCK_SEQPACKET};
@@ -430,6 +449,13 @@ static void check_binary(const char *binary)
         const char *folder[] = {"--read", backup, "--write", out, "--", programs[index], "-v", NULL};
         assert(run(binary, folder, NULL, 0, -1) == 1);
     }
+    if (access("/usr/local/bin/php", X_OK) == 0) {
+        char output[64];
+        const char *script[] = {"--read", backup, "--write", out, "--", "/usr/local/bin/php", "-n", "-r",
+            "echo file_get_contents($argv[1]), @fopen($argv[2], 'r') === false && @stream_socket_client('tcp://127.0.0.1:9') === false && @popen('exit', 'r') === false ? ' alone' : '';",
+            member, outside, NULL};
+        assert(run(binary, script, output, sizeof(output), -1) == 0 && strcmp(output, "disc alone") == 0);
+    }
     if (access("/usr/bin/ffmpeg", X_OK) != 0) {
         puts("/usr/bin/ffmpeg is not installed: the FFmpeg run under confinement was not checked");
         return;
@@ -494,8 +520,10 @@ int main(int argc, char **argv)
     check_replaced_backup();
     check_process_boundary(abi);
     check_document_reads();
-    check_document_boundary(3);
-    check_document_boundary(abi);
+    check_script_reads();
+    check_document_boundary(3, COMMAND_DOCUMENT);
+    check_document_boundary(abi, COMMAND_DOCUMENT);
+    check_document_boundary(abi, COMMAND_SCRIPT);
     check_document_mode();
     check_file_limit();
     check_background();

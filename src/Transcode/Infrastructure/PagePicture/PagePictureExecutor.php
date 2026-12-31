@@ -8,12 +8,14 @@ use App\Shared\Domain\ValueObject\DocumentFormat;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\Port\BookPreparationInterface;
 use App\Transcode\Application\Port\Document\ComicArchivePortInterface;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
 use App\Transcode\Infrastructure\Storage\WorkerOwnedTreeRemovalException;
 use Closure;
 use Psr\Log\LoggerInterface;
@@ -21,7 +23,7 @@ use RuntimeException;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 use Throwable;
 
-/** Draws one claimed batch, or reads its words, and publishes each page as soon as it is finished. */
+/** Draws one claimed batch or reads its words, and publishes each page as soon as it is finished, or prepares a book. */
 #[AsAlias('worker.media.page_executor', public: true)]
 final readonly class PagePictureExecutor
 {
@@ -32,6 +34,8 @@ final readonly class PagePictureExecutor
         private PagePictureFiles $files,
         private PdfDocumentPortInterface $documents,
         private ComicArchivePortInterface $comics,
+        private BookPreparationInterface $books,
+        private PreparedBookFiles $preparedBooks,
         private LoggerInterface $logger,
     ) {
     }
@@ -46,7 +50,7 @@ final readonly class PagePictureExecutor
                 DocumentOutcome::Done => $this->batches->complete($claim),
                 default => $this->fail($claim, $outcome, 'the program ended with ' . $outcome->value),
             };
-            $this->files->evict();
+            $claim->work->batch->isBook ? $this->preparedBooks->evict() : $this->files->evict();
         } catch (Throwable $error) {
             // The daemon may still run the command, so only the end of the whole unit is safe.
             if ($error instanceof NativeExecutionException && $error->uncertain) {
@@ -78,6 +82,9 @@ final readonly class PagePictureExecutor
         $batch = $claim->work->batch;
         $start = $batch->requestedPage ?? $batch->firstPage;
         $publish = $this->publisher($claim, $stopRequested);
+        if ($batch->isBook) {
+            return $this->prepareBook($batch, $publish);
+        }
         if (self::isComic($batch->source)) {
             return $this->drawComic($batch, $start, $publish);
         }
@@ -132,6 +139,23 @@ final readonly class PagePictureExecutor
         self::assertUnchanged($batch->source);
 
         return $this->comics->draw($batch->source->path, $missing, $batch->width, $this->files->scratch($batch->key()), $publish);
+    }
+
+    /** @param Closure(array<int, string>): bool $publish */
+    private function prepareBook(PagePictureBatch $batch, Closure $publish): ?DocumentOutcome
+    {
+        if ($this->preparedBooks->read($batch->source) !== null) {
+            return DocumentOutcome::Done;
+        }
+        self::assertUnchanged($batch->source);
+        $scratch = $this->files->scratch($batch->key());
+        $outcome = $this->books->prepare($batch->source->path, $scratch, static fn (): bool => $publish([]));
+        if ($outcome === DocumentOutcome::Done) {
+            self::assertUnchanged($batch->source);
+            $this->preparedBooks->publish($batch->source, $scratch . '/' . BookPreparationInterface::PREPARED);
+        }
+
+        return $outcome;
     }
 
     private static function isComic(DocumentSource $source): bool
@@ -200,6 +224,6 @@ final readonly class PagePictureExecutor
     private function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome, string $reason): void
     {
         $this->batches->fail($claim, $outcome);
-        $this->logger->warning('Page pictures {batch} failed: {reason}', ['batch' => $claim->work->batch->key(), 'reason' => $reason]);
+        $this->logger->warning('The page job {batch} failed: {reason}', ['batch' => $claim->work->batch->key(), 'reason' => $reason]);
     }
 }

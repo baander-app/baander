@@ -1,0 +1,157 @@
+[
+  {
+    "name": "paragraphs without space between them",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><h1>One</h1><p>Two</p><p>Three</p></body></html>",
+    "text": "OneTwoThree"
+  },
+  {
+    "name": "a run between blocks counts as one, none at the start, one at the end",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body>\n  <h1>One</h1>\n\n  <p>Two</p>\r\n</body></html>",
+    "text": "One Two "
+  },
+  {
+    "name": "a run goes on across elements",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a <b> b</b> <i> </i> c</p></body></html>",
+    "text": "a b c"
+  },
+  {
+    "name": "a run goes on across a comment and a processing instruction",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a <!-- x --> <?x y?> b</p></body></html>",
+    "text": "a b"
+  },
+  {
+    "name": "a run at the start goes on across elements",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><div> <p> <b> a</b></p></div></body></html>",
+    "text": "a"
+  },
+  {
+    "name": "a run counts as one inside of pre",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><pre>a\n    b\t\tc\n</pre></body></html>",
+    "text": "a b c "
+  },
+  {
+    "name": "a carriage return that stands as a reference",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a&#13;&#10;&#9;b</p></body></html>",
+    "text": "a b"
+  },
+  {
+    "name": "other spaces are characters",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a&#160;&#160;b&#8195;&#8194;c&#12288;d&#8239;e</p></body></html>",
+    "text": "a\u00a0\u00a0b\u2003\u2002c\u3000d\u202fe"
+  },
+  {
+    "name": "other spaces end a run and stand at the start",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p> &#160; a</p></body></html>",
+    "text": "\u00a0 a"
+  },
+  {
+    "name": "characters without a shape",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a&#173;b&#8203;c&#8205;d&#65279;e&#8232;f&#133;g</p></body></html>",
+    "text": "a\u00adb\u200bc\u200dd\ufeffe\u2028f\u0085g"
+  },
+  {
+    "name": "a character beyond the first plane is one",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>&#120015;&#128512;x&#131072;</p></body></html>",
+    "text": "\ud835\udccf\ud83d\ude00x\ud840\udc00"
+  },
+  {
+    "name": "nothing is composed",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>e&#769; &#233; &#128105;&#8205;&#128187;</p></body></html>",
+    "text": "e\u0301 \u00e9 \ud83d\udc69\u200d\ud83d\udcbb"
+  },
+  {
+    "name": "the readings of ruby are left out",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p><ruby>\u6f22<rp>(</rp><rt>\u304b\u3093</rt><rp>)</rp>\u5b57<rt>\u3058</rt></ruby>\u3067\u3059</p></body></html>",
+    "text": "\u6f22\u5b57\u3067\u3059"
+  },
+  {
+    "name": "a run goes on across a reading",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p><ruby>a <rt> x </rt> b</ruby></p></body></html>",
+    "text": "a b"
+  },
+  {
+    "name": "a picture in a reading is left out",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p><ruby>a<rt><img src=\"r/1.png\" alt=\"\"/>x</rt></ruby>b</p></body></html>",
+    "text": "ab"
+  },
+  {
+    "name": "a picture counts as one, whatever it says",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a<img src=\"r/1.png\" alt=\"five words that nobody counts\"/>b</p></body></html>",
+    "text": "a\ufffcb"
+  },
+  {
+    "name": "a picture ends a run",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a <img src=\"r/1.png\" alt=\"\"/> b</p></body></html>",
+    "text": "a \ufffc b"
+  },
+  {
+    "name": "a picture ends the start of the body",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body> <img src=\"r/1.png\" alt=\"\"/> a</body></html>",
+    "text": "\ufffc a"
+  },
+  {
+    "name": "pictures side by side",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p><img src=\"r/1.png\" alt=\"\"/><img src=\"r/2.png\" alt=\"\"/></p></body></html>",
+    "text": "\ufffc\ufffc"
+  },
+  {
+    "name": "a drawing counts as one, without its words",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a<svg xmlns=\"http://www.w3.org/2000/svg\"><title>Title</title><text>Words</text></svg>b</p></body></html>",
+    "text": "a\ufffcb"
+  },
+  {
+    "name": "a drawing in a drawing",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><svg xmlns=\"http://www.w3.org/2000/svg\"><g><svg><text>x</text></svg></g><image href=\"r/1.png\"/></svg></body></html>",
+    "text": "\ufffc"
+  },
+  {
+    "name": "text and pictures in a drawing",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><svg xmlns=\"http://www.w3.org/2000/svg\"><foreignObject><p xmlns=\"http://www.w3.org/1999/xhtml\">x <img src=\"r/1.png\" alt=\"\"/></p></foreignObject></svg>z</body></html>",
+    "text": "\ufffcz"
+  },
+  {
+    "name": "a formula counts as one",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>If <math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mi>x</mi><mo>=</mo><mn>1</mn></math>, then</p></body></html>",
+    "text": "If \ufffc, then"
+  },
+  {
+    "name": "a drawing in a formula",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mtext><svg xmlns=\"http://www.w3.org/2000/svg\"><text>x</text></svg></mtext></math></body></html>",
+    "text": "\ufffc"
+  },
+  {
+    "name": "the mark of a picture as a character",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a&#65532;b</p></body></html>",
+    "text": "a\ufffcb"
+  },
+  {
+    "name": "a section of character data",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p>a<![CDATA[ < b & ]]> c</p></body></html>",
+    "text": "a < b & c"
+  },
+  {
+    "name": "hidden text counts",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p hidden=\"hidden\">a</p><aside epub:type=\"footnote\">b</aside><p style=\"display:none\">c</p></body></html>",
+    "text": "abc"
+  },
+  {
+    "name": "the text of a link and of a line break",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body><p><a href=\"2.xhtml#n1\">1</a><br/>a<br/> b<wbr/>c</p></body></html>",
+    "text": "1a bc"
+  },
+  {
+    "name": "text without a block",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body epub:type=\"bodymatter\">a<p>b</p>c</body></html>",
+    "text": "abc"
+  },
+  {
+    "name": "a body of white space",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body> \n\t </body></html>",
+    "text": ""
+  },
+  {
+    "name": "an empty body",
+    "xhtml": "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Never counted</title></head><body></body></html>",
+    "text": ""
+  }
+]

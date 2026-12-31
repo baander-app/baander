@@ -234,7 +234,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:download:discard](app-download-discard.md) | Discard any member's download: cancel its work or release the server's copy of its file |
 | [app:download:list](app-download-list.md) | List every member's downloads with their holder, title, device, state, size and age, and the download storage in use |
 | [app:download:purge](app-download-purge.md) | Remove the server's copies of downloads past their grace period or never fetched, and the files of ended downloads |
-| [app:reading:page-cache](app-reading-page-cache.md) | Show how much the pictures of magazine pages take, or delete them |
+| [app:reading:page-cache](app-reading-page-cache.md) | Show how much the pictures of magazine pages and the prepared books take, or delete them |
 | [app:transcode:cache-sweep](app-transcode-cache-sweep.md) | Delete old transcode cache directories by age and size budget |
 | [app:transcode:job:cleanup](app-transcode-job-cleanup.md) | Expire stale transcode sessions and remove the transcode jobs no session uses, with their output |
 | [app:transcode:session:list](app-transcode-session-list.md) | List the active transcode sessions of every user, or of one user |

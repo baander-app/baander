@@ -61,7 +61,18 @@ final class PagePictureBatchTest extends TestCase
         yield 'the words of pages' => [null, 'words', [[1, 50], [51, 100]]];
     }
 
-    /** @param array<string, DocumentSource|int|null> $change */
+    public function testABookIsOneBatchThatAReaderWaitsFor(): void
+    {
+        $book = PagePictureBatch::ofBook(self::source());
+
+        self::assertSame(self::KEY . '-book-1', $book->key());
+        self::assertSame(1, preg_match(PagePictureBatch::KEY_PATTERN, $book->key()));
+        self::assertSame(1, $book->requestedPage);
+        self::assertTrue(PagePictureBatch::isKeyOfBook($book->key()));
+        self::assertFalse(PagePictureBatch::around(self::source(), 1, 1, null)->key() |> PagePictureBatch::isKeyOfBook(...));
+    }
+
+    /** @param array<string, DocumentSource|int|bool|null> $change */
     #[DataProvider('impossible')]
     public function testABatchThatCannotBeDrawnIsRefused(array $change): void
     {
@@ -70,9 +81,11 @@ final class PagePictureBatchTest extends TestCase
         new PagePictureBatch(...[...['source' => self::source(), 'width' => 1600, 'firstPage' => 9, 'lastPage' => 16, 'requestedPage' => 9], ...$change]);
     }
 
-    /** @return iterable<string, array{array<string, DocumentSource|int|null>}> */
+    /** @return iterable<string, array{array<string, DocumentSource|int|bool|null>}> */
     public static function impossible(): iterable
     {
+        yield 'a book with pages' => [['width' => null, 'firstPage' => 1, 'lastPage' => 50, 'requestedPage' => 1, 'isBook' => true]];
+        yield 'a book with a width' => [['firstPage' => 1, 'lastPage' => 1, 'requestedPage' => 1, 'isBook' => true]];
         yield 'a width that is not offered' => [['width' => 1601]];
         yield 'a digest that could leave its folder' => [['source' => self::source(key: '../../../../etc/')]];
         yield 'a relative path' => [['source' => self::source(path: 'a.pdf')]];

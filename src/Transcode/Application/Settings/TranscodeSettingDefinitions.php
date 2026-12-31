@@ -16,6 +16,7 @@ final class TranscodeSettingDefinitions implements SettingDefinitionProviderInte
     public const string AAC_IMPLEMENTATION = 'transcode.aac_implementation';
     public const string SESSIONS_PER_USER = 'transcode.sessions_per_user';
     public const string PAGE_CACHE_GIB = 'reading.page_cache_gib';
+    public const string BOOK_CACHE_GIB = 'reading.book_cache_gib';
 
     public function definitions(): iterable
     {
@@ -73,6 +74,17 @@ final class TranscodeSettingDefinitions implements SettingDefinitionProviderInte
             scope: SettingScope::System,
             label: 'Page pictures',
             description: 'How many gibibytes the pictures of magazine pages may take on the server. Beyond it, the pages unread for longest are deleted; a page is drawn again when somebody opens it.',
+            group: 'Reading',
+            default: 5,
+            min: 1,
+        );
+
+        yield new SettingDefinition(
+            key: self::BOOK_CACHE_GIB,
+            type: SettingValueType::Integer,
+            scope: SettingScope::System,
+            label: 'Prepared books',
+            description: 'How many gibibytes the books that are prepared for reading may take on the server. Beyond it, the books unread for longest are deleted; a book is prepared again when somebody opens it.',
             group: 'Reading',
             default: 5,
             min: 1,

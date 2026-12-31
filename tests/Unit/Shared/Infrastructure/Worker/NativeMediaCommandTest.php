@@ -47,6 +47,37 @@ final class NativeMediaCommandTest extends TestCase
         self::assertFalse(NativeMediaCommand::readsDocument([self::LAUNCHER, 'confine', '--read', '/media/Film', '--', 'ffmpeg', '-i', '/media/Film']));
     }
 
+    public function testPhpReadsABookWithItsScriptAndItsClassesAndNothingElse(): void
+    {
+        $command = NativeMediaCommand::bookReader('facts', '/scratch/book');
+
+        self::assertSame(array_replace($command, [array_search('php', $command, true) => '/usr/local/bin/php']), NativeMediaCommand::admit($command));
+        self::assertTrue(NativeMediaCommand::readsDocument($command));
+        $reads = array_filter($command, static fn(int $index): bool => $index > 0 && $command[$index - 1] === '--read', ARRAY_FILTER_USE_KEY);
+        $names = array_map(basename(...), $reads);
+        self::assertSame(['book-reader.php', 'Book'], array_values($names));
+    }
+
+    /** @param \Closure(non-empty-list<string>): non-empty-list<string> $change */
+    #[DataProvider('otherUsesOfPhp')]
+    public function testPhpRunsNothingElse(\Closure $change): void
+    {
+        $this->expectException(NativeExecutionException::class);
+
+        NativeMediaCommand::admit($change(NativeMediaCommand::bookReader('facts', '/scratch/book')));
+    }
+
+    /** @return iterable<string, array{\Closure(non-empty-list<string>): non-empty-list<string>}> */
+    public static function otherUsesOfPhp(): iterable
+    {
+        yield 'unconfined' => [static fn(array $command): array => array_slice($command, (int) array_search('php', $command, true))];
+        yield 'other code' => [static fn(array $command): array => [...array_slice($command, 0, -3), '-r', 'x', '/scratch/book']];
+        yield 'another option' => [static fn(array $command): array => array_map(static fn(string $argument): string => $argument === '-n' ? '-a' : $argument, $command)];
+        yield 'another folder to read' => [static fn(array $command): array => array_replace($command, [3 => '/etc'])];
+        yield 'a folder to write that the reader does not get' => [static fn(array $command): array => array_replace($command, [7 => '/media'])];
+        yield 'a scratch folder without a root' => [static fn(array $command): array => NativeMediaCommand::bookReader('facts', 'book')];
+    }
+
     public function testAPdfProgramRunsInsideTheLauncherWithOneDocumentAndOneFolder(): void
     {
         self::assertSame(

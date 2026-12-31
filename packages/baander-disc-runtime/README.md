@@ -517,8 +517,8 @@ confinement failure also returns 1.
 
 Poppler's `/usr/bin/pdfinfo`, `/usr/bin/pdftotext` and `/usr/bin/pdftoppm` parse a PDF
 that anyone may have written, and `/usr/bin/tesseract` reads the picture of one of its
-pages. `/usr/bin/baander-comic` opens a [comic](#comics). They run through the same mode
-under tighter rules:
+pages. `/usr/bin/baander-comic` opens a [comic](#comics) or a book. They run through the
+same mode under tighter rules:
 
 ```sh
 baander-disc-menu confine --read "/library/Sample Weekly 52.pdf" --write /tmp/scratch -- \
@@ -533,12 +533,23 @@ baander-disc-menu confine --document --read /tmp/scratch/7 --write /tmp/scratch 
   /usr/bin/ffmpeg -f jpeg_pipe -i /tmp/scratch/7 … /tmp/scratch/page-7.jpg
 ```
 
-The read path must be a regular file, the document or the picture; a folder is refused.
-The ruleset grants:
+`/usr/local/bin/php` reads what `baander-comic` unpacked of an EPUB book into the write
+directory. It runs a script of the application, so its read paths are the code: files, or
+a folder with classes. In all else it is held to the same rules. The launcher does not look
+at the script; the native execution daemon admits PHP for the reader of books alone.
+
+```sh
+baander-disc-menu confine --read /var/www/html/bin/book-reader.php \
+  --read /var/www/html/src/Transcode/Infrastructure/Book --write /tmp/scratch -- \
+  /usr/local/bin/php -n … /var/www/html/bin/book-reader.php facts /tmp/scratch
+```
+
+For the other programs the read path must be a regular file, the document or the picture; a
+folder is refused. The ruleset grants:
 
 | Path | Access |
 | --- | --- |
-| The document or the picture | Read |
+| The document or the picture, or the code of a script | Read; list a folder |
 | The write directory | Read, list, write, truncate, create and remove regular files |
 | `/usr` | Read, list and execute |
 | `/etc/ld.so.cache`, `/etc/fonts`, `/var/cache/fontconfig` | Read and list |
@@ -547,7 +558,8 @@ The ruleset grants:
 The system paths are those that Debian's programs opened in the CI image. Inside the
 domain the mode sets two limits that the program cannot raise: 512 MiB of private memory
 (`RLIMIT_DATA`) and 16 MiB for each file it writes (`RLIMIT_FSIZE`), or 64 MiB for the
-comic reader, whose pages can be large PNG files. It then installs the
+comic reader, whose pages can be large PNG files, and for PHP, which writes the text of a
+whole book. It then installs the
 [syscall filter](src/confinement.h) of the disc runtimes, which refuses sockets of every
 family, connections and new processes. Landlock alone leaves pathname Unix sockets, UDP
 and new processes open, and before ABI 4 TCP as well. The mode sets no time limit; the
@@ -610,9 +622,12 @@ connection to a listening Unix socket in its own write directory and a new proce
 are refused, under the kernel's Landlock version and under ABI 3, which has no network
 rules. Another process exceeds the memory limit and the file size limit, and `truncate`
 the larger one of a program that has its own. `cat` reads `/etc/passwd` as a program for
-discs and is refused it with `--document`. This package builds before Poppler and Tesseract
-are installed, so application tests run them, and FFmpeg on the pages of comics, under the
-mode.
+discs and is refused it with `--document`. `tail` stands in for a script: it reads two files of
+its folder and nothing beside it, and passes the same socket and process checks. The built
+binary runs PHP itself, which reads its folder and is refused another file, a connection and
+a second process. This package builds before Poppler and Tesseract are installed, so
+application tests run them, and FFmpeg on the pages of comics, under the mode.
 [PDF test](../../tests/Integration/Transcode/PopplerDocumentTest.php) ·
 [Comic test](../../tests/Integration/Transcode/ComicArchiveTest.php) ·
+[Book test](../../tests/Integration/Transcode/BookArchiveTest.php) ·
 [Command checks](tests/command_confinement_test.c)

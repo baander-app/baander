@@ -13,6 +13,7 @@ use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
 use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
+use App\Transcode\Infrastructure\PagePicture\BatchWait;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -211,7 +212,7 @@ final class PagePicturesTest extends TestCase
     {
         $database = new PooledDatabase(self::createStub(EntityManagerInterface::class), self::createStub(Connection::class), new EventManager(), new Swoole());
 
-        return new PagePictures($this->files, $this->batches, $database, $waitSeconds, $lookSeconds);
+        return new PagePictures($this->files, $this->batches, new BatchWait($this->batches, $database, $waitSeconds, $lookSeconds));
     }
 
     private static function source(): DocumentSource

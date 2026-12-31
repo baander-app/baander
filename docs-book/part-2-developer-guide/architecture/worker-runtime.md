@@ -463,7 +463,7 @@ path:
   serves the original image when a preset or WebP derivative is missing and
   dispatches `GenerateImageDerivativeCommand`; once a worker has written the
   derivative, later requests serve it.
-- Video transcodes, audio renditions and page pictures do not use the bus. The web
+- Video transcodes, audio renditions, page pictures and prepared books do not use the bus. The web
   request commits an execution request in PostgreSQL, and the control unit's media
   coordinator claims it, so neither playback nor a reader waits behind the `async`
   backlog.
@@ -486,11 +486,12 @@ A conversion of more than ten minutes of audio leaves the last free audio slot t
 unless the deployment has only one ([The queue](../contexts/transcode.md#the-queue)).
 
 The page slot is a constant of the profile and no setting. It draws one batch of
-[page pictures](../contexts/transcode.md#page-pictures) at a time, waits for no other
+[page pictures](../contexts/transcode.md#page-pictures) or prepares one
+[book](../contexts/transcode.md#the-prepared-form) at a time, waits for no other
 kind and takes no slot from one. `MediaSlotBounds` counts its two pooled connections
-with those of the web and worker processes. A page that cannot be drawn is recorded in
-the batch's row, and the child still exits 0, because any other status drains the
-unit.
+with those of the web and worker processes. A page or a book that cannot be made is
+recorded in the batch's row, and the child still exits 0, because any other status
+drains the unit.
 
 A disc menu child encodes on a video slot. While the title it started plays
 without a pop-up, it gives the slot back with `park` on its slot channel and says
@@ -556,8 +557,9 @@ storage:
 | Resource samples | IPC volume, per boot ([ResourceChannel](../../../src/Shared/Infrastructure/Worker/Autoscaling/ResourceChannel.php)) | Execution supervisor | Autoscaler; the admission ledger at a fixed count |
 | Native requests | IPC volume, `native.sock` per boot | Media coordinator and job children, execution supervisor | Native daemon |
 | Messages | Redis streams `messages` and `scheduler_occurrences` | Producers in web and workers, the relay, the scheduler | Consumers in execution |
-| Page picture queue | PostgreSQL, `page_picture_batches` ([PagePictureBatches](../../../src/Transcode/Infrastructure/Doctrine/PagePictureBatches.php)) | Web admits; page job children claim, renew and remove | Media coordinator, web |
+| Queue of page pictures and books | PostgreSQL, `page_picture_batches` ([PagePictureBatches](../../../src/Transcode/Infrastructure/Doctrine/PagePictureBatches.php)) | Web admits; page job children claim, renew and remove | Media coordinator, web |
 | Page pictures and words | `CONVERT_STORAGE_PATH/page-pictures` ([PagePictureFiles](../../../src/Transcode/Infrastructure/Storage/PagePictureFiles.php)) | Page job children | Web |
+| Prepared books | `CONVERT_STORAGE_PATH/prepared-books` ([PreparedBookFiles](../../../src/Transcode/Infrastructure/Storage/PreparedBookFiles.php)) | Page job children | Web |
 | Media slot record | PostgreSQL, `media_slot_holders` ([DoctrineMediaSlotRecord](../../../src/Transcode/Infrastructure/Worker/DoctrineMediaSlotRecord.php)) | Media coordinator | Web, for the video slot counts of a start |
 | Video and audio execution authority | PostgreSQL ([TranscodeRuntimeState](../../../src/Transcode/Infrastructure/Doctrine/TranscodeRuntimeState.php), [AudioRenditionRuntime](../../../src/Transcode/Infrastructure/Doctrine/AudioRenditionRuntime.php)) | Web admits; media job children claim, renew and observe | Media coordinator, web delivery |
 | Encoder profile | `CONVERT_STORAGE_PATH/worker-encoder-capabilities.json` | Media coordinator | Web |

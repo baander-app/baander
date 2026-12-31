@@ -2,8 +2,8 @@
 #define BAANDER_DISC_COMMAND_CONFINEMENT_H
 
 /* Runs one command on untrusted input inside a Landlock domain: FFmpeg or ffprobe on a
- * disc backup, or one of the programs that read a document: a PDF, a comic or the picture
- * of a page of either.
+ * disc backup, or one of the programs that read a document: a PDF, a comic, the picture
+ * of a page of either, or what was unpacked of a book.
  * FFmpeg's DVD demuxer and Blu-ray protocol open disc members by name and follow
  * symbolic links. Landlock checks each open against the hierarchy of the inode the
  * name resolves to, so a member replaced by a link that leaves the pinned backup is
@@ -43,12 +43,15 @@
  * page picture 2,400 pixels wide takes about 1 MB, and the text of an issue less. */
 #define COMMAND_DOCUMENT_DATA_BYTES (512UL << 20)
 #define COMMAND_DOCUMENT_FILE_BYTES (16UL << 20)
-/* A page as it stands in a comic: a PNG of 3,000 by 4,500 pixels takes about 25 MB. */
-#define COMMAND_COMIC_FILE_BYTES (64UL << 20)
+/* A page as it stands in a comic, as a PNG of 3,000 by 4,500 pixels takes about 25 MB, and a picture or
+ * the whole text of a book. */
+#define COMMAND_ARCHIVE_FILE_BYTES (64UL << 20)
 
 #define COMMAND_BACKGROUND_NICENESS 19
 
-enum command_input { COMMAND_DISC, COMMAND_DOCUMENT };
+/* A script reads its document in the write directory, where another program unpacked it. Its read
+ * paths are its own code, so they can be folders; in all else it is held to the rules of a document. */
+enum command_input { COMMAND_DISC, COMMAND_DOCUMENT, COMMAND_SCRIPT };
 
 /* A caller that gives FFmpeg the picture of a page instead of a disc asks for the rules of a
  * document with this option. */
@@ -93,7 +96,8 @@ static const struct command_system_path command_disc_paths[] = {
 /* What pdfinfo, pdftotext and pdftoppm open besides the document and the scratch folder,
  * traced in the CI image: the programs, libraries, encodings and fonts under /usr, the
  * linker cache, and fontconfig's configuration and cache. Tesseract has its language data
- * under /usr; it, the comic reader and FFmpeg on a picture need no more than they do. */
+ * under /usr; it, the comic reader, FFmpeg on a picture and PHP without its settings need no
+ * more than they do. */
 static const struct command_system_path command_document_paths[] = {
     {"/usr", COMMAND_READ | LANDLOCK_ACCESS_FS_EXECUTE},
     {"/etc/ld.so.cache", COMMAND_READ},
@@ -145,7 +149,7 @@ static int command_add_nvidia(int ruleset)
     return added;
 }
 
-/* A read path must be the canonical name of a regular file or, for a disc, a directory:
+/* A read path must be the canonical name of a regular file or, but for a document, a directory:
  * no component may be a symbolic link, so a backup or ancestor swapped for a link after
  * the caller resolved it is refused. */
 static int command_pin_read(const char *path, enum command_input input)
@@ -157,7 +161,7 @@ static int command_pin_read(const char *path, enum command_input input)
     int path_fd = (int)syscall(SYS_openat2, AT_FDCWD, path, &how, sizeof(how));
     struct stat status;
     if (path_fd >= 0 && (fstat(path_fd, &status) != 0
-                         || (!S_ISREG(status.st_mode) && (input != COMMAND_DISC || !S_ISDIR(status.st_mode))))) {
+                         || (!S_ISREG(status.st_mode) && (input == COMMAND_DOCUMENT || !S_ISDIR(status.st_mode))))) {
         close(path_fd);
         errno = EINVAL;
         return -1;
@@ -181,8 +185,8 @@ static int command_limit(int resource, rlim_t bytes)
  * directories and the listed devices, and no TCP or signals or abstract sockets outside
  * the domain where the kernel offers those restrictions. `abi` is the kernel's Landlock
  * version. For a disc, device ioctls stay unhandled: VA-API needs them on the render
- * node. For a document, the limits, with files of at most `file_bytes`, and the syscall filter
- * follow. Returns NULL once all of it is in force, or the step that failed with errno set. */
+ * node. For a document and a script, the limits, with files of at most `file_bytes`, and the syscall
+ * filter follow. Returns NULL once all of it is in force, or the step that failed with errno set. */
 static const char *command_confine(int abi, enum command_input input, const char *const *reads, size_t read_count,
                                    const char *const *writes, size_t write_count, rlim_t file_bytes)
 {
@@ -212,8 +216,8 @@ static const char *command_confine(int abi, enum command_input input, const char
     for (size_t index = 0; !failure && index < read_count; ++index) {
         int path_fd = command_pin_read(reads[index], input);
         if (path_fd < 0) {
-            failure = input == COMMAND_DISC ? "a read path is not a canonical regular file or directory"
-                                            : "a read path is not a canonical regular file";
+            failure = input == COMMAND_DOCUMENT ? "a read path is not a canonical regular file"
+                                                : "a read path is not a canonical regular file or directory";
         } else {
             if (!command_add_rule(ruleset, path_fd, COMMAND_READ)) failure = "a read path could not be granted";
             close(path_fd);

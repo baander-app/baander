@@ -9,7 +9,7 @@ use App\Transcode\Application\Port\Document\DocumentSource;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Consecutive pages of one file, which one job draws at one width or reads the words of. */
+/** What one job makes of one file: pictures of consecutive pages at one width, the words of such pages, or a prepared book. */
 #[Exclude]
 final readonly class PagePictureBatch
 {
@@ -24,12 +24,15 @@ final readonly class PagePictureBatch
     /** Stands in a key where the width of pictures would. */
     private const string WORDS = 'words';
 
+    private const string BOOK = 'book';
+
     /** The shape of key(); the media job script admits a page job only under a key that matches it. */
-    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400|words)-[1-9][0-9]{0,8}\z/D';
+    public const string KEY_PATTERN = '/\A[a-f0-9]{16}-(?:240|1600|2400|words|book)-[1-9][0-9]{0,8}\z/D';
 
     /**
-     * @param int|null $width         null for the words of the pages
+     * @param int|null $width         null for the words of the pages and for a book
      * @param int|null $requestedPage the page a reader waits for, done first; null while nobody waits
+     * @param bool     $isBook        whether a book is prepared, which has no pages and counts as one
      */
     public function __construct(
         public DocumentSource $source,
@@ -37,8 +40,10 @@ final readonly class PagePictureBatch
         public int $firstPage,
         public int $lastPage,
         public ?int $requestedPage,
+        public bool $isBook = false,
     ) {
         if (!str_starts_with($source->path, '/')
+            || ($isBook && [$width, $firstPage, $lastPage] !== [null, 1, 1])
             || ($width !== null && !in_array($width, PagePicturesInterface::WIDTHS, true))
             || $firstPage % self::pagesAt($width) !== 1
             || $lastPage < $firstPage || $lastPage >= $firstPage + self::pagesAt($width)
@@ -57,6 +62,18 @@ final readonly class PagePictureBatch
         return new self($source, $width, $first, min($first + self::pagesAt($width) - 1, $pageCount), $page);
     }
 
+    /** The preparation of a book that a reader opens. */
+    public static function ofBook(DocumentSource $source): self
+    {
+        return new self($source, null, 1, 1, 1, isBook: true);
+    }
+
+    /** Whether a key() is that of a book. */
+    public static function isKeyOfBook(string $key): bool
+    {
+        return str_contains($key, '-' . self::BOOK . '-');
+    }
+
     /** The batch after this one, for which nobody waits yet; null at the end of the file. */
     public function following(int $pageCount): ?self
     {
@@ -72,10 +89,10 @@ final readonly class PagePictureBatch
         return $this->source->key . '-' . $this->kind() . '-' . $this->firstPage;
     }
 
-    /** The width of the pictures, or `words`; it names the folder of the results too. */
+    /** The width of the pictures, `words` or `book`; it names the folder of pictures and words too. */
     public function kind(): string
     {
-        return (string) ($this->width ?? self::WORDS);
+        return $this->isBook ? self::BOOK : (string) ($this->width ?? self::WORDS);
     }
 
     private static function pagesAt(?int $width): int

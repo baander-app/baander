@@ -15,6 +15,7 @@ use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
 use Closure;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -31,16 +32,21 @@ final class PagePictureExecutorTest extends TestCase
     private InMemoryPagePictureBatches $batches;
     private ScriptedPdfDocuments $documents;
     private ScriptedComicArchives $comics;
+    private ScriptedBookPreparation $books;
+    private PreparedBookFiles $preparedBooks;
 
     protected function setUp(): void
     {
         $this->storage = sys_get_temp_dir() . '/baander-page-executor-' . bin2hex(random_bytes(8));
         mkdir($this->storage);
         $this->writeScannedFile();
-        $this->files = new PagePictureFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->storage);
+        $settings = self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]);
+        $this->files = new PagePictureFiles($settings, $this->storage);
+        $this->preparedBooks = new PreparedBookFiles($settings, $this->storage);
         $this->batches = new InMemoryPagePictureBatches();
         $this->documents = new ScriptedPdfDocuments();
         $this->comics = new ScriptedComicArchives();
+        $this->books = new ScriptedBookPreparation();
     }
 
     protected function tearDown(): void
@@ -269,6 +275,59 @@ final class PagePictureExecutorTest extends TestCase
         self::assertTrue($this->batches->works['0123456789abcdef-words-1']->failed);
     }
 
+    public function testABookIsPreparedOnceAndMovedIntoPlaceAsAWhole(): void
+    {
+        $batch = $this->book();
+
+        $this->execute($this->claimOf($batch));
+        $this->execute($this->claimOf($batch));
+
+        self::assertSame([$batch->source->path], $this->books->runs, 'A book that is there is not prepared again.');
+        self::assertSame([[], []], [$this->comics->runs, $this->documents->runs], 'A book is a ZIP archive and no comic.');
+        self::assertStringEqualsFile($this->preparedBooks->read($batch->source) . '/1.xhtml', 'section');
+        self::assertSame([], $this->batches->works);
+        self::assertDirectoryDoesNotExist($this->storage . '/page-pictures/scratch');
+    }
+
+    public function testABookThatCannotBePreparedFailsWithItsReasonAndLeavesNothing(): void
+    {
+        $this->books->outcome = DocumentOutcome::Encrypted;
+        $batch = $this->book();
+
+        $this->execute($this->claimOf($batch));
+
+        self::assertSame([true, DocumentOutcome::Encrypted], [$this->batches->works[$batch->key()]->failed, $this->batches->works[$batch->key()]->outcome]);
+        self::assertNull($this->preparedBooks->read($batch->source));
+    }
+
+    public function testABookWhoseFileChangesWhileItIsPreparedIsNotKept(): void
+    {
+        $batch = $this->book();
+        $this->books->meanwhile = static fn (): bool => touch($batch->source->path, self::MODIFIED_AT + 60);
+
+        $this->execute($this->claimOf($batch));
+
+        self::assertSame([true, null], [$this->batches->works[$batch->key()]->failed, $this->batches->works[$batch->key()]->outcome]);
+        self::assertNull($this->preparedBooks->read($batch->source));
+    }
+
+    public function testAStopPutsABookBackIntoTheQueue(): void
+    {
+        $batch = $this->book();
+
+        $this->execute($this->claimOf($batch), static fn (): bool => true);
+
+        self::assertFalse($this->batches->works[$batch->key()]->failed);
+        self::assertNull($this->preparedBooks->read($batch->source));
+    }
+
+    private function book(): PagePictureBatch
+    {
+        $this->makeComic();
+
+        return PagePictureBatch::ofBook(new DocumentSource($this->storage . '/a.pdf', '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT));
+    }
+
     /** As long as the PDF, since the size is part of what the scan found. */
     private function makeComic(): void
     {
@@ -279,12 +338,17 @@ final class PagePictureExecutorTest extends TestCase
     /** @param (Closure(): bool)|null $stopRequested */
     private function execute(PagePictureClaim $claim, ?Closure $stopRequested = null): void
     {
-        new PagePictureExecutor($this->batches, $this->files, $this->documents, $this->comics, new NullLogger())->run($claim, $stopRequested ?? static fn (): bool => false);
+        new PagePictureExecutor($this->batches, $this->files, $this->documents, $this->comics, $this->books, $this->preparedBooks, new NullLogger())
+            ->run($claim, $stopRequested ?? static fn (): bool => false);
     }
 
     private function claim(?int $requested, bool $words = false): PagePictureClaim
     {
-        $batch = $words ? self::words($requested, $this->storage . '/a.pdf') : self::batch($requested, $this->storage . '/a.pdf');
+        return $this->claimOf($words ? self::words($requested, $this->storage . '/a.pdf') : self::batch($requested, $this->storage . '/a.pdf'));
+    }
+
+    private function claimOf(PagePictureBatch $batch): PagePictureClaim
+    {
         $failed = $this->batches->works[$batch->key()] ?? null;
         if ($failed !== null) {
             $this->batches->reopen($failed, $batch);

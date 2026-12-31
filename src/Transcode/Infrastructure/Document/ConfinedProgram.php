@@ -31,6 +31,8 @@ final class ConfinedProgram
      */
     private const array LIMIT_EXITS = [-1, 128 + SIGXFSZ, self::KILLED];
 
+    private const array CRASHES = [128 + SIGSEGV, 128 + SIGABRT, 128 + SIGBUS, 128 + SIGFPE, 128 + SIGILL, 128 + SIGSYS];
+
     private const string LAUNCH_FAILURE = 'Confined media command failed: ';
 
     /**
@@ -44,17 +46,36 @@ final class ConfinedProgram
      */
     public static function run(string $path, string $scratch, array $command, int $seconds, ?callable $continue = null, bool $asDocument = false): array
     {
+        return self::follow([
+            NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', ...($asDocument ? [NativeMediaCommand::DOCUMENT_MODE] : []),
+            '--read', $path, '--write', $scratch, '--', ...$command,
+        ], $scratch, $seconds, $continue);
+    }
+
+    /**
+     * Runs the reader of books on what was unpacked of one in the scratch folder.
+     *
+     * @param null|callable(): bool $continue as for run()
+     *
+     * @return ProgramResult
+     */
+    public static function readBook(string $task, string $scratch, int $seconds, ?callable $continue = null): array
+    {
+        return self::follow(NativeMediaCommand::bookReader($task, $scratch), $scratch, $seconds, $continue);
+    }
+
+    /**
+     * @param non-empty-list<string> $command
+     * @param null|callable(): bool $continue
+     *
+     * @return ProgramResult
+     */
+    private static function follow(array $command, string $scratch, int $seconds, ?callable $continue): array
+    {
         $follow = static fn(): bool => WorkerOwnedTree::bytes($scratch, self::SCRATCH_BYTES) <= self::SCRATCH_BYTES
             && ($continue === null || $continue());
         try {
-            return ProcessExecutor::exec(
-                [
-                    NativeMediaCommand::CONFINEMENT_LAUNCHER, 'confine', ...($asDocument ? [NativeMediaCommand::DOCUMENT_MODE] : []),
-                    '--read', $path, '--write', $scratch, '--', ...$command,
-                ],
-                $seconds,
-                $follow,
-            );
+            return ProcessExecutor::exec($command, $seconds, $follow);
         } catch (LocalProcessTimeoutException $timeout) {
             return ['code' => self::KILLED, 'output' => '', 'error' => $timeout->getMessage()];
         }
@@ -79,6 +100,12 @@ final class ConfinedProgram
             in_array($result['code'], self::LIMIT_EXITS, true) => DocumentOutcome::LimitReached,
             default => null,
         };
+    }
+
+    /** Whether the document brought the program down. */
+    public static function isCrash(int $code): bool
+    {
+        return in_array($code, self::CRASHES, true);
     }
 
     /**

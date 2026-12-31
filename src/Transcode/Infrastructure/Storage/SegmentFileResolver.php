@@ -48,6 +48,7 @@ final class SegmentFileResolver
         self::DOWNLOAD_DIRECTORY,
         self::ENCODER_QUALIFICATION_DIRECTORY,
         PagePictureFiles::DIRECTORY,
+        PreparedBookFiles::DIRECTORY,
         self::QOL_STATE_DIRECTORY,
         self::SUBTITLE_ASSET_DIRECTORY,
         self::TIMELINE_PREVIEW_DIRECTORY,

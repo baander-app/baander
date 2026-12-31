@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Transcode;
 
 use App\Shared\Application\DTO\DeploymentProfile;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Tests\Fixtures\Books\SampleBook;
 use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Tests\Support\NativeExecutionFixture;
@@ -15,6 +16,7 @@ use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
+use App\Transcode\Infrastructure\Storage\PreparedBookFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -114,6 +116,42 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertFalse($this->files->holds($batch, 51));
     }
 
+    public function testAJobPreparesABook(): void
+    {
+        SampleBook::write($this->root . '/book.epub', [
+            'OEBPS/book.opf' => SampleBook::package(['a.xhtml' => 'application/xhtml+xml', 'a.css' => 'text/css'], ['a.xhtml']),
+            'OEBPS/a.xhtml' => SampleBook::section('<p>Fyret</p>', '<link rel="stylesheet" href="a.css"/>'),
+            'OEBPS/a.css' => 'p{color:red}',
+        ]);
+        $batch = PagePictureBatch::ofBook($this->source('book.epub'));
+        $this->batches->admit($batch);
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        self::assertNull($this->batches->watch($batch->key()));
+        $folder = $this->preparedBooks()->read($batch->source);
+        self::assertStringEqualsFile($folder . '/s/1.css', 'p{color:red;}');
+        self::assertStringContainsString('<p>Fyret</p>', (string) file_get_contents($folder . '/1.xhtml'));
+        self::assertDirectoryDoesNotExist($this->root . '/storage/page-pictures/scratch');
+    }
+
+    public function testABookThatBringsItsReaderDownFailsItsBatchAndNotTheWorker(): void
+    {
+        SampleBook::write($this->root . '/book.epub', [
+            'OEBPS/book.opf' => SampleBook::package(['a.xhtml' => 'application/xhtml+xml'], ['a.xhtml']),
+            'OEBPS/a.xhtml' => str_repeat('<b>', 1_300_000),
+        ]);
+        $batch = PagePictureBatch::ofBook($this->source('book.epub'));
+        $this->batches->admit($batch);
+
+        [$exit, $errors] = $this->runJob($batch->key());
+
+        self::assertSame(0, $exit, $errors);
+        self::assertSame(DocumentOutcome::LimitReached, $this->batches->watch($batch->key())?->outcome);
+        self::assertNull($this->preparedBooks()->read($batch->source));
+    }
+
     public function testAFileThatCannotBeDrawnFailsItsBatchAndNotTheWorker(): void
     {
         $batch = PagePictureBatch::around($this->pdf(SamplePdf::truncated(['alpha', 'bravo'])), 2, 1, 2400);
@@ -139,10 +177,21 @@ final class PagePictureWorkerJobTest extends TestCase
 
     private function pdf(string $document): DocumentSource
     {
-        $path = $this->root . '/issue.pdf';
-        file_put_contents($path, $document);
+        file_put_contents($this->root . '/issue.pdf', $document);
 
-        return new DocumentSource($path, '0123456789abcdef', strlen($document), (int) filemtime($path));
+        return $this->source('issue.pdf');
+    }
+
+    private function source(string $name): DocumentSource
+    {
+        $path = $this->root . '/' . $name;
+
+        return new DocumentSource($path, '0123456789abcdef', (int) filesize($path), (int) filemtime($path));
+    }
+
+    private function preparedBooks(): PreparedBookFiles
+    {
+        return new PreparedBookFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->root . '/storage');
     }
 
     /**

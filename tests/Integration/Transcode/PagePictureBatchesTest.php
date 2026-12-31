@@ -42,6 +42,16 @@ final class PagePictureBatchesTest extends TestCase
         self::assertNull($this->web->claim(self::batch(9)->key(), $this->worker('b')));
     }
 
+    public function testABookWaitsInTheSameQueueAsThePagesAndIsOneStill(): void
+    {
+        $book = PagePictureBatch::ofBook(self::batch(9)->source);
+        $this->web->admit(self::batch(17));
+        $this->web->admit($book);
+
+        self::assertSame([$book->key(), self::batch(17)->key()], array_map(static fn (PagePictureWork $work): string => $work->batch->key(), $this->media->pending(10)));
+        self::assertEquals($book, $this->claim($book->key())->work->batch);
+    }
+
     public function testABatchThatAReaderWaitsForGoesBeforeTheBatchesAhead(): void
     {
         $this->web->admit(self::batch(9));

@@ -582,13 +582,17 @@ test runner's artifact and runtime configuration digests, image profile fingerpr
 and the qualification fixture's wrapper, journal, run contract, capacity identity and
 acceptance media digests.
 
-Two uses are not security primitives. The WebSocket handshake answers with the SHA-1
+Three uses are not security primitives. The WebSocket handshake answers with the SHA-1
 that RFC 6455 fixes
 ([`WithWebSocketHandler`](../../../packages/swoole-bundle/src/Server/Configurator/WithWebSocketHandler.php),
 and the qualification
 [`EchoServer`](../../../packages/baander-dev-qualification/src/Fixtures/Http/EchoServer.php)),
-and an MD5 of a backtrace groups repeated watchdog reports
-([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)).
+an MD5 of a backtrace groups repeated watchdog reports
+([`CoroutineWatchdog`](../../../packages/swoole-bundle/src/Coroutine/Watchdog/CoroutineWatchdog.php)),
+and the key that restores a scrambled font of an EPUB book is the SHA-1 of the book's own
+identifier, as EPUB's font obfuscation fixes it
+([`Protection`](../../../src/Transcode/Infrastructure/Book/Reader/Protection.php)).
+Whoever has the book has that key.
 
 The library file identity is **Open**.
 [`LibraryFileScan`](../../../src/Library/Application/Service/LibraryFileScan.php) names

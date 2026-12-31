@@ -82,7 +82,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     }
 
     /**
-     * A page that somebody reads, and its words, go ahead of the small pictures of an overview. No index can give an
+     * A page that somebody reads, its words and a book go ahead of the small pictures of an overview. No index can give an
      * order that depends on the time of the query, so this reads and sorts the whole table, which holds
      * a row per batch of the last hour that is not drawn.
      */
@@ -204,6 +204,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
                 firstPage: $row['first_page'],
                 lastPage: $row['last_page'],
                 requestedPage: $row['requested_page'],
+                isBook: PagePictureBatch::isKeyOfBook($row['batch_key']),
             ),
             generation: $row['generation'],
             failed: $row['state'] === 'failed',

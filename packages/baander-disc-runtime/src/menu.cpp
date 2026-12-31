@@ -771,7 +771,8 @@ int main(int argc, char **argv)
             {"/usr/bin/pdftotext", COMMAND_DOCUMENT, 0, 0},
             {"/usr/bin/pdftoppm", COMMAND_DOCUMENT, 0, 0},
             {"/usr/bin/tesseract", COMMAND_DOCUMENT, 1, 0},
-            {"/usr/bin/baander-comic", COMMAND_DOCUMENT, 0, COMMAND_COMIC_FILE_BYTES},
+            {"/usr/bin/baander-comic", COMMAND_DOCUMENT, 0, COMMAND_ARCHIVE_FILE_BYTES},
+            {"/usr/local/bin/php", COMMAND_SCRIPT, 0, COMMAND_ARCHIVE_FILE_BYTES},
         };
         return command_run(argc, argv, programs, sizeof(programs) / sizeof(programs[0]));
     }
