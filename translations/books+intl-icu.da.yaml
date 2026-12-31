@@ -14,6 +14,8 @@ errors:
   last_file: 'Bogen har ingen anden fil, så denne kan ikke skilles ud.'
   no_such_place: 'Bogen har ikke tegn {character} i afsnit {section}.'
   too_many_marks: 'Bogen har så mange markeringer, som den kan have. Fjern en for at tilføje en ny.'
+  book_changed: 'Bogens tekst er blevet ændret. Åbn bogen igen.'
+  words_too_common: 'Ordene står for mange steder. Tilføj et mere sjældent ord.'
   bookmark_has_no_color: 'Kun en overstregning har en farve.'
   passage_without_text: 'Stykket indeholder ikke noget at læse.'
   passage_too_long: 'En overstregning har højst {count} tegn.'

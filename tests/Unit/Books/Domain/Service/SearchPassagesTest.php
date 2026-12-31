@@ -44,7 +44,7 @@ final class SearchPassagesTest extends TestCase
 
         for ($number = 0; $number < 1999; ++$number) {
             $phrase = "ord{$number} ord" . ($number + 1);
-            self::assertTrue(array_any($passages, static fn (SearchPassage $passage): bool => str_contains($passage->text . ' ', $phrase . ' ')), $phrase);
+            self::assertTrue(array_any($passages, static fn (SearchPassage $passage): bool => str_contains($passage->text->text . ' ', $phrase . ' ')), $phrase);
         }
     }
 
@@ -56,6 +56,17 @@ final class SearchPassagesTest extends TestCase
         self::assertSame(mb_strlen($text), array_last($passages)->end);
         self::assertSame(SearchPassages::LENGTH, $passages[0]->end);
         self::assertSame(SearchPassages::LENGTH - SearchPassages::REPEATED, $passages[1]->start);
+    }
+
+    /** Thai has spaces between sentences alone, so that the first one can stand anywhere in what is repeated. */
+    public function testATextWithFewSpacesRepeatsAsMuch(): void
+    {
+        $sentence = str_repeat('ฉันจะกลับบ้าน', 14);
+        $passages = self::passages(new SectionText(trim(str_repeat($sentence . ' ', 40))));
+
+        foreach (array_slice($passages, 1) as $index => $passage) {
+            self::assertGreaterThanOrEqual(SearchPassages::REPEATED - 60, $passages[$index]->end - $passage->start);
+        }
     }
 
     public function testASectionWithoutWordsHasNone(): void

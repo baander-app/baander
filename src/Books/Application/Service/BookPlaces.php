@@ -27,7 +27,7 @@ final readonly class BookPlaces
     /** @param int $length of the passage that begins at the place, 0 for the place alone */
     public function anchor(ResolvedBookFile $file, Place $place, int $length = 0): Anchor
     {
-        return Anchor::in($this->section($file, $place->section), $place, (string) $file->numbering, $length);
+        return Anchor::in($this->section($file, $place->section), $place, (string) $file->numbering, $length, $file->layout->shareOfAll($place));
     }
 
     public function section(ResolvedBookFile $file, int $section): SectionText

@@ -120,7 +120,7 @@ final readonly class BookMarkController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state',
+                description: 'The member has 2,000 marks in the book (reason `too_many_marks`), the text has changed (reason `book_changed`), or the book cannot be opened and the reason is its state',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
@@ -140,6 +140,7 @@ final readonly class BookMarkController
             section: $section,
             character: $character,
             note: $payload->newNote($request),
+            revision: $payload->revision,
         ));
 
         return $this->answer(['data' => BookMarkResource::from($mark)]);
@@ -177,7 +178,7 @@ final readonly class BookMarkController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state',
+                description: 'The member has 2,000 marks in the book (reason `too_many_marks`), the text has changed (reason `book_changed`), or the book cannot be opened and the reason is its state',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
@@ -199,6 +200,7 @@ final readonly class BookMarkController
             end: $payload->end,
             color: $payload->color,
             note: (string) $payload->note,
+            revision: $payload->revision,
         ));
 
         return $this->answer(['data' => BookMarkResource::from($mark)], JsonResponse::HTTP_CREATED);

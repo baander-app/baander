@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Books;
 
-use App\Books\Application\Command\CorrectBookCommand;
 use App\Books\Application\Command\BookChange;
+use App\Books\Application\Command\CorrectBookCommand;
 use App\Books\Application\Command\JoinBooksCommand;
 use App\Books\Application\Command\SeparateBookFileCommand;
 use App\Books\Application\Service\BookIngest;
@@ -15,6 +15,7 @@ use App\Tests\Fixtures\Books\ScansBookFolder;
 use App\Tests\Fixtures\Books\ScriptedBooks;
 use App\Tests\Fixtures\Comic\SampleComic;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -82,7 +83,7 @@ final class BookImportTest extends KernelTestCase
             $this->connection()->fetchAllNumeric("SELECT title, authors, series, series_number, language, condition, layout ->> 'sections', layout ->> 'chapters', cover_image_id IS NOT NULL FROM books JOIN book_files ON book_id = books.id"),
         );
         self::assertSame(["Første aften Fyret blin\u{AD}kede to gange.\u{FFFC}", 'Noter'], $this->column('SELECT text FROM book_section_texts ORDER BY section'));
-        self::assertSame(["Første aften \nFyret blinkede to gange.\n ", 'Noter'], $this->column('SELECT text FROM book_passages ORDER BY section'));
+        self::assertSame(["Første aften \nFyret blinkede to gange.", 'Noter'], $this->column('SELECT text FROM book_passages ORDER BY section'));
     }
 
     public function testTheScanTakesBooksAloneAndSaysHowManyPdfFilesItLeftOut(): void
@@ -216,6 +217,37 @@ final class BookImportTest extends KernelTestCase
         self::assertSame([['Fyrmesteren', null, 1], ['Havnefogeden', null, 1]], $this->books());
     }
 
+    #[DataProvider('scansBetween')]
+    public function testACopyThatWasDeletedDoesNotTakeTheBookOfACorrectedFile(bool $isScannedBetween): void
+    {
+        $this->file('a.epub', self::book('Fyrmesteren'));
+        $this->file('b.epub', self::book('Fyrmesteren', 'Fyrmesteren, 2. udgave'));
+        $this->file('c.epub', self::book('Havnefogeden'));
+        $this->scanAndImport();
+        $book = $this->id('Fyrmesteren')->toString();
+
+        new Filesystem()->remove($this->root . '/a.epub');
+        if ($isScannedBetween) {
+            $this->scanAndImport();
+        }
+        $this->file('b.epub', ScriptedBooks::script(['title' => 'Fyrmesteren'], [str_replace('to gange', 'tre gange', self::tale('Fyrmesteren'))]));
+        $this->scanAndImport();
+
+        self::assertSame([['Fyrmesteren', null, 2], ['Havnefogeden', null, 1]], $this->books());
+        self::assertSame([$book], $this->column("SELECT book.public_id FROM books book JOIN book_files file ON file.book_id = book.id WHERE file.relative_path = 'b.epub'"));
+
+        $this->file('b.epub', self::book('Havnefogeden'));
+        $this->scanAndImport();
+        self::assertSame([['Fyrmesteren', null, 1], ['Havnefogeden', null, 2]], $this->books(), 'The deleted file can return as the book that it was.');
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function scansBetween(): iterable
+    {
+        yield 'found missing by a scan before' => [true];
+        yield 'deleted when the other was corrected' => [false];
+    }
+
     public function testAFileThatOnlyNowHasTheTextOfAnotherBookJoinsItUnlessItWasCorrected(): void
     {
         $this->file('a.epub', self::book('Fyrmesteren'));
@@ -259,13 +291,15 @@ final class BookImportTest extends KernelTestCase
     {
         $this->file('a.epub', self::book('Fyrmesteren'));
         $this->file('b.epub', self::book('Havnefogeden'));
+        $this->file('beskyttet.epub', ScriptedBooks::script(['title' => 'Den lukkede bog'], [], outcome: DocumentOutcome::Encrypted));
         $this->scanAndImport();
         $this->connection()->executeStatement("UPDATE book_files SET rules_version = 0, numbering = 'old' WHERE relative_path = 'a.epub'");
+        $this->connection()->executeStatement("UPDATE book_files SET rules_version = 0 WHERE relative_path = 'beskyttet.epub'");
 
         $this->scanAndImport();
 
-        self::assertSame(3, $this->reader->reads);
-        self::assertSame([1, 1], $this->column('SELECT rules_version FROM book_files'));
+        self::assertSame(5, $this->reader->reads, 'Newer rules can read what older ones could not.');
+        self::assertSame([1, 1, 1], $this->column('SELECT rules_version FROM book_files'));
         self::assertSame([0], $this->column("SELECT count(*) FROM book_files WHERE numbering = 'old'"));
     }
 

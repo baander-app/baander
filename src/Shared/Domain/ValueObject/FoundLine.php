@@ -23,31 +23,41 @@ final readonly class FoundLine
     {
         $plain = self::plain($text);
 
-        return self::at($plain, self::bestMatch($plain, $words->patterns()), $words);
+        $character = mb_strlen(substr($plain, 0, self::bestMatch($plain, $words->patterns())));
+
+        return self::at($plain, $plain, $character, $words);
     }
 
     /**
      * The line that begins shortly before a match.
      *
-     * @param string $text  without characters that a client should not get, such as those that turn the direction of writing
-     * @param int    $start of the match, in bytes
+     * @param string $text      without characters that a client should not get, such as those that turn the direction of writing
+     * @param string $compared  the text in the form in which the words are found, with a character for each of it
+     * @param int    $character where the match begins
      */
-    public static function at(string $text, int $start, SearchedWords $words): self
+    public static function at(string $text, string $compared, int $character, SearchedWords $words): self
     {
-        $line = (string) preg_replace('/\s+/u', ' ', self::before($text, $start) . self::after($text, $start));
+        $line = self::line($text, $character);
         if ($words->isEmpty()) {
             return new self([['text' => $line, 'match' => false]]);
         }
 
         $pieces = [];
+        $at = 0;
         $found = '/(' . implode('|', $words->patterns()) . ')/iu';
-        foreach (preg_split($found, $line, flags: PREG_SPLIT_DELIM_CAPTURE) ?: [$line] as $index => $piece) {
+        foreach (preg_split($found, self::line($compared, $character), flags: PREG_SPLIT_DELIM_CAPTURE) ?: [$line] as $index => $piece) {
             if ($piece !== '') {
-                $pieces[] = ['text' => $piece, 'match' => $index % 2 === 1];
+                $pieces[] = ['text' => mb_substr($line, $at, $length = mb_strlen($piece)), 'match' => $index % 2 === 1];
+                $at += $length;
             }
         }
 
         return new self($pieces);
+    }
+
+    private static function line(string $text, int $character): string
+    {
+        return (string) preg_replace('/\s+/u', ' ', self::before(mb_substr($text, 0, $character)) . self::after(mb_substr($text, $character)));
     }
 
     /** One line without invisible characters: those that turn the direction of writing would reach the client's own text. */
@@ -90,17 +100,15 @@ final readonly class FoundLine
         return $best;
     }
 
-    private static function before(string $text, int $offset): string
+    private static function before(string $all): string
     {
-        $all = substr($text, 0, $offset);
         $near = mb_substr($all, -self::BEFORE);
 
         return $near === $all ? $near : '…' . (string) preg_replace('/^\S*\s/u', '', $near);
     }
 
-    private static function after(string $text, int $offset): string
+    private static function after(string $all): string
     {
-        $all = substr($text, $offset);
         $near = mb_substr($all, 0, self::AFTER);
 
         return $near === $all ? $near : (string) preg_replace('/\s\S*$/u', '', $near) . '…';

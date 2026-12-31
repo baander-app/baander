@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Books\Domain\ValueObject;
 
 use App\Books\Domain\ValueObject\ReadableText;
 use App\Books\Domain\ValueObject\SectionText;
+use Normalizer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -21,6 +22,8 @@ final class ReadableTextTest extends TestCase
         yield 'a picture' => [new SectionText("Et\u{FFFC}skib"), 'Et skib'];
         yield 'characters that turn the direction of writing' => [new SectionText("a\u{202E}b\u{202C}c"), 'abc'];
         yield 'the joiner of a Persian word' => [new SectionText("می\u{200C}روم"), "می\u{200C}روم"];
+        yield 'a Thai vowel of two characters' => [new SectionText("น\u{E49}\u{E33}"), "น\u{E49}\u{E4D}\u{E32}"];
+        yield 'Korean letters of one syllable' => [new SectionText("\u{1109}\u{1165}\u{110B}\u{116E}\u{11AF}"), '서울'];
         yield 'nothing' => [new SectionText(''), ''];
     }
 
@@ -42,6 +45,28 @@ final class ReadableTextTest extends TestCase
             [$from, $to] = $text->placesOf($start, $start + mb_strlen($read));
             self::assertSame($stands, mb_substr($counted, $from, $to - $from));
         }
+    }
+
+    /** Whatever the normalizer changes has to be a piece of its own, or the places behind it would be wrong. */
+    public function testEveryCharacterIsReadAsTheIndexReadsIt(): void
+    {
+        // All but the surrogates.
+        $others = array_filter([...range(0x20, 0xD7FF), ...range(0xE000, 0x1FFFF)], static function (int $code): bool {
+            $character = mb_chr($code);
+
+            return preg_match('/^[\p{Cf}\p{Co}\p{Cn}\x{FFFC}]$/u', $character) !== 1
+                && Normalizer::normalize('a' . $character, Normalizer::FORM_KC) !== ReadableText::of(new SectionText('a' . $character))->text;
+        });
+
+        self::assertSame([], array_values($others));
+    }
+
+    public function testTheComparedTextHasACharacterForEachOfTheText(): void
+    {
+        $text = ReadableText::of(new SectionText("Café på Ærø, \u{1E69}, ёлка, άνθρωπος, x\u{30C}, \u{01FB}"));
+
+        self::assertSame("Cafe på Ærø, s, елка, ανθρωπος, x\u{30C}, å", $text->compared);
+        self::assertSame(mb_strlen($text->text), mb_strlen($text->compared));
     }
 
     public function testAPartOfACharacterThatStandsForSeveralIsAllOfIt(): void

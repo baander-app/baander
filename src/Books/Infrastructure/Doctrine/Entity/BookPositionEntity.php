@@ -44,6 +44,10 @@ class BookPositionEntity
         #[ORM\Column(type: 'text', nullable: true)]
         private ?string $textAfter,
 
+        /** Of the characters of that text before the place, by which it is looked for in another one. */
+        #[ORM\Column(type: 'float', nullable: true)]
+        private ?float $share,
+
         /** How many characters of the book one reads before the place. */
         #[ORM\Column(type: 'integer', nullable: true)]
         private ?int $charactersBefore,

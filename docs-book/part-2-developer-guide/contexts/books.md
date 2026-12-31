@@ -18,7 +18,7 @@ A book belongs to one library for good. Its row and those of its files hold the 
 
 `BookLayout` holds the sections of a file with their lengths, the chapters, and the place where its back matter begins. A `Place` is a section, counted from 1, and a character in it, counted from 0. Transcode defines [how characters are counted](transcode.md#places-and-characters), and the text of a section in `book_section_texts` is the text that was counted.
 
-The numbers of a place belong to one text. A member's place and marks are therefore stored as an [`Anchor`](../../../src/Books/Domain/ValueObject/Anchor.php): the place, the 32 characters on either side of it, and the `numbering`, a hash of the texts of all sections. While the file that members read has the same numbering, the numbers count. Otherwise [`PlaceFinder`](../../../src/Books/Domain/Service/PlaceFinder.php) looks for the words, first in the same section and then in the sections around it. A passage in which something was corrected lies between the words before and behind it. Where the words are gone, the old numbers stay, as far as the book has them.
+The numbers of a place belong to one text. A member's place and marks are therefore stored as an [`Anchor`](../../../src/Books/Domain/ValueObject/Anchor.php): the place, the 32 characters on either side of it, the `numbering`, a hash of the texts of all sections, and the share of all characters before it. While the file that members read has the same numbering, the numbers count. Otherwise [`PlaceFinder`](../../../src/Books/Domain/Service/PlaceFinder.php) looks for the words, and of several places with the same ones it takes the nearest to the old share. The first characters of a section are often those of every other, such as the title of the book, so an anchor there keeps 160 characters behind the place. A passage in which something was corrected lies between the words before and behind it. Where the words are gone, the old numbers stay, as far as the book has them.
 
 That happens whenever a place is read, and nothing is rewritten. An import that replaces the text of a file so needs no lock on the rows of the members, a file that comes back finds the places that were made in it, and a change of the counting rules needs no migration.
 
@@ -32,7 +32,7 @@ A file is known by its hash, then by its text, and last by its path. The text co
 |-----------------------|--------------|
 | A hash that a file has whose path no longer holds it | Moves the file. Names that were swapped or moved on by one are followed through the chain |
 | A new hash with the text of such a file | Moves the file and replaces its contents |
-| Another file at a known path | Replaces the contents, and the book stays with its places and marks. When another file of the book still has the old text, the new one is a book of its own |
+| Another file at a known path | Replaces the contents, and the book stays with its places and marks. When another file of the book still has the old text, the new one is a book of its own. A copy that was deleted has no say in this, although its row stays with the book |
 | A new file with the hash or the text of a known one | Adds it to that book |
 | Anything else | Adds a book |
 
@@ -44,11 +44,11 @@ On 31 December 2026 the import went through 298 free sample books: those of Proj
 
 ### Files that cannot be read
 
-`BookCondition` keeps why a file has no text: `damaged`, `protected` or `unsupported`. The book is listed with what its package states. A later import of such a file reads it again.
+`BookCondition` keeps why a file has no text: `damaged`, `protected` or `unsupported`. The book is listed with what its package states. An import reads such a file again: that of `app:library:scan --rescan`, and that of the next scan after the rules became newer.
 
 ### Older rules
 
-`book_files.rules_version` is the `PreparedBooksInterface::VERSION` that a file was read by. A file with an older one counts its places in another way than the prepared form does, so it is read again: the scan publishes such files although they have not changed (`OutdatedBookFilesInterface`), and `BookFiles::address()` queues the file of a book that somebody opens and answers 503 until it is read. [`WorkRounds`](../../../src/Shared/Application/Service/WorkRounds.php) keeps that to one message for each file.
+`book_files.rules_version` is the `PreparedBooksInterface::VERSION` that a file was read by. A file with an older one counts its places in another way than the prepared form does, so it is read again, as is one that older rules could not read: the scan publishes such files although they have not changed (`OutdatedBookFilesInterface`), and `BookFiles::address()` queues the file of a book that somebody opens and answers 503 until it is read. [`WorkRounds`](../../../src/Shared/Application/Service/WorkRounds.php) keeps that to one message for each file.
 
 ## The file that members read
 
@@ -77,10 +77,15 @@ A client shows the sections in a frame or a web view, which sends no token. The 
 
 `GET /api/books/search?q=` searches all books that a member can open, and `GET /api/books/{publicId}/search?q=` one. Both read the query as [Reading](reading.md#words-on-the-pages) does, with `SearchedWords`.
 
-[`SearchPassages`](../../../src/Books/Domain/Service/SearchPassages.php) cuts a text into passages of at most 2,000 characters that end where a paragraph ends, if they can, and repeat the last 200 characters of the one before. All words of a query have to stand in one passage. `book_passages` holds them for the index without soft hyphens and other invisible characters, which PGroonga's normalizer keeps, and with a line break between paragraphs, so that the last word of one and the first of the next stay two words. A passage knows its span in the section, which has other lengths.
+[`SearchPassages`](../../../src/Books/Domain/Service/SearchPassages.php) cuts a text into passages of at most 2,000 characters that end where a paragraph ends, if they can, and repeat the last 200 characters of the one before. All words of a query have to stand in one passage. A passage knows its span in the section, whose text has other lengths.
+
+`ReadableText` is the text of a passage as a person reads it: letters in one form (NFKC), no soft hyphens or other invisible characters, which PGroonga's normalizer keeps, and a line break between paragraphs, so that the last word of one and the first of the next stay two words. It knows for each of its characters where it stands in the section. Words are compared without accents (`UnaccentedText`), so that `cafe` finds *café*; `å`, `ä`, `ö` and `ü` are letters of their own.
+
+A search in Chinese, Japanese, Korean, Thai, Lao, Khmer or Burmese finds a word anywhere in a text, because these scripts put no space between words, or add particles to them. PGroonga's tokenizer does the same for the first three. A text of the others it divides at the marks inside of syllables, so [`IndexedText`](../../../src/Shared/Infrastructure/Doctrine/IndexedText.php) stores their characters one by one in `book_passages`, and a word of them is searched as a phrase.
 
 - **All books:** [`PassageSearchQuery`](../../../src/Books/Infrastructure/Doctrine/Query/PassageSearchQuery.php) counts the passages of each book in the index and answers the books with the most first. For the best three passages of each book on the page, `Finds` then looks for the words in the text of the section and gives them their places.
-- **One book:** the server goes through the text of all sections and leaves the index alone. The finds come in the order of the book, each with its places, its chapter and a line around it.
+- **Common words:** when more than 100,000 passages hold the words, the answer is 422 with the reason `words_too_common`, and nothing is counted. `WordIndex` ends every search after five seconds besides, with the reason `query_time_limit` that holds for all queries.
+- **One book:** the server goes through the text of all sections and leaves the index alone. The finds come in the order of the book, each with its places, its chapter and a line around it. A passage repeats the end of the one before it, and words that were listed there are left out.
 
 A client marks a find by its places. It does not search on its own, since the words of the server's text and those on the screen are counted alike.
 
@@ -88,22 +93,24 @@ Measured on 31 December 2026, on a desktop with 16 threads that ran other jobs, 
 
 | Query over all books | Time |
 |----------------------|------|
-| A word in 10 passages | 4 to 9 ms |
+| A word in 10 passages | 6 to 9 ms |
 | A word in 75,000 passages, in all books | 0.5 to 0.6 s |
-| A phrase of three common words | 0.9 s |
-| A word in nearly every passage, such as *og* | 2.5 to 3 s |
+| A phrase of three common words | 0.9 to 1.0 s |
+| A word in more than 100,000 passages, until it is refused | 0.8 to 1.3 s |
 
 The time grows with the number of passages that hold the words, because each is read from the table for its book. A web worker answers nobody else in that time, so a client searches when the member confirms the query and not with each letter.
 
-Within one book of 500,000 characters a search took 40 to 80 ms, and 0.2 s for *og*; with 6,000,000 characters 0.6 to 1.2 s, and 2.5 s. With 10,000 books the lists took 20 to 60 ms, the list of authors 130 to 190 ms and the review list 95 ms.
+Within one book of 500,000 characters a search took 35 to 75 ms, and 0.2 s for *og*; with 6,000,000 characters 0.4 to 0.9 s, and 2.5 s. A single section of 4,000,000 characters took 0.3 to 0.6 s, and 1.7 s for *og*. With 10,000 books the lists took 20 to 60 ms, the list of authors 130 to 190 ms and the review list 95 ms.
 
 ## Reading Positions
 
 `book_positions` holds one row per member and book. A report names two places: the first character in sight, where the book opens again, and `end`, the place behind the last one. The newest report wins, and one from the future counts as now.
 
-A book is read when `end` reaches its back matter, or the end of its last section in reading order when nothing says where the back matter begins (`BookLayout::isReadAt()`). Notes, which are often a section outside of the reading order, never end a book. A read book has no place, so it opens at its beginning. A mark as unread keeps its time, so that a report from before it, which arrives late, changes nothing.
+A book is read when `end` reaches its back matter, or the end of its last section in reading order when nothing says where the back matter begins (`BookLayout::isReadAt()`). Notes, which are often a section outside of the reading order, never end a book. Back matter that only a link reaches says nothing about that and is ignored. A read book has no place, so it opens at its beginning. A mark as unread keeps its time, so that a report from before it, which arrives late, changes nothing.
 
-`GET /api/user/continue-reading/books` lists the books with a place, the last one first, with the characters before the place and those of the whole book.
+`GET /api/user/continue-reading/books` lists the books with a place, the last one first, also those that a member reads for the second time.
+
+A client counts places in the text that it has loaded. A report, a bookmark and a highlight can name its `revision`; when the book has another one by now, the answer is 409 with the reason `book_changed`, and the client loads the book again.
 
 ## Marks
 

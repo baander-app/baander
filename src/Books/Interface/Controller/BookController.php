@@ -332,7 +332,7 @@ final readonly class BookController
             ),
             new OA\Response(
                 response: '409',
-                description: 'The book cannot be opened; the error details carry its state as the reason: `damaged`, `protected` or `unsupported`',
+                description: 'The text of the book has changed (reason `book_changed`), or the book cannot be opened and the reason is its state: `damaged`, `protected` or `unsupported`',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
             new OA\Response(
@@ -354,6 +354,7 @@ final readonly class BookController
             endSection: $payload->end->section,
             endCharacter: $payload->end->character,
             observedAt: $payload->observedTime(),
+            revision: $payload->revision,
         ));
 
         return $this->answer(['data' => BookReadingResource::from($reading)]);

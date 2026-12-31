@@ -10070,7 +10070,7 @@
                         }
                     },
                     "409": {
-                        "description": "The book cannot be opened; the error details carry its state as the reason: `damaged`, `protected` or `unsupported`",
+                        "description": "The text of the book has changed (reason `book_changed`), or the book cannot be opened and the reason is its state: `damaged`, `protected` or `unsupported`",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10778,7 +10778,7 @@
                         }
                     },
                     "409": {
-                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state",
+                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), the text has changed (reason `book_changed`), or the book cannot be opened and the reason is its state",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -10870,7 +10870,7 @@
                         }
                     },
                     "409": {
-                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state",
+                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), the text has changed (reason `book_changed`), or the book cannot be opened and the reason is its state",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -11187,6 +11187,16 @@
                     },
                     "401": {
                         "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The words stand in more than 100,000 passages; the reason is `words_too_common`, and the message says it in the language of the request",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -47313,6 +47323,12 @@
                         "type": "string",
                         "format": "date-time",
                         "description": "When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now."
+                    },
+                    "revision": {
+                        "type": "string",
+                        "description": "The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again",
+                        "nullable": true,
+                        "maxLength": 64
                     }
                 },
                 "required": [
@@ -47342,6 +47358,12 @@
                         "description": "Left out, a stored note stays as it is; an empty one or null removes it",
                         "nullable": true,
                         "maxLength": 2000
+                    },
+                    "revision": {
+                        "type": "string",
+                        "description": "The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again",
+                        "nullable": true,
+                        "maxLength": 64
                     }
                 }
             },
@@ -47377,6 +47399,12 @@
                         "type": "string",
                         "nullable": true,
                         "maxLength": 2000
+                    },
+                    "revision": {
+                        "type": "string",
+                        "description": "The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again",
+                        "nullable": true,
+                        "maxLength": 64
                     }
                 },
                 "required": [

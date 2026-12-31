@@ -76,6 +76,22 @@ final readonly class BookLayout
         return $characterCount === 0 ? 0.0 : round(min(1, $charactersBefore / $characterCount), 4);
     }
 
+    /** The place in a count of all characters, also of the sections that only a link reaches. */
+    public function offset(Place $place): int
+    {
+        $before = array_slice($this->sections, 0, $place->section - 1);
+
+        return array_reduce($before, static fn (int $count, Section $section): int => $count + $section->length, 0) + $place->character;
+    }
+
+    /** The share of all characters before the place, from 0 to 1, by which it is looked for in another text. */
+    public function shareOfAll(Place $place): float
+    {
+        $characters = $this->offset(new Place(count($this->sections) + 1, 0));
+
+        return $characters === 0 ? 0.0 : min(1.0, $this->offset($place) / $characters);
+    }
+
     /** The title of the innermost chapter that the place lies in; null before the first one. */
     public function chapterAt(Place $place): ?string
     {
@@ -92,14 +108,15 @@ final readonly class BookLayout
 
     /**
      * Whether a member has read the book who sees it up to a place: something of its back matter is in sight, or
-     * else its last page. A note that only a link reaches can stand behind both.
+     * else its last page. A note that only a link reaches can stand behind both, and back matter that only a link
+     * reaches is never in sight.
      */
     public function isReadAt(Place $end): bool
     {
         if (($this->sections[$end->section - 1] ?? null)?->isLinear !== true) {
             return false;
         }
-        if ($this->backMatter !== null) {
+        if ($this->backMatter !== null && ($this->sections[$this->backMatter->section - 1] ?? null)?->isLinear === true) {
             return $this->backMatter->isBefore($end);
         }
         // Empty documents at the end show nothing that one could reach.

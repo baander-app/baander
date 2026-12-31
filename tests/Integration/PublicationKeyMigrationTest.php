@@ -31,6 +31,8 @@ final class PublicationKeyMigrationTest extends TestCase
         $this->connection->executeStatement('CREATE SCHEMA ' . $this->schema);
         $this->connection->executeStatement('SET search_path TO ' . $this->schema . ', public');
         $this->connection->executeStatement('CREATE TABLE publications (LIKE public.publications INCLUDING ALL)');
+        $this->connection->executeStatement('CREATE TABLE publication_issues AS SELECT id, publication_id FROM public.publication_issues WITH NO DATA');
+        $this->connection->executeStatement('CREATE TABLE issue_copies AS SELECT id, issue_id, relative_path, stated, created_at FROM public.issue_copies WITH NO DATA');
     }
 
     protected function tearDown(): void
@@ -46,27 +48,41 @@ final class PublicationKeyMigrationTest extends TestCase
         $keys = new PublicationTitleKey();
         $titles = ['ที่นี่' => 'ทน', 'ガードマン' => 'カートマン', 'Fødevare Bladet' => 'foedevare bladet', 'Élan' => 'elan', '***' => '***'];
         $ids = array_combine(array_keys($titles), array_map($this->publication(...), array_keys($titles), $titles));
-        $corrected = $this->publication('นิตยสาร', 'the name of its files');
+        $corrected = [
+            $this->publication('นิตยสาร', 'ทน', 'ที่นี่.2026-12-17.pdf') => 'ที่นี่',
+            $this->publication('Vagten', 'カートマン vol 2', 'Tegneserier/bind 2.cbz', '{"series": "ガードマン"}') => 'ガードマン vol 2',
+            $this->publication('Ugebladet', 'the name of its files', 'ที่นี่.pdf') => 'the name of its files',
+        ];
 
         $this->migrate('up');
 
         foreach ($ids as $title => $id) {
             self::assertSame($keys->of($title), $this->key($id), $title);
         }
-        self::assertSame('the name of its files', $this->key($corrected));
+        foreach ($corrected as $id => $words) {
+            self::assertSame($keys->of($words), $this->key($id), 'The next issue looks for the name of its file.');
+        }
 
         $this->migrate('down');
 
         self::assertSame($titles, array_map($this->key(...), $ids));
+        $ids = array_keys($corrected);
+        self::assertSame(['ทน', 'カートマン vol 2', 'the name of its files'], array_map($this->key(...), $ids));
     }
 
-    private function publication(string $title, string $key): string
+    /** @param ?string $path of the file of its only issue; null for one without */
+    private function publication(string $title, string $key, ?string $path = null, ?string $stated = null): string
     {
         $id = Uuid::v7()->toString();
         $this->connection->executeStatement(
             'INSERT INTO publications (id, public_id, library_id, title, title_key, title_locked, created_at, updated_at) VALUES (?, ?, ?, ?, ?, false, now(), now())',
             [$id, new PublicId()->toString(), Uuid::v7()->toString(), $title, $key],
         );
+        if ($path !== null) {
+            $issue = Uuid::v7()->toString();
+            $this->connection->insert('publication_issues', ['id' => $issue, 'publication_id' => $id]);
+            $this->connection->insert('issue_copies', ['id' => Uuid::v7()->toString(), 'issue_id' => $issue, 'relative_path' => $path, 'stated' => $stated]);
+        }
 
         return $id;
     }

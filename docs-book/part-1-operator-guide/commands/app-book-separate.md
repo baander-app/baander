@@ -32,5 +32,5 @@ A rescan leaves the two apart, also when their texts are the same.
 | Code | Meaning |
 |------|---------|
 | 0 | The file is a book of its own |
-| 1 | No book has the public ID, the book has no such file, or it has no other one |
+| 1 | No book has the public ID, the book has no such file, or no other file of it is there |
 | 2 | A public ID is malformed |

@@ -56,8 +56,8 @@ final readonly class BookMarkStore implements BookMarkStoreInterface
         ];
         $this->transaction()->executeStatement(
             <<<'SQL'
-                INSERT INTO book_marks (id, public_id, user_id, book_id, numbering, section, char_index, text_before, text_after, note, created_at, updated_at)
-                VALUES (:id, :public_id, :member, :book, :numbering, :section, :character, :before, :after, :note, :at, :at)
+                INSERT INTO book_marks (id, public_id, user_id, book_id, numbering, section, char_index, text_before, text_after, share, note, created_at, updated_at)
+                VALUES (:id, :public_id, :member, :book, :numbering, :section, :character, :before, :after, :share, :note, :at, :at)
                 ON CONFLICT (user_id, book_id, numbering, section, char_index) WHERE color IS NULL DO NOTHING
                 SQL,
             [
@@ -66,6 +66,7 @@ final readonly class BookMarkStore implements BookMarkStoreInterface
                 ...$place,
                 'before' => $anchor->before,
                 'after' => $anchor->after,
+                'share' => $anchor->share,
                 'note' => MarkText::plain($note),
                 'at' => $at,
             ],
@@ -94,6 +95,7 @@ final readonly class BookMarkStore implements BookMarkStoreInterface
             charIndex: $anchor->place->character,
             textBefore: $anchor->before,
             textAfter: $anchor->after,
+            share: $anchor->share,
             note: $mark->note,
             passage: $highlight->passage,
             text: $highlight->text,

@@ -18,6 +18,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         'end' => new OA\Schema(type: 'integer', minimum: 1, description: 'The character behind the last one, at most ' . MarkText::MAX_PASSAGE_LENGTH . ' characters behind the first'),
         'color' => new OA\Schema(type: 'string', enum: BookMarkResource::COLORS),
         'note' => new OA\Schema(type: 'string', nullable: true, maxLength: MarkText::MAX_NOTE_LENGTH),
+        'revision' => new OA\Schema(type: 'string', nullable: true, maxLength: 64, description: 'The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again'),
     ],
     required: ['section', 'start', 'end', 'color'],
     component: 'BookHighlightRequest',
@@ -35,6 +36,9 @@ final readonly class BookHighlightRequest
         public string $color,
         #[Assert\Length(max: MarkText::MAX_NOTE_LENGTH)]
         public ?string $note = null,
+
+        #[Assert\Length(max: 64)]
+        public ?string $revision = null,
     ) {
     }
 }

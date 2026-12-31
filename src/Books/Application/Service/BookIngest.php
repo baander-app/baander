@@ -93,6 +93,12 @@ final readonly class BookIngest implements LibraryFilesIngestInterface
     private function prepare(Uuid $libraryId, DiscoveredFile $file): BookFileEntry
     {
         $same = $this->books->findFilesByHashes($libraryId, [$file->hash]);
+        $atPath = $this->books->findFilesByPaths($libraryId, [$file->absolutePath])[$file->absolutePath] ?? null;
+        if ($atPath !== null && $atPath->getHash() !== $file->hash) {
+            // Other files with the former text can have been deleted since they were scanned, and decide whose book this is.
+            $files = $this->books->findFilesOfBook($atPath->getBookId());
+            $this->mediaFiles->markMissingUnavailable($libraryId, array_map(static fn (BookFile $other): string => $other->getPath(), $files));
+        }
         $leftPaths = $this->leftPaths($libraryId, $file, $same);
         // A file that could not be read is read again, because its server may have learned to since, and so is one
         // that was read by older rules.

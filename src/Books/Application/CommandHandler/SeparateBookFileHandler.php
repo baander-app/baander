@@ -31,7 +31,7 @@ final readonly class SeparateBookFileHandler
             $files = $this->books->findFilesOfBook($book->getId());
             $file = array_find($files, static fn (BookFile $file): bool => $file->getPublicId()->equals($command->file))
                 ?? throw BooksNotFoundException::file($command->file);
-            if (count($files) === 1) {
+            if ($this->filing->otherFiles($file) === []) {
                 throw new LastBookFileException();
             }
 

@@ -13,6 +13,7 @@ final readonly class AddHighlightCommand
     /**
      * @param int    $end   the character behind the passage
      * @param string $color the value of a MarkColor
+     * @param ?string $revision of the text that the places are counted in, when the client says it
      */
     public function __construct(
         public Uuid $member,
@@ -23,6 +24,7 @@ final readonly class AddHighlightCommand
         public int $end,
         public string $color,
         public string $note,
+        public ?string $revision = null,
     ) {
     }
 }

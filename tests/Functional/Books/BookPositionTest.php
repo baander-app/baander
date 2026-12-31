@@ -64,6 +64,7 @@ final class BookPositionTest extends TestCase
 
         $again = $this->report(1, 5, [1, 40]);
         self::assertSame([['section' => 1, 'character' => 5], $state['readAt']], [$again['place'], $again['readAt']]);
+        self::assertSame(['Fyrmesteren'], array_column($this->read('/api/user/continue-reading/books', $this->member), 'title'));
     }
 
     public function testABookIsReadOnceItsBackMatterIsInSight(): void
@@ -107,6 +108,18 @@ final class BookPositionTest extends TestCase
             self::assertSame(422, $this->authenticatedRequest('PUT', $this->path() . '/position', $this->member, $body)->getStatusCode(), (string) json_encode($wrong));
         }
         self::assertNull($this->reading()['place']);
+    }
+
+    public function testAPlaceOfAFormerTextIsRefusedWhenTheClientSaysWhichItCountedIn(): void
+    {
+        $body = ['section' => 1, 'character' => 3, 'end' => ['section' => 1, 'character' => 9], 'observedAt' => '2026-12-30T10:00:00Z', 'revision' => $this->read($this->path(), $this->member)['revision']];
+        $this->send('PUT', $this->path() . '/position', $this->member, $body);
+
+        $this->replaceText(['Et nyt forord til den nye udgave.', self::FIRST]);
+        $refused = $this->assertJsonResponse($this->authenticatedRequest('PUT', $this->path() . '/position', $this->member, [...$body, 'character' => 5, 'observedAt' => '2026-12-30T11:00:00Z']), 409);
+
+        self::assertSame('book_changed', $refused['error']['details']['reason']);
+        self::assertSame(['section' => 2, 'character' => 3], $this->reading()['place']);
     }
 
     public function testAPlaceStandsAtItsWordsWhenTheTextOfTheBookChanged(): void

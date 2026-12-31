@@ -164,7 +164,7 @@ final readonly class BookCatalogQuery implements BookCatalogReadInterface
     {
         return $this->page(
             'FROM book_positions reading JOIN books book ON book.id = reading.book_id'
-            . ' WHERE reading.user_id = :member AND reading.section IS NOT NULL AND reading.read_at IS NULL AND ' . self::inScope($scope) . ' AND ' . self::PRESENT,
+            . ' WHERE reading.user_id = :member AND reading.section IS NOT NULL AND ' . self::inScope($scope) . ' AND ' . self::PRESENT,
             'reading.observed_at DESC, book.id',
             [],
             $options,

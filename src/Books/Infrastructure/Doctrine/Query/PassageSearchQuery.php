@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Books\Infrastructure\Doctrine\Query;
 
+use App\Books\Application\Exception\WordsTooCommonException;
 use App\Books\Application\Port\PassageSearchInterface;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
@@ -11,6 +12,7 @@ use App\Shared\Domain\ValueObject\SearchedWords;
 use App\Shared\Infrastructure\Doctrine\WordIndex;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
 /**
@@ -20,7 +22,8 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 #[AsAlias(PassageSearchInterface::class)]
 final readonly class PassageSearchQuery implements PassageSearchInterface
 {
-    public function __construct(private Connection $connection)
+    /** @param int $most how many passages can hold the words */
+    public function __construct(private Connection $connection, private int $most = self::MOST_PASSAGES)
     {
     }
 
@@ -38,9 +41,13 @@ final readonly class PassageSearchQuery implements PassageSearchInterface
                     SELECT file_id, section, start_index, end_index, pgroonga_score(tableoid, ctid) AS score
                     FROM book_passages
                     WHERE text &@~ :words
+                    LIMIT :most + 1
+                ), hits AS MATERIALIZED (
+                    SELECT count(*) AS count FROM hit
                 ), found AS MATERIALIZED (
                     SELECT file_id, count(*) AS passages, max(score) AS score
                     FROM hit
+                    WHERE (SELECT count FROM hits) <= :most
                     GROUP BY file_id
                 ), answered AS MATERIALIZED (
                     SELECT book.public_id, best.id AS file_id, found.passages, count(*) OVER () AS total,
@@ -62,22 +69,26 @@ final readonly class PassageSearchQuery implements PassageSearchInterface
                     FROM answered
                     JOIN hit USING (file_id)
                 )
-                SELECT public_id, passages, total, section, start_index, end_index
-                FROM passage
-                WHERE rank <= :best
+                SELECT hits.count AS hits, public_id, passages, total, section, start_index, end_index
+                FROM hits
+                LEFT JOIN passage ON rank <= :best
                 ORDER BY place, section, start_index
                 SQL,
             [
-                'words' => WordIndex::query($words),
+                'words' => WordIndex::query($words, isIndexedText: true),
                 'libraries' => $scope->getLibraryIds(),
                 'limit' => $options->getLimit(),
                 'offset' => $options->getOffset(),
                 'best' => self::BEST_PASSAGES,
+                'most' => $this->most,
             ],
-            ['libraries' => ArrayParameterType::STRING],
+            ['libraries' => ArrayParameterType::STRING, 'most' => ParameterType::INTEGER],
         );
+        if ($rows[0]['hits'] > $this->most) {
+            throw new WordsTooCommonException();
+        }
         $books = [];
-        foreach ($rows as $row) {
+        foreach ($rows[0]['public_id'] === null ? [] : $rows as $row) {
             $books[$row['public_id']] ??= ['book' => $row['public_id'], 'passages' => $row['passages'], 'best' => []];
             $books[$row['public_id']]['best'][] = ['section' => $row['section'], 'start' => $row['start_index'], 'end' => $row['end_index']];
         }

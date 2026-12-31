@@ -40,8 +40,8 @@ final readonly class SearchPassages
                 mb_substr($window, 0, $size),
                 array_filter($blocks, static fn (int $block): bool => $block < $size) |> array_values(...),
             );
-            $text = ReadableText::of($part)->text;
-            if (preg_match('/[\p{L}\p{N}]/u', $text) === 1) {
+            $text = ReadableText::of($part);
+            if (preg_match('/[\p{L}\p{N}]/u', $text->text) === 1) {
                 yield new SearchPassage($start, $start + $size, $text);
             }
             if ($start + $size >= $length) {
@@ -71,11 +71,11 @@ final readonly class SearchPassages
         return $space !== false && $space > $half ? $space : self::LENGTH;
     }
 
-    /** The end of a passage from the beginning of a word on. */
+    /** The end of a passage from the beginning of a word on, where the text has a space for each word. */
     private static function repeated(string $text): string
     {
         $end = mb_substr($text, -self::REPEATED);
 
-        return (string) preg_replace('/^\S*\s/u', '', $end);
+        return (string) preg_replace('/^\S{0,60}\s/u', '', $end);
     }
 }

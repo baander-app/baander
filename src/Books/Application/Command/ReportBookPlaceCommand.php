@@ -15,6 +15,7 @@ final readonly class ReportBookPlaceCommand
      * @param int $character    the first one in sight
      * @param int $endSection   where the last character in sight stands, or a later section of which nothing is
      * @param int $endCharacter the one behind the last in sight
+     * @param ?string $revision of the text that the places are counted in, when the client says it
      */
     public function __construct(
         public Uuid $member,
@@ -25,6 +26,7 @@ final readonly class ReportBookPlaceCommand
         public int $endSection,
         public int $endCharacter,
         public DateTimeImmutable $observedAt,
+        public ?string $revision = null,
     ) {
     }
 }

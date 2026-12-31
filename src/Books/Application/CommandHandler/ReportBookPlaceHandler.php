@@ -33,7 +33,7 @@ final readonly class ReportBookPlaceHandler
         // A device whose clock runs ahead would otherwise outdo every later report of the others.
         $observedAt = min($command->observedAt, $this->clock->now());
 
-        return $this->write->atPlace($command->member, $command->book, $command->scope, function (Uuid $book, ResolvedBookFile $file) use ($command, $observedAt): ReadingState {
+        return $this->write->atPlace($command->member, $command->book, $command->scope, $command->revision, function (Uuid $book, ResolvedBookFile $file) use ($command, $observedAt): ReadingState {
             $place = new Place($command->section, $command->character);
             $end = new Place($command->endSection, $command->endCharacter);
             foreach ([$place, $end] as $edge) {

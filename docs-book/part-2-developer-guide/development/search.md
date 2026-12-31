@@ -130,6 +130,8 @@ CREATE INDEX idx_book_passages_text_pgroonga_ngram ON book_passages
 
 `WordIndex` in Shared builds the query for both and runs it by index scans alone, since only these have scores.
 
+`book_passages.text` is only searched and never shown, so it is stored as an `IndexedText`: without accents, and with the characters of Thai, Lao, Khmer and Burmese one by one. The pages of issues are shown and stay as they are. `cafe` therefore finds *café* in books and not in magazines, and a Thai word is found in a magazine only where spaces surround it.
+
 - **No stem filter.** `TokenFilterStem` stems English, and the texts are in several languages. A search for the beginnings of words finds the endings of Danish, German, Norwegian and Swedish words too.
 - **A query of its own.** The member's words are taken apart in PHP and put together again in Groonga's syntax, so no sign that a member types is an operator.
 

@@ -75,13 +75,18 @@ final readonly class MemberBooks
         $files = $this->files->bestOf($ids);
         $books = $this->catalog->summaries($ids, $scope, $member);
         $marks = [];
-        foreach ($found['marks'] as ['book' => $book, 'mark' => $mark]) {
+        foreach ($ids as $book) {
             // A book can lose its file between the reads.
             if (isset($files[$book], $books[$book])) {
-                $marks[] = new MarkInBook($this->places->marks($files[$book], [$mark])[0], $books[$book]);
+                // All marks of a book at once, because each call can read its whole text.
+                $inBook = array_filter($found['marks'], static fn (array $mark): bool => $mark['book'] === $book);
+                foreach (array_combine(array_keys($inBook), $this->places->marks($files[$book], array_column($inBook, 'mark'))) as $order => $mark) {
+                    $marks[$order] = new MarkInBook($mark, $books[$book]);
+                }
             }
         }
+        ksort($marks);
 
-        return SearchResult::create($marks, $found['total']);
+        return SearchResult::create(array_values($marks), $found['total']);
     }
 }

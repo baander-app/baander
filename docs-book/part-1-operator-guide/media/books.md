@@ -43,7 +43,7 @@ Bånder knows a file by its contents and by its text. A book therefore keeps its
 - rename or move its file within the library,
 - let two books trade their names,
 - change its title, cover or other details in calibre, also together with the name,
-- replace it with a corrected version under the same name.
+- replace it with a corrected version under the same name, unless another copy of the old text is still in the library. The corrected file is then a book of its own, and the [review list](#the-review-list) names the two when both state the same identifier, such as an ISBN.
 
 Scan the library afterwards. When the text changed, places and marks move to the same words in the new text. Where those words are gone, they stay at the old position.
 
@@ -75,13 +75,13 @@ Bånder opens books only in a separate process that the kernel keeps from other 
 dc exec web php bin/console app:library:scan books --rescan
 ```
 
-After an update of Bånder that reads books in another way, the next scan reads all of them again without this option. A book that somebody opens before that is read at once, and the reader waits for it.
+After an update of Bånder that reads books in another way, the next scan reads all of them again without this option, also those that could not be opened. A book that somebody opens before that is read at once, and the reader waits for it.
 
 ## Reading, marks and search
 
 - **Places:** each member has one place in a book, and the newest report wins, whichever device sends it. A book counts as read when the end of its text has been on the screen; notes and an index behind the text do not have to be opened. A member can also mark a book as read or unread by hand.
 - **Marks:** a member sets bookmarks and marks passages in four colors, each with a note. Nobody else sees them, administrators included.
-- **Search:** the words of all books that a member can open are searched at once, and those of one book by themselves. Upper and lower case and accents make no difference, and `oe` finds `ø`. Words in quotation marks are found as they stand next to each other.
+- **Search:** the words of all books that a member can open are searched at once, and those of one book by themselves. Upper and lower case and accents make no difference, and `oe` finds `ø`. In scripts without spaces between words, such as Japanese or Thai, a word is found anywhere. Words in quotation marks are found as they stand next to each other. Words that stand on more than about 100,000 pages of all books are refused as too common; a rarer word beside them helps.
 - **The original file:** members who are [allowed to download](offline-downloads.md#who-may-download) get the EPUB file itself.
 
 Deleting an account deletes its places, marks and favorites.

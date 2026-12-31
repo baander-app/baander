@@ -71,6 +71,11 @@ final readonly class BookSearchController
                 description: 'Authentication required',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
             ),
+            new OA\Response(
+                response: '422',
+                description: 'The words stand in more than 100,000 passages; the reason is `words_too_common`, and the message says it in the language of the request',
+                content: new OA\MediaType\Json(schema: new OA\Schema(ref: ApiError::class)),
+            ),
         ],
     )]
     #[Route('/api/books/search', name: 'book_search', methods: ['GET'])]

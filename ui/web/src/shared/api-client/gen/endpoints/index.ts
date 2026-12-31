@@ -694,6 +694,12 @@ export interface ReportBookPlaceRequest {
   end: BookPlaceRequest;
   /** When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now. */
   observedAt: string;
+  /**
+     * The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again
+     * @maxLength 64
+     * @nullable
+     */
+  revision?: string | null;
 }
 
 export interface SetBookReadRequest {
@@ -708,6 +714,12 @@ export interface BookBookmarkRequest {
      * @nullable
      */
   note?: string | null;
+  /**
+     * The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again
+     * @maxLength 64
+     * @nullable
+     */
+  revision?: string | null;
 }
 
 export type BookHighlightRequestColor = typeof BookHighlightRequestColor[keyof typeof BookHighlightRequestColor];
@@ -745,6 +757,12 @@ export interface BookHighlightRequest {
      * @nullable
      */
   note?: string | null;
+  /**
+     * The `revision` of the book as the client loaded it. When the text has changed since, the answer is 409 with the reason `book_changed`, and the book has to be loaded again
+     * @maxLength 64
+     * @nullable
+     */
+  revision?: string | null;
 }
 
 /**

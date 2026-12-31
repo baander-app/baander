@@ -112,6 +112,17 @@ final class BookMarkTest extends TestCase
         self::assertSame([$bookmark], $this->marks());
     }
 
+    public function testAMarkInAFormerTextIsRefusedWhenTheClientSaysWhichItCountedIn(): void
+    {
+        $revision = $this->read($this->path(), $this->member)['revision'];
+        self::assertSame(200, $this->put(1, 0, ['revision' => $revision])->getStatusCode());
+
+        foreach ([$this->put(1, 4, ['revision' => '0123456789abcdef']), $this->authenticatedRequest('POST', $this->path() . '/highlights', $this->member, ['section' => 1, 'start' => 0, 'end' => 3, 'color' => 'blue', 'revision' => '0123456789abcdef'])] as $answer) {
+            self::assertSame([409, 'book_changed'], [$answer->getStatusCode(), json_decode((string) $answer->getContent(), true)['error']['details']['reason']]);
+        }
+        self::assertCount(1, $this->marks());
+    }
+
     public function testABookHoldsAsManyMarksAsItCan(): void
     {
         $this->bookmark(1, 0);

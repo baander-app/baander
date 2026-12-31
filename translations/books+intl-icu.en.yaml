@@ -15,6 +15,8 @@ errors:
   last_file: 'The book has no other file, so this one cannot be separated.'
   no_such_place: 'The book has no character {character} in section {section}.'
   too_many_marks: 'This book has as many marks as it can hold. Remove one to add another.'
+  book_changed: 'The text of this book has changed. Open the book again.'
+  words_too_common: 'These words stand in too many places. Add a rarer one.'
   bookmark_has_no_color: 'Only a highlight has a color.'
   passage_without_text: 'The passage holds nothing to read.'
   passage_too_long: 'A highlight has at most {count} characters.'

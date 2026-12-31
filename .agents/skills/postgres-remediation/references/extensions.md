@@ -250,6 +250,11 @@ Groonga 16.2.0):
   that a parallel worker read; an index scan of the same query scored all of them.
 - `NormalizerNFKC150` keeps the soft hyphen (U+00AD), and the tokenizer splits a word at it,
   so `fyrmester` does not find `fyr\u{AD}mester`. The texts of books are stored without it.
+- `NormalizerNFKC150` keeps accents: `cafe` finds no `café`. `TokenNgram` divides Han, Kana and
+  Hangul into pairs, so a word of them is found anywhere, and a run of Thai, Lao, Khmer or
+  Burmese letters at each vowel or tone mark: `ฉันจะกลับบ้าน` gives `ฉ`, `ั`, `นจะกล`, `ั`, `บบ`,
+  `้`, `าน`, in which `บ้าน` is no phrase. The passages of books hold their characters with spaces
+  between them for that reason.
 - An index scan reads the row of every match, about 1.5 s for 1,000,000 matches of 2 KB
   rows, so a query that groups its matches takes seconds for a word that every row holds.
 

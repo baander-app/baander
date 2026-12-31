@@ -912,9 +912,9 @@ which leads to a [place](#place-in-a-book) and can begin in the middle of a sect
 ### Place in a book
 
 A [section](#section) and a character in it, counted from 0, by rules that the server and
-all clients share. Beside the numbers the server keeps the words around a place. When the
-text of the book changed, it finds the place by these words, and where they are gone the
-numbers stay.
+all clients share. Beside the numbers the server keeps the words around a place and the share of
+the book before it. When the text of the book changed, it finds the place by these words,
+the nearest one to the old share, and where they are gone the numbers stay.
 
 ### Prepared book
 

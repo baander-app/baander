@@ -21,6 +21,7 @@ use App\Books\Infrastructure\Doctrine\Entity\BookPassageEntity;
 use App\Books\Infrastructure\Doctrine\Entity\BookSectionTextEntity;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Infrastructure\Doctrine\IndexedText;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -198,8 +199,8 @@ final readonly class BookRepository implements BookRepositoryInterface
             $texts[] = [$index + 1, $section->text, $section->blocks];
             $bytes += strlen($section->text);
             foreach (SearchPassages::of($section) as $passage) {
-                $passages[] = [$index + 1, $passage->start, $passage->end, $passage->text];
-                $bytes += strlen($passage->text);
+                $passages[] = [$index + 1, $passage->start, $passage->end, $text = IndexedText::of($passage->text->text)];
+                $bytes += strlen($text);
                 if ($bytes >= self::STATEMENT_BYTES) {
                     $this->storeText($file->getId(), $texts, $passages);
                     [$texts, $passages, $bytes] = [[], [], 0];

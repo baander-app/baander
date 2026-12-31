@@ -6,6 +6,7 @@ namespace App\Shared\Infrastructure\Doctrine;
 
 use App\Shared\Domain\ValueObject\SearchedTerm;
 use App\Shared\Domain\ValueObject\SearchedWords;
+use App\Shared\Infrastructure\Doctrine\Platform\QueryTimeExceeded;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -18,15 +19,22 @@ final readonly class WordIndex
      * with a word; the word itself stands beside it, which counts whole words twice and finds a word of
      * letters and digits, whose parts the index keeps apart. A quoted term is a phrase, whose words follow
      * one another in the index. Letters and digits need no escape, and the operator OR is in upper case.
+     *
+     * @param bool $isIndexedText whether the table keeps the text as an IndexedText has it
      */
-    public static function query(SearchedWords $words): string
+    public static function query(SearchedWords $words, bool $isIndexedText = false): string
     {
-        $anySpelling = static function (SearchedTerm $term): string {
-            $terms = $term->isQuoted
-                ? array_map(static fn (string $spelling): string => '"' . addcslashes($spelling, '"\\') . '"', $term->spellings)
-                : [...$term->spellings, ...array_map(static fn (string $spelling): string => $spelling . '*', array_filter($term->spellings, $term->findsBeginnings(...)))];
+        $anySpelling = static function (SearchedTerm $term) use ($isIndexedText): string {
+            $terms = [];
+            foreach ($term->spellings as $spelling) {
+                $stored = $isIndexedText ? IndexedText::of($spelling) : $spelling;
+                $terms[] = $term->isQuoted || str_contains($stored, ' ') ? '"' . addcslashes($stored, '"\\') . '"' : $stored;
+                if ($term->findsBeginnings($spelling) && !str_contains($stored, ' ')) {
+                    $terms[] = $stored . '*';
+                }
+            }
 
-            return '(' . implode(' OR ', $terms) . ')';
+            return '(' . implode(' OR ', array_unique($terms)) . ')';
         };
 
         return implode(' ', array_map($anySpelling, $words->terms));
@@ -43,10 +51,14 @@ final readonly class WordIndex
      * @param array<string, ArrayParameterType|ParameterType> $types
      *
      * @return list<array<string, mixed>>
+     *
+     * @throws QueryTimeExceeded after five seconds
      */
     public static function rows(Connection $connection, string $sql, array $parameters, array $types = []): array
     {
         return $connection->transactional(static function (Connection $connection) use ($sql, $parameters, $types): array {
+            // Below the limit of the web server's connections: its worker answers nobody else meanwhile.
+            $connection->executeStatement("SET LOCAL statement_timeout = '5s'");
             $connection->executeStatement('SET LOCAL enable_seqscan = off');
             $connection->executeStatement('SET LOCAL enable_bitmapscan = off');
             $connection->executeStatement('SET LOCAL pgroonga.match_escalation_threshold = -1');

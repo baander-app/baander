@@ -78,11 +78,13 @@ final readonly class BookFiling
         return new FiledBookFile(BookFileOutcome::Filed, $contents !== null, array_filter($formerCovers) |> array_values(...));
     }
 
-    /** Names the book after its files, the oldest first. */
+    /** Names the book after its files: those that are there, the oldest first, and then those that were deleted. */
     private function describe(Book $book): void
     {
         $facts = new BookFacts();
-        $files = $this->books->findFilesOfBook($book->getId());
+        $all = $this->books->findFilesOfBook($book->getId());
+        $found = $this->found($book->getLibraryId(), $all);
+        $files = [...$found, ...array_filter($all, static fn (BookFile $file): bool => !in_array($file, $found, true))];
         foreach ($files as $file) {
             $facts = $facts->completedFrom($file->getContents()->stated);
         }
@@ -119,18 +121,27 @@ final readonly class BookFiling
         return $separated;
     }
 
-    /** Moves the files and the members' places, marks and loves of one book into another, and removes it. */
-    private function join(Book $joined, Book $book): void
+    /**
+     * Moves files and the members' places, marks and loves of one book into another, and removes a book that has no
+     * file left.
+     *
+     * @param ?BookFile $file the only one to move; null for all
+     */
+    private function join(Book $joined, Book $book, ?BookFile $file = null): void
     {
         $this->hold($joined, $book);
         $this->positions->join($joined->getId(), $book->getId());
         $this->marks->join($joined->getId(), $book->getId());
         $this->loves->move(LoveKind::Book, $joined->getId(), $book->getId());
-        foreach ($this->books->findFilesOfBook($joined->getId()) as $file) {
-            $file->moveTo($book->getId());
-            $this->books->saveFile($file);
+        foreach ($file === null ? $this->books->findFilesOfBook($joined->getId()) : [$file] as $moved) {
+            $moved->moveTo($book->getId());
+            $this->books->saveFile($moved);
         }
-        $this->books->remove($joined);
+        if ($this->books->findFilesOfBook($joined->getId()) === []) {
+            $this->books->remove($joined);
+        } else {
+            $this->describe($joined);
+        }
         $this->describe($book);
     }
 
@@ -202,10 +213,35 @@ final readonly class BookFiling
         $former = $file->getContents();
 
         return !$file->isPlaced() && $contents?->hasTextOf($former) !== true && array_any(
-            $this->books->findFilesOfBook($file->getBookId()),
-            static fn (BookFile $other): bool => !$other->getId()->equals($file->getId())
-                && ($other->getHash() === $file->getHash() || $other->getContents()->hasTextOf($former)),
+            $this->otherFiles($file),
+            static fn (BookFile $other): bool => $other->getHash() === $file->getHash() || $other->getContents()->hasTextOf($former),
         );
+    }
+
+    /**
+     * The other files of the book that are there. One that was deleted stays with its book, so that the book returns
+     * with it, but no member can read it.
+     *
+     * @return list<BookFile>
+     */
+    public function otherFiles(BookFile $file): array
+    {
+        $others = array_filter($this->books->findFilesOfBook($file->getBookId()), static fn (BookFile $other): bool => !$other->getId()->equals($file->getId()));
+
+        return $this->found($file->getState()->libraryId, array_values($others));
+    }
+
+    /**
+     * @param list<BookFile> $files of the library
+     *
+     * @return list<BookFile> those that the last scan found with their contents
+     */
+    private function found(Uuid $libraryId, array $files): array
+    {
+        $paths = array_map(static fn (BookFile $file): string => $file->getPath(), $files);
+        $hashes = $paths === [] ? [] : $this->mediaFiles->findAvailableHashesByPaths($libraryId, $paths);
+
+        return array_filter($files, static fn (BookFile $file): bool => ($hashes[$file->getPath()] ?? null) === $file->getHash()) |> array_values(...);
     }
 
     private function add(Uuid $libraryId, BookFileEntry $entry, ?FileContents $contents): void
@@ -257,18 +293,20 @@ final readonly class BookFiling
         return $entry === null ? null : $former->coverImageId;
     }
 
-    /** Lets a book whose only file has the text of another one by now join that one, unless an administrator had a say in it. */
+    /**
+     * Lets a book whose only file has the text of another one by now join that one, unless an administrator had a say
+     * in it. A deleted file with the former text stays behind, where it can return.
+     */
     private function settle(BookFile $file): void
     {
         $book = $this->books->find($file->getBookId()) ?? throw new LogicException('A file has no book.');
-        $isAlone = count($this->books->findFilesOfBook($book->getId())) === 1;
-        $other = $isAlone && !$file->isPlaced() && !$book->isCorrected()
+        $other = !$file->isPlaced() && !$book->isCorrected() && $this->otherFiles($file) === []
             ? $this->bookHolding($file->getState()->libraryId, $file->getHash(), $file->getContents(), except: $book)
             : null;
         if ($other === null) {
             $this->describe($book);
         } else {
-            $this->join($book, $other);
+            $this->join($book, $other, $file);
         }
     }
 

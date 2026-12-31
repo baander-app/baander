@@ -31,7 +31,7 @@ final readonly class SetBookmarkHandler
     #[AsMessageHandler]
     public function __invoke(SetBookmarkCommand $command): PlacedMark
     {
-        return $this->write->atPlace($command->member, $command->book, $command->scope, function (Uuid $book, ResolvedBookFile $file) use ($command): PlacedMark {
+        return $this->write->atPlace($command->member, $command->book, $command->scope, $command->revision, function (Uuid $book, ResolvedBookFile $file) use ($command): PlacedMark {
             $place = new Place($command->section, $command->character);
             if (!$file->layout->has($place)) {
                 throw new PlaceOutsideBookException($place->section, $place->character);

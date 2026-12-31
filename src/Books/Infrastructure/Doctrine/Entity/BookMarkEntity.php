@@ -52,6 +52,10 @@ class BookMarkEntity
         #[ORM\Column(type: 'text')]
         private string $textAfter,
 
+        /** Of the characters of that text before the place, by which it is looked for in another one. */
+        #[ORM\Column(type: 'float', nullable: true)]
+        private ?float $share,
+
         #[ORM\Column(type: 'text', nullable: true)]
         private ?string $note,
 

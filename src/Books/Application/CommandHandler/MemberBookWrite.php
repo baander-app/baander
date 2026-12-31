@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Books\Application\CommandHandler;
 
+use App\Books\Application\Exception\BookChangedException;
 use App\Books\Application\Exception\BookNotReadableException;
 use App\Books\Application\Exception\BooksNotFoundException;
 use App\Books\Application\Port\BookFileResolverInterface;
@@ -54,6 +55,8 @@ final readonly class MemberBookWrite
     /**
      * The same for a write that names a place. A book that cannot be opened has none, and is refused with its state.
      *
+     * @param ?string $revision of the text in which the client counted the place; null when it did not say
+     *
      * @template T
      *
      * @param callable(Uuid, ResolvedBookFile): T $write
@@ -62,11 +65,13 @@ final readonly class MemberBookWrite
      *
      * @throws NotFoundException
      */
-    public function atPlace(Uuid $member, PublicId $book, LibraryReadScope $scope, callable $write): mixed
+    public function atPlace(Uuid $member, PublicId $book, LibraryReadScope $scope, ?string $revision, callable $write): mixed
     {
-        return $this->of($member, $book, $scope, static fn (Uuid $id, ResolvedBookFile $file): mixed => $file->condition === BookCondition::Readable
-            ? $write($id, $file)
-            : throw new BookNotReadableException($file->condition));
+        return $this->of($member, $book, $scope, static fn (Uuid $id, ResolvedBookFile $file): mixed => match (true) {
+            $file->condition !== BookCondition::Readable => throw new BookNotReadableException($file->condition),
+            $revision !== null && $revision !== $file->revision() => throw new BookChangedException(),
+            default => $write($id, $file),
+        });
     }
 
     /**

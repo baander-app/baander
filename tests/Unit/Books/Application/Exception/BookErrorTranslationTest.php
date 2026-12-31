@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Books\Application\Exception;
 
+use App\Books\Application\Exception\BookChangedException;
 use App\Books\Application\Exception\BookNotReadableException;
 use App\Books\Application\Exception\BookNotReadyException;
 use App\Books\Application\Exception\BooksNotFoundException;
@@ -12,6 +13,7 @@ use App\Books\Application\Exception\InvalidBookMarkException;
 use App\Books\Application\Exception\LastBookFileException;
 use App\Books\Application\Exception\PlaceOutsideBookException;
 use App\Books\Application\Exception\TooManyMarksException;
+use App\Books\Application\Exception\WordsTooCommonException;
 use App\Books\Domain\ValueObject\BookCondition;
 use App\Shared\Domain\Model\PublicId;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,6 +37,8 @@ final class BookErrorTranslationTest extends TestCase
         yield 'not ready' => [new BookNotReadyException()];
         yield 'no such place' => [new PlaceOutsideBookException(3, 12345)];
         yield 'too many marks' => [new TooManyMarksException()];
+        yield 'another text' => [new BookChangedException()];
+        yield 'too common' => [new WordsTooCommonException()];
         yield 'only file' => [new LastBookFileException()];
         foreach (['bookmark_has_no_color', 'passage_without_text', 'passage_too_long'] as $reason) {
             yield $reason => [InvalidBookMarkException::because($reason)];

@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Books;
 
 use App\Auth\Domain\Model\User;
+use App\Books\Application\Exception\WordsTooCommonException;
 use App\Books\Domain\ValueObject\BookFacts;
 use App\Books\Domain\ValueObject\Chapter;
 use App\Books\Domain\ValueObject\Place;
+use App\Books\Infrastructure\Doctrine\Query\PassageSearchQuery;
 use App\Library\Domain\Model\Library;
+use App\Shared\Domain\Model\SearchOptions;
+use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\SearchedWords;
 use App\Shared\Infrastructure\Doctrine\WordIndex;
 use App\Tests\Functional\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class BookSearchTest extends TestCase
 {
@@ -97,6 +103,45 @@ final class BookSearchTest extends TestCase
         foreach (['', '?!', '%22'] as $nothing) {
             self::assertSame([], $this->titles($nothing));
         }
+    }
+
+    /** @param list<string> $queries */
+    #[DataProvider('languages')]
+    public function testBooksInAnyScriptAreFoundTogetherAndAlone(string $text, array $queries): void
+    {
+        $this->book($this->library, new BookFacts('Fyld'), [self::FILLER]);
+        $book = $this->book($this->library, new BookFacts('Bogen'), [$text]);
+
+        foreach ($queries as $query) {
+            $together = $this->search('/api/books/search?q=' . rawurlencode($query))['data'];
+            $books = array_column($together, 'book');
+            self::assertSame(['Bogen'], array_column($books, 'title'), $query);
+            self::assertNotSame([], $together[0]['finds'], $query);
+            self::assertSame($together[0]['finds'], $this->search('/api/books/' . $book->getPublicId() . '/search?q=' . rawurlencode($query))['data'], $query);
+        }
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function languages(): iterable
+    {
+        yield 'accents' => ['Han sad på en café i Århus om sommeren, l’été.', ['cafe', 'Café', 'ete', 'aarhus', '"en cafe"']];
+        yield 'Japanese' => ['昨日の夜は東京駅で友達に会いました。', ['東京', '東京駅', '友達', '"友達"']];
+        yield 'Chinese' => ['我昨天在北京大学看见了他。', ['北京', '大学', '北京大学']];
+        yield 'Thai' => ['เมื่อคืนคุณดื่มน้ำที่ไหน ฉันจะกลับบ้าน', ['บ้าน', 'คุณ', 'ฉัน', 'น้ำ']];
+        yield 'Lao' => ['ຂ້ອຍກັບບ້ານ', ['ບ້ານ']];
+        yield 'Khmer' => ['ខ្ញុំទៅផ្ទះហើយ', ['ផ្ទះ']];
+        yield 'Burmese' => ['ကျွန်တော်အိမ်ပြန်မယ်', ['အိမ်']];
+        yield 'Korean' => ['어제 서울에서 친구를 만났다.', ['서울', '친구', '만났다']];
+    }
+
+    public function testWordsThatStandInTooManyPassagesAreRefusedWithAReason(): void
+    {
+        $this->book($this->library, new BookFacts('Fyrmesteren'), [str_repeat(self::FILLER, 200) . 'Fyret slukkede.']);
+        $search = new PassageSearchQuery($this->connection(), most: 3);
+
+        self::assertSame(1, $search->books(SearchedWords::in('fyret'), SearchOptions::create('fyret'), LibraryReadScope::unrestricted())['total']);
+        $this->expectException(WordsTooCommonException::class);
+        $search->books(SearchedWords::in('ikke'), SearchOptions::create('ikke'), LibraryReadScope::none());
     }
 
     public function testABookAnswersFromTheFileThatIsRead(): void

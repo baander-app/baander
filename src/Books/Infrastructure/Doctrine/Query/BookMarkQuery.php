@@ -26,7 +26,7 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 final readonly class BookMarkQuery implements BookMarkReadInterface
 {
     /** What mark() reads of the entity `m`. */
-    public const string COLUMNS = 'm.publicId, m.numbering, m.section, m.charIndex, m.textBefore, m.textAfter, m.note, m.passage, m.text, m.color, m.createdAt, m.updatedAt';
+    public const string COLUMNS = 'm.publicId, m.numbering, m.section, m.charIndex, m.textBefore, m.textAfter, m.share, m.note, m.passage, m.text, m.color, m.createdAt, m.updatedAt';
 
     public function __construct(private EntityManagerInterface $entityManager)
     {
@@ -45,15 +45,15 @@ final readonly class BookMarkQuery implements BookMarkReadInterface
 
     /**
      * @param array{
-     *     publicId: string, numbering: string, section: int, charIndex: int, textBefore: string, textAfter: string, note: ?string,
-     *     passage: ?string, text: ?string, color: ?string, createdAt: DateTimeImmutable, updatedAt: DateTimeImmutable,
+     *     publicId: string, numbering: string, section: int, charIndex: int, textBefore: string, textAfter: string, share: ?float,
+     *     note: ?string, passage: ?string, text: ?string, color: ?string, createdAt: DateTimeImmutable, updatedAt: DateTimeImmutable,
      * } $row
      */
     public static function mark(array $row): BookMark
     {
         return new BookMark(
             PublicId::fromString($row['publicId']),
-            new Anchor(new Place($row['section'], $row['charIndex']), $row['numbering'], $row['textBefore'], $row['textAfter']),
+            new Anchor(new Place($row['section'], $row['charIndex']), $row['numbering'], $row['textBefore'], $row['textAfter'], $row['share']),
             $row['note'],
             $row['color'] === null ? null : new Highlight((string) $row['passage'], (string) $row['text'], MarkColor::from($row['color'])),
             $row['createdAt'],
@@ -76,7 +76,7 @@ final readonly class BookMarkQuery implements BookMarkReadInterface
         $types = ['words' => ArrayParameterType::STRING, 'libraries' => ArrayParameterType::STRING];
         $connection = $this->entityManager->getConnection();
         $rows = $connection->fetchAllAssociative(
-            'SELECT book.public_id AS book, mark.public_id, mark.numbering, mark.section, mark.char_index, mark.text_before, mark.text_after, mark.note,'
+            'SELECT book.public_id AS book, mark.public_id, mark.numbering, mark.section, mark.char_index, mark.text_before, mark.text_after, mark.share, mark.note,'
             . " mark.passage, mark.text, mark.color, mark.created_at, mark.updated_at {$from}"
             . ' ORDER BY mark.updated_at DESC, mark.id DESC LIMIT :limit OFFSET :offset',
             $parameters + ['limit' => $options->getLimit(), 'offset' => $options->getOffset()],
@@ -94,6 +94,7 @@ final readonly class BookMarkQuery implements BookMarkReadInterface
                     'charIndex' => $row['char_index'],
                     'textBefore' => $row['text_before'],
                     'textAfter' => $row['text_after'],
+                    'share' => $row['share'],
                     'note' => $row['note'],
                     'passage' => $row['passage'],
                     'text' => $row['text'],

@@ -37,7 +37,36 @@ final class PlaceFinderTest extends TestCase
         $third = mb_strrpos($text, 'Omkvæd') + 11;
         $anchor = Anchor::in(new SectionText($text), new Place(1, $third), 'old');
 
-        self::assertEquals(new Place(1, $third + 3), self::finder('Ny ' . $text)->place(new Anchor($anchor->place, 'old', $anchor->before === '' ? '' : mb_substr($anchor->before, -11), $anchor->after)));
+        self::assertEquals(new Place(1, $third + 3), self::finder('Ny ' . $text)->place(new Anchor($anchor->place, 'old', mb_substr($anchor->before, -11), $anchor->after)));
+    }
+
+    public function testThePlaceNearestToTheOldShareOfTheBookIsMeantInWhateverSectionItStands(): void
+    {
+        $verse = 'Omkvæd om havet og de lange nætter ved fyret derude. ';
+        $parts = array_map(static fn (string $letter): string => $verse . str_repeat($letter, 1000), ['a', 'b', 'c', 'd']);
+        $anchor = Anchor::in(new SectionText(implode('', $parts)), new Place(1, 2106 + 11), 'old', share: 2117 / 4212);
+
+        self::assertEquals(new Place(3, 11), self::finder(...$parts)->place(new Anchor($anchor->place, 'old', 'x', mb_substr($anchor->after, 0, 30), $anchor->share)));
+        self::assertEquals(new Place(5, 11), self::finder('Forord.', 'Mere forord.', ...$parts)->place(new Anchor(new Place(1, 2117), 'old', 'x', mb_substr($anchor->after, 0, 30), $anchor->share)));
+    }
+
+    /** The first words of a section are often those of all, so more of them are kept. */
+    public function testTheBeginningOfAChapterStaysInItsChapterBehindARunningTitle(): void
+    {
+        $chapters = array_map(
+            static fn (string $number, string $text): string => 'FYRMESTEREN OG HAVNEN AF GHITA NØRBY Kapitel ' . $number . '. ' . str_repeat($text, 30),
+            ['et', 'to', 'tre'],
+            ['Natten var stille. ', 'Skibet gik. ', 'Fyret lyste. '],
+        );
+        $layout = new BookLayout(array_map(static fn (string $text): Section => new Section(mb_strlen($text)), $chapters));
+
+        foreach ([1, 2, 3] as $section) {
+            $place = new Place($section, 0);
+            $anchor = Anchor::in(new SectionText($chapters[$section - 1]), $place, 'old', share: $layout->shareOfAll($place));
+            self::assertEquals(new Place($section + 1, 0), self::finder('Ny udgave.', ...$chapters)->place($anchor));
+        }
+        $corrected = str_replace('Fyret lyste.', 'Fyret slukkedes.', $chapters);
+        self::assertEquals(new Place(4, 0), self::finder('Ny udgave.', ...$corrected)->place($anchor), 'The first of the words are still there.');
     }
 
     public function testOneSideIsEnoughWhereTheOtherChanged(): void

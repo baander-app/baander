@@ -16,6 +16,8 @@ use App\Books\Domain\Service\Finds;
 use App\Books\Domain\Service\SearchPassages;
 use App\Books\Domain\ValueObject\Find;
 use App\Books\Domain\ValueObject\Place;
+use App\Books\Domain\ValueObject\ReadableText;
+use App\Books\Domain\ValueObject\SearchPassage;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
@@ -80,20 +82,17 @@ final readonly class BookTextSearch
     {
         $file = $this->files->best($book, $scope) ?? throw BooksNotFoundException::book($book);
         $words = SearchedWords::in($options->getQuery());
+        $patterns = $words->patterns();
         $finds = [];
-        $seen = [];
         foreach ($words->isEmpty() ? [] : $this->texts->of($file->id) as $number => $section) {
+            $listed = [];
             foreach (SearchPassages::of($section) as $passage) {
-                if (!array_all($words->patterns(), static fn (string $pattern): bool => preg_match('/' . $pattern . '/iu', $passage->text) === 1)) {
+                if (!array_all($patterns, static fn (string $pattern): bool => preg_match('/' . $pattern . '/iu', $passage->text->compared) === 1)) {
                     continue;
                 }
-                foreach (Finds::in($section->slice($passage->start, $passage->end), $number, $passage->start, $words) as $find) {
-                    // A passage repeats the end of the one before it, and with it what was found there.
-                    $places = array_map(static fn (array $word): string => $number . ':' . $word[0], $find->words);
-                    if (array_any($places, static fn (string $place): bool => !isset($seen[$place]))) {
-                        $finds[] = $find;
-                        $seen += array_fill_keys($places, true);
-                    }
+                foreach (Finds::in($passage, $number, $words, $listed) as $find) {
+                    $finds[] = $find;
+                    $listed += array_fill_keys(array_column($find->words, 0), true);
                 }
             }
         }
@@ -116,7 +115,7 @@ final readonly class BookTextSearch
         foreach ($bySection as $section => $inSection) {
             $text = $this->texts->of($file->id, [$section])[$section] ?? null;
             foreach ($text === null ? [] : $inSection as ['start' => $start, 'end' => $end]) {
-                yield Finds::in($text->slice($start, $end), $section, $start, $words);
+                yield Finds::in(new SearchPassage($start, $end, ReadableText::of($text->slice($start, $end))), $section, $words);
             }
         }
     }

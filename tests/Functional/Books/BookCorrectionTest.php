@@ -125,6 +125,8 @@ final class BookCorrectionTest extends TestCase
         self::assertCount(1, $this->read('/api/books/' . $book->getPublicId() . '/marks', $this->administrator));
         $last = $this->assertJsonResponse($this->authenticatedRequest('POST', $this->path($book) . '/separate', $this->administrator, ['file' => $this->read($this->path($book), $this->administrator)['files'][0]['publicId']]), 409);
         self::assertSame('last_file', $last['error']['details']['reason']);
+        $this->bookFile($book, 'Slettet.epub', ['Fyret blinkede to gange.'], available: false);
+        self::assertSame(409, $this->authenticatedRequest('POST', $this->path($book) . '/separate', $this->administrator, ['file' => $this->read($this->path($book), $this->administrator)['files'][0]['publicId']])->getStatusCode(), 'A deleted file does not keep the book.');
         $this->console('app:book:separate', ['book' => $book->getPublicId()->toString(), 'file' => $file], exitCode: 1);
     }
 

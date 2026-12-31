@@ -40,7 +40,7 @@ final readonly class AddHighlightHandler
             throw InvalidBookMarkException::because('passage_too_long');
         }
 
-        return $this->write->atPlace($command->member, $command->book, $command->scope, function (Uuid $book, ResolvedBookFile $file) use ($command, $color, $length): PlacedMark {
+        return $this->write->atPlace($command->member, $command->book, $command->scope, $command->revision, function (Uuid $book, ResolvedBookFile $file) use ($command, $color, $length): PlacedMark {
             $place = new Place($command->section, $command->start);
             $end = new Place($command->section, $command->end);
             if (!$file->layout->has($place) || !$file->layout->has($end) || $length < 1) {
@@ -55,7 +55,7 @@ final readonly class AddHighlightHandler
             $mark = $this->marks->addHighlight(
                 $command->member,
                 $book,
-                Anchor::in($section, $place, (string) $file->numbering, $length),
+                Anchor::in($section, $place, (string) $file->numbering, $length, $file->layout->shareOfAll($place)),
                 $highlight,
                 $command->note,
                 $this->clock->now(),
