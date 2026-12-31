@@ -1394,7 +1394,9 @@ TestCase {
         page.viewMenu.button.forceActiveFocus();
         keyClick(Qt.Key_Return);
         tryCompare(menu, "opened", true);
-        tryVerify(() => menu.listView.currentIndex === 1 && menu.listView.itemAtIndex(1).activeFocus, 5000, "past the heading");
+        // An entry is made when the list has its size, which can take longer than the opening.
+        const isAt = index => menu.listView.currentIndex === index && menu.listView.itemAtIndex(index)?.activeFocus === true;
+        tryVerify(() => isAt(1), 5000, "past the heading");
         const first = screenReader.read(menu.listView.itemAtIndex(1));
         verify(first.states.indexOf("checked") >= 0);
         compare(first.description, "Pages");
@@ -1408,7 +1410,7 @@ TestCase {
         page.act("zoom", { factor: 1.5, x: 100, y: 100 });
         wait(50);
         compare(menu.model, model);
-        verify(menu.listView.currentIndex === 2 && menu.listView.itemAtIndex(2).activeFocus);
+        tryVerify(() => isAt(2));
         const index = menu.model.findIndex(entry => entry.label === "Inverted");
         for (let at = 0; menu.listView.currentIndex !== index && at < 20; ++at) keyClick(Qt.Key_Down);
         compare(screenReader.read(menu.listView.itemAtIndex(index)).description, "Paper");
@@ -1417,7 +1419,7 @@ TestCase {
         // The next key goes on from the choice.
         verify(menu.opened);
         compare(menu.listView.currentIndex, index);
-        tryVerify(() => menu.listView.itemAtIndex(index).activeFocus);
+        tryVerify(() => isAt(index));
         verify(screenReader.read(menu.listView.itemAtIndex(index)).states.indexOf("checked") >= 0);
         keyClick(Qt.Key_Up);
         keyClick(Qt.Key_Space);

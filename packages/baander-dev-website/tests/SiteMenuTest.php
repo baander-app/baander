@@ -68,7 +68,7 @@ final class SiteMenuTest extends TestCase
 
         self::assertSame(['Features', 'Get started'], [$features['title'], $started['title']]);
         self::assertSame(['All features', '/features/', null], [$features['overview']['title'] ?? null, $features['overview']['url'] ?? null, $features['overview']['current'] ?? null]);
-        self::assertSame(['Listening', 'Watching', 'Together', 'On your devices', 'Running it'], array_column($features['groups'], 'title'));
+        self::assertSame(['Listening', 'Watching and reading', 'Together', 'On your devices', 'Running it'], array_column($features['groups'], 'title'));
         self::assertSame('/features/#listening', $features['groups'][0]['url']);
         self::assertSame('/features/library/', $features['groups'][0]['entries'][0]['url']);
         self::assertNotContains('/features/developers/', array_column(self::entries($features), 'url'));
