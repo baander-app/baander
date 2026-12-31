@@ -34,7 +34,7 @@ jobs:
         runs-on: ${{ github.server_url == 'https://github.com' && 'ubuntu-latest' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'fork-pull-request' || 'docker-cli' }}
         timeout-minutes: 120
         container:
-            image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
+            image: registry.opensuse.org/opensuse/tumbleweed:20261229.37.417@sha256:822732c960db3e13b50047c019d1263acddcd63136f2e3f26773183b89947eda
         permissions:
             contents: read
             packages: read

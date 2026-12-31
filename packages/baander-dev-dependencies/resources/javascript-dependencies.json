@@ -79,6 +79,12 @@
     "advisoryExceptions": [],
     "patches": [],
     "resolutions": {
+        "ui/web/package.json": {
+            "js-yaml": {
+                "value": "^4.3.3",
+                "reason": "orval names js-yaml 4.3.2 exactly, which GHSA-2xrw-5p2q-h55j covers. Drop this once orval names 4.3.3 or later."
+            }
+        },
         "ui/site/package.json": {
             "@vercel/cli-support": {
                 "value": "file:./tools/not-installed",

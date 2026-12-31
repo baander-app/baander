@@ -82,9 +82,10 @@ The last run that passed every job is 52811950632 on `ead623982` (2026-12-30). O
 - Forgejo: `ci.yaml` names Forgejo's own copy of the FFmpeg image by the tag
   `7aa5172fb…`, which is older than `libvvenc`. It has to name a later one, once
   `ffmpeg.yaml` has published it there.
-- `registry.opensuse.org` deletes Tumbleweed images after about three months, so the
-  digest that `qt-client-quality`, `android-client-quality` and `qt-release.yaml` pin has to
-  be renewed or mirrored before March 2027.
+- `registry.opensuse.org` deletes Tumbleweed images after about eleven weeks, so the
+  build `20261229.37.417` that `qt-client-quality`, `android-client-quality`,
+  `client-core.yml` and `qt-release.yaml` pin has to be renewed or mirrored before the
+  middle of March 2027.
 - GitHub cancels a macOS job that finds no runner, as it did both macOS jobs of the Client
   core workflow in runs 51345124436 and 51576407584, so the run counts as failed although no
   check did.

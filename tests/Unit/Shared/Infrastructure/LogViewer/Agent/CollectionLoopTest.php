@@ -115,7 +115,8 @@ final class CollectionLoopTest extends TestCase
 
     public function testAnArchiveReadInManyShortCyclesIsReadOnce(): void
     {
-        $lines = array_map(static fn (int $number): string => sprintf('[2026-12-24T12:00:00Z] app.INFO: line %d %s', $number, hash('sha512', 'line'.$number)), range(1, 2000));
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        $lines = array_map(static fn (int $number): string => sprintf('[%s] app.INFO: line %d %s', $now, $number, hash('sha512', 'line'.$number)), range(1, 2000));
         $archive = gzencode(implode("\n", $lines)."\n");
         file_put_contents($this->directory.'/logs/app.log.1.gz', $archive);
         $index = new LogIndex($this->directory.'/logs.sqlite', memoryRetentionBytes: 67108864);
@@ -139,8 +140,9 @@ final class CollectionLoopTest extends TestCase
     public function testAStoppedLoopWritesTheRecordsItCannotReadAgainToTheDiskStoreAndCollectsNoMore(): void
     {
         $path = $this->directory.'/logs.sqlite';
-        file_put_contents($this->directory.'/logs/gone.log', "2026-12-24T12:00:00Z from a deleted file\n");
-        file_put_contents($this->directory.'/logs/app.log', "2026-12-24T12:00:00Z from a file\n");
+        $now = gmdate('Y-m-d\TH:i:s\Z');
+        file_put_contents($this->directory.'/logs/gone.log', $now." from a deleted file\n");
+        file_put_contents($this->directory.'/logs/app.log', $now." from a file\n");
         $index = new LogIndex($path, memoryRetentionBytes: 67108864);
         $index->upsertSource(['id' => 'container', 'name' => 'local:container:abcdef123456', 'kind' => 'container', 'container' => 'abcdef123456', 'status' => 'following', 'available' => true, 'issues' => []]);
         $index->append('container', 'boot', 1, new LogNormalizer()->normalize('from a container', ['timestamp' => gmdate('c')]), ['sequence' => 1]);
@@ -154,12 +156,12 @@ final class CollectionLoopTest extends TestCase
         $loop->tick();
 
         $loop->stop(5.0);
-        file_put_contents($this->directory.'/logs/app.log', "2026-12-24T12:00:01Z after the stop\n", FILE_APPEND);
+        file_put_contents($this->directory.'/logs/app.log', $now." after the stop\n", FILE_APPEND);
         $loop->tick();
 
         self::assertCount(3, self::collected($index));
         unset($index, $loop);
-        self::assertSame(['2026-12-24T12:00:00Z from a deleted file', 'from a container'], self::collected(new LogIndex($path)), 'The other file is still there to be read again.');
+        self::assertSame([$now.' from a deleted file', 'from a container'], self::collected(new LogIndex($path)), 'The other file is still there to be read again.');
     }
 
     private function configuration(): AgentConfiguration

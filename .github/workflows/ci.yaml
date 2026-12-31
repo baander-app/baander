@@ -3382,7 +3382,7 @@ jobs:
         timeout-minutes: 150
         # The distribution the TV box runs; the image carries no git, so the toolchain comes first.
         container:
-            image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
+            image: registry.opensuse.org/opensuse/tumbleweed:20261229.37.417@sha256:822732c960db3e13b50047c019d1263acddcd63136f2e3f26773183b89947eda
         permissions:
             contents: read
             # Forgejo restores the media prefix from its generic package registry.
@@ -3515,7 +3515,7 @@ jobs:
         timeout-minutes: 60
         # The distribution qt-client-quality builds in; its image carries neither git nor a JDK.
         container:
-            image: registry.opensuse.org/opensuse/tumbleweed@sha256:93a8cf2588d0ce056299f8d3524d6eccccf28eb85bbeb30546916e1f6046020a
+            image: registry.opensuse.org/opensuse/tumbleweed:20261229.37.417@sha256:822732c960db3e13b50047c019d1263acddcd63136f2e3f26773183b89947eda
         permissions:
             contents: read
         env:
