@@ -34,7 +34,11 @@ final readonly class Package
         $this->metadata = PackageMetadata::read($document);
         $this->items = $this->readItems();
         $spine = $this->elements('spine')[0] ?? null;
-        $this->isRightToLeft = $spine?->getAttribute('page-progression-direction') === 'rtl';
+        $this->isRightToLeft = match ($spine?->getAttribute('page-progression-direction')) {
+            'rtl' => true,
+            'ltr' => false,
+            default => Language::isRightToLeft($this->metadata->language),
+        };
         $this->spine = $this->readSpine();
         $this->guide = $this->readGuide();
     }

@@ -8,6 +8,7 @@ use Dom\Attr;
 use Dom\Document;
 use Dom\Element;
 use Dom\Text;
+use DOMException;
 
 /** Writes the sections and drawings of a book anew from the nodes that AllowedNodes lets through, and counts the characters of a section. */
 final class SectionWriter
@@ -95,7 +96,7 @@ final class SectionWriter
         return $this->written(
             ($root === null ? '' : $this->attributes($root, 'html', StyleSubject::Root)) . $this->languageOf($root),
             $head,
-            '<body' . ($body === null ? '' : $this->attributes($body, 'body', StyleSubject::Body)) . '>' . $contents . '</body>',
+            '<body' . ($body === null ? '' : $this->attributes($body, 'body', StyleSubject::Body)) . ($this->lacksDirection($root, $body, $sheets) ? ' dir="rtl"' : '') . '>' . $contents . '</body>',
             $body !== null && Contents::isBackMatter(Contents::types($body)),
             $size,
         );
@@ -258,9 +259,52 @@ final class SectionWriter
 
     private function languageOf(?Element $root): string
     {
-        $hasOne = $root !== null && ($root->hasAttribute('lang') || $root->hasAttribute('xml:lang') || $root->hasAttributeNS(AllowedNodes::XML, 'lang'));
+        return self::statedLanguage($root) !== null || $this->language === null ? '' : self::quoted('lang', $this->language) . self::quoted('xml:lang', $this->language);
+    }
 
-        return $hasOne || $this->language === null ? '' : self::quoted('lang', $this->language) . self::quoted('xml:lang', $this->language);
+    private static function statedLanguage(?Element $element): ?string
+    {
+        return $element?->getAttributeNS(AllowedNodes::XML, 'lang') ?? $element?->getAttribute('xml:lang') ?? $element?->getAttribute('lang');
+    }
+
+    /**
+     * Whether a section is written from right to left and says so nowhere, neither in its document nor in its
+     * styles. Its letters have to agree, because the language can be that of the book alone.
+     *
+     * @param list<array{file: ?string, css: string, media: string}> $sheets
+     */
+    private function lacksDirection(?Element $root, ?Element $body, array $sheets): bool
+    {
+        if ($this->isCounting || !Language::isRightToLeft(self::statedLanguage($body) ?? self::statedLanguage($root) ?? $this->language)) {
+            return false;
+        }
+        if (!Language::isWrittenRightToLeft($this->count->contents())) {
+            return false;
+        }
+        $elements = array_filter([$root, $body]);
+        $isStated = static fn(Element $element): bool => $element->hasAttribute('dir') || preg_match('/(?:^|[;\s])direction\s*:/i', $element->getAttribute('style') ?? '') === 1;
+        if (array_any($elements, $isStated)) {
+            return false;
+        }
+        foreach ($sheets as $sheet) {
+            $selectors = $sheet['file'] === null ? $this->styles->embedded($sheet['css'], $this->base, new StyleLengths())->directed : $this->styles->directed($sheet['file']);
+            foreach ($selectors as $selector) {
+                if (array_any($elements, static fn(Element $element): bool => self::matches($element, $selector))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static function matches(Element $element, string $selector): bool
+    {
+        try {
+            return $element->matches($selector);
+        } catch (DOMException) {
+            return false;
+        }
     }
 
     /** @param bool $isCounted false inside of a picture and of a reading */

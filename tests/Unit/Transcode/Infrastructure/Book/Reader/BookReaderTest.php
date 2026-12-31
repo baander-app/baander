@@ -170,6 +170,31 @@ final class BookReaderTest extends TestCase
         ], $book->sections, 'What has no form that a browser shows is no section.');
     }
 
+    #[DataProvider('directions')]
+    public function testTheLanguageDecidesWhichWayThePagesTurnWhenTheBookDoesNotSay(string $language, string $stated, bool $isRightToLeft): void
+    {
+        $book = $this->read([
+            'OEBPS/book.opf' => SampleBook::package(['a.xhtml' => self::XHTML], ['a.xhtml'], $language === '' ? '' : '<dc:language>' . $language . '</dc:language>', spineAttributes: $stated),
+            'OEBPS/a.xhtml' => SampleBook::section('x'),
+        ]);
+
+        self::assertSame($isRightToLeft, $book->statement->rightToLeft);
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function directions(): iterable
+    {
+        foreach (['ar', 'ar-EG', 'he', 'iw', 'fa-IR', 'UR', 'yi', 'ckb', 'ara', 'heb', 'pa-Arab', 'az_Arab_IR', 'ku-Hebr'] as $language) {
+            yield $language => [$language, '', true];
+        }
+        foreach (['', 'da', 'en-GB', 'ar-Latn', 'yi-Latn-US', 'sd-Deva', 'arn', 'ja'] as $language) {
+            yield 'not ' . $language => [$language, '', false];
+        }
+        yield 'a direction that leaves it open' => ['ar', 'page-progression-direction="default"', true];
+        yield 'Arabic from left to right' => ['ar', 'page-progression-direction="ltr"', false];
+        yield 'Japanese from right to left' => ['ja', 'page-progression-direction="rtl"', true];
+    }
+
     public function testNamesAreFoundThoughTheyAreWrittenInAnotherWay(): void
     {
         $book = $this->read([

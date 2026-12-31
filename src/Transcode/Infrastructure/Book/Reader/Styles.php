@@ -54,6 +54,12 @@ final class Styles
         return $this->read($file, new StyleLengths())->parts ?? [];
     }
 
+    /** @return list<string> the selectors for which the sheet sets a direction */
+    public function directed(string $file): array
+    {
+        return $this->read($file, new StyleLengths())->directed ?? [];
+    }
+
     /** The name of the rewritten sheet in the prepared form; null for one that is gone. */
     public function name(string $file, float $root): ?string
     {

@@ -76,6 +76,9 @@ final class StyleRewriter
     /** @var list<array{selectors: list<string>, ids: list<string>}> the parts of drawings that the rules name, and for which elements */
     public private(set) array $parts = [];
 
+    /** @var list<string> the selectors of the rules that set a direction */
+    public private(set) array $directed = [];
+
     /** @var list<StyleToken> */
     private array $tokens = [];
 
@@ -286,6 +289,7 @@ final class StyleRewriter
         }
         $this->namespaces = $sheet->namespaces + $this->namespaces;
         $this->parts = [...$this->parts, ...$sheet->parts];
+        $this->directed = [...$this->directed, ...$sheet->directed];
         if ($wrappers === []) {
             $this->rootSize = $sheet->rootSize ?? $this->rootSize;
         }
@@ -373,7 +377,12 @@ final class StyleRewriter
             }
             $selectors[StyleSubject::of($selector)->name][] = $selector;
         }
-        $this->nameParts(array_merge(...array_values($selectors)), array_slice($this->tokens, $block, $this->ends[$block] - $block), $isInRule);
+        $all = array_merge(...array_values($selectors));
+        $tokens = array_slice($this->tokens, $block, $this->ends[$block] - $block);
+        $this->nameParts($all, $tokens, $isInRule);
+        if (array_any($tokens, static fn(StyleToken $token): bool => $token->kind === StyleTokenKind::Ident && strtolower($token->value) === 'direction')) {
+            $this->directed = [...$this->directed, ...$all];
+        }
         $hasRoot = isset($selectors[StyleSubject::Root->name]);
         if ($isInRule || (!$hasRoot && $this->lengths->root === 1.0)) {
             $selectors = [StyleSubject::Other->name => array_merge(...array_values($selectors))];

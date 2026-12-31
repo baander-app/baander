@@ -224,6 +224,35 @@ final class SectionWriterTest extends TestCase
         self::assertStringContainsString('id="small"', $files['1.xhtml']);
     }
 
+    /** Without it full stops stand at the wrong end of their lines. */
+    #[DataProvider('directions')]
+    public function testASectionInALanguageFromRightToLeftSaysSo(string $language, string $html, string $body, string $head, bool $isAdded, string $text = 'שלום abc.'): void
+    {
+        $this->book = new UnpackedBook([
+            'OEBPS/book.opf' => SampleBook::package(['1.xhtml' => self::XHTML, 'a.css' => 'text/css'], ['1.xhtml'], '<dc:language>' . $language . '</dc:language>'),
+            'OEBPS/1.xhtml' => str_replace('<body>', '<body ' . $body . '>', SampleBook::section('<p>' . $text . '</p>', $head, $html)),
+            'OEBPS/a.css' => '@media screen{body.a{direction:ltr}}',
+        ]);
+
+        self::assertSame($isAdded ? 1 : 0, preg_match('/<body[^>]* dir="rtl"[^>]*>/', $this->book->prepare()['1.xhtml']));
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2: string, 3: string, 4: bool, 5?: string}> */
+    public static function directions(): iterable
+    {
+        yield 'by the language of the book' => ['ar', '', '', '', true];
+        yield 'by its own' => ['en', 'xml:lang="he"', '', '', true];
+        yield 'by that of its body' => ['en', 'lang="en"', 'lang="fa"', '', true];
+        yield 'not in another language than the book' => ['ar', 'lang="en"', '', '', false];
+        yield 'not where the document says it' => ['ar', 'dir="ltr"', '', '', false];
+        yield 'not where the body says it' => ['ar', '', 'dir="ltr"', '', false];
+        yield 'not where a style at the body says it' => ['ar', '', 'style="color:red;direction:ltr"', '', false];
+        yield 'not where a sheet says it' => ['ar', '', '', '<style>html,p{direction:rtl}</style>', false];
+        yield 'not where a linked sheet says it for its class' => ['ar', '', 'class="a"', '<link rel="stylesheet" href="a.css"/>', false];
+        yield 'not where most letters go the other way, as in a licence at the end' => ['he', '', '', '', false, 'This is no שלום.'];
+        yield 'though a sheet says it for others' => ['ar', '', '', '<link rel="stylesheet" href="a.css"/><style>p,td{direction:rtl}</style>', true];
+    }
+
     public function testAnImportStandsInItsSheetAndACircleEnds(): void
     {
         $files = $this->prepare('<p>x</p>', '<style>@import "sub/a.css";</style><link rel="stylesheet" href="sub/a.css"/>', [
