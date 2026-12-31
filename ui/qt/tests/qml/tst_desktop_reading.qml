@@ -60,6 +60,7 @@ TestCase {
         DesktopSelection.host = null;
         DesktopSelection.clicked = null;
         PageMarks.client = null;
+        ReadingTitles.client = null;
     }
 
     // ---- What the server says ----
@@ -90,6 +91,7 @@ TestCase {
         tryCompare(client, "current", true);
         testCase.desktopClient = client;
         PageMarks.client = client;
+        ReadingTitles.client = client;
         return { server: server, client: client };
     }
 
@@ -266,6 +268,261 @@ TestCase {
         const page = create(titleComponent, { client: f.client, router: at("/reading/publications/harbour"), params: { publicId: "harbour" } });
         tryCompare(page.stateView, "errorMessage", "This title is no longer in your libraries.");
         verify(!page.stateView.retryButton.visible);
+    }
+
+    // ---- Titles as a whole ----
+
+    /** The titles and their issues on a server that keeps what is sent to it: `kept.issues` by title, and the loved ones in `kept.loved`. */
+    function titleRoutes(kept) {
+        const names = { harbour: "Harbour Weekly", garden: "Garden Almanac" };
+        const unreadOf = id => kept.issues[id].filter(entry => entry.reading.readAt === null);
+        const titleOf = id => ({
+            publicId: id, title: names[id], issueCount: kept.issues[id].length, unreadCount: unreadOf(id).length,
+            startedCount: unreadOf(id).filter(entry => entry.reading.page !== null).length, loved: kept.loved.includes(id),
+            latestIssue: Object.assign({}, kept.issues[id][0], { publication: { publicId: id, title: names[id] } })
+        });
+        const routes = {
+            "GET /api/user/continue-reading": paged([]),
+            "GET /api/reading/publications": query => {
+                const ids = Object.keys(kept.issues).sort((one, other) => names[one] < names[other] ? -1 : 1);
+                const loved = id => query.sort === "loved_desc" && kept.loved.includes(id);
+                return paged(ids.filter(loved).concat(ids.filter(id => !loved(id))).map(titleOf));
+            }
+        };
+        for (const title of Object.keys(kept.issues)) {
+            const id = title;
+            routes["GET /api/reading/publications/" + id] = () => titleOf(id);
+            routes["GET /api/reading/publications/" + id + "/issues"] = query => {
+                const rows = query.unread ? unreadOf(id) : kept.issues[id].slice();
+                return paged(query.sort === "date_asc" ? rows.reverse() : rows);
+            };
+            routes["PUT /api/reading/publications/" + id + "/read"] = () => {
+                const marked = unreadOf(id);
+                const places = marked.filter(entry => entry.reading.page !== null).map(entry => ({ issue: entry.publicId, page: entry.reading.page }));
+                kept.issues[id] = kept.issues[id].map(entry => marked.includes(entry) ? Object.assign({}, entry, { reading: { page: null, readAt: "2026-12-31T10:00:00Z" } }) : entry);
+                return { readAt: "2026-12-31T10:00:00Z", issues: marked.length, places: places };
+            };
+            routes["POST /api/reading/publications/" + id + "/read/undo"] = (query, body) => {
+                const undone = kept.issues[id].filter(entry => entry.reading.readAt === body.readAt);
+                kept.issues[id] = kept.issues[id].map(entry => undone.includes(entry)
+                    ? Object.assign({}, entry, { reading: { page: body.places.filter(place => place.issue === entry.publicId).map(place => place.page)[0] || null, readAt: null } }) : entry);
+                return { issues: undone.length };
+            };
+            routes["PUT /api/user/publications/loved/" + id] = () => {
+                kept.loved = kept.loved.concat([id]);
+                return { publicationPublicId: id, favorited: true };
+            };
+            routes["DELETE /api/user/publications/loved/" + id] = () => {
+                kept.loved = kept.loved.filter(loved => loved !== id);
+                return { publicationPublicId: id, favorited: false };
+            };
+        }
+        return routes;
+    }
+
+    /** Two titles, one with three issues of two years, of which one is read and one is begun. */
+    function twoTitles() {
+        const reading = (page, readAt) => ({ page: page, readAt: readAt });
+        return {
+            loved: [],
+            issues: {
+                harbour: [
+                    issue("new", { designation: { date: "2027-01-07", week: null, number: 1, year: 2027 }, reading: reading(null, null) }),
+                    issue("winter", { reading: reading(3, null) }),
+                    issue("autumn", { designation: { date: "2026-10-01", week: null, number: 40, year: 2026 }, reading: reading(null, "2026-10-02T00:00:00Z") })
+                ],
+                garden: [issue("almanac", { publication: { publicId: "garden", title: "Garden Almanac" }, designation: { date: null, week: null, number: null, year: 2026 },
+                    reading: reading(null, null) })]
+            }
+        };
+    }
+
+    function openTitle(f, id, route) {
+        const router = at("/reading/publications/" + id + (route || ""));
+        const page = create(titleComponent, { client: f.client, router: router, params: { publicId: id } });
+        tryVerify(() => page.view !== null && page.publication !== null && !page.issues.loading);
+        waitForPolish(testCase.Window.window);
+        return page;
+    }
+
+    function shownYears(page) {
+        const years = [];
+        for (let index = 0; index < page.years.count; ++index) years.push(page.years.itemAt(index).group.label);
+        return years;
+    }
+
+    function shownIssues(page) {
+        const issues = [];
+        for (let index = 0; index < page.years.count; ++index) issues.push(...page.years.itemAt(index).group.issues.map(entry => entry.publicId));
+        return issues.join();
+    }
+
+    function test_the_issues_of_a_title_have_an_order_and_a_filter() {
+        const f = connect(titleRoutes(twoTitles())), page = openTitle(f, "harbour", "?page=2");
+        const asked = () => f.server.last("GET", "/api/reading/publications/harbour/issues").query;
+        compare(asked().page, 2);
+        compare(page.orderBox.currentLabel, "Newest first");
+        compare(screenReader.read(page.orderBox).name, "Order");
+        page.orderBox.selectIndex(1);
+        // Another order begins at the first page.
+        tryVerify(() => asked().sort === "date_asc" && asked().page === 1);
+        compare(page.router.route, "/reading/publications/harbour");
+        tryVerify(() => shownIssues(page) === "autumn,winter,new");
+        compare(shownYears(page), ["2026", "2027"]);
+
+        compare(page.unreadButton.text, "Unread only");
+        click(page.unreadButton);
+        tryVerify(() => shownIssues(page) === "winter,new", 5000, "one that is begun is unread");
+        verify(screenReader.read(page.unreadButton).states.indexOf("checked") >= 0);
+        compare(page.header.subtitle, "3 issues, 2 unread");
+
+        // Both are kept for the next title.
+        f.server.routes = Object.assign({}, f.server.routes, titleRoutes({ loved: [], issues: { garden: twoTitles().issues.harbour } }));
+        const other = openTitle(f, "garden");
+        compare(other.orderBox.currentLabel, "Oldest first");
+        verify(other.unreadButton.checked);
+        tryVerify(() => shownIssues(other) === "winter,new");
+    }
+
+    function test_a_title_whose_issues_are_all_read_leads_back_to_them() {
+        const kept = twoTitles();
+        kept.issues.harbour = kept.issues.harbour.map(entry => Object.assign({}, entry, { reading: { page: null, readAt: "2026-10-02T00:00:00Z" } }));
+        const page = openTitle(connect(titleRoutes(kept)), "harbour");
+        compare(page.years.count, 2);
+        verify(!page.showAllButton.visible);
+        click(page.unreadButton);
+        tryCompare(page.stateView.emptyState, "visible", true);
+        compare(page.stateView.emptyTitle, "You have read all issues of this title.");
+        tryCompare(page.showAllButton, "visible", true);
+        click(page.showAllButton);
+        tryCompare(page.years, "count", 2);
+        verify(!page.showAllButton.visible && !page.unreadButton.checked);
+        verify(page.activeFocus);
+    }
+
+    function test_a_title_with_one_issue_has_no_order() {
+        const f = connect(titleRoutes(twoTitles())), page = openTitle(f, "garden");
+        verify(!page.orderBox.visible && !page.unreadButton.visible);
+        verify(page.favoriteButton.visible && page.moreButton.visible);
+        // The filter that another title has switched on can be switched off here as well.
+        const harbour = openTitle(f, "harbour");
+        click(harbour.unreadButton);
+        tryCompare(page.unreadButton, "visible", true);
+    }
+
+    /** The shell, which has the question and the notices, at the page of a title or at this path. */
+    function openTitleShell(kept, path) {
+        const f = openShell(["publication"], path || "/reading/publications/harbour", titleRoutes(kept));
+        return Object.assign(f, { page: f.shell.routeView.currentScreen });
+    }
+
+    function test_all_issues_are_marked_as_read_after_a_question_and_can_be_unread_again() {
+        const kept = twoTitles(), f = openTitleShell(kept), page = f.page, dialog = f.shell.readAllDialog;
+        tryCompare(page.years, "count", 2);
+        waitForPolish(testCase.Window.window);
+        const before = JSON.stringify(kept.issues.harbour);
+        page.moreButton.forceActiveFocus();
+        keyClick(Qt.Key_Return);
+        const menu = () => page.titleMenu.menu;
+        tryVerify(() => menu() !== null && menu().opened);
+        compare(menu().model.map(entry => entry.label), ["Add to Favorites", "Mark all as read", "Copy title"]);
+        tryVerify(() => menu().listView.itemAtIndex(1) !== null && menu().listView.activeFocus);
+        keyClick(Qt.Key_Down);
+        keyClick(Qt.Key_Return);
+        tryCompare(dialog, "opened", true);
+        compare(dialog.title, "Mark 2 issues as read?");
+        compare(dialog.message, "You lose your place in 1 of them.");
+        compare(dialog.confirmButton.text, "Mark as read");
+        keyClick(Qt.Key_Escape);
+        tryCompare(dialog, "visible", false);
+        compare(f.server.calls("PUT", "/api/reading/publications/harbour/read").length, 0);
+
+        menu().triggered("readAll");
+        tryCompare(dialog, "opened", true);
+        dialog.confirmButton.activate();
+        tryVerify(() => lastNotice(f.shell).toastText === "2 issues were marked as read");
+        tryCompare(page.header, "subtitle", "3 issues");
+        tryVerify(() => page.years.count === 2 && page.years.itemAt(1).cards.itemAt(0).isRead);
+        // With nothing left to mark, the menu does not offer it.
+        compare(menu().model.map(entry => entry.label), ["Add to Favorites", "Copy title"]);
+
+        // Undo works on another page as well, and brings the place back.
+        f.shell.navigate("/reading/bookmarks");
+        tryVerify(() => f.shell.routeView.currentMatch.path === "/reading/bookmarks");
+        compare(lastNotice(f.shell).toastAction, "Undo");
+        f.shell.toasts.act(f.shell.toasts.count - 1);
+        tryVerify(() => lastNotice(f.shell).toastText === "2 issues are unread again");
+        compare(JSON.stringify(kept.issues.harbour), before);
+    }
+
+    function test_a_title_is_loved_on_its_page() {
+        const kept = twoTitles(), f = openTitleShell(kept), button = f.page.favoriteButton;
+        tryCompare(button, "visible", true);
+        compare(screenReader.read(button).name, "Add to Favorites");
+        verify(!button.checked && !button.icon.filled);
+        click(button);
+        tryCompare(button, "text", "Remove from Favorites");
+        compare(kept.loved, ["harbour"]);
+        verify(button.checked && button.icon.filled);
+        tryVerify(() => lastNotice(f.shell).toastText === "Added to Favorites.");
+        // A right click on the name has the same menu.
+        mouseClick(f.page.header, 20, 20, Qt.RightButton);
+        tryVerify(() => f.page.titleMenu.menu !== null && f.page.titleMenu.menu.opened);
+        compare(f.page.titleMenu.menu.model[0].label, "Remove from Favorites");
+        f.page.titleMenu.menu.triggerIndex(0);
+        tryCompare(button, "text", "Add to Favorites");
+        compare(kept.loved, []);
+    }
+
+    function test_loved_titles_stand_first_on_the_start_page() {
+        const kept = twoTitles(), f = openTitleShell(kept, "/reading"), page = f.page;
+        const names = shown => {
+            const all = [];
+            for (let index = 0; index < shown.count; ++index) all.push(shown.itemAt(index).name);
+            return all.join();
+        };
+        tryVerify(() => names(page.titleCards) === "Garden Almanac,Harbour Weekly");
+        waitForPolish(testCase.Window.window);
+        const harbour = page.titleCards.itemAt(1);
+        verify(!harbour.favoriteSign.visible);
+        harbour.forceActiveFocus();
+        keyClick(Qt.Key_F10, Qt.ShiftModifier);
+        tryVerify(() => harbour.titleMenu.menu !== null && harbour.titleMenu.menu.opened);
+        harbour.titleMenu.menu.triggerIndex(0);
+        tryVerify(() => names(page.titleCards) === "Harbour Weekly,Garden Almanac");
+        const first = page.titleCards.itemAt(0);
+        verify(first.favoriteSign.visible, "it says why it stands there");
+        verify(screenReader.read(first).name.endsWith(", Favorite"));
+        compare(f.server.last("GET", "/api/reading/publications").query.sort, "loved_desc");
+
+        // The page of all titles stays by name.
+        f.shell.navigate("/reading/publications");
+        const all = () => f.shell.routeView.currentScreen;
+        tryVerify(() => all() !== null && all().routeName === "reading.publications" && all().cards.count === 2);
+        compare(names(all().cards), "Garden Almanac,Harbour Weekly");
+        verify(all().cards.itemAt(1).favoriteSign.visible);
+    }
+
+    function test_the_controls_of_a_title_keep_apart_at_every_width() {
+        const place = create(hostComponent), f = connect(titleRoutes(twoTitles()));
+        const page = createTemporaryObject(titleComponent, place, { client: f.client, router: at("/reading/publications/harbour"), params: { publicId: "harbour" } });
+        tryVerify(() => page.view !== null && page.publication !== null);
+        for (const width of [1440, 900, 700, 420]) {
+            place.width = width;
+            waitForPolish(testCase.Window.window);
+            wait(20);
+            const areas = [page.unreadButton, page.orderBox, page.favoriteButton, page.moreButton].map(control => {
+                verify(control.visible);
+                return page.mapFromItem(control, 0, 0, control.width, control.height);
+            });
+            for (let index = 0; index < areas.length; ++index) {
+                verify(areas[index].left >= 0 && areas[index].right <= width, "inside at " + width);
+                for (let other = 0; other < index; ++other) {
+                    verify(areas[index].left >= areas[other].right || areas[other].left >= areas[index].right
+                        || areas[index].top >= areas[other].bottom || areas[other].top >= areas[index].bottom, "apart at " + width);
+                }
+            }
+        }
     }
 
     // ---- Details and corrections ----

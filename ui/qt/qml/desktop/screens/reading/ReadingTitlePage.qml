@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The issues of one title under their years, the newest first. */
+/** The issues of one title under their years, in the order that the member has chosen for all titles, or the unread ones alone. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -16,11 +16,21 @@ FocusScope {
     readonly property string publicationId: String(root.params.publicId || "")
     readonly property var publication: titleRead.value
     readonly property string title: root.publication ? root.publication.title : "Title"
+    /** How the account looks at the issues of every title on this device, or null for a moment at the start. */
+    readonly property var view: viewWatch.state || null
+    /** A single issue has no order, but one that is left out has to come back. */
+    readonly property bool offersView: root.view !== null && root.publication !== null && (root.publication.issueCount > 1 || root.view.unread)
 
     readonly property alias titleRead: titleRead
     readonly property alias issues: issuesRead
     readonly property alias years: years
     readonly property alias header: header
+    readonly property alias favoriteButton: favoriteButton
+    readonly property alias moreButton: moreButton
+    readonly property alias titleMenu: titleMenu
+    readonly property alias orderBox: orderBox
+    readonly property alias unreadButton: unreadButton
+    readonly property alias showAllButton: showAllButton
     readonly property alias stateView: stateView
     readonly property alias pager: pager
 
@@ -44,7 +54,29 @@ FocusScope {
         }
     }
 
+    /** Changes the order or the filter, which begin at the first page. */
+    function look(view) {
+        actions.call("reading.setIssueView", view);
+        root.show(1);
+    }
+
     Component.onCompleted: root.readRoute()
+
+    ClientWatch {
+        id: viewWatch
+        client: root.client
+        name: "reading.issueView"
+    }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    PublicationMenu {
+        id: titleMenu
+        publication: root.publication || ({})
+    }
 
     ClientRead {
         id: titleRead
@@ -56,8 +88,8 @@ FocusScope {
     ClientRead {
         id: issuesRead
         client: root.client
-        name: "reading.issuesByYear"
-        parameters: ({ publicationId: root.publicationId, dates: SystemDates.words })
+        name: root.view !== null ? "reading.issuesByYear" : ""
+        parameters: ({ publicationId: root.publicationId, order: root.view?.order, unread: root.view?.unread, dates: SystemDates.words })
     }
 
     Connections {
@@ -74,7 +106,7 @@ FocusScope {
     DesktopPageScrollArea {
         anchors.fill: parent
         router: root.router
-        ready: !titleRead.loading && !issuesRead.loading
+        ready: root.view !== null && !titleRead.loading && !issuesRead.loading
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -98,22 +130,93 @@ FocusScope {
                     width: parent.width
                     title: root.publication ? root.publication.title : ""
                     subtitle: root.publication ? root.publication.countsText : ""
+                    onMenuRequested: (x, y) => {
+                        if (!root.publication) return;
+                        const at = header.mapToItem(moreButton, x, y);
+                        titleMenu.openAt(moreButton, at.x, at.y);
+                    }
+
+                    DesktopButton {
+                        id: unreadButton
+                        objectName: "titleUnread"
+                        visible: root.offersView
+                        text: root.view ? root.view.unreadLabel : ""
+                        variant: "ghost"
+                        twoState: true
+                        checked: root.view !== null && root.view.unread
+                        onClicked: root.look({ unread: !root.view.unread })
+                    }
+
+                    DesktopComboBox {
+                        id: orderBox
+                        objectName: "titleOrder"
+                        visible: root.offersView
+                        accessibleName: "Order"
+                        width: 150
+                        options: root.view ? root.view.orderChoices : []
+                        value: root.view ? root.view.order : ""
+                        onOptionSelected: value => root.look({ order: value })
+                    }
+
+                    DesktopIconButton {
+                        id: favoriteButton
+                        objectName: "titleFavorite"
+                        readonly property bool favorite: root.publication !== null && root.publication.favorite === true
+                        visible: root.publication !== null
+                        iconName: "favorites"
+                        tooltip: favoriteButton.favorite ? "Remove from Favorites" : "Add to Favorites"
+                        variant: "ghost"
+                        checked: favoriteButton.favorite
+                        enabled: !ReadingTitles.busy
+                        // Its name says what a press does, so it has no state beside that.
+                        Accessible.role: Accessible.Button
+                        onClicked: ReadingTitles.setFavorite(root.publicationId, !favoriteButton.favorite)
+
+                        Binding {
+                            target: favoriteButton.icon
+                            property: "filled"
+                            value: favoriteButton.favorite
+                        }
+                    }
+
+                    DesktopIconButton {
+                        id: moreButton
+                        objectName: "titleMore"
+                        visible: root.publication !== null
+                        iconName: "more"
+                        tooltip: "Options for " + root.title
+                        variant: "ghost"
+                        onClicked: titleMenu.openAt(moreButton, 0, moreButton.height + 4)
+                    }
                 }
             }
 
             MediaStateView {
                 id: stateView
                 width: parent.width
-                loading: titleRead.loading || issuesRead.loading
+                loading: root.view === null || titleRead.loading || issuesRead.loading
                 errorTitle: titleRead.notFound ? "No longer there" : "Something went wrong"
                 errorMessage: titleRead.errorMessage || issuesRead.errorMessage
                 retryText: titleRead.notFound ? "" : "Try again"
                 empty: issuesRead.empty
-                emptyTitle: "This title has no issues"
+                emptyTitle: issuesRead.value ? issuesRead.value.message || "" : ""
                 loadingText: "Loading issues…"
                 onRetryRequested: {
                     if (titleRead.errorMessage.length > 0) titleRead.retry();
                     if (issuesRead.errorMessage.length > 0) issuesRead.retry();
+                }
+            }
+
+            DesktopButton {
+                id: showAllButton
+                objectName: "titleShowAll"
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: issuesRead.empty && !stateView.loading && root.view !== null && root.view.unread
+                text: "Show all issues"
+                variant: "outline"
+                onClicked: {
+                    root.look({ unread: false });
+                    root.focusInitial();
                 }
             }
 

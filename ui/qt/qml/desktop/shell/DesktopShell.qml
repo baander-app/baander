@@ -62,6 +62,7 @@ FocusScope {
     readonly property bool isGuest: root.auth !== null && root.auth.guest === true
     readonly property alias tvModeDialog: tvModeDialog
     readonly property alias pageNote: pageNote
+    readonly property alias readAllDialog: readAllDialog
     /** The page has the whole screen, as an open issue can. */
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
     /** The page has the room of the player bar as well, and steers what plays itself. */
@@ -102,6 +103,19 @@ FocusScope {
     }
 
     PageNote { id: pageNote }
+
+    Binding {
+        target: ReadingTitles
+        property: "client"
+        value: root.client
+    }
+
+    Connections {
+        target: ReadingTitles
+        function onReadAllAsked(publication) { readAllDialog.ask(publication); }
+    }
+
+    ReadAllDialog { id: readAllDialog }
 
     Binding {
         target: DesktopRadio

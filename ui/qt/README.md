@@ -1601,6 +1601,12 @@ system's language. A click on a cover shows the issue in the Details tab, where 
 its PDF, and an administrator corrects it. `IssueCorrections` holds the dialog for the corrections, which the list
 "Reading reviews" in the Metadata tab of the admin library uses too.
 
+The page of a title has the order of its issues and the filter for unread ones. Both count for all titles and are kept for
+the account on this device (`reading.issueView`). `PublicationMenu` is the menu of a title, on its page and its card. Its
+operations are in `ReadingTitles`, which belongs to the shell: `DesktopShell` holds the question before all issues are
+marked as read (`ReadAllDialog`), and Undo in the notice still works on another page. Favorite titles stand first on the
+start page and have a star on their cover.
+
 `IssueReaderPage` draws the state `reading.reader`. The core decides which pages stand side by side, where they are and
 what a key, the wheel, a mouse or a finger does; `ReaderStage` places the pages and passes the input on. The core also
 holds the pictures of the pages around the shown one. `PagePictureProvider` takes them from it as

@@ -70,7 +70,7 @@ FocusScope {
         id: titlesRead
         client: root.client
         name: root.searching ? "" : "reading.publications"
-        parameters: ({ limit: 24, dates: SystemDates.words })
+        parameters: ({ limit: 24, lovedFirst: true, dates: SystemDates.words })
     }
 
     Connections {
