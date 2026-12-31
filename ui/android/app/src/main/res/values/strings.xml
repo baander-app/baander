@@ -82,7 +82,6 @@
     <string name="series_not_found">No series has this name.</string>
     <string name="shows_empty">There are no shows yet.</string>
     <string name="songs_empty">There are no songs yet.</string>
-    <string name="title_empty">This title has no issues.</string>
     <string name="titles_empty">There are no magazines or newspapers yet.</string>
 
     <!-- The menu of a song, a cover or a poster. -->
@@ -156,6 +155,8 @@
 
     <!-- Magazines and newspapers. -->
     <string name="all_issues">All issues of this title</string>
+    <!-- Where a title shows its unread issues alone and has none. -->
+    <string name="issues_show_all">Show all issues</string>
     <!-- Marks an issue that was read, beside a check mark. -->
     <string name="read_mark">Read</string>
 

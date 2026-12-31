@@ -14,7 +14,9 @@ import app.baander.core.json
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -34,6 +36,11 @@ class SampleReading(private val core: FakeCore) {
     private val garden = Issue("garden", "Garden Almanac", "Garden Almanac", "", "", 110f)
     private val comet = Issue("comet-3", "Comet Comics", "No. 3, 2026", "", "2026", 5f)
     private val issues = harbour + garden + comet
+
+    /** The titles that the member loves, and how they look at the issues of all titles. */
+    val loved = mutableSetOf<String>()
+    var order = "newest"
+    var unreadOnly = false
 
     /** The page of each issue that somebody has begun. */
     val pages = mutableMapOf("harbour-53" to 12, "garden" to 3)
@@ -114,11 +121,45 @@ class SampleReading(private val core: FakeCore) {
     private fun serveLists() = with(core) {
         show("library.mediaTypes", """{"value":{"types":["music","movies","tv","ebooks"],"filled":["music","movies","tv","ebooks"]}}""")
         serve("reading.continueReading") { SampleLibrary.list(issues.filter { it.id in pages }.map(::row)) }
-        serve("reading.publications") { SampleLibrary.list(listOf(comet, garden, harbour.first()).map(::publication)) }
+        serve("reading.publications") { asked ->
+            val titles = listOf(comet, garden, harbour.first())
+            SampleLibrary.list((if ("lovedFirst" in asked) titles.sortedBy { publicationOf(it) !in loved } else titles).map(::publication))
+        }
+        serve("reading.issueView") {
+            """{"order":"$order","unread":$unreadOnly,"orderChoices":[{"value":"newest","label":"Newest first"},{"value":"oldest","label":"Oldest first"}],"unreadLabel":"Unread only"}"""
+        }
+        answer("reading.setIssueView") { asked ->
+            asked["order"]?.let { order = it.jsonPrimitive.content }
+            asked["unread"]?.let { unreadOnly = it.jsonPrimitive.boolean }
+            changed()
+            "null"
+        }
+        answer("reading.markAllRead") { asked ->
+            val unread = issues.filter { publicationOf(it) == asked.text("publicationId") && it.id !in read }.map { it.id }
+            read += unread
+            changed()
+            """{"message":"${unread.size} issues were marked as read","restore":{"publicationId":"${asked.text("publicationId")}","issues":[${unread.joinToString { "\"$it\"" }}]}}"""
+        }
+        answer("reading.undoAllRead") { asked ->
+            val unread = asked.getValue("issues").jsonArray.map { it.jsonPrimitive.content }
+            read -= unread.toSet()
+            changed()
+            """{"message":"${unread.size} issues are unread again"}"""
+        }
+        answer("favorites.set") { asked ->
+            val isLoved = asked.text("favorite") == "true"
+            if (isLoved) loved += asked.text("publicId") else loved -= asked.text("publicId")
+            changed()
+            """{"favorite":$isLoved,"message":"${if (isLoved) "Added to Favorites." else "Removed from Favorites."}"}"""
+        }
         serve("reading.publication") { asked -> SampleLibrary.value(publication(issues.first { publicationOf(it) == asked.text("publicationId") })) }
         serve("reading.issuesByYear") { asked ->
-            val years = issues.filter { publicationOf(it) == asked.text("publicationId") }.groupBy { it.year }
-            SampleLibrary.list(years.map { (year, issues) -> """{"label":"$year","issues":[${issues.joinToString { row(it) }}]}""" }, total = years.values.sumOf { it.size })
+            val unread = asked.text("unread") == "true"
+            val own = issues.filter { publicationOf(it) == asked.text("publicationId") && !(unread && it.id in read) }
+            val years = (if (asked.text("order") == "oldest") own.reversed() else own).groupBy { it.year }
+            val rows = years.map { (year, issues) -> """{"label":"$year","issues":[${issues.joinToString { row(it) }}]}""" }
+            val message = if (own.isNotEmpty()) "" else if (unread) "You have read all issues of this title." else "This title has no issues."
+            """{"rows":[${rows.joinToString()}],"total":${own.size},"value":{"message":"$message"}}"""
         }
         serve("reading.issue") { asked -> SampleLibrary.value(row(issues.first { it.id == asked.text("issueId") })) }
         answer("reading.setRead") { asked ->
@@ -530,8 +571,12 @@ class SampleReading(private val core: FakeCore) {
         val unread = own.count { it.id !in read }
         return """{"publicId":"${publicationOf(newest)}","title":"${newest.title}","latestIssue":${row(newest)},"newestLine":"${lineOf(newest)}",
             "countsText":"${if (own.size == 1) "1 issue" else "${own.size} issues"}${if (unread > 0) ", $unread unread" else ""}",
+            "favorite":${publicationOf(newest) in loved},"readAll":${if (unread == 0) null else readAll(unread, own.count { it.id in pages })},
             "unreadText":"${if (own.size > 1 && unread > 0) "$unread unread" else ""}","isRead":${unread == 0},"opensIssueId":"${if (own.size == 1) newest.id else ""}"}"""
     }
+
+    private fun readAll(unread: Int, begun: Int) = """{"label":"Mark all as read","title":"Mark $unread issues as read?",
+        "message":"${if (begun == 0) "" else "You lose your place in $begun of them."}","confirm":"Mark as read"}"""
 
     private fun nameOf(issue: Issue) = listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()
     private fun lineOf(issue: Issue) = issue.name.takeIf { it != issue.title }.orEmpty()

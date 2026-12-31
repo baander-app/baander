@@ -60,7 +60,7 @@ fun Sheet(title: String, onDismiss: () -> Unit, content: @Composable ColumnScope
 }
 
 /**
- * A question that has to be answered before something happens. [onDecline] leaves everything as it is, so it also
+ * A question that has to be answered before something happens, with a [text] if there is more to say. [onDecline] leaves everything as it is, so it also
  * follows from Back, and it has the focus first.
  */
 @Composable
@@ -76,7 +76,9 @@ fun Question(
         val isTv = BaanderTheme.form == Form.Tv
         val inset = if (isTv) 0.dp else 12.dp
         val gap = if (isTv) 20.dp else 16.dp
-        Text(text, TextRole.Body, Modifier.padding(start = inset, end = inset, bottom = gap), color = BaanderTheme.colors.mutedForeground)
+        if (text.isNotEmpty()) {
+            Text(text, TextRole.Body, Modifier.padding(start = inset, end = inset, bottom = gap), color = BaanderTheme.colors.mutedForeground)
+        }
         val spacing = Arrangement.spacedBy(if (isTv) 12.dp else 8.dp)
         Row(Modifier.fillMaxWidth().padding(horizontal = if (isTv) 0.dp else 4.dp), spacing) {
             val width = if (isTv) Modifier else Modifier.weight(1f)

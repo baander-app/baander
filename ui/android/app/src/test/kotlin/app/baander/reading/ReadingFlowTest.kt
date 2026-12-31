@@ -3,11 +3,13 @@ package app.baander.reading
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -180,7 +182,7 @@ class ReadingFlowTest {
         compose.press("Try again")
         assertEquals("reading.issuesByYear retry", core.calls.last { it.endsWith("retry") })
 
-        core.serve("reading.issuesByYear") { SampleLibrary.list(emptyList()) }
+        core.serve("reading.issuesByYear") { """{"rows":[],"total":0,"value":{"message":"This title has no issues."}}""" }
         core.changed()
         compose.await("This title has no issues.")
     }
@@ -192,6 +194,94 @@ class ReadingFlowTest {
         compose.pressTab("All titles")
         compose.press("Garden Almanac")
         compose.await("This issue is no longer in your libraries.")
+    }
+
+    private fun openHarbour() {
+        open()
+        compose.pressTab("All titles")
+        compose.press("Harbour Weekly")
+        compose.await("5 issues, 4 unread")
+    }
+
+    /** The names of the issues from the top of the page on. */
+    private fun shownIssues() = reading.harbour.map { it.name }
+        .mapNotNull { name -> compose.onAllNodes(hasText(name)).fetchSemanticsNodes().firstOrNull()?.let { name to it.positionInRoot } }
+        .sortedWith(compareBy({ it.second.y }, { it.second.x })).map { it.first }
+
+    @Test
+    fun theOrderAndTheFilterOfTheIssuesHoldForEveryTitle() {
+        openHarbour()
+        assertEquals("7 January 2027", shownIssues().first())
+        compose.press("Newest first")
+        compose.press("Oldest first")
+        assertEquals("""{"order":"oldest"}""", core.last("reading.setIssueView"))
+        compose.waitUntil(10_000) { shownIssues().firstOrNull() == "10 December 2026" }
+
+        compose.press("Unread only")
+        assertEquals("""{"unread":true}""", core.last("reading.setIssueView"))
+        compose.waitUntil(10_000) { "24 December 2026" !in shownIssues() }
+        assertTrue(core.following.any { it.startsWith("reading.issuesByYear ") && """"order":"oldest","unread":true""" in it })
+        assertEquals("One list at a time.", 1, core.following.count { it.startsWith("reading.issuesByYear ") })
+    }
+
+    @Test
+    fun aTitleWithoutUnreadIssuesLeadsToAllOfThem() {
+        reading.unreadOnly = true
+        reading.read += reading.harbour.map { it.id }
+        open()
+        compose.pressTab("All titles")
+        compose.press("Harbour Weekly")
+        compose.await("You have read all issues of this title.")
+        compose.onNodeWithText("Mark all as read").assertDoesNotExist()
+        compose.press("Show all issues")
+        compose.await("24 December 2026")
+    }
+
+    @Test
+    fun allIssuesAreReadOnlyAfterAYesAndComeBackWithUndo() {
+        openHarbour()
+        compose.press("Mark all as read")
+        compose.await("Mark 4 issues as read?")
+        compose.onNodeWithText("You lose your place in 1 of them.").assertIsDisplayed()
+        compose.press("Cancel")
+        assertEquals(null, core.last("reading.markAllRead"))
+
+        compose.press("Mark all as read")
+        compose.press("Mark as read")
+        assertEquals("""{"publicationId":"harbour"}""", core.last("reading.markAllRead"))
+        compose.await("4 issues were marked as read")
+        compose.awaitGone("Mark all as read")
+        compose.press("Undo")
+        compose.await("4 issues are unread again")
+        compose.await("5 issues, 4 unread")
+    }
+
+    @Test
+    fun aLovedTitleStandsFirstOnTheStartPage() {
+        openHarbour()
+        compose.press("Favorite")
+        assertEquals("""{"kind":"publication","publicId":"harbour","favorite":true}""", core.last("favorites.set"))
+        compose.await("Added to Favorites.")
+        compose.onNodeWithContentDescription("Favorite").assertIsOn()
+        back()
+        compose.pressTab("Home")
+        compose.await("Titles")
+        assertTrue(core.following.any { it.startsWith("reading.publications ") && """"lovedFirst":true""" in it })
+
+        // The shelf of what somebody reads has an issue of that title too.
+        compose.onAllNodes(hasText("4 unread")).onFirst().performTouchInput { longClick() }
+        compose.press("Remove from favorites")
+        assertEquals("""{"kind":"publication","publicId":"harbour","favorite":false}""", core.last("favorites.set"))
+    }
+
+    @Test
+    fun aTitleWithOneIssueIsLovedFromTheMenuOfThatIssue() {
+        open()
+        compose.pressTab("All titles")
+        compose.hold("Garden Almanac")
+        compose.onNodeWithText("Mark as read").assertIsDisplayed()
+        compose.press("Add to favorites")
+        assertEquals("""{"kind":"publication","publicId":"garden","favorite":true}""", core.last("favorites.set"))
     }
 
     private fun bookmark(page: Int, issue: String, note: String = "") =

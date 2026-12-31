@@ -371,6 +371,11 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Issues of a title.** The core puts them under their years, over all parts that were read. `GroupedList` therefore has
   one watch that asks for `more`, and not a watch for each part as `LongList` has. Each issue that is still to come has a
   placeholder.
+- **Order and filter.** They hold for every title and are kept by the core, which tells them in `reading.issueView`.
+  `PublicationModel` begins a new list when they change, and none before they are known.
+- **All issues as read.** The page and the menu of a title ask through `MarkAllReadQuestion` in the shell. The way back is
+  the notice, and goes with it.
+- **Loved titles.** They are favorites of the kind `publication`. Only the shelf on the start page has them first.
 - **Open issue.** `ReaderModel` watches `reading.reader` until its page leaves the stack, also while nobody sees the app:
   `Watched.hide` tells the core then to report the position at once. The core turns, zooms and moves the pages and says
   where each of them stands, and `ReaderStage` draws that and hands on what the fingers do.

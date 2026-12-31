@@ -5,10 +5,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -58,7 +61,20 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         Home("Continue reading", {}),
         AllTitles("4 unread", { pressTab("All titles") }),
         Publication("5 issues, 4 unread", { pressTab("All titles"); press("Harbour Weekly") }),
-        Issue("Mark as unread", { pressTab("All titles"); press("Harbour Weekly"); press("31 December 2026") }),
+        PublicationUnread("You have read all issues", { pressTab("All titles"); press("Harbour Weekly") }, {
+            unreadOnly = true
+            read += harbour.map { it.id }
+            loved += "harbour"
+        }),
+        PublicationReadAll("Mark 4 issues as read?", { pressTab("All titles"); press("Harbour Weekly"); press("Mark all as read") }),
+        PublicationMenu("Mark all as read", { pressTab("All titles"); hold("Harbour Weekly") }),
+        Issue("Mark as unread", {
+            pressTab("All titles")
+            press("Harbour Weekly")
+            await("2027")
+            onNode(hasScrollToNodeAction()).performScrollToNode(hasText("31 December 2026"))
+            press("31 December 2026")
+        }),
         IssueMenu("Mark as unread", { hold("Harbour Weekly") }),
         Reader("of 64", { press("Harbour Weekly") }),
         ReaderAtRest(SampleReading.headlineOf(12), { press("Harbour Weekly") }),
@@ -166,12 +182,14 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
+                Sample.PublicationReadAll,
             )
         private val inLargeText =
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
                 Sample.ReaderSelection, Sample.ReaderSelectionTooLong, Sample.ReaderHighlightRows, Sample.Highlights,
+                Sample.PublicationReadAll, Sample.PublicationUnread,
             )
 
         @JvmStatic

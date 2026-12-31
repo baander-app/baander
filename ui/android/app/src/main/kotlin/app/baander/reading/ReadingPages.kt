@@ -1,7 +1,9 @@
 package app.baander.reading
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import app.baander.R
 import app.baander.core.FollowingGroups
 import app.baander.core.Item
 import app.baander.core.Shown
+import app.baander.core.WhileSeen
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
 import app.baander.design.Button
@@ -30,14 +33,18 @@ import app.baander.design.CardLine
 import app.baander.design.CardSkeleton
 import app.baander.design.ErrorState
 import app.baander.design.Icon
+import app.baander.design.IconButton
 import app.baander.design.ListRow
 import app.baander.design.Lucide
 import app.baander.design.MenuItem
+import app.baander.design.Question
+import app.baander.design.RadioRow
 import app.baander.design.SectionTitle
 import app.baander.design.Skeleton
 import app.baander.design.Space
 import app.baander.design.Text
 import app.baander.design.TextRole
+import app.baander.design.ToggleButton
 import app.baander.design.shelfWidth
 import app.baander.library.Actions
 import app.baander.library.Cover
@@ -55,6 +62,7 @@ import app.baander.library.isWaiting
 import app.baander.library.rowPadding
 import app.baander.library.shelf
 import app.baander.library.wide
+import app.baander.listening.ChoiceButton
 import app.baander.start.outdented
 
 /** The issues that somebody has begun, and the titles. The words of the field lead to the pages that have them. */
@@ -84,12 +92,21 @@ fun TitlesSection(ways: Ways) =
 
 /** The front page of an issue, all of it, because a masthead runs to the edge of its page. */
 @Composable
-private fun CardOfIssue(issue: Item, name: String, lines: List<CardLine>, ways: Ways, onClick: () -> Unit, modifier: Modifier = Modifier, wraps: Boolean = false) = Card(
+private fun CardOfIssue(
+    issue: Item,
+    name: String,
+    lines: List<CardLine>,
+    ways: Ways,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    wraps: Boolean = false,
+    menu: @Composable () -> List<MenuItem> = { issueMenu(ways, issue) },
+) = Card(
     name,
     onClick,
     modifier,
     shape = ArtworkShape.FrontPage,
-    menu = { issueMenu(ways, issue) },
+    menu = menu,
     lines = lines,
     wraps = wraps,
 ) { Cover(issue.text("coverUrl"), issue.publication.title, whole = true) }
@@ -129,8 +146,9 @@ private fun PublicationCard(publication: Item, ways: Ways, modifier: Modifier = 
     val newest = publication.item("latestIssue")
     val only = publication.text("opensIssueId")
     val lines = linesOf(publication.text("newestLine"), publication.text("unreadText"), isRead = publication.isTrue("isRead"))
-    if (newest != null && only.isNotEmpty()) return CardOfIssue(newest, name, lines, ways, { ways.open(Page.Issue(only)) }, modifier)
-    Card(name, { ways.open(Page.Publication(publication.id)) }, modifier, shape = ArtworkShape.FrontPage, lines = lines) {
+    val menu = @Composable { publicationMenu(ways, publication) }
+    if (newest != null && only.isNotEmpty()) return CardOfIssue(newest, name, lines, ways, { ways.open(Page.Issue(only)) }, modifier, menu = menu)
+    Card(name, { ways.open(Page.Publication(publication.id)) }, modifier, shape = ArtworkShape.FrontPage, menu = menu, lines = lines) {
         Cover(newest?.text("coverUrl").orEmpty(), name, whole = true)
     }
 }
@@ -145,7 +163,7 @@ fun PublicationRow(publication: Item, ways: Ways) {
         name,
         { ways.open(if (only.isEmpty()) Page.Publication(publication.id) else Page.Issue(only)) },
         subtitle = dotted(publication.text("newestLine"), publication.text("unreadText")),
-        menu = newest?.takeIf { only.isNotEmpty() }?.let { { issueMenu(ways, it) } },
+        menu = { publicationMenu(ways, publication) },
         shape = ArtworkShape.FrontPage,
     ) { Cover(newest?.text("coverUrl").orEmpty(), name, whole = true) }
 }
@@ -169,28 +187,84 @@ fun issueMenu(ways: Ways, issue: Item): List<MenuItem> =
             ways.entry(R.string.menu_all_issues, Page.Publication(issue.publication.id)),
         )
 
+/** What can be done with a title. One that has a single issue stands for that, and has its menu too. */
+@Composable
+private fun publicationMenu(ways: Ways, publication: Item): List<MenuItem> {
+    val only = publication.item("latestIssue")?.takeIf { publication.text("opensIssueId").isNotEmpty() }
+    val isFavorite = publication.isTrue("favorite")
+    val favorite = MenuItem(stringResource(if (isFavorite) R.string.menu_remove_favorite else R.string.menu_add_favorite), Lucide.Star) {
+        ways.music.setFavorite("publication", publication.id, !isFavorite)
+    }
+    if (only != null) return issueMenu(ways, only) + favorite
+    val readAll = publication.item("readAll")?.let { MenuItem(it.text("label"), Lucide.Check) { ways.personal.reading.finishing = publication } }
+    return listOfNotNull(favorite, readAll)
+}
+
+/** Asks before all issues of a title count as read, because that takes the member's places in them. */
+@Composable
+fun MarkAllReadQuestion(reading: ReadingModel) {
+    val publication = reading.finishing ?: return
+    val asked = publication.item("readAll") ?: return
+    val done = { reading.finishing = null }
+    Question(asked.text("title"), asked.text("message"), asked.text("confirm"), {
+        done()
+        reading.markAllRead(publication)
+    }, stringResource(R.string.cancel), done)
+}
+
+/** The order of the issues and which of them are there, for this title and all others, and the way to have read them all. */
+@Composable
+private fun IssueChoices(model: PublicationModel, publication: Item, ways: Ways) {
+    val view = model.view
+    FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        val order = view.orderChoices.firstOrNull { it.value == view.order }?.label.orEmpty()
+        ChoiceButton(Lucide.ArrowUpDown, order, stringResource(R.string.order)) { onDone ->
+            for ((value, label) in view.orderChoices) {
+                RadioRow(label, value == view.order, {
+                    onDone()
+                    model.sortBy(value)
+                })
+            }
+        }
+        ToggleButton(view.unreadLabel, view.unread, { model.showUnreadOnly(!view.unread) })
+        publication.item("readAll")?.let { Button(it.text("label"), { ways.personal.reading.finishing = publication }) }
+    }
+}
+
 /** A magazine or a newspaper with its issues by year. */
 @Composable
 fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = DetailPage(model.publication, onBack) { publication ->
+    WhileSeen(model, model::followView)
     val years = model.years
     val state = rememberLazyGridState()
-    FollowingGroups(years, state)
-    if (isWaiting(years.isLoading) { state.firstVisibleItemIndex > 0 }) {
+    if (years != null) FollowingGroups(years, state)
+    if (isWaiting(years == null || years.isLoading) { state.firstVisibleItemIndex > 0 } || years == null) {
         return@DetailPage Skeleton(Modifier.padding(horizontal = BaanderTheme.pageMargin, vertical = 8.dp))
     }
     Box(Modifier.fillMaxSize()) {
         CardGrid(ArtworkShape.FrontPage, Modifier.fillMaxSize(), state) {
             wide {
                 Column(Modifier.padding(top = 8.dp)) {
-                    Text(publication.title, TextRole.TitleLg, heading = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(publication.title, TextRole.TitleLg, Modifier.weight(1f), heading = true)
+                        val isFavorite = publication.isTrue("favorite")
+                        val onFavorite = { ways.music.setFavorite("publication", publication.id, !isFavorite) }
+                        IconButton(Lucide.Star, stringResource(R.string.favorite), { onFavorite() }, on = isFavorite, solid = isFavorite)
+                    }
                     Quiet(publication.text("countsText"))
+                    IssueChoices(model, publication, ways)
                 }
             }
             val failure = years.failure
             when {
                 failure != null -> wide { ErrorState(failure.message, stringResource(R.string.try_again), years::retry, Modifier.padding(vertical = Space.Xl)) }
                 years.isLoading -> item { CardSkeleton(shape = ArtworkShape.FrontPage) }
-                years.count == 0 -> wide { Nothing(stringResource(R.string.title_empty)) }
+                years.count == 0 -> wide {
+                    val message = years.shown.value?.text("message").orEmpty()
+                    val showAll = stringResource(R.string.issues_show_all).takeIf { model.view.unread }
+                    // It has a margin of its own.
+                    Box(Modifier.outdented(BaanderTheme.pageMargin)) { Nothing(message, showAll) { model.showUnreadOnly(false) } }
+                }
             }
             for (year in years.groups) {
                 val label = year.text("label")
