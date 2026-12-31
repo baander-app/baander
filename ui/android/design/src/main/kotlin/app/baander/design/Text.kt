@@ -46,7 +46,7 @@ private val GeistMono = family(R.font.geist_mono)
 /** Centers a line in its height, as a browser does. */
 private val CenteredLines = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
-/** Text in one of the type roles. [cut] keeps it on one line, which ends in an ellipsis when it is too long. */
+/** Text in one of the type roles. [cut] keeps it on one line. What needs more than its [lines] ends in an ellipsis. */
 @Composable
 fun Text(
     text: String,
@@ -57,6 +57,7 @@ fun Text(
     align: TextAlign = TextAlign.Unspecified,
     cut: Boolean = false,
     heading: Boolean = false,
+    lines: Int = if (cut) 1 else Int.MAX_VALUE,
 ) {
     val shown = if (role.uppercase) text.uppercase() else text
     val rules = remember(text) { scriptRules(text) }
@@ -64,7 +65,7 @@ fun Text(
         text = shown,
         modifier = if (heading) modifier.semantics { heading() } else modifier,
         style = role.style(rules).copy(color = color, fontWeight = FontWeight(weight), textAlign = align),
-        maxLines = if (cut) 1 else Int.MAX_VALUE,
+        maxLines = lines,
         overflow = TextOverflow.Ellipsis,
     )
 }

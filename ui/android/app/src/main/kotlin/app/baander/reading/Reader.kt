@@ -1,12 +1,9 @@
 package app.baander.reading
 
-import android.graphics.ImageDecoder
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntSize
 import app.baander.client.ClientFailure
 import app.baander.core.ClientCore
@@ -18,7 +15,6 @@ import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.watch
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.CoroutineScope
@@ -42,8 +38,15 @@ data class Reader(
     val pageCount: Int = 1,
     /** "Pages 2 and 3 of 64" */
     val shownText: String = "",
-    val before: Boolean = false,
+    /** Pages, sheets and their names keep the order of reading, also in an issue that is read from right to left. */
+    val rightToLeft: Boolean = false,
+    /** What the buttons and a tap at the edges do. */
+    val leftTurn: Turn = Turn(),
+    val rightTurn: Turn = Turn(),
+    /** Whether there is a page to go on to. */
     val after: Boolean = false,
+    /** The issue has words or may get them, as a comic never does. */
+    val offersSearch: Boolean = true,
     /** The member has turned to the shown page, and has not only looked at it. */
     val turned: Boolean = false,
     /** The page that the way back after a jump leads to, or 0. "Back to page 12" */
@@ -59,6 +62,7 @@ data class Reader(
     val layout: String = "",
     val fit: String = "",
     val paper: String = "",
+    val direction: String = "",
     val viewChoices: ViewChoices = ViewChoices(),
     val viewHeadings: ViewHeadings = ViewHeadings(),
     /** The part of the panel that was open last on this device, see [PanelTab]. */
@@ -82,6 +86,10 @@ data class Reader(
     val highlightColors: List<ViewChoice> = emptyList(),
 ) {
     val isReading get() = status == "reading"
+
+    /** The way to the page at one side, for [ReaderModel.turn]. */
+    @Serializable
+    data class Turn(val step: Int = 0, val label: String = "", val possible: Boolean = false)
 
     /** The pages that stand together. The shown ones have the [side] 0, those before them -1 and those after them 1. */
     @Serializable
@@ -108,6 +116,8 @@ data class Reader(
         val mayRetry: Boolean = false,
         val text: String = "",
         val bookmarked: Boolean = false,
+        /** The outer corner, where its ribbon hangs, is the left one. */
+        val ribbonAtLeft: Boolean = false,
         val highlights: List<Highlight> = emptyList(),
         /** Where the words are that were searched. */
         val finds: List<Find> = emptyList(),
@@ -166,11 +176,17 @@ data class Reader(
     @Serializable
     data class Neighbor(val issueId: String, val label: String)
 
+    /** There is no [direction] to choose for most magazines. */
     @Serializable
-    data class ViewChoices(val layout: List<ViewChoice> = emptyList(), val fit: List<ViewChoice> = emptyList(), val paper: List<ViewChoice> = emptyList())
+    data class ViewChoices(
+        val layout: List<ViewChoice> = emptyList(),
+        val direction: List<ViewChoice> = emptyList(),
+        val fit: List<ViewChoice> = emptyList(),
+        val paper: List<ViewChoice> = emptyList(),
+    )
 
     @Serializable
-    data class ViewHeadings(val layout: String = "", val fit: String = "", val paper: String = "")
+    data class ViewHeadings(val layout: String = "", val direction: String = "", val fit: String = "", val paper: String = "")
 
     @Serializable
     data class ViewChoice(val value: String, val label: String)
@@ -178,7 +194,7 @@ data class Reader(
 
 /** The state `reading.overview`: every page of the issue, also before its small picture is there. */
 @Serializable
-data class Overview(val pages: List<Page> = emptyList(), val current: Int = 0) {
+data class Overview(val pages: List<Page> = emptyList(), val current: Int = 0, val rightToLeft: Boolean = false) {
     /** The server has drawn the [picture] that wide. It is 0 for one that is not there. */
     @Serializable
     data class Page(
@@ -306,6 +322,9 @@ class ReaderModel(
     /** Chooses how the pages look, or which part of the panel comes first. The core keeps it for this device. */
     fun setView(name: String, value: String) = act("setView", name to value)
 
+    /** Chooses how the title of this issue is read. */
+    fun setDirection(direction: String) = act("setDirection", "direction" to direction)
+
     /** Sets the bookmark of the page in the page field, or removes it. */
     fun toggleBookmark() {
         val bookmark = reader.bookmark ?: return
@@ -378,12 +397,12 @@ class ReaderModel(
      * The picture of a page in one of the widths that the server draws, made for a place of this [size] after a [rest] in
      * milliseconds. Null when it is gone.
      */
-    suspend fun picture(page: Int, drawn: Int, size: IntSize, rest: Long): ImageBitmap? {
+    internal suspend fun picture(page: Int, drawn: Int, size: IntSize, rest: Long): PagePicture? {
         awaited++
         try {
             delay(rest)
             val bytes = core.take("reading.picture", parametersOf("issueId" to id, "page" to page, "width" to drawn))
-            return withContext(Dispatchers.Default) { decode(bytes, size) }
+            return withContext(Dispatchers.Default) { PagePicture.of(bytes, size) }
         } catch (_: ClientFailure) {
             return null
         } catch (_: IOException) {
@@ -392,11 +411,6 @@ class ReaderModel(
             awaited--
         }
     }
-
-    private fun decode(bytes: ByteArray, size: IntSize): ImageBitmap =
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, picture, _ ->
-            if (size.width < picture.size.width) decoder.setTargetSize(size.width, size.height)
-        }.asImageBitmap()
 
     override fun close() {
         watching.cancel()

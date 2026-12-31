@@ -57,7 +57,9 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
     enum class Screen(val size: String) { Phone("w412dp-h892dp-port"), Tablet("w1280dp-h800dp-land"), UprightTablet("w800dp-h1280dp-port") }
 
     /** How a page comes about: what is pressed, what tells that it is there, and what the core says besides the sample. */
-    enum class Sample(val shown: String, val way: ComposeTestRule.() -> Unit, val prepare: SampleReading.() -> Unit = {}) {
+    enum class Sample(
+        val shown: String, val way: ComposeTestRule.() -> Unit, val prepare: SampleReading.() -> Unit = {}, val issue: String = "harbour-53",
+    ) {
         Home("Continue reading", {}),
         AllTitles("4 unread", { pressTab("All titles") }),
         Publication("5 issues, 4 unread", { pressTab("All titles"); press("Harbour Weekly") }),
@@ -130,6 +132,16 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderWarm("of 64", { press("Harbour Weekly") }, { view["paper"] = "warm" }),
         ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
         ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
+        // From right to left.
+        ReaderComic("No. 2, 2019 · A Quiet Day", { press("Sample Tales") }, { addTales() }, "tales-2"),
+        ReaderComicAtTheEnd("Next issue: No. 3, 2019", { press("Sample Tales") }, { addTales(page = 64) }, "tales-2"),
+        ReaderComicPages("Bookmarks", { press("Sample Tales"); press("Pages and bookmarks") }, { addTales() }, "tales-2"),
+        ReaderComicView("Reading direction of this title", { press("Sample Tales"); press("View") }, { addTales() }, "tales-2"),
+        ComicHome(SampleReading.LATE_TALE, {}, {
+            addTales()
+            pages["tales-0"] = 40
+        }),
+        Comics("4 issues, 4 unread", { pressTab("All titles"); press("Sample Tales") }, { addTales() }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
         ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
         Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
@@ -163,7 +175,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         compose.await(page.shown)
         compose.awaitPictures(app.grethe.covers)
         val isReader = page.name.startsWith("Reader")
-        if (isReader) awaitPages(app.grethe.reader(Page.Reader("harbour-53"), left = null))
+        if (isReader) awaitPages(app.grethe.reader(Page.Reader(page.issue), left = null))
         if (page == Sample.ReaderAtRest) compose.mainClock.advanceTimeBy(4_000)
         compose.runOnIdle { compose.activity.window.decorView.invalidate() }
         captureScreenRoboImage("src/test/screenshots/Reading$page-$screen-${if (isDark) "Dark" else "Light"}-$textSize.png")
@@ -182,14 +194,14 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderAtRest, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderBookmarked, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView, Sample.ReaderInverted,
                 Sample.ReaderSelection, Sample.ReaderHighlights, Sample.ReaderHighlightOpen, Sample.ReaderHighlightRows, Sample.Highlights,
-                Sample.PublicationReadAll,
+                Sample.PublicationReadAll, Sample.ReaderComic, Sample.ReaderComicPages,
             )
         private val inLargeText =
             listOf(
                 Sample.Home, Sample.Publication, Sample.Issue, Sample.Reader, Sample.ReaderFailed, Sample.ReaderSearch, Sample.PageSearch, Sample.Bookmarks,
                 Sample.ReaderAfterAJumpToTheEnd, Sample.ReaderPages, Sample.ReaderBookmarks, Sample.ReaderNote, Sample.ReaderView,
                 Sample.ReaderSelection, Sample.ReaderSelectionTooLong, Sample.ReaderHighlightRows, Sample.Highlights,
-                Sample.PublicationReadAll, Sample.PublicationUnread,
+                Sample.PublicationReadAll, Sample.PublicationUnread, Sample.ReaderComic, Sample.ReaderComicView, Sample.Comics,
             )
 
         @JvmStatic
@@ -198,6 +210,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
             val usual = Sample.entries.map { it to Screen.Phone } + onTablet.map { it to Screen.Tablet }
             return usual.flatMap { (page, screen) -> listOf(true, false).map { arrayOf<Any>(page, screen, it, 100) } } +
                 inLargeText.map { arrayOf<Any>(it, Screen.Phone, true, 200) } +
+                listOf(true, false).map { arrayOf<Any>(Sample.Comics, Screen.UprightTablet, it, 100) } +
                 listOf(Sample.Reader, Sample.ReaderSearch).flatMap {
                     listOf(arrayOf<Any>(it, Screen.Tablet, true, 200), arrayOf<Any>(it, Screen.UprightTablet, true, 100))
                 }

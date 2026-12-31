@@ -48,12 +48,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.rememberSplineBasedDecay
 
-/** A quiet line under the title of a [Card]. One about something that [isDone] begins with a check mark. */
-class CardLine(val text: String, val isDone: Boolean = false)
+/** A quiet text under the title of a [Card], on so many [lines] at most. One about something that [isDone] begins with a check mark. */
+class CardLine(val text: String, val isDone: Boolean = false, val lines: Int = 1)
 
 /**
- * An album, a film or another item with its artwork. [progress] shows how much of it was seen, from 0 to 1. A title whose
- * end matters [wraps]. The others end in an ellipsis.
+ * An album, a film or another item with its artwork. [progress] shows how much of it was seen, from 0 to 1. A title that needs
+ * more than its [titleLines] ends in an ellipsis.
  */
 @Composable
 fun Card(
@@ -65,7 +65,7 @@ fun Card(
     progress: Float? = null,
     menu: (@Composable () -> List<MenuItem>)? = null,
     lines: List<CardLine> = listOfNotNull(subtitle?.let { CardLine(it) }),
-    wraps: Boolean = false,
+    titleLines: Int = 1,
     artwork: @Composable BoxScope.() -> Unit,
 ) {
     val colors = BaanderTheme.colors
@@ -85,12 +85,12 @@ fun Card(
             }
         }
         CardTexts(shape) {
-            Text(title, TextRole.BodySm, color = colors.cardForeground, weight = 500, cut = !wraps)
+            Text(title, TextRole.BodySm, color = colors.cardForeground, weight = 500, lines = titleLines)
             val quiet = if (interactions.isFilled()) colors.stateMutedForeground else colors.mutedForeground
             for (line in lines) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (line.isDone) Icon(Lucide.Check, size = 14.dp, color = quiet)
-                    Text(line.text, TextRole.Caption, color = quiet, cut = true)
+                    Text(line.text, TextRole.Caption, color = quiet, lines = line.lines)
                 }
             }
             itemMenu?.Show()

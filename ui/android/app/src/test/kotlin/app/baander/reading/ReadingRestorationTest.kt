@@ -104,6 +104,19 @@ class ReadingRestorationTest {
     }
 
     @Test
+    fun aComicDoesNotComeBackWithASearch() {
+        openReading()
+        compose.press("Harbour Weekly")
+        compose.press("Search this issue")
+        compose.onNode(hasText("Search") and isSelectable()).assertIsSelected()
+        returnInANewProcess { offersSearch = false }
+        awaitPages("Page 12 of 64")
+        compose.onNode(isSelectable()).assertDoesNotExist()
+        compose.press("Pages and bookmarks")
+        compose.onNode(hasText("Pages") and isSelectable()).assertIsSelected()
+    }
+
+    @Test
     fun anIssueThatWasReadOnElsewhereMeanwhileGoesOnFromThere() {
         readToPage14()
         returnInANewProcess {

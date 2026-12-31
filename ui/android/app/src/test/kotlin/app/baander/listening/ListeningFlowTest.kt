@@ -100,7 +100,7 @@ class ListeningFlowTest {
 
         showTypes()
         compose.await("Nothing to play yet")
-        compose.await("podcasts, audiobooks or magazines")
+        compose.await("podcasts, audiobooks, magazines or comics")
     }
 
     @Test

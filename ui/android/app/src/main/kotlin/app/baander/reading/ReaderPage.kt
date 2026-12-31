@@ -139,7 +139,9 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
     }
     var window by remember { mutableStateOf(IntSize.Zero) }
     val pixels = LocalDensity.current.density
-    var tab by rememberSaveable { mutableStateOf<PanelTab?>(null) }
+    var openTab by rememberSaveable { mutableStateOf<PanelTab?>(null) }
+    // Android can have kept one that this issue does not offer.
+    val tab = openTab?.takeIf { it in PanelTab.of(reader) }
     val isOver = window.width / pixels < PanelBesideFrom.value
     val beside = if (tab != null && reader.isReading && !isOver) PanelWidth + edgeAtEnd else 0.dp
     LaunchedEffect(model, window, pixels, beside) {
@@ -150,7 +152,7 @@ fun ReaderPage(page: Page.Reader, personal: Personal, onIssue: (Page.Reader) -> 
     if (reader.isReading) LaunchedEffect(model) { if (words != page.words) model.find(words) }
     Box(Modifier.fillMaxSize().background(BaanderTheme.colors.background).onSizeChanged { window = it }) {
         when {
-            reader.isReading -> OpenIssue(model, personal, tab, { tab = it }, isOver, beside, onIssue, onBack) {
+            reader.isReading -> OpenIssue(model, personal, tab, { openTab = it }, isOver, beside, onIssue, onBack) {
                 words = it
                 model.find(it)
             }
@@ -297,7 +299,7 @@ private fun OpenIssue(
                         Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
                     )
                     // They would lie over the handles, which a finger needs now, and beside the bar.
-                    if (selection == null) for (step in listOf(-1, 1)) TurnButton(model, controls, step)
+                    if (selection == null) for (isLeft in listOf(true, false)) TurnButton(model, controls, isLeft)
                     Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
                         WaysOn(model, controls, onIssue, Modifier.readAsPart(6))
                         BottomBar(model, onDone = pages::requestFocus, Modifier.readAsPart(7).keepsThere(controls))
@@ -323,6 +325,7 @@ private fun OpenIssue(
         }
         if (tab != null) {
             ReaderPanel(
+                PanelTab.of(reader),
                 tab,
                 {
                     if (it.key != null && it.key != reader.panel) model.setView("panel", it.key)
@@ -376,7 +379,7 @@ private fun Modifier.noticePlace(above: Dp) = padding(8.dp).padding(bottom = abo
  * The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. What stands over
  * the middle of them comes first, because the highlights of a page follow it.
  */
-private fun Modifier.readAsPart(number: Int) = semantics {
+internal fun Modifier.readAsPart(number: Int) = semantics {
     isTraversalGroup = true
     traversalIndex = number.toFloat()
 }
@@ -425,11 +428,11 @@ private fun TopBar(
         IconButton(Lucide.ChevronLeft, stringResource(R.string.back), onBack)
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             Text(reader.issue?.publication?.title.orEmpty(), TextRole.Body, weight = 600, cut = true, heading = true)
-            val issue = reader.issue?.text("issueLine").orEmpty()
+            val issue = reader.issue?.text("storyLine").orEmpty()
             if (issue.isNotEmpty()) Text(issue, TextRole.Caption, color = colors.mutedForeground, cut = true)
         }
         reader.bookmark?.let { IconButton(Lucide.Bookmark, it.label, model::toggleBookmark, solid = it.set) }
-        IconButton(Lucide.Search, stringResource(R.string.reader_search), onSearch, on = tab == PanelTab.Search)
+        if (reader.offersSearch) IconButton(Lucide.Search, stringResource(R.string.reader_search), onSearch, on = tab == PanelTab.Search)
         IconButton(Lucide.PanelRight, stringResource(R.string.reader_panel), onPanel, on = tab == PanelTab.Pages || tab == PanelTab.Bookmarks)
         IconButton(Lucide.Settings2, stringResource(R.string.reader_view), onView)
     }
@@ -474,24 +477,19 @@ private fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Un
     Box(modifier.background(BaanderTheme.colors.card, shape).border(1.dp, BaanderTheme.colors.border, shape), content = content)
 }
 
-/** Turns to the page before with a [step] of -1, and to the next one with 1. */
+/** Turns to the page at its side of the window, which is the next one or the one before. */
 @Composable
-private fun BoxScope.TurnButton(model: ReaderModel, controls: Controls, step: Int) {
-    val isNext = step > 0
+private fun BoxScope.TurnButton(model: ReaderModel, controls: Controls, isLeft: Boolean) {
+    val turn = if (isLeft) model.reader.leftTurn else model.reader.rightTurn
     OverPages(
         Modifier
-            .align(if (isNext) Alignment.CenterEnd else Alignment.CenterStart)
+            .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
             .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 8.dp)
-            .readAsPart(if (isNext) 2 else 1)
+            .readAsPart(if (isLeft) 1 else 2)
             .keepsThere(controls),
     ) {
-        IconButton(
-            if (isNext) Lucide.ChevronRight else Lucide.ChevronLeft,
-            stringResource(if (isNext) R.string.reader_next else R.string.reader_previous),
-            { model.turn(step) },
-            enabled = if (isNext) model.reader.after else model.reader.before,
-        )
+        IconButton(if (isLeft) Lucide.ChevronLeft else Lucide.ChevronRight, turn.label, { model.turn(turn.step) }, enabled = turn.possible)
     }
 }
 
@@ -514,7 +512,7 @@ private fun BottomBar(model: ReaderModel, onDone: () -> Unit, modifier: Modifier
         if (reader.pageCount > 1) {
             val held = choice.held
             val state = if (held == null) reader.shownText else stringResource(R.string.reader_page_of, held, reader.pageCount)
-            StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f))
+            StepSlider(choice, stringResource(R.string.reader_page), state, Modifier.weight(1f), mirrored = reader.rightToLeft)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PageField(choice.shown, reader.pageCount, model::goTo, onDone)

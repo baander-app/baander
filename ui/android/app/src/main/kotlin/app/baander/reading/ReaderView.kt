@@ -40,7 +40,7 @@ internal enum class Paper(private val key: String, val filter: ColorFilter?, val
 
 private fun multiplied(color: Color) = ColorFilter.tint(color, BlendMode.Modulate)
 
-/** How the pages of every issue look on this device. */
+/** How the pages of every issue look on this device, and the direction of the open title where there is a choice. */
 @Composable
 internal fun ViewSheet(model: ReaderModel, onDismiss: () -> Unit) {
     val reader = model.reader
@@ -49,6 +49,7 @@ internal fun ViewSheet(model: ReaderModel, onDismiss: () -> Unit) {
     Sheet(stringResource(R.string.reader_view), onDismiss) {
         Choices(headings.layout, choices.layout, reader.layout, { model.setView("layout", it) })
         if (reader.twoPages) SwitchRow(stringResource(R.string.reader_shift_pairs), reader.shifted, { model.shiftPairs() }, Modifier.padding(horizontal = 4.dp))
+        if (choices.direction.isNotEmpty()) Choices(headings.direction, choices.direction, reader.direction, model::setDirection)
         Choices(headings.fit, choices.fit, reader.fit, { model.setView("fit", it) })
         Choices(headings.paper, choices.paper, reader.paper, { model.setView("paper", it) }) { Paper.of(it).swatch }
     }

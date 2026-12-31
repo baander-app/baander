@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -47,7 +48,7 @@ interface Slide {
 
     fun moveTo(share: Double)
 
-    /** One press of an arrow key, to the right with 1 and to the left with -1. */
+    /** One press of an arrow key, towards the end of the track with 1 and towards its beginning with -1. */
     fun step(direction: Int)
 
     /** Does what the handle was moved for, unless nothing has moved it: the key that moved the focus here is let go here too. */
@@ -55,15 +56,18 @@ interface Slide {
     fun giveUp()
 }
 
-/** A line with a handle that a finger, the arrow keys and a screen reader move. The part up to [loaded] is lighter than the rest. */
+/**
+ * A line with a handle that a finger, the arrow keys and a screen reader move. The part up to [loaded] is lighter than the rest.
+ * A [mirrored] one begins at the right. A screen reader moves by shares, which count from the beginning in both.
+ */
 @Composable
-internal fun Track(slide: Slide, label: String, state: String, modifier: Modifier = Modifier, loaded: Float = 0f) {
+internal fun Track(slide: Slide, label: String, state: String, modifier: Modifier = Modifier, loaded: Float = 0f, mirrored: Boolean = false) {
     val colors = BaanderTheme.colors
     val interactions = rememberInteractions()
     Box(
         modifier
             .height(TouchSize)
-            .pointerInput(slide) { awaitEachGesture { follow(slide) } }
+            .pointerInput(slide, mirrored) { awaitEachGesture { follow(slide, mirrored) } }
             .semantics(mergeDescendants = true) {
                 contentDescription = label
                 stateDescription = state
@@ -77,8 +81,8 @@ internal fun Track(slide: Slide, label: String, state: String, modifier: Modifie
             .onFocusChanged { if (!it.isFocused) slide.giveUp() }
             .onKeyEvent { event ->
                 val direction = when (event.key) {
-                    Key.DirectionLeft -> -1
-                    Key.DirectionRight -> 1
+                    Key.DirectionLeft -> if (mirrored) 1 else -1
+                    Key.DirectionRight -> if (mirrored) -1 else 1
                     else -> return@onKeyEvent false
                 }
                 if (event.type == KeyEventType.KeyDown) slide.step(direction) else slide.letGo()
@@ -92,6 +96,7 @@ internal fun Track(slide: Slide, label: String, state: String, modifier: Modifie
                 .fillMaxWidth()
                 .height(28.dp)
                 .states(interactions, Look.of(colors), Radius.Sm)
+                .scale(if (mirrored) -1f else 1f, 1f)
                 .drawBehind {
                     val track = TrackHeight.toPx()
                     val top = (size.height - track) / 2
@@ -111,8 +116,11 @@ internal fun Track(slide: Slide, label: String, state: String, modifier: Modifie
 }
 
 /** A tap moves to its place, and so does a finger that drags sideways. One that scrolls the page changes nothing. */
-private suspend fun AwaitPointerEventScope.follow(slide: Slide) {
-    fun moveTo(change: PointerInputChange) = slide.moveTo(change.position.x.toDouble() / size.width)
+private suspend fun AwaitPointerEventScope.follow(slide: Slide, mirrored: Boolean) {
+    fun moveTo(change: PointerInputChange) {
+        val share = change.position.x.toDouble() / size.width
+        slide.moveTo(if (mirrored) 1 - share else share)
+    }
 
     val down = awaitFirstDown()
     moveTo(down)

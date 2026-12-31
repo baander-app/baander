@@ -56,6 +56,9 @@ fun AndroidComposeTestRule<*, out ComponentActivity>.checkAccessibility(isTv: Bo
     if (check.problems.isNotEmpty()) throw AssertionError(check.problems.joinToString("\n", "This window is not accessible:\n"))
 }
 
+/** What a screen reader says of the window on top, one after the other. */
+fun AndroidComposeTestRule<*, out ComponentActivity>.readingOrder(): List<String> = AccessibilityCheck(this, FINGER_SIZE).heard()
+
 /** The window on top. The pictures of Compose show the window of the activity below a menu. */
 fun AndroidComposeTestRule<*, *>.pictureOfTop(): Bitmap = runOnIdle {
     val view = WindowInspector.getGlobalWindowViews().last()
@@ -275,6 +278,8 @@ private class AccessibilityCheck(private val compose: AndroidComposeTestRule<*, 
         val starts = read.filter { node -> next.getValue(node) in byNumber && next.values.none { it == node.id } }
         return starts.flatMap { start -> generateSequence(start) { byNumber[next.getValue(it)] }.take(read.size) }.distinct().filter { it.isHeard }
     }
+
+    fun heard() = order().map { it.spoken }
 
     private fun checkOrder() {
         val order = order()

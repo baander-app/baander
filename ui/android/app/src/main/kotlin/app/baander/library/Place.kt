@@ -47,7 +47,7 @@ enum class Kind(@param:StringRes val title: Int, val key: String?, vararg val se
     Podcasts(R.string.kind_podcasts, "podcasts", Section.Home, Section.AllShows),
     Audiobooks(R.string.kind_audiobooks, "audiobooks", Section.Home, Section.AllAudiobooks, Section.Authors, Section.BookSeries),
 
-    /** Magazines and newspapers. The core calls them by the name of a library for books. */
+    /** Magazines, newspapers and comics. The core calls them by the name of a library for books. */
     Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles, Section.Bookmarks),
     Search(R.string.kind_search, null),
     ;

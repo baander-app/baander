@@ -2,9 +2,9 @@
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
 or tablet it finds a server, signs in, shows the library, searches it, plays music, radio, films, audiobooks and
-podcasts, opens magazines and newspapers, controls the person's other devices and has its settings. On a TV it does the
-same, but for the magazines, the audiobooks and the podcasts, for the members of a household, whose phones can send
-films and music to it.
+podcasts, opens magazines, newspapers and comics, controls the person's other devices and has its settings. On a TV it
+does the same, but for what is read, the audiobooks and the podcasts, for the members of a household, whose phones can
+send films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -363,7 +363,7 @@ playlist, movie and series pages lie over it. `Kind.isOnTv` says which kinds a T
 
 No Kotlin names a route of the server. `scripts/check-domain-routes.mjs` refuses one, and `check` runs it with Node.js.
 
-## Magazines and newspapers
+## Magazines, newspapers and comics
 
 `Kind.Reading` is there while the account can see a library of publications, and never on a TV. Its pages and the reader
 are in `app/src/main/kotlin/app/baander/reading`.
@@ -371,7 +371,8 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Issues of a title.** The core puts them under their years, over all parts that were read. `GroupedList` therefore has
   one watch that asks for `more`, and not a watch for each part as `LongList` has. Each issue that is still to come has a
   placeholder.
-- **Order and filter.** They hold for every title and are kept by the core, which tells them in `reading.issueView`.
+- **Order and filter.** They hold for every title and are kept by the core, which tells them in `reading.issueView` for the
+  `kind` of the title, because comics have an order of their own.
   `PublicationModel` begins a new list when they change, and none before they are known.
 - **All issues as read.** The page and the menu of a title ask through `MarkAllReadQuestion` in the shell. The way back is
   the notice, and goes with it.
@@ -379,11 +380,21 @@ are in `app/src/main/kotlin/app/baander/reading`.
 - **Open issue.** `ReaderModel` watches `reading.reader` until its page leaves the stack, also while nobody sees the app:
   `Watched.hide` tells the core then to report the position at once. The core turns, zooms and moves the pages and says
   where each of them stands, and `ReaderStage` draws that and hands on what the fingers do.
+- **Direction.** An issue can be read from right to left, which the core tells in `rightToLeft`. The sheets that it places
+  are turned already, and `leftTurn` and `rightTurn` say what a button or a tap at that side does. The app mirrors its slider
+  and the grid of `PageOverview`. A screen reader reads the pages of a pair in the order of reading. `ViewSheet` offers the
+  direction where the core has the choice for the title.
+- **Comics.** They have no words, so the core says with `offersSearch` that there is no search, and `PanelTab.of` leaves its
+  tab out.
 - **Tap at an edge.** It turns the page, or moves one that is larger than the window. `followFingers` finds these taps
   and tells the core that the finger is gone, because the core waits 300 ms with each tap for a second one. A tap on a
   highlight, or while something is selected, goes to the core wherever it is.
 - **Pictures.** `pictureOf` has each page decoded in the size it is shown in, again 160 ms after a zoom has come to rest.
   Only then is a pixel of the picture one of the screen.
+- **Long strips.** A page of a comic can be twenty times as high as it is wide. `PagePicture` cuts its picture into parts of
+  4,096 pixels, because a graphics chip draws a higher one as nothing, and decodes no more than 16 million pixels.
+  `Constraints` cannot hold the height of such a page when it is enlarged on a wide screen, so `roomFor` gives it less room,
+  and the page is drawn beyond it.
 - **Window.** The controls and Android's bars go away together, and come back on the last page, where the way to the next
   issue is among them. Back closes the panel, then makes a zoomed page fit, and then leaves the reader. It never leads
   back a page.
@@ -408,8 +419,8 @@ are in `app/src/main/kotlin/app/baander/reading`.
   reader reach. It takes no touches, because a finger on a highlight can also turn the page.
 - **What is only heard.** `Spoken` says what the core counts in `spoken`. It is the last thing drawn, because Android leaves
   out what lies under something else.
-- **Ribbon.** `ribbonOf` hangs it into the outer corner of what can be seen of a page. The web app has the same rule in
-  `placeSign`.
+- **Ribbon.** `ribbonOf` hangs it into the outer corner of what can be seen of a page, which the core names with
+  `ribbonAtLeft`. The web app has the same rule in `placeSign`.
 - **Paper.** `Paper` is a color filter on the picture alone, with the values of `ReaderPaper` in the design tokens. The
   ribbon and the controls are drawn without it.
 - **Jumps.** The core counts them and offers the way back. It reports no position before the member turns a page.

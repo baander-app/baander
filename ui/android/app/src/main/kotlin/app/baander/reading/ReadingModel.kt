@@ -20,7 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
-/** The magazines and newspapers of an account. Each list is read when its page opens, and stays for the way back. */
+/** The magazines, newspapers and comics of an account. Each list is read when its page opens, and stays for the way back. */
 @Stable
 class ReadingModel(private val core: ClientCore, private val news: News) {
     private val dates by lazy { dateWords() }
@@ -65,7 +65,10 @@ class ReadingModel(private val core: ClientCore, private val news: News) {
     }
 }
 
-/** The state `reading.issueView`: how the member looks at the issues of every title on this device. The [order] is empty until it is known. */
+/**
+ * The state `reading.issueView`: how the member looks at the issues of every title on this device. Comics have an [order] of
+ * their own. It is empty until it is known.
+ */
 @Serializable
 data class IssueView(
     val order: String = "",
@@ -74,7 +77,7 @@ data class IssueView(
     val unreadLabel: String = "",
 )
 
-/** A magazine or a newspaper, and its issues under their years. */
+/** A magazine, a newspaper or a comic, and its issues under their years. */
 @Stable
 class PublicationModel(private val core: ClientCore, private val news: News, private val id: String, private val dates: JsonObject) {
     val publication = core.shown("reading.publication", "publicationId" to id, "dates" to dates)
@@ -86,8 +89,8 @@ class PublicationModel(private val core: ClientCore, private val news: News, pri
     var years by mutableStateOf<GroupedList?>(null)
         private set
 
-    /** Keeps the [view] current for as long as the caller runs, and begins the list anew when it has changed. */
-    suspend fun followView() = core.watch<IssueView>("reading.issueView").failing { IssueView() }.collect { next ->
+    /** Keeps the [view] of titles of this [kind] current for as long as the caller runs, and begins the list anew when it has changed. */
+    suspend fun followView(kind: String) = core.watch<IssueView>("reading.issueView", "kind" to kind).failing { IssueView() }.collect { next ->
         if (next.order.isEmpty()) return@collect
         if (years == null || next.order != view.order || next.unread != view.unread) years = issues(next)
         view = next
@@ -97,7 +100,7 @@ class PublicationModel(private val core: ClientCore, private val news: News, pri
         core, "reading.issuesByYear", "publicationId" to id, "order" to view.order, "unread" to view.unread, "dates" to dates, members = "issues",
     )
 
-    fun sortBy(order: String) = news.work { core.perform("reading.setIssueView", "order" to order) }
+    fun sortBy(kind: String, order: String) = news.work { core.perform("reading.setIssueView", "kind" to kind, "order" to order) }
     fun showUnreadOnly(unread: Boolean) = news.work { core.perform("reading.setIssueView", "unread" to unread) }
 }
 

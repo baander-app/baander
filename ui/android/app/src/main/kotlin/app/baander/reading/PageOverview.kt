@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.baander.core.WhileSeen
 import app.baander.design.PageTile
@@ -36,7 +39,7 @@ private val LeastTileWidth = 128.dp
 
 /**
  * Small pictures of all pages. It opens with the shown page in the middle, which gets the [first] focus, and follows a turn
- * that leaves its view, unless the member has scrolled it since.
+ * that leaves its view, unless the member has scrolled it since. The lines run as the issue is read.
  */
 @Composable
 internal fun PageOverview(model: ReaderModel, onChoose: (Int) -> Unit, first: FocusRequester, end: PaddingValues) {
@@ -54,21 +57,23 @@ internal fun PageOverview(model: ReaderModel, onChoose: (Int) -> Unit, first: Fo
             .distinctUntilChanged()
             .collect { (from, to) -> if (from != null && to != null) model.seeOverview(from, to) }
     }
-    LazyVerticalGrid(
-        GridCells.Adaptive(LeastTileWidth),
-        Modifier.fillMaxSize(),
-        state,
-        end,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items(pages, { it.page }) { page ->
-            val choose = {
-                following.stay()
-                onChoose(page.page)
+    CompositionLocalProvider(LocalLayoutDirection provides if (model.overview.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
+        LazyVerticalGrid(
+            GridCells.Adaptive(LeastTileWidth),
+            Modifier.fillMaxSize(),
+            state,
+            end,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(pages, { it.page }) { page ->
+                val choose = {
+                    following.stay()
+                    onChoose(page.page)
+                }
+                val place = if (page.page == model.overview.current) Modifier.focusRequester(first) else Modifier
+                PageTile(page.number, page.label, page.aspect, choose, place, page.shown, page.bookmarked) { SmallPicture(model, page) }
             }
-            val place = if (page.page == model.overview.current) Modifier.focusRequester(first) else Modifier
-            PageTile(page.number, page.label, page.aspect, choose, place, page.shown, page.bookmarked) { SmallPicture(model, page) }
         }
     }
 }

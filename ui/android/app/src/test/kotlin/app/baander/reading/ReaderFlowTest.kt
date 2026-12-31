@@ -46,6 +46,7 @@ import app.baander.await
 import app.baander.awaitGone
 import app.baander.playing.SamplePlaying.showSong
 import app.baander.press
+import app.baander.readingOrder
 import app.baander.takes
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
@@ -70,14 +71,21 @@ class ReaderFlowTest {
     private val reading = SampleReading(core).also { it.into(app) }
 
     /** Opens the issue that was left at page 12. */
-    private fun open(textSize: Float = 1f, shown: String = "Page 12 of 64") {
+    private fun open(textSize: Float = 1f, shown: String = "Page 12 of 64", title: String = "Harbour Weekly") {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) { app.Content() }
         }
         compose.await("Recently played")
         compose.press("Reading")
-        compose.press("Harbour Weekly")
+        compose.press(title)
         awaitPages(shown)
+    }
+
+    /** Opens a comic that is read from right to left. */
+    private fun openTale(page: Int = 12, shown: String = "Page $page of 64") {
+        reading.addTales(page)
+        reading.bookmarks.clear()
+        open(shown = shown, title = "Sample Tales")
     }
 
     private fun pages(shown: String) = compose.onNodeWithContentDescription(shown)
@@ -164,6 +172,101 @@ class ReaderFlowTest {
         pages("Page 1 of 64").performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
         assertEquals(listOf("down", "up"), phases())
         assertEquals(null, core.last("reading.press"))
+    }
+
+    private fun tapAtTheLeft(shown: String) = pages(shown).performTouchInput { click(centerLeft.copy(x = 20.dp.toPx())) }
+    private fun tapAtTheRight(shown: String) = pages(shown).performTouchInput { click(centerRight.copy(x = right - 20.dp.toPx())) }
+
+    @Test
+    fun fromRightToLeftATapAtTheLeftEdgeTurnsOnAlsoOnTheFirstPage() {
+        openTale(page = 1)
+        letControlsRest()
+        tapAtTheRight("Page 1 of 64")
+        assertEquals("There is nothing on that side.", listOf("down", "up"), phases())
+        tapAtTheLeft("Page 1 of 64")
+        awaitPages("Page 2 of 64")
+        assertEquals("""{"key":"left"}""", core.last("reading.press"))
+        tapAtTheRight("Page 2 of 64")
+        awaitPages("Page 1 of 64")
+        assertEquals("""{"key":"right"}""", core.last("reading.press"))
+    }
+
+    @Test
+    fun fromRightToLeftTheLastPageTurnsBackAtItsRightEdgeAlone() {
+        openTale(page = 64)
+        letControlsRest()
+        tapAtTheLeft("Page 64 of 64")
+        assertEquals(listOf("down", "up"), phases())
+        tapAtTheRight("Page 64 of 64")
+        awaitPages("Page 63 of 64")
+    }
+
+    private fun button(name: String) = compose.onNodeWithContentDescription(name)
+
+    @Test
+    fun fromRightToLeftTheButtonAtTheLeftLeadsToTheNextPage() {
+        compose.activity.turnOnScreenReader()
+        openTale(page = 1)
+        assertTrue(button("Next page").getUnclippedBoundsInRoot().left < button("Previous page").getUnclippedBoundsInRoot().left)
+        button("Previous page").assertIsNotEnabled()
+        compose.press("Next page")
+        awaitPages("Page 2 of 64")
+        assertEquals("""{"step":1}""", core.last("reading.turn"))
+        compose.press("Previous page")
+        awaitPages("Page 1 of 64")
+        assertEquals("""{"step":-1}""", core.last("reading.turn"))
+    }
+
+    @Test
+    fun fromRightToLeftTheSliderBeginsAtTheRight() {
+        compose.activity.turnOnScreenReader()
+        openTale()
+        val slider = button("Page")
+        slider.performTouchInput {
+            down(center)
+            moveTo(centerLeft)
+        }
+        field.assertTextContains("64")
+        slider.performTouchInput { up() }
+        awaitPages("Page 64 of 64")
+        slider.performTouchInput { click(centerRight) }
+        awaitPages("Page 1 of 64")
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+        awaitPages("Page 64 of 64")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun aScreenReaderReadsThePagesOfAPairInTheirOrder() {
+        reading.rightToLeft += "harbour"
+        compose.activity.turnOnScreenReader()
+        open(shown = "Pages 12 and 13 of 64")
+        fun words(page: Int) = compose.onNodeWithText("${SampleReading.headlineOf(page)}.", substring = true)
+        assertTrue(words(12).getUnclippedBoundsInRoot().left > words(13).getUnclippedBoundsInRoot().left)
+        val heard = compose.readingOrder()
+        val places = (12..13).map { page -> heard.indexOfFirst { it.startsWith(SampleReading.headlineOf(page)) } }
+        assertTrue("$places in $heard", places[0] in 0..<places[1])
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
+    fun aLongStripIsEnlargedOnAWideScreen() {
+        reading.aspect = 0.05f
+        reading.view += mapOf("fit" to "width", "layout" to "one")
+        openTale()
+        // The page would be 10,240 pixels wide and 204,800 high.
+        reading.zoomTo(4.0)
+        compose.waitForIdle()
+        pages("Page 12 of 64").assertIsDisplayed()
+    }
+
+    @Test
+    fun aComicOffersNoSearchAndSaysItsStoryInTheUpperBar() {
+        compose.activity.turnOnScreenReader()
+        openTale()
+        compose.onNodeWithText("No. 2, 2019 · A Quiet Day").assertIsDisplayed()
+        button("Pages and bookmarks").assertIsDisplayed()
+        button("Search this issue").assertDoesNotExist()
     }
 
     private fun TouchInjectionScope.swipeFromTheEdge(ends: () -> Unit) {

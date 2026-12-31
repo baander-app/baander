@@ -271,7 +271,7 @@ private fun ReadingSample() = Stack {
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         val width = Modifier.width(ArtworkShape.FrontPage.shelfWidth)
         val lines = listOf(CardLine("No. 53"), CardLine("Page 12 of 64"))
-        Card("17 June 2026", {}, width, shape = ArtworkShape.FrontPage, lines = lines, wraps = true) { FrontPage() }
+        Card("17 June 2026", {}, width, shape = ArtworkShape.FrontPage, lines = lines, titleLines = Int.MAX_VALUE) { FrontPage() }
         Card("Garden Almanac and Other Works", {}, width, shape = ArtworkShape.FrontPage, lines = listOf(CardLine("Read", isDone = true))) { FrontPage() }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {

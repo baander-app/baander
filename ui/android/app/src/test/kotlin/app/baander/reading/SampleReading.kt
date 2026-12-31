@@ -23,10 +23,14 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * Invented magazines and newspapers, and the reader of the client core with as much of its geometry as a picture of a page
  * needs: "Harbour Weekly" has issues of two years, of which one was begun, "Garden Almanac" is one file without an issue,
- * and "Comet Comics" was read.
+ * and "Comet Comics" was read. [addTales] adds "Sample Tales", which are read from right to left.
  */
 class SampleReading(private val core: FakeCore) {
-    class Issue(val id: String, val title: String, val name: String, val caption: String, val year: String, val hue: Float)
+    class Issue(
+        val id: String, val title: String, val name: String, val caption: String, val year: String, val hue: Float, val isComic: Boolean = false,
+        /** The name of the story in a comic. */
+        val story: String? = null,
+    )
 
     /** Those of "Harbour Weekly", the newest first. */
     val harbour = listOf(
@@ -34,12 +38,20 @@ class SampleReading(private val core: FakeCore) {
         harbour(51, "17 December 2026"), harbour(50, "10 December 2026"),
     )
     private val garden = Issue("garden", "Garden Almanac", "Garden Almanac", "", "", 110f)
-    private val comet = Issue("comet-3", "Comet Comics", "No. 3, 2026", "", "2026", 5f)
-    private val issues = harbour + garden + comet
+    private val comet = Issue("comet-3", "Comet Comics", "No. 3, 2026", "", "2026", 5f, isComic = true)
+
+    /** Comics, the newest first. The last one has no number. */
+    val tales = listOf(tale(3, "The Ferry That Would Not Leave Before Noon"), tale(2, "A Quiet Day"), tale(1, "")) +
+        LATE_TALE.let { Issue("tales-0", "Sample Tales", it, "", "", 280f, isComic = true, story = it) }
+    private var issues = harbour + garden + comet
+
+    /** The titles that are read from right to left, and what the member has chosen instead. */
+    val rightToLeft = mutableSetOf("sample")
+    val directions = mutableMapOf<String, String>()
 
     /** The titles that the member loves, and how they look at the issues of all titles. */
     val loved = mutableSetOf<String>()
-    var order = "newest"
+    private val orders = mutableMapOf("magazine" to "newest", "comic" to "oldest")
     var unreadOnly = false
 
     /** The page of each issue that somebody has begun. */
@@ -85,10 +97,16 @@ class SampleReading(private val core: FakeCore) {
 
     // The open reader.
     private var open: JsonObject? = null
+    private val openIssue get() = issues.first { it.id == open?.text("issueId") }
+    private val isMirrored get() = openIssue.isMirrored
+    private val Issue.isMirrored get() = directions[publicationOf(this)]?.let { it == "rightToLeft" } ?: (publicationOf(this) in rightToLeft)
     private var width = 0f
     private var height = 0f
     var page = 1
     private var zoom = 1.0
+
+    /** How wide each page is by its height. */
+    var aspect = A4
 
     /** The pages before each jump. */
     private val jumps = mutableListOf<Int>()
@@ -104,9 +122,23 @@ class SampleReading(private val core: FakeCore) {
     var words = ""
         private set
     var hasText = true
+
+    /** Without a search every issue is as poor in words as a comic. */
+    var offersSearch = true
     var isSearchBroken = false
 
     private fun harbour(number: Int, day: String) = Issue("harbour-$number", "Harbour Weekly", day, "No. $number", day.takeLast(4), 200f)
+    private fun tale(number: Int, story: String) =
+        Issue("tales-$number", "Sample Tales", "No. $number, 2019", story, "2019", 260f + 20 * number, isComic = true, story = story.ifEmpty { null })
+
+    /** The member has begun the second one, and its bookmarks are on two pages that stand together. */
+    fun addTales(page: Int = 12) {
+        issues = tales + issues
+        pages["tales-2"] = page
+        bookmarks["tales-2"] = sortedMapOf(12 to "", 13 to "")
+        for (issue in tales) core.pictures["/fronts/${issue.id}"] = front(issue)
+        core.changed()
+    }
 
     fun into(app: TestApp) {
         SampleLibrary.into(app)
@@ -115,21 +147,21 @@ class SampleReading(private val core: FakeCore) {
         serveMarks()
         serveSearches()
         for (issue in issues) core.pictures["/fronts/${issue.id}"] = front(issue)
-        core.pageOf = { picture(it) }
+        core.pageOf = { page -> if (issues.any { it.isComic && it.id == open?.text("issueId") }) comicPicture(page) else picture(page) }
     }
 
     private fun serveLists() = with(core) {
         show("library.mediaTypes", """{"value":{"types":["music","movies","tv","ebooks"],"filled":["music","movies","tv","ebooks"]}}""")
         serve("reading.continueReading") { SampleLibrary.list(issues.filter { it.id in pages }.map(::row)) }
         serve("reading.publications") { asked ->
-            val titles = listOf(comet, garden, harbour.first())
+            val titles = titles()
             SampleLibrary.list((if ("lovedFirst" in asked) titles.sortedBy { publicationOf(it) !in loved } else titles).map(::publication))
         }
         serve("reading.issueView") {
-            """{"order":"$order","unread":$unreadOnly,"orderChoices":[{"value":"newest","label":"Newest first"},{"value":"oldest","label":"Oldest first"}],"unreadLabel":"Unread only"}"""
+            """{"order":"${orders.getValue(it.text("kind"))}","unread":$unreadOnly,"orderChoices":[{"value":"newest","label":"Newest first"},{"value":"oldest","label":"Oldest first"}],"unreadLabel":"Unread only"}"""
         }
         answer("reading.setIssueView") { asked ->
-            asked["order"]?.let { order = it.jsonPrimitive.content }
+            asked["order"]?.let { orders[asked.text("kind")] = it.jsonPrimitive.content }
             asked["unread"]?.let { unreadOnly = it.jsonPrimitive.boolean }
             changed()
             "null"
@@ -156,6 +188,7 @@ class SampleReading(private val core: FakeCore) {
         serve("reading.issuesByYear") { asked ->
             val unread = asked.text("unread") == "true"
             val own = issues.filter { publicationOf(it) == asked.text("publicationId") && !(unread && it.id in read) }
+            // Those without a year come last, and first where the oldest do.
             val years = (if (asked.text("order") == "oldest") own.reversed() else own).groupBy { it.year }
             val rows = years.map { (year, issues) -> """{"label":"$year","issues":[${issues.joinToString { row(it) }}]}""" }
             val message = if (own.isNotEmpty()) "" else if (unread) "You have read all issues of this title." else "This title has no issues."
@@ -227,12 +260,19 @@ class SampleReading(private val core: FakeCore) {
             turned = false
         }
         act("setView") { for ((name, value) in it) view[name] = value.jsonPrimitive.content }
+        act("setDirection") { asked ->
+            val title = publicationOf(issues.first { it.id == open?.text("issueId") })
+            directions[title] = asked.text("direction")
+            settles = false
+        }
         act("overviewSight") {}
         act("press") {
-            if (!pressWords(it.text("key"), extends = "extends" in it)) {
+            if (openIssue.isComic || !pressWords(it.text("key"), extends = "extends" in it)) {
                 when (it.text("key")) {
-                    "right", "pageDown" -> turn(1)
-                    "left", "pageUp" -> turn(-1)
+                    "right" -> turn(if (isMirrored) -1 else 1)
+                    "left" -> turn(if (isMirrored) 1 else -1)
+                    "pageDown" -> turn(1)
+                    "pageUp" -> turn(-1)
                     "zoomReset" -> zoom = 1.0
                 }
             }
@@ -375,7 +415,7 @@ class SampleReading(private val core: FakeCore) {
                 """{"key":"$it","page":$it,"number":"$it","aspect":${if (it == WIDE) 2 * A4 else A4},"shown":${it in inSight()},"bookmarked":${it in marked},"label":"$label",
                     "picture":${if (it in failed) 0 else 240},"failed":${it in failed}}"""
             }
-            """{"loading":false,"current":$page,"pages":[$rows]}"""
+            """{"loading":false,"current":$page,"rightToLeft":$isMirrored,"pages":[$rows]}"""
         }
         serve("reading.marks") { asked ->
             val id = asked.text("issueId")
@@ -467,12 +507,12 @@ class SampleReading(private val core: FakeCore) {
         }
         serve("search.reading") { asked ->
             val words = asked.text("q")
-            val titles = listOf(comet, garden, harbour.first()).filter { it.title.contains(words.substringBefore(' '), ignoreCase = true) }
+            val titles = titles().filter { it.title.contains(words.substringBefore(' '), ignoreCase = true) }
             val named = harbour.filter { ' ' in words && it.name.contains(words.substringAfter(' ')) }
             val message = when {
                 named.isNotEmpty() -> ""
                 titles.isEmpty() -> "No titles or issues for “$words”."
-                else -> "Add a date, a week or a number to find an issue."
+                else -> "Add a date, a week, a number or the name of a story to find an issue."
             }
             SampleLibrary.value("""{"titles":[${titles.joinToString { publication(it) }}],"issues":[${named.joinToString { row(it) }}],"message":"$message"}""")
         }
@@ -534,16 +574,22 @@ class SampleReading(private val core: FakeCore) {
             else -> ", page ${signs[0]} bookmarked"
         }
         val label = if (page in marked) "Remove the bookmark of page $page" else "Bookmark page $page"
-        val place = harbour.indexOf(issue)
-        val next = harbour.getOrNull(place - 1).takeIf { at == all.lastIndex }
-        val previous = harbour.getOrNull(place + 1).takeIf { at == 0 && place >= 0 }
+        val own = issues.filter { it.title == issue.title }
+        val next = own.getOrNull(own.indexOf(issue) - 1).takeIf { at == all.lastIndex }
+        val previous = own.getOrNull(own.indexOf(issue) + 1).takeIf { at == 0 }
+        fun turn(isOn: Boolean) =
+            """{"step":${if (isOn) 1 else -1},"label":"${if (isOn) "Next" else "Previous"} page","possible":${if (isOn) at < all.lastIndex else at > 0}}"""
+        val offersDirection = issue.isComic || issue.isMirrored || publicationOf(issue) in rightToLeft
         fun neighbor(issue: Issue?, words: String) = issue?.let { """{"issueId":"${it.id}","name":"${it.name}","label":"$words: ${it.name}"}""" }
         val sheets = if (width == 0f) emptyList() else (-1..1).mapNotNull { side -> all.getOrNull(at + side)?.let { sheet(it, side, marked.keys) } }
         return """{"status":"reading","issue":${row(issue)},"page":$page,"pageCount":$COUNT,"shownText":"$text of $COUNT$sign","before":${at > 0},"after":${at < all.lastIndex},"turned":$turned,
             "bookmark":{"page":$page,"set":${page in marked},"note":"${marked[page].orEmpty()}","label":"$label","pending":false},
             "returnPage":${jumps.lastOrNull() ?: 0},"returnLabel":"${jumps.lastOrNull()?.let { "Back to page $it" }.orEmpty()}",
+            "direction":"${if (issue.isMirrored) "rightToLeft" else "leftToRight"}","rightToLeft":${issue.isMirrored},
+            "leftTurn":${turn(isOn = issue.isMirrored)},"rightTurn":${turn(isOn = !issue.isMirrored)},"offersSearch":${offersSearch && !issue.isComic},
             "nextIssue":${neighbor(next, "Next issue")},"previousIssue":${neighbor(previous, "Previous issue")},
-            ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":$VIEW_CHOICES,"viewHeadings":{"layout":"Pages","fit":"Size","paper":"Paper"},"noteLimit":2000,
+            ${view.entries.joinToString { (name, value) -> """"$name":"$value"""" }},"viewChoices":{$VIEW_CHOICES${if (offersDirection) DIRECTIONS else ""}},
+            "viewHeadings":{"layout":"Pages","direction":"Reading direction of this title","fit":"Size","paper":"Paper"},"noteLimit":2000,
             "twoPages":$hasPairs,"shifted":$shifted,"fitsWidth":${view["fit"] == "width"},"zoom":$zoom,"movable":${zoom > 1},"settles":$settles,"taps":$taps,
             "selection":${selection()},"wordCursor":${cursor != null},"barAsked":$barAsked,"spoken":{"count":${spoken.first},"text":"${spoken.second}"},
             "notice":{"count":${notice.first},"text":"${notice.second}"},"highlightColors":$COLORS,
@@ -551,25 +597,29 @@ class SampleReading(private val core: FakeCore) {
     }
 
     private fun sheet(pages: List<Int>, side: Int, marked: Set<Int>): String {
-        val ratio = pages.size * A4
+        val ratio = pages.size * aspect
         val wide = (if (view["fit"] == "width") width else minOf(width, height * ratio)) * zoom.toFloat()
         val high = wide / ratio
         val each = wide / pages.size
         val drawn = pages.withIndex().joinToString { (index, page) ->
             val problem = if (page in failed) ""","problemText":"This page could not be loaded.","mayRetry":true""" else ""","picture":1600"""
-            val words = if (side == 0) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
-            """{"page":$page,"left":${index * each},"width":$each,"bookmarked":${page in marked},${marksOn(page)}$problem$words}"""
+            val words = if (side == 0 && !openIssue.isComic) ""","text":"${headlineOf(page)}. $WORDS"""" else ""
+            val place = if (isMirrored) pages.lastIndex - index else index
+            """{"page":$page,"left":${place * each},"width":$each,"bookmarked":${page in marked},"ribbonAtLeft":${pages.size > 1 && place == 0},${marksOn(page)}$problem$words}"""
         }
-        return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${side * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
+        return """{"key":"${pages.joinToString("-")}","side":$side,"offset":${(if (isMirrored) -side else side) * (width + 16)},"left":${(width - wide) / 2},"top":${maxOf(0f, (height - high) / 2)},
             "width":$wide,"height":$high,"pages":[$drawn]}"""
     }
+
+    /** Each title by the newest of its issues. */
+    private fun titles() = issues.filter { it == tales.first() } + listOf(comet, garden, harbour.first())
 
     private fun publicationOf(issue: Issue) = issue.title.substringBefore(' ').lowercase()
 
     private fun publication(newest: Issue): String {
         val own = issues.filter { it.title == newest.title }
         val unread = own.count { it.id !in read }
-        return """{"publicId":"${publicationOf(newest)}","title":"${newest.title}","latestIssue":${row(newest)},"newestLine":"${lineOf(newest)}",
+        return """{"publicId":"${publicationOf(newest)}","title":"${newest.title}","kind":"${kindOf(newest)}","latestIssue":${row(newest)},"newestLine":"${lineOf(newest)}",
             "countsText":"${if (own.size == 1) "1 issue" else "${own.size} issues"}${if (unread > 0) ", $unread unread" else ""}",
             "favorite":${publicationOf(newest) in loved},"readAll":${if (unread == 0) null else readAll(unread, own.count { it.id in pages })},
             "unreadText":"${if (own.size > 1 && unread > 0) "$unread unread" else ""}","isRead":${unread == 0},"opensIssueId":"${if (own.size == 1) newest.id else ""}"}"""
@@ -579,6 +629,7 @@ class SampleReading(private val core: FakeCore) {
         "message":"${if (begun == 0) "" else "You lose your place in $begun of them."}","confirm":"Mark as read"}"""
 
     private fun nameOf(issue: Issue) = listOf(issue.title, lineOf(issue)).filter { it.isNotEmpty() }.joinToString()
+    private fun kindOf(issue: Issue) = if (issue.isComic) "comic" else "magazine"
     private fun lineOf(issue: Issue) = issue.name.takeIf { it != issue.title }.orEmpty()
 
     private fun row(issue: Issue): String {
@@ -589,9 +640,11 @@ class SampleReading(private val core: FakeCore) {
             """{"label":"Mark as read","read":true}""".takeIf { !isRead },
             """{"label":"Mark as unread","read":false}""".takeIf { isRead || page != null },
         )
-        return """{"publicId":"${issue.id}","publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
+        val designation = listOf(lineOf(issue), issue.caption).filter { it.isNotEmpty() }.joinToString(" · ")
+        val story = issue.story?.let { "\"$it\"" }
+        return """{"publicId":"${issue.id}","kind":"${kindOf(issue)}","designation":{"name":$story},"publication":{"publicId":"${publicationOf(issue)}","title":"${issue.title}"},"coverUrl":"/fronts/${issue.id}",
             "name":"${issue.name}","caption":"${issue.caption}","issueLine":"${lineOf(issue)}",
-            "designationLine":"${listOf(lineOf(issue), issue.caption).filter { it.isNotEmpty() }.joinToString(" · ")}","fullName":"${nameOf(issue)}",
+            "designationLine":"$designation","storyLine":"${if (issue.isComic) designation else lineOf(issue)}","fullName":"${nameOf(issue)}",
             "progressText":"$progress","problemText":"${problems[issue.id].orEmpty()}","isRead":$isRead,"openText":"${if (page == null) "Open" else "Continue"}",
             "factsLine":"${listOf(issue.caption, "$COUNT pages", progress).filter { it.isNotEmpty() }.joinToString(" · ")}","readMarks":[${marks.joinToString()}],
             "reading":{"page":$page,"updatedAt":"$updatedAt"}}"""
@@ -601,6 +654,7 @@ class SampleReading(private val core: FakeCore) {
         const val COUNT = 64
         private const val A4 = 210f / 297
         const val NOT_FOUND = "No page has these words"
+        const val LATE_TALE = "The Winter Special in Which the Lighthouse Goes for a Walk and Is Late for the Last Boat of the Year"
         const val NOTE = "Show Ghita the new reading room before we go to the harbour in the spring, and bring the old photographs of the ferry quay along"
 
         private const val COLORS = """[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},
@@ -608,9 +662,11 @@ class SampleReading(private val core: FakeCore) {
 
         /** A page that is as wide as two. */
         private const val WIDE = 15
-        private const val VIEW_CHOICES = """{"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
+        private const val DIRECTIONS =
+            ""","direction":[{"value":"leftToRight","label":"Left to right"},{"value":"rightToLeft","label":"Right to left"}]"""
+        private const val VIEW_CHOICES = """"layout":[{"value":"automatic","label":"Two where they fit"},{"value":"one","label":"One page"},{"value":"two","label":"Two pages"}],
             "fit":[{"value":"page","label":"Fit page"},{"value":"width","label":"Fit width"}],
-            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]}"""
+            "paper":[{"value":"printed","label":"As printed"},{"value":"warm","label":"Warm"},{"value":"dimmed","label":"Dimmed"},{"value":"inverted","label":"Inverted"}]"""
 
         /** The texts around a word that was found, one of them with what would be markup elsewhere. */
         private val PASSAGES = listOf(
@@ -688,6 +744,22 @@ class SampleReading(private val core: FakeCore) {
                 }
             }
             canvas.drawText("$page", 900f, 1370f, text(22f, isBold = true))
+        }
+
+        /** A page of a comic: three rows of two panels, with its number in those of the middle one. */
+        fun comicPicture(page: Int) = jpeg(WIDTH, HEIGHT) { canvas ->
+            for (row in 0..2) {
+                val top = 60f + row * 430
+                val middle = if ((page + row) % 2 == 0) 400f else 600f
+                for ((index, sides) in listOf(60f to middle - 10, middle + 10 to 940f).withIndex()) {
+                    val (left, right) = sides
+                    val hue = page * 47f + row * 30 + index * 90
+                    canvas.drawRect(left, top, right, top + 410, paint(hue, 0.35f, 0.9f))
+                    canvas.drawCircle((left + right) / 2, top + 260, 100f, paint(hue + 180, 0.6f, 0.45f))
+                    canvas.drawOval(left + 30, top + 25, right - 30, top + 125, paint(0f, 0f, 1f))
+                    if (row == 1) canvas.drawText("$page", (left + right) / 2, top + 285, text(80f, Color.WHITE, isBold = true).apply { textAlign = Paint.Align.CENTER })
+                }
+            }
         }
     }
 }

@@ -29,10 +29,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
@@ -207,8 +206,8 @@ private fun AwaitPointerEventScope.keyOfTap(reader: Reader, down: PointerInputCh
     val isForWords = reader.selection != null || shown.any { page -> placeOf(page.page, reader)?.let { page.hasHighlight(up.position, it) } == true }
     return when {
         !isTap || isForWords -> null
-        up.position.x < edge -> "left".takeIf { reader.before || reader.movable }
-        up.position.x > size.width - edge -> "right".takeIf { reader.after || reader.movable }
+        up.position.x < edge -> "left".takeIf { reader.leftTurn.possible || reader.movable }
+        up.position.x > size.width - edge -> "right".takeIf { reader.rightTurn.possible || reader.movable }
         else -> null
     }
 }
@@ -224,15 +223,15 @@ private fun Reader.Sheet.placeOf(page: Reader.Page, sheet: Rect): IntRect {
 
 /**
  * Where the ribbon of a bookmarked [page] hangs in a window of this [width]: in the outer corner of what can be seen of the
- * page below the [covered] edge. Null when that is too narrow. The [left][isLeft] page of a pair has its corner there.
+ * page below the [covered] edge. Null when that is too narrow. That corner is the left or the right one, which [atLeft] says.
  */
-internal fun Density.ribbonOf(page: IntRect, width: Float, isLeft: Boolean, covered: Dp): Offset? {
+internal fun Density.ribbonOf(page: IntRect, width: Float, atLeft: Boolean, covered: Dp): Offset? {
     val ribbon = Ribbon.Size.width.toPx()
     val inset = Ribbon.Inset.toPx()
     val left = maxOf(page.left.toFloat(), 0f)
     val right = minOf(page.right.toFloat(), width)
     if (right - left < ribbon + 2 * inset) return null
-    return Offset(if (isLeft) left + inset else right - inset - ribbon, maxOf(page.top.toFloat(), covered.toPx()))
+    return Offset(if (atLeft) left + inset else right - inset - ribbon, maxOf(page.top.toFloat(), covered.toPx()))
 }
 
 @Composable
@@ -248,8 +247,9 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
     val isShown = sheet.side == 0
     Layout(
         content = {
-            for (page in sheet.pages) {
-                key(page.page) { PageOfSheet(model, page, isShown, sheet.placeOf(page, target).size, onOpen) }
+            // A screen reader would begin with the page at the left.
+            for ((index, page) in sheet.pages.withIndex()) {
+                key(page.page) { PageOfSheet(model, page, isShown, sheet.placeOf(page, target).size, Modifier.readAsPart(index), onOpen) }
             }
         },
         modifier = Modifier
@@ -269,30 +269,38 @@ private fun SheetOfPages(model: ReaderModel, sheet: Reader.Sheet, settles: Boole
                 drawContent()
                 for (page in sheet.pages) {
                     if (!page.bookmarked) continue
-                    val isLeft = sheet.pages.size > 1 && page == sheet.pages.first()
-                    ribbonOf(sheet.placeOf(page, place()), size.width, isLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
+                    ribbonOf(sheet.placeOf(page, place()), size.width, page.ribbonAtLeft, covered())?.let { drawRibbon(it, colors.primary, colors.background) }
                 }
             }
             .below(!isShown)
             .then(if (isShown) Modifier else Modifier.clearAndSetSemantics {}),
     ) { pages, window ->
         val places = sheet.pages.map { sheet.placeOf(it, place()) }
-        val drawn = pages.zip(places) { page, at -> page.measure(Constraints.fixed(at.width.coerceAtLeast(0), at.height.coerceAtLeast(0))) }
+        val drawn = pages.zip(places) { page, at -> page.measure(roomFor(IntSize(at.width.coerceAtLeast(0), at.height.coerceAtLeast(0)))) }
         layout(window.maxWidth, window.maxHeight) { for ((page, at) in drawn.zip(places)) page.place(at.topLeft) }
     }
 }
 
+/** Constraints have too few bits for the height of a long strip that is enlarged on a wide screen. Its room then ends above its end. */
+private fun roomFor(page: IntSize) = Constraints.fitPrioritizingWidth(page.width, page.width, page.height, page.height)
+
+/** How much of a [page] lies below its room. */
+private fun DrawScope.belowRoom(page: IntSize): Float =
+    if (roomFor(page).maxHeight == page.height) 0f else size.width * page.height / page.width - size.height
+
 /** One page: its picture, or why there is none. */
 @Composable
-private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, onOpen: (key: String) -> Unit) {
+private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean, size: IntSize, modifier: Modifier, onOpen: (key: String) -> Unit) {
     val colors = BaanderTheme.colors
     val drawn = if (page.sharpPicture > 0 && (size.width > page.picture)) page.sharpPicture else page.picture
     val picture = pictureOf(model, page.page, drawn, size)
     val paper = Paper.of(model.reader.paper)
     Box(
-        Modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind {
-            drawPage(picture, paper)
-            drawMarks(page, paper.marks)
+        modifier.background(if (page.problemText.isEmpty()) colors.muted else colors.card).drawBehind {
+            inset(0f, 0f, 0f, -belowRoom(size)) {
+                drawPage(picture, paper)
+                drawMarks(page, paper.marks)
+            }
         },
         Alignment.Center,
     ) {
@@ -311,9 +319,8 @@ private fun PageOfSheet(model: ReaderModel, page: Reader.Page, isShown: Boolean,
 }
 
 /** The [picture] of a page over the whole place, as it looks on this [paper]. */
-internal fun DrawScope.drawPage(picture: ImageBitmap?, paper: Paper) {
-    if (picture == null) return
-    drawImage(picture, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), colorFilter = paper.filter, filterQuality = FilterQuality.Low)
+internal fun DrawScope.drawPage(picture: PagePicture?, paper: Paper) {
+    picture?.drawOn(this, paper)
 }
 
 /** While a page is zoomed step by step its picture is made once, a little after the last step. */
@@ -324,8 +331,8 @@ private const val REST = 160L
  * pixel of it is one of the screen, so each size has its own.
  */
 @Composable
-internal fun pictureOf(model: ReaderModel, page: Int, drawn: Int, size: IntSize): ImageBitmap? {
-    var picture by remember { mutableStateOf<ImageBitmap?>(null) }
+internal fun pictureOf(model: ReaderModel, page: Int, drawn: Int, size: IntSize): PagePicture? {
+    var picture by remember { mutableStateOf<PagePicture?>(null) }
     LaunchedEffect(model, drawn, size) {
         if (drawn == 0 || size.width <= 0 || size.height <= 0) return@LaunchedEffect
         picture = model.picture(page, drawn, size, rest = if (picture == null) 0 else REST) ?: picture

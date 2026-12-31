@@ -66,7 +66,7 @@ sealed interface Page : NavKey {
     @Serializable data class MovieGenre(val slug: String, val name: String) : Page
     @Serializable data class Series(val id: String) : Page
 
-    /** A magazine or a newspaper with its issues. */
+    /** A magazine, a newspaper or a comic with its issues. */
     @Serializable data class Publication(val id: String) : Page
     @Serializable data class Issue(val id: String) : Page
 

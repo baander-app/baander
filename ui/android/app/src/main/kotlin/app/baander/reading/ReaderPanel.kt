@@ -37,7 +37,7 @@ import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.Tabs
 
-/** The parts of the panel. The client core keeps by its [key] which of the first two was open last. */
+/** The parts of the panel, of which a comic has no [Search]. The client core keeps by its [key] which of the first two was open last. */
 internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) {
     Pages(R.string.reader_pages, "pages"),
     Bookmarks(R.string.section_bookmarks, "bookmarks"),
@@ -46,6 +46,7 @@ internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) 
 
     companion object {
         fun lastShown(key: String) = if (key == Bookmarks.key) Bookmarks else Pages
+        fun of(reader: Reader) = if (reader.offersSearch) entries else entries - Search
     }
 }
 
@@ -53,12 +54,13 @@ internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) 
 private const val PATIENCE = 10
 
 /**
- * One [tab] beside the pages of the open issue, or in a narrow window over them, which [isOver] says. While it [takesFocus],
- * what its [content] gives the requester to gets the focus, or otherwise the button that closes the panel. A finger has no
- * use for that, unless somebody [wants to type][isTyped].
+ * One [tab] of the [tabs] beside the pages of the open issue, or in a narrow window over them, which [isOver] says. While it
+ * [takesFocus], what its [content] gives the requester to gets the focus, or otherwise the button that closes the panel. A
+ * finger has no use for that, unless somebody [wants to type][isTyped].
  */
 @Composable
 internal fun ReaderPanel(
+    tabs: List<PanelTab>,
     tab: PanelTab,
     onTab: (PanelTab) -> Unit,
     isOver: Boolean,
@@ -99,7 +101,7 @@ internal fun ReaderPanel(
             .windowInsetsPadding(edges.only(sides)),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tabs(PanelTab.entries.map { stringResource(it.title) }, tab.ordinal, { onTab(PanelTab.entries[it]) }, Modifier.weight(1f))
+            Tabs(tabs.map { stringResource(it.title) }, tabs.indexOf(tab), { onTab(tabs[it]) }, Modifier.weight(1f))
             IconButton(Lucide.X, stringResource(R.string.close), onClose, Modifier.focusRequester(close))
         }
         content(first)

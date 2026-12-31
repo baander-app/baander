@@ -99,7 +99,7 @@ private fun CardOfIssue(
     ways: Ways,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    wraps: Boolean = false,
+    nameLines: Int = 1,
     menu: @Composable () -> List<MenuItem> = { issueMenu(ways, issue) },
 ) = Card(
     name,
@@ -108,20 +108,26 @@ private fun CardOfIssue(
     shape = ArtworkShape.FrontPage,
     menu = menu,
     lines = lines,
-    wraps = wraps,
+    titleLines = nameLines,
 ) { Cover(issue.text("coverUrl"), issue.publication.title, whole = true) }
 
-/** What there is of these texts as lines of a card, and that something [isRead]. */
+/** A comic without a number has the name of its story, which can be long. */
+private const val STORY_LINES = 2
+private val Item.isCalledByStory get() = item("designation")?.text("name") == text("name")
+
+/** What there is of these texts as lines of a card, and that something [isRead]. The first can be an issue that is [called by its story][isStory]. */
 @Composable
-private fun linesOf(vararg texts: String, isRead: Boolean): List<CardLine> =
-    texts.filter { it.isNotEmpty() }.map { CardLine(it) } + if (isRead) listOf(CardLine(stringResource(R.string.read_mark), isDone = true)) else emptyList()
+private fun linesOf(vararg texts: String, isRead: Boolean, isStory: Boolean = false): List<CardLine> {
+    val lines = texts.filter { it.isNotEmpty() }.mapIndexed { index, text -> CardLine(text, lines = if (isStory && index == 0) STORY_LINES else 1) }
+    return if (isRead) lines + CardLine(stringResource(R.string.read_mark), isDone = true) else lines
+}
 
 /** A press on an issue that somebody has begun goes on with it. */
 @Composable
 private fun BegunIssueCard(issue: Item, ways: Ways) = CardOfIssue(
     issue,
     issue.publication.title,
-    linesOf(issue.text("issueLine"), issue.text("progressText"), isRead = false),
+    linesOf(issue.text("issueLine"), issue.text("progressText"), isRead = false, isStory = issue.isCalledByStory),
     ways,
     { ways.open(Page.Reader(issue.id)) },
     Modifier.width(ArtworkShape.FrontPage.shelfWidth),
@@ -136,7 +142,7 @@ private fun IssueCard(issue: Item, ways: Ways) = CardOfIssue(
     ways,
     { ways.open(Page.Issue(issue.id)) },
     // The year would be the part that an ellipsis cuts off.
-    wraps = true,
+    nameLines = if (issue.isCalledByStory) STORY_LINES else Int.MAX_VALUE,
 )
 
 /** A title with the front page of its newest issue. One that has a single issue stands for that. */
@@ -145,7 +151,8 @@ private fun PublicationCard(publication: Item, ways: Ways, modifier: Modifier = 
     val name = publication.title
     val newest = publication.item("latestIssue")
     val only = publication.text("opensIssueId")
-    val lines = linesOf(publication.text("newestLine"), publication.text("unreadText"), isRead = publication.isTrue("isRead"))
+    val isStory = newest?.isCalledByStory == true
+    val lines = linesOf(publication.text("newestLine"), publication.text("unreadText"), isRead = publication.isTrue("isRead"), isStory = isStory)
     val menu = @Composable { publicationMenu(ways, publication) }
     if (newest != null && only.isNotEmpty()) return CardOfIssue(newest, name, lines, ways, { ways.open(Page.Issue(only)) }, modifier, menu = menu)
     Card(name, { ways.open(Page.Publication(publication.id)) }, modifier, shape = ArtworkShape.FrontPage, menu = menu, lines = lines) {
@@ -212,7 +219,7 @@ fun MarkAllReadQuestion(reading: ReadingModel) {
     }, stringResource(R.string.cancel), done)
 }
 
-/** The order of the issues and which of them are there, for this title and all others, and the way to have read them all. */
+/** The order of the issues, for all titles of this kind, which of them are there, for every title, and the way to have read them all. */
 @Composable
 private fun IssueChoices(model: PublicationModel, publication: Item, ways: Ways) {
     val view = model.view
@@ -222,7 +229,7 @@ private fun IssueChoices(model: PublicationModel, publication: Item, ways: Ways)
             for ((value, label) in view.orderChoices) {
                 RadioRow(label, value == view.order, {
                     onDone()
-                    model.sortBy(value)
+                    model.sortBy(publication.text("kind"), value)
                 })
             }
         }
@@ -231,10 +238,11 @@ private fun IssueChoices(model: PublicationModel, publication: Item, ways: Ways)
     }
 }
 
-/** A magazine or a newspaper with its issues by year. */
+/** A magazine, a newspaper or a comic with its issues by year. */
 @Composable
 fun PublicationPage(model: PublicationModel, ways: Ways, onBack: () -> Unit) = DetailPage(model.publication, onBack) { publication ->
-    WhileSeen(model, model::followView)
+    val kind = publication.text("kind")
+    WhileSeen(model to kind) { model.followView(kind) }
     val years = model.years
     val state = rememberLazyGridState()
     if (years != null) FollowingGroups(years, state)

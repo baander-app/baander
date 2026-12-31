@@ -204,7 +204,7 @@ class ReadingFlowTest {
     }
 
     /** The names of the issues from the top of the page on. */
-    private fun shownIssues() = reading.harbour.map { it.name }
+    private fun shownIssues(issues: List<SampleReading.Issue> = reading.harbour) = issues.map { it.name }
         .mapNotNull { name -> compose.onAllNodes(hasText(name)).fetchSemanticsNodes().firstOrNull()?.let { name to it.positionInRoot } }
         .sortedWith(compareBy({ it.second.y }, { it.second.x })).map { it.first }
 
@@ -214,7 +214,7 @@ class ReadingFlowTest {
         assertEquals("7 January 2027", shownIssues().first())
         compose.press("Newest first")
         compose.press("Oldest first")
-        assertEquals("""{"order":"oldest"}""", core.last("reading.setIssueView"))
+        assertEquals("""{"kind":"magazine","order":"oldest"}""", core.last("reading.setIssueView"))
         compose.waitUntil(10_000) { shownIssues().firstOrNull() == "10 December 2026" }
 
         compose.press("Unread only")
@@ -222,6 +222,40 @@ class ReadingFlowTest {
         compose.waitUntil(10_000) { "24 December 2026" !in shownIssues() }
         assertTrue(core.following.any { it.startsWith("reading.issuesByYear ") && """"order":"oldest","unread":true""" in it })
         assertEquals("One list at a time.", 1, core.following.count { it.startsWith("reading.issuesByYear ") })
+    }
+
+    @Test
+    fun aComicBeginsWithTheFirstOneAndItsOrderIsNotThatOfTheMagazines() {
+        reading.addTales()
+        openHarbour()
+        assertEquals("7 January 2027", shownIssues().first())
+        back()
+        compose.press("Sample Tales")
+        compose.await("A Quiet Day")
+        assertEquals(listOf(SampleReading.LATE_TALE, "No. 1, 2019"), shownIssues(reading.tales).take(2))
+        compose.press("Oldest first")
+        compose.press("Newest first")
+        assertEquals("""{"kind":"comic","order":"newest"}""", core.last("reading.setIssueView"))
+        compose.waitUntil(10_000) { shownIssues(reading.tales).firstOrNull() == "No. 3, 2019" }
+        compose.press("Newest first")
+        compose.press("Oldest first")
+        compose.waitUntil(10_000) { shownIssues(reading.tales).firstOrNull() == SampleReading.LATE_TALE }
+
+        back()
+        compose.press("Harbour Weekly")
+        compose.await("Newest first")
+        assertEquals("The magazines keep theirs.", "7 January 2027", shownIssues().first())
+    }
+
+    @Test
+    fun theFilterHoldsForComicsToo() {
+        reading.addTales()
+        openHarbour()
+        compose.press("Unread only")
+        assertEquals("""{"unread":true}""", core.last("reading.setIssueView"))
+        back()
+        compose.press("Sample Tales")
+        compose.waitUntil(10_000) { core.following.any { it.startsWith("reading.issuesByYear ") && """"order":"oldest","unread":true""" in it } }
     }
 
     @Test

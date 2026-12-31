@@ -49,6 +49,7 @@ fun rememberStepChoice(step: Int, count: Int, onChoose: (Int) -> Unit): StepChoi
     return remember(count) { StepChoice(current, count, currentOnChoose) }
 }
 
-/** The place of a step among all of them. An arrow key and a screen reader move by one. */
+/** The place of a step among all of them. An arrow key and a screen reader move by one. The first step of a [mirrored] slider is at the right. */
 @Composable
-fun StepSlider(choice: StepChoice, label: String, state: String, modifier: Modifier = Modifier) = Track(choice, label, state, modifier)
+fun StepSlider(choice: StepChoice, label: String, state: String, modifier: Modifier = Modifier, mirrored: Boolean = false) =
+    Track(choice, label, state, modifier, mirrored = mirrored)

@@ -37,6 +37,7 @@ class StepSliderTest {
     val compose = createComposeRule()
 
     private var page by mutableIntStateOf(3)
+    private var isMirrored by mutableStateOf(false)
     private var held by mutableStateOf<Int?>(null)
     private val chosen = mutableListOf<Int>()
     private val slider get() = compose.onNodeWithContentDescription("Page")
@@ -50,7 +51,7 @@ class StepSliderTest {
                     page = it
                 }
                 held = choice.held
-                StepSlider(choice, "Page", "Page ${choice.shown} of 11", Modifier.width(300.dp))
+                StepSlider(choice, "Page", "Page ${choice.shown} of 11", Modifier.width(300.dp), isMirrored)
             }
         }
     }
@@ -84,6 +85,27 @@ class StepSliderTest {
         repeat(3) { slider.performKeyInput { pressKey(Key.DirectionLeft) } }
         slider.performKeyInput { pressKey(Key.DirectionRight) }
         assertEquals(listOf(2, 1, 1, 2), chosen)
+    }
+
+    @Test
+    fun aMirroredOneBeginsAtTheRight() {
+        isMirrored = true
+        slider.performTouchInput { click(centerRight) }
+        slider.performTouchInput { click(centerLeft) }
+        slider.performTouchInput {
+            down(center)
+            moveTo(center.copy(x = width * 0.8f))
+            up()
+        }
+        assertEquals(listOf(1, 11, 3), chosen)
+
+        slider.requestFocus()
+        slider.performKeyInput { pressKey(Key.DirectionLeft) }
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        assertEquals(listOf(4, 3), chosen.drop(3))
+        slider.assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(0.2f, 0f..1f, steps = 9)))
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.3f)) }
+        assertEquals(4, chosen.last())
     }
 
     @Test

@@ -142,7 +142,7 @@ class PageSearchTest {
     @Test
     fun missingIssuesAreExplainedAndTheWordsLeadToThePages() {
         search("harbour")
-        scrollTo("Add a date, a week or a number to find an issue.")
+        scrollTo("Add a date, a week, a number or the name of a story to find an issue.")
         scrollTo("Search inside the issues")
         compose.press("Search inside the issues")
         compose.await("4 pages in 2 issues")

@@ -31,6 +31,7 @@ import app.baander.awaitGone
 import app.baander.hold
 import app.baander.press
 import app.baander.pressKey
+import app.baander.readingOrder
 import app.baander.turnOnScreenReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,13 +53,19 @@ class ReaderPanelTest {
     private val core = app.core
     private val reading = SampleReading(core).also { it.into(app) }
 
-    private fun open(shown: String = "Page 12 of 64") {
+    private fun open(shown: String = "Page 12 of 64", title: String = "Harbour Weekly") {
         compose.activity.turnOnScreenReader()
         compose.setContent { app.Content() }
         compose.await("Recently played")
         compose.press("Reading")
-        compose.press("Harbour Weekly")
+        compose.press(title)
         awaitPages(shown)
+    }
+
+    /** Opens a comic that is read from right to left. */
+    private fun openTale(shown: String = "Page 12 of 64, bookmarked") {
+        reading.addTales()
+        open(shown, "Sample Tales")
     }
 
     private fun count(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().size
@@ -221,6 +228,72 @@ class ReaderPanelTest {
         compose.press("Pages and bookmarks")
         compose.press("Pages and bookmarks")
         assertEquals(0, count(hasText("Bookmarks") and isSelectable()))
+    }
+
+    private fun placeOf(page: Int) = compose.onNodeWithContentDescription("Page $page").fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun fromRightToLeftTheSmallPagesBeginAtTheRight() {
+        openTale()
+        compose.press("Pages and bookmarks")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        assertTrue("in one line", placeOf(1).top == placeOf(3).top && placeOf(4).top >= placeOf(1).bottom)
+        assertTrue("from the right", placeOf(1).left > placeOf(2).left && placeOf(2).left > placeOf(3).left && placeOf(4).left == placeOf(1).left)
+        assertEquals((1..6).map { "Page $it" }, compose.readingOrder().filter { it.startsWith("Page ") }.take(6))
+    }
+
+    @Test
+    fun fromLeftToRightTheyBeginAtTheLeft() {
+        open()
+        compose.press("Pages and bookmarks")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        assertTrue(placeOf(1).left < placeOf(2).left)
+    }
+
+    @Test
+    fun thePanelOfAComicHasNoSearch() {
+        openTale()
+        compose.press("Pages and bookmarks")
+        tab("Pages").assertIsSelected()
+        assertEquals(0, count(hasText("Search") and isSelectable()))
+        tab("Bookmarks").performClick()
+        tab("Bookmarks").assertIsSelected()
+        compose.await("Page 13")
+    }
+
+    @Test
+    fun theDirectionIsChosenForTheTitleOfAComic() {
+        openTale()
+        compose.press("View")
+        compose.onNodeWithText("Reading direction of this title").assertIsDisplayed()
+        compose.onNodeWithText("Right to left").assertIsSelected()
+        compose.press("Left to right")
+        assertEquals("""{"direction":"leftToRight"}""", core.last("reading.setDirection"))
+        compose.onNodeWithText("Left to right").assertIsSelected()
+        assertEquals("It is no view of every issue.", emptyList<String>(), views())
+        compose.pressKey(KeyEvent.KEYCODE_ESCAPE)
+        compose.press("Pages and bookmarks")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        assertTrue("The pages stand turned at once.", placeOf(1).left < placeOf(2).left)
+    }
+
+    @Test
+    fun aMagazineFromLeftToRightHasNoChoiceOfADirection() {
+        open()
+        compose.press("View")
+        compose.onNodeWithText("Fit width").assertIsDisplayed()
+        compose.onNodeWithText("Reading direction of this title").assertDoesNotExist()
+    }
+
+    @Test
+    fun theOffersOfOtherIssuesNameAComicByItsNumber() {
+        reading.addTales(page = 64)
+        reading.bookmarks.clear()
+        open("Page 64 of 64", "Sample Tales")
+        compose.press("Next issue: No. 3, 2019")
+        compose.waitUntil(10_000) { openIssue() == "tales-3" }
+        awaitPages("Page 1 of 64")
+        compose.onNodeWithText("Previous issue: No. 2, 2019").assertIsDisplayed()
     }
 
     @Test

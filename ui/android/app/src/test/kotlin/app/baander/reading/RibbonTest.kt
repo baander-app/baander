@@ -9,12 +9,12 @@ import org.junit.Test
 
 /** Where the ribbon of a bookmarked page hangs, on a screen with two pixels to a dp. It is 20 dp wide and 12 from the edge. */
 class RibbonTest {
-    private fun place(page: IntRect, isLeft: Boolean = false, covered: Int = 0) = Density(2f).ribbonOf(page, width = 800f, isLeft, covered.dp)
+    private fun place(page: IntRect, atLeft: Boolean = false, covered: Int = 0) = Density(2f).ribbonOf(page, width = 800f, atLeft, covered.dp)
 
     @Test
     fun itHangsInTheOuterUpperCornerOfItsPage() {
         assertEquals("alone", Offset(736f, 180f), place(IntRect(0, 180, 800, 1220)))
-        assertEquals("the left one of a pair", Offset(124f, 0f), place(IntRect(100, 0, 400, 400), isLeft = true))
+        assertEquals("the left one of a pair", Offset(124f, 0f), place(IntRect(100, 0, 400, 400), atLeft = true))
         assertEquals("the right one of a pair", Offset(636f, 0f), place(IntRect(400, 0, 700, 400)))
     }
 
@@ -28,7 +28,7 @@ class RibbonTest {
     @Test
     fun aPageThatIsNearlyOutOfSightHasNone() {
         assertEquals(null, place(IntRect(720, 0, 3000, 3000)))
-        assertEquals(null, place(IntRect(-3000, 0, 80, 3000), isLeft = true))
+        assertEquals(null, place(IntRect(-3000, 0, 80, 3000), atLeft = true))
         assertEquals(Offset(736f, 0f), place(IntRect(712, 0, 3000, 3000)))
     }
 }
