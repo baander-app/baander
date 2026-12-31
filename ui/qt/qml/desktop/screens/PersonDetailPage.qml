@@ -300,7 +300,6 @@ FocusScope {
                         objectName: "personCreditsSearchButton"
                         anchors.bottom: parent.bottom
                         text: "Search"
-                        iconName: "search"
                         variant: "secondary"
                         size: "sm"
                         onClicked: root.applySearch()

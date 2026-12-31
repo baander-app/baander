@@ -111,7 +111,6 @@ DesktopPopup {
                 id: searchButton
                 objectName: "musicPlaylistAddSongSearchButton"
                 text: "Search"
-                iconName: "search"
                 size: "sm"
                 variant: "secondary"
                 onClicked: root.search()

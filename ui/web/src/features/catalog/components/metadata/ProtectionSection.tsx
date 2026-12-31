@@ -1,5 +1,4 @@
 import styled, { css } from 'styled-components'
-import { Lock } from 'lucide-react'
 import type { FieldDef } from './field-config'
 import { interactiveTransition, textRole } from '@/shared/theme'
 
@@ -8,16 +7,6 @@ const Container = styled.div`
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.5rem 0;
-`
-
-const Header = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-`
-
-const HeaderIcon = styled(Lock)`
-  color: var(--color-muted-foreground);
 `
 
 const HeaderLabel = styled.span`
@@ -89,10 +78,7 @@ export function ProtectionSection({ fields, lockedFields, onToggleLock, disabled
 
   return (
     <Container>
-      <Header>
-        <HeaderIcon size={10} />
-        <HeaderLabel>Protected Fields</HeaderLabel>
-      </Header>
+      <HeaderLabel>Protected Fields</HeaderLabel>
       <Description>Protected fields won&apos;t change during sync</Description>
       {lockableFields.map((field) => {
         const isLocked = lockedFields.includes(field.key)

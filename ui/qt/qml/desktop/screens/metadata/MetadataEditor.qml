@@ -152,7 +152,7 @@ Item {
                     height: 140
                     radius: DesktopTheme.radius.lg
                     source: root.artworkSource
-                    iconName: "camera"
+                    iconName: root.kind === "artist" ? "artists" : "albums"
                     iconSize: 32
 
                     DesktopSpinner {
@@ -170,7 +170,6 @@ Item {
                     DesktopButton {
                         objectName: "metadataArtworkUpload"
                         text: "Upload image"
-                        iconName: "camera"
                         size: "sm"
                         variant: "outline"
                         enabled: !root.draft.imageBusy
@@ -181,7 +180,6 @@ Item {
                         objectName: "metadataArtworkRemove"
                         visible: root.artworkSource.length > 0
                         text: "Remove"
-                        iconName: "trash"
                         size: "sm"
                         variant: "ghost"
                         enabled: !root.draft.imageBusy
@@ -269,7 +267,6 @@ Item {
             DesktopButton {
                 objectName: "metadataMusicBrainz"
                 text: "Sync from MusicBrainz"
-                iconName: "refresh"
                 size: "sm"
                 variant: "outline"
                 onClicked: matchDialog.openWith(root.kind, root.draft.form.publicId, root.draft.form.title, root.artistName)

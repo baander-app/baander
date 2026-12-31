@@ -3,7 +3,6 @@ import styled from 'styled-components'
 import { useConfigCheck } from '../hooks/use-config-check'
 import type { ConfigCheckResult } from '../api/config-check-api'
 import { SectionCard } from '@/shared/components/section-card'
-import { Settings2 } from 'lucide-react'
 
 const CheckRowWrapper = styled.div`
   ${textRole('body-sm')}
@@ -137,12 +136,6 @@ const HeaderRow = styled.div`
   justify-content: space-between;
 `
 
-const TitleGroup = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-`
-
 const Title = styled.h1`
   ${textRole('title')}
 `
@@ -268,10 +261,7 @@ export function ConfigurationPage() {
   return (
     <Container>
       <HeaderRow>
-        <TitleGroup>
-          <Settings2 size={18} strokeWidth={1.5} style={{ color: 'var(--color-muted-foreground)' }} />
-          <Title>Configuration</Title>
-        </TitleGroup>
+        <Title>Configuration</Title>
         <RefetchButton
           onClick={() => refetch()}
           disabled={isRefetching}

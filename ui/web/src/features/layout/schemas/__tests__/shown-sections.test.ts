@@ -3,7 +3,6 @@ import { ALL_SCHEMAS } from '..'
 import { MEDIA_TYPES } from '../../stores/media-mode-store'
 import type { SidebarItemData } from '../../stores/sidebar-store'
 import type { SidebarSection } from '../types'
-import { getSidebarIcon, SIDEBAR_ICONS } from '../icons'
 import { shownSections } from '../shown-sections'
 
 const MEMBER = { guest: false, downloads: false }
@@ -63,24 +62,5 @@ describe('what the navigation shows of the stored sections', () => {
     expect(shownSections(stored, MEMBER)).toEqual([])
     expect(stored).toEqual([emptied, downloadsAlone])
     expect(downloadsAlone.items).toHaveLength(1)
-  })
-})
-
-describe('sidebar icons', () => {
-  it.each([
-    ['artists', 'mic-2'],
-    ['songs', 'music'],
-    ['genres', 'tag'],
-    ['playlists', 'list-music'],
-    ['favorites', 'star'],
-    ['party', 'users'],
-    ['movies', 'film'],
-    ['podcasts', 'podcast'],
-    ['recommended', 'sparkles'],
-    ['concerts', 'mic-2'],
-    ['ebooks', 'book-open'],
-    ['equalizer', 'sliders-horizontal'],
-  ])('draws the name %s of the desktop client as %s', (desktop, web) => {
-    expect(getSidebarIcon(desktop)).toBe(SIDEBAR_ICONS[web])
   })
 })

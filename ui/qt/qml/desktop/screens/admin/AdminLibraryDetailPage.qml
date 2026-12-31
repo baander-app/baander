@@ -132,7 +132,6 @@ FocusScope {
             visible: !root.isAdmin
             title: "Administrator access required"
             description: "This page is only available to administrator accounts."
-            iconName: "admin"
         }
 
         DesktopErrorState {

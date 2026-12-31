@@ -185,7 +185,6 @@ FocusScope {
                 // The party itself has one.
                 visible: !root.recapMode && !standingPanel.takesPart
                 text: "Refresh"
-                iconName: "refresh"
                 size: "sm"
                 variant: "ghost"
                 onClicked: root.loadPreview(false)

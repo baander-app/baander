@@ -135,7 +135,6 @@ FocusScope {
                 id: playButton
                 objectName: "musicAlbumPlay"
                 text: "Play"
-                iconName: "play"
                 size: "sm"
                 variant: "primary"
                 enabled: page.playable
@@ -146,7 +145,6 @@ FocusScope {
                 id: shuffleButton
                 objectName: "musicAlbumShuffle"
                 text: "Shuffle"
-                iconName: "shuffle"
                 size: "sm"
                 variant: "secondary"
                 enabled: page.playable
@@ -168,7 +166,6 @@ FocusScope {
                 text: page.factsShown ? "Hide info" : "Info"
                 Accessible.expandable: true
                 Accessible.expanded: page.factsShown
-                iconName: "details"
                 size: "sm"
                 variant: "ghost"
                 onClicked: page.factsShown = !page.factsShown

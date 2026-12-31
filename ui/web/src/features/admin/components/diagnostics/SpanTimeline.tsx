@@ -1,6 +1,6 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
-import { ChevronDown, ChevronRight, ChevronsDown, ChevronsRight, CircleAlert } from 'lucide-react'
+import { ChevronDown, ChevronRight, CircleAlert } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
@@ -195,8 +195,10 @@ const Status = styled.span<{ $error: boolean }>`
   overflow: hidden;
   color: ${({ $error }) => $error ? 'var(--color-destructive)' : 'var(--color-muted-foreground)'};
   ${textRole('mono-sm')}
-  & svg { width: 12px; height: 12px; flex-shrink: 0; }
+  /* The sign stands for the word where the word has no room */
+  & svg { display: none; width: 12px; height: 12px; flex-shrink: 0; }
   @media (max-width: 640px) {
+    & svg { display: block; }
     max-width: 12px;
     & > span { display: none; }
     &[data-error='false'] { display: none; }
@@ -559,7 +561,7 @@ export function SpanTimeline({ timeline, label, selectedKey, onSelect, onClose, 
               <span>Service &amp; Operation</span>
               {hierarchical && <TreeActions>
                 <Tooltip>
-                  <TooltipTrigger asChild><Button variant="ghost" size="xs" aria-label="Expand all spans" onClick={() => setCollapsed(new Set())}><ChevronsDown /></Button></TooltipTrigger>
+                  <TooltipTrigger asChild><Button variant="ghost" size="xs" aria-label="Expand all spans" onClick={() => setCollapsed(new Set())}>Expand</Button></TooltipTrigger>
                   <TooltipContent>Expand all spans</TooltipContent>
                 </Tooltip>
                 <Tooltip>
@@ -571,7 +573,7 @@ export function SpanTimeline({ timeline, label, selectedKey, onSelect, onClose, 
                         onClose?.()
                         focusRow(ancestor)
                       }
-                    }}><ChevronsRight /></Button>
+                    }}>Collapse</Button>
                   </TooltipTrigger>
                   <TooltipContent>Collapse all spans</TooltipContent>
                 </Tooltip>

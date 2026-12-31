@@ -277,7 +277,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "searchSubmitButton"
                     text: "Search"
-                    iconName: "search"
                     variant: "secondary"
                     onClicked: root.submitSearch()
                 }
@@ -296,7 +295,6 @@ FocusScope {
                 objectName: "searchPrompt"
                 width: parent.width
                 visible: root.queryText.length === 0
-                iconName: "search"
                 title: "Search"
                 description: root.promptText
             }

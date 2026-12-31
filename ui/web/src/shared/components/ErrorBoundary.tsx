@@ -1,7 +1,6 @@
 import { Component, type ReactNode, type ErrorInfo } from 'react'
 import styled from 'styled-components'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 
@@ -21,17 +20,6 @@ const ErrorContainer = styled.div`
   text-align: center;
 `
 
-const IconCircle = styled.div`
-  display: flex;
-  height: 2.5rem;
-  width: 2.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 9999px;
-  background-color: color-mix(in srgb, var(--color-destructive) 10%, transparent);
-  color: var(--color-destructive);
-`
-
 const ErrorTitle = styled.p`
   ${textRole('subtitle')}
   color: var(--color-foreground);
@@ -49,9 +37,6 @@ export function ErrorNotice({ title, message }: { title: string; message: string
 
   return (
     <ErrorContainer role="alert">
-      <IconCircle>
-        <AlertTriangle size={20} />
-      </IconCircle>
       <div>
         <ErrorTitle>{title}</ErrorTitle>
         <ErrorMessage>{message}</ErrorMessage>

@@ -55,7 +55,6 @@ FocusScope {
                     text: "Refresh"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     onClicked: sessionsRead.retry()
                 }
             }

@@ -16,7 +16,6 @@ FocusScope {
     property string routeName: ""
     property string title: "Page"
     property string subtitle: ""
-    property string iconName: "browse"
     property string badgeText: "Desktop foundation placeholder"
     property alias headingText: headingLabel
     property alias routeText: routeLabel
@@ -52,50 +51,29 @@ FocusScope {
             width: Math.max(0, parent.width - 2 * x)
             spacing: 16
 
-            Row {
+            Column {
                 width: parent.width
-                spacing: 14
+                spacing: 4
 
-                Rectangle {
-                    width: 48
-                    height: 48
-                    radius: DesktopTheme.radius.lg
-                    color: DesktopTheme.color.secondary
-                    border.color: DesktopTheme.color.border
-                    border.width: 1
-                    DesktopIcon {
-                        anchors.centerIn: parent
-                        name: root.iconName
-                        size: 22
-                        color: DesktopTheme.color.foreground
-                    }
+                DesktopText {
+                    id: headingLabel
+                    objectName: "placeholderHeading"
+                    width: parent.width
+                    text: root.title
+                    heading: true
+                    typeRole: DesktopTheme.text.title
+                    color: DesktopTheme.color.foreground
+                    elide: Text.ElideRight
                 }
 
-                Column {
-                    width: Math.max(0, parent.width - 62)
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
-
-                    DesktopText {
-                        id: headingLabel
-                        objectName: "placeholderHeading"
-                        width: parent.width
-                        text: root.title
-                        heading: true
-                        typeRole: DesktopTheme.text.title
-                        color: DesktopTheme.color.foreground
-                        elide: Text.ElideRight
-                    }
-
-                    DesktopText {
-                        width: parent.width
-                        visible: root.subtitle.length > 0
-                        text: root.subtitle
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.mutedForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
+                DesktopText {
+                    width: parent.width
+                    visible: root.subtitle.length > 0
+                    text: root.subtitle
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.mutedForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
             }
 

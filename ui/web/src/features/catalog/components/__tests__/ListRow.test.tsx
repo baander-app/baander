@@ -61,6 +61,14 @@ describe('ListRow', () => {
     expect(screen.getByText('1')).toBeInTheDocument()
   })
 
+  it('says which song the player has in place of its number', () => {
+    usePlayerStore.setState({ currentTrack: { publicId: 'song-1', title: 'Test Song', available: true } })
+    render(<ListRow song={baseSong} allSongs={allSongs} style={defaultStyle} />)
+
+    expect(screen.getByRole('img', { name: 'Playing' })).toBeInTheDocument()
+    expect(screen.queryByText('1')).not.toBeInTheDocument()
+  })
+
   it('click selects the song', () => {
     render(<ListRow song={baseSong} allSongs={allSongs} style={defaultStyle} />)
 

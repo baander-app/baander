@@ -197,7 +197,6 @@ FocusScope {
                     Layout.alignment: Qt.AlignTop
                     visible: root.isSuperAdmin
                     text: "Create client"
-                    iconName: "plus"
                     size: "sm"
                     variant: "primary"
                     onClicked: root.openCreate()
@@ -242,7 +241,6 @@ FocusScope {
                 visible: !root.loading && root.errorText.length === 0 && root.clients.length === 0
                 title: "No OAuth clients yet."
                 description: ""
-                iconName: "shield"
             }
 
             DesktopScrollArea {

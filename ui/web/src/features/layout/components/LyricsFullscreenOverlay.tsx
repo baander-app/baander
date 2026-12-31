@@ -14,7 +14,7 @@ import {
   useGetAlbumShow,
 } from '@/shared/api-client/gen/endpoints'
 import { decode as decodeBlurhash } from 'blurhash'
-import { Minimize, Music, Play, Pause, SkipBack, SkipForward } from 'lucide-react'
+import { Minimize, Play, Pause, SkipBack, SkipForward } from 'lucide-react'
 import { VisualizerHost } from '@/features/visualizer/components/VisualizerHost'
 import { registerVisualizerRenderers } from '@/features/visualizer/register-visualizer-renderers'
 import { useAlbumPalette } from '@/features/visualizer/hooks/use-album-palette'
@@ -424,7 +424,6 @@ function FullscreenContent({ ref, onClose }: { ref?: Ref<HTMLDivElement>; onClos
           </PlainLyricsCenter>
         ) : lyrics?.isInstrumental ? (
           <InstrumentalMessage>
-            <Music size={48} style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)' }} />
             <MessageText>Instrumental</MessageText>
           </InstrumentalMessage>
         ) : (

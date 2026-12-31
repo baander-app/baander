@@ -4,7 +4,7 @@ import QtQuick.Window
 import Baander.DesktopTheme
 
 /**
- * Popup menu. `model` holds {id, label, icon, shortcut, enabled, danger, separator, submenu}
+ * Popup menu. `model` holds {id, label, shortcut, enabled, danger, separator, submenu}
  * entries or plain strings; choosing a leaf entry emits `triggered(id)`. An entry with a
  * `submenu` array opens that list beside the main list and emits its leaf id when chosen.
  * An entry with `checked`, true or false, is one of a choice or a switch; the one that is on has a check mark, and the
@@ -366,22 +366,9 @@ DesktopPopup {
                     inset: true
                 }
 
-                DesktopIcon {
-                    id: menuIcon
-                    visible: parent.visible && parent.parent.item.icon !== undefined
-                        && String(parent.parent.item.icon).length > 0
-                    x: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: parent.parent.item.icon !== undefined ? String(parent.parent.item.icon) : ""
-                    size: 16
-                    tone: !parent.parent.isEnabled ? "muted"
-                        : (parent.parent.item.danger === true ? "danger" : "default")
-                    color: tone === "danger" ? parent.parent.dangerColor : toneColor
-                }
-
                 DesktopText {
-                    anchors.left: menuIcon.visible ? menuIcon.right : parent.left
-                    anchors.leftMargin: menuIcon.visible ? 8 : 10
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
                     anchors.right: hasSubmenu ? submenuArrow.left : entryItem.isChecked ? checkMark.left : shortcutLabel.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter

@@ -156,7 +156,6 @@ FocusScope {
             objectName: "desktopDiscMenuCloseButton"
             Layout.alignment: Qt.AlignVCenter
             text: root.popupOpen ? "Close pop-up menu" : "Close"
-            iconName: "close"
             variant: "ghost"
             size: "sm"
             onClicked: root.close()
@@ -258,7 +257,6 @@ FocusScope {
                     id: playFeatureControl
                     objectName: "desktopDiscMenuPlayFeatureButton"
                     text: "Play the film"
-                    iconName: "play"
                     variant: "primary"
                     size: "sm"
                     onClicked: root.playFeatureRequested()

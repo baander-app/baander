@@ -96,29 +96,6 @@ TestCase {
         verify(Qt.colorEqual(DesktopTheme.color.background, DesktopTheme.moodPalettes.warm.background));
     }
 
-    Component {
-        id: errorStateComponent
-        DesktopErrorState {
-            width: 320
-            title: "Unavailable"
-            message: "Try again"
-        }
-    }
-
-    function test_error_state_warning_icon_uses_warning_tone() {
-        const state = createTemporaryObject(errorStateComponent, testCase.Window.window.contentItem);
-        verify(state !== null);
-        wait(0);
-        const icon = findByProperty(state, "name", "warning");
-        verify(icon !== null);
-        compare(icon.tone, "warning");
-        verify(Qt.colorEqual(icon.color, DesktopTheme.color.warning));
-        DesktopTheme.applyTheme("warm", "amber");
-        wait(0);
-        verify(Qt.colorEqual(icon.color, DesktopTheme.color.warning));
-        verify(!Qt.colorEqual(icon.color, DesktopTheme.color.destructive));
-    }
-
     function test_semantic_theme_palettes_meet_contrast_targets() {
         const pairs = [
             ["foreground", "card"],
@@ -222,13 +199,13 @@ TestCase {
     Component {
         id: itemHeaderComponent
         DesktopPageHeader {
-            width: 808
+            width: 750
             backVisible: true
             artworkIcon: "playlists"
             subtitle: "92 songs"
-            DesktopButton { text: "Play all"; iconName: "play"; size: "sm" }
-            DesktopButton { text: "Add song"; iconName: "plus"; size: "sm" }
-            DesktopButton { text: "Share"; iconName: "users"; size: "sm" }
+            DesktopButton { text: "Play all"; size: "sm" }
+            DesktopButton { text: "Add song"; size: "sm" }
+            DesktopButton { text: "Share"; size: "sm" }
         }
     }
 
@@ -303,9 +280,9 @@ TestCase {
         id: menuComponent
         DesktopMenu {
             model: [
-                { id: "delete", label: "Delete from library", icon: "trash", danger: true, enabled: false },
-                { id: "danger", label: "Delete from library now", icon: "trash", danger: true },
-                { id: "add", label: "Add to playlist", icon: "plus", submenu: [
+                { id: "delete", label: "Delete from library", danger: true, enabled: false },
+                { id: "danger", label: "Delete from library now", danger: true },
+                { id: "add", label: "Add to playlist", submenu: [
                     { id: "p1", label: "A very long playlist name that must elide inside the submenu" },
                     { id: "p2", label: "Chill" }
                 ] }
@@ -432,19 +409,17 @@ TestCase {
         const enabledEntry = menu.listView.itemAtIndex(1);
         verify(disabledEntry !== null);
         verify(enabledEntry !== null);
-        const disabledIcon = findByProperty(disabledEntry, "size", 16);
-        verify(disabledIcon !== null);
-        compare(disabledIcon.tone, "muted");
-        verify(Qt.colorEqual(disabledIcon.color, DesktopTheme.color.mutedForeground));
-        const enabledIcon = findByProperty(enabledEntry, "size", 16);
-        verify(enabledIcon !== null);
-        compare(enabledIcon.tone, "danger");
+        const disabledWord = findByProperty(disabledEntry, "text", "Delete from library");
+        verify(disabledWord !== null);
+        verify(Qt.colorEqual(disabledWord.color, DesktopTheme.color.mutedForeground));
+        const enabledWord = findByProperty(enabledEntry, "text", "Delete from library now");
+        verify(enabledWord !== null);
         // An opened menu highlights its first enabled entry.
         verify(enabledEntry.highlighted);
-        verify(Qt.colorEqual(enabledIcon.color, DesktopTheme.color.stateDestructive));
+        verify(Qt.colorEqual(enabledWord.color, DesktopTheme.color.stateDestructive));
         menu.listView.currentIndex = 2;
         tryCompare(enabledEntry, "highlighted", false);
-        verify(Qt.colorEqual(enabledIcon.color, DesktopTheme.color.destructive));
+        verify(Qt.colorEqual(enabledWord.color, DesktopTheme.color.destructive));
         menu.close();
     }
 
@@ -475,18 +450,32 @@ TestCase {
         }
     }
 
-    function test_tabs_scroll_instead_of_clipping_in_narrow_widths() {
-        const tabs = createTemporaryObject(tabsComponent, testCase.Window.window.contentItem, {
-            width: 120
-        });
+    function test_tabs_go_on_in_another_row_when_there_is_no_room() {
+        const tabs = createTemporaryObject(tabsComponent, testCase.Window.window.contentItem, { width: 600 });
         verify(tabs !== null);
-        wait(0);
-        verify(tabs.repeater.count === 5);
-        const item = tabs.itemAt(4);
-        verify(item !== null);
-        const flick = tabs.children[0];
-        verify(flick.contentWidth > flick.width);
-        verify(flick.interactive === true);
+        const all = [0, 1, 2, 3, 4].map(i => tabs.itemAt(i));
+        const rows = () => new Set(all.map(tab => tab.y)).size;
+        tryCompare(all[4], "y", 0);
+        compare(rows(), 1);
+        const oneRow = tabs.height;
+        tabs.width = 120;
+        tryVerify(() => rows() > 1);
+        tryCompare(tabs, "height", rows() * oneRow);
+        for (const tab of all) {
+            verify(tab.x + tab.width <= tab.parent.width, tab.text + " ends inside");
+            verify(!tab.label.truncated, tab.text + " is whole");
+        }
+    }
+
+    function test_the_line_of_the_open_tab_is_clear_of_its_word() {
+        const tabs = createTemporaryObject(tabsComponent, testCase.Window.window.contentItem, { width: 600 });
+        const open = tabs.itemAt(0);
+        verify(open.openLine.visible);
+        verify(!tabs.itemAt(1).openLine.visible);
+        tryVerify(() => open.openLine.width > 0);
+        const word = open.label.mapToItem(open, 0, 0);
+        verify(open.openLine.y >= word.y + open.label.height + 1, "line at " + open.openLine.y + ", word to " + (word.y + open.label.height));
+        compare([open.openLine.x, open.openLine.width], [word.x, open.label.width]);
     }
 
     Component {

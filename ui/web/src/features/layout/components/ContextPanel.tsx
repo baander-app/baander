@@ -2,7 +2,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import styled, { css } from 'styled-components'
 import { useEffect, useState, useRef } from 'react'
-import { ListMusic, FileText, Info, Pencil, Users, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { NARROW_LAYOUT_QUERY, useContextPanelStore, type ContextPanelTab } from '../stores/context-panel-store'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/shared/components/ui/tabs'
 import { Separator } from '@/shared/components/ui/separator'
@@ -16,40 +16,12 @@ import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { PartyPanel } from '@/features/party/components/PartyPanel'
 import { usePartyViewAvailable } from '@/features/party/hooks/use-party-view'
 import { useTranslation } from '@/shared/i18n'
-import { textRole } from '@/shared/theme'
 
 const ExpandedTabs = styled(Tabs)`
   display: flex;
   flex: 1;
   flex-direction: column;
   overflow: hidden;
-`
-
-const FullWidthTabsList = styled(TabsList)`
-  width: 100%;
-`
-
-const PanelTabTrigger = styled(TabsTrigger)`
-  flex: 1;
-  gap: 0.375rem;
-  ${textRole('caption')}
-  font-weight: 500;
-  background: transparent !important;
-
-  &[data-state="active"] {
-    background: transparent !important;
-  }
-
-  &:hover {
-    background: color-mix(in srgb, var(--color-foreground) 8%, transparent) !important;
-  }
-`
-
-const TabLabel = styled.span`
-  display: none;
-  @media (min-width: 1280px) {
-    display: inline;
-  }
 `
 
 const PanelTabsContent = styled(TabsContent)<{ $scrollable?: boolean }>`
@@ -115,29 +87,18 @@ const ResizeHitArea = styled.div`
   }
 `
 
+/** The button stays in the first row when the tabs take two. */
 const PanelHeader = styled.div`
-  position: relative;
   display: flex;
-  height: 2.5rem;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  padding: 0 0.75rem;
-`
-
-const CompactLabel = styled.span`
-  ${textRole('label')}
-  color: var(--color-muted-foreground);
-`
-
-const HeaderActions = styled.div`
-  position: relative;
-  display: flex;
-  align-items: center;
   gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
 `
 
-const TabBarWrapper = styled.div`
-  padding: 0.5rem 0.75rem 0;
+const CloseButton = styled(Button)`
+  flex: none;
+  margin-block-start: 0.25rem;
 `
 
 const TabContentZone = styled.div`
@@ -266,58 +227,31 @@ export function ContextPanel() {
     }}>
       {mode !== 'compact' && <ResizeHandle width={width} onWidthChange={(w) => setWidth(Math.min(w, effectiveMax))} />}
 
-      <PanelHeader>
-        {mode === 'compact' ? (
-          <CompactLabel>Now Playing</CompactLabel>
-        ) : (
-          <div />
-        )}
-        <HeaderActions>
-          <TooltipProvider delayDuration={300}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button ref={closeRef} variant="ghost" size="icon-xs" aria-label="Close context panel" onClick={() => setOpen(false)}>
-                  <X size={14} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Close context panel</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </HeaderActions>
-      </PanelHeader>
-
-      <Separator />
-
       <ExpandedTabs value={shownTab} onValueChange={(v) => {
         if (v === PARTY_TAB) openParty()
         else if (isSavedTab(v)) setActiveTab(v)
       }}>
-        <TabBarWrapper>
-          <FullWidthTabsList variant="line">
-            <PanelTabTrigger value="queue" aria-label="Queue">
-              <ListMusic size={12} />
-              <TabLabel>Queue</TabLabel>
-            </PanelTabTrigger>
-            <PanelTabTrigger value="lyrics" aria-label="Lyrics">
-              <FileText size={12} />
-              <TabLabel>Lyrics</TabLabel>
-            </PanelTabTrigger>
-            <PanelTabTrigger value="details" aria-label="Details">
-              <Info size={12} />
-              <TabLabel>Details</TabLabel>
-            </PanelTabTrigger>
-            <PanelTabTrigger value="info" aria-label="Edit">
-              <Pencil size={12} />
-              <TabLabel>Edit</TabLabel>
-            </PanelTabTrigger>
-            {partyAvailable && (
-              <PanelTabTrigger value={PARTY_TAB} aria-label={t('party.tab')}>
-                <Users size={12} />
-                <TabLabel>{t('party.tab')}</TabLabel>
-              </PanelTabTrigger>
-            )}
-          </FullWidthTabsList>
-        </TabBarWrapper>
+        <PanelHeader>
+          <TabsList variant="line" aria-label="Context panel">
+            <TabsTrigger value="queue">Queue</TabsTrigger>
+            <TabsTrigger value="lyrics">Lyrics</TabsTrigger>
+            <TabsTrigger value="details">Details</TabsTrigger>
+            <TabsTrigger value="info">Edit</TabsTrigger>
+            {partyAvailable && <TabsTrigger value={PARTY_TAB}>{t('party.tab')}</TabsTrigger>}
+          </TabsList>
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <CloseButton ref={closeRef} variant="ghost" size="icon-xs" aria-label="Close context panel" onClick={() => setOpen(false)}>
+                  <X size={14} />
+                </CloseButton>
+              </TooltipTrigger>
+              <TooltipContent>Close context panel</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </PanelHeader>
+
+        <Separator />
 
         <TabContentZone>
           <PanelTabsContent value="queue" $scrollable>

@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, Play } from 'lucide-react'
+import { Play } from 'lucide-react'
 import styled from 'styled-components'
 import type { TvEpisodeResource } from '@/shared/api-client/gen/endpoints'
 import { ProgressBar } from '@/shared/components/progress-bar'
@@ -46,9 +46,6 @@ const Count = styled.span`
 `
 
 const Watched = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
   color: var(--color-muted-foreground);
   ${textRole('caption')}
 `
@@ -74,7 +71,7 @@ export function EpisodeRow({ episode, watched, actions, onPlay }: EpisodeRowProp
   return (
     <li>
       <RowMenu label={`Options for ${title}`} actions={[...actions, ...download.downloadActions]}>
-        <Still source={episode.stillUrl} wide />
+        <Still source={episode.stillUrl} kind="tv" wide />
         <Detail>
           <TitleLink to={`/tv/episodes/${episode.publicId}`}>
             <ContentText text={title} textRole="body" />
@@ -83,7 +80,7 @@ export function EpisodeRow({ episode, watched, actions, onPlay }: EpisodeRowProp
             <Count>{number !== null ? `Episode ${number}` : episode.airDate}</Count>
           ) : null}
           {watched ? (
-            <Watched><Check size={16} aria-hidden="true" />Watched</Watched>
+            <Watched>Watched</Watched>
           ) : episode.progress !== null && episode.progress > 0 ? (
             <ProgressBar value={episode.progress * 100} label="Progress" />
           ) : null}

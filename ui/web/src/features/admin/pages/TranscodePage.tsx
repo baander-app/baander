@@ -1,33 +1,11 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { useTranscodeSessions } from '../hooks/use-transcode-admin'
-import { Cpu, CheckCircle2, XCircle, Clock, Loader2 } from 'lucide-react'
 import { StatCard } from '@/shared/components/stat-card'
 import { formatDurationHuman } from '@/shared/utils/format-human'
-import type { ComponentType, CSSProperties } from 'react'
 import type { TranscodeSession } from '../api/transcode-admin-api'
 
 type SessionState = TranscodeSession['state']
-
-const stateIcon: Record<SessionState, ComponentType<{ size?: number; strokeWidth?: number; className?: string; style?: CSSProperties }>> = {
-  pending: Clock,
-  preparing: Loader2,
-  active: Loader2,
-  paused: Clock,
-  completed: CheckCircle2,
-  failed: XCircle,
-  cancelled: XCircle,
-}
-
-const stateColor: Record<SessionState, string> = {
-  pending: 'var(--color-muted-foreground)',
-  preparing: 'var(--color-highlight)',
-  active: 'var(--color-highlight)',
-  paused: 'var(--color-muted-foreground)',
-  completed: 'var(--color-success)',
-  failed: 'var(--color-destructive)',
-  cancelled: 'var(--color-muted-foreground)',
-}
 
 const ACTIVE_STATES: SessionState[] = ['pending', 'preparing', 'active']
 const HISTORY_STATES: SessionState[] = ['completed', 'failed', 'cancelled']
@@ -85,8 +63,9 @@ const SessionInfo = styled.div`
   min-width: 0;
 `
 
-const SessionName = styled.div`
+const SessionName = styled.div<{ $state: SessionState }>`
   ${textRole('body-sm')}
+  color: ${({ $state }) => $state === 'failed' ? 'var(--color-destructive)' : 'var(--color-foreground)'};
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -176,22 +155,18 @@ export function TranscodePage() {
         <StatCard
           label="Active"
           value={list.filter((s) => s.state === 'active').length}
-          icon={Cpu}
         />
         <StatCard
           label="Preparing"
           value={list.filter((s) => s.state === 'preparing' || s.state === 'pending').length}
-          icon={Clock}
         />
         <StatCard
           label="Completed"
           value={list.filter((s) => s.state === 'completed').length}
-          icon={CheckCircle2}
         />
         <StatCard
           label="Failed"
           value={list.filter((s) => s.state === 'failed').length}
-          icon={XCircle}
         />
       </StatsRow>
 
@@ -205,12 +180,10 @@ export function TranscodePage() {
         ) : (
           <Divider>
             {activeSessions.map((session) => {
-              const Icon = stateIcon[session.state]
               return (
                 <SessionRow key={session.publicId}>
-                  <Icon size={14} strokeWidth={1.5} style={{ color: stateColor[session.state] }} />
                   <SessionInfo>
-                    <SessionName>{stateLabel(session.state)}</SessionName>
+                    <SessionName $state={session.state}>{stateLabel(session.state)}</SessionName>
                     <SessionMeta>
                       {session.priority} · video {session.videoId.slice(0, 8)}
                     </SessionMeta>
@@ -236,12 +209,10 @@ export function TranscodePage() {
           </CardHeader>
           <Divider>
             {historySessions.map((session) => {
-              const Icon = stateIcon[session.state]
               return (
                 <SessionRow key={session.publicId}>
-                  <Icon size={14} strokeWidth={1.5} style={{ color: stateColor[session.state] }} />
                   <SessionInfo>
-                    <SessionName>{stateLabel(session.state)}</SessionName>
+                    <SessionName $state={session.state}>{stateLabel(session.state)}</SessionName>
                     <SessionMeta>
                       {session.priority} · video {session.videoId.slice(0, 8)}
                     </SessionMeta>

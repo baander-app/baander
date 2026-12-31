@@ -6,7 +6,6 @@ FocusScope {
     id: root
     property string title: "Nothing here yet"
     property string description: ""
-    property string iconName: ""
     property string actionText: ""
     /** For a surface on which muted text is too faint. */
     property color messageColor: DesktopTheme.color.mutedForeground
@@ -34,14 +33,6 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(parent.width, 420)
         spacing: 10
-
-        DesktopIcon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            visible: root.iconName.length > 0
-            name: root.iconName
-            size: 30
-            tone: "muted"
-        }
 
         DesktopText {
             id: titleLabel

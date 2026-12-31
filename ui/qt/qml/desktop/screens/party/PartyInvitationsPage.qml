@@ -159,7 +159,6 @@ FocusScope {
                 width: parent.width
                 height: Math.max(160, implicitHeight)
                 visible: root.state === "ready" && root.invitations.length === 0
-                iconName: "party"
                 title: "You have no party invitations."
                 description: "When a host invites you to a running party, it appears here."
             }

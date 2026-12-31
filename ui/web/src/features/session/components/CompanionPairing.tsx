@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
-import { Loader2, Radio, Trash2 } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import {
@@ -51,11 +51,6 @@ const Name = styled(ContentText)`
 const Code = styled.code`
   ${textRole('title')}
   user-select: all;
-`
-
-const Spinner = styled(Loader2)`
-  animation: spin 1s linear infinite;
-  @keyframes spin { to { transform: rotate(360deg); } }
 `
 
 /** Lists paired casting companions, issues one-use pairing codes and revokes companions. */
@@ -117,7 +112,7 @@ export function CompanionPairing() {
       ) : null}
       <div>
         <Button type="button" size="sm" onClick={createCode} disabled={busy}>
-          {busy ? <Spinner size={14} aria-hidden="true" /> : <Radio size={14} aria-hidden="true" />}
+          {busy && <Spinner size={14} />}
           Create pairing code
         </Button>
       </div>
@@ -135,12 +130,12 @@ export function CompanionPairing() {
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="sm"
               aria-label={`Unpair ${companion.name}`}
               onClick={() => { void unpair(companion) }}
               disabled={busy}
             >
-              <Trash2 size={14} aria-hidden="true" />
+              Unpair
             </Button>
           </Row>
         ))

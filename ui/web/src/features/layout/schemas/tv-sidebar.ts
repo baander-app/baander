@@ -10,7 +10,7 @@ export const tvSidebar: MediaSidebarSchema = {
       type: 'navigation',
       items: [
         { id: 'tv-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/tv' } },
-        { id: 'tv-browse', type: 'page_link', label: 'Browse', icon: '_disc', config: { route: '/tv/browse' } },
+        { id: 'tv-browse', type: 'page_link', label: 'Browse', icon: 'compass', config: { route: '/tv/browse' } },
       ],
     },
     {
@@ -18,7 +18,7 @@ export const tvSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'tv-shows', type: 'page_link', label: 'Shows', icon: '_disc', config: { route: '/tv/shows' } },
+        { id: 'tv-shows', type: 'page_link', label: 'Shows', icon: 'layout-grid', config: { route: '/tv/shows' } },
       ],
     },
     yoursSection('tv'),

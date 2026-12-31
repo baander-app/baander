@@ -1,6 +1,6 @@
 import { Fragment, useId } from 'react'
 import styled from 'styled-components'
-import { ArrowRight, Lock } from 'lucide-react'
+import { VisuallyHidden } from 'radix-ui'
 import { Checkbox } from '@/shared/components/ui/checkbox'
 import { textRole } from '@/shared/theme'
 import { ContentText, ContentTextList } from '@/shared/typography'
@@ -13,8 +13,11 @@ const IDENTIFIER_FIELDS: ReadonlySet<MatchField> = new Set(['mbid', 'releaseMbid
 /** Fields whose values are content names or titles, which take the item's language. */
 const CONTENT_FIELDS: ReadonlySet<MatchField> = new Set(['title', 'label', 'name', 'sortName', 'disambiguation'])
 
-/** The columns of a field or credits row: tick, label, current value, arrow, MusicBrainz value. */
-const ROW_COLUMNS = '1rem 8rem minmax(0, 1fr) 0.875rem minmax(0, 1fr)'
+/** The columns of a field or credits row: tick, label, current value, MusicBrainz value. */
+const ROW_COLUMNS = '1rem 8rem minmax(0, 1fr) minmax(0, 1fr)'
+
+/** The same in a narrow window, where the label stands above the values. */
+const NARROW_ROW_COLUMNS = '1rem minmax(0, 1fr) minmax(0, 1fr)'
 
 const Row = styled.div`
   display: grid;
@@ -26,7 +29,7 @@ const Row = styled.div`
   ${textRole('body-sm')}
 
   @media (max-width: 767px) {
-    grid-template-columns: 1rem minmax(0, 1fr) 0.875rem minmax(0, 1fr);
+    grid-template-columns: ${NARROW_ROW_COLUMNS};
 
     & > [data-row-label] {
       grid-column: 2 / -1;
@@ -46,7 +49,11 @@ const Heads = styled.div`
   color: var(--color-muted-foreground);
 
   @media (max-width: 767px) {
-    display: none;
+    grid-template-columns: ${NARROW_ROW_COLUMNS};
+
+    & > [data-row-label] {
+      display: none;
+    }
   }
 `
 
@@ -73,16 +80,8 @@ const RowLabel = styled.label`
 `
 
 const Tag = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
   ${textRole('caption')}
   color: var(--color-muted-foreground);
-
-  & svg {
-    width: 0.75rem;
-    height: 0.75rem;
-  }
 `
 
 const Value = styled.span`
@@ -97,13 +96,6 @@ const Muted = styled.span`
 
 const Mono = styled.span`
   ${textRole('mono-sm')}
-`
-
-const Arrow = styled(ArrowRight)`
-  width: 0.875rem;
-  height: 0.875rem;
-  align-self: center;
-  color: var(--color-muted-foreground);
 `
 
 const CreditList = styled.span`
@@ -131,9 +123,8 @@ export function MatchRowHeads() {
   return (
     <Heads aria-hidden>
       <span />
-      <span />
+      <span data-row-label />
       <span>Current</span>
-      <span />
       <span>MusicBrainz</span>
     </Heads>
   )
@@ -174,17 +165,14 @@ export function FieldTickRow({ row, label, accessibleName = label, language, tic
       <RowLabel htmlFor={id} data-row-label>
         {label}
         {row.locked && (
-          <Tag>
-            <Lock aria-hidden />
-            Locked
-          </Tag>
+          <Tag>Locked</Tag>
         )}
         {!row.locked && !row.changes && <Tag>Unchanged</Tag>}
       </RowLabel>
       <Value data-row-current>
         <FieldValue field={row.field} value={row.current} side="current" language={language} />
       </Value>
-      <Arrow role="img" aria-label="becomes" />
+      <VisuallyHidden.Root>becomes</VisuallyHidden.Root>
       <Value>
         <FieldValue field={row.field} value={row.proposed} side="proposed" language={language} />
       </Value>
@@ -247,7 +235,7 @@ export function CreditsTickRow({ row, label, accessibleName = label, ticked, app
       <CreditList data-row-current>
         {row.current.length === 0 ? <Muted>None</Muted> : row.current.map((credit, index) => <CurrentCredit key={index} credit={credit} />)}
       </CreditList>
-      <Arrow role="img" aria-label="becomes" />
+      <VisuallyHidden.Root>becomes</VisuallyHidden.Root>
       <CreditList>
         {row.proposed.map((credit, index) => (
           <ProposedCreditLine key={index} credit={credit} />

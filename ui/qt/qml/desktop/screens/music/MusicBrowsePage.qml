@@ -18,12 +18,12 @@ FocusScope {
     property string subtitle: "Browse the music catalog by category."
 
     readonly property var modes: [
-        { key: "grid", label: "Grid", icon: "grid", component: gridView },
-        { key: "list", label: "List", icon: "list", component: listView },
-        { key: "columns", label: "Columns", icon: "columns", component: columnsView },
-        { key: "timeline", label: "Timeline", icon: "clock", component: timelineView },
-        { key: "activity", label: "Activity", icon: "activity", component: activityView },
-        { key: "discover", label: "Discover", icon: "sparkles", component: discoverView }
+        { key: "grid", label: "Grid", component: gridView },
+        { key: "list", label: "List", component: listView },
+        { key: "columns", label: "Columns", component: columnsView },
+        { key: "timeline", label: "Timeline", component: timelineView },
+        { key: "activity", label: "Activity", component: activityView },
+        { key: "discover", label: "Discover", component: discoverView }
     ]
     property string viewMode: {
         const wanted = page.router && page.router.query && page.router.query.view
@@ -87,7 +87,6 @@ FocusScope {
                 objectName: "musicBrowseRefresh"
                 visible: page.viewMode === "discover"
                 text: "Refresh"
-                iconName: "refresh"
                 size: "sm"
                 variant: "ghost"
                 onClicked: page.view.read.retry()
@@ -109,7 +108,6 @@ FocusScope {
                     required property var modelData
                     objectName: "musicBrowseMode-" + modelData.key
                     text: modelData.label
-                    iconName: modelData.icon
                     size: "sm"
                     variant: "ghost"
                     twoState: true

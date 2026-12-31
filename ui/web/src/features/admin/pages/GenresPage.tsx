@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { MoreHorizontal, Plus, Trash2, Pencil, Tags } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { GenreTree } from '../components/media/GenreTree'
 import { GenreDialog } from '../components/media/GenreDialog'
 import { DeleteGenreDialog } from '../components/media/DeleteGenreDialog'
@@ -195,14 +195,13 @@ export function GenresPage() {
               setDialogOpen(true)
             }}
           >
-            <Plus size={14} strokeWidth={1.5} />
-            <span style={{ marginLeft: '0.375rem' }}>Create Genre</span>
+            Create Genre
           </Button>
         </HeaderActions>
       </HeaderRow>
 
       {genreList.length === 0 ? (
-        <EmptyState message="No genres yet. Create one or run a genre sync." icon={<Tags size={32} strokeWidth={1} />} />
+        <EmptyState message="No genres yet. Create one or run a genre sync." />
       ) : view === 'tree' ? (
         <GenreTree
           genres={genreList}
@@ -252,14 +251,12 @@ export function GenresPage() {
                               setDialogOpen(true)
                             }}
                           >
-                            <Pencil size={13} style={{ marginRight: '0.5rem' }} />
                             Edit
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             style={{ color: 'var(--color-destructive)' }}
                             onClick={() => setDeletingGenre(genre)}
                           >
-                            <Trash2 size={13} style={{ marginRight: '0.5rem' }} />
                             Delete
                           </DropdownMenuItem>
                         </DropdownMenuContent>

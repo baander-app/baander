@@ -1,7 +1,6 @@
 import { useRef, type CSSProperties, type Ref } from 'react'
 import styled from 'styled-components'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowRight } from 'lucide-react'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { CreditsTickRow, FieldTickRow } from './MatchRows'
@@ -17,7 +16,7 @@ const CHANGE_ROW_HEIGHT = 32
 
 const Header = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   column-gap: 0.75rem;
   padding-bottom: 0.25rem;
   border-bottom: 1px solid var(--color-border);
@@ -46,7 +45,7 @@ const Item = styled.li`
 
 const Line = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: baseline;
   column-gap: 0.75rem;
   ${textRole('body-sm')}
@@ -84,13 +83,6 @@ const Missing = styled.span`
   color: var(--color-muted-foreground);
 `
 
-const Arrow = styled(ArrowRight)`
-  width: 0.875rem;
-  height: 0.875rem;
-  align-self: center;
-  color: var(--color-muted-foreground);
-`
-
 const Changes = styled.div`
   padding-left: 2.5rem;
 `
@@ -121,7 +113,6 @@ export function MatchTrackPairing(props: MatchTrackPairingProps) {
     <div>
       <Header aria-hidden>
         <span>Your files</span>
-        <span />
         <span>MusicBrainz</span>
       </Header>
       {props.tracks.length > VIRTUALIZE_ABOVE ? <VirtualPairing {...props} multiDisc={multiDisc} /> : <PlainPairing {...props} multiDisc={multiDisc} />}
@@ -189,7 +180,6 @@ function TrackItem({ track, ticks, applying, onTick, language, multiDisc, ref, i
     <Item ref={ref} data-index={index} style={style}>
       <Line>
         {song === null ? <Missing>Not in your library</Missing> : <SongSide song={song} multiDisc={multiDisc} language={language} />}
-        <Arrow aria-hidden />
         {release === null ? <Missing>No track on this release</Missing> : <ReleaseSide release={release} multiDisc={multiDisc} language={language} />}
       </Line>
       {pairedSong !== null && fields.length === 0 && credits === null && <NoChanges>No changes</NoChanges>}

@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { AlertTriangle, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { useMergeStore } from '../stores/merge-store'
 import { textRole } from '@/shared/theme'
@@ -15,17 +15,6 @@ const Banner = styled.div`
   border: 1px solid color-mix(in srgb, var(--color-warning) 30%, transparent);
   background-color: var(--color-secondary);
   padding: 0.75rem 1rem;
-`
-
-const InfoArea = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-`
-
-const AlertIcon = styled(AlertTriangle)`
-  color: var(--color-warning);
-  flex-shrink: 0;
 `
 
 const BannerText = styled.div`
@@ -83,17 +72,14 @@ export function DuplicateWarningBanner({
 
   return (
     <Banner>
-      <InfoArea>
-        <AlertIcon size={16} strokeWidth={1.5} />
-        <BannerText>
-          <Highlight>
-            {totalDuplicates} potential duplicate{totalDuplicates > 1 ? 's' : ''} found
-          </Highlight>
-          <Muted>
-            for this album. Review and merge if needed.
-          </Muted>
-        </BannerText>
-      </InfoArea>
+      <BannerText>
+        <Highlight>
+          {totalDuplicates} potential duplicate{totalDuplicates > 1 ? 's' : ''} found
+        </Highlight>
+        <Muted>
+          for this album. Review and merge if needed.
+        </Muted>
+      </BannerText>
       <Actions>
         <Button
           variant="ghost"

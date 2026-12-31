@@ -1,6 +1,5 @@
 import { useRef, type FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List } from 'lucide-react'
 import styled from 'styled-components'
 import { MovieGridItem } from '../components/MovieGridItem'
 import { MovieListItem } from '../components/MovieListItem'
@@ -187,11 +186,11 @@ export function MoviesBrowsePage() {
           </Select>
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
             aria-label={`Switch to ${view === 'grid' ? 'list' : 'grid'} view`}
             onClick={() => change('view', view === 'grid' ? 'list' : 'grid')}
           >
-            {view === 'grid' ? <List size={16} /> : <LayoutGrid size={16} />}
+            {view === 'grid' ? 'List view' : 'Grid view'}
           </Button>
         </Actions>
       </Header>

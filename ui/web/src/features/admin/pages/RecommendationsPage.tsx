@@ -1,7 +1,7 @@
 import { captureOwnership, isCurrentOwnership } from '@/shared/live/ownership'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
-import { Sparkles, Play, Loader2 } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { AdminPageHeader } from '../components/layout/AdminPageHeader'
 import { useState } from 'react'
 import {
@@ -194,7 +194,6 @@ export function RecommendationsPage() {
       <AdminPageHeader
         title="Recommendations"
         subtitle="Monitor recommendation coverage and trigger generation"
-        icon={Sparkles}
         action={
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <Select value={mode} onValueChange={(v: 'full' | 'incremental') => setMode(v)} disabled={isGenerating}>
@@ -207,14 +206,10 @@ export function RecommendationsPage() {
               </SelectContent>
             </Select>
             <Button onClick={handleGenerate} disabled={isGenerating} size="sm">
-              {isGenerating ? (
-                <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} />
-            ) : (
-              <Play size={14} />
-            )}
-            {isGenerating ? 'Running...' : 'Generate'}
-          </Button>
-        </div>
+              {isGenerating && <Spinner size={14} />}
+              {isGenerating ? 'Running...' : 'Generate'}
+            </Button>
+          </div>
         }
       />
 

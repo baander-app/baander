@@ -68,8 +68,8 @@ Item {
         objectName: "watchedMenu"
         accessibleName: "Watched options"
         model: [
-            { id: "watched", label: "Mark as watched", icon: "check", enabled: root.publicId.length > 0 },
-            { id: "unwatched", label: "Mark as unwatched", icon: "close", enabled: root.publicId.length > 0 }
+            { id: "watched", label: "Mark as watched", enabled: root.publicId.length > 0 },
+            { id: "unwatched", label: "Mark as unwatched", enabled: root.publicId.length > 0 }
         ].concat(root.title.length > 0 ? [{ id: "copyTitle", label: "Copy title" }] : [])
         onTriggered: function(id) {
             if (id === "copyTitle") DesktopClipboard.copy(root.title);

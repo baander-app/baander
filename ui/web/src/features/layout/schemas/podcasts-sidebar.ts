@@ -17,7 +17,7 @@ export const podcastsSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'podcasts-shows', type: 'page_link', label: 'All Shows', icon: 'podcast', config: { route: '/podcasts/shows' } },
+        { id: 'podcasts-shows', type: 'page_link', label: 'All Shows', icon: 'layout-grid', config: { route: '/podcasts/shows' } },
       ],
     },
     yoursSection('podcasts'),

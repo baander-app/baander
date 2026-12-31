@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { assertCurrentOwnership, captureOwnership, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
 import { useAdminMutationTools } from '../../hooks/use-admin-mutation'
-import styled, { keyframes } from 'styled-components'
+import styled from 'styled-components'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
-import { Activity, Check, Loader, Music, RefreshCw, Stethoscope, X } from 'lucide-react'
+import { CheckCircle2, XCircle } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { interactiveTransition, focusVisibleRing, textRole } from '@/shared/theme'
 import { useBulkFetchLyrics } from '../../hooks/use-lyrics-admin'
 import { useFlushFailedQueue } from '../../hooks/use-job-monitor'
@@ -13,7 +14,6 @@ type ActionState = 'idle' | 'loading' | 'success' | 'error'
 
 interface ActionButtonConfig {
   label: string
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
   action: (signal: AbortSignal) => Promise<unknown>
 }
 
@@ -57,11 +57,6 @@ function useActionButton(config: ActionButtonConfig) {
   return { state, run: () => mutation.mutate() }
 }
 
-const spin = keyframes`
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-`
-
 const ActionButtonWrapper = styled.button`
   ${focusVisibleRing}
   border: 0;
@@ -84,19 +79,17 @@ const ActionButtonWrapper = styled.button`
   &:disabled { opacity: 0.5; }
 `
 
-const SpinIcon = styled(Loader)`
-  animation: ${spin} 1s linear infinite;
-`
-
-const SuccessIcon = styled(Check)`
+const SuccessIcon = styled(CheckCircle2)`
   color: var(--color-success);
 `
 
-const ErrorIcon = styled(X)`
+const ErrorIcon = styled(XCircle)`
   color: var(--color-destructive);
 `
 
+/** The first word stands at the edge of what is below it, and its button reaches past that. */
 const Wrapper = styled.div`
+  margin-inline-start: -0.75rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -105,20 +98,13 @@ const Wrapper = styled.div`
 
 function ActionButton({ config }: { config: ActionButtonConfig }) {
   const { state, run } = useActionButton(config)
-  const Icon = config.icon
 
   return (
     <ActionButtonWrapper onClick={run} disabled={state === 'loading'}>
-      {state === 'loading' ? (
-        <SpinIcon size={14} />
-      ) : state === 'success' ? (
-        <SuccessIcon size={14} strokeWidth={1.5} />
-      ) : state === 'error' ? (
-        <ErrorIcon size={14} strokeWidth={1.5} />
-      ) : (
-        <Icon size={14} strokeWidth={1.5} />
-      )}
       {config.label}
+      {state === 'loading' && <Spinner size={14} />}
+      {state === 'success' && <SuccessIcon size={14} role="img" aria-label="Done" />}
+      {state === 'error' && <ErrorIcon size={14} role="img" aria-label="Failed" />}
     </ActionButtonWrapper>
   )
 }
@@ -132,7 +118,6 @@ export function QuickActions() {
   const actions: ActionButtonConfig[] = [
     {
       label: 'Run Health Check',
-      icon: Stethoscope,
       action: async (signal) => {
         const owner = captureOwnership()
         const result = await AXIOS_INSTANCE.get('/api/debug/health', { signal })
@@ -143,7 +128,6 @@ export function QuickActions() {
     },
     {
       label: 'Flush Failed Jobs',
-      icon: RefreshCw,
       // Use the shared hook so transport-status invalidation stays consistent with
       // the rest of the admin UI; add status-overview refresh on top.
       action: async () => {
@@ -156,13 +140,11 @@ export function QuickActions() {
     },
     {
       label: 'Bulk Fetch Lyrics',
-      icon: Music,
       // Use the shared hook so lyrics coverage/sync-status queries are invalidated.
       action: () => bulkFetchLyrics.mutateAsync(),
     },
     {
       label: 'Refresh Stats',
-      icon: Activity,
       action: async () => {
         queryClient.invalidateQueries({ queryKey: ['server-stats'] })
         queryClient.invalidateQueries({ queryKey: ['status-overview'] })

@@ -154,7 +154,7 @@ DesktopPopup {
             objectName: "musicLyricsTabs"
             width: parent.width
             visible: root.isAdmin
-            model: [{ key: "lyrics", label: "Lyrics", icon: "lyrics" }, { key: "search", label: "Search", icon: "search" }]
+            model: [{ key: "lyrics", label: "Lyrics" }, { key: "search", label: "Search" }]
             onTabSelected: key => root.pane = key
 
             // select() assigns `currentKey`, which would end a plain binding.

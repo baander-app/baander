@@ -199,7 +199,6 @@ Item {
                     objectName: "contextSelectionEdit"
                     visible: root.editable
                     text: root.editing ? "Done" : "Edit"
-                    iconName: root.editing ? "" : "edit"
                     size: "sm"
                     variant: "ghost"
                     typeRoleOverride: DesktopTheme.text.caption
@@ -360,7 +359,6 @@ Item {
                         visible: root.kind !== "movie"
                         enabled: root.item.available !== false
                         text: "Play"
-                        iconName: "play"
                         size: "sm"
                         variant: "primary"
                         onClicked: root.play(false)
@@ -370,7 +368,6 @@ Item {
                         objectName: "contextSelectionShuffle"
                         visible: root.kind === "album" || root.kind === "artist"
                         text: "Shuffle"
-                        iconName: "shuffle"
                         size: "sm"
                         onClicked: root.play(true)
                     }

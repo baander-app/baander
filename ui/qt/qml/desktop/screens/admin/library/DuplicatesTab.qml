@@ -99,7 +99,6 @@ FocusScope {
 
             DesktopButton {
                 text: "Refresh"
-                iconName: "refresh"
                 size: "sm"
                 variant: "outline"
                 enabled: !root.loading && groupsRead.name.length > 0

@@ -16,11 +16,11 @@ const Shell = styled.div`
 
 const Toolbar = styled.div`
   display: flex;
-  height: 3rem;
+  min-height: 3rem;
   flex-shrink: 0;
   align-items: center;
   border-bottom: 1px solid var(--color-border);
-  padding: 0 1.5rem;
+  padding: 0.375rem 1.5rem;
 `
 
 const Content = styled.div`

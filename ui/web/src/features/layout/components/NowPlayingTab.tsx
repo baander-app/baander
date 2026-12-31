@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Music, Shuffle, Repeat, Repeat1 } from 'lucide-react'
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Shuffle, Repeat, Repeat1 } from 'lucide-react'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
 import { useCurrentTime } from '@/features/player/stores/player-time-tracker'
@@ -81,11 +81,8 @@ const VolumeRow = styled.div`
 `
 
 const EmptyCover = styled.div`
-  display: flex;
   height: 12rem;
   width: 12rem;
-  align-items: center;
-  justify-content: center;
   border-radius: var(--radius-lg);
   background-color: var(--color-secondary);
 `
@@ -121,9 +118,7 @@ export function NowPlayingTab() {
   if (!currentTrack) {
     return (
       <EmptyState>
-        <EmptyCover>
-          <Music size={48} style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)' }} />
-        </EmptyCover>
+        <EmptyCover />
         <EmptyText>Nothing playing</EmptyText>
       </EmptyState>
     )

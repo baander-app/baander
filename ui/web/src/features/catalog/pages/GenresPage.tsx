@@ -5,7 +5,6 @@ import { useNavigate } from 'react-router-dom'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
 import { LoadFailure } from '@/shared/components/LoadFailure'
-import { Plus } from 'lucide-react'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { CreateGenreDialog } from '../components/CreateGenreDialog'
 import { focusVisibleRing, textRole } from '@/shared/theme'
@@ -81,10 +80,6 @@ const EmptyContainer = styled.div`
   padding: 5rem 0;
 `
 
-const EmptyIcon = styled.svg`
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
-`
-
 const EmptyTitle = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
@@ -103,7 +98,6 @@ export function GenresPage() {
         <PageTitle>Genres</PageTitle>
         {isAdmin && (
           <Button variant="ghost" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus size={14} />
             Create
           </Button>
         )}
@@ -150,11 +144,6 @@ export function GenresPage() {
 function EmptyGenresState() {
   return (
     <EmptyContainer>
-      <EmptyIcon width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2L2 7l10 5 10-5-10-5z" />
-        <path d="M2 17l10 5 10-5" />
-        <path d="M2 12l10 5 10-5" />
-      </EmptyIcon>
       <EmptyTitle>No genres found</EmptyTitle>
     </EmptyContainer>
   )

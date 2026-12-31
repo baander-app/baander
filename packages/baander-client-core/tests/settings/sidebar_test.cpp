@@ -4,6 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 using namespace baander::client;
 
 TEST_CASE("a sidebar without sections is the default one of its medium")
@@ -13,18 +17,18 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
         {"id": "ebooks-quick-jump", "label": "Quick Jump", "type": "navigation", "items": [
             {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/reading"}}]},
         {"id": "ebooks-library", "label": "Library", "type": "navigation", "items": [
-            {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "book-open", "config": {"route": "/reading/publications"}},
+            {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "layout-grid", "config": {"route": "/reading/publications"}},
             {"id": "ebooks-bookmarks", "type": "page_link", "label": "Bookmarks", "icon": "bookmark", "config": {"route": "/reading/bookmarks"}}]},
         {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
             {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
             {"id": "ebooks-downloads", "type": "page_link", "label": "Downloads", "icon": "download", "config": {"route": "/downloads"}}]}])"));
     const Json audiobooks = defaultSidebar("audiobooks").at(1);
     CHECK(audiobooks == *Json::parse(R"({"id": "audiobooks-library", "label": "Library", "type": "navigation", "items": [
-        {"id": "audiobooks-books", "type": "page_link", "label": "All Audiobooks", "icon": "book", "config": {"route": "/audiobooks/books"}},
-        {"id": "audiobooks-authors", "type": "page_link", "label": "Authors", "icon": "mic-2", "config": {"route": "/audiobooks/authors"}},
+        {"id": "audiobooks-books", "type": "page_link", "label": "All Audiobooks", "icon": "layout-grid", "config": {"route": "/audiobooks/books"}},
+        {"id": "audiobooks-authors", "type": "page_link", "label": "Authors", "icon": "user-round", "config": {"route": "/audiobooks/authors"}},
         {"id": "audiobooks-series", "type": "page_link", "label": "Series", "icon": "layers", "config": {"route": "/audiobooks/series"}}]})"));
     CHECK(defaultSidebar("podcasts").at(1)["items"] == *Json::parse(R"([
-        {"id": "podcasts-shows", "type": "page_link", "label": "All Shows", "icon": "podcast", "config": {"route": "/podcasts/shows"}}])"));
+        {"id": "podcasts-shows", "type": "page_link", "label": "All Shows", "icon": "layout-grid", "config": {"route": "/podcasts/shows"}}])"));
     CHECK(defaultSidebar("tv").at(1)["items"].at(0)["config"]["route"] == Json("/tv/shows"));
     CHECK(defaultSidebar("radio") == defaultSidebar("music"));
 
@@ -41,6 +45,19 @@ TEST_CASE("every medium ends with the member's own places")
         const Json &last = sections.at(sections.size() - 1);
         CHECK(last["id"] == Json(std::string(medium) + "-yours"));
         CHECK(last["items"].size() == 2);
+    }
+}
+
+TEST_CASE("no two entries of a medium have the same icon")
+{
+    for (const char *medium : {"music", "movies", "tv", "podcasts", "audiobooks", "concerts", "ebooks"}) {
+        const Json sections = defaultSidebar(medium);
+        std::vector<std::string> icons;
+        for (const Json &section : sections.items()) {
+            for (const Json &item : section["items"].items()) icons.push_back(item["icon"].string());
+        }
+        std::ranges::sort(icons);
+        CHECK_MESSAGE(std::ranges::adjacent_find(icons) == icons.end(), medium);
     }
 }
 
@@ -63,7 +80,7 @@ TEST_CASE("the TV libraries stand before the member's own places")
     const Json shown = shownSidebar(defaultSidebar("tv"), false, libraries);
     REQUIRE(shown.size() == 4);
     CHECK(shown.at(2) == *Json::parse(R"({"id": "tv-member-libraries", "label": "TV libraries", "type": "navigation", "items": [
-        {"id": "a/b", "type": "page_link", "label": "Anime", "icon": "tv", "config": {"route": "/tv/shows?library=a%2Fb", "library": "a/b"}}]})"));
+        {"id": "a/b", "type": "page_link", "label": "Anime", "icon": "folder", "config": {"route": "/tv/shows?library=a%2Fb", "library": "a/b"}}]})"));
     CHECK(shown.at(3)["id"] == Json("tv-yours"));
 
     // A saved sidebar has the sections that its account gave it.

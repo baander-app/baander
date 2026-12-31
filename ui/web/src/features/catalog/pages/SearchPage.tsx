@@ -1,6 +1,5 @@
 import { useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { SearchResults } from '../components/SearchResults'
 import { AudiobookSearchResults } from '@/features/audiobooks/components/search/AudiobookSearchResults'
@@ -112,7 +111,7 @@ export function SearchPage() {
         <Title>Search</Title>
         <SearchForm key={query} role="search" aria-label="Search library" onSubmit={search}>
           <Input name="q" defaultValue={query} aria-label={SCOPE_FIELDS[scope] ?? 'Search library'} />
-          <Button type="submit" variant="secondary"><Search size={16} aria-hidden="true" /> Search</Button>
+          <Button type="submit" variant="secondary">Search</Button>
         </SearchForm>
         <Button type="button" variant="ghost" onClick={toggleScope}>
           {scope === 'all' ? 'All media' : SCOPE_LABELS[scope] ?? scope}
@@ -123,7 +122,6 @@ export function SearchPage() {
       <ContentArea ref={content}>
         {!query ? (
           <EmptyState>
-            <Search size={32} strokeWidth={1.5} aria-hidden="true" />
             <EmptyText>{SCOPE_INVITATIONS[scope] ?? 'Search your library.'}</EmptyText>
           </EmptyState>
         ) : (

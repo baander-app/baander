@@ -20,7 +20,6 @@ import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
 import { toast } from 'sonner'
-import { Plus } from 'lucide-react'
 
 const ContentWrapper = styled.div`
   display: flex;
@@ -233,7 +232,6 @@ export function AddToPlaylistDialog({ open, onOpenChange, songIds }: AddToPlayli
               onClick={handleCreateAndAdd}
               disabled={!newName.trim() || busy}
             >
-              <Plus size={14} />
               Create
             </Button>
           </CreateRow>

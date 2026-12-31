@@ -1,5 +1,4 @@
 import type { FormEvent } from 'react'
-import { Search } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
@@ -31,7 +30,7 @@ export function SearchForm({ label, field, query, maxLength, onSearch }: SearchF
   return (
     <Form role="search" aria-label={label} onSubmit={submit}>
       <Input key={query} name="q" defaultValue={query} maxLength={maxLength} aria-label={field} placeholder={field} />
-      <Button type="submit" variant="secondary"><Search size={16} aria-hidden="true" /> Search</Button>
+      <Button type="submit" variant="secondary">Search</Button>
     </Form>
   )
 }

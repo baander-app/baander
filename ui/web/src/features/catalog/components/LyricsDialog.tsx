@@ -32,7 +32,6 @@ import type {
 import { useIsAdmin } from '@/features/auth/hooks/use-admin-check'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Search, Download, Check, Music } from 'lucide-react'
 import { Lrc, timestampToString } from '@/shared/lib/lyrics'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { interactiveTransition, textRole } from '@/shared/theme'
@@ -352,10 +351,7 @@ export function LyricsDialog({
                   <LyricsPre textRole="body" text={lyrics.plainLyrics ?? ''} language={language} element="pre" />
                 )}
                 {lyrics.isInstrumental && (
-                  <InstrumentalRow>
-                    <Music size={14} />
-                    Instrumental
-                  </InstrumentalRow>
+                  <InstrumentalRow>Instrumental</InstrumentalRow>
                 )}
                 {lyrics.source && (
                   <SourceText>Source: {lyrics.source}</SourceText>
@@ -370,7 +366,6 @@ export function LyricsDialog({
                     onClick={handleFetch}
                     disabled={fetchMutation.isPending}
                   >
-                    <Download size={14} />
                     {fetchMutation.isPending ? 'Fetching\u2026' : 'Fetch from LRCLIB'}
                   </Button>
                 )}
@@ -404,7 +399,6 @@ export function LyricsDialog({
                     disabled={searchLoading}
                     style={{ flexShrink: 0 }}
                   >
-                    <Search size={14} />
                     Auto
                   </Button>
                 </SearchForm>
@@ -508,7 +502,6 @@ function SearchResultItem({
           <SearchResultPreview textRole="caption" text={`${result.plainLyrics.slice(0, 120)}…`} element="p" />
         )}
       </SearchResultContent>
-      <Check size={14} style={{ marginTop: '0.25rem', flexShrink: 0, color: 'var(--color-muted-foreground)' }} />
     </SearchResultButton>
   )
 }

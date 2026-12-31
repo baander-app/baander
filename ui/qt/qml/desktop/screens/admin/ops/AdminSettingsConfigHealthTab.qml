@@ -45,7 +45,6 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 460)
         visible: !root.superAuthorized
-        iconName: "shield"
         title: "Super admin access required"
         description: "Configuration health is available to super administrators only."
     }
@@ -67,7 +66,6 @@ FocusScope {
                     text: root.loading ? "Running..." : "Re-run checks"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     enabled: !root.loading
                     onClicked: checkRead.retry()
                 }

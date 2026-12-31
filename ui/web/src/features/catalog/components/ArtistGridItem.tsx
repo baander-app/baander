@@ -1,4 +1,5 @@
 import { Button } from '@/shared/components/ui/button'
+import { UserRound } from 'lucide-react'
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { ArtistContextMenu } from './menus/ArtistContextMenu'
@@ -34,7 +35,7 @@ const Placeholder = styled.div`
   justify-content: center;
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(UserRound)`
   color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
 `
 
@@ -78,10 +79,7 @@ export function ArtistGridItem({ publicId, name, albumCount }: ArtistGridItemPro
       >
       <CoverArea>
         <Placeholder>
-          <PlaceholderIcon width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-            <circle cx="12" cy="7" r="4" />
-          </PlaceholderIcon>
+          <PlaceholderIcon size={32} strokeWidth={1.5} aria-hidden="true" />
         </Placeholder>
       </CoverArea>
       <InfoArea>

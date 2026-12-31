@@ -1,7 +1,5 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
-import { XCircle } from 'lucide-react'
-import { getStatusIcon } from './job-status-icon'
 import { Button } from '@/shared/components/ui/button'
 import { ProgressBar } from '@/shared/components/progress-bar'
 
@@ -37,9 +35,6 @@ const HeaderTitle = styled.h2`
 const StatusLabel = styled.span`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
 `
 
 const Body = styled.div`
@@ -82,7 +77,6 @@ export function ActiveJobCard({
       <Header>
         <HeaderTitle>Active Job</HeaderTitle>
         <StatusLabel>
-          {getStatusIcon(job.status)}
           {job.status.replace('_', ' ')}
         </StatusLabel>
       </Header>
@@ -112,7 +106,6 @@ export function ActiveJobCard({
             disabled={isCancelling}
             style={{ height: '1.75rem' }}
           >
-            <XCircle size={12} style={{ marginRight: '0.25rem' }} />
             Cancel
           </Button>
         </CancelButtonWrapper>

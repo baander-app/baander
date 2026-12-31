@@ -1,7 +1,9 @@
 import { matchRoutes } from 'react-router-dom'
 import { describe, it, expect } from 'vitest'
 import { protectedRoutes, publicRoutes } from '@/features/layout/routes'
+import { MEDIA_TYPE_ICONS } from '@/features/layout/media-type-icons'
 import { ALL_SCHEMAS } from '@/features/layout/schemas'
+import { SIDEBAR_ICONS } from '@/features/layout/schemas/icons'
 import { MEDIA_ROUTES, MEDIA_TYPES } from '@/features/layout/stores/media-mode-store'
 
 describe('sidebar schemas', () => {
@@ -31,6 +33,14 @@ describe('sidebar schemas', () => {
       const ids = ALL_SCHEMAS[mt].sections.flatMap((s) => s.items.map((i) => i.id))
       expect(new Set(ids).size).toBe(ids.length)
     })
+  })
+
+  it.each(MEDIA_TYPES)('gives each entry of %s an icon that no other entry and no media type has', (mt) => {
+    const icons = ALL_SCHEMAS[mt].sections.flatMap((s) => s.items.map((i) => SIDEBAR_ICONS[i.icon]))
+    const rail = [...icons, ...Object.values(MEDIA_TYPE_ICONS)]
+
+    expect(rail).not.toContain(undefined)
+    expect(new Set(rail).size).toBe(rail.length)
   })
 
   it('music schema matches brainstorm spec', () => {

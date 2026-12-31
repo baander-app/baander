@@ -19,12 +19,12 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         'music' => [
             'Quick Jump' => [
                 'home' => ['Home', 'home', '/music'],
-                'browse' => ['Browse', 'disc', '/music/browse'],
+                'browse' => ['Browse', 'compass', '/music/browse'],
             ],
             'Library' => [
                 'albums' => ['Albums', 'disc', '/music/albums'],
-                'artists' => ['Artists', 'mic-2', '/music/artists'],
-                'songs' => ['Songs', 'music', '/music/songs'],
+                'artists' => ['Artists', 'user-round', '/music/artists'],
+                'songs' => ['Songs', 'audio-lines', '/music/songs'],
                 'genres' => ['Genres', 'tag', '/music/genres'],
             ],
             'Collections' => [
@@ -38,16 +38,16 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         'movies' => [
             'Quick Jump' => [
                 'home' => ['Home', 'home', '/movies'],
-                'browse' => ['Browse', 'disc', '/movies/browse'],
+                'browse' => ['Browse', 'compass', '/movies/browse'],
             ],
             'Library' => [
-                'items' => ['All Movies', 'disc', '/movies/browse'],
-                'people' => ['People', 'mic-2', '/movies/people'],
-                'directors' => ['Directors', 'mic-2', '/movies/directors'],
+                'items' => ['All Movies', 'layout-grid', '/movies/browse'],
+                'people' => ['People', 'user-round', '/movies/people'],
+                'directors' => ['Directors', 'clapperboard', '/movies/directors'],
                 'genres' => ['Genres', 'tag', '/movies/genres'],
             ],
             'Collections' => [
-                'collections-page' => ['Collections', 'list-music', '/movies/collections'],
+                'collections-page' => ['Collections', 'library', '/movies/collections'],
                 'favorites' => ['Favorites', 'star', '/movies/favorites'],
             ],
             'Discover' => [
@@ -57,10 +57,10 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
         'tv' => [
             'Quick Jump' => [
                 'home' => ['Home', 'home', '/tv'],
-                'browse' => ['Browse', 'disc', '/tv/browse'],
+                'browse' => ['Browse', 'compass', '/tv/browse'],
             ],
             'Library' => [
-                'shows' => ['Shows', 'disc', '/tv/shows'],
+                'shows' => ['Shows', 'layout-grid', '/tv/shows'],
             ],
         ],
         'podcasts' => [
@@ -68,7 +68,7 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
                 'home' => ['Home', 'home', '/podcasts'],
             ],
             'Library' => [
-                'shows' => ['All Shows', 'podcast', '/podcasts/shows'],
+                'shows' => ['All Shows', 'layout-grid', '/podcasts/shows'],
             ],
         ],
         'concerts' => ['Quick Jump' => ['home' => ['Home', 'home', '/concerts']]],
@@ -77,7 +77,7 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
                 'home' => ['Home', 'home', '/reading'],
             ],
             'Library' => [
-                'publications' => ['All Titles', 'book-open', '/reading/publications'],
+                'publications' => ['All Titles', 'layout-grid', '/reading/publications'],
                 'bookmarks' => ['Bookmarks', 'bookmark', '/reading/bookmarks'],
             ],
         ],
@@ -86,8 +86,8 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
                 'home' => ['Home', 'home', '/audiobooks'],
             ],
             'Library' => [
-                'books' => ['All Audiobooks', 'book', '/audiobooks/books'],
-                'authors' => ['Authors', 'mic-2', '/audiobooks/authors'],
+                'books' => ['All Audiobooks', 'layout-grid', '/audiobooks/books'],
+                'authors' => ['Authors', 'user-round', '/audiobooks/authors'],
                 'series' => ['Series', 'layers', '/audiobooks/series'],
             ],
         ],

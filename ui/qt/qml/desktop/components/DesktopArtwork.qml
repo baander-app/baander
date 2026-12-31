@@ -5,6 +5,7 @@ import Baander.DesktopTheme
 Rectangle {
     id: root
     property string source: ""
+    /** The kind of thing whose picture is missing. Empty draws none. */
     property string iconName: "music"
     property int iconSize: 18
     /** Shows the whole picture with room beside it, instead of cutting it to the shape of the item. */
@@ -24,7 +25,7 @@ Rectangle {
 
     DesktopIcon {
         anchors.centerIn: parent
-        visible: !root.hasImage
+        visible: !root.hasImage && root.iconName.length > 0
         name: root.iconName
         size: root.iconSize
         tone: "muted"

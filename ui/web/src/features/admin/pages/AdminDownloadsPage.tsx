@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import styled from 'styled-components'
-import { HardDrive } from 'lucide-react'
 import { useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -124,7 +123,6 @@ export function AdminDownloadsPage() {
               label={t('admin.media.downloads.storageInUse')}
               value={formatBytes(meta.storageInUseBytes)}
               sub={t('admin.media.downloads.storageLimit', { limit: formatBytes(meta.storageLimitBytes) })}
-              icon={HardDrive}
             />
           )}
 

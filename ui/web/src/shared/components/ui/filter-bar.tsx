@@ -1,5 +1,4 @@
 import styled from 'styled-components'
-import { X } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 
 export interface FilterOption {
@@ -42,7 +41,6 @@ export function FilterBar({ filters, selected, onToggle, onClear }: FilterBarPro
       })}
       {selected.length > 0 && (
         <Button variant="ghost" size="xs" onClick={onClear}>
-          <X size={12} />
           Clear
         </Button>
       )}

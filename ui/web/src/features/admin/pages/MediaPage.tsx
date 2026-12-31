@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { useMediaStorageStats, useCheckMissingImages, usePruneMissingImages } from '../hooks/use-media-admin'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { Image, HardDrive, Trash2, Search, AlertTriangle, CheckCircle2 } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { Button } from '@/shared/components/ui/button'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -111,12 +111,6 @@ const FeedbackCard = styled.div<{ $variant: 'success' | 'warning' | 'error' }>`
   padding: 1rem;
 `
 
-const FeedbackHeader = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-`
-
 const FeedbackTitle = styled.span`
   ${textRole('body-sm')}
   font-weight: 500;
@@ -208,8 +202,8 @@ export function MediaPage() {
             onClick={handleCheckMissing}
             disabled={checkMissing.isLoading}
           >
-            <Search size={14} strokeWidth={1.5} style={{ animation: checkMissing.isLoading ? 'pulse 2s infinite' : 'none' }} />
-            <span style={{ marginLeft: '0.375rem' }}>Check Missing</span>
+            {checkMissing.isLoading && <Spinner size={14} />}
+            Check Missing
           </Button>
           <Button
             variant="ghost"
@@ -217,21 +211,20 @@ export function MediaPage() {
             onClick={() => setConfirmPrune(true)}
             disabled={pruneMissing.isPending}
           >
-            <Trash2 size={14} strokeWidth={1.5} style={{ animation: pruneMissing.isPending ? 'spin 1s linear infinite' : 'none' }} />
-            <span style={{ marginLeft: '0.375rem' }}>Prune Missing</span>
+            {pruneMissing.isPending && <Spinner size={14} />}
+            Prune Missing
           </Button>
         </ActionsRow>
       )}
 
       {/* Storage overview */}
       <StatsGrid>
-        <StatCard label="Total Images" value={totalImages.toLocaleString()} icon={Image} />
-        <StatCard label="Total Size" value={formatBytes(totalSize)} icon={HardDrive} />
+        <StatCard label="Total Images" value={totalImages.toLocaleString()} />
+        <StatCard label="Total Size" value={formatBytes(totalSize)} />
         <StatCard
           label="Types"
           value={byType.length}
           sub={byType.map((t) => `${t.type}: ${t.count}`).join(', ')}
-          icon={Image}
         />
       </StatsGrid>
 
@@ -258,10 +251,7 @@ export function MediaPage() {
       {/* Prune dispatched feedback */}
       {pruneMissing.isSuccess && pruneMissing.data && (
         <FeedbackCard $variant="success">
-          <FeedbackHeader>
-            <CheckCircle2 size={16} strokeWidth={1.5} style={{ color: 'var(--color-success)' }} />
-            <FeedbackTitle>Prune job dispatched</FeedbackTitle>
-          </FeedbackHeader>
+          <FeedbackTitle>Prune job dispatched</FeedbackTitle>
           <FeedbackDesc>
             Check the <StyledLink to="/admin?tab=jobs">Job Monitor</StyledLink> for progress.
           </FeedbackDesc>
@@ -271,21 +261,11 @@ export function MediaPage() {
       {/* Missing check results */}
       {showMissing && checkMissing.isSuccess && missingData && (
         <FeedbackCard $variant={missingCount > 0 ? 'warning' : 'success'}>
-          <FeedbackHeader>
-            {missingCount > 0 ? (
-              <>
-                <AlertTriangle size={16} strokeWidth={1.5} style={{ color: 'var(--color-warning)' }} />
-                <FeedbackTitle>
-                  {missingCount.toLocaleString()} of {missingData.totalImages.toLocaleString()} images have missing files
-                </FeedbackTitle>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 size={16} strokeWidth={1.5} style={{ color: 'var(--color-success)' }} />
-                <FeedbackTitle>All image files are present</FeedbackTitle>
-              </>
-            )}
-          </FeedbackHeader>
+          <FeedbackTitle>
+            {missingCount > 0
+              ? `${missingCount.toLocaleString()} of ${missingData.totalImages.toLocaleString()} images have missing files`
+              : 'All image files are present'}
+          </FeedbackTitle>
           {missingCount > 0 && (
             <MissingList>
               {missingImages.map((img) => (

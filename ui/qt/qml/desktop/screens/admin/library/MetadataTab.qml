@@ -143,7 +143,6 @@ FocusScope {
                     objectName: "metadataTriggerSyncButton"
                     visible: root.isSuperAdmin
                     text: root.syncBusy ? "Triggering..." : "Trigger Sync"
-                    iconName: "refresh"
                     size: "sm"
                     variant: "secondary"
                     enabled: !root.syncBusy && !root.genreSyncBusy
@@ -155,7 +154,6 @@ FocusScope {
                     objectName: "metadataTriggerGenreSyncButton"
                     visible: root.isSuperAdmin
                     text: root.genreSyncBusy ? "Syncing..." : "Sync Genres"
-                    iconName: "genres"
                     size: "sm"
                     variant: "ghost"
                     enabled: !root.genreSyncBusy && !root.syncBusy

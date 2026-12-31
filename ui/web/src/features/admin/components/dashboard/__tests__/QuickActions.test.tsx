@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -46,25 +46,25 @@ describe('QuickActions', () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/api/debug/health', { signal: expect.any(AbortSignal) }))
   })
 
-  it('marks a finished action with a check icon rather than a glyph', async () => {
+  it('marks a finished action and names the mark', async () => {
     mockGet.mockResolvedValue({ data: {} })
     mount()
     const button = screen.getByRole('button', { name: 'Run Health Check' })
 
     await userEvent.setup().click(button)
 
-    await waitFor(() => expect(button.querySelector('svg.lucide-check')).not.toBeNull())
+    expect(await within(button).findByRole('img', { name: 'Done' })).toBeInTheDocument()
     expect(button).not.toHaveTextContent('✓')
   })
 
-  it('marks a failed action with an X icon rather than a glyph', async () => {
+  it('marks a failed action and names the mark', async () => {
     mockGet.mockRejectedValue(new Error('Unavailable'))
     mount()
     const button = screen.getByRole('button', { name: 'Run Health Check' })
 
     await userEvent.setup().click(button)
 
-    await waitFor(() => expect(button.querySelector('svg.lucide-x')).not.toBeNull())
+    expect(await within(button).findByRole('img', { name: 'Failed' })).toBeInTheDocument()
     expect(button).not.toHaveTextContent('✗')
   })
 })

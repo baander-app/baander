@@ -10,7 +10,7 @@ export const musicSidebar: MediaSidebarSchema = {
       type: 'navigation',
       items: [
         { id: 'music-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/music' } },
-        { id: 'music-browse', type: 'page_link', label: 'Browse', icon: '_disc', config: { route: '/music/browse' } },
+        { id: 'music-browse', type: 'page_link', label: 'Browse', icon: 'compass', config: { route: '/music/browse' } },
       ],
     },
     {
@@ -18,9 +18,9 @@ export const musicSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'music-albums', type: 'page_link', label: 'Albums', icon: '_disc', config: { route: '/music/albums' } },
-        { id: 'music-artists', type: 'page_link', label: 'Artists', icon: 'mic-2', config: { route: '/music/artists' } },
-        { id: 'music-songs', type: 'page_link', label: 'Songs', icon: 'music', config: { route: '/music/songs' } },
+        { id: 'music-albums', type: 'page_link', label: 'Albums', icon: 'disc', config: { route: '/music/albums' } },
+        { id: 'music-artists', type: 'page_link', label: 'Artists', icon: 'user-round', config: { route: '/music/artists' } },
+        { id: 'music-songs', type: 'page_link', label: 'Songs', icon: 'audio-lines', config: { route: '/music/songs' } },
         { id: 'music-genres', type: 'page_link', label: 'Genres', icon: 'tag', config: { route: '/music/genres' } },
       ],
     },

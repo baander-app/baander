@@ -2,23 +2,9 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
-import { Undo2, Loader2 } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { textRole } from '@/shared/theme'
 import type { PreferenceVersion } from '../hooks/use-preference-sync'
-
-const SpinningIcon = styled(Loader2)`
-  margin-right: 0.25rem;
-  animation: spin 1s linear infinite;
-
-  @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
-`
-
-const UndoIcon = styled(Undo2)`
-  margin-right: 0.25rem;
-`
 
 const HistoryContainer = styled.div`
   display: flex;
@@ -56,19 +42,6 @@ const HistoryEntry = styled.div`
   ${textRole('caption')}
 `
 
-const RestoreIcon = styled(Undo2)`
-  margin-right: 0.25rem;
-`
-
-const SmallSpinner = styled(Loader2)`
-  animation: spin 1s linear infinite;
-
-  @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-  }
-`
-
 interface PreferenceHistoryProps {
   fetchHistory: (signal?: AbortSignal) => Promise<PreferenceVersion[]>
   onRollback: (version: number) => Promise<boolean>
@@ -102,11 +75,7 @@ export function PreferenceHistory({
         onClick={() => { if (!opened) setOpened(true); else refetch().catch(() => undefined) }}
         disabled={isLoading}
       >
-        {isLoading ? (
-          <SpinningIcon size={14} />
-        ) : (
-          <UndoIcon size={14} />
-        )}
+        {isLoading && <Spinner size={14} />}
         History
       </Button>
     )
@@ -123,7 +92,7 @@ export function PreferenceHistory({
           onClick={() => refetch()}
           disabled={isLoading}
         >
-          {isLoading ? <SmallSpinner size={12} /> : 'Refresh'}
+          {isLoading ? <Spinner size={12} /> : 'Refresh'}
         </Button>
       </HistoryHeader>
       <HistoryList>
@@ -147,7 +116,6 @@ export function PreferenceHistory({
                 style={{ height: 'auto', minHeight: 20, padding: '0 0.375rem' }}
                 onClick={() => onRollback(entry.version)}
               >
-                <RestoreIcon size={10} />
                 Restore
               </Button>
             )}

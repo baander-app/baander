@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Play, Shuffle } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -202,7 +202,7 @@ export function ArtistDetailPage() {
           onClick={() => navigate(-1)}
           aria-label="Go back"
         >
-          <ArrowLeft size={16} />
+          <ChevronLeft size={16} />
         </Button>
 
         <Avatar textRole="body-sm" text={initial} />
@@ -226,7 +226,6 @@ export function ArtistDetailPage() {
             aria-label="Play all"
             onClick={() => playArtist(publicId, artistName)}
           >
-            <Play size={14} fill="currentColor" />
             Play
           </ActionButton>
           <ActionButton
@@ -235,7 +234,6 @@ export function ArtistDetailPage() {
             aria-label="Shuffle all"
             onClick={() => playArtist(publicId, artistName, { shuffle: true })}
           >
-            <Shuffle size={14} />
             Shuffle
           </ActionButton>
           <FavoriteAction kind="artist" publicId={publicId} size="sm" />

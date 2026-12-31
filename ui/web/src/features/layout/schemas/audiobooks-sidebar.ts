@@ -17,8 +17,8 @@ export const audiobooksSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'audiobooks-books', type: 'page_link', label: 'All Audiobooks', icon: 'book', config: { route: '/audiobooks/books' } },
-        { id: 'audiobooks-authors', type: 'page_link', label: 'Authors', icon: 'mic-2', config: { route: '/audiobooks/authors' } },
+        { id: 'audiobooks-books', type: 'page_link', label: 'All Audiobooks', icon: 'layout-grid', config: { route: '/audiobooks/books' } },
+        { id: 'audiobooks-authors', type: 'page_link', label: 'Authors', icon: 'user-round', config: { route: '/audiobooks/authors' } },
         { id: 'audiobooks-series', type: 'page_link', label: 'Series', icon: 'layers', config: { route: '/audiobooks/series' } },
       ],
     },

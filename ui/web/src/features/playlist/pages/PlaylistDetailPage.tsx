@@ -15,7 +15,7 @@ import { Button } from '@/shared/components/ui/button'
 import { SortableContainer, SortableItem } from '@/shared/components/ui/dnd-sortable'
 import { Badge } from '@/shared/components/ui/badge'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { ArrowLeft, LogOut, Play, X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { formatDuration } from '@/shared/utils/format-duration'
@@ -356,8 +356,8 @@ function PlaylistDetail({ publicId }: { publicId: string | undefined }) {
   return (
     <PageContainer>
       <HeaderRow>
-        <BackLink to="/music/playlists">
-          <ArrowLeft size={20} />
+        <BackLink to="/music/playlists" aria-label="Back to playlists">
+          <ChevronLeft size={20} />
         </BackLink>
         <HeaderInfo>
           <ContentText textRole="title" text={playlist.name ?? ''} element="h1" />
@@ -377,13 +377,13 @@ function PlaylistDetail({ publicId }: { publicId: string | undefined }) {
       <ActionRow>
         {tracks.length > 0 && (
           <Button size="sm" onClick={handlePlayAll}>
-            <Play size={14} style={{ marginRight: '0.25rem' }} /> Play all
+            Play all
           </Button>
         )}
         {isOwner && <SharePlaylistDialog playlistPublicId={publicId} />}
         {isCollaborator && (
           <Button variant="outline" size="sm" onClick={handleLeave} disabled={leave.isPending}>
-            <LogOut size={14} /> Leave playlist
+            Leave playlist
           </Button>
         )}
       </ActionRow>

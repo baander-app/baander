@@ -33,9 +33,9 @@ FocusScope {
     property bool selfNavigating: false
 
     readonly property var tabModel: [
-        { key: "songs", label: "Songs", icon: "songs" },
-        { key: "albums", label: "Albums", icon: "albums" },
-        { key: "artists", label: "Artists", icon: "artists" }
+        { key: "songs", label: "Songs" },
+        { key: "albums", label: "Albums" },
+        { key: "artists", label: "Artists" }
     ]
 
     readonly property alias read: favoritesRead
@@ -182,6 +182,7 @@ FocusScope {
         DesktopTabs {
             id: tabs
             objectName: "musicFavoritesTabs"
+            width: parent.width
             model: page.tabModel
             currentKey: page.tab
             onTabSelected: function(key) { page.selectTab(key); }
@@ -311,7 +312,6 @@ FocusScope {
                                     width: parent.width
                                     text: "Unfavorite"
                                     Accessible.name: text + ": " + String(favorite.item.title || favorite.item.name || "")
-                                    iconName: "star"
                                     size: "sm"
                                     variant: "ghost"
                                     enabled: !page.unloveBusy
@@ -340,7 +340,6 @@ FocusScope {
                 id: prevButton
                 objectName: "musicFavoritesPrev"
                 text: "Previous"
-                iconName: "chevron-left"
                 size: "sm"
                 variant: "ghost"
                 enabled: page.pageNumber > 1
@@ -359,7 +358,6 @@ FocusScope {
                 id: nextButton
                 objectName: "musicFavoritesNext"
                 text: "Next"
-                iconName: "chevron-right"
                 size: "sm"
                 variant: "ghost"
                 enabled: page.pageNumber < page.lastPage

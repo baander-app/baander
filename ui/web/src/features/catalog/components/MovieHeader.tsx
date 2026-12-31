@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
-import { Play } from 'lucide-react'
+import { Film } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import type { MovieDetail } from '../types'
 import { textRole } from '@/shared/theme'
@@ -58,7 +58,7 @@ const PosterPlaceholder = styled.div`
   background-color: var(--color-muted);
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(Film)`
   height: 4rem;
   width: 4rem;
   color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
@@ -86,12 +86,6 @@ const MetaRow = styled.div`
 
 const Dot = styled.span`
   margin: 0 0.25rem;
-`
-
-const StarIcon = styled.svg`
-  height: 0.875rem;
-  width: 0.875rem;
-  color: var(--color-warning);
 `
 
 const Tagline = styled.p`
@@ -147,9 +141,7 @@ export function MovieHeader({ movie, onPlay, unplayable, versionControl, moreAct
             <PosterImage src={movie.posterUrl} alt={movie.title} width={192} />
           ) : (
             <PosterPlaceholder>
-              <PlaceholderIcon viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
-                <rect x="2" y="2" width="20" height="20" rx="2" />
-              </PlaceholderIcon>
+              <PlaceholderIcon strokeWidth={1.5} aria-hidden="true" />
             </PosterPlaceholder>
           )}
         </PosterArea>
@@ -162,10 +154,7 @@ export function MovieHeader({ movie, onPlay, unplayable, versionControl, moreAct
             {movie.rating && (
               <>
                 <Dot>·</Dot>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <StarIcon viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></StarIcon>
-                  {movie.rating.toFixed(1)}
-                </span>
+                <span>Rated {movie.rating.toFixed(1)}</span>
               </>
             )}
           </MetaRow>
@@ -182,7 +171,6 @@ export function MovieHeader({ movie, onPlay, unplayable, versionControl, moreAct
                 <Unplayable>{unplayable}</Unplayable>
               ) : (
                 <Button onClick={onPlay} size="lg">
-                  <Play size={18} fill="currentColor" />
                   Play
                 </Button>
               ))}

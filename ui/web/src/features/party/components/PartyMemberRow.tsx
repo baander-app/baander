@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import styled from 'styled-components'
-import { MoreHorizontal, UserMinus } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import type { PartyMemberResource, PartySessionResource } from '@/shared/api-client/gen/endpoints'
 import { apiErrorReason } from '@/features/auth/lib/parse-api-error'
 import { ConfirmDialog } from '@/shared/components/confirm-dialog'
@@ -121,7 +121,6 @@ export function PartyMemberRow({ party, member, me, readyCheck }: PartyMemberRow
               {t('party.people.makeHost')}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setConfirming('remove')}>
-              <UserMinus />
               {t('party.people.remove')}
             </DropdownMenuItem>
           </DropdownMenuContent>

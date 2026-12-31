@@ -181,7 +181,7 @@ function ViewingCard({ item, resume, onOpened, beginPlay }: ViewingCardProps) {
         disabled={opening}
         onClick={open}
       >
-        <VideoArtwork source={item.posterUrl} />
+        <VideoArtwork source={item.posterUrl} kind={item.titleKind === 'movie' ? 'movie' : 'tv'} />
         {item.seriesTitle && <Label text={item.seriesTitle} textRole="body-sm" />}
         <Label text={item.title} textRole="body-sm" />
         {episode && <Detail>{episode}</Detail>}

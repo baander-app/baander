@@ -1,4 +1,5 @@
 import { Button } from '@/shared/components/ui/button'
+import { Music } from 'lucide-react'
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
@@ -40,7 +41,7 @@ const CoverPlaceholder = styled.div`
   justify-content: center;
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(Music)`
   color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
 `
 
@@ -92,10 +93,7 @@ export function AlbumGridItem({ publicId, title, language, artistName, artistPub
           <CoverImage src={src} alt={title} loading="lazy" />
         ) : (
           <CoverPlaceholder>
-            <PlaceholderIcon width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </PlaceholderIcon>
+            <PlaceholderIcon size={32} strokeWidth={1.5} aria-hidden="true" />
           </CoverPlaceholder>
         )}
       </CoverArea>

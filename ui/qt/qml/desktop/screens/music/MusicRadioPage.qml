@@ -18,9 +18,9 @@ FocusScope {
 
     property string activeTab: "countries"
     readonly property var tabs: [
-        { key: "countries", label: "Countries", icon: "globe" },
-        { key: "stations", label: "Stations", icon: "radio" },
-        { key: "starred", label: "Starred", icon: "star" }
+        { key: "countries", label: "Countries" },
+        { key: "stations", label: "Stations" },
+        { key: "starred", label: "Starred" }
     ]
     /** The stations of a tab are read once it is opened, and stay after that. */
     property bool stationsOpened: false
@@ -184,7 +184,6 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Refresh"
-                iconName: "refresh"
                 size: "sm"
                 variant: "ghost"
                 onClicked: root.refresh()
@@ -306,20 +305,22 @@ FocusScope {
                                 width: parent.width
                                 spacing: 8
 
-                                DesktopIcon {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    name: countryCard.subscribed ? "check" : "globe"
-                                    size: 16
-                                    color: countryCard.subscribed ? DesktopTheme.color.accentText
-                                        : DesktopTheme.color.mutedForeground
-                                }
-
                                 DesktopText {
-                                    width: Math.max(0, parent.width - 24)
+                                    width: parent.width - (subscribedMark.visible ? subscribedMark.width + parent.spacing : 0)
                                     text: countryCard.country.name + " (" + countryCard.code + ")"
                                     typeRole: DesktopTheme.text.bodySm
                                     fontWeight: 500
                                     color: DesktopTheme.color.foreground
+                                }
+
+                                DesktopIcon {
+                                    id: subscribedMark
+                                    objectName: "radioCountrySubscribed-" + countryCard.code
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    visible: countryCard.subscribed
+                                    name: "check"
+                                    size: 16
+                                    tone: "accent"
                                 }
                             }
 

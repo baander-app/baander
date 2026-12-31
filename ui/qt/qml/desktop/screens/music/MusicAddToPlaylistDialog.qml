@@ -270,7 +270,6 @@ DesktopPopup {
                 id: createButton
                 objectName: "musicAddToPlaylistCreate"
                 text: "Create"
-                iconName: "plus"
                 size: "sm"
                 variant: "primary"
                 enabled: !actions.busy && root.newName.trim().length > 0

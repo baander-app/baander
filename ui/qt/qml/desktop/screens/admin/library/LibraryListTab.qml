@@ -230,7 +230,6 @@ FocusScope {
                     id: addLibraryButton
                     objectName: "libraryAddButton"
                     text: "Add Library"
-                    iconName: "plus"
                     size: "sm"
                     variant: "primary"
                     onClicked: root.openCreate()

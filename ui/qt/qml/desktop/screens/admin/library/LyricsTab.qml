@@ -325,7 +325,6 @@ FocusScope {
                                 objectName: "lyricsBulkFetchButton"
                                 visible: root.isSuperAdmin
                                 text: root.bulkBusy ? "Fetching..." : "Fetch Missing Lyrics"
-                                iconName: "refresh"
                                 size: "sm"
                                 variant: "outline"
                                 enabled: !root.bulkBusy

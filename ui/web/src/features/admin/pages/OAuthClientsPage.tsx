@@ -2,7 +2,6 @@ import { useState } from 'react'
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { Plus } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { StatusDot } from '@/shared/components/status-dot'
@@ -166,7 +165,7 @@ export function OAuthClientsPage() {
         </Note>
         {isSuperAdmin && (
           <Button size="sm" onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> Create client
+            Create client
           </Button>
         )}
       </HeaderRow>

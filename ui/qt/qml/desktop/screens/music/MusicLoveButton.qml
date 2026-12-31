@@ -14,7 +14,6 @@ DesktopButton {
     readonly property bool loved: root.known && root.item.favorite
 
     text: root.loved ? "Unfavorite" : "Favorite"
-    iconName: "star"
     size: "sm"
     variant: root.loved ? "primary" : "outline"
     enabled: root.known && !actions.busy

@@ -184,7 +184,6 @@ FocusScope {
             id: searchButton
             objectName: page.prefix + "SearchButton"
             text: "Search"
-            iconName: "search"
             variant: "secondary"
             onClicked: page.applySearch()
         }
@@ -213,7 +212,6 @@ FocusScope {
             id: viewButton
             objectName: page.prefix + "ViewToggle"
             text: page.viewMode === "grid" ? "List" : "Grid"
-            iconName: page.viewMode === "grid" ? "list" : "grid"
             variant: "ghost"
             onClicked: page.toggleView()
         }
@@ -309,7 +307,6 @@ FocusScope {
                         id: prevButton
                         objectName: page.prefix + "Prev"
                         text: "Previous"
-                        iconName: "chevron-left"
                         size: "sm"
                         variant: "ghost"
                         enabled: itemsRead.page > 1
@@ -328,7 +325,6 @@ FocusScope {
                         id: nextButton
                         objectName: page.prefix + "Next"
                         text: "Next"
-                        iconName: "chevron-right"
                         size: "sm"
                         variant: "ghost"
                         enabled: itemsRead.page < itemsRead.pages

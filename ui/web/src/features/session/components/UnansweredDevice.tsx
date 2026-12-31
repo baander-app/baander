@@ -1,4 +1,4 @@
-import { TriangleAlert, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import styled, { css } from 'styled-components'
@@ -21,17 +21,6 @@ const Notice = styled.div<{ $isShown: boolean; $canClose: boolean }>`
     color: var(--color-foreground);
     ${textRole('body-sm')}
   `}
-`
-
-const Words = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-width: 0;
-
-  svg {
-    flex-shrink: 0;
-  }
 `
 
 /**
@@ -83,10 +72,7 @@ export function UnansweredDevice({ playButton }: {
     <Notice ref={notice} $isShown={isShown} $canClose={!isOverridable} {...(isShown && { role: 'group', 'aria-label': 'Playback on another device' })}>
       <span aria-live="polite" aria-atomic="true">
         {isShown && (
-          <Words>
-            <TriangleAlert size={14} aria-hidden="true" />
-            <span><ContentText text={name} textRole="body-sm" /> does not answer. It may still be playing.</span>
-          </Words>
+          <span><ContentText text={name} textRole="body-sm" /> does not answer. It may still be playing.</span>
         )}
       </span>
       {isShown && isOverridable && (

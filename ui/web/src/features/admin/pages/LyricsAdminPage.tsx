@@ -2,7 +2,7 @@ import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { useLyricsCoverage, useLyricsSyncStatus, useBulkFetchLyrics } from '../hooks/use-lyrics-admin'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { Music, RefreshCw, CheckCircle2, XCircle } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { Button } from '@/shared/components/ui/button'
 
 const Container = styled.div`
@@ -63,28 +63,6 @@ const StatLabel = styled.span`
 const StatValue = styled.span<{ $muted?: boolean }>`
   ${textRole('mono-sm')}
   ${({ $muted }) => $muted && 'color: var(--color-muted-foreground);'}
-`
-
-const StatIcon = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-`
-
-const Highlight = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-`
-
-const IconBox = styled.div`
-  display: flex;
-  height: 2.5rem;
-  width: 2.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-lg);
-  background: var(--color-muted);
 `
 
 const BigValue = styled.div`
@@ -238,42 +216,21 @@ export function LyricsAdminPage() {
         <Section title="Coverage">
           {coverage ? (
             <ContentStack>
-              <Highlight>
-                <IconBox>
-                  <Music size={18} strokeWidth={1.5} style={{ color: 'var(--color-accent-text)' }} />
-                </IconBox>
-                <div>
-                  <BigValue>
-                    {coverage.coveragePercentage.toFixed(1)}%
-                  </BigValue>
-                  <SubLabel>
-                    Lyrics coverage
-                  </SubLabel>
-                </div>
-              </Highlight>
+              <div>
+                <BigValue>
+                  {coverage.coveragePercentage.toFixed(1)}%
+                </BigValue>
+                <SubLabel>
+                  Lyrics coverage
+                </SubLabel>
+              </div>
 
               <CoverageBar percentage={coverage.coveragePercentage} />
 
               <RowStack>
                 <Row label="Total tracks" value={coverage.totalTracks.toLocaleString()} />
-                <Row
-                  label="With lyrics"
-                  value={
-                    <StatIcon>
-                      <CheckCircle2 size={12} style={{ color: 'var(--color-success)' }} />
-                      {coverage.tracksWithLyrics.toLocaleString()}
-                    </StatIcon>
-                  }
-                />
-                <Row
-                  label="Without lyrics"
-                  value={
-                    <StatIcon>
-                      <XCircle size={12} style={{ color: 'var(--color-destructive)' }} />
-                      {coverage.tracksWithoutLyrics.toLocaleString()}
-                    </StatIcon>
-                  }
-                />
+                <Row label="With lyrics" value={coverage.tracksWithLyrics.toLocaleString()} />
+                <Row label="Without lyrics" value={coverage.tracksWithoutLyrics.toLocaleString()} />
               </RowStack>
 
               {sources.length > 0 && (
@@ -343,9 +300,8 @@ export function LyricsAdminPage() {
                     disabled={bulkFetch.isPending}
                     size="sm"
                     variant="outline"
-                    style={{ gap: '0.5rem' }}
                   >
-                    <RefreshCw size={14} style={{ animation: bulkFetch.isPending ? 'spin 1s linear infinite' : 'none' }} />
+                    {bulkFetch.isPending && <Spinner size={14} />}
                     Fetch Missing Lyrics
                   </Button>
                   {bulkFetch.data && (

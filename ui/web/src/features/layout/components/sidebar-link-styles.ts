@@ -1,13 +1,12 @@
 import { css } from 'styled-components'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 
-/** A link of the sidebar: the current page's is filled. */
+/** A link of the sidebar, whose word stands below the start of its heading. The current page's is filled. */
 export const sidebarLinkStyles = css`
   display: flex;
   align-items: center;
-  gap: 0.5rem;
   border-radius: var(--radius-md);
-  padding: 0.375rem 0.625rem;
+  padding: 0.375rem 0.5rem;
   ${textRole('body')}
   color: var(--color-muted-foreground);
   text-decoration: none;

@@ -1,7 +1,8 @@
 import styled, { css } from 'styled-components'
 import { memo } from 'react'
-import { Play, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import type { Track } from '@/features/player/stores/player-store'
+import { PlayingMark } from '@/shared/components/playing-mark'
 import { Button } from '@/shared/components/ui/button'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { textRole } from '@/shared/theme'
@@ -30,6 +31,11 @@ const IndexCell = styled.span`
   ${textRole('caption')}
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-foreground);
+`
+
+const CurrentMark = styled(PlayingMark)`
+  vertical-align: middle;
+  color: var(--color-foreground);
 `
 
 const TitleButton = styled.button`
@@ -106,7 +112,7 @@ export const QueueRow = memo(function QueueRow({
     <Row>
       <IndexCell>
         {isCurrent ? (
-          <Play size={12} fill="currentColor" style={{ color: 'var(--color-foreground)' }} />
+          <CurrentMark />
         ) : (
           index + 1
         )}

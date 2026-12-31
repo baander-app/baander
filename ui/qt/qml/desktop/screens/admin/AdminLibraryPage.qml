@@ -25,11 +25,11 @@ FocusScope {
     property bool selfNavigating: false
 
     readonly property var tabModel: [
-        { key: "libraries", label: "Libraries", icon: "layers" },
-        { key: "metadata", label: "Metadata", icon: "album" },
-        { key: "genres", label: "Genres", icon: "genres" },
-        { key: "duplicates", label: "Duplicates", icon: "browse" },
-        { key: "lyrics", label: "Lyrics", icon: "lyrics" }
+        { key: "libraries", label: "Libraries" },
+        { key: "metadata", label: "Metadata" },
+        { key: "genres", label: "Genres" },
+        { key: "duplicates", label: "Duplicates" },
+        { key: "lyrics", label: "Lyrics" }
     ]
 
     readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
@@ -112,7 +112,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: DesktopTheme.scaled(44)
+                height: Math.max(DesktopTheme.scaled(44), tabsBar.height + 12)
 
                 DesktopTabs {
                     id: tabsBar
@@ -147,7 +147,6 @@ FocusScope {
                     visible: !root.isAdmin
                     title: "Administrator access required"
                     description: "This page is only available to administrator accounts."
-                    iconName: "admin"
                 }
 
                 DesktopErrorState {

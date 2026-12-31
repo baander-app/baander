@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import Baander.DesktopTheme
 import Baander.Desktop.Components
 import Baander.Desktop.Shell
 import Baander.Test
@@ -175,7 +176,10 @@ TestCase {
         return heard;
     }
 
-    function cleanup() { DesktopToasts.host = null; }
+    function cleanup() {
+        DesktopToasts.host = null;
+        DesktopTheme.textScale = 1;
+    }
 
     /** Presses the row at `index` and carries it to the middle of `item`, or to `y` in it. */
     function carry(f, index, item, y) {
@@ -245,12 +249,30 @@ TestCase {
         verify(!f.shell.contextPanelOpen);
         const bar = findChild(f.page, "musicSelectionBar");
         waitForItemPolished(bar.parent);
-        verify(bar.compact);
-        compare(findChild(bar, "musicSelectionQueue").Accessible.name, "Add to queue");
         const toasts = findChild(f.shell, "desktopToasts");
         f.shell.toasts.notify("Something happened.", "info");
         const toast = findChild(toasts, "desktopToast");
         tryVerify(() => toast.mapToItem(f.shell, 0, toast.height).y <= bar.mapToItem(f.shell, 0, 0).y);
+    }
+
+    function test_the_bar_has_words_where_they_fit_and_icons_elsewhere() {
+        const f = open(DesktopTheme.layout.windowMinWidth);
+        click(f, 0);
+        click(f, 1, Qt.ControlModifier);
+        const bar = findChild(f.page, "musicSelectionBar");
+        const actions = ["Play", "Queue", "Playlist", "Favorite", "Remove"].map(name => findChild(bar, "musicSelection" + name));
+        const names = () => actions.map(action => action.Accessible.name);
+        const words = names();
+        waitForItemPolished(actions[0].parent);
+        compare(actions.map(action => [action.visible, action.label.visible, action.icon.visible, action.label.truncated].join()), actions.map(() => "true,true,false,false"), "a bar of " + bar.width);
+        const text = findChild(bar, "musicSelectionText");
+        verify(!text.truncated && text.mapToItem(bar, text.width, 0).x <= actions[0].mapToItem(bar, 0, 0).x);
+
+        DesktopTheme.textScale = 1.5;
+        waitForItemPolished(actions[0].parent);
+        verify(actions.every(action => !action.label.visible && action.icon.visible));
+        compare(names(), words);
+        compare(new Set(actions.map(action => action.icon.path)).size, actions.length, "no two of them look the same");
     }
 
     function test_the_buttons_of_the_bar() {

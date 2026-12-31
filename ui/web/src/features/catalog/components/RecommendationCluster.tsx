@@ -1,6 +1,6 @@
 import styled, { css } from 'styled-components'
 import { useNavigate } from 'react-router-dom'
-import { Music } from 'lucide-react'
+import { Music, UserRound } from 'lucide-react'
 import { useSelectionStore } from '../stores/selection-store'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import type { Recommendation, RecommendationCluster } from '../types/recommendation'
@@ -142,7 +142,9 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
           <CoverImage src={src} alt={displayName} loading="lazy" />
         ) : (
           <CoverPlaceholder>
-            <Music width={24} height={24} strokeWidth={1.5} />
+            {rec.target_type === 'artist'
+              ? <UserRound size={24} strokeWidth={1.5} aria-hidden="true" />
+              : <Music size={24} strokeWidth={1.5} aria-hidden="true" />}
           </CoverPlaceholder>
         )}
       </RecCover>

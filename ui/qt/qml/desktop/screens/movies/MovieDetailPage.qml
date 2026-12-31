@@ -336,7 +336,6 @@ FocusScope {
                                     id: playButtonItem
                                     objectName: "moviePlayButton"
                                     text: root.resumable ? "Resume" : "Play"
-                                    iconName: "play"
                                     variant: "primary"
                                     enabled: videoMenu.playable
                                     onClicked: root.playSelected()
@@ -346,7 +345,6 @@ FocusScope {
                                     id: favoriteButtonItem
                                     objectName: "movieFavoriteButton"
                                     text: root.favorite ? "Remove from Favorites" : "Add to Favorites"
-                                    iconName: "favorites"
                                     variant: "secondary"
                                     enabled: !videoMenu.busy
                                     onClicked: root.toggleFavorite()

@@ -612,7 +612,6 @@ FocusScope {
                     id: createUserButton
                     objectName: "createUserButton"
                     text: "Create User"
-                    iconName: "plus"
                     size: "sm"
                     variant: "primary"
                     onClicked: root.openCreate()
@@ -688,7 +687,6 @@ FocusScope {
                 visible: root.listDenied
                 title: "Admins cannot view the user list on this server."
                 description: "A super admin can allow it in Settings."
-                iconName: "shield"
             }
 
             DesktopSkeleton {
@@ -711,7 +709,6 @@ FocusScope {
                 visible: !root.loading && !root.listDenied && root.errorText.length === 0 && root.users.length === 0
                 title: "No users found."
                 description: ""
-                iconName: "users"
             }
 
             DesktopScrollArea {

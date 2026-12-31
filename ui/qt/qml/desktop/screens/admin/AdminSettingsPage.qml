@@ -8,7 +8,6 @@ OpsPage {
     routeName: "admin.settings"
     title: "Settings"
     subtitle: "Server-wide system settings and configuration health."
-    iconName: "admin"
     requiresSuperAdmin: false
 
     /** Empty until the route is read, so that no other tab is loaded first. */
@@ -67,7 +66,7 @@ OpsPage {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.topMargin: 56
+        anchors.topMargin: tabs.y + tabs.height + 12
         active: root.allowed
         sourceComponent: root.currentTab === "config-health" && root.superAdmin ? configHealthComponent
             : (root.currentTab.length > 0 ? generalComponent : null)

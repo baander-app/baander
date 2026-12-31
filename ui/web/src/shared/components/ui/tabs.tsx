@@ -24,10 +24,11 @@ const Tabs = React.forwardRef<
 
 const tabsListBase = css`
   display: inline-flex;
+  flex-wrap: wrap;
   width: fit-content;
   max-width: 100%;
-  overflow-x: auto;
-  align-items: center;
+  min-height: 2rem;
+  align-items: stretch;
   justify-content: flex-start;
   border-radius: ${({ theme }) => theme.radii.md};
   padding: 3px;
@@ -35,13 +36,10 @@ const tabsListBase = css`
 `
 
 const tabsListGroupContext = css`
-  /* Horizontal layout: height 8 when parent tabs is horizontal */
-  height: 2rem;
-
   /* Vertical layout: full-height column when parent tabs is vertical */
   ${StyledTabs}[data-orientation="vertical"] & {
-    height: fit-content;
     flex-direction: column;
+    flex-wrap: nowrap;
   }
 
   /* Line variant: no rounding */
@@ -55,7 +53,10 @@ const tabsListDefault = css`
 `
 
 const tabsListLine = css`
-  gap: 0.25rem;
+  /* The first word stands at the edge of what is around it, and its button reaches past that */
+  margin-inline-start: -0.5rem;
+  gap: 0 0.25rem;
+  padding: 0;
   background: transparent;
 `
 
@@ -88,7 +89,7 @@ const TabsList = React.forwardRef<
 const StyledTabsTrigger = styled(TabsPrimitive.Trigger).attrs<DataAttributes>({ 'data-slot': 'tabs-trigger' })`
   position: relative;
   display: inline-flex;
-  height: calc(100% - 1px);
+  min-height: 1.625rem;
   flex: 1;
   align-items: center;
   justify-content: center;
@@ -130,6 +131,14 @@ const StyledTabsTrigger = styled(TabsPrimitive.Trigger).attrs<DataAttributes>({ 
     font-weight: 600;
   }
 
+  /* The words keep their width, and the line below one has room under its descenders */
+  ${StyledTabsList}[data-variant="line"] & {
+    min-height: 2rem;
+    flex: none;
+    border: 0;
+    padding: 0 0.5rem;
+  }
+
   /* Active state within line variant list: no shadow */
   ${StyledTabsList}[data-variant="line"] &[data-state="active"] {
     box-shadow: none;
@@ -140,15 +149,15 @@ const StyledTabsTrigger = styled(TabsPrimitive.Trigger).attrs<DataAttributes>({ 
   &::after {
     content: '';
     position: absolute;
-    background: var(--color-foreground);
+    background: var(--color-accent-text);
     opacity: 0;
     transition: none;
   }
 
   /* Horizontal indicator: bottom bar */
   ${StyledTabs}[data-orientation="horizontal"] &::after {
-    left: 0;
-    right: 0;
+    left: 0.5rem;
+    right: 0.5rem;
     bottom: 0;
     height: 2px;
   }

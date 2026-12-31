@@ -1,7 +1,7 @@
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Play, Shuffle, ExternalLink } from 'lucide-react'
+import { Music } from 'lucide-react'
 import { useGetAlbumShow, type SongResource } from '@/shared/api-client/gen/endpoints'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { formatDuration } from '@/shared/utils/format-duration'
@@ -321,10 +321,7 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
           {coverSrc ? (
             <CoverImg src={coverSrc} alt={album.title} loading="lazy" />
           ) : (
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 20%, transparent)' }}>
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Music size={32} strokeWidth={1.5} aria-hidden="true" style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 20%, transparent)' }} />
           )}
         </CoverContainer>
         <div>
@@ -341,7 +338,6 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
         {songs.length > 0 && (
           <ActionRow>
             <Button size="sm" onClick={handlePlay} disabled={!songs.some((song) => song.available === true)}>
-              <Play size={14} fill="currentColor" />
               Play
             </Button>
             <Button
@@ -349,9 +345,8 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
               size="sm"
               onClick={handleShuffle}
               disabled={!songs.some((song) => song.available === true)}
-              aria-label="Shuffle"
             >
-              <Shuffle size={14} />
+              Shuffle
             </Button>
           </ActionRow>
         )}
@@ -400,7 +395,6 @@ export function AlbumDetailsPanel({ publicId }: AlbumDetailsPanelProps) {
 
       {/* Open button */}
       <FullWidthButton variant="outline" size="sm" onClick={handleOpen}>
-        <ExternalLink size={12} />
         Open
       </FullWidthButton>
     </Container>

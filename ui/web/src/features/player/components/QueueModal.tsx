@@ -1,6 +1,7 @@
 import styled from 'styled-components'
-import { Play } from 'lucide-react'
+import { X } from 'lucide-react'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
+import { PlayingMark } from '@/shared/components/playing-mark'
 import {
   Dialog,
   DialogContent,
@@ -90,7 +91,8 @@ const IndexCell = styled.span`
   color: var(--color-muted-foreground);
 `
 
-const IndexIcon = styled.span`
+const CurrentMark = styled(PlayingMark)`
+  vertical-align: middle;
   color: var(--color-foreground);
 `
 
@@ -215,7 +217,7 @@ function QueueItem({
     <QueueItemLi $isCurrent={isCurrent}>
       <IndexCell>
         {isCurrent ? (
-          <IndexIcon><Play size={14} fill="currentColor" /></IndexIcon>
+          <CurrentMark />
         ) : (
           index + 1
         )}
@@ -231,8 +233,7 @@ function QueueItem({
         onClick={(e) => { e.stopPropagation(); onRemove() }}
         aria-label={`Remove ${track.title}`}
       >
-        {/* X icon */}
-        <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        <X size={12} />
       </RemoveButton>
     </QueueItemLi>
   )

@@ -1,3 +1,4 @@
+import { Music } from 'lucide-react'
 import styled, { css } from 'styled-components'
 import { useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -45,7 +46,7 @@ const Placeholder = styled.div`
   justify-content: center;
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(Music)`
   color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
 `
 
@@ -130,17 +131,7 @@ function AlbumThumbnail({ album }: { album: AlbumSummary }) {
           style={{ backgroundColor: dominantColor ?? 'var(--color-secondary)' }}
         >
           {!dominantColor && (
-            <PlaceholderIcon
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </PlaceholderIcon>
+            <PlaceholderIcon size={20} strokeWidth={1.5} aria-hidden="true" />
           )}
         </Placeholder>
       )}

@@ -6,12 +6,6 @@ import { ContentText } from '@/shared/typography'
 import { textRole } from '@/shared/theme'
 import { VideoActionMenu } from '@/features/catalog/components/VideoActionMenu'
 
-const List = styled(TabsList)`
-  max-width: 100%;
-  justify-content: flex-start;
-  overflow-x: auto;
-`
-
 const SeasonMenu = styled(VideoActionMenu)`
   flex: 0 0 auto;
 `
@@ -64,11 +58,11 @@ export function SeasonTabs({
 
   return (
     <Tabs value={selected} onValueChange={onChange}>
-      <List variant="line" aria-label="Seasons">
+      <TabsList variant="line" aria-label="Seasons">
         {regular.map(renderTab)}
         {unseasonedCount > 0 ? <TabsTrigger value={UNSEASONED}>Unseasoned</TabsTrigger> : null}
         {specials ? renderTab(specials) : null}
-      </List>
+      </TabsList>
       <TabsContent value={selected}>
         <Count>{owned} of {total} episodes</Count>
         {children}

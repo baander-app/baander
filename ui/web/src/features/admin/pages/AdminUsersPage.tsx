@@ -13,7 +13,6 @@ import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
 import { useGetAdminSettingsIndex } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
-import { Plus } from 'lucide-react'
 import { StatusDot } from '@/shared/components/status-dot'
 import { GuestBadge, RoleBadge } from '../components/users/RoleBadge'
 import { UserRowActions } from '../components/users/UserRowActions'
@@ -222,7 +221,7 @@ export function AdminUsersPage() {
             </Button>
           )}
           <Button size="sm" onClick={() => setShowCreate(true)}>
-            <Plus size={14} /> Create User
+            Create User
           </Button>
         </HeaderRow>
       )}

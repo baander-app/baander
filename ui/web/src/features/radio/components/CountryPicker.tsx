@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useSubscriptions, useRadioOperation } from '../hooks/use-radio-stations'
 import styled, { css } from 'styled-components'
-import { Globe, Check } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { getAvailableCountries, subscribeCountry, unsubscribeCountry } from '@/features/radio/api/radio-api'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -178,7 +178,6 @@ export function CountryPicker() {
               aria-pressed={isSubscribed}
               $subscribed={isSubscribed}
             >
-              <Globe size={16} style={{ color: isSubscribed ? 'var(--color-accent-text)' : 'var(--color-muted-foreground)' }} />
               <CountryInfo>
                 <CountryName>{country.name}</CountryName>
                 <StationCount>

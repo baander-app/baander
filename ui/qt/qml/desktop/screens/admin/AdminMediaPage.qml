@@ -8,7 +8,6 @@ OpsPage {
     routeName: "admin.media"
     title: "Media"
     subtitle: "Transcode sessions, storage usage, member downloads and missing-file maintenance."
-    iconName: "admin"
     requiresSuperAdmin: false
 
     /** Empty until the route is read, so that no other tab is loaded first. */
@@ -64,7 +63,7 @@ OpsPage {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.topMargin: 56
+        anchors.topMargin: tabs.y + tabs.height + 12
         active: root.allowed
         sourceComponent: root.currentTab === "downloads" ? downloadsComponent
             : (root.currentTab === "storage" ? storageComponent

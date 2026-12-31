@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import styled from 'styled-components';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
-import { Trash2, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/features/auth/stores/auth-store';
 import { useTranslation } from '@/shared/i18n';
 import { textRole } from '@/shared/theme';
@@ -187,15 +187,14 @@ export function PasskeyManagement() {
                 </PasskeyText>
               </PasskeyInfo>
               <Button
-                size="icon"
+                size="sm"
                 variant="ghost"
-                style={{ flexShrink: 0, height: 28, width: 28 }}
                 aria-label={`Delete ${passkey.name}`}
                 aria-describedby={keepsLastPasskey ? keptNoteId : undefined}
                 onClick={() => setDeleteTarget(passkey)}
                 disabled={deletePasskey.isPending || keepsLastPasskey}
               >
-                <Trash2 size={14} style={{ color: 'var(--color-muted-foreground)' }} />
+                Delete
               </Button>
             </PasskeyItem>
           ))}

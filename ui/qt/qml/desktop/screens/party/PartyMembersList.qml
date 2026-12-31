@@ -117,7 +117,7 @@ Column {
         baseWidth: DesktopTheme.scaled(200)
         model: root.chosen === null ? [] : [
             { id: "host", label: "Make host", enabled: root.chosen.mayBecomeHost },
-            { id: "remove", label: "Remove from party", icon: "trash", danger: true }
+            { id: "remove", label: "Remove from party", danger: true }
         ]
         onTriggered: id => {
             if (id === "host") root.hostRequested(root.chosen);

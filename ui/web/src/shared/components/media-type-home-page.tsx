@@ -5,15 +5,16 @@ import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { DashboardSection } from '@/shared/components/dashboard-section'
 import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
 import { useRecentItems } from '@/features/layout/hooks/use-recent-items'
+import { MEDIA_TYPE_ICONS } from '@/features/layout/media-type-icons'
+import type { MediaType } from '@/features/layout/stores/media-mode-store'
 import type { RecentItem } from '@/features/layout/components/SidebarRecentItems'
 
 interface MediaTypeHomePageProps {
   title: string
   subtitle: string
-  mediaType: string
+  mediaType: MediaType
   recentLabel: string
   emptyText: string
-  icon: React.ReactNode
   beforeRecent?: React.ReactNode
 }
 
@@ -76,10 +77,7 @@ const PlaceholderCover = styled.div`
   width: 100%;
   align-items: center;
   justify-content: center;
-`
-
-const PlaceholderIcon = styled.svg`
-  color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
+  color: color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);
 `
 
 // Skeleton styles
@@ -162,7 +160,8 @@ const EmptyMessage = styled.p`
   color: var(--color-muted-foreground);
 `
 
-function MediaTypeHomePageCard({ item }: { item: RecentItem }) {
+function MediaTypeHomePageCard({ item, mediaType }: { item: RecentItem; mediaType: MediaType }) {
+  const Icon = MEDIA_TYPE_ICONS[mediaType]
   const { src, isLoading } = useImageBlob(item.thumbnailUrl || null)
 
   return (
@@ -174,9 +173,7 @@ function MediaTypeHomePageCard({ item }: { item: RecentItem }) {
           <CoverImage src={src} alt={item.title} loading="lazy" />
         ) : (
           <PlaceholderCover>
-            <PlaceholderIcon width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <rect x="2" y="2" width="20" height="20" rx="2" />
-            </PlaceholderIcon>
+            <Icon size={24} strokeWidth={1.5} aria-hidden="true" />
           </PlaceholderCover>
         )}
       </CardImageArea>
@@ -204,7 +201,7 @@ function SectionSkeleton() {
   )
 }
 
-export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emptyText, icon, beforeRecent }: MediaTypeHomePageProps) {
+export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emptyText, beforeRecent }: MediaTypeHomePageProps) {
   const { items, isLoading } = useRecentItems({ mediaType, limit: 10 })
 
   return (
@@ -222,7 +219,6 @@ export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emp
           </ContentStack>
         ) : items.length === 0 ? (
           <EmptyContainer>
-            {icon}
             <EmptyMessage>{emptyText}</EmptyMessage>
           </EmptyContainer>
         ) : (
@@ -230,7 +226,7 @@ export function MediaTypeHomePage({ title, subtitle, mediaType, recentLabel, emp
             <DashboardSection title={recentLabel}>
               <HorizontalScrollRow>
                 {items.map((item) => (
-                  <MediaTypeHomePageCard key={item.id} item={item} />
+                  <MediaTypeHomePageCard key={item.id} item={item} mediaType={mediaType} />
                 ))}
               </HorizontalScrollRow>
             </DashboardSection>

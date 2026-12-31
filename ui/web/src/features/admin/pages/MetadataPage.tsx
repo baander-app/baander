@@ -11,7 +11,7 @@ import {
 } from '../hooks/use-metadata-admin'
 import { useGenres } from '../hooks/use-genre-admin'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
-import { Database, RefreshCw, CheckCircle2, XCircle, Clock, AlertTriangle, Tags } from 'lucide-react'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { Button } from '@/shared/components/ui/button'
 import { Switch } from '@/shared/components/ui/switch'
 import { StatCard } from '@/shared/components/stat-card'
@@ -85,14 +85,12 @@ const ProviderName = styled.span`
   width: 8rem;
 `
 
-const StatIcon = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-`
-
 const StatNum = styled.span`
   ${textRole('mono-sm')}
+`
+
+const FailedNum = styled(StatNum)`
+  color: var(--color-destructive);
 `
 
 const ConfigRow = styled.div`
@@ -186,8 +184,8 @@ function SyncActions() {
         onClick={() => triggerSync.mutate(undefined)}
         disabled={triggerSync.isPending}
       >
-        <RefreshCw size={14} strokeWidth={1.5} style={{ animation: triggerSync.isPending ? 'spin 1s linear infinite' : 'none' }} />
-        <span style={{ marginLeft: '0.375rem' }}>Trigger Sync</span>
+        {triggerSync.isPending && <Spinner size={14} />}
+        Trigger Sync
       </Button>
       <Button
         variant="ghost"
@@ -195,8 +193,8 @@ function SyncActions() {
         onClick={() => triggerGenreSync.mutate()}
         disabled={triggerGenreSync.isPending}
       >
-        <Tags size={14} strokeWidth={1.5} style={{ animation: triggerGenreSync.isPending ? 'spin 1s linear infinite' : 'none' }} />
-        <span style={{ marginLeft: '0.375rem' }}>Sync Genres</span>
+        {triggerGenreSync.isPending && <Spinner size={14} />}
+        Sync Genres
       </Button>
     </ActionsRow>
   )
@@ -238,24 +236,21 @@ function SyncSummary() {
     <>
       {/* Coverage stats */}
       <StatsGrid>
-        <StatCard label="Total Tracks" value={total.toLocaleString()} icon={Database} />
+        <StatCard label="Total Tracks" value={total.toLocaleString()} />
         <StatCard
           label="Synced"
           value={synced.toLocaleString()}
           sub={`${coverage}% coverage`}
-          icon={CheckCircle2}
         />
-        <StatCard label="Pending" value={pending.toLocaleString()} icon={Clock} />
-        <StatCard label="Failed" value={failed.toLocaleString()} icon={XCircle} />
+        <StatCard label="Pending" value={pending.toLocaleString()} />
+        <StatCard label="Failed" value={failed.toLocaleString()} />
         <StatCard
           label="Last Sync"
           value={syncStatus?.lastSyncAt ? formatRelativeTime(syncStatus.lastSyncAt) : 'Never'}
-          icon={RefreshCw}
         />
         <StatCard
           label="Genres"
           value={(genres?.length ?? 0).toLocaleString()}
-          icon={Tags}
         />
       </StatsGrid>
 
@@ -269,16 +264,8 @@ function SyncSummary() {
             {syncStatus!.sources.map((source: { name: string; synced: number; failed: number }) => (
               <ProviderRow key={source.name}>
                 <ProviderName>{source.name}</ProviderName>
-                <StatIcon>
-                  <CheckCircle2 size={12} strokeWidth={1.5} style={{ color: 'var(--color-success)' }} />
-                  <StatNum>{source.synced.toLocaleString()}</StatNum>
-                </StatIcon>
-                {source.failed > 0 && (
-                  <StatIcon>
-                    <AlertTriangle size={12} strokeWidth={1.5} style={{ color: 'var(--color-warning)' }} />
-                    <StatNum>{source.failed.toLocaleString()}</StatNum>
-                  </StatIcon>
-                )}
+                <StatNum>{source.synced.toLocaleString()} synced</StatNum>
+                {source.failed > 0 && <FailedNum>{source.failed.toLocaleString()} failed</FailedNum>}
               </ProviderRow>
             ))}
           </Divider>

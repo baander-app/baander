@@ -2,7 +2,6 @@ import { useState } from 'react'
 import styled, { css } from 'styled-components'
 import type { DuplicateGroup as DuplicateGroupType } from '../../api/album-duplicates-api'
 import { getCoverImageUrl } from '../../api/album-duplicates-api'
-import { Merge } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import {
   Dialog,
@@ -264,7 +263,6 @@ export function DuplicateGroupCard({ group, onMergeComplete }: DuplicateGroupCar
           </ConfidenceBadge>
         </HeaderLeft>
         <Button variant="ghost" size="sm" onClick={() => setIsMergeDialogOpen(true)}>
-          <Merge size={14} strokeWidth={1.5} style={{ marginRight: '0.375rem' }} />
           Merge
         </Button>
       </CardHeader>

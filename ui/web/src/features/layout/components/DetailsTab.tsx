@@ -20,16 +20,14 @@ const EmptyState = styled.div`
   padding: 3rem 0;
 `
 
-const EmptyIcon = styled.svg`
-  color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
-`
-
 const EmptyTitle = styled.p`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
 
 const EmptySubtitle = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
 `
@@ -41,11 +39,6 @@ export function DetailsTab() {
   if (!selectedItem) {
     return (
       <EmptyState>
-        <EmptyIcon width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="10" />
-          <path d="M12 16v-4" />
-          <path d="M12 8h.01" />
-        </EmptyIcon>
         <EmptyTitle>Nothing selected</EmptyTitle>
         <EmptySubtitle>Select an item to see details</EmptySubtitle>
       </EmptyState>

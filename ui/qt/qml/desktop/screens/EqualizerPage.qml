@@ -895,7 +895,6 @@ FocusScope {
                     text: "Reload"
                     variant: "ghost"
                     size: "sm"
-                    iconName: "refresh"
                     enabled: !equalizerModel.saving
                     onClicked: root.loadAll()
                 }
@@ -917,7 +916,6 @@ FocusScope {
                         : (equalizerModel.activeProfileId.length > 0 ? "Save to profile" : "Save changes")
                     variant: "primary"
                     size: "sm"
-                    iconName: "check"
                     enabled: equalizerModel.prefsLoaded && equalizerModel.dirty
                         && !equalizerModel.saving && !equalizerModel.profilesBusy && !equalizerModel.hasConflict
                     onClicked: root.savePreferences()
@@ -1184,7 +1182,6 @@ FocusScope {
                                 text: "Reset EQ"
                                 size: "sm"
                                 variant: "outline"
-                                iconName: "refresh"
                                 onClicked: equalizerModel.resetEq()
                             }
                         }

@@ -1,13 +1,5 @@
 import styled, { css } from 'styled-components'
 import { useCallback, useEffect } from 'react'
-import {
-  LayoutGrid,
-  List,
-  Columns3,
-  Clock,
-  Activity,
-  Compass,
-} from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import {
   Tooltip,
@@ -24,17 +16,20 @@ import { textRole } from '@/shared/theme'
 
 const Toolbar = styled.div`
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
 `
 
 const ViewButton = styled(Button)<{ $isActive: boolean }>`
-  height: 2rem;
-  width: 2rem;
-
   ${({ $isActive }) =>
     $isActive
-      ? css`color: var(--color-accent-text);`
+      ? css`
+          background-color: var(--color-selected);
+          color: var(--color-foreground);
+
+          &:hover { background-color: var(--color-selected); }
+        `
       : css`color: var(--color-muted-foreground);`}
 `
 
@@ -48,16 +43,15 @@ interface ViewModeOption {
   mode: ViewMode
   label: string
   shortcut: string
-  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>
 }
 
 const OPTIONS: ViewModeOption[] = [
-  { mode: 'grid', label: 'Grid', shortcut: '1', icon: LayoutGrid },
-  { mode: 'list', label: 'List', shortcut: '2', icon: List },
-  { mode: 'columns', label: 'Columns', shortcut: '3', icon: Columns3 },
-  { mode: 'timeline', label: 'Timeline', shortcut: '4', icon: Clock },
-  { mode: 'activity', label: 'Activity', shortcut: '5', icon: Activity },
-  { mode: 'discover', label: 'Discover', shortcut: '6', icon: Compass },
+  { mode: 'grid', label: 'Grid', shortcut: '1' },
+  { mode: 'list', label: 'List', shortcut: '2' },
+  { mode: 'columns', label: 'Columns', shortcut: '3' },
+  { mode: 'timeline', label: 'Timeline', shortcut: '4' },
+  { mode: 'activity', label: 'Activity', shortcut: '5' },
+  { mode: 'discover', label: 'Discover', shortcut: '6' },
 ]
 
 export function ViewModeSwitcher() {
@@ -86,20 +80,20 @@ export function ViewModeSwitcher() {
   return (
     <TooltipProvider delayDuration={300}>
       <Toolbar role="toolbar" aria-label="View mode">
-        {OPTIONS.map(({ mode, label, shortcut, icon: Icon }) => {
+        {OPTIONS.map(({ mode, label, shortcut }) => {
           const isActive = viewMode === mode
           return (
             <Tooltip key={mode}>
               <TooltipTrigger asChild>
                 <ViewButton
                   variant="ghost"
-                  size="icon"
+                  size="sm"
                   $isActive={isActive}
                   onClick={() => setViewMode(mode)}
                   aria-label={`${label} view`}
                   aria-pressed={isActive}
                 >
-                  <Icon style={{ height: '1rem', width: '1rem' }} />
+                  {label}
                 </ViewButton>
               </TooltipTrigger>
               <TooltipContent side="bottom">

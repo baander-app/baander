@@ -23,9 +23,9 @@ FocusScope {
     property bool selfNavigating: false
 
     readonly property var tabModel: [
-        { key: "users", label: "Users", icon: "users" },
-        { key: "login-blocks", label: "Login Blocks", icon: "shield" },
-        { key: "oauth-clients", label: "OAuth Clients", icon: "admin" }
+        { key: "users", label: "Users" },
+        { key: "login-blocks", label: "Login Blocks" },
+        { key: "oauth-clients", label: "OAuth Clients" }
     ]
 
     readonly property bool isAdmin: root.auth !== null && root.auth.isAdmin === true
@@ -104,7 +104,7 @@ FocusScope {
 
             Item {
                 width: parent.width
-                height: DesktopTheme.scaled(44)
+                height: Math.max(DesktopTheme.scaled(44), tabsBar.height + 12)
 
                 DesktopTabs {
                     id: tabsBar
@@ -139,7 +139,6 @@ FocusScope {
                     visible: !root.isAdmin
                     title: "Administrator access required"
                     description: "This page is only available to administrator accounts."
-                    iconName: "admin"
                 }
 
                 DesktopErrorState {

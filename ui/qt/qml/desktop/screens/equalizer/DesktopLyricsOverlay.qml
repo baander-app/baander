@@ -195,7 +195,6 @@ FocusScope {
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
             text: "Exit"
-            iconName: "close"
             size: "sm"
             variant: "outline"
             onClicked: root.closeRequested()
@@ -263,7 +262,6 @@ FocusScope {
             visible: root.effectivePlayback.lyricsState !== "loading"
                 && root.effectivePlayback.lyricsState !== "error"
                 && !root.effectivePlayback.hasLyrics
-            iconName: "lyrics"
             messageColor: root.quietColor
             title: root.effectivePlayback.instrumental ? "Instrumental" : "No lyrics available"
             description: root.effectivePlayback.instrumental ? "This track has no lyrics."

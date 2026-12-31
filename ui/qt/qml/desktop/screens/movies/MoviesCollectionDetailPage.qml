@@ -346,7 +346,6 @@ FocusScope {
                                     height: DesktopTheme.scaled(28)
                                     text: "Up"
                                     Accessible.name: "Move " + movieItem.movieData.title + " up"
-                                    iconName: "chevron-up"
                                     variant: "ghost"
                                     size: "sm"
                                     enabled: index > 0 && !root.saving && !root.conflict
@@ -359,7 +358,6 @@ FocusScope {
                                     height: DesktopTheme.scaled(28)
                                     text: "Down"
                                     Accessible.name: "Move " + movieItem.movieData.title + " down"
-                                    iconName: "chevron-down"
                                     variant: "ghost"
                                     size: "sm"
                                     enabled: index < root.movies.length - 1 && !root.saving && !root.conflict

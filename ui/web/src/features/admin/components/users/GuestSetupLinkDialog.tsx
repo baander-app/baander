@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import styled from 'styled-components'
-import { Copy } from 'lucide-react'
 import { useInterfaceLanguage, useTranslation } from '@/shared/i18n'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -74,7 +73,7 @@ export function SetupLinkReveal({ link }: { link: GuestSetupLinkResource }) {
           onFocus={(event) => event.currentTarget.select()}
         />
         <Button size="sm" variant="outline" onClick={copy}>
-          <Copy size={14} /> {t('admin.guests.link.copy')}
+          {t('admin.guests.link.copy')}
         </Button>
       </LinkRow>
       <Note>{t('admin.guests.link.note', { time: formatDateTime(link.setupLinkExpiresAt, language) })}</Note>

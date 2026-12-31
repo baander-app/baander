@@ -92,7 +92,6 @@ Item {
         anchors.top: parent.top
         anchors.margins: 8
         text: "Fullscreen"
-        iconName: "fullscreen"
         size: "sm"
         variant: "outline"
         onClicked: root.fullscreenRequested()
@@ -134,7 +133,6 @@ Item {
         anchors.fill: parent
         anchors.margins: 16
         visible: root.playback.lyricsState !== "loading" && root.playback.lyricsState !== "error" && !root.playback.hasLyrics
-        iconName: "lyrics"
         title: root.playback.instrumental ? "Instrumental" : "No lyrics"
         description: root.playback.instrumental ? "This track has no lyrics."
             : "Lyrics appear here when the current track has them."

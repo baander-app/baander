@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/shared/components/ui/dialog'
-import { Monitor, Trash2, Loader2, Pencil } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useDraft } from '@/shared/drafts/use-draft'
 import { useLiveCoordinator } from '@/shared/live/context'
@@ -96,10 +96,6 @@ const EmptyState = styled.div`
   text-align: center;
 `;
 
-const EmptyIcon = styled(Monitor)`
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
-`;
-
 const EmptyText = styled.p`
   ${textRole('caption')}
   color: var(--color-muted-foreground);
@@ -121,15 +117,7 @@ const DeviceRow = styled.div`
 `;
 
 const DeviceInfo = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
   min-width: 0;
-`;
-
-const DeviceIcon = styled(Monitor)`
-  flex-shrink: 0;
-  color: var(--color-muted-foreground);
 `;
 
 const DeviceName = styled(ContentText)`
@@ -155,23 +143,8 @@ const DeviceActions = styled.div`
   gap: 0.25rem;
 `;
 
-const SmallButton = styled(Button).attrs({ size: 'icon', variant: 'ghost' })`
+const SmallButton = styled(Button).attrs({ size: 'sm', variant: 'ghost' })`
   flex-shrink: 0;
-  height: 1.75rem;
-  width: 1.75rem;
-`;
-
-const IconMuted = styled.span`
-  color: var(--color-muted-foreground);
-  display: flex;
-`;
-
-const TrashIcon = styled(Trash2)`
-  color: var(--color-muted-foreground);
-
-  &:hover {
-    color: var(--color-destructive);
-  }
 `;
 
 const DialogSpinnerIcon = styled(Loader2)`
@@ -304,7 +277,6 @@ export function DeviceManagement() {
           </LoadingWrapper>
         ) : devices.length === 0 ? (
           <EmptyState>
-            <EmptyIcon size={24} />
             <EmptyText>No devices registered</EmptyText>
           </EmptyState>
         ) : (
@@ -312,29 +284,26 @@ export function DeviceManagement() {
             {devices.map((device) => (
               <DeviceRow key={device.publicId}>
                 <DeviceInfo>
-                  <DeviceIcon size={14} />
-                  <div style={{ minWidth: 0 }}>
-                    <DeviceName textRole="body" text={device.name || 'Unknown Device'} element="p" />
-                    {device.lastUsedAt && (
-                      <DeviceLastUsed>
-                        Last used {formatRelativeDay(device.lastUsedAt)}
-                      </DeviceLastUsed>
-                    )}
-                  </div>
+                  <DeviceName textRole="body" text={device.name || 'Unknown Device'} element="p" />
+                  {device.lastUsedAt && (
+                    <DeviceLastUsed>
+                      Last used {formatRelativeDay(device.lastUsedAt)}
+                    </DeviceLastUsed>
+                  )}
                 </DeviceInfo>
                 <DeviceActions>
                   <SmallButton
                     aria-label={`Rename ${device.name || 'device'}`}
                     onClick={() => { setEditTarget(device) }}
                   >
-                    <IconMuted><Pencil size={14} /></IconMuted>
+                    Rename
                   </SmallButton>
                   <SmallButton
                     aria-label={`Forget ${device.name || 'device'}`}
                     onClick={() => setForgetTarget(device)}
                     disabled={forgetDevice.isPending}
                   >
-                    <TrashIcon size={14} />
+                    Forget
                   </SmallButton>
                 </DeviceActions>
               </DeviceRow>
@@ -408,7 +377,6 @@ export function DeviceManagement() {
           </LoadingWrapper>
         ) : signedInDevices.length === 0 ? (
           <EmptyState>
-            <EmptyIcon size={24} />
             <EmptyText>No TVs or apps are signed in</EmptyText>
           </EmptyState>
         ) : (
@@ -416,14 +384,11 @@ export function DeviceManagement() {
             {signedInDevices.map((device) => (
               <DeviceRow key={device.chainId}>
                 <DeviceInfo>
-                  <DeviceIcon size={14} />
-                  <div style={{ minWidth: 0 }}>
-                    <DeviceName textRole="body" text={device.deviceName} element="p" />
-                    <DeviceMeta>
-                      {device.clientName !== device.deviceName && `${device.clientName} · `}
-                      {device.lastUsedAt ? `Last used ${formatRelativeDay(device.lastUsedAt)}` : 'Not used yet'}
-                    </DeviceMeta>
-                  </div>
+                  <DeviceName textRole="body" text={device.deviceName} element="p" />
+                  <DeviceMeta>
+                    {device.clientName !== device.deviceName && `${device.clientName} · `}
+                    {device.lastUsedAt ? `Last used ${formatRelativeDay(device.lastUsedAt)}` : 'Not used yet'}
+                  </DeviceMeta>
                 </DeviceInfo>
                 <DeviceActions>
                   <SmallButton
@@ -431,7 +396,7 @@ export function DeviceManagement() {
                     onClick={() => setRevokeTarget(device)}
                     disabled={revokeSignedInDevice.isPending}
                   >
-                    <TrashIcon size={14} />
+                    Revoke
                   </SmallButton>
                 </DeviceActions>
               </DeviceRow>

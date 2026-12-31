@@ -19,7 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { MoreHorizontal, Trash2, ShieldAlert } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { AdminPageHeader } from '../components/layout/AdminPageHeader'
 
 const Container = styled.div`
@@ -172,11 +172,9 @@ export function LoginBlocksPage() {
       <AdminPageHeader
         title="Login Blocks"
         subtitle={`Bots caught by the login honeypot. ${total} blocked.`}
-        icon={ShieldAlert}
         action={
           total > 0 ? (
             <Button variant="outline" size="sm" onClick={() => setShowClearAll(true)}>
-              <Trash2 size={14} style={{ marginRight: '0.375rem' }} />
               Clear All
             </Button>
           ) : undefined
@@ -229,7 +227,6 @@ export function LoginBlocksPage() {
                             deleteBlock.mutate(block.publicId)
                           }}
                         >
-                          <Trash2 size={13} style={{ marginRight: '0.375rem' }} />
                           Delete
                         </DropdownMenuItem>
                       </DropdownMenuContent>

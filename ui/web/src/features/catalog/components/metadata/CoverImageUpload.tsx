@@ -1,6 +1,6 @@
 import styled from 'styled-components'
 import { useEffect, useRef, useState } from 'react'
-import { Camera, Trash2 } from 'lucide-react'
+import { Camera, Music, Trash2, UserRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
@@ -44,6 +44,7 @@ const Placeholder = styled.div`
   width: 100%;
   align-items: center;
   justify-content: center;
+  color: color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);
 `
 
 const HoverOverlay = styled.div`
@@ -179,7 +180,9 @@ export function CoverImageUpload({ entityType, publicId, coverImage }: CoverImag
           <CoverImage src={src} alt={label} loading="lazy" />
         ) : (
           <Placeholder>
-            <Camera size={24} style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 40%, transparent)' }} />
+            {entityType === 'album'
+              ? <Music size={24} strokeWidth={1.5} aria-hidden="true" />
+              : <UserRound size={24} strokeWidth={1.5} aria-hidden="true" />}
           </Placeholder>
         )}
 

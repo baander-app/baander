@@ -1,7 +1,7 @@
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
 import styled from 'styled-components'
 import { Link } from 'react-router-dom';
-import { ImageOff } from 'lucide-react';
+import { Music } from 'lucide-react';
 import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints';
 import { asAlbums, asArtists, asSongs } from '../utils/api-adapters';
 import type { SongSummary } from '../types';
@@ -255,7 +255,7 @@ export function SearchResults({query}: { query: string }) {
                       <AlbumCoverImage src={album.coverImage.url} alt={album.title} />
                     ) : (
                       <AlbumPlaceholder>
-                        <ImageOff size={24} strokeWidth={1.5} />
+                        <Music size={24} strokeWidth={1.5} aria-hidden="true" />
                       </AlbumPlaceholder>
                     )}
                   </AlbumCover>

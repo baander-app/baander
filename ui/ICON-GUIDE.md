@@ -8,54 +8,83 @@ This guide assigns one icon to each concept in the Bånder frontend and, more im
 
 ## When to use icons
 
-**Icons are a visual highlight tool, not a decoration tool.** They help the eye land on the most important options in a menu, and overusing them defeats that purpose.
+**The word is the label. An icon has to earn its place.** An icon beside a word that says the same slows the eye down, and one that stands in ten places means nothing in any of them. Without a reason from this list there is no icon:
 
-| Context | Icons? | Why |
-|---------|--------|-----|
-| Overlay menus (dropdown, context menu) | Yes, up to 3 | Overlays are scanned quickly; icons anchor the eye to key actions |
-| Compact chrome (player bar, panel tabs) | Yes | Space is limited, so icons stand in for labels |
-| Static menus (sidebar, admin nav) | No, text labels | Space is available, and text is easier to scan at rest. Use icons, if at all, on at most 3 items; a destructive action's icon counts toward the 3 |
-| Buttons with text | Generally no | The label already says what the button does; an icon adds noise |
-| Standalone icon buttons (no label) | Yes | The icon is the label, as on the play/pause, close, and volume buttons |
+1. **It is the label.** There is no room for a word, and everybody knows the symbol: play, pause, close, search, volume, the icon rail. Such a control has a name for screen readers and a tooltip.
+2. **It says what the words do not.** A state, such as playing, failed or locked. Or the kind of a thing in a list that mixes kinds, such as a search over songs, films and books.
+3. **It stands in for a missing picture**, as on a cover that a record does not have.
+
+| Context | Icons? |
+|---------|--------|
+| Tabs, segmented controls | Words, or icons where only those fit, never both |
+| Buttons with a word | No, also not for the main action of a page |
+| Sidebar, navigation, settings | No. The icon rail is the one place where these entries are icons |
+| Menus | No. When an action needs one, all entries of its group get one, so in practice only a group of common actions such as copy and share |
+| Headings, labels, facts, lists of one kind | No |
+| Empty states, messages, dialogs | No. The sentence says it |
+| Player, reader, viewer controls, close | Yes, alone |
+| States | Yes, one, and the state is also in words or in the name |
+
+Marks that belong to a control are no icons in this sense: the chevron of a list that opens, the arrow of a column that is sorted, the chevron that leads back, a check mark on the chosen entry, a spinner, a drag handle.
 
 ### Rules
 
-1. **At most 3 icons per menu.** If everything is highlighted, nothing is. A destructive action's icon takes one of the 3 slots.
-2. **One concept, one icon.** If "favorites" uses `Star` somewhere, it uses `Star` everywhere.
-3. **Overlay menus:** use icons for destructive, primary, or disambiguating actions.
-4. **Static menus:** prefer text labels. Add icons only where space is genuinely scarce.
-5. **Look up the concept in Assigned icons below** before importing a new Lucide icon; it may already have one.
-6. **Import from `lucide-react` directly.** No wrapper components. The Android app draws the same icons from the names listed in `ui/android/scripts/generate-lucide-icons.mjs`.
+1. **One icon, one meaning.** The note means music, so it does not mean songs, the current song or an empty queue as well. Look up the concept in Assigned icons before importing a Lucide icon.
+2. **One meaning, one icon.** If "favorites" uses `Star` somewhere, it uses `Star` everywhere.
+3. **No icon that needs an explanation.** When no symbol clearly means the thing, a word does.
+4. **Count them.** When a view shows the same icon on every row, or more than a few beside words, take them away and look again. Something that has to stand out does so by its place, its weight or its color.
+5. **Import from `lucide-react` directly.** No wrapper components. The Android app draws the same icons from the names listed in `ui/android/scripts/generate-lucide-icons.mjs`.
+
+These follow Apple's Human Interface Guidelines: icons in menus sparingly, none without a clear meaning, and in a group for all entries or for none.
 
 ---
 
 ## Sidebar icons
 
-The sidebar schemas name icons by string keys, which `src/features/layout/schemas/icons.ts` maps to components. The sidebar is a **static menu**, so it uses icons sparingly: mainly to tell media types apart in the sidebar selector and to mark the current context's home.
+The sidebar shows words. Its icons appear in the rail alone, where there is no room for a word, and in the row that chooses the kind of media. The two stand together in the rail, so no two of them are the same within one kind of media.
 
-### Current key mapping
+The defaults stand in `ui/web/src/features/layout/schemas/`, in `packages/baander-client-core/src/settings/sidebar.cpp` and in `src/UserPreference/Infrastructure/SidebarConfigAdapter.php`. An account that saved its sidebar keeps the keys of that day, so the icon of a known entry follows from its id.
 
-| Key | Component | Semantic meaning |
-|-----|-----------|-----------------|
-| `home` | `Home` | Section home / landing |
-| `_disc` | `Disc` | Browse / media library root (fallback) |
-| `radio` | `Radio` | Radio / live stream |
-| `star` | `Star` | Favorites |
-| `sparkles` | `Sparkles` | AI recommendations |
+| Kind of media | Icon |
+|---|---|
+| Music | `Music` |
+| Movies | `Film` |
+| TV | `Tv` |
+| Podcasts | `Podcast` |
+| Audiobooks | `BookHeadphones` |
+| Concerts | `Mic2` |
+| Reading | `BookOpen` |
 
-Only these sidebar icons should carry visual weight. The other keys in `icons.ts` exist so the schemas are complete; they are not a mandate to give every sidebar row an icon.
-
-### Known inconsistencies (not yet fixed)
-
-- `list-music` marks watchlists, shelves, and subscriptions outside music. A generic list icon would be more accurate, but the fix is low priority because sidebar items are text-first.
-- `mic-2` marks directors and authors, who are creators, but `Mic2` reads as "performer".
-- `_disc` is the default fallback for every media type, so Movies, Concerts, and TV Shows have no icon of their own.
+| Entry | Icon |
+|---|---|
+| Home | `Home` |
+| Browse | `Compass` |
+| Everything of one kind: movies, shows, titles, audiobooks | `LayoutGrid` |
+| Albums | `Disc` |
+| Songs | `AudioLines` |
+| Artists, people, authors | `UserRound` |
+| Directors | `Clapperboard` |
+| Genres | `Tag` |
+| Playlists | `ListMusic` |
+| Collections | `Library` |
+| Series | `Layers` |
+| Books | `Book` |
+| Favorites | `Star` |
+| Bookmarks | `Bookmark` |
+| Recently watched | `Clock` |
+| Radio | `Radio` |
+| Party rooms | `Users` |
+| Downloads | `Download` |
+| A library of its own | `Folder` |
+| Settings | `Settings` |
+| Administration | `Shield` |
+| Notifications | `Bell` |
 
 ---
 
 ## Assigned icons
 
-Each concept below has one icon. Use it where an icon is warranted (overlay menu, compact chrome, standalone button).
+Each concept below has one icon. Use it where the rules above allow an icon at all.
 
 ### Playback controls (compact chrome, always icon-only)
 
@@ -82,7 +111,7 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Volume (on) | `Volume2` |
 | Volume (muted) | `VolumeX` |
 
-### Core actions (overlay menus, up to 3 per menu)
+### Core actions (buttons without a word)
 
 | Concept | Import |
 |---------|--------|
@@ -123,18 +152,15 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 
 | Concept | Import | Context |
 |---------|--------|---------|
-| Refresh | `RefreshCw` | Admin pages |
 | Download | `Download` | Lyrics export |
-| External link | `ExternalLink` | External URLs |
 | Undo | `Undo2` | Preference history |
 | Back / navigate | `ArrowLeft` | Admin to app |
-| Notifications | `Bell` | Bell icon |
 | Device | `Monitor` | Device management |
-| Lock | `Lock` | Protection metadata |
 | Camera | `Camera` | Cover upload |
-| Info | `Info` | Context panel tab |
-| Playlist/queue | `ListMusic` | Context panel tab |
-| Lyrics | `FileText` | Context panel tab |
+| A cover that is missing | the icon of its kind of media | Cards, lists and the player |
+| Queue | `ListMusic` | Player bar |
+| Bookmark | `Bookmark` | Reader. Filled once the page has one |
+| Lyrics | `FileText` | Player bar |
 | Sound and subtitles | `Captions` | Video player of the Android app |
 | Quality | `Settings` | Video player of the Android app |
 | From the full screen to the page | `Smartphone` | Video player of the Android app |
@@ -142,42 +168,13 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Server | `Server` | List of servers in the Android app |
 | No connection | `WifiOff` | Notices of the Android app |
 | Fullscreen | `Maximize2` | Lyrics overlay |
-| Settings | `Settings` | Sidebar footer where only icons fit |
-| Administration | `Shield` | Sidebar footer where only icons fit |
 | Equalizer | `SlidersHorizontal` | Not for customizing something |
-| Party, party rooms | `Users` | Party chip, sidebar |
-| Downloads | `Download` | Sidebar of the Qt client |
-| TV series | `Tv` | Media type. TV mode has no icon of its own |
-| Audiobooks | `BookHeadphones` | Media type, and an audiobook without a cover |
-| Reading (magazines and newspapers) | `BookOpen` | Media type, and an issue without a cover |
-| Bookmark | `Bookmark` | Reader and sidebar schema. Filled once the page has one |
 | Panel with pages, bookmarks and search | `PanelRight` | Reader |
 | View (pages, size and paper) | `Settings2` | Reader. Not for the settings of the application |
 | Back to the page before a jump | `Undo2` | Reader |
 | Exit fullscreen | `Minimize` | Lyrics overlay |
 | Missing image | `ImageOff` | Fallback |
-| Globe | `Globe` | Country picker |
-| Grid view | `LayoutGrid` | View mode switcher |
-| List view | `List` | View mode switcher |
-| Admin diagnostics | `Stethoscope` | Quick actions |
-| Admin CPU/processing | `Cpu` | Transcode page |
-| Admin database | `Database` | Metadata page |
-| Admin security | `ShieldAlert` | Users page |
-| Admin user config | `UserCog` | Users page |
-| Admin API key | `KeyRound` | Users page |
 | Admin overflow | `MoreHorizontal` | Users page |
-| Admin activity | `Activity` | Activity page |
-| Tag / genre | `Tag` | Sidebar schema |
-| Trending | `TrendingUp` | Sidebar schema |
-| Location | `MapPin` | Sidebar schema |
-| Layers / series | `Layers` | Sidebar schema |
-| Music note | `Music` | Player bar, song items |
-| Podcast | `Podcast` | Media type, sidebar schema, and a show or an episode without a cover |
-| Speed | `Gauge` | Player of audiobooks and podcasts, page of a show |
-| Film | `Film` | Sidebar schema |
-| TV | `Tv` | Sidebar schema |
-| Book | `Book` | Sidebar schema |
-| Book (open) | `BookOpen` | Sidebar schema |
 
 ---
 
@@ -185,7 +182,5 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 
 1. If the concept is already in this guide, reuse its icon.
 2. For a sidebar item, add the key to `icons.ts` and record it in this guide.
-3. For an overlay menu, an icon fits, within the limit of 3 per menu.
-4. For a static menu, strongly prefer text only: do not add an icon.
-5. For a concept that is truly new, add it to the right table above, and to `icons.ts` if the sidebar uses it.
-6. For the Android app, add the Lucide name to `ui/android/scripts/generate-lucide-icons.mjs` and run the script.
+3. For a concept that is truly new, add it to the right table above, and to `icons.ts` if the rail uses it.
+4. For the Android app, add the Lucide name to `ui/android/scripts/generate-lucide-icons.mjs` and run the script.

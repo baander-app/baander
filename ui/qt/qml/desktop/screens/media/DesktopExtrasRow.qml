@@ -147,7 +147,6 @@ Item {
                                 objectName: "extraPlayButton"
                                 text: extraCard.extra.resumes ? "Resume" : "Play"
                                 Accessible.name: text + ": " + extraCard.extra.label
-                                iconName: "play"
                                 size: "sm"
                                 variant: "secondary"
                                 onClicked: root.activate(extraCard.extra)

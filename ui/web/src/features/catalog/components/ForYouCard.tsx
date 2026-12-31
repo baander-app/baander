@@ -1,4 +1,5 @@
 import { Button } from '@/shared/components/ui/button'
+import { Music } from 'lucide-react'
 import styled from 'styled-components'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import type { ForYouSong } from '../hooks/use-for-you-view-model'
@@ -85,10 +86,7 @@ export function ForYouCard({ song }: ForYouCardProps) {
     >
       <CoverImageArea>
         <PlaceholderIcon>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="10" />
-            <circle cx="12" cy="12" r="3" />
-          </svg>
+          <Music size={24} strokeWidth={1.5} aria-hidden="true" />
         </PlaceholderIcon>
       </CoverImageArea>
       <CardInfo>

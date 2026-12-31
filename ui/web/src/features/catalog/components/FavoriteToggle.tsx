@@ -1,6 +1,14 @@
-import { Star } from 'lucide-react'
+import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { useLoveActions, type LoveKind } from '../hooks/use-love-actions'
+
+const ToggleButton = styled(Button)`
+  &[aria-pressed='true'],
+  &[aria-pressed='true']:hover {
+    background-color: var(--color-selected);
+    color: var(--color-foreground);
+  }
+`
 
 interface FavoriteButtonProps {
   love: Pick<ReturnType<typeof useLoveActions>, 'loved' | 'disabled' | 'toggle'>
@@ -14,7 +22,7 @@ interface FavoriteButtonProps {
  */
 export function FavoriteButton({ love, size = 'xs', className }: FavoriteButtonProps) {
   return (
-    <Button
+    <ToggleButton
       variant="ghost"
       size={size}
       className={className}
@@ -22,9 +30,8 @@ export function FavoriteButton({ love, size = 'xs', className }: FavoriteButtonP
       disabled={love.disabled}
       onClick={love.toggle}
     >
-      <Star size={14} fill={love.loved ? 'currentColor' : 'none'} aria-hidden />
       Favorite
-    </Button>
+    </ToggleButton>
   )
 }
 

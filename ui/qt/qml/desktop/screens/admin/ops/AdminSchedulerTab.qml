@@ -258,7 +258,6 @@ FocusScope {
                     text: "Create Job"
                     size: "sm"
                     variant: "primary"
-                    iconName: "plus"
                     onClicked: root.startCreate()
                 }
                 DesktopButton {
@@ -266,7 +265,6 @@ FocusScope {
                     text: "Refresh"
                     size: "sm"
                     variant: "ghost"
-                    iconName: "refresh"
                     onClicked: root.refreshAll()
                 }
             }

@@ -16,7 +16,6 @@ FocusScope {
     property string routeName: ""
     property string title: ""
     property string subtitle: ""
-    property string iconName: "admin"
     property var client: typeof desktopClient !== "undefined" ? desktopClient : null
     property var auth: null
     property bool requiresSuperAdmin: false
@@ -67,18 +66,9 @@ FocusScope {
         anchors.top: parent.top
         height: DesktopTheme.scaled(72)
 
-        DesktopIcon {
-            anchors.left: parent.left
-            anchors.leftMargin: 24
-            anchors.verticalCenter: parent.verticalCenter
-            name: root.iconName
-            size: 18
-            tone: "muted"
-        }
-
         Column {
             anchors.left: parent.left
-            anchors.leftMargin: 54
+            anchors.leftMargin: 24
             anchors.right: parent.right
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
@@ -130,7 +120,6 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 460)
         visible: !root.allowed
-        iconName: "shield"
         title: root.denialTitle
         description: root.requiresSuperAdmin
             ? "This administration page is available to super administrators only."

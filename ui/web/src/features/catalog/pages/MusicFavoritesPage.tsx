@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import styled from 'styled-components'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   useGetLovedAlbums,
   useGetLovedArtists,
@@ -140,13 +139,11 @@ function FavoritesList({ label, loading, failed, retry, meta, emptyText, onPage,
       {meta.last_page > 1 && (
         <Pages aria-label={`Favorite ${label} pages`}>
           <Button variant="ghost" size="sm" disabled={meta.current_page <= 1} onClick={() => onPage(meta.current_page - 1)}>
-            <ChevronLeft size={14} />
             Previous
           </Button>
           <PageInfo>{meta.current_page} / {meta.last_page}</PageInfo>
           <Button variant="ghost" size="sm" disabled={meta.current_page >= meta.last_page} onClick={() => onPage(meta.current_page + 1)}>
             Next
-            <ChevronRight size={14} />
           </Button>
         </Pages>
       )}

@@ -624,7 +624,7 @@ TestCase {
 
         for (const name of ["movieTmdbLink", "movieImdbLink"]) {
             const link = findChild(page, name);
-            compare(left(link.icon), left(link.parent), name);
+            compare(left(link.label), left(link.parent), name);
         }
         compare(left(findChild(page, "movieDetailsToggle").icon), left(page.details));
     }

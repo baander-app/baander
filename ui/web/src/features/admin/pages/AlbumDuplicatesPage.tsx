@@ -5,7 +5,6 @@ import { useSearchParams } from 'react-router-dom'
 import { Button } from '@/shared/components/ui/button'
 import { useAlbumDuplicates } from '../hooks/use-album-duplicates'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
-import { Layers, Copy, CheckCircle2 } from 'lucide-react'
 import { DuplicateGroupCard } from '../components/media/DuplicateGroupCard'
 
 const Container = styled.div`
@@ -97,29 +96,19 @@ const EmptyCard = styled.div`
   text-align: center;
 `
 
-const EmptyIcon = styled(CheckCircle2)`
-  margin: 0 auto;
-  color: var(--color-muted-foreground);
-  margin-bottom: 0.75rem;
-`
-
 const EmptyText = styled.p`
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
 
-function StatCardEl({ label, value, sub, icon: Icon }: {
+function StatCardEl({ label, value, sub }: {
   label: string
   value: React.ReactNode
   sub?: string
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
 }) {
   return (
     <StatCardWrapper>
-      <StatCardHeader>
-        <Icon size={15} strokeWidth={1.5} />
-        <StatCardLabel>{label}</StatCardLabel>
-      </StatCardHeader>
+      <StatCardLabel>{label}</StatCardLabel>
       <StatCardValue>{value}</StatCardValue>
       {sub && <StatCardSub>{sub}</StatCardSub>}
     </StatCardWrapper>
@@ -136,15 +125,9 @@ const StatCardWrapper = styled.div`
   padding: 1rem;
 `
 
-const StatCardHeader = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--color-muted-foreground);
-`
-
 const StatCardLabel = styled.span`
   ${textRole('label')}
+  color: var(--color-muted-foreground);
 `
 
 const StatCardValue = styled.div`
@@ -227,18 +210,16 @@ export function AlbumDuplicatesPage() {
         <>
           {/* Stats */}
           <StatsGrid>
-            <StatCardEl label="Duplicate Groups" value={totalDuplicates} icon={Layers} />
+            <StatCardEl label="Duplicate Groups" value={totalDuplicates} />
             <StatCardEl
               label="Albums Affected"
               value={totalAlbumsAffected}
               sub={totalDuplicates > 0 ? `Across ${totalDuplicates} groups` : undefined}
-              icon={Copy}
             />
             <StatCardEl
               label="Status"
               value={totalDuplicates === 0 ? 'Clean' : 'Action Needed'}
               sub={totalDuplicates === 0 ? 'No duplicates found' : 'Review duplicates below'}
-              icon={CheckCircle2}
             />
           </StatsGrid>
 
@@ -256,7 +237,6 @@ export function AlbumDuplicatesPage() {
             </DuplicateStack>
           ) : (
             <EmptyCard>
-              <EmptyIcon size={32} strokeWidth={1.5} />
               <EmptyText>No duplicate albums found.</EmptyText>
             </EmptyCard>
           )}

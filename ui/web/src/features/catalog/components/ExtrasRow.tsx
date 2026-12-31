@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Play } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { ProgressBar } from '@/shared/components/progress-bar'
@@ -150,7 +149,6 @@ export function ExtrasRow({ extras, onPlay }: ExtrasRowProps) {
             duration: extra.duration,
           })}
         >
-          <Play size={16} aria-hidden="true" />
           {action}
         </Action>
         {hasDownloadBridge() ? <ExtraDownloadActions extra={extra} title={title} /> : null}

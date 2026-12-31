@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { MoreHorizontal, Play, Pause, Trash2, Zap, Ban, CheckCircle } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 
 export function RowActions({
   job,
@@ -44,30 +44,30 @@ export function RowActions({
         </DropdownMenuItem>
         {job.status === 'active' && (
           <DropdownMenuItem onSelect={() => pauseJob.mutate(job.publicId)}>
-            <Pause size={14} /> Pause
+            Pause
           </DropdownMenuItem>
         )}
         {job.status === 'paused' && (
           <DropdownMenuItem onSelect={() => resumeJob.mutate(job.publicId)}>
-            <Play size={14} /> Resume
+            Resume
           </DropdownMenuItem>
         )}
         {(job.status === 'active' || job.status === 'paused') && (
           <DropdownMenuItem onSelect={() => disableJob.mutate(job.publicId)}>
-            <Ban size={14} /> Disable
+            Disable
           </DropdownMenuItem>
         )}
         {job.status === 'disabled' && (
           <DropdownMenuItem onSelect={() => enableJob.mutate(job.publicId)}>
-            <CheckCircle size={14} /> Enable
+            Enable
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => triggerJob.mutate(job.publicId)}>
-          <Zap size={14} /> Trigger Now
+          Trigger Now
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-          <Trash2 size={14} /> Delete
+          Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -16,7 +16,6 @@ Flow {
         id: playButton
         objectName: "detailsPlay"
         text: root.actions.playText
-        iconName: root.actions.playIcon
         variant: "primary"
         onClicked: root.actions.play()
     }

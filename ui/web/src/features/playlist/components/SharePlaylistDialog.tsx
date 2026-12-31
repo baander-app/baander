@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios'
 import { useDeletePlaylistRemoveCollaborator, usePatchPlaylistUpdate, usePutPlaylistAddCollaborator } from '@/features/playlist/hooks/use-playlist-mutations'
 import { useState } from 'react'
 import styled from 'styled-components'
-import { Copy, Share2, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useGetPlaylistShow } from '@/shared/api-client/gen/endpoints'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
@@ -129,7 +129,7 @@ export function SharePlaylistDialog({ playlistPublicId }: SharePlaylistDialogPro
     <Dialog>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          <Share2 size={14} /> Share
+          Share
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -250,7 +250,7 @@ function SharePlaylistForm({ playlistPublicId }: SharePlaylistDialogProps) {
         <PublicIdRow>
           <PublicId>{playlist.ownerPublicId}</PublicId>
           <Button type="button" variant="outline" size="sm" aria-label="Copy your public id" onClick={copyOwnPublicId}>
-            <Copy size={14} /> Copy
+            Copy
           </Button>
         </PublicIdRow>
         <CopyStatus aria-live="polite">

@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { useScheduledJobs } from '../hooks/use-scheduler-admin'
 import type { ScheduledJob } from '../api/scheduler-admin-api'
 import { Button } from '@/shared/components/ui/button'
-import { Plus } from 'lucide-react'
 import { StatusBadge } from '../components/scheduler/StatusBadge'
 import { RowActions } from '../components/scheduler/RowActions'
 import { CreateJobDialog } from '../components/scheduler/CreateJobDialog'
@@ -142,7 +141,7 @@ export function SchedulerPage() {
       {/* Header */}
       <HeaderRow>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          <Plus size={14} /> Create Job
+          Create Job
         </Button>
       </HeaderRow>
 

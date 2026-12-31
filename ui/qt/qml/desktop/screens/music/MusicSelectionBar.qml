@@ -10,7 +10,7 @@ Rectangle {
     required property var selection
     /** The room that the list leaves for it. */
     readonly property real room: root.visible ? root.height + 12 : 0
-    readonly property bool compact: root.width < DesktopTheme.scaled(720)
+    readonly property bool compact: root.width < DesktopTheme.scaled(660)
 
     visible: root.selection.several
     implicitHeight: DesktopTheme.scaled(44)
@@ -31,10 +31,13 @@ Rectangle {
 
     DesktopAnnouncement { item: root; text: root.selection.text + " selected"; urgent: false }
 
+    /** A word. In a compact bar, which has no room for the words, the `symbol` stands for it. */
     component Action: DesktopButton {
+        property string symbol: ""
         size: "sm"
         variant: "ghost"
         iconOnly: root.compact
+        iconName: root.compact ? symbol : ""
         anchors.verticalCenter: parent.verticalCenter
 
         DesktopTooltip {
@@ -70,7 +73,7 @@ Rectangle {
         Action {
             objectName: "musicSelectionPlay"
             text: "Play"
-            iconName: "play"
+            symbol: "play"
             enabled: root.selection.playable
             onClicked: MusicSongActions.play(root.selection, root.selection.songs())
         }
@@ -78,7 +81,7 @@ Rectangle {
         Action {
             objectName: "musicSelectionQueue"
             text: "Add to queue"
-            iconName: "queue"
+            symbol: "queue"
             enabled: root.selection.playable
             onClicked: MusicSongActions.queue(root.selection, root.selection.songs(), "last")
         }
@@ -86,14 +89,14 @@ Rectangle {
         Action {
             objectName: "musicSelectionPlaylist"
             text: "Add to playlist"
-            iconName: "playlists"
+            symbol: "plus"
             onClicked: root.selection.choosePlaylist()
         }
 
         Action {
             objectName: "musicSelectionFavorite"
             text: root.selection.favorites ? "Remove from Favorites" : "Favorite"
-            iconName: "favorites"
+            symbol: "favorites"
             onClicked: MusicSongActions.setFavorite(root.selection, root.selection.songs(), !root.selection.favorites)
         }
 
@@ -101,7 +104,7 @@ Rectangle {
             objectName: "musicSelectionRemove"
             visible: root.selection.removable
             text: "Remove"
-            iconName: "trash"
+            symbol: "trash"
             onClicked: root.selection.remove()
         }
 

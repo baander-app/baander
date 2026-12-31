@@ -154,32 +154,16 @@ Item {
                     border.width: 1
                 }
 
-                Row {
+                DesktopText {
                     id: toastContent
                     x: 12
                     anchors.verticalCenter: parent.verticalCenter
                     width: actionButton.x - 8 - x
-                    spacing: 8
-
-                    DesktopIcon {
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: toastKind === "error" ? "error"
-                            : (toastKind === "warning" ? "warning"
-                                : (toastKind === "success" ? "check" : "info"))
-                        size: 16
-                        tone: toastKind === "error" ? "danger"
-                            : (toastKind === "warning" ? "warning"
-                                : (toastKind === "success" ? "success" : "info"))
-                    }
-
-                    DesktopText {
-                        width: Math.max(0, parent.width - 24)
-                        text: toastText
-                        typeRole: DesktopTheme.text.bodySm
-                        color: DesktopTheme.color.popoverForeground
-                        wrapMode: Text.WordWrap
-                        elide: Text.ElideNone
-                    }
+                    text: toastText
+                    typeRole: DesktopTheme.text.bodySm
+                    color: DesktopTheme.color.popoverForeground
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
 
                 DesktopButton {

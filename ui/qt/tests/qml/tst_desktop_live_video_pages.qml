@@ -476,7 +476,7 @@ TestCase {
 
     function test_a_failed_read_of_the_favorite_state_is_repeated() {
         const shell = open("/movies/movie-1", { "/api/user/movies/loved/state": { "movie-1": true } })
-        const entry = () => shell.page.menu.entries.find(item => item.icon === "favorites")
+        const entry = () => shell.page.menu.entries.find(item => ["favorite", "unfavorite"].includes(item.id))
         tryVerify(() => entry().label === "Remove from Favorites")
         shell.api.routes["/api/user/movies/loved/state"] = refusal(503, "The server is busy.")
         change(shell, ["activity"])

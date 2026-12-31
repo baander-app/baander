@@ -1,6 +1,5 @@
 import type { FormEvent, ReactNode, Ref } from 'react'
 import styled from 'styled-components'
-import { Search } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -80,7 +79,6 @@ export function DirectorBrowseLayout({
         <SearchForm onSubmit={submit} role="search" aria-label={searchLabel}>
           <Input key={query} name="q" defaultValue={query} aria-label={searchLabel} placeholder={searchField} />
           <Button type="submit" variant="secondary">
-            <Search size={16} aria-hidden="true" />
             Search
           </Button>
         </SearchForm>

@@ -7,7 +7,6 @@ import { textRole } from '@/shared/theme'
 import { type AdminUser } from '../../api/user-admin-api'
 import { useAssignRoles } from '../../hooks/use-users'
 import { Button } from '@/shared/components/ui/button'
-import { ShieldAlert } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -45,9 +44,6 @@ const RoleName = styled.span`
 const WarningText = styled.span`
   ${textRole('caption')}
   color: var(--color-warning);
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
 `
 
 const HintText = styled.span`
@@ -143,9 +139,7 @@ export function AssignRolesDialog({ user, open, onOpenChange }: { user: AdminUse
                   />
                   <RoleName>{role.replace('ROLE_', '')}</RoleName>
                   {role === 'ROLE_SUPER_ADMIN' && roles.includes('ROLE_SUPER_ADMIN') && (
-                    <WarningText>
-                      <ShieldAlert size={12} /> Grants full system access
-                    </WarningText>
+                    <WarningText>Grants full system access</WarningText>
                   )}
                   {isUser && <HintText>(always assigned)</HintText>}
                 </RoleLabel>

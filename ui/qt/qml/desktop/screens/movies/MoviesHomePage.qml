@@ -104,7 +104,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "moviesFavoritesLink"
                     text: "Favorites"
-                    iconName: "favorites"
                     variant: "ghost"
                     size: "sm"
                     onClicked: root.navigate("/movies/favorites")
@@ -113,7 +112,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "moviesRecentLink"
                     text: "Recently Watched"
-                    iconName: "clock"
                     variant: "ghost"
                     size: "sm"
                     onClicked: root.navigate("/movies/recent")
@@ -122,7 +120,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "moviesBrowseLink"
                     text: "Browse all movies"
-                    iconName: "browse"
                     variant: "secondary"
                     size: "sm"
                     onClicked: root.navigate("/movies/browse")
@@ -231,7 +228,6 @@ FocusScope {
                         DesktopButton {
                             objectName: "moviesFeaturedPlay"
                             text: featuredMenu.resumable ? "Resume" : "Play"
-                            iconName: "play"
                             variant: "secondary"
                             size: "sm"
                             enabled: featuredMenu.playable
@@ -602,7 +598,6 @@ FocusScope {
                         delegate: DesktopMovieGroupTile {
                             width: 230
                             group: JSON.parse(model.json)
-                            iconName: "playlists"
                             positionKey: "collection:" + group.publicId
                             onActivated: root.navigate("/movies/collections/" + root.encode(group.publicId))
                         }

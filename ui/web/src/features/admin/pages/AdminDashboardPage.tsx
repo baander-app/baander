@@ -11,7 +11,6 @@ import { TrendSparkline } from '../components/dashboard/TrendSparkline'
 import { QuickActions } from '../components/dashboard/QuickActions'
 import { StatCard } from '@/shared/components/stat-card'
 import { formatBytes } from '@/shared/utils/format-human'
-import { Activity, AlertTriangle, HardDrive, ArrowRight } from 'lucide-react'
 
 const Container = styled.div`
   display: flex;
@@ -83,28 +82,14 @@ const AnomalyCard = styled(Link)<{ $warning?: boolean }>`
 
 AnomalyCard.defaultProps = { $warning: false }
 
-const CardHeader = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-`
-
-const CardTitle = styled.span`
+const CardTitle = styled.div`
   ${textRole('body')}
   font-weight: 500;
 `
 
-const CardArrow = styled(ArrowRight)`
-  margin-left: auto;
-  color: transparent;
-  transition: color var(--duration-hover) ease-out;
-  ${AnomalyCard}:hover & {
-    color: var(--color-muted-foreground);
-  }
-`
-
-const CardValue = styled.div`
+const CardValue = styled.div<{ $warning?: boolean }>`
   margin-top: 0.5rem;
+  ${({ $warning }) => $warning && css`color: var(--color-warning);`}
 
   span {
     ${textRole('subtitle')}
@@ -186,31 +171,19 @@ export function AdminDashboardPage() {
         <SectionTitle>Anomalies</SectionTitle>
         <AnomalyGrid>
           <AnomalyCard to="/admin/media?tab=transcode" $warning={failedCount > 0}>
-            <CardHeader>
-              <Activity size={15} strokeWidth={1.5} style={{ color: failedCount > 0 ? 'var(--color-warning)' : 'var(--color-muted-foreground)' }} />
-              <CardTitle>Failed Transcodes</CardTitle>
-              <CardArrow size={14} />
-            </CardHeader>
-            <CardValue><span>{failedCount}</span></CardValue>
+            <CardTitle>Failed Transcodes</CardTitle>
+            <CardValue $warning={failedCount > 0}><span>{failedCount}</span></CardValue>
             <CardDesc>{failedCount > 0 ? `${failedCount} failed session(s)` : 'No failed sessions'}</CardDesc>
           </AnomalyCard>
 
           <AnomalyCard to="/admin/analytics?tab=recommendations" $warning={staleRecs}>
-            <CardHeader>
-              <AlertTriangle size={15} strokeWidth={1.5} style={{ color: staleRecs ? 'var(--color-warning)' : 'var(--color-muted-foreground)' }} />
-              <CardTitle>Recommendations</CardTitle>
-              <CardArrow size={14} />
-            </CardHeader>
-            <CardValue><span>{freshness ? (staleRecs ? 'Stale' : 'Fresh') : '—'}</span></CardValue>
+            <CardTitle>Recommendations</CardTitle>
+            <CardValue $warning={staleRecs}><span>{freshness ? (staleRecs ? 'Stale' : 'Fresh') : '—'}</span></CardValue>
             <CardDesc>{freshness?.avg_age_seconds != null ? `Avg age: ${Math.round(freshness.avg_age_seconds / 3600)}h` : 'Loading...'}</CardDesc>
           </AnomalyCard>
 
           <AnomalyCard to="/admin/media">
-            <CardHeader>
-              <HardDrive size={15} strokeWidth={1.5} style={{ color: 'var(--color-muted-foreground)' }} />
-              <CardTitle>Storage</CardTitle>
-              <CardArrow size={14} />
-            </CardHeader>
+            <CardTitle>Storage</CardTitle>
             <CardValue><span>{storageStats?.totalSize != null ? formatBytes(storageStats.totalSize) : '—'}</span></CardValue>
             <CardDesc>{storageStats?.totalImages != null ? `${storageStats.totalImages.toLocaleString()} images` : 'Loading...'}</CardDesc>
           </AnomalyCard>

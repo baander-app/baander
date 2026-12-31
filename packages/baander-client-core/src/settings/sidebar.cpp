@@ -28,17 +28,17 @@ Json musicSidebar()
     return Json::array({
         section("music-quick-jump", "Quick Jump", "navigation", {
             page("music-home", "Home", "home", "/music"),
-            page("music-browse", "Browse", "browse", "/music/browse"),
+            page("music-browse", "Browse", "compass", "/music/browse"),
         }),
         section("music-library", "Library", "navigation", {
-            page("music-albums", "Albums", "albums", "/music/albums"),
-            page("music-artists", "Artists", "artists", "/music/artists"),
-            page("music-songs", "Songs", "songs", "/music/songs"),
-            page("music-genres", "Genres", "genres", "/music/genres"),
+            page("music-albums", "Albums", "disc", "/music/albums"),
+            page("music-artists", "Artists", "user-round", "/music/artists"),
+            page("music-songs", "Songs", "audio-lines", "/music/songs"),
+            page("music-genres", "Genres", "tag", "/music/genres"),
         }),
         section("music-collections", "Collections", "navigation", {
-            page("music-playlists", "Playlists", "playlists", "/music/playlists"),
-            page("music-favorites", "Favorites", "favorites", "/music/favorites"),
+            page("music-playlists", "Playlists", "list-music", "/music/playlists"),
+            page("music-favorites", "Favorites", "star", "/music/favorites"),
         }),
         section("music-discover", "Discover", "navigation", {
             page("music-radio", "Radio", "radio", "/music/radio"),
@@ -51,17 +51,17 @@ Json moviesSidebar()
     return Json::array({
         section("movies-quick-jump", "Quick Jump", "navigation", {
             page("movies-home", "Home", "home", "/movies"),
-            page("movies-browse", "Browse", "browse", "/movies/browse"),
+            page("movies-browse", "Browse", "compass", "/movies/browse"),
         }),
         section("movies-library", "Library", "navigation", {
-            page("movies-items", "All Movies", "browse", "/movies/browse"),
-            page("movies-people", "People", "artists", "/movies/people"),
-            page("movies-directors", "Directors", "artists", "/movies/directors"),
-            page("movies-genres", "Genres", "genres", "/movies/genres"),
+            page("movies-items", "All Movies", "layout-grid", "/movies/browse"),
+            page("movies-people", "People", "user-round", "/movies/people"),
+            page("movies-directors", "Directors", "clapperboard", "/movies/directors"),
+            page("movies-genres", "Genres", "tag", "/movies/genres"),
         }),
         section("movies-collections", "Collections", "navigation", {
-            page("movies-collections-page", "Collections", "playlists", "/movies/collections"),
-            page("movies-favorites", "Favorites", "favorites", "/movies/favorites"),
+            page("movies-collections-page", "Collections", "library", "/movies/collections"),
+            page("movies-favorites", "Favorites", "star", "/movies/favorites"),
         }),
         section("movies-discover", "Discover", "navigation", {
             page("movies-recently-watched", "Recently Watched", "clock", "/movies/recent"),
@@ -74,10 +74,10 @@ Json tvSidebar()
     return Json::array({
         section("tv-quick-jump", "Quick Jump", "navigation", {
             page("tv-home", "Home", "home", "/tv"),
-            page("tv-browse", "Browse", "browse", "/tv/browse"),
+            page("tv-browse", "Browse", "compass", "/tv/browse"),
         }),
         section("tv-library", "Library", "navigation", {
-            page("tv-shows", "Shows", "browse", "/tv/shows"),
+            page("tv-shows", "Shows", "layout-grid", "/tv/shows"),
         }),
     });
 }
@@ -89,7 +89,7 @@ Json readingSidebar()
             page("ebooks-home", "Home", "home", "/reading"),
         }),
         section("ebooks-library", "Library", "navigation", {
-            page("ebooks-publications", "All Titles", "book-open", "/reading/publications"),
+            page("ebooks-publications", "All Titles", "layout-grid", "/reading/publications"),
             page("ebooks-bookmarks", "Bookmarks", "bookmark", "/reading/bookmarks"),
         }),
     });
@@ -102,8 +102,8 @@ Json audiobooksSidebar()
             page("audiobooks-home", "Home", "home", "/audiobooks"),
         }),
         section("audiobooks-library", "Library", "navigation", {
-            page("audiobooks-books", "All Audiobooks", "book", "/audiobooks/books"),
-            page("audiobooks-authors", "Authors", "mic-2", "/audiobooks/authors"),
+            page("audiobooks-books", "All Audiobooks", "layout-grid", "/audiobooks/books"),
+            page("audiobooks-authors", "Authors", "user-round", "/audiobooks/authors"),
             page("audiobooks-series", "Series", "layers", "/audiobooks/series"),
         }),
     });
@@ -116,7 +116,7 @@ Json podcastsSidebar()
             page("podcasts-home", "Home", "home", "/podcasts"),
         }),
         section("podcasts-library", "Library", "navigation", {
-            page("podcasts-shows", "All Shows", "podcast", "/podcasts/shows"),
+            page("podcasts-shows", "All Shows", "layout-grid", "/podcasts/shows"),
         }),
     });
 }
@@ -145,7 +145,7 @@ Json librariesSection(const Json &libraries)
     Json items = Json::array();
     for (const Json &library : libraries.items()) {
         const std::string id = library["publicId"].string();
-        Json item = page(id.c_str(), library["name"].string().c_str(), "tv", ("/tv/shows?library=" + percentEncoded(id)).c_str());
+        Json item = page(id.c_str(), library["name"].string().c_str(), "folder", ("/tv/shows?library=" + percentEncoded(id)).c_str());
         item.member("config").set("library", id);
         items.append(std::move(item));
     }

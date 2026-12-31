@@ -1,4 +1,3 @@
-import { Gauge } from 'lucide-react'
 import styled from 'styled-components'
 import { SpeedControl } from '@/features/player/components/SpeedControl'
 import { useSpokenStore } from '@/features/player/stores/spoken-store'
@@ -57,7 +56,6 @@ export function ShowSpeed({ show: { publicId, choice } }: { show: ShowDetail }) 
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm">
-          <Gauge size={14} aria-hidden="true" />
           {t('player.spoken.speed.hint', { rate: speed })}
         </Button>
       </PopoverTrigger>

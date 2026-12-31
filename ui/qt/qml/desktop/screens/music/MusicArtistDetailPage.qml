@@ -118,7 +118,6 @@ FocusScope {
             id: playButton
             objectName: "musicArtistPlay"
             text: "Play"
-            iconName: "play"
             size: "sm"
             variant: "primary"
             onClicked: headerMenu.play("artist", page.artist)
@@ -128,7 +127,6 @@ FocusScope {
             id: shuffleButton
             objectName: "musicArtistShuffle"
             text: "Shuffle"
-            iconName: "shuffle"
             size: "sm"
             variant: "secondary"
             onClicked: headerMenu.play("artist", page.artist, true)

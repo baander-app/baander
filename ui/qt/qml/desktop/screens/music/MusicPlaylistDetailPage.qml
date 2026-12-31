@@ -246,7 +246,6 @@ FocusScope {
                 id: playButton
                 objectName: "musicPlaylistPlay"
                 text: "Play all"
-                iconName: "play"
                 size: "sm"
                 variant: "primary"
                 visible: page.playlist.playable === true
@@ -258,7 +257,6 @@ FocusScope {
                 objectName: "musicPlaylistAddSong"
                 visible: page.canEditSongs
                 text: "Add song"
-                iconName: "plus"
                 size: "sm"
                 variant: "secondary"
                 enabled: !page.mutationBusy
@@ -270,7 +268,6 @@ FocusScope {
                 objectName: "musicPlaylistShare"
                 visible: page.isOwner
                 text: "Share"
-                iconName: "users"
                 size: "sm"
                 variant: "ghost"
                 enabled: !page.mutationBusy
@@ -375,7 +372,6 @@ FocusScope {
         parent: contentScroll
         anchors.fill: parent
         visible: page.songs.length === 0
-        iconName: page.isSmart ? "sparkles" : "playlists"
         title: page.isSmart ? "This smart playlist has no matching songs yet" : "This playlist has no songs yet"
         description: page.isSmart ? "Its songs come from its rules. New ones that match appear by themselves."
             : page.canEditSongs ? "Add one here, or drag songs from any list onto this playlist." : ""

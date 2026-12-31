@@ -18,7 +18,7 @@ import type { AlbumSummary } from '@/features/catalog/types'
 import type { RadioStation } from '@/features/radio/api/radio-api'
 import { useRadioPlayback } from '@/features/radio/hooks/use-radio-playback'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
-import { Radio } from 'lucide-react'
+import { Music, Radio } from 'lucide-react'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -246,10 +246,7 @@ function AlbumCard({ album }: { album: AlbumSummary }) {
           <img src={src} alt={album.title} loading="lazy" />
         ) : (
           <PlaceholderIcon>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Music size={24} strokeWidth={1.5} aria-hidden="true" />
           </PlaceholderIcon>
         )}
       </CoverImageArea>
@@ -296,10 +293,7 @@ function RecentlyPlayedCard({ item }: { item: RecentItem }) {
           <img src={src} alt={item.albumTitle ?? ''} loading="lazy" />
         ) : (
           <PlaceholderIcon>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
+            <Music size={24} strokeWidth={1.5} aria-hidden="true" />
           </PlaceholderIcon>
         )}
       </CoverImageArea>
@@ -332,11 +326,7 @@ function PlaylistCard({ playlist }: { playlist: PlaylistItem }) {
       onClick={() => setSelectedItem({ type: 'playlist', publicId: playlist.publicId })}
     >
       <PlaylistIconBox>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M9 18V5l12-2v13" />
-          <circle cx="6" cy="18" r="3" />
-          <circle cx="18" cy="16" r="3" />
-        </svg>
+        <Music size={16} strokeWidth={1.5} aria-hidden="true" />
       </PlaylistIconBox>
       <PlaylistInfo>
         <PlaylistTitle textRole="body-sm" text={playlist.name} />
@@ -367,7 +357,7 @@ function RadioStationCard({ station }: { station: RadioStation }) {
           <img src={station.logo} alt="" loading="lazy" />
         ) : (
           <PlaceholderIcon>
-            <Radio size="24" />
+            <Radio size={24} strokeWidth={1.5} aria-hidden="true" />
           </PlaceholderIcon>
         )}
       </CoverImageArea>
@@ -534,13 +524,6 @@ export function HomePage() {
 function EmptyHomeState() {
   return (
     <EmptyContainer>
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 30%, transparent)' }}>
-        <path d="M3 9l9-7 9 7v11" />
-        <path d="M9 21V9" />
-        <circle cx="18" cy="6" r="3" />
-        <circle cx="6" cy="18" r="3" />
-        <circle cx="18" cy="18" r="3" />
-      </svg>
       <EmptyText>Your library is empty</EmptyText>
       <EmptySubText>Add your music library to get started</EmptySubText>
     </EmptyContainer>

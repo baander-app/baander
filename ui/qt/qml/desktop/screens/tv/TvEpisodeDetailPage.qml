@@ -247,7 +247,6 @@ FocusScope {
                                 id: playButtonItem
                                 objectName: "episodePlayButton"
                                 text: root.resumable ? "Resume" : "Play"
-                                iconName: "play"
                                 variant: "primary"
                                 size: "md"
                                 enabled: videoMenu.playable
@@ -258,7 +257,6 @@ FocusScope {
                                 id: watchedButtonItem
                                 objectName: "episodeWatchedButton"
                                 text: root.isWatched ? "Mark as unwatched" : "Mark as watched"
-                                iconName: root.isWatched ? "close" : "check"
                                 variant: "secondary"
                                 size: "md"
                                 enabled: !videoMenu.busy
@@ -269,7 +267,6 @@ FocusScope {
                                 objectName: "episodeDownloadButton"
                                 visible: videoMenu.download.available
                                 text: "Download…"
-                                iconName: "download"
                                 variant: "secondary"
                                 size: "md"
                                 onClicked: videoMenu.trigger("download")

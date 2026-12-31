@@ -16,7 +16,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import { Eye, MoreHorizontal, ShieldAlert, Trash2, KeyRound, UserCog } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import { DownloadMaxActiveItem } from './DownloadMaxActiveItem'
 import { DownloadMaxQualityItem } from './DownloadMaxQualityItem'
 import { DownloadPermissionItem } from './DownloadPermissionItem'
@@ -71,16 +71,16 @@ export function UserRowActions({
         {canManage ? (
           <>
             <DropdownMenuItem onSelect={onEdit}>
-              <UserCog size={14} /> {t('admin.users.actions.edit')}
+              {t('admin.users.actions.edit')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onAssignRoles}>
-              <ShieldAlert size={14} /> {t('admin.users.actions.assignRoles')}
+              {t('admin.users.actions.assignRoles')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => onLibraryAccess(triggerRef.current)}>
               {t('admin.users.actions.libraryAccess')}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={onResetPassword}>
-              <KeyRound size={14} /> {t('admin.users.actions.resetPassword')}
+              {t('admin.users.actions.resetPassword')}
             </DropdownMenuItem>
             {user.guest ? (
               <>
@@ -111,12 +111,12 @@ export function UserRowActions({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 size={14} /> {t('admin.users.actions.delete')}
+              {t('admin.users.actions.delete')}
             </DropdownMenuItem>
           </>
         ) : (
           <DropdownMenuItem onSelect={onEdit}>
-            <Eye size={14} /> {t('admin.users.actions.view')}
+            {t('admin.users.actions.view')}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

@@ -5,7 +5,7 @@ import Baander.Desktop.Components
 /**
  * Web-like left navigation sidebar: logo, global search, media-type switcher, navigation from the
  * default or saved sidebar per media type, the items played last, and a footer with the pinned links
- * and the notifications bell. Collapsed, it is a rail that shows every entry as an icon.
+ * and the notifications bell. Its entries are words. Collapsed, it is a rail that shows each of them as an icon.
  */
 Rectangle {
     id: root
@@ -33,7 +33,7 @@ Rectangle {
     readonly property var adminSectionItems: {
         const items = [
             { id: "admin-overview", type: "page_link", label: "Overview", icon: "home", config: { route: "/admin" } },
-            { id: "admin-library", type: "page_link", label: "Library", icon: "albums", config: { route: "/admin/library" } },
+            { id: "admin-library", type: "page_link", label: "Library", icon: "folder", config: { route: "/admin/library" } },
             { id: "admin-security", type: "page_link", label: "Security", icon: "shield", config: { route: "/admin/security" } },
             { id: "admin-media", type: "page_link", label: "Media", icon: "movies", config: { route: "/admin/media" } },
             { id: "admin-radio", type: "page_link", label: "Radio", icon: "radio", config: { route: "/admin/radio" } },
@@ -105,7 +105,7 @@ Rectangle {
         color: DesktopTheme.color.border
     }
 
-    /** A place to go, with the fill while the window shows it. The rail has its icon alone. */
+    /** A place to go, with the fill while the window shows it: its word, or in the rail its icon. */
     component Entry: DesktopButton {
         id: entryItem
         property bool current: false
@@ -122,7 +122,7 @@ Rectangle {
         fontWeightOverride: entryItem.current ? DesktopTheme.font.weightSemiBold : DesktopTheme.font.weightRegular
         foregroundOverride: entryItem.current ? null
             : (entryItem.hovered ? DesktopTheme.color.foreground : DesktopTheme.color.mutedForeground)
-        horizontalPaddingOverride: entryItem.rail ? -1 : 10
+        horizontalPaddingOverride: entryItem.rail ? -1 : 8
 
         Accessible.role: Accessible.Link
         // Qt has no state for the current page.
@@ -425,20 +425,11 @@ Rectangle {
                     onClicked: sidebarModel.reload()
                 }
 
-                DesktopIcon {
-                    visible: !root.collapsed
-                    x: 12
-                    y: 3
-                    name: "warning"
-                    size: 14
-                    tone: "warning"
-                }
-
                 Column {
                     id: noticeColumn
                     visible: !root.collapsed
-                    x: 34
-                    width: parent.width - 46
+                    x: 16
+                    width: parent.width - 2 * x
                     spacing: 4
 
                     DesktopText {
@@ -485,8 +476,8 @@ Rectangle {
                         height: DesktopTheme.scaled(24)
 
                         DesktopText {
-                            x: 12
-                            width: Math.max(0, parent.width - 24)
+                            x: 16
+                            width: Math.max(0, parent.width - 2 * x)
                             anchors.verticalCenter: parent.verticalCenter
                             text: String(section.label || "").toUpperCase()
                             typeRole: DesktopTheme.text.label
@@ -503,7 +494,7 @@ Rectangle {
                             readonly property var entry: modelData
                             readonly property string entryRoute: sidebarModel.routeForItem(entry)
                             readonly property string entryLabel: String(entry.label || "")
-                            readonly property string entryIcon: sidebarModel.displayIcon(entry.icon)
+                            readonly property string entryIcon: sidebarModel.iconFor(entry)
                             readonly property string entryId: entry.id !== undefined ? String(entry.id) : entryRoute
                             readonly property bool opensPanel: entry.type === "panel_action"
                             objectName: "desktopNavItem-" + (entryRoute.length > 0 ? entryRoute : entryId)
@@ -513,7 +504,7 @@ Rectangle {
                             rail: root.collapsed
                             list: navScroll.flickableItem
                             current: root.activeNavEntry.place === sectionIndex + "/" + index
-                            iconName: entryIcon
+                            iconName: root.collapsed ? entryIcon : ""
                             text: entryLabel
                             enabled: !opensPanel || (entry.config && entry.config.tab !== undefined)
                             Accessible.role: opensPanel ? Accessible.Button : Accessible.Link
@@ -582,7 +573,6 @@ Rectangle {
                     delegate: Entry {
                         readonly property var entry: modelData
                         objectName: "desktopFooter-" + entry.key
-                        horizontalPaddingOverride: root.collapsed ? -1 : 8
                         // As wide as the current entry is, so that nothing beside it moves.
                         width: root.collapsed ? footerRow.width : Math.ceil(currentLabel.implicitWidth) + 2 * horizontalPadding
                         height: root.collapsed ? 28 : footerRow.height

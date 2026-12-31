@@ -68,6 +68,5 @@ FocusScope {
         visible: root.state === "empty"
         title: root.emptyTitle
         description: root.emptyDescription
-        iconName: "music"
     }
 }

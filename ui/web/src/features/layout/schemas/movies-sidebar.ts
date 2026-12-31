@@ -10,7 +10,7 @@ export const moviesSidebar: MediaSidebarSchema = {
       type: 'navigation',
       items: [
         { id: 'movies-home', type: 'page_link', label: 'Home', icon: 'home', config: { route: '/movies' } },
-        { id: 'movies-browse', type: 'page_link', label: 'Browse', icon: '_disc', config: { route: '/movies/browse' } },
+        { id: 'movies-browse', type: 'page_link', label: 'Browse', icon: 'compass', config: { route: '/movies/browse' } },
       ],
     },
     {
@@ -18,9 +18,9 @@ export const moviesSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'movies-items', type: 'page_link', label: 'All Movies', icon: '_disc', config: { route: '/movies/browse' } },
-        { id: 'movies-people', type: 'page_link', label: 'People', icon: 'mic-2', config: { route: '/movies/people' } },
-        { id: 'movies-directors', type: 'page_link', label: 'Directors', icon: 'mic-2', config: { route: '/movies/directors' } },
+        { id: 'movies-items', type: 'page_link', label: 'All Movies', icon: 'layout-grid', config: { route: '/movies/browse' } },
+        { id: 'movies-people', type: 'page_link', label: 'People', icon: 'user-round', config: { route: '/movies/people' } },
+        { id: 'movies-directors', type: 'page_link', label: 'Directors', icon: 'clapperboard', config: { route: '/movies/directors' } },
         { id: 'movies-genres', type: 'page_link', label: 'Genres', icon: 'tag', config: { route: '/movies/genres' } },
       ],
     },
@@ -29,7 +29,7 @@ export const moviesSidebar: MediaSidebarSchema = {
       label: 'Collections',
       type: 'navigation',
       items: [
-        { id: 'movies-collections-page', type: 'page_link', label: 'Collections', icon: 'list-music', config: { route: '/movies/collections' } },
+        { id: 'movies-collections-page', type: 'page_link', label: 'Collections', icon: 'library', config: { route: '/movies/collections' } },
         { id: 'movies-favorites', type: 'page_link', label: 'Favorites', icon: 'star', config: { route: '/movies/favorites' } },
       ],
     },

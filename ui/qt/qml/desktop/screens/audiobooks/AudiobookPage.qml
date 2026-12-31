@@ -121,7 +121,6 @@ FocusScope {
             id: playButton
             objectName: "audiobookPlay"
             text: actions.playText
-            iconName: actions.playIcon
             size: "sm"
             variant: "primary"
             onClicked: actions.play()

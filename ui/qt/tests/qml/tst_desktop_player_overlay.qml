@@ -1546,7 +1546,6 @@ TestCase {
         mouseClick(overlay, 700, 400, Qt.RightButton);
         const menu = openedMenu(overlay);
         compare(menuLabels(menu), ["Pause", "Full screen", "Audio and subtitles", "Chapters", "Close"]);
-        verify(menu.model.filter(entry => entry.icon).length <= 3);
         wait(150);
         compare(overlay.chromeVisible, true);
         keyClick(Qt.Key_Escape);

@@ -197,7 +197,6 @@ FocusScope {
                         id: createButton
                         objectName: "createGenreButton"
                         text: "Create Genre"
-                        iconName: "plus"
                         size: "sm"
                         variant: "primary"
                         onClicked: root.openCreate()

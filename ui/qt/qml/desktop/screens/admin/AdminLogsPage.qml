@@ -14,7 +14,6 @@ OpsPage {
     routeName: "admin.logs"
     title: "Logs"
     subtitle: "Server logs, retained snapshots, live sampling and read-only SQL."
-    iconName: "admin"
     requiresSuperAdmin: true
 
     property bool following: true
@@ -321,7 +320,6 @@ OpsPage {
             text: root.following ? "Pause" : "Resume"
             size: "sm"
             variant: root.following ? "secondary" : "outline"
-            iconName: root.following ? "pause" : "play"
             enabled: !root.sqlMode
             onClicked: root.toggleFollowing()
         }
@@ -449,7 +447,6 @@ OpsPage {
                     text: "Reload history"
                     size: "sm"
                     variant: "ghost"
-                    iconName: "refresh"
                     onClicked: {
                         root.following = false
                         root.reloadHistory()

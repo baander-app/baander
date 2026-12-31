@@ -1,4 +1,4 @@
-import { ArrowUpDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import styled from 'styled-components'
 import {
   DropdownMenu,
@@ -31,8 +31,8 @@ export function SortSelect({ options, value, onChange }: SortSelectProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm">
-          <ArrowUpDown size={14} />
           {current?.label ?? 'Sort'}
+          <ChevronDown size={14} aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <StyledContent align="start">

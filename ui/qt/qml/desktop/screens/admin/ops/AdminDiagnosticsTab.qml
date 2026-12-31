@@ -86,7 +86,6 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 460)
         visible: !root.superAuthorized
-        iconName: "shield"
         title: "Super admin access required"
         description: "Server diagnostics are available to super administrators only."
     }
@@ -109,7 +108,6 @@ FocusScope {
                     text: "Refresh"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     onClicked: root.refreshAll()
                 }
                 DesktopButton {

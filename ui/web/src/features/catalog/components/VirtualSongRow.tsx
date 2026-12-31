@@ -1,6 +1,7 @@
 import styled, { css } from 'styled-components'
 import { memo } from 'react'
 import { Play } from 'lucide-react'
+import { PlayingMark } from '@/shared/components/playing-mark'
 import { formatDuration } from '@/shared/utils/format-duration'
 import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
@@ -147,7 +148,7 @@ export const VirtualSongRow = memo(function VirtualSongRow({
       {/* Index / play-on-hover / playing indicator */}
       <IndexCell>
         {isPlaying ? (
-          <Play size={10} fill="currentColor" style={{ marginLeft: 'auto', display: 'inline-block' }} />
+          <PlayingMark />
         ) : (
           index + 1
         )}

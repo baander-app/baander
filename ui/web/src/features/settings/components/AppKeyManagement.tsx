@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Copy, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 import styled from 'styled-components'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
@@ -15,7 +14,6 @@ import {
 } from '@/shared/components/ui/dialog'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/shared/components/ui/tooltip'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 import { useTranslation } from '@/shared/i18n'
 import { capturePrincipal, isCurrentOwnership, subscribeOwnership } from '@/shared/live/ownership'
@@ -212,17 +210,14 @@ export function AppKeyManagement() {
                       : t('settings.appKeys.lastUsed', { day: formatRelativeDay(key.lastUsedAt) })}
                   </Caption>
                 </KeyText>
-                <Hint text={t('settings.appKeys.revoke')}>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    style={{ flexShrink: 0, height: 28, width: 28 }}
-                    aria-label={t('settings.appKeys.revokeLabel', { name: key.name })}
-                    onClick={() => setRevoking(key)}
-                  >
-                    <Trash2 size={14} style={{ color: 'var(--color-muted-foreground)' }} />
-                  </Button>
-                </Hint>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={t('settings.appKeys.revokeLabel', { name: key.name })}
+                  onClick={() => setRevoking(key)}
+                >
+                  {t('settings.appKeys.revoke')}
+                </Button>
               </KeyRow>
             ))}
           </KeyList>
@@ -266,17 +261,6 @@ export function AppKeyManagement() {
   )
 }
 
-function Hint({ text, children }: { text: string, children: ReactNode }) {
-  return (
-    <TooltipProvider delayDuration={500}>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent>{text}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
 function NewKey({ created, onDone }: { created: CreatedAppKeyResource, onDone: () => void }) {
   const { t } = useTranslation()
   const email = useAuthStore(state => state.user?.email ?? '')
@@ -306,16 +290,13 @@ function NewKey({ created, onDone }: { created: CreatedAppKeyResource, onDone: (
             <EntryName>{entry.name}</EntryName>
             <EntryRow>
               <EntryValue translate="no">{entry.value}</EntryValue>
-              <Hint text={t('settings.appKeys.copy')}>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label={t('settings.appKeys.copyLabel', { entry: entry.name })}
-                  onClick={() => copy(entry.value)}
-                >
-                  <Copy size={14} />
-                </Button>
-              </Hint>
+              <Button
+                variant="outline"
+                aria-label={t('settings.appKeys.copyLabel', { entry: entry.name })}
+                onClick={() => copy(entry.value)}
+              >
+                {t('settings.appKeys.copy')}
+              </Button>
             </EntryRow>
           </div>
         ))}

@@ -73,7 +73,6 @@ Rectangle {
     component Place: DropArea {
         id: place
         property string label: ""
-        property string iconName: ""
         signal taken(var songs)
 
         x: 8
@@ -94,20 +93,11 @@ Rectangle {
             border.color: place.containsDrag ? DesktopTheme.color.ring : DesktopTheme.color.border
         }
 
-        DesktopIcon {
-            id: placeIcon
-            x: 10
-            anchors.verticalCenter: parent.verticalCenter
-            name: place.iconName
-            size: 14
-            color: place.containsDrag ? DesktopTheme.color.stateAccentText : DesktopTheme.color.mutedForeground
-        }
-
         DesktopText {
-            anchors.left: placeIcon.right
-            anchors.leftMargin: 8
+            anchors.left: parent.left
+            anchors.leftMargin: 10
             anchors.right: parent.right
-            anchors.rightMargin: 8
+            anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             text: place.label
             typeRole: DesktopTheme.text.body
@@ -131,19 +121,16 @@ Rectangle {
         Place {
             objectName: "dropPlayNext"
             label: "Play next"
-            iconName: "next"
             onTaken: songs => MusicSongActions.queue(root, songs, "next")
         }
         Place {
             objectName: "dropQueue"
             label: "Add to queue"
-            iconName: "queue"
             onTaken: songs => MusicSongActions.queue(root, songs, "last")
         }
         Place {
             objectName: "dropNewPlaylist"
             label: "New playlist"
-            iconName: "plus"
             onTaken: songs => newDialog.openFor(MusicSongActions.idsOf(songs), DesktopSongDrag.text, true)
         }
         Heading { text: "Playlists" }
@@ -167,7 +154,6 @@ Rectangle {
             objectName: "dropPlaylist-" + modelData.publicId
             width: list.width
             label: String(modelData.name || "Playlist")
-            iconName: "playlists"
             onTaken: songs => MusicSongActions.addToPlaylist(root, String(modelData.publicId), songs)
         }
 

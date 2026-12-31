@@ -204,7 +204,6 @@ FocusScope {
                         readonly property var entry: root.center ? root.center.outage : null
                         width: parent.width
                         visible: outageRow.entry !== null
-                        iconName: "warning"
                         title: "Live updates unavailable"
                         subtitle: outageRow.entry
                             ? "Since " + new Date(outageRow.entry.since).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)

@@ -136,7 +136,6 @@ FocusScope {
                     visible: root.isSuperAdmin && root.total > 0
                     onVisibleChanged: if (!visible) DesktopKeys.leave(clearAllButton)
                     text: "Clear All"
-                    iconName: "trash"
                     size: "sm"
                     variant: "outline"
                     onClicked: root.openClear()
@@ -182,7 +181,6 @@ FocusScope {
                 visible: !root.loading && root.errorText.length === 0 && root.blocks.length === 0
                 title: "No blocked attempts recorded."
                 description: ""
-                iconName: "shield"
             }
 
             DesktopScrollArea {

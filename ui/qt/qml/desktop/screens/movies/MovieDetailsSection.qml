@@ -74,7 +74,6 @@ Column {
             DesktopExternalLink {
                 objectName: "movieTmdbLink"
                 text: "View"
-                iconName: "external-link"
                 url: "https://www.themoviedb.org/movie/" + (root.movie ? root.movie.tmdbId : "")
             }
         }
@@ -86,7 +85,6 @@ Column {
             DesktopExternalLink {
                 objectName: "movieImdbLink"
                 text: "View"
-                iconName: "external-link"
                 url: "https://www.imdb.com/title/" + (root.movie ? root.movie.imdbId : "")
             }
         }

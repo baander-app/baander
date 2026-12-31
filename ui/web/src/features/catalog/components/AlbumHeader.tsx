@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { ChevronLeft, Play, Shuffle } from 'lucide-react'
+import { ChevronLeft, Music } from 'lucide-react'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { Button } from '@/shared/components/ui/button'
@@ -16,7 +16,7 @@ const HeaderBar = styled.div`
   flex-shrink: 0;
   align-items: center;
   gap: 0.75rem;
-  padding: 0 1rem;
+  padding: 0.5rem 1rem;
 `
 
 const CoverThumb = styled.div`
@@ -37,7 +37,7 @@ const CoverImage = styled.img`
   object-fit: cover;
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(Music)`
   color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
 `
 
@@ -155,10 +155,7 @@ export function AlbumHeader({
           {coverSrc ? (
             <CoverImage src={coverSrc} alt={title} loading="lazy" />
           ) : (
-            <PlaceholderIcon width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </PlaceholderIcon>
+            <PlaceholderIcon size={16} strokeWidth={1.5} aria-hidden="true" />
           )}
         </CoverThumb>
 
@@ -179,7 +176,6 @@ export function AlbumHeader({
         {albumPublicId && <FavoriteToggle kind="album" publicId={albumPublicId} />}
 
         <Button size="xs" onClick={handlePlayAll} disabled={!songs.some((song) => song.available === true)}>
-          <Play size={12} fill="currentColor" />
           Play
         </Button>
 
@@ -188,9 +184,8 @@ export function AlbumHeader({
           size="xs"
           onClick={handleShuffle}
           disabled={!songs.some((song) => song.available === true)}
-          aria-label="Shuffle"
         >
-          <Shuffle size={12} />
+          Shuffle
         </Button>
         </HeaderBar>
       </AlbumContextMenu>

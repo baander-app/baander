@@ -182,7 +182,6 @@ FocusScope {
                     text: root.generatingBlocked ? "Running..." : "Generate"
                     size: "sm"
                     variant: "primary"
-                    iconName: "play"
                     enabled: !root.generatingBlocked
                     onClicked: root.generate()
                 }
@@ -192,7 +191,6 @@ FocusScope {
                     text: "Refresh"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     onClicked: root.refreshAll()
                 }
             }

@@ -280,7 +280,6 @@ FocusScope {
                 width: parent.width
                 height: Math.max(160, implicitHeight)
                 visible: root.roomsState === "ready" && root.rooms.length === 0
-                iconName: "party"
                 title: root.mayHost ? "No party rooms yet." : "No party rooms."
                 description: root.mayHost
                     ? "Create a room to give your parties one permanent link."

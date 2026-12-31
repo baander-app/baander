@@ -59,13 +59,6 @@ FocusScope {
         width: Math.min(parent.width, 420)
         spacing: 10
 
-        DesktopIcon {
-            anchors.horizontalCenter: parent.horizontalCenter
-            name: "warning"
-            size: 28
-            tone: "warning"
-        }
-
         DesktopText {
             id: titleLabel
             width: parent.width

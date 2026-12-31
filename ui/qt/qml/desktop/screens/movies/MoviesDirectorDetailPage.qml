@@ -182,7 +182,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "directorMoviesSearchButton"
                     text: "Search"
-                    iconName: "search"
                     variant: "secondary"
                     onClicked: root.applySearch()
                 }

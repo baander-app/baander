@@ -176,6 +176,7 @@ TestCase {
         tryVerify(() => f.page.subscribedCodes.length === 2);
         compare(f.api.made("POST", "/api/radio/subscriptions")[0].input, { countryCode: "SE" });
         compare(f.page.subscribedCodes, ["DK", "SE"]);
+        tryVerify(() => findChild(f.page, "radioCountrySubscribed-SE").visible, 1000, "a check marks it");
         tryCompare(f.page, "subscribing", false);
 
         findChild(f.page, "radioCountryRefresh-DK").activate();
@@ -186,6 +187,7 @@ TestCase {
         tryVerify(() => f.page.subscribedCodes.length === 0);
         compare(f.api.made("DELETE", "/api/radio/subscriptions/DK")[0].input, { sourceId: "src-1" });
         compare(f.page.subscribedCodes, []);
+        tryVerify(() => !findChild(f.page, "radioCountrySubscribed-DK").visible);
     }
 
     function test_a_refused_subscription_says_so() {

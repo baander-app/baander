@@ -216,7 +216,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "collectionsSearchButton"
                     text: "Search"
-                    iconName: "search"
                     variant: "secondary"
                     onClicked: root.applySearch()
                 }
@@ -299,7 +298,6 @@ FocusScope {
                     model: DesktopRowModel { items: root.collections }
                     delegate: DesktopMovieGroupTile {
                         group: JSON.parse(model.json)
-                        iconName: "playlists"
                         positionKey: "collection:" + group.publicId
                         onActivated: root.navigate("/movies/collections/" + root.encode(group.publicId))
                     }

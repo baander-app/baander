@@ -1,6 +1,6 @@
 import styled from 'styled-components'
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { interactiveTransition, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import type { MovieDetail } from '../types'
@@ -144,7 +144,7 @@ export function MovieMetadata({ movie }: MovieMetadataProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  View <ExternalLink size={12} />
+                  View
                 </ExternalLinkStyled>
               </div>
             )}
@@ -156,7 +156,7 @@ export function MovieMetadata({ movie }: MovieMetadataProps) {
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  View <ExternalLink size={12} />
+                  View
                 </ExternalLinkStyled>
               </div>
             )}

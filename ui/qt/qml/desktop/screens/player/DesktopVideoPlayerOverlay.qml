@@ -1582,9 +1582,8 @@ FocusScope {
         objectName: "desktopPlayerMenu"
         accessibleName: "Player menu"
         model: [
-            { id: "play", label: root.playing ? "Pause" : "Play", icon: root.playing ? "pause" : "play",
-              shortcut: "Space", enabled: root.engine !== null },
-            { id: "fullscreen", label: fullscreenControl.tooltip, icon: fullscreenControl.iconName, shortcut: "F" },
+            { id: "play", label: root.playing ? "Pause" : "Play", shortcut: "Space", enabled: root.engine !== null },
+            { id: "fullscreen", label: fullscreenControl.tooltip, shortcut: "F" },
             { separator: true },
             { id: "settings", label: "Audio and subtitles" }
         ].concat(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters" }] : [], [

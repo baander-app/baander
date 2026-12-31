@@ -1,7 +1,5 @@
 import styled from 'styled-components'
-import { RotateCcw } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
-import { getStatusIcon } from './job-status-icon'
 import { interactiveTransition, textRole } from '@/shared/theme'
 
 interface RecentJob {
@@ -39,8 +37,9 @@ const LeftGroup = styled.div`
   gap: 0.75rem;
 `
 
-const IconHolder = styled.span`
-  color: var(--color-muted-foreground);
+const JobStatus = styled.span<{ $failed: boolean }>`
+  min-width: 5.5rem;
+  color: ${({ $failed }) => $failed ? 'var(--color-destructive)' : 'var(--color-muted-foreground)'};
 `
 
 const JobType = styled.span`
@@ -85,7 +84,7 @@ export function RecentJobList({
       {jobs.map((job) => (
         <Row key={job.public_id}>
           <LeftGroup>
-            <IconHolder>{getStatusIcon(job.status)}</IconHolder>
+            <JobStatus $failed={job.status === 'failed'}>{job.status.replace('_', ' ')}</JobStatus>
             <JobType>{job.is_full ? 'Full' : 'Incremental'}</JobType>
             <SongCount>
               {job.completed_songs.toLocaleString()} / {job.total_songs.toLocaleString()} songs
@@ -104,7 +103,6 @@ export function RecentJobList({
                 disabled={isRequeuing}
                 style={{ height: '1.75rem', padding: '0 0.5rem' }}
               >
-                <RotateCcw size={11} style={{ marginRight: '0.25rem' }} />
                 Retry
               </Button>
             )}

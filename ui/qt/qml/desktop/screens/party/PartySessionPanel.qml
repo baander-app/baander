@@ -352,7 +352,6 @@ FocusScope {
                     objectName: "partySessionRefresh"
                     Layout.alignment: Qt.AlignTop
                     text: "Refresh"
-                    iconName: "refresh"
                     size: "sm"
                     variant: "ghost"
                     onClicked: root.refresh()

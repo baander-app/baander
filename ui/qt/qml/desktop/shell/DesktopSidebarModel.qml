@@ -19,6 +19,14 @@ Item {
     /** The media type that was read last. */
     property string asked: ""
     property var defaults: ({})
+    /** The icons of the entries in `defaults`, by their IDs. */
+    readonly property var ownIcons: {
+        const icons = {}
+        for (const sections of Object.values(root.defaults)) {
+            for (const section of sections) for (const item of section.items) icons[item.id] = item.icon
+        }
+        return icons
+    }
 
     readonly property bool failed: root.asked === root.mediaMode && sectionsRead.errorMessage.length > 0
     readonly property string errorMessage: root.failed ? sectionsRead.errorMessage : ""
@@ -90,8 +98,9 @@ Item {
         return names.routeForItem(item)
     }
 
-    function displayIcon(name) {
-        return names.displayIcon(name)
+    /** An entry that comes with its media type has the icon of now, because a saved sidebar can name an older one. */
+    function iconFor(item) {
+        return root.ownIcons[item.id] || String(item.icon || "disc")
     }
 
     SettingsSidebarSchemas {

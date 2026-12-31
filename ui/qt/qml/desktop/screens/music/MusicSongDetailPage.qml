@@ -139,7 +139,6 @@ FocusScope {
                 id: playButton
                 objectName: "musicSongPlay"
                 text: "Play"
-                iconName: "play"
                 size: "sm"
                 variant: "primary"
                 enabled: page.available
@@ -158,7 +157,6 @@ FocusScope {
                 objectName: "musicSongEdit"
                 visible: page.auth !== null && page.auth.isAdmin === true
                 text: "Edit"
-                iconName: "edit"
                 size: "sm"
                 variant: "outline"
                 onClicked: DesktopSelection.edit("song", page.publicId)
@@ -168,7 +166,6 @@ FocusScope {
                 id: addButton
                 objectName: "musicSongAddToPlaylist"
                 text: "Add to playlist"
-                iconName: "playlists"
                 size: "sm"
                 variant: "secondary"
                 onClicked: addDialog.openFor(page.publicId, page.songTitle)
@@ -206,7 +203,6 @@ FocusScope {
                     objectName: "musicSongAlbumLink"
                     visible: page.albumName.length > 0
                     text: page.albumName
-                    iconName: "albums"
                     onClicked: page.router.navigate("/music/albums/" + encodeURIComponent(page.albumId))
                 }
 

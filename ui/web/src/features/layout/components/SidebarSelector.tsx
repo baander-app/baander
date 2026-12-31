@@ -1,33 +1,15 @@
 import { Button } from '@/shared/components/ui/button'
 import styled from 'styled-components'
-import {
-  Music,
-  Film,
-  Tv,
-  Podcast,
-  BookHeadphones,
-  Mic2,
-  BookOpen,
-} from 'lucide-react'
 import { useMediaMode } from '../hooks/use-media-mode'
 import { useOfferedMediaTypes } from '../hooks/use-offered-media-types'
-import { MEDIA_TYPE_LABELS, type MediaType } from '../stores/media-mode-store'
+import { MEDIA_TYPE_ICONS } from '../media-type-icons'
+import { MEDIA_TYPE_LABELS } from '../stores/media-mode-store'
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/shared/components/ui/tooltip'
-
-const MEDIA_TYPE_ICONS: Record<MediaType, React.ComponentType<{ className?: string }>> = {
-  music: Music,
-  movies: Film,
-  tv: Tv,
-  podcasts: Podcast,
-  audiobooks: BookHeadphones,
-  concerts: Mic2,
-  ebooks: BookOpen,
-}
 
 const SelectorWrapper = styled.div`
   padding: 0.5rem 0.75rem;

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import styled from 'styled-components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
-import { Globe, Radio, Star } from 'lucide-react'
 import { CountryPicker } from '../components/CountryPicker'
 import { StationBrowser } from '../components/StationBrowser'
 import { StarredStations } from '../components/StarredStations'
@@ -59,16 +58,13 @@ export function RadioPage() {
       <StyledTabs value={tab} onValueChange={setTab}>
         <TabBar>
           <TabsList>
-            <TabsTrigger value="countries" style={{ gap: '0.375rem' }}>
-              <Globe size={14} />
+            <TabsTrigger value="countries">
               Countries
             </TabsTrigger>
-            <TabsTrigger value="stations" style={{ gap: '0.375rem' }}>
-              <Radio size={14} />
+            <TabsTrigger value="stations">
               Stations
             </TabsTrigger>
-            <TabsTrigger value="starred" style={{ gap: '0.375rem' }}>
-              <Star size={14} />
+            <TabsTrigger value="starred">
               Starred
             </TabsTrigger>
           </TabsList>

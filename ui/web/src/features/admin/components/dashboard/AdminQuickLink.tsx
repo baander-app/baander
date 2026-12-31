@@ -1,6 +1,5 @@
 import styled from 'styled-components'
 import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
 import { interactiveTransition, textRole } from '@/shared/theme'
 
 const Card = styled(Link)`
@@ -17,29 +16,9 @@ const Card = styled(Link)`
   }
 `
 
-const TopRow = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-`
-
-const IconWrapper = styled.span`
-  color: var(--color-muted-foreground);
-`
-
-const LabelText = styled.span`
+const LabelText = styled.div`
   ${textRole('body')}
   font-weight: 500;
-`
-
-const Arrow = styled(ArrowRight)`
-  margin-left: auto;
-  color: transparent;
-  transition: color 0.15s;
-
-  ${Card}:hover & {
-    color: var(--color-muted-foreground);
-  }
 `
 
 const Description = styled.p`
@@ -50,24 +29,16 @@ const Description = styled.p`
 
 export function AdminQuickLink({
   to,
-  icon: Icon,
   label,
   description,
 }: {
   to: string
-  icon: React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>
   label: string
   description: string
 }) {
   return (
     <Card to={to}>
-      <TopRow>
-        <IconWrapper>
-          <Icon size={15} strokeWidth={1.5} />
-        </IconWrapper>
-        <LabelText>{label}</LabelText>
-        <Arrow size={14} />
-      </TopRow>
+      <LabelText>{label}</LabelText>
       <Description>{description}</Description>
     </Card>
   )

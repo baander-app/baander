@@ -1,8 +1,9 @@
-import { LoaderCircle, Monitor, TriangleAlert } from 'lucide-react'
-import styled, { keyframes } from 'styled-components'
+import { Monitor, TriangleAlert } from 'lucide-react'
+import styled from 'styled-components'
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
+import { Spinner } from '@/shared/components/ui/spinner'
 import { usePlaybackSession } from '../hooks/use-playback-session'
 import { showNativeReceiver } from '../services/native-receiver'
 import { castPlaybackMedia, sendCastCommand, stopCast, supportsCastSender } from '../services/cast-sender'
@@ -30,13 +31,6 @@ const Status = styled.p`
   ${textRole('caption')}
 `
 
-const rotate = keyframes`
-  to { transform: rotate(360deg); }
-`
-const TransferSpinner = styled(LoaderCircle)`
-  animation: ${rotate} 900ms linear infinite;
-  @media (prefers-reduced-motion: reduce) { animation: none; }
-`
 const CompactStatus = styled.span`
   position: absolute;
   width: 1px;
@@ -125,12 +119,17 @@ export function PlaybackDestinationSelector({ compact = false, children }: Playb
       usePlayerStore.getState().runtimeActions.setIsPlaying(false)
     }
   }
+  const controlIcon = uncertain || unconfirmed || refusal
+    ? <TriangleAlert size={14} aria-hidden="true" />
+    : snapshot?.transfer || recovering
+      ? <Spinner size={14} />
+      : <Monitor size={14} aria-hidden="true" />
+
   return (
     <DropdownMenu open={open} onOpenChange={openMenu}>
       <DropdownMenuTrigger asChild>
         <Control type="button" size={compact ? 'icon-xs' : 'xs'} aria-label="Playback destination" aria-describedby={compact && progress ? statusId : undefined} title={progress ?? (active?.available ? `Playing on ${active.name}` : 'Choose playback destination')}>
-          {uncertain || unconfirmed || refusal ? <TriangleAlert size={14} aria-hidden="true" /> : (snapshot?.transfer || recovering) ? <TransferSpinner size={14} aria-hidden="true" /> : <Monitor size={14} aria-hidden="true" />}
-          {!compact && (recovering ? 'Recovering…' : snapshot?.transfer ? (uncertain ? 'Playback uncertain' : 'Transferring…') : refusal ?? (active?.available ? active.name : 'This browser'))}
+          {compact ? controlIcon : (recovering ? 'Recovering…' : snapshot?.transfer ? (uncertain ? 'Playback uncertain' : 'Transferring…') : refusal ?? (active?.available ? active.name : 'This browser'))}
         </Control>
       </DropdownMenuTrigger>
       {compact && progress ? <CompactStatus id={statusId} role="status">{progress}</CompactStatus> : null}

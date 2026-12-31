@@ -540,7 +540,7 @@ Rectangle {
                     id: contextButton
                     objectName: "desktopContextPanelButton"
                     anchors.verticalCenter: parent.verticalCenter
-                    iconName: "expand"
+                    iconName: "panel-right"
                     tooltip: "Now playing panel"
                     size: "icon"
                     variant: "ghost"

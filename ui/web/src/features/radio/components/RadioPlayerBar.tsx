@@ -1,5 +1,5 @@
 import styled from 'styled-components'
-import { Square, Radio, AlertTriangle, Volume2, VolumeX } from 'lucide-react'
+import { Square, Radio, Volume2, VolumeX } from 'lucide-react'
 import { useRadioStore } from '@/features/radio/stores/radio-store'
 import { useRadioPlayback } from '@/features/radio/hooks/use-radio-playback'
 import { usePlayerVolume } from '@/features/player/hooks/use-player-volume'
@@ -79,10 +79,7 @@ const StationMeta = styled.p`
   color: var(--color-muted-foreground);
 `
 
-const FailureIndicator = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
+const FailureText = styled.span`
   ${textRole('caption')}
   color: var(--color-destructive);
 `
@@ -176,10 +173,7 @@ export function RadioPlayerBar() {
 
         {/* Stream failure indicator */}
         {allStreamsFailed && (
-          <FailureIndicator>
-            <AlertTriangle size={14} />
-            <span>Unavailable</span>
-          </FailureIndicator>
+          <FailureText>Unavailable</FailureText>
         )}
         {!allStreamsFailed && streamFallbackIndex > 0 && (
           <FallbackText>Trying stream {streamFallbackIndex + 1}...</FallbackText>

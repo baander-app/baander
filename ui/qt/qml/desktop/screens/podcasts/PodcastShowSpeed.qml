@@ -19,7 +19,6 @@ DesktopButton {
 
     objectName: "showSpeed"
     text: "Speed: " + control.format(root.shown)
-    iconName: "speed"
     variant: "ghost"
     Accessible.expandable: true
     Accessible.expanded: panel.opened

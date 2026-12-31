@@ -94,49 +94,43 @@ Rectangle {
 
         Item {
             width: parent.width
-            height: DesktopTheme.scaled(40)
+            height: tabsBar.height + 8
 
-            DesktopText {
+            DesktopTabs {
+                id: tabsBar
+                objectName: "contextTabs"
                 anchors.left: parent.left
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Now Playing"
-                heading: true
-                typeRole: DesktopTheme.text.label
-                color: DesktopTheme.color.mutedForeground
+                anchors.right: closeButton.left
+                anchors.rightMargin: 4
+                y: 4
+                compact: true
+                Accessible.name: "What the panel shows"
+                model: [
+                    { key: "nowPlaying", label: "Now Playing" },
+                    { key: "queue", label: "Queue" },
+                    { key: "details", label: "Details" },
+                    { key: "lyrics", label: "Lyrics" }
+                ]
+                onTabSelected: function(key) { root.activeTab = key }
+
+                // select() assigns `currentKey`, which would end a plain binding.
+                Binding {
+                    target: tabsBar
+                    property: "currentKey"
+                    value: root.activeTab
+                }
             }
 
             DesktopIconButton {
                 id: closeButton
                 objectName: "contextPanelClose"
                 anchors.right: parent.right
-                anchors.rightMargin: 4
-                anchors.verticalCenter: parent.verticalCenter
+                y: 4 + (DesktopTheme.scaled(32) - height) / 2
                 iconName: "close"
                 tooltip: "Close panel"
                 size: "iconSm"
                 variant: "ghost"
                 onClicked: root.closeRequested()
-            }
-        }
-
-        DesktopTabs {
-            id: tabsBar
-            objectName: "contextTabs"
-            width: parent.width
-            compact: true
-            model: [
-                { key: "nowPlaying", label: "Now Playing", icon: "music" },
-                { key: "queue", label: "Queue", icon: "queue" },
-                { key: "details", label: "Details", icon: "details" },
-                { key: "lyrics", label: "Lyrics", icon: "lyrics" }
-            ]
-            onTabSelected: function(key) { root.activeTab = key }
-
-            // select() assigns `currentKey`, which would end a plain binding.
-            Binding {
-                target: tabsBar
-                property: "currentKey"
-                value: root.activeTab
             }
         }
 
@@ -176,6 +170,7 @@ Rectangle {
 
                     DesktopArtwork {
                         id: bigArtwork
+                        visible: playback.title.length > 0
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: 140
                         height: 140

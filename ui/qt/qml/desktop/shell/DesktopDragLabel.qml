@@ -12,7 +12,7 @@ Rectangle {
 
     x: root.place.x + root.offset
     y: root.place.y + root.offset + DesktopSongDrag.nudge
-    width: Math.min(280, content.implicitWidth + 20)
+    width: Math.min(280, label.implicitWidth + 20)
     height: DesktopTheme.scaled(32)
     visible: DesktopSongDrag.active
     radius: DesktopTheme.radius.md
@@ -35,28 +35,15 @@ Rectangle {
         onActivated: DesktopSongDrag.cancel()
     }
 
-    Row {
-        id: content
+    DesktopText {
+        id: label
+        objectName: "desktopDragLabelText"
         x: 10
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 6
-
-        DesktopIcon {
-            id: icon
-            anchors.verticalCenter: parent.verticalCenter
-            name: "music"
-            size: 14
-            color: DesktopTheme.color.primaryForeground
-        }
-
-        DesktopText {
-            objectName: "desktopDragLabelText"
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, 280 - 20 - icon.width - content.spacing)
-            text: DesktopSongDrag.text
-            typeRole: DesktopTheme.text.bodySm
-            fontWeight: DesktopTheme.font.weightMedium
-            color: DesktopTheme.color.primaryForeground
-        }
+        width: root.width - 20
+        text: DesktopSongDrag.text
+        typeRole: DesktopTheme.text.bodySm
+        fontWeight: DesktopTheme.font.weightMedium
+        color: DesktopTheme.color.primaryForeground
     }
 }

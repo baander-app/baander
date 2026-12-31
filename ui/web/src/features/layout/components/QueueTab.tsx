@@ -49,11 +49,13 @@ const EmptyState = styled.div`
 `
 
 const EmptyTitle = styled.p`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
 
 const EmptySubtitle = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: color-mix(in srgb, var(--color-muted-foreground) 70%, transparent);
 `

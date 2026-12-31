@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
-import { Play } from 'lucide-react'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -259,7 +258,7 @@ function SeriesDetail({ series }: { series: TvSeriesResource }) {
     <Container>
       <BackLink to={`/tv/shows?library=${series.libraryPublicId}`}>Back to TV shows</BackLink>
       <Header>
-        <Poster source={series.posterUrl} />
+        <Poster source={series.posterUrl} kind="tv" />
         <Copy>
           <VideoActionMenu
             label={`Options for ${series.name}`}
@@ -317,7 +316,7 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
           <ContentText text={episode.seriesName} textRole="body-sm" />
         </BackLink>
         <Header>
-          <Still source={episode.stillUrl} wide />
+          <Still source={episode.stillUrl} kind="tv" wide />
           <Copy>
             <VideoActionMenu
               label={`Options for ${episode.name}`}
@@ -339,7 +338,6 @@ function EpisodeDetail({ episode }: { episode: TvEpisodeResource }) {
             {selection ? (
               <div>
                 <Button onClick={() => playback.play(selection)}>
-                  <Play size={18} aria-hidden="true" />
                   {selection.startSeconds > 0 ? 'Resume' : 'Play'}
                 </Button>
               </div>

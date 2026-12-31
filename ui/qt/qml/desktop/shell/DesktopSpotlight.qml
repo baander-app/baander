@@ -23,7 +23,7 @@ DesktopPopup {
 
     signal navigateRequested(string path)
 
-    /** Headings `{ heading, label }` and results `{ kind, icon, item, label, meta, index }`, as listed. */
+    /** Headings `{ heading, label }` and results `{ kind, item, label, meta, index }`, as listed. */
     property var rows: []
     /** The results are not those of the words in the field yet. The ones before them stay until then. */
     readonly property bool loading: root.query !== root.searched || searchRead.loading || podcastsRead.loading || booksRead.loading || readingRead.loading
@@ -90,9 +90,8 @@ DesktopPopup {
     function rowsOf(kind, heading, found) {
         const items = found ? found[kind + "s"] : [];
         if (items.length === 0) return [];
-        const icon = { title: "ebooks", issue: "ebooks", book: "audiobook", show: "podcasts", episode: "podcasts" }[kind] || kind + "s";
         return [{ heading: true, label: heading }].concat(items.map((item, index) => ({
-            kind: kind, icon: icon, item: item, index: index,
+            kind: kind, item: item, index: index,
             label: String(kind === "issue" ? item.publication.title : item.title || item.name || "Untitled"),
             meta: root.metaOf(kind, item)
         })));
@@ -280,19 +279,9 @@ DesktopPopup {
                         visible: result.chosen && DesktopKeys.keyboard
                     }
 
-                    DesktopIcon {
-                        id: resultIcon
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: !result.heading
-                        name: result.heading ? "" : result.row.icon
-                        size: 14
-                        color: result.chosen ? DesktopTheme.color.stateAccentText : DesktopTheme.color.mutedForeground
-                    }
-
                     DesktopText {
                         anchors.left: parent.left
-                        anchors.leftMargin: result.heading ? 10 : 34
+                        anchors.leftMargin: 10
                         anchors.right: resultMeta.left
                         anchors.rightMargin: 12
                         anchors.verticalCenter: parent.verticalCenter

@@ -103,11 +103,11 @@ Rectangle {
         DesktopButton {
             id: playButton
             objectName: "radioPlayButton"
-            width: 86
+            // Play and Stop take the same room.
+            width: DesktopTheme.scaled(64)
             size: "sm"
             text: root.stoppable ? "Stop" : "Play"
             Accessible.name: text + " " + String(root.station.name || "station")
-            iconName: root.stoppable ? "stop" : "play"
             variant: root.stoppable ? "secondary" : "primary"
             onClicked: DesktopRadio.toggle(root.station)
         }

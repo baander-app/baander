@@ -30,20 +30,9 @@ Rectangle {
     border.width: 1
     border.color: root.notice ? DesktopTheme.color.border : root.toneColor
 
-    DesktopIcon {
-        id: icon
-        anchors.left: parent.left
-        anchors.leftMargin: 10
-        anchors.verticalCenter: parent.verticalCenter
-        visible: !root.notice
-        name: root.tone === "error" ? "error" : "check"
-        size: 16
-        color: root.toneColor
-    }
-
     DesktopText {
         id: alertText
-        anchors.left: root.notice ? parent.left : icon.right
+        anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 10

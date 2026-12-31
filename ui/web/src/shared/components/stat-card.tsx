@@ -6,7 +6,6 @@ interface StatCardProps {
   label: string
   value: React.ReactNode
   sub?: string
-  icon?: React.ComponentType<{ size?: number; strokeWidth?: number }>
   to?: string
   ok?: boolean
 }
@@ -28,21 +27,9 @@ const Card = styled.div<{ $interactive: boolean }>`
   `}
 `
 
-const CardHeader = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-`
-
-const LabelGroup = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--color-muted-foreground);
-`
-
 const Label = styled.span`
   ${textRole('label')}
+  color: var(--color-muted-foreground);
 `
 
 const ValueGroup = styled.div`
@@ -78,15 +65,10 @@ const StyledLink = styled(Link)`
   color: inherit;
 `
 
-export function StatCard({ label, value, sub, icon: Icon, to, ok }: StatCardProps) {
+export function StatCard({ label, value, sub, to, ok }: StatCardProps) {
   const content = (
     <Card $interactive={!!to}>
-      <CardHeader>
-        <LabelGroup>
-          {Icon && <Icon size={14} strokeWidth={1.5} />}
-          <Label>{label}</Label>
-        </LabelGroup>
-      </CardHeader>
+      <Label>{label}</Label>
       <ValueGroup>
         <Value>{value}</Value>
         {ok !== undefined && <StatusDot $ok={ok} role="img" aria-label={ok ? "Healthy" : "Unhealthy"} />}

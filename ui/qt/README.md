@@ -749,15 +749,15 @@ Desktop screens use `DesktopTheme` tokens for every color and `DesktopIcon.tone`
 (`default`, `muted`, `accent`, `success`, `warning`, `danger`, `info`, `onPrimary`, `onDestructive`,
 `onSecondary`, `onHighlight`, `popover`). Raw hex, named colors and numeric `Qt.rgba`/`Qt.hsla` literals are rejected;
 compositing derives alpha from a token's components (`Qt.rgba(DesktopTheme.color.x.r, ..., alpha)`). `DesktopMenu`,
-`DesktopTooltip` and `DesktopComboBox` clamp their popups to the window content item, and `DesktopTabs` scrolls
-horizontally when tabs exceed the strip width. Filter bars and headers wrap with `Flow` or layouts instead of
+`DesktopTooltip` and `DesktopComboBox` clamp their popups to the window content item, and `DesktopTabs` goes on
+in another row when its words exceed the width. Filter bars and headers wrap with `Flow` or layouts instead of
 fixed-width rows, and cards size from their text so multiple caption lines stay visible at the smallest width of 800 px.
 
 `ui/qt/scripts/check-layout-colors.mjs` fails on raw desktop QML color literals and explicit heights on wrapped
 `DesktopText`; it runs as `tst_layout_color_audit` and its self-test as `tst_layout_color_audit_self`. Run it
 directly with `node ui/qt/scripts/check-layout-colors.mjs`. `tst_desktop_layout_audit.qml` covers text
 containment, music header wrapping, cover-card caption heights, menu/submenu/tooltip clamping at window corners,
-disabled and danger icon tones, and WCAG contrast of every semantic foreground/background pair across all four
+disabled and danger entries of a menu, and WCAG contrast of every semantic foreground/background pair across all four
 moods and eight accents.
 
 ## TV mode

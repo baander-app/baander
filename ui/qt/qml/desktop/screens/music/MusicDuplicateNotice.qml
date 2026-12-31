@@ -43,19 +43,10 @@ Item {
         border.color: DesktopTheme.color.warning
         border.width: 1
 
-        DesktopIcon {
-            id: icon
-            x: 12
-            anchors.verticalCenter: parent.verticalCenter
-            name: "warning"
-            size: 16
-            tone: "warning"
-        }
-
         DesktopText {
             id: label
-            anchors.left: icon.right
-            anchors.leftMargin: 10
+            anchors.left: parent.left
+            anchors.leftMargin: 12
             anchors.right: actions.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter

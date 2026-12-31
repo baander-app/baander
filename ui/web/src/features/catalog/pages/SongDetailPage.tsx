@@ -1,6 +1,5 @@
 import { Link, useParams } from 'react-router-dom'
 import styled from 'styled-components'
-import { Play } from 'lucide-react'
 import { useGetSongShow } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { ContentText } from '@/shared/typography'
@@ -42,7 +41,6 @@ export function SongDetailPage() {
                 duration: track.length ?? undefined,
               })}
             >
-              <Play size={16} aria-hidden="true" />
               Play
             </Button>
           </p>

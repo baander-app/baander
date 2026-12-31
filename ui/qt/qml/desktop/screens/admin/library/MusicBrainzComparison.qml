@@ -178,13 +178,6 @@ ListView {
                 track: track.row.entry.release
                 missing: "No track on this release"
             }
-            DesktopIcon {
-                x: track.row.sideWidth + 5
-                y: 11
-                name: "chevron-right"
-                size: 14
-                tone: "muted"
-            }
         }
     }
 
@@ -224,13 +217,6 @@ ListView {
                 text: change.entry.current
                 mono: change.entry.mono && text !== "None"
                 color: DesktopTheme.color.mutedForeground
-            }
-            DesktopIcon {
-                x: change.row.start + change.row.sideWidth + 5
-                y: change.valueY + 3
-                name: "chevron-right"
-                size: 14
-                tone: "muted"
             }
             Words {
                 id: proposed

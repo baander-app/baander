@@ -309,9 +309,9 @@ TestCase {
     function test_tabs_select_and_emit() {
         const tabs = create(tabsComponent, {
             model: [
-                { key: "nowPlaying", label: "Now Playing", icon: "music" },
-                { key: "queue", label: "Queue", icon: "queue" },
-                { key: "lyrics", label: "Lyrics", icon: "lyrics" }
+                { key: "nowPlaying", label: "Now Playing" },
+                { key: "queue", label: "Queue" },
+                { key: "lyrics", label: "Lyrics" }
             ],
             currentKey: "nowPlaying"
         });
@@ -330,13 +330,14 @@ TestCase {
 
     function test_a_button_that_is_on_has_a_mark_besides_its_fill() {
         const tabs = create(tabsComponent, { model: ["queue", "lyrics"], currentKey: "lyrics" });
-        compare([0, 1].map(i => tabs.itemAt(i).onMark.visible), [false, true]);
-        verify(contrast(tabs.itemAt(1).onMark.color, DesktopTheme.color.selected) >= 3);
+        compare([0, 1].map(i => tabs.itemAt(i).openLine.visible), [false, true]);
+        verify(contrast(tabs.itemAt(1).openLine.color, DesktopTheme.color.sidebar) >= 3);
         const toggle = create(buttonComponent, { twoState: true, checked: true });
         verify(toggle.onMark.visible);
+        verify(contrast(toggle.onMark.color, DesktopTheme.color.selected) >= 3);
         toggle.checked = false;
         verify(!toggle.onMark.visible);
-        // A row of the sidebar has its icon for that.
+        // A row of the sidebar has a heavier word for that.
         const row = create(buttonComponent, { twoState: true, checked: true, alignment: Text.AlignLeft });
         verify(!row.onMark.visible);
     }
@@ -463,7 +464,7 @@ TestCase {
     function test_menu_triggers_the_chosen_entry() {
         const menu = create(menuComponent, {
             model: [
-                { id: "play", label: "Play now", icon: "play" },
+                { id: "play", label: "Play now" },
                 { separator: true },
                 { id: "queue", label: "Add to queue", shortcut: "Ctrl+Q" }
             ]
@@ -638,7 +639,7 @@ TestCase {
     Component { id: spinnerComponent; DesktopSpinner {} }
 
     function test_list_row_list_view_table_and_scroll_area() {
-        const row = create(listRowComponent, { title: "Row one", subtitle: "Subtitle", iconName: "music", trailingText: "1" });
+        const row = create(listRowComponent, { title: "Row one", subtitle: "Subtitle", iconName: "check", trailingText: "1" });
         let clicked = 0;
         row.clicked.connect(function() { clicked += 1; });
         row.forceActiveFocus();

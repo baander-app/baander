@@ -1,5 +1,6 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { ChevronLeft } from 'lucide-react'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { useLibrary } from '../hooks/use-library'
@@ -252,9 +253,7 @@ export function LibraryDetailPage() {
             onClick={() => navigate('/admin/library')}
             aria-label="Back to libraries"
           >
-            <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m15 18-6-6 6-6" />
-            </svg>
+            <ChevronLeft size={20} strokeWidth={1.5} />
           </BackButton>
           <TitleArea>
             <ContentText textRole="title" text={library.name} element="h1" />

@@ -145,7 +145,6 @@ FocusScope {
                 // The form has its own way out.
                 visible: !page.showCreate
                 text: "New playlist"
-                iconName: "plus"
                 size: "sm"
                 variant: "primary"
                 onClicked: page.openCreateForm()

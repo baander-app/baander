@@ -505,8 +505,7 @@ towards the text color. The state text roles reach 4.5:1 on all three fills.
 - An icon-only control that is on also shows a 3px dot below its icon, because the
   white accent has no hue and color alone would not show the state.
 - Primary and destructive buttons keep their own hover and pressed colors.
-- In the Qt client a labelled two-state button that is on, and the open tab, also show a short
-  line below the label. In a list of options the chosen one has `selected` and a check mark.
+- In the Qt client a labelled two-state button that is on also shows a short line below the label. In a list of options the chosen one has `selected` and a check mark.
 - In the Qt client the current entry of a menu, a list of options or the quick search has the
   focus ring after a key, because no state fill reaches 3:1 against the surface below it.
 
@@ -678,17 +677,11 @@ styled-components and their accessible interactions retain Radix primitives:
   Neither reaches the next tile. A row that is as wide as its list has the ring alone.
 - A row of tiles runs on to the edge of the screen, beyond the safe area. The focused tile stays inside it.
 
-### Icons in menu lists
-Icons in navigation menus, sidebar lists, and dropdown menus must be **extremely sparing**. A menu holds **at most 3 icons**, chosen from:
+### Icons
+**The word is the label.** An icon stands alone where there is no room for a word and everybody knows the symbol, says a state or a kind that the words do not say, or takes the place of a missing picture. It never stands beside a word that says the same: not in tabs, buttons, navigation, menus, headings, facts, messages or empty states. In a menu a group has icons for all of its entries or for none, and none is the default. One icon has one meaning. [The icon guide](ICON-GUIDE.md) has the rules and the assignments.
 
-1. **Destructive actions** (delete, remove, disconnect) — visual warning
-2. **The most frequently used actions** in that menu — scannability anchors
-
-The icon of a destructive action counts toward the three: a menu with one destructive action has two icons left for its most-used actions.
-
-When every item has an icon, none of them stand out. A sea of icons is visual noise. **Default: no icon. Add one only when you can justify why that specific item needs to be noticed faster than its neighbors.**
-
-**Current state:** Sidebar navigation uses text-only items (no icons). This is correct. Do not add icons to sidebar nav items without explicit justification.
+### Tabs
+Words only. The open tab has its word in `foreground` and a 2 px line in the accent color below it, as wide as the word and clear of its descenders. Tabs that do not fit beside each other go on in a second row. They never scroll, are never cut and never shrink their type.
 
 ### Images (covers)
 - Use `useImageBlob` hook (shared) for authenticated cover fetching.

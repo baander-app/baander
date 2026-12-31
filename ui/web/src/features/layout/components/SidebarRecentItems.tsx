@@ -2,6 +2,8 @@ import styled from 'styled-components'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
 import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { MEDIA_TYPE_ICONS } from '../media-type-icons'
+import type { MediaType } from '../stores/media-mode-store'
 
 export interface RecentItem {
   id: string
@@ -9,7 +11,7 @@ export interface RecentItem {
   subtitle: string
   timestamp: string
   thumbnailUrl: string
-  mediaType?: string
+  mediaType?: MediaType
   publicId?: string
 }
 
@@ -28,7 +30,7 @@ const SectionHeader = styled.div`
 `
 
 const EmptyText = styled.p`
-  padding: 0.375rem 0.625rem;
+  padding: 0.375rem 0.5rem;
   ${textRole('body-sm')}
   color: var(--color-muted-foreground);
   font-style: italic;
@@ -40,7 +42,7 @@ const RecentRow = styled.div`
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-md);
-  padding: 0.375rem 0.625rem;
+  padding: 0.375rem 0.5rem;
   transition: background-color 60ms ease-out;
 
   &:hover {
@@ -57,6 +59,7 @@ const ThumbnailPlaceholder = styled.div`
   justify-content: center;
   border-radius: var(--radius-md);
   background-color: var(--color-secondary);
+  color: color-mix(in srgb, var(--color-muted-foreground) 40%, transparent);
 `
 
 const ThumbnailLoading = styled.div`
@@ -113,7 +116,7 @@ interface SidebarRecentItemsProps {
   isLoading?: boolean
 }
 
-function RecentItemThumbnail({ url }: { url: string }) {
+function RecentItemThumbnail({ url, mediaType }: { url: string; mediaType: RecentItem['mediaType'] }) {
   const { src, isLoading } = useImageBlob(url || null)
 
   if (isLoading) {
@@ -121,12 +124,11 @@ function RecentItemThumbnail({ url }: { url: string }) {
   }
 
   if (!src) {
+    const Icon = MEDIA_TYPE_ICONS[mediaType ?? 'music']
+
     return (
       <ThumbnailPlaceholder>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 20%, transparent)' }}>
-          <circle cx="12" cy="12" r="10" />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
+        <Icon size={14} strokeWidth={1.5} aria-hidden="true" />
       </ThumbnailPlaceholder>
     )
   }
@@ -155,7 +157,7 @@ export function SidebarRecentItems({ items, isLoading = false }: SidebarRecentIt
               key={item.id}
               aria-label={`${item.title} by ${item.subtitle}, played ${item.timestamp}`}
             >
-              <RecentItemThumbnail url={item.thumbnailUrl} />
+              <RecentItemThumbnail url={item.thumbnailUrl} mediaType={item.mediaType} />
               <ItemText>
                 <ItemTitle textRole="body-sm" text={item.title} />
                 <ItemSubtitle textRole="caption" text={item.subtitle} />

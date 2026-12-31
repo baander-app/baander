@@ -275,7 +275,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "downloadRefresh"
                     text: "Refresh"
-                    iconName: "refresh"
                     variant: "ghost"
                     onClicked: root.load()
                 }

@@ -86,7 +86,7 @@ export function TVSeriesPage() {
         >
           {series.data.data.map((show: TvSeriesResource) => (
             <Card to={`/tv/series/${show.publicId}`} key={show.publicId}>
-              <VideoArtwork source={show.posterUrl} />
+              <VideoArtwork source={show.posterUrl} kind="tv" />
               <ContentText text={show.name} textRole="body" element="h2" />
             </Card>
           ))}

@@ -21,10 +21,19 @@ const ThemedToaster = styled(Sonner)`
   }
 `
 
+/** The sentence says what happened. A toast that waits keeps its spinner. */
+const NO_ICONS = {
+  success: null,
+  info: null,
+  warning: null,
+  error: null,
+}
+
 export function Toaster() {
   return (
     <ThemedToaster
       position="bottom-right"
+      icons={NO_ICONS}
       toastOptions={{
         style: {
           background: 'var(--color-card)',

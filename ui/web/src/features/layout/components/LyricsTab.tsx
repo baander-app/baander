@@ -13,7 +13,7 @@ import {
 } from '@/shared/api-client/gen/endpoints'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Download, Maximize2, Music } from 'lucide-react'
+import { Maximize2 } from 'lucide-react'
 import { useSyncedLyrics } from '../hooks/use-synced-lyrics'
 import { useLyricsFullscreenStore } from '../stores/lyrics-fullscreen-store'
 import { textRole } from '@/shared/theme'
@@ -51,6 +51,7 @@ const EmptyState = styled.div`
 `
 
 const EmptyText = styled.p`
+  margin: 0;
   ${textRole('body')}
   color: var(--color-muted-foreground);
 `
@@ -228,7 +229,6 @@ export function LyricsTab() {
         <EmptyText>No lyrics cached</EmptyText>
         {isAdmin && (
           <Button size="sm" onClick={handleFetch} disabled={fetchMutation.isPending}>
-            <Download size={14} />
             {fetchMutation.isPending ? 'Fetching…' : 'Fetch from LRCLIB'}
           </Button>
         )}
@@ -239,7 +239,6 @@ export function LyricsTab() {
   if (lyrics.isInstrumental && !lyrics.plainLyrics && !lyrics.syncedLyrics) {
     return (
       <InstrumentalState>
-        <Music size={20} style={{ color: 'color-mix(in srgb, var(--color-muted-foreground) 40%, transparent)' }} />
         <EmptyText>Instrumental</EmptyText>
       </InstrumentalState>
     )

@@ -48,7 +48,7 @@ Item {
             height: DesktopTheme.scaled(24)
 
             DesktopText {
-                x: 12
+                x: 16
                 anchors.verticalCenter: parent.verticalCenter
                 text: "RECENT"
                 typeRole: DesktopTheme.text.label
@@ -58,8 +58,8 @@ Item {
 
         DesktopText {
             objectName: "sidebarRecentMessage"
-            x: 12
-            width: root.width - 24
+            x: 16
+            width: root.width - 32
             visible: root.items.length === 0
             text: root.status === "loading" ? "Loading recent items…"
                 : (root.status === "error" ? "Recent items could not be loaded" : "Nothing played yet")
@@ -106,7 +106,7 @@ Item {
 
                 DesktopArtwork {
                     id: thumbnail
-                    x: 4
+                    x: 8
                     anchors.verticalCenter: parent.verticalCenter
                     width: 32
                     height: 32

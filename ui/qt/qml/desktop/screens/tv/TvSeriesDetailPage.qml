@@ -452,7 +452,6 @@ FocusScope {
                             objectName: "seriesNextEpisodePlay"
                             Layout.alignment: Qt.AlignVCenter
                             text: "Play next"
-                            iconName: "play"
                             variant: "primary"
                             size: "sm"
                             onClicked: nextEpisodeMenu.play()
@@ -651,7 +650,6 @@ FocusScope {
                                                 objectName: "seriesEpisodePlay-" + index
                                                 text: episodeMenu.resumable ? "Resume" : "Play"
                                                 Accessible.name: text + ": " + episodeRow.episode.displayName
-                                                iconName: "play"
                                                 variant: "secondary"
                                                 size: "sm"
                                                 enabled: episodeMenu.playable

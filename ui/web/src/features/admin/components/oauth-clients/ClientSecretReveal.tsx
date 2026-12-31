@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { Copy } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { useClipboardCopy } from '@/shared/hooks/use-clipboard-copy'
 
@@ -59,7 +58,7 @@ export function ClientSecretReveal({ clientName, secret }: ClientSecretRevealPro
       <SecretRow>
         <Secret aria-label="Client secret">{secret}</Secret>
         <Button size="sm" variant="outline" onClick={copy}>
-          <Copy size={14} /> Copy
+          Copy
         </Button>
       </SecretRow>
       <CopyStatus aria-live="polite">

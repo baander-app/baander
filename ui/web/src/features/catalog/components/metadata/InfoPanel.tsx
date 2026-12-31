@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { useMemo, useState } from 'react'
 import { isAxiosError } from 'axios'
-import { RefreshCw } from 'lucide-react'
 import { Separator } from '@/shared/components/ui/separator'
 import { Button } from '@/shared/components/ui/button'
 import { formatBitrate } from '@/shared/utils/format-human'
@@ -313,7 +312,6 @@ function InfoPanelContent({ entityType, publicId }: InfoPanelProps) {
         <>
           <Separator style={{ margin: '0.5rem 0' }} />
           <SyncButton variant="ghost" size="sm" onClick={() => setMatching(true)}>
-            <RefreshCw size={12} />
             Sync from MusicBrainz
           </SyncButton>
           <MusicBrainzMatchDialog

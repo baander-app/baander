@@ -8,7 +8,6 @@ OpsPage {
     routeName: "admin.overview"
     title: "Overview"
     subtitle: "Administration overview, jobs, scheduler, rate limits and diagnostics."
-    iconName: "admin"
     requiresSuperAdmin: false
 
     /** Empty until the route is read, so that no other tab is loaded first. */
@@ -78,7 +77,7 @@ OpsPage {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        anchors.topMargin: 56
+        anchors.topMargin: tabs.y + tabs.height + 12
         active: root.allowed
         sourceComponent: root.currentTab === "dashboard" ? dashboardComponent
             : (root.currentTab === "jobs" ? jobsComponent

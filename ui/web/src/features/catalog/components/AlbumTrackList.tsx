@@ -2,6 +2,7 @@ import styled, { css } from 'styled-components'
 import { useRef, useCallback } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Play } from 'lucide-react'
+import { PlayingMark } from '@/shared/components/playing-mark'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useSelectionStore } from '../stores/selection-store'
 import { SongContextMenu } from './menus/SongContextMenu'
@@ -118,14 +119,8 @@ const TrackDuration = styled.span`
   color: var(--color-muted-foreground);
 `
 
-const EqualizerSvg = styled.svg`
-  fill: currentColor;
-  display: inline-block;
+const AlbumPlayingMark = styled(PlayingMark)`
   color: var(--accent-derived-foreground, var(--color-accent-text));
-`
-
-const EqualizerBar = styled.rect`
-  animation: equalizer-bar 0.6s ease-out infinite;
 `
 
 interface AlbumTrackListProps {
@@ -137,16 +132,6 @@ interface AlbumTrackListProps {
 }
 
 const ROW_HEIGHT = 32
-
-function EqualizerIcon() {
-  return (
-    <EqualizerSvg width="14" height="14" viewBox="0 0 14 14">
-      <EqualizerBar x="1" y="8" width="2.5" height="5" rx="1" style={{ animationDelay: '0s' }} />
-      <EqualizerBar x="5.5" y="4" width="2.5" height="9" rx="1" style={{ animationDelay: '0.15s' }} />
-      <EqualizerBar x="10" y="6" width="2.5" height="7" rx="1" style={{ animationDelay: '0.3s' }} />
-    </EqualizerSvg>
-  )
-}
 
 export function AlbumTrackList({ songs, albumTitle, albumLanguage, albumPublicId }: AlbumTrackListProps) {
   const parentRef = useRef<HTMLDivElement>(null)
@@ -237,7 +222,7 @@ export function AlbumTrackList({ songs, albumTitle, albumLanguage, albumPublicId
                 onDoubleClick={() => handlePlayTrack(virtualRow.index)}
               >
                 <TrackNumber>
-                  <TrackMark>{isPlaying ? <EqualizerIcon /> : trackNumber}</TrackMark>
+                  <TrackMark>{isPlaying ? <AlbumPlayingMark /> : trackNumber}</TrackMark>
                   <PlayIconButton
                     type="button"
                     onClick={(e) => {

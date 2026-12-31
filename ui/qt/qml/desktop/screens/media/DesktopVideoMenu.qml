@@ -24,10 +24,7 @@ Item {
     property bool showOpenDetails: true
     /** The version Play starts; empty for the title's default one. */
     property string videoId: ""
-    /**
-     * Entries of the owner in `DesktopMenu`'s format; choosing one emits `extraTriggered(id)`.
-     * They carry no icon: the menu already has the three the design language allows.
-     */
+    /** Entries of the owner in `DesktopMenu`'s format; choosing one emits `extraTriggered(id)`. */
     property var extraEntries: []
     property int submenuWidth: DesktopTheme.scaled(200)
 
@@ -77,8 +74,7 @@ Item {
 
     function buildEntries() {
         const writable = root.titleId.length > 0 && !root.busy;
-        const list = [{ id: "play", label: root.resumable ? "Resume" : "Play", icon: "play",
-                        enabled: root.playable }];
+        const list = [{ id: "play", label: root.resumable ? "Resume" : "Play", enabled: root.playable }];
         if (root.resumable) list.push({ id: "startOver", label: "Start over", enabled: root.playable });
         if (root.showOpenDetails) list.push({ id: "open", label: "Open details" });
         list.push(...partyHelper.menuEntries());
@@ -95,12 +91,11 @@ Item {
         list.push({ id: root.favorite ? "unfavorite" : "favorite",
                     label: root.favoriteUnavailable ? "Favorite status unavailable"
                         : (root.favorite ? "Remove from Favorites" : "Add to Favorites"),
-                    icon: "favorites", enabled: writable && root.favoriteKnown });
+                    enabled: writable && root.favoriteKnown });
         list.push({ id: "addToCollection", label: "Add to collection", enabled: writable });
         list.push(copyTitle);
         if (root.collectionId.length > 0) {
-            list.push({ id: "removeFromCollection", label: "Remove from this collection", icon: "trash",
-                        danger: true, enabled: writable });
+            list.push({ id: "removeFromCollection", label: "Remove from this collection", danger: true, enabled: writable });
         }
         return list;
     }

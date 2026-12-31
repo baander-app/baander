@@ -137,7 +137,6 @@ FocusScope {
                     text: root.healthLoading ? "Checking..." : "Run Health Check"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "shield"
                     enabled: !root.healthLoading
                     onClicked: root.runHealthCheck()
                 }
@@ -148,7 +147,6 @@ FocusScope {
                     text: root.flushLoading ? "Flushing..." : "Flush Failed Jobs"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     enabled: !root.flushLoading
                     onClicked: root.flushConfirmOpen = true
                 }
@@ -159,7 +157,6 @@ FocusScope {
                     text: root.lyricsLoading ? "Queueing..." : "Bulk Fetch Lyrics"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "lyrics"
                     enabled: !root.lyricsLoading
                     onClicked: root.runBulkLyrics()
                 }
@@ -170,7 +167,6 @@ FocusScope {
                     text: "Refresh Stats"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     onClicked: {
                         root.actionMessage = ""
                         root.healthMessage = ""

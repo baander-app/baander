@@ -8,7 +8,7 @@ import {
   RotateCcw,
   RotateCw,
   Settings2,
-  ArrowLeft,
+  ChevronLeft,
 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
@@ -369,7 +369,7 @@ export function OfflinePlayer({ account, entry, media }: OfflinePlayerProps) {
   return (
     <Player>
       <Header>
-        <Back to="/downloads"><ArrowLeft size={16} aria-hidden="true" />Back to downloads</Back>
+        <Back to="/downloads"><ChevronLeft size={16} aria-hidden="true" />Back to downloads</Back>
         <Heading>{entry.title}</Heading>
       </Header>
       <Stage>

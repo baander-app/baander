@@ -92,7 +92,6 @@ FocusScope {
                 description: root.mediaType === "podcasts"
                     ? "Play something from the server's recent items to see it here."
                     : "No concerts have been recorded in your recent activity."
-                iconName: root.iconName
             }
 
             Column {

@@ -10,7 +10,6 @@ OpsPage {
     routeName: "admin.parties"
     title: "Parties"
     subtitle: "Running watch parties and jams, their members, and party rooms."
-    iconName: "admin"
     requiresSuperAdmin: true
 
     readonly property var parties: partiesRead.rows
@@ -104,7 +103,6 @@ OpsPage {
                     text: "Refresh"
                     size: "sm"
                     variant: "secondary"
-                    iconName: "refresh"
                     onClicked: root.loadAll()
                 }
             }

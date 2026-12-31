@@ -2,7 +2,6 @@ import styled from 'styled-components'
 import { textRole } from '@/shared/theme'
 import { ContentText, ContentTextList } from '@/shared/typography'
 import { useState, useMemo } from 'react'
-import { Radio } from 'lucide-react'
 import { useRadioStations, useRadioCountries } from '../hooks/use-radio-admin'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
@@ -139,7 +138,6 @@ export function RadioAdminPage() {
       <AdminPageHeader
         title="Radio"
         subtitle="Station catalog and source management"
-        icon={Radio}
       />
 
       {/* Stats bar */}

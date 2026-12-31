@@ -108,7 +108,6 @@ FocusScope {
                 objectName: "musicGenresCreate"
                 visible: page.isAdmin
                 text: "Create"
-                iconName: "plus"
                 size: "sm"
                 variant: "secondary"
                 onClicked: page.openCreate()

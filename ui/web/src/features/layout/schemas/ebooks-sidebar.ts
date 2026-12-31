@@ -17,7 +17,7 @@ export const ebooksSidebar: MediaSidebarSchema = {
       label: 'Library',
       type: 'navigation',
       items: [
-        { id: 'ebooks-publications', type: 'page_link', label: 'All Titles', icon: 'book-open', config: { route: '/reading/publications' } },
+        { id: 'ebooks-publications', type: 'page_link', label: 'All Titles', icon: 'layout-grid', config: { route: '/reading/publications' } },
         { id: 'ebooks-bookmarks', type: 'page_link', label: 'Bookmarks', icon: 'bookmark', config: { route: '/reading/bookmarks' } },
       ],
     },

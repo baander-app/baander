@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import styled from 'styled-components'
-import { ChevronDown, Pause, Play, Terminal } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { useAdminCheck } from '@/features/auth/hooks/use-admin-check'
 import { Button } from '@/shared/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/shared/components/ui/dropdown-menu'
@@ -35,7 +35,7 @@ const Toolbar = styled.div`
   padding: 10px 12px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-muted);
-  h1 { ${textRole('subtitle')} display: flex; align-items: center; gap: 6px; margin: 0 auto 0 0; }
+  h1 { ${textRole('subtitle')} margin: 0 auto 0 0; }
   input { ${textRole('body-sm')} }
   & > input { width: 210px; }
 `
@@ -101,9 +101,9 @@ function LogWorkspace() {
   }
   return <Workspace>
     <Toolbar>
-      <h1><Terminal size={18} aria-hidden />Logs</h1>
+      <h1>Logs</h1>
       <Input aria-label="Search log messages" placeholder="Search messages" value={draft.search} onChange={event => updateText({ search: event.target.value })} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); flushText() } }} />
-      <Button variant="outline" size="sm" aria-pressed={!following} onClick={() => setFollowing(value => !value)}>{following ? <Pause aria-hidden /> : <Play aria-hidden />}{following ? 'Pause' : 'Resume'}</Button>
+      <Button variant="outline" size="sm" aria-pressed={!following} onClick={() => setFollowing(value => !value)}>{following ? 'Pause' : 'Resume'}</Button>
       <Button variant="outline" size="sm" aria-pressed={sqlMode} onClick={() => { setSqlMode(value => !value); if (!sqlMode) setFollowing(false) }}>{sqlMode ? 'Messages' : 'SQL query'}</Button>
     </Toolbar>
     <Filters onSubmit={event => { event.preventDefault(); flushText() }}>

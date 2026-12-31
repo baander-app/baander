@@ -1,6 +1,7 @@
 import styled, { css } from 'styled-components'
 import React, { useCallback, useMemo } from 'react';
 import { Play } from 'lucide-react';
+import { PlayingMark } from '@/shared/components/playing-mark';
 import { formatDuration } from '@/shared/utils/format-duration';
 import { formatBitrate } from '@/shared/utils/format-human';
 import { useSelectionStore } from '../stores/selection-store';
@@ -56,6 +57,10 @@ const IndexText = styled.span`
   ${IndexCell}:hover & {
     display: none;
   }
+`
+
+const RowPlayingMark = styled(PlayingMark)`
+  color: var(--color-accent-text);
 `
 
 const IndexPlayIcon = styled.span`
@@ -234,7 +239,7 @@ export function ListRow({song, allSongs, style}: ListRowProps) {
         return (
           <IndexCell key={colId} style={{width}}>
             {isPlaying ? (
-              <Play size={10} fill="currentColor" style={{ marginLeft: 'auto', display: 'inline-block', color: 'var(--color-accent-text)' }} />
+              <RowPlayingMark />
             ) : (
               <>
                 <IndexText>{song.index}</IndexText>

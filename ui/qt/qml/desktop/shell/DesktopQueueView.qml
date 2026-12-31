@@ -64,6 +64,7 @@ Item {
             DesktopText {
                 x: 4
                 anchors.verticalCenter: parent.verticalCenter
+                visible: root.playback.queueCount > 0
                 text: root.playback.queueCount + (root.playback.queueCount === 1 ? " track" : " tracks")
                 typeRole: DesktopTheme.text.caption
                 color: DesktopTheme.color.mutedForeground
@@ -154,7 +155,6 @@ Item {
                     subtitle: modelData && modelData.artistName !== undefined ? String(modelData.artistName)
                         : (modelData && modelData.subtitle !== undefined ? String(modelData.subtitle)
                         : (modelData && modelData.albumName !== undefined ? String(modelData.albumName) : ""))
-                    iconName: entry.playing ? "play" : "music"
                     selected: entry.playing
                     trailingText: entry.playing ? "Playing" : String(index + 1)
                     onClicked: root.playback.playQueueIndex(index)

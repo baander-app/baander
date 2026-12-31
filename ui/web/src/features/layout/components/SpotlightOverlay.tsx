@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BookHeadphones, BookOpen, Podcast } from 'lucide-react'
 import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
 import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
@@ -52,23 +51,6 @@ interface SongSearchItem {
   /** Alternate duration field some payloads use. */
   duration?: number
 }
-
-const IconSvg = styled.svg`
-  color: var(--color-muted-foreground);
-  flex-shrink: 0;
-`
-
-const ReadingIcon = styled(BookOpen).attrs({ size: 16, strokeWidth: 1.5 })`
-  color: var(--color-muted-foreground);
-`
-
-const PodcastIcon = styled(Podcast).attrs({ size: 16, strokeWidth: 1.5 })`
-  color: var(--color-muted-foreground);
-`
-
-const AudiobookIcon = styled(BookHeadphones).attrs({ size: 16, strokeWidth: 1.5 })`
-  color: var(--color-muted-foreground);
-`
 
 const ItemLabel = styled.span`
   overflow: hidden;
@@ -201,7 +183,6 @@ export function SpotlightOverlay() {
                     setOpen(false)
                   }}
                 >
-                  <ArtistIcon />
                   <ItemLabel><ContentText textRole="body" text={asString(artist.name)} /></ItemLabel>
                 </CommandItem>
               ))}
@@ -219,7 +200,6 @@ export function SpotlightOverlay() {
                   value={`album-${asString(album.title)}`}
                   onSelect={() => handleSelectAlbum(album)}
                 >
-                  <DiscIcon />
                   <ItemLabel>
                     <ContentText textRole="body" text={asString(album.title)} language={album.language} />
                   </ItemLabel>
@@ -239,7 +219,6 @@ export function SpotlightOverlay() {
                 value={`song-${asString(song.title)}`}
                 onSelect={() => handlePlaySong(song, songs, i)}
               >
-                <MusicIcon />
                 <ItemLabel>
                   <ContentText textRole="body" text={asString(song.title)} language={song.albumLanguage} />
                   {song.available === false && <span> · Unavailable</span>}
@@ -262,7 +241,6 @@ export function SpotlightOverlay() {
                   keywords={[query]}
                   onSelect={() => openPage(showRoute(show.publicId))}
                 >
-                  <PodcastIcon />
                   <ItemLabel><ContentText textRole="body" text={show.title} /></ItemLabel>
                   <ItemMeta>Show</ItemMeta>
                 </CommandItem>
@@ -274,7 +252,6 @@ export function SpotlightOverlay() {
                   keywords={[query]}
                   onSelect={() => openPage(episodeRoute(episode.publicId))}
                 >
-                  <PodcastIcon />
                   <ItemLabel><ContentText textRole="body" text={episode.title} /></ItemLabel>
                   <ItemMeta><ContentText textRole="caption" text={episode.show.title} /></ItemMeta>
                 </CommandItem>
@@ -294,7 +271,6 @@ export function SpotlightOverlay() {
                   keywords={[query]}
                   onSelect={() => openPage(bookRoute(book.publicId))}
                 >
-                  <AudiobookIcon />
                   <ItemLabel><ContentText textRole="body" text={book.title} /></ItemLabel>
                   <ItemMeta><ContentTextList textRole="caption" names={book.authors} /></ItemMeta>
                 </CommandItem>
@@ -314,7 +290,6 @@ export function SpotlightOverlay() {
                   keywords={[query]}
                   onSelect={() => openPage(openPublicationRoute(title))}
                 >
-                  <ReadingIcon />
                   <ItemLabel><ContentText textRole="body" text={title.title} /></ItemLabel>
                 </CommandItem>
               ))}
@@ -333,7 +308,6 @@ export function SpotlightOverlay() {
                   keywords={[query]}
                   onSelect={() => openPage(issueRoute(issue.publicId))}
                 >
-                  <ReadingIcon />
                   <ItemLabel><ContentText textRole="body" text={issue.publication.title} /></ItemLabel>
                   <ItemMeta><IssueName issue={issue} textRole="caption" withStory /></ItemMeta>
                 </CommandItem>
@@ -344,33 +318,5 @@ export function SpotlightOverlay() {
       </CommandList>
       </Command>
     </CommandDialog>
-  )
-}
-
-function MusicIcon() {
-  return (
-    <IconSvg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M9 18V5l12-2v13" />
-      <circle cx="6" cy="18" r="3" />
-      <circle cx="18" cy="16" r="3" />
-    </IconSvg>
-  )
-}
-
-function DiscIcon() {
-  return (
-    <IconSvg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <circle cx="12" cy="12" r="3" />
-    </IconSvg>
-  )
-}
-
-function ArtistIcon() {
-  return (
-    <IconSvg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
-    </IconSvg>
   )
 }

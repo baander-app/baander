@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { Link } from 'react-router-dom'
 import type { SidebarItemData } from '../stores/sidebar-store'
-import { getSidebarIcon } from '../schemas/icons'
 import { noTextSelection, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { sidebarLinkStyles } from './sidebar-link-styles'
@@ -24,18 +23,6 @@ const SectionItems = styled.div`
 
 const PageLink = styled(Link)`
   ${sidebarLinkStyles}
-`
-
-const NavIcon = styled.span`
-  height: 1rem;
-  width: 1rem;
-  flex-shrink: 0;
-  display: inline-flex;
-
-  & > svg {
-    width: 100%;
-    height: 100%;
-  }
 `
 
 const NavLinkLabel = styled(ContentText)`
@@ -73,8 +60,6 @@ export function SidebarSection({ id, label, items, current, isFirst = false, onI
       </SectionHeader>
       <SectionItems>
         {items.map((item) => {
-          const Icon = getSidebarIcon(item.icon)
-
           if (item.type === 'page_link') {
             const route = item.config?.route as string | undefined
             if (!route) return null
@@ -84,7 +69,6 @@ export function SidebarSection({ id, label, items, current, isFirst = false, onI
                 to={route}
                 aria-current={item === current ? 'page' : undefined}
               >
-                {item.icon && <NavIcon><Icon /></NavIcon>}
                 <NavLinkLabel textRole="body" text={item.label} />
               </PageLink>
             )
@@ -97,7 +81,6 @@ export function SidebarSection({ id, label, items, current, isFirst = false, onI
                 type="button"
                 onClick={() => onItemClick?.(item)}
               >
-                <NavIcon><Icon /></NavIcon>
                 <NavLinkLabel textRole="body" text={item.label} />
               </ActionButton>
             )
@@ -112,7 +95,6 @@ export function SidebarSection({ id, label, items, current, isFirst = false, onI
                 to={route}
                 aria-current={item === current ? 'page' : undefined}
               >
-                <NavIcon><Icon /></NavIcon>
                 <NavLinkLabel textRole="body" text={item.label} />
               </PageLink>
             )

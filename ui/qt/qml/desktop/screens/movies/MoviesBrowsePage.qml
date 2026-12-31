@@ -263,7 +263,6 @@ FocusScope {
                 DesktopButton {
                     objectName: "moviesViewToggle"
                     text: root.viewMode === "grid" ? "List view" : "Grid view"
-                    iconName: root.viewMode === "grid" ? "queue" : "browse"
                     variant: "ghost"
                     onClicked: root.toggleView()
                 }

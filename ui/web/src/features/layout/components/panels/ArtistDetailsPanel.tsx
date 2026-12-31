@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Play, Shuffle, ExternalLink } from 'lucide-react'
 import { useGetArtistShow } from '@/shared/api-client/gen/endpoints'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
@@ -185,18 +184,16 @@ export function ArtistDetailsPanel({ publicId }: ArtistDetailsPanelProps) {
         </div>
         <ActionRow>
           <Button size="sm" onClick={handlePlay}>
-            <Play size={14} fill="currentColor" />
             Play
           </Button>
-          <Button variant="outline" size="sm" onClick={handleShuffle} aria-label="Shuffle">
-            <Shuffle size={14} />
+          <Button variant="outline" size="sm" onClick={handleShuffle}>
+            Shuffle
           </Button>
         </ActionRow>
       </Header>
 
       {/* Open button */}
       <FullWidthButton variant="outline" size="sm" onClick={handleOpen}>
-        <ExternalLink size={12} />
         Open
       </FullWidthButton>
     </Container>

@@ -1,3 +1,4 @@
+import { Music } from 'lucide-react'
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
@@ -38,7 +39,7 @@ const CoverImage = styled.img`
   object-fit: cover;
 `
 
-const PlaceholderIcon = styled.svg`
+const PlaceholderIcon = styled(Music)`
   color: color-mix(in srgb, var(--color-muted-foreground) 20%, transparent);
 `
 
@@ -95,9 +96,7 @@ export function AlbumListItem({ publicId, title, language, artistName, artistPub
           {src ? (
             <CoverImage src={src} alt="" loading="lazy" />
           ) : (
-            <PlaceholderIcon width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <circle cx="12" cy="12" r="10" />
-            </PlaceholderIcon>
+            <PlaceholderIcon size={16} strokeWidth={1.5} aria-hidden="true" />
           )}
         </Thumbnail>
       </ThumbCell>

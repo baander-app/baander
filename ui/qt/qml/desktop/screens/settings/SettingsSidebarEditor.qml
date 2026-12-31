@@ -447,13 +447,6 @@ Column {
                                             anchors.verticalCenter: parent.verticalCenter
                                             spacing: 6
 
-                                            DesktopIcon {
-                                                Layout.alignment: Qt.AlignVCenter
-                                                name: helper.displayIcon(item.icon)
-                                                size: 12
-                                                tone: "muted"
-                                            }
-
                                             DesktopText {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 0

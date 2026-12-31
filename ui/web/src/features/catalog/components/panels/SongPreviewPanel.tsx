@@ -1,7 +1,7 @@
 import styled from 'styled-components'
 import { useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Play, ExternalLink, Music } from 'lucide-react'
+import { Music } from 'lucide-react'
 import { useGetSongShow, useGetAlbumShow } from '@/shared/api-client/gen/endpoints'
 import { asSongFromData, asAlbumFromData } from '../../utils/api-adapters'
 import { useImageBlob } from '@/shared/hooks/use-image-blob'
@@ -239,7 +239,6 @@ export function SongPreviewPanel({ publicId }: SongPreviewPanelProps) {
           )}
         </div>
         <Button size="sm" onClick={handlePlay} disabled={song.available !== true}>
-          <Play size={14} fill="currentColor" />
           Play
         </Button>
       </HeaderSection>
@@ -292,8 +291,7 @@ export function SongPreviewPanel({ publicId }: SongPreviewPanelProps) {
 
       {/* Open album link */}
       {albumId && (
-        <Button variant="outline" size="sm" onClick={handleOpenAlbum} style={{ width: '100%', gap: '0.375rem' }}>
-          <ExternalLink size={12} />
+        <Button variant="outline" size="sm" onClick={handleOpenAlbum} style={{ width: '100%' }}>
           Open Album
         </Button>
       )}

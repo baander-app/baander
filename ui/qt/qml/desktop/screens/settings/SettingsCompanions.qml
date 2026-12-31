@@ -164,7 +164,6 @@ Rectangle {
             objectName: "settingsCompanionCreateCode"
             visible: root.pairingCode.length === 0
             text: "Create pairing code"
-            iconName: "radio"
             size: "sm"
             enabled: !root.busy
             onClicked: root.createCode()

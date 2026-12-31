@@ -110,7 +110,6 @@ Column {
             id: addButton
             objectName: "musicSmartAddRuleButton"
             text: "Add rule"
-            iconName: "plus"
             size: "sm"
             variant: "ghost"
             enabled: !root.disabled && !root.full

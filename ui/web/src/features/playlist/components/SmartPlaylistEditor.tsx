@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import styled from 'styled-components'
-import { Plus, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Input } from '@/shared/components/ui/input'
 import {
@@ -156,7 +156,6 @@ export function SmartPlaylistEditor({ rules, onChange, disabled }: SmartPlaylist
           onClick={addRule}
           disabled={disabled || atLimit}
         >
-          <Plus size={12} />
           Add rule
         </Button>
       </Header>

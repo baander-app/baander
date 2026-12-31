@@ -13,7 +13,7 @@ import { MEDIA_TYPE_LABELS, useMediaModeStore, type MediaType } from '../stores/
 import { useOfferedMediaTypes } from '../hooks/use-offered-media-types'
 import { useSidebarConfig } from '../hooks/use-sidebar-config'
 import { type MediaSidebarSchema, type SidebarSection } from '../schemas/types'
-import { getSidebarIcon, SIDEBAR_ICONS } from '../schemas/icons'
+import { SIDEBAR_ICONS } from '../schemas/icons'
 import { DOWNLOADS_ROUTE } from '../schemas/yours-section'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -27,14 +27,11 @@ import {
 import { Input } from '@/shared/components/ui/input'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/shared/components/ui/select'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { ChevronDown, ChevronRight, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
 import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 
-const ICON_OPTIONS = Object.keys(SIDEBAR_ICONS).map((key) => ({
-  value: key,
-  label: key,
-}))
+const ICON_OPTIONS = Object.entries(SIDEBAR_ICONS)
 
 const TYPE_OPTIONS = [
   { value: 'page_link', label: 'Page link' },
@@ -134,15 +131,11 @@ const ItemRow = styled.div`
   padding: 0.375rem 0.5rem;
 `
 
-const ItemIconWrapper = styled.span`
-  flex-shrink: 0;
-  color: var(--color-muted-foreground);
+/** The icon is what the option stands for, and the desktop app draws it where the sidebar has no room for words. */
+const IconOption = styled.span`
   display: inline-flex;
-
-  & > svg {
-    width: 0.75rem;
-    height: 0.75rem;
-  }
+  align-items: center;
+  gap: 0.5rem;
 `
 
 const ItemLabel = styled(ContentText)`
@@ -191,10 +184,8 @@ const AddFormActions = styled.div`
 `
 
 const AddItemButton = styled.button`
-  display: flex;
   width: 100%;
-  align-items: center;
-  gap: 0.25rem;
+  text-align: left;
   border-radius: var(--radius-md);
   padding: 0.25rem 0.5rem;
   ${textRole('caption')}
@@ -542,10 +533,8 @@ function SidebarEditorForm({ media, onUnsavedChange }: MediaSidebarProps) {
               {!isCollapsed && (
                 <SectionItems>
                   {section.items.map((item, index) => {
-                    const ItemIcon = getSidebarIcon(item.icon)
                     return (
                       <ItemRow key={item.id}>
-                        <ItemIconWrapper><ItemIcon size={12} /></ItemIconWrapper>
                         <ItemLabel textRole="body-sm" text={item.label} />
                         <ItemType>
                           {itemKind(item)}
@@ -555,14 +544,14 @@ function SidebarEditorForm({ media, onUnsavedChange }: MediaSidebarProps) {
                           disabled={index === 0}
                           aria-label={`Move ${item.label} up`}
                         >
-                          <ChevronUp />
+                          <ArrowUp />
                         </ItemButton>
                         <ItemButton
                           onClick={(event) => handleMoveItem(event.currentTarget, section.id, index, index + 1)}
                           disabled={index === section.items.length - 1}
                           aria-label={`Move ${item.label} down`}
                         >
-                          <ChevronDown />
+                          <ArrowDown />
                         </ItemButton>
                         <RemoveButton
                           data-remove-item
@@ -600,8 +589,10 @@ function SidebarEditorForm({ media, onUnsavedChange }: MediaSidebarProps) {
                             <SelectValue />
                           </SmallSelectTrigger>
                           <SelectContent>
-                            {ICON_OPTIONS.map((opt) => (
-                              <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                            {ICON_OPTIONS.map(([name, ItemIcon]) => (
+                              <SelectItem key={name} value={name}>
+                                <IconOption><ItemIcon size={14} aria-hidden="true" />{name}</IconOption>
+                              </SelectItem>
                             ))}
                           </SelectContent>
                         </Select>
@@ -629,7 +620,6 @@ function SidebarEditorForm({ media, onUnsavedChange }: MediaSidebarProps) {
                       aria-label={`Add item to ${section.label}`}
                       onClick={() => setShowAddForm(section.id)}
                     >
-                      <Plus size={10} />
                       Add item
                     </AddItemButton>
                   )}

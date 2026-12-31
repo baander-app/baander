@@ -8,7 +8,6 @@ OpsPage {
     routeName: "admin.radio"
     title: "Radio"
     subtitle: "Station catalog and source management."
-    iconName: "admin"
     requiresSuperAdmin: false
 
     readonly property var stations: stationsRead.rows

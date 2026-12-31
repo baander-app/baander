@@ -1189,6 +1189,42 @@ TestCase {
         compare(middles, [middles[0], middles[0], middles[0]]);
     }
 
+    function test_the_note_stands_for_a_missing_cover_and_not_for_silence() {
+        const f = createShell({});
+        const artwork = findChild(f.shell.nowPlayingBar, "nowPlayingArtwork");
+        const note = () => Array.from(artwork.children).some(child => child.path !== undefined && child.visible);
+        verify(!artwork.hasImage && note());
+        f.queue.queue = [];
+        compare(f.shell.nowPlayingBar.titleText.text, "Nothing playing");
+        verify(!note());
+    }
+
+    function test_the_open_sidebar_has_words_and_the_rail_icons() {
+        const f = createShell({});
+        const sidebar = f.shell.sidebar;
+        f.shell.isAdmin = true;
+        const entries = () => {
+            const found = [];
+            for (let s = 0; s < sidebar.sectionsRepeater.count; ++s) {
+                const items = sidebar.sectionsRepeater.itemAt(s).itemsRepeater;
+                for (let i = 0; i < items.count; ++i) found.push(items.itemAt(i));
+            }
+            return found.concat(footerEntries(sidebar));
+        };
+        const left = item => item.mapToItem(sidebar, 0, 0).x;
+        const heading = sidebar.sectionsRepeater.itemAt(0).children[0].children[0];
+        verify(heading.text.length > 0);
+        verify(entries().length > 8);
+        for (const entry of entries().slice(0, -1)) {
+            verify(entry.label.visible && !entry.icon.visible, entry.objectName);
+            // Admin stands beside Settings.
+            if (entry.objectName !== "desktopFooter-admin") compare(left(entry.label), left(heading), entry.objectName);
+        }
+
+        sidebar.toggleCollapsed();
+        for (const entry of entries()) verify(!entry.label.visible && entry.icon.visible && entry.icon.known, entry.objectName);
+    }
+
     function test_the_collapsed_sidebar_keeps_its_destinations() {
         const f = createShell({});
         const sidebar = f.shell.sidebar;
@@ -1310,6 +1346,19 @@ TestCase {
         // The next account of this window is no guest.
         f.auth.guest = false;
         compare(yoursOf(sidebar), testCase.rooms);
+    }
+
+    function test_the_rail_draws_a_known_entry_as_now_whatever_was_saved() {
+        const link = (id, icon, route) => ({ id: id, type: "page_link", label: id, icon: icon, config: { route: route } });
+        const saved = [{ id: "music-library", label: "Library", type: "navigation", items: [
+            link("music-browse", "_disc", "/music/browse"), link("music-songs", "music", "/music/songs"),
+            link("page_link-custom-1", "tag", "/music/genres"), link("page_link-custom-2", "", "/music/artists")] }];
+        const f = createShell({ routes: { "GET /api/user/sidebar-config/music": ok({ data: { sections: saved } }) } });
+        const sidebar = f.shell.sidebar;
+        tryCompare(sidebar.sectionsRepeater, "count", 1);
+        sidebar.toggleCollapsed();
+        const entries = sidebar.sectionsRepeater.itemAt(0).itemsRepeater;
+        compare([0, 1, 2, 3].map(i => entries.itemAt(i).iconName), ["compass", "audio-lines", "tag", "disc"]);
     }
 
     function test_an_emptied_section_stays_away() {

@@ -128,7 +128,6 @@ FocusScope {
             id: playButton
             objectName: "episodePlay"
             text: actions.playText
-            iconName: actions.playIcon
             size: "sm"
             variant: "primary"
             onClicked: actions.play()

@@ -14,7 +14,7 @@ import { Button } from '@/shared/components/ui/button'
 import { LoadFailure } from '@/shared/components/LoadFailure'
 import { Input } from '@/shared/components/ui/input'
 import { ConfirmDialog } from '@/shared/components/confirm-dialog'
-import { Plus, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import { PLAYLIST_DESCRIPTION_MAX_LENGTH, PLAYLIST_NAME_MAX_LENGTH } from '../lib/playlist-limits'
@@ -261,14 +261,14 @@ export function PlaylistsPage() {
           <PageTitle>Playlists</PageTitle>
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="sm"
             onClick={() => {
               draftRevision.current++
               setShowCreate(!showCreate)
             }}
             aria-label="Create playlist"
           >
-            <Plus size={14} />
+            Create
           </Button>
         </PageHeader>
 
@@ -348,7 +348,6 @@ export function PlaylistsPage() {
             <EmptyState>
               <EmptyText>No playlists yet</EmptyText>
               <Button variant="ghost" size="xs" onClick={() => setShowCreate(true)}>
-                <Plus size={12} />
                 Create one
               </Button>
             </EmptyState>

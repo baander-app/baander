@@ -1,4 +1,4 @@
-import { Film } from 'lucide-react'
+import { Film, Tv } from 'lucide-react'
 import styled from 'styled-components'
 import { useVisibleImageBlob } from '@/shared/hooks/use-visible-image-blob'
 
@@ -20,16 +20,19 @@ const Artwork = styled.span<{ $wide: boolean }>`
 
 interface VideoArtworkProps {
   source?: string | null
+  /** What the picture is of, whose icon stands in for a missing one. */
+  kind?: 'movie' | 'tv'
   wide?: boolean
   className?: string
 }
 
-export function VideoArtwork({ source, wide = false, className }: VideoArtworkProps) {
+export function VideoArtwork({ source, kind = 'movie', wide = false, className }: VideoArtworkProps) {
   const { element, src: image } = useVisibleImageBlob<HTMLSpanElement>(source)
+  const Icon = kind === 'tv' ? Tv : Film
 
   return (
     <Artwork ref={element} className={className} aria-hidden="true" $wide={wide}>
-      {image ? <img src={image} loading="lazy" alt="" /> : <Film size={24} />}
+      {image ? <img src={image} loading="lazy" alt="" /> : <Icon size={24} />}
     </Artwork>
   )
 }

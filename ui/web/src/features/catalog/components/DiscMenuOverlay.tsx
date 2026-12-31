@@ -14,11 +14,8 @@ import {
   ChevronRight,
   ChevronUp,
   CircleDot,
-  Play,
-  SkipForward,
-  Volume2,
   X,
-  type LucideIcon
+  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/shared/components/ui/button'
 import { Dialog } from '@/shared/components/ui/dialog'
@@ -445,7 +442,6 @@ function DiscMenuDialog({
               <Row>
                 {onPlayFeature ? (
                   <Button onClick={playFeature}>
-                    <Play size={16} />
                     Play
                   </Button>
                 ) : null}
@@ -499,13 +495,11 @@ function DiscMenuDialog({
             <Row>
               {view.canSkip ? (
                 <Button variant="secondary" onClick={controls.skipToMenu}>
-                  <SkipForward size={16} />
                   Skip to menu
                 </Button>
               ) : null}
               {mutedByPolicy ? (
                 <Button variant="secondary" onClick={unmute}>
-                  <Volume2 size={16} />
                   Unmute
                 </Button>
               ) : null}

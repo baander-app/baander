@@ -6,7 +6,6 @@ import type { PaginatedResponse, GetArtistIndexOrder } from '@/shared/api-client
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { Button } from '@/shared/components/ui/button'
 import { LoadFailure } from '@/shared/components/LoadFailure'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ArtistGridItem } from '../components/ArtistGridItem'
 import { SortSelect, type SortOption } from '@/shared/components/ui/sort-select'
 import { FilterBar, type FilterOption } from '@/shared/components/ui/filter-bar'
@@ -78,10 +77,6 @@ const EmptyContainer = styled.div`
   justify-content: center;
   gap: 0.75rem;
   padding: 5rem 0;
-`
-
-const EmptyIcon = styled.svg`
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
 `
 
 const EmptyTitle = styled.p`
@@ -208,7 +203,6 @@ export function ArtistsPage() {
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={response.meta.current_page <= 1}
                 >
-                  <ChevronLeft size={14} />
                   Previous
                 </Button>
                 <PageInfo>
@@ -221,7 +215,6 @@ export function ArtistsPage() {
                   disabled={response.meta.current_page >= response.meta.last_page}
                 >
                   Next
-                  <ChevronRight size={14} />
                 </Button>
               </PaginationRow>
             )}
@@ -235,10 +228,6 @@ export function ArtistsPage() {
 function EmptyArtistsState() {
   return (
     <EmptyContainer>
-      <EmptyIcon width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-        <circle cx="12" cy="7" r="4" />
-      </EmptyIcon>
       <EmptyTitle>No artists yet</EmptyTitle>
     </EmptyContainer>
   )

@@ -93,11 +93,11 @@ Row {
             objectName: "spokenMenu"
             accessibleName: "More"
             model: [
-                { id: "speed", label: root.speedText, icon: "speed" },
-                ...(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters", icon: "chapters" }] : []),
-                { id: "sleep", label: root.sleepText, icon: "sleep" },
+                { id: "speed", label: root.speedText },
+                ...(root.chapters.length > 0 ? [{ id: "chapters", label: "Chapters" }] : []),
+                { id: "sleep", label: root.sleepText },
                 ...(root.spoken.canReturnToMusic === true
-                    ? [{ separator: true }, { id: "music", label: "Back to music", icon: "list-music" }] : [])
+                    ? [{ separator: true }, { id: "music", label: "Back to music" }] : [])
             ]
             onTriggered: id => {
                 if (id === "music") root.musicRequested()

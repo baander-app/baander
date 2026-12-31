@@ -2,8 +2,9 @@ import QtQuick
 import Baander.DesktopTheme
 
 /**
- * Horizontal tab strip. `model` holds {key, label, icon} entries; `currentKey` mirrors the
- * selected tab and selecting emits `tabSelected(key)`.
+ * Tabs as words, with a line below the open one. `model` holds {key, label} entries; `currentKey` mirrors the
+ * selected tab and selecting emits `tabSelected(key)`. Tabs without room beside the others go on in another row, so
+ * the height follows from the width. The first word stands at the left edge, and its button reaches past that.
  */
 FocusScope {
     id: root
@@ -13,6 +14,7 @@ FocusScope {
     property bool contextMenuEnabled: false
 
     readonly property int count: model ? model.length : 0
+    readonly property int padding: root.compact ? 8 : 10
     property alias repeater: tabRepeater
 
     signal tabSelected(string key)
@@ -20,8 +22,12 @@ FocusScope {
 
     Accessible.role: Accessible.PageTabList
 
-    implicitWidth: tabRow.implicitWidth
-    implicitHeight: DesktopTheme.scaled(32)
+    implicitWidth: {
+        let wide = -root.padding;
+        for (let i = 0; i < tabRepeater.count; ++i) wide += tabRepeater.itemAt(i)?.implicitWidth ?? 0;
+        return Math.max(0, wide);
+    }
+    implicitHeight: Math.max(DesktopTheme.scaled(32), tabFlow.height)
 
     function select(key) {
         if (root.currentKey === key) return
@@ -39,59 +45,47 @@ FocusScope {
         root.select(String(entry.key !== undefined ? entry.key : entry))
     }
 
-    FocusReveal {
-        view: tabFlick
-        margin: tabFlick.ring
-    }
+    Flow {
+        id: tabFlow
+        x: -root.padding
+        width: root.width + root.padding
 
-    Flickable {
-        id: tabFlick
-        // The clip leaves room for the focus ring around the outer tabs.
-        readonly property int ring: 3
-        anchors.fill: parent
-        anchors.leftMargin: -ring
-        anchors.rightMargin: -ring
-        contentWidth: tabRow.implicitWidth + 2 * ring
-        contentHeight: height
-        flickableDirection: Flickable.HorizontalFlick
-        boundsBehavior: Flickable.StopAtBounds
-        interactive: contentWidth > width
-        clip: true
+        ArrowGroup {}
 
-        Row {
-            id: tabRow
-            x: tabFlick.ring
-            y: (tabFlick.height - height) / 2
-            width: implicitWidth
-            spacing: 2
+        Repeater {
+            id: tabRepeater
+            model: root.model
+            delegate: DesktopButton {
+                id: tabButton
+                readonly property string key: String(modelData.key !== undefined ? modelData.key : modelData)
+                readonly property bool open: root.currentKey === tabButton.key
+                readonly property Item openLine: openLine
+                objectName: "tab-" + key
+                text: String(modelData.label !== undefined ? modelData.label : key)
+                size: "md"
+                width: Math.min(implicitWidth, tabFlow.width)
+                typeRoleOverride: root.compact ? DesktopTheme.text.caption : DesktopTheme.text.bodySm
+                fontWeightOverride: tabButton.open ? DesktopTheme.font.weightSemiBold : -1
+                horizontalPaddingOverride: root.padding
+                variant: "ghost"
+                foregroundOverride: tabButton.open || tabButton.hovered ? null : DesktopTheme.color.mutedForeground
+                Accessible.role: Accessible.PageTab
+                Accessible.selectable: true
+                Accessible.selected: tabButton.open
+                rightClickEnabled: root.contextMenuEnabled
+                onClicked: root.select(key)
+                onContextMenuRequested: function(x, y) {
+                    root.tabContextRequested(index, key, tabButton, x, y)
+                }
 
-            ArrowGroup {}
-
-            Repeater {
-                id: tabRepeater
-                model: root.model
-                delegate: DesktopButton {
-                    id: tabButton
-                    readonly property string key: String(modelData.key !== undefined ? modelData.key : modelData)
-                    objectName: "tab-" + key
-                    text: String(modelData.label !== undefined ? modelData.label : key)
-                    iconName: modelData.icon !== undefined ? String(modelData.icon) : ""
-                    size: "sm"
-                    typeRoleOverride: root.compact ? DesktopTheme.text.caption : null
-                    horizontalPaddingOverride: root.compact ? 6 : -1
-                    variant: "ghost"
-                    checked: root.currentKey === key
-                    marked: true
-                    foregroundOverride: tabButton.checked || tabButton.hovered ? null : DesktopTheme.color.mutedForeground
-                    checkable: false
-                    Accessible.role: Accessible.PageTab
-                    Accessible.selectable: true
-                    Accessible.selected: tabButton.checked
-                    rightClickEnabled: root.contextMenuEnabled
-                    onClicked: root.select(key)
-                    onContextMenuRequested: function(x, y) {
-                        root.tabContextRequested(index, key, tabButton, x, y)
-                    }
+                Rectangle {
+                    id: openLine
+                    visible: tabButton.open
+                    x: root.padding
+                    anchors.bottom: parent.bottom
+                    width: parent.width - 2 * root.padding
+                    height: 2
+                    color: DesktopTheme.color.accentText
                 }
             }
         }

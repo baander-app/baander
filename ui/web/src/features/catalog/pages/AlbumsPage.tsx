@@ -1,7 +1,6 @@
 import styled from 'styled-components'
 import { useState, useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PaginatedResponse, GetAlbumIndexOrder, AlbumResource, GetAlbumShow200DataCoverImage } from '@/shared/api-client/gen/endpoints'
 import { useGetAlbumIndex, useGetGenreIndex } from '@/shared/api-client/gen/endpoints'
 import { AlbumGridItem } from '../components/AlbumGridItem'
@@ -96,10 +95,6 @@ const EmptyContainer = styled.div`
   justify-content: center;
   gap: 0.75rem;
   padding: 5rem 0;
-`
-
-const EmptyIcon = styled.svg`
-  color: color-mix(in srgb, var(--color-muted-foreground) 30%, transparent);
 `
 
 const EmptyTitle = styled.p`
@@ -218,11 +213,11 @@ export function AlbumsPage() {
           <SortSelect options={SORT_OPTIONS} value={sortBy} onChange={handleSortChange} />
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="sm"
             onClick={toggleView}
             aria-label={`Switch to ${viewMode === 'grid' ? 'list' : 'grid'} view`}
           >
-            {viewMode === 'grid' ? <List size={16} /> : <LayoutGrid size={16} />}
+            {viewMode === 'grid' ? 'List view' : 'Grid view'}
           </Button>
         </HeaderActions>
       </PageHeader>
@@ -299,7 +294,6 @@ export function AlbumsPage() {
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   disabled={response.meta.current_page <= 1}
                 >
-                  <ChevronLeft size={14} />
                   Previous
                 </Button>
                 <PageInfo>
@@ -312,7 +306,6 @@ export function AlbumsPage() {
                   disabled={response.meta.current_page >= response.meta.last_page}
                 >
                   Next
-                  <ChevronRight size={14} />
                 </Button>
               </PaginationRow>
             )}
@@ -367,10 +360,6 @@ function AlbumListSkeleton() {
 function EmptyAlbumsState() {
   return (
     <EmptyContainer>
-      <EmptyIcon width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="10" />
-        <circle cx="12" cy="12" r="3" />
-      </EmptyIcon>
       <EmptyTitle>No albums yet</EmptyTitle>
       <EmptySubtitle>Add your music library to get started</EmptySubtitle>
     </EmptyContainer>

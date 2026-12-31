@@ -11,7 +11,6 @@ OpsPage {
     routeName: "admin.spans"
     title: "Spans"
     subtitle: "Retained request traces, timelines and span inspection."
-    iconName: "admin"
     requiresSuperAdmin: true
 
     readonly property alias spans: spansRead.rows
@@ -165,7 +164,6 @@ OpsPage {
             DesktopButton {
                 objectName: "spansLiveToggle"
                 text: root.live ? "Pause" : "Live"
-                iconName: root.live ? "pause" : "play"
                 size: "sm"
                 variant: root.live ? "secondary" : "outline"
                 onClicked: root.toggleLive()
@@ -173,7 +171,6 @@ OpsPage {
             DesktopButton {
                 objectName: "spansRefresh"
                 text: root.refreshing ? "Refreshing..." : "Refresh"
-                iconName: "refresh"
                 size: "sm"
                 variant: "ghost"
                 enabled: !root.refreshing
@@ -314,7 +311,6 @@ OpsPage {
                 objectName: "spansToggleAll"
                 visible: waterfall.timeline.rows.some(row => row.childCount > 0)
                 text: waterfall.allCollapsed ? "Expand all spans" : "Collapse all spans"
-                iconName: waterfall.allCollapsed ? "expand" : "collapse"
                 size: "sm"
                 variant: "ghost"
                 onClicked: waterfall.setAllCollapsed(!waterfall.allCollapsed)

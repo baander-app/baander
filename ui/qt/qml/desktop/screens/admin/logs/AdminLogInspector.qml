@@ -61,7 +61,6 @@ Rectangle {
         DesktopButton {
             objectName: "logsInspectorCopy"
             text: "Copy raw record"
-            iconName: "copy"
             size: "sm"
             variant: "outline"
             onClicked: root.copyRaw()
