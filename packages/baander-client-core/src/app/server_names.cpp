@@ -18,6 +18,9 @@
 #include "baander/client/app/search_names.h"
 #include "baander/client/app/settings_names.h"
 #include "baander/client/app/video_names.h"
+#include "baander/client/library/favorites.h"
+
+#include <memory>
 
 namespace baander::client {
 
@@ -26,14 +29,15 @@ void addServerNames(Registry &names, Loop &loop, SignedInAccount &session, LiveU
     ApiClient &api = session.api();
     addLibraryNames(names, loop, api, live);
     addAudiobookNames(names, loop, api, live);
-    addFavoriteNames(names, loop, api, live);
+    const auto favorites = std::make_shared<Favorites>(loop, api);
+    addFavoriteNames(names, loop, api, live, favorites);
     addLyricsNames(names, loop, api, live);
     addMusicNames(names, loop, api, live);
     addNotificationNames(names, loop, api, live);
     addPlaylistNames(names, loop, api, live);
     addPodcastNames(names, loop, api, live);
     addRadioNames(names, loop, api, live);
-    addReadingNames(names, loop, session, live, storage, log);
+    addReadingNames(names, loop, session, live, storage, log, favorites);
     addSearchNames(names, loop, api, live);
     addAdminPeopleNames(names, loop, api, live);
     addSettingsNames(names, loop, session, live);

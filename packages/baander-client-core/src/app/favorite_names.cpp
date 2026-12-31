@@ -1,22 +1,19 @@
 #include "baander/client/app/favorite_names.h"
 
 #include "baander/client/app/named_changes.h"
-#include "baander/client/library/favorites.h"
 #include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
 
 #include <initializer_list>
-#include <memory>
 #include <string>
 #include <utility>
 
 namespace baander::client {
 
-void addFavoriteNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live)
+void addFavoriteNames(Registry &names, Loop &loop, ApiClient &api, LiveUpdates &live, const std::shared_ptr<Favorites> &favorites)
 {
     NamedRoutes routes(names, loop, api, live);
-    const auto favorites = std::make_shared<Favorites>(loop, api);
     routes.read("favorites.state", [](Json &parameters) {
         const Json item = std::exchange(parameters, Json::object());
         return Favorites::one(item["kind"].string(), item["publicId"].string());

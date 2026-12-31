@@ -14,7 +14,7 @@ struct Fixture : test::LiveDataFixture
     Fixture()
     {
         families = {"catalog", "activity"};
-        addFavoriteNames(names, clock.loop, api, live);
+        addFavoriteNames(names, clock.loop, api, live, std::make_shared<Favorites>(clock.loop, api));
         addVideoNames(names, clock.loop, api, live);
         goLive();
         clock.settle();

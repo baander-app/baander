@@ -36,6 +36,10 @@ constexpr auto kPapers = std::to_array<Choice<ReaderPaper>>({
     {ReaderPaper::Dimmed, "dimmed", "Dimmed"},
     {ReaderPaper::Inverted, "inverted", "Inverted"},
 });
+constexpr auto kOrders = std::to_array<Choice<bool>>({
+    {false, "newest", "Newest first"},
+    {true, "oldest", "Oldest first"},
+});
 constexpr auto kTabs = std::to_array<Choice<ReaderTab>>({
     {ReaderTab::Pages, "pages", "Pages"},
     {ReaderTab::Bookmarks, "bookmarks", "Bookmarks"},
@@ -64,6 +68,18 @@ std::optional<ReaderView> withChanges(ReaderView view, const Json &given)
     const bool isOffered = take(view.layout, kLayouts, given["layout"]) && take(view.fit, kFits, given["fit"])
         && take(view.paper, kPapers, given["paper"]) && take(view.panel, kTabs, given["panel"]);
     return isOffered ? std::optional(view) : std::nullopt;
+}
+
+std::optional<IssueView> withChanges(IssueView view, const Json &given)
+{
+    if (!given["unread"].isNull() && !given["unread"].isBool()) return std::nullopt;
+    view.onlyUnread = given["unread"].boolean(view.onlyUnread);
+    return take(view.oldestFirst, kOrders, given["order"]) ? std::optional(view) : std::nullopt;
+}
+
+Json toJson(const IssueView &view)
+{
+    return Json::object({{"order", nameOf(kOrders, view.oldestFirst)}, {"unread", view.onlyUnread}});
 }
 
 Json entries(const auto &choices)
@@ -102,17 +118,42 @@ const Json &readerViewHeadings()
     return headings;
 }
 
-const ReaderView &ReaderViews::chosen()
+Json describedIssueView(const IssueView &view)
+{
+    static const Json choices = entries(kOrders);
+    return toJson(view).set("orderChoices", choices).set("unreadLabel", "Unread only");
+}
+
+void ReaderViews::follow()
 {
     const std::string &user = account_.account().id;
     std::string present = user.empty() ? std::string() : account_.api().server().origin() + ' ' + user;
-    if (owner_ == present) return view_;
+    if (owner_ == present) return;
     owner_ = std::move(present);
     view_ = {};
-    if (owner_->empty()) return view_;
+    issues_ = {};
+    if (owner_->empty()) return;
     const auto stored = storage_.read(entryOf(*owner_));
-    if (!stored) log_.warning("The view of the reader could not be read: " + stored.error());
-    else if (*stored) view_ = withChanges(view_, Json::parse(**stored).value_or(Json())).value_or(view_);
+    if (!stored) return log_.warning("The view of the reader could not be read: " + stored.error());
+    const Json kept = *stored ? Json::parse(**stored).value_or(Json()) : Json();
+    view_ = withChanges(view_, kept).value_or(view_);
+    issues_ = withChanges(issues_, kept["issues"]).value_or(issues_);
+}
+
+void ReaderViews::store()
+{
+    if (!owner_->empty()) {
+        const Json kept = toJson(view_).set("issues", toJson(issues_));
+        if (const auto written = storage_.write(entryOf(*owner_), kept.dump()); !written) {
+            log_.warning("The view of the reader could not be saved: " + written.error());
+        }
+    }
+    changed();
+}
+
+const ReaderView &ReaderViews::chosen()
+{
+    follow();
     return view_;
 }
 
@@ -120,14 +161,21 @@ bool ReaderViews::choose(const Json &given)
 {
     const auto view = withChanges(chosen(), given);
     if (!view) return false;
-    if (view_ == *view) return true;
-    view_ = *view;
-    if (!owner_->empty()) {
-        if (const auto written = storage_.write(entryOf(*owner_), toJson(view_).dump()); !written) {
-            log_.warning("The view of the reader could not be saved: " + written.error());
-        }
-    }
-    changed();
+    if (std::exchange(view_, *view) != *view) store();
+    return true;
+}
+
+const IssueView &ReaderViews::chosenIssues()
+{
+    follow();
+    return issues_;
+}
+
+bool ReaderViews::chooseIssues(const Json &given)
+{
+    const auto view = withChanges(chosenIssues(), given);
+    if (!view) return false;
+    if (std::exchange(issues_, *view) != *view) store();
     return true;
 }
 

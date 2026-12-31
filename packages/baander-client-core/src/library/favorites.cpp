@@ -22,13 +22,17 @@ struct Kind
     const char *ids;
     /** The id of one item follows. */
     std::string_view one;
+    /** What a sentence calls it. */
+    std::string_view word;
 };
 
 constexpr auto kKinds = std::to_array<Kind>({
-    {"song", "/api/user/songs/loved", "/api/user/songs/loved/state", "songIds", "/api/user/songs/loved/"},
-    {"album", "/api/user/albums/loved", "/api/user/albums/loved/state", "albumIds", "/api/user/albums/loved/"},
-    {"artist", "/api/user/artists/loved", "/api/user/artists/loved/state", "artistIds", "/api/user/artists/loved/"},
-    {"movie", "/api/user/movies/loved", "/api/user/movies/loved/state", "movieIds", "/api/user/movies/loved/"},
+    {"song", "/api/user/songs/loved", "/api/user/songs/loved/state", "songIds", "/api/user/songs/loved/", "song"},
+    {"album", "/api/user/albums/loved", "/api/user/albums/loved/state", "albumIds", "/api/user/albums/loved/", "album"},
+    {"artist", "/api/user/artists/loved", "/api/user/artists/loved/state", "artistIds", "/api/user/artists/loved/", "artist"},
+    // A title says itself whether it is loved. Without a path nothing is read.
+    {"publication", "", "", "", "/api/user/publications/loved/", "title"},
+    {"movie", "/api/user/movies/loved", "/api/user/movies/loved/state", "movieIds", "/api/user/movies/loved/", "movie"},
 });
 
 const Kind *kindOf(std::string_view name)
@@ -105,7 +109,9 @@ void Favorites::next(const std::shared_ptr<Batch> &batch)
 {
     set(batch->kind, batch->ids[batch->done], batch->favorite, [this, batch](std::expected<bool, Failure> outcome) {
         const std::string where = batch->favorite ? "added to Favorites." : "removed from Favorites.";
-        const std::string count = countText(static_cast<std::int64_t>(batch->ids.size()), batch->kind, batch->kind + "s");
+        const Kind *const known = kindOf(batch->kind);
+        const std::string word = known == nullptr ? batch->kind : std::string(known->word);
+        const std::string count = countText(static_cast<std::int64_t>(batch->ids.size()), word, word + "s");
         if (!outcome) {
             Failure why = std::move(outcome.error());
             if (batch->done > 0) why.message = std::to_string(batch->done) + " of " + count + (batch->done == 1 ? " was " : " were ") + where + " " + why.message;

@@ -6,6 +6,7 @@
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/issue_reader.h"
+#include "baander/client/library/media_facts.h"
 #include "baander/client/library/named_routes.h"
 #include "baander/client/library/own_changes.h"
 #include "baander/client/library/page_marks.h"
@@ -37,7 +38,7 @@ constexpr int kRows = 50;
 /** What the names of one account share. */
 struct Reading
 {
-    Reading(Loop &appLoop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log)
+    Reading(Loop &appLoop, SignedInAccount &account, LiveUpdates &updates, Storage &storage, Log &log, std::shared_ptr<Favorites> loves)
         : loop(appLoop)
         , api(account.api())
         , live(updates)
@@ -45,6 +46,7 @@ struct Reading
         , markChanges(loop, api)
         , positions(loop, account)
         , views(storage, log, account)
+        , favorites(std::move(loves))
     {
     }
 
@@ -155,6 +157,7 @@ struct Reading
     OwnChanges markChanges;
     ReadingPositions positions;
     ReaderViews views;
+    std::shared_ptr<Favorites> favorites;
     std::map<std::string, Marks> marks;
     /** Those that wait for an answer of the server. */
     std::list<std::shared_ptr<PageMarks>> busy;
@@ -204,6 +207,29 @@ ReadRules rulesFor(const Shared &reading, const char *gone = nullptr)
     return rules;
 }
 
+/** The same for titles, which can be loved. */
+ReadRules rulesForTitles(const Shared &reading, const char *gone = nullptr)
+{
+    ReadRules rules = rulesFor(reading, gone);
+    rules.follow = [reading, follow = std::move(rules.follow)](const Json &parameters, Resource &resource, Scope &scope) {
+        follow(parameters, resource, scope);
+        reading->favorites->follow("publication", parameters["publicationId"].string(), resource, scope);
+    };
+    return rules;
+}
+
+/** The same for the issues of a title, which say why there are none. */
+ReadRules rulesForIssues(const Shared &reading)
+{
+    ReadRules rules = rulesFor(reading);
+    rules.complete = [](Json &state, const Json &given) {
+        const bool isEmpty = state["rows"].empty() && !state["loading"].boolean() && state["failure"].isNull();
+        const char *const sentence = given["unread"].boolean() ? "You have read all issues of this title." : "This title has no issues.";
+        state.member("value").set("message", isEmpty ? sentence : "");
+    };
+    return rules;
+}
+
 void addReads(NamedRoutes &routes, const Shared &reading)
 {
     // The answers hold the member's positions. A change of the catalog reaches this family too.
@@ -218,14 +244,18 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .failure = std::move(failure),
         };
     };
-    const std::string ofTitle = "/api/reading/publications/{publicationId}/issues";
-    const std::string noIssues = "Issues could not be loaded.";
+    const auto ofTitle = [issues](Json &parameters) {
+        if (parameters.take("order").string() == "oldest") parameters.set("sort", "date_asc");
+        if (parameters.take("unread").boolean()) parameters.set("unread", true);
+        return issues(parameters, "/api/reading/publications/{publicationId}/issues", "Issues could not be loaded.");
+    };
 
     routes.read("reading.continueReading", [issues](Json &parameters) {
         return issues(parameters, "/api/user/continue-reading", "The issues you are reading could not be loaded.");
     }, rulesFor(reading));
     routes.read("reading.publications", [families](Json &parameters) -> ResourceRequest {
         if (parameters["q"].string().empty()) parameters.remove("q");
+        if (parameters.take("lovedFirst").boolean()) parameters.set("sort", "loved_desc");
         return {
             .path = "/api/reading/publications",
             .parts = Parts::Page,
@@ -235,7 +265,7 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .arrange = without(parameters.take("except").string()),
             .failure = "Titles could not be loaded.",
         };
-    }, rulesFor(reading));
+    }, rulesForTitles(reading));
     routes.read("reading.publication", [families](Json &parameters) -> ResourceRequest {
         return {
             .path = "/api/reading/publications/{publicationId}",
@@ -243,17 +273,18 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .describeValue = [words = dateWordsOf(parameters.take("dates"))](Json &publication) { describePublication(publication, words); },
             .failure = "This title could not be loaded.",
         };
-    }, rulesFor(reading, "This title is no longer in your libraries."));
-    routes.read("reading.issues", [issues, ofTitle, noIssues](Json &parameters) {
-        ResourceRequest request = issues(parameters, ofTitle, noIssues);
+    }, rulesForTitles(reading, "This title is no longer in your libraries."));
+    routes.read("reading.issues", [ofTitle](Json &parameters) {
+        ResourceRequest request = ofTitle(parameters);
         request.arrange = without(parameters.take("except").string());
         return request;
-    }, rulesFor(reading));
-    routes.read("reading.issuesByYear", [issues, ofTitle, noIssues](Json &parameters) {
-        ResourceRequest request = issues(parameters, ofTitle, noIssues);
-        request.arrange = issuesByYear;
+    }, rulesForIssues(reading));
+    routes.read("reading.issuesByYear", [ofTitle](Json &parameters) {
+        const bool oldestFirst = parameters["order"].string() == "oldest";
+        ResourceRequest request = ofTitle(parameters);
+        request.arrange = [oldestFirst](const Json::Array &rows) { return issuesByYear(rows, oldestFirst); };
         return request;
-    }, rulesFor(reading));
+    }, rulesForIssues(reading));
     routes.read("reading.issue", [families](Json &parameters) -> ResourceRequest {
         return {
             .path = "/api/reading/issues/{issueId}",
@@ -348,6 +379,51 @@ void addReadMark(Registry &names, const Shared &reading)
         const std::string sentence = std::string("Could not mark the issue as ") + (read ? "read" : "unread") + ". Try again.";
         reading->changes.send(jsonRequest("PUT", "/api/reading/issues/" + percentEncoded(given["issueId"].string()) + "/read", Json::object({{"read", read}})),
                               sentence, report);
+    });
+}
+
+/** `48 issues were marked as read` for example. */
+std::string changedIssuesText(std::int64_t count, const char *one, const char *several)
+{
+    return countText(count, "issue", "issues") + (count == 1 ? one : several);
+}
+
+void addReadAll(Registry &names, const Shared &reading)
+{
+    addChange(names, "reading.markAllRead", {"publicationId"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        const std::string id = given["publicationId"].string();
+        reading->changes.send(jsonRequest("PUT", "/api/reading/publications/" + percentEncoded(id) + "/read", Json::object()),
+                              "The issues could not be marked as read. Try again.", [id, report](std::expected<Json, Failure> outcome) {
+            if (!outcome) return report(std::move(outcome));
+            const std::int64_t count = (*outcome)["issues"].integer();
+            Json answer = Json::object({{"message", "All issues are read already."}, {"restore", nullptr}});
+            if (count > 0) {
+                answer.set("message", changedIssuesText(count, " was marked as read", " were marked as read"));
+                // The time names the issues of this step, and no later answer has it.
+                answer.set("restore", Json::object({{"publicationId", id}, {"readAt", (*outcome)["readAt"]}, {"places", (*outcome)["places"]}}));
+            }
+            report(std::move(answer));
+        });
+    });
+    addChange(names, "reading.undoAllRead", {"publicationId", "readAt"}, [reading](const Json &given, const OwnChanges::Report &report) {
+        Json body = Json::object({{"readAt", given["readAt"]}, {"places", Json::array()}});
+        if (given["places"].isArray()) body.set("places", given["places"]);
+        reading->changes.send(jsonRequest("POST", "/api/reading/publications/" + percentEncoded(given["publicationId"].string()) + "/read/undo", body),
+                              "The issues could not be marked as unread. Try again.", [report](std::expected<Json, Failure> outcome) {
+            if (!outcome) return report(std::move(outcome));
+            const std::int64_t count = (*outcome)["issues"].integer();
+            const std::string message = count == 0 ? "Nothing was changed." : changedIssuesText(count, " is unread again", " are unread again");
+            report(Json::object({{"message", message}}));
+        });
+    });
+}
+
+void addIssueView(Registry &names, const Shared &reading, Loop &loop)
+{
+    names.addState("reading.issueView", loop, [reading] { return describedIssueView(reading->views.chosenIssues()); }, reading->views.changed);
+    names.addAction("reading.setIssueView", [reading](const NamedCall &call) -> NamedOutcome {
+        if (!reading->views.chooseIssues(call.parameters)) return refused("invalid_view", "The list has no such view.");
+        return NamedReply{};
     });
 }
 
@@ -572,18 +648,21 @@ void addSelection(Registry &names, const Shared &reading)
 
 } // namespace
 
-void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log)
+void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, LiveUpdates &live, Storage &storage, Log &log,
+                     std::shared_ptr<Favorites> favorites)
 {
     ApiClient &api = account.api();
-    const auto reading = std::make_shared<Reading>(loop, account, live, storage, log);
+    const auto reading = std::make_shared<Reading>(loop, account, live, storage, log, std::move(favorites));
     NamedRoutes routes(names, loop, api, live);
     addReads(routes, reading);
     addSearch(names, loop, api, live, "search.reading", {
         .lists = readingSearch,
-        .follow = rulesFor(reading).follow,
+        .follow = rulesForTitles(reading).follow,
         .complete = [](ResourceState &state, const Json &given) { state.value.set("message", readingSearchMessage(state, given)); },
     });
     addReadMark(names, reading);
+    addReadAll(names, reading);
+    addIssueView(names, reading, loop);
     addCorrections(names, reading);
     addReader(names, reading, loop, api);
     addMarks(names, reading, loop);

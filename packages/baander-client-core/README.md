@@ -188,9 +188,10 @@ layout and the theme, so those names fail there with its answer.
 | `podcasts.administeredShow`, `podcasts.administeredEpisode` | The same `showId` with its `folder`, and the same `episodeId` with its file, for an administrator |
 | `podcasts.review` | A list of the episodes that do not play or have an uncertain date, each with its `episode`, `reasonText`, and `isCorrectable`, whether a correction can settle it |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
-| `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `except` leaves one out, for the choice of another |
+| `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `lovedFirst` puts those first that the member loves. `except` leaves one out, for the choice of another |
 | `reading.publication` | The title `publicationId` |
-| `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first: a list, from which `except` leaves one out, and the same as rows with `year`, `label` and `issues`. The issues without a year come last |
+| `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first, or the oldest with `order` `oldest`; with `unread` those that are not marked as read. The first is a list, from which `except` leaves one out, and the second the same as rows with `year`, `label` and `issues`. The issues without a year come last, and first where the oldest do. `value.message` is the sentence in the place of rows when there are none |
+| `reading.issueView` | How the account looks at these lists on this device: `order` (`newest` or `oldest`) and `unread`, which an app gives on to them, with `orderChoices` and `unreadLabel` for the controls |
 | `reading.issue` | The issue `issueId`, for administrators with its `copies` |
 | `reading.review` | A list of the files that an administrator should look at, each with its `issue`, its `copy` and `reasonText` |
 | `reading.search` | The pages of all issues that have the words `q`. Without words it finds nothing, and only their first 200 characters count. See below |
@@ -310,7 +311,7 @@ that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is Engli
 |---|---|
 | An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `fullName` with title and name; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read` |
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
-| A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text |
+| A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
 
 `reading.reader` reads the issue once when the watch begins, and reports the page where the member stands one second
 after the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
@@ -587,7 +588,7 @@ again after a failure.
 | `library.image` | `address` from a row of the server, and `pixels`, the width that it is shown in, for the smallest size of the server that is as wide | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `library.albumArtist` | `album` as a state has it | `publicId` of its first artist, or null for an album without one |
-| `favorites.set` | `kind`, `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
+| `favorites.set` | `kind` (`song`, `album`, `artist`, `movie`, or `publication` for a title of magazines), `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |
 | `music.describeSongs` | `songs` as a state has them | `count`, how many they are, `text`, also how long, and `playable` |
 | `music.describeQueued` | how many songs were `added` to the queue, and how many were `wanted` | `message` |
@@ -685,6 +686,9 @@ again after a failure.
 | `podcasts.correctShow`, `podcasts.correctEpisode` | `showId`, `show`, `fields`; or `episodeId`, `episode`, `fields` | the show; the episode |
 | `podcasts.setCover` | `showId`, and the bytes of the picture with their media type | the show |
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
+| `reading.markAllRead` | `publicationId` | `message`, and `restore` for the way back, null when there was nothing to mark. A later call has no way back to an earlier one |
+| `reading.undoAllRead` | that `restore` | `message`. Issues that the member has opened or marked since stay as they are |
+| `reading.setIssueView` | `order`, `unread` or both | nothing: `reading.issueView` shows what follows |
 | `reading.designationForm` | `designation` as a state has it; `fields` with the entered `date`, `week`, `number` and `year` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
 | `reading.correctIssue` | `issueId`, `designation`, `fields` | the server's, as for the next four rows |
 | `reading.renamePublication` | `publicationId`, `title` | |

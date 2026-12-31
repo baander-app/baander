@@ -114,7 +114,33 @@ TEST_CASE("a title says how many issues it has and how many are unread")
     CHECK(title["isRead"] == Json(true));
 }
 
-TEST_CASE("the issues stand under their years, those without one at the end")
+TEST_CASE("the question before all issues of a title are marked as read says what goes")
+{
+    const auto question = [](int unread, int started) {
+        Json title = Json::object({{"title", "Harbour Weekly"}, {"issueCount", 60}, {"unreadCount", unread}, {"startedCount", started}});
+        describePublication(title, {});
+        const Json choice = title["readAll"];
+        return choice.isNull() ? std::string("none") : choice["title"].string() + ' ' + choice["message"].string();
+    };
+    CHECK(question(48, 3) == "Mark 48 issues as read? You lose your place in 3 of them.");
+    CHECK(question(48, 0) == "Mark 48 issues as read? ");
+    CHECK(question(2, 2) == "Mark 2 issues as read? You lose your place in all of them.");
+    CHECK(question(1, 1) == "Mark 1 issue as read? You lose your place in it.");
+    CHECK(question(0, 0) == "none");
+}
+
+TEST_CASE("a title is loved as the server says, until a change that was made here")
+{
+    Json title = json(R"({"title": "Harbour Weekly", "loved": true})");
+    describePublication(title, {});
+    CHECK(title["favorite"] == Json(true));
+    title.set("favorite", false);
+    describePublication(title, {});
+    CHECK(title["favorite"] == Json(false));
+    CHECK(title["loved"] == Json(false));
+}
+
+TEST_CASE("the issues stand under their years, those without one at the end, or first where the oldest are")
 {
     const auto of = [](const char *id, const Json &year) { return Json::object({{"publicId", id}, {"designation", Json::object({{"year", year}})}}); };
     const Json::Array years = issuesByYear({of("a", 2027), of("x", nullptr), of("b", 2026), of("c", 2026)});
@@ -123,6 +149,12 @@ TEST_CASE("the issues stand under their years, those without one at the end")
     CHECK(years[1]["label"] == Json("2026"));
     CHECK(years[1]["issues"].size() == 2);
     CHECK(years[2]["label"] == Json("Without a year"));
+
+    const Json::Array rising = issuesByYear({of("b", 2026), of("x", nullptr), of("a", 2027)}, true);
+    REQUIRE(rising.size() == 3);
+    CHECK(rising[0]["label"] == Json("Without a year"));
+    CHECK(rising[1]["label"] == Json("2026"));
+    CHECK(rising[2]["label"] == Json("2027"));
 
     const Json::Array undated = issuesByYear({of("x", nullptr)});
     REQUIRE(undated.size() == 1);

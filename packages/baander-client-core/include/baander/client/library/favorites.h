@@ -16,7 +16,7 @@
 namespace baander::client {
 
 /**
- * The songs, albums, artists and movies the member likes. What watches one of them, or a list of them,
+ * The songs, albums, artists, movies and titles of magazines the member likes. What watches one of them, or a list of them,
  * takes no answer of the server while a change is being saved, and shows the change once the server has
  * it. A refusal leaves everything as it was.
  */
@@ -28,12 +28,12 @@ public:
     /** Both have to outlive it. */
     Favorites(Loop &loop, ApiClient &api) : loop_(loop), api_(api) {}
 
-    /** The state of one item: `publicId` and `favorite`, which is null when the server does not say. */
+    /** The state of one item: `publicId` and `favorite`, which is null when the server does not say. A title says it itself. */
     static ResourceRequest one(const std::string &kind, const std::string &publicId);
-    /** The list of one kind. */
+    /** The list of one kind. There is none of titles. */
     static ResourceRequest all(const std::string &kind);
 
-    /** `kind` is `song`, `album`, `artist` or `movie`. It is saved also when the one who asked has gone by then. */
+    /** `kind` is `song`, `album`, `artist`, `movie` or `publication`. It is saved also when the one who asked has gone by then. */
     void set(const std::string &kind, const std::string &publicId, bool favorite, Report report);
 
     /**

@@ -1,5 +1,7 @@
 #include "baander/client/app/reading_names.h"
 
+#include "baander/client/app/favorite_names.h"
+
 #include "library/live_data_fixture.h"
 #include "support/fake_files.h"
 #include "support/fake_storage.h"
@@ -53,9 +55,16 @@ struct Fixture : test::LiveDataFixture
     Fixture()
     {
         families = {"catalog", "activity"};
-        addReadingNames(names, clock.loop, member, live, storage, log);
+        addAll();
         goLive();
         clock.settle();
+    }
+
+    void addAll()
+    {
+        const auto favorites = std::make_shared<Favorites>(clock.loop, api);
+        addFavoriteNames(names, clock.loop, api, live, favorites);
+        addReadingNames(names, clock.loop, member, live, storage, log, favorites);
     }
 
     struct Watch
@@ -1216,7 +1225,7 @@ TEST_CASE_FIXTURE(Fixture, "the view of the reader holds for all issues, and sur
 
     reader.reset();
     names = {};
-    addReadingNames(names, clock.loop, member, live, storage, log);
+    addAll();
     const auto again = open(64, "12", kWide);
     CHECK(again->value()["layout"] == Json("one"));
     CHECK(again->value()["fitsWidth"] == Json(true));
@@ -1831,4 +1840,181 @@ TEST_CASE_FIXTURE(Fixture, "a passage that is too long for a highlight can be co
     CHECK(reader->value()["selection"]["problemText"] == Json("A highlight has at most 200 lines. Select less."));
     CHECK(call("reading.highlight", R"({"color": "yellow"})").error().message == "A highlight has at most 200 lines. Select less.");
     CHECK(reader->value()["selection"]["count"] == Json(201));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the order and the filter of the issues are kept for the account on this device")
+{
+    const auto view = watch("reading.issueView");
+    CHECK(view->value() == *Json::parse(R"({"order": "newest", "unread": false, "unreadLabel": "Unread only",
+        "orderChoices": [{"value": "newest", "label": "Newest first"}, {"value": "oldest", "label": "Oldest first"}]})"));
+    REQUIRE(call("reading.setIssueView", R"({"order": "oldest"})"));
+    REQUIRE(call("reading.setIssueView", R"({"unread": true})"));
+    CHECK(view->value()["order"] == Json("oldest"));
+    CHECK(view->value()["unread"] == Json(true));
+    CHECK(call("reading.setIssueView", R"({"order": "random"})").error().code == "invalid_view");
+    CHECK(call("reading.setIssueView", R"({"unread": "yes"})").error().code == "invalid_view");
+    CHECK(view->value()["order"] == Json("oldest"));
+    // The view of the reader is another one, and neither forgets the other.
+    REQUIRE(call("reading.setView", R"({"paper": "warm"})"));
+
+    names = {};
+    addAll();
+    const Json again = watch("reading.issueView")->value();
+    CHECK(again["order"] == Json("oldest"));
+    CHECK(again["unread"] == Json(true));
+    CHECK(open(64, "12")->value()["paper"] == Json("warm"));
+    member.become("user_bo");
+    CHECK(watch("reading.issueView")->value()["order"] == Json("newest"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the issues of a title come in the order and with the filter that are given")
+{
+    const std::string path = "GET /api/reading/publications/harbour/issues?limit=50&page=1";
+    const auto newest = watch("reading.issuesByYear", R"({"publicationId": "harbour", "order": "newest", "unread": false})");
+    answer(path, "[]");
+    CHECK(newest->value()["value"]["message"] == Json("This title has no issues."));
+
+    const auto oldest = watch("reading.issuesByYear", R"({"publicationId": "harbour", "order": "oldest", "unread": true})");
+    CHECK(oldest->value()["value"]["message"] == Json(""));
+    answer(path + "&sort=date_asc&unread=true", (R"([{"publicId": "old", "publication": {"title": "Harbour Weekly"}, "designation": {}}, )" + std::string(kIssue) + "]").c_str());
+    CHECK(oldest->row(0)["label"] == Json("Without a year"));
+    CHECK(oldest->row(1)["label"] == Json("2026"));
+    CHECK(oldest->value()["value"]["message"] == Json(""));
+    // The last unread one was read elsewhere.
+    change("activity");
+    pass(1s);
+    answer(path + "&sort=date_asc&unread=true", "[]");
+    CHECK(oldest->value()["value"]["message"] == Json("You have read all issues of this title."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "issues that could not be loaded are not called read")
+{
+    const auto issues = watch("reading.issuesByYear", R"({"publicationId": "harbour", "unread": true})");
+    asked("GET /api/reading/publications/harbour/issues?limit=50&page=1&unread=true").answer(500, Json::object());
+    clock.settle();
+    CHECK(issues->value()["failure"]["message"] == Json("Issues could not be loaded."));
+    CHECK(issues->value()["value"]["message"] == Json(""));
+}
+
+TEST_CASE_FIXTURE(Fixture, "all issues of a title are marked as read, and unread again with their places")
+{
+    const auto title = watch("reading.publication", R"({"publicationId": "harbour"})");
+    answer("GET /api/reading/publications/harbour", R"({"publicId": "harbour", "title": "Harbour Weekly", "issueCount": 60, "unreadCount": 48, "startedCount": 3, "loved": false})");
+    CHECK(title->value()["value"]["readAll"]["confirm"] == Json("Mark as read"));
+    const auto begun = watch("reading.continueReading");
+    answer("GET /api/user/continue-reading?limit=50&page=1", (std::string("[") + kIssue + "]").c_str());
+
+    call("reading.markAllRead", R"({"publicationId": "harbour"})");
+    const char *marked = R"({"readAt": "2026-12-31T10:15:30.123456+00:00", "issues": 48, "places": [{"issue": "winter", "page": 12}]})";
+    answer("PUT /api/reading/publications/harbour/read", marked);
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["message"] == Json("48 issues were marked as read"));
+    const Json restore = answers.back()->value["restore"];
+    answer("GET /api/reading/publications/harbour", R"({"publicId": "harbour", "title": "Harbour Weekly", "issueCount": 60, "unreadCount": 0, "startedCount": 0, "loved": false})");
+    CHECK(title->value()["value"]["readAll"].isNull());
+    answer("GET /api/user/continue-reading?limit=50&page=1", "[]");
+    CHECK(begun->value()["rows"].empty());
+
+    call("reading.undoAllRead", restore.dump().c_str());
+    CHECK(asked("POST /api/reading/publications/harbour/read/undo").json()
+          == *Json::parse(R"({"readAt": "2026-12-31T10:15:30.123456+00:00", "places": [{"issue": "winter", "page": 12}]})"));
+    SUBCASE("all of them")
+    {
+        answer("POST /api/reading/publications/harbour/read/undo", R"({"issues": 48})");
+        CHECK(answers.back()->value["message"] == Json("48 issues are unread again"));
+        CHECK(asked("GET /api/reading/publications/harbour").isOpen());
+        CHECK(asked("GET /api/user/continue-reading?limit=50&page=1").isOpen());
+    }
+    SUBCASE("one, since the member has opened the others")
+    {
+        answer("POST /api/reading/publications/harbour/read/undo", R"({"issues": 1})");
+        CHECK(answers.back()->value["message"] == Json("1 issue is unread again"));
+    }
+    SUBCASE("none")
+    {
+        answer("POST /api/reading/publications/harbour/read/undo", R"({"issues": 0})");
+        CHECK(answers.back()->value["message"] == Json("Nothing was changed."));
+    }
+    SUBCASE("refused")
+    {
+        asked("POST /api/reading/publications/harbour/read/undo").answer(500, Json::object());
+        clock.settle();
+        CHECK(answers.back().error().message == "The issues could not be marked as unread. Try again.");
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "marking all issues as read that changed nothing offers no way back")
+{
+    call("reading.markAllRead", R"({"publicationId": "harbour"})");
+    answer("PUT /api/reading/publications/harbour/read", R"({"readAt": "2026-12-31T10:15:30.123456+00:00", "issues": 0, "places": []})");
+    CHECK(answers.back()->value["message"] == Json("All issues are read already."));
+    CHECK(answers.back()->value["restore"].isNull());
+
+    call("reading.markAllRead", R"({"publicationId": "harbour"})");
+    answer("PUT /api/reading/publications/harbour/read", R"({"readAt": "2026-12-31T10:16:30.123456+00:00", "issues": 1, "places": []})");
+    CHECK(answers.back()->value["message"] == Json("1 issue was marked as read"));
+
+    call("reading.markAllRead", R"({"publicationId": "harbour"})");
+    asked("PUT /api/reading/publications/harbour/read").answer(500, Json::object());
+    clock.settle();
+    CHECK(answers.back().error().message == "The issues could not be marked as read. Try again.");
+}
+
+TEST_CASE_FIXTURE(Fixture, "a loved title is loved everywhere once the server has it, and stands first where loved ones do")
+{
+    const char *titles = R"([{"publicId": "garden", "title": "Garden Almanac", "loved": false}, {"publicId": "harbour", "title": "Harbour Weekly", "loved": false}])";
+    const std::string home = "GET /api/reading/publications?limit=50&page=1&sort=loved_desc";
+    const auto list = watch("reading.publications", R"({"lovedFirst": true})");
+    answer(home, titles);
+    CHECK(list->row(1)["favorite"] == Json(false));
+    const auto title = watch("reading.publication", R"({"publicationId": "harbour"})");
+    answer("GET /api/reading/publications/harbour", R"({"publicId": "harbour", "title": "Harbour Weekly", "loved": false})");
+    const auto other = watch("reading.publication", R"({"publicationId": "garden"})");
+    answer("GET /api/reading/publications/garden", R"({"publicId": "garden", "title": "Garden Almanac", "loved": false})");
+    const auto issues = watch("reading.issues", R"({"publicationId": "harbour"})");
+    answer("GET /api/reading/publications/harbour/issues?limit=50&page=1", "[]");
+
+    call("favorites.set", R"({"kind": "publication", "publicId": "harbour", "favorite": true})");
+    answer("PUT /api/user/publications/loved/harbour", R"({"publicationPublicId": "harbour", "favorited": true})");
+    REQUIRE(answers.back());
+    CHECK(answers.back()->value["message"] == Json("Added to Favorites."));
+    CHECK(title->value()["value"]["favorite"] == Json(true));
+    CHECK(other->value()["value"]["favorite"] == Json(false));
+    // The order of the list is the server's. The issues do not change with a love.
+    CHECK(asking() == std::vector<std::string>{home});
+    answer(home, R"([{"publicId": "harbour", "title": "Harbour Weekly", "loved": true}, {"publicId": "garden", "title": "Garden Almanac", "loved": false}])");
+    CHECK(list->row(0)["favorite"] == Json(true));
+
+    call("favorites.set", R"({"kind": "publication", "publicId": "harbour", "favorite": false})");
+    asked("DELETE /api/user/publications/loved/harbour").answer(500, Json::object());
+    clock.settle();
+    CHECK(answers.back().error().message == "Could not update Favorites. Try again.");
+    CHECK(title->value()["value"]["favorite"] == Json(true));
+    // A later answer of the server counts again.
+    change("activity");
+    pass(1s);
+    answer("GET /api/reading/publications/harbour", R"({"publicId": "harbour", "title": "Harbour Weekly", "loved": false})");
+    CHECK(title->value()["value"]["favorite"] == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a title that a search found shows a love too, and has no list among the favorites")
+{
+    const auto found = watch("search.reading", R"({"q": "harbour"})");
+    const char *titles = "GET /api/reading/publications?limit=12&q=harbour";
+    answer(titles, R"([{"publicId": "harbour", "title": "Harbour Weekly", "loved": false}])");
+    answer("GET /api/reading/issues?limit=12&q=harbour", "[]");
+    call("favorites.set", R"({"kind": "publication", "publicId": "harbour", "favorite": true})");
+    answer("PUT /api/user/publications/loved/harbour", R"({"publicationPublicId": "harbour", "favorited": true})");
+    answer(titles, R"([{"publicId": "harbour", "title": "Harbour Weekly", "loved": true}])");
+    CHECK(found->value()["value"]["titles"].at(0)["favorite"] == Json(true));
+
+    const std::size_t sent = http.count();
+    CHECK(watch("favorites.state", R"({"kind": "publication", "publicId": "harbour"})")->value()["value"].isNull());
+    CHECK(http.count() == sent);
+
+    call("favorites.setAll", R"({"kind": "publication", "publicIds": ["harbour", "garden"], "favorite": false})");
+    asked("DELETE /api/user/publications/loved/harbour").answer(200, Json::object());
+    asked("DELETE /api/user/publications/loved/garden").answer(200, Json::object());
+    clock.settle();
+    CHECK(answers.back()->value["message"] == Json("2 titles removed from Favorites."));
 }

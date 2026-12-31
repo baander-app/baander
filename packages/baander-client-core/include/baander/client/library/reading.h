@@ -20,8 +20,11 @@ void describeIssue(Json &issue, const DateWords &words);
 void describePublication(Json &publication, const DateWords &words);
 void describeReadingReview(Json &review, const DateWords &words);
 
-/** The issues under their years, `[{year, label, issues}]`, in the order they came. Those without a year come last. */
-Json::Array issuesByYear(const Json::Array &issues);
+/**
+ * The issues under their years, `[{year, label, issues}]`, in the order they came. Those without a year come last, or first
+ * where the list begins with the oldest.
+ */
+Json::Array issuesByYear(const Json::Array &issues, bool oldestFirst = false);
 
 /**
  * The form that corrects the designation of an issue. `entered` has the fields `date`, `week`, `number` and `year` as text;

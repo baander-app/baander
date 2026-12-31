@@ -347,8 +347,8 @@ state of the reader has, in shares of the page, and forwards what is touched and
 same rules in `word-selection.ts` with the same test names, so change both together.
 
 A choice that belongs to an account on one device stays in the app's `Storage` instead of on the server.
-`ReaderViews` keeps the page layout, the fit and the paper of the reader there, in one entry for each
-account. `addServerNames` therefore takes the `Storage` and the `Log`.
+`ReaderViews` keeps the page layout, the fit and the paper of the reader there, and the order and the filter
+of the issue lists, in one entry for each account. `addServerNames` therefore takes the `Storage` and the `Log`.
 
 `api-routes.json` in the package lists each route the clients call, with the fields they send and
 read. A new name for a new route needs its entry there:

@@ -57,6 +57,23 @@ Json readMarks(bool isRead, bool isBegun)
     return marks;
 }
 
+/** The choice that marks all issues as read, with the question that comes first, or null when there is nothing to mark. */
+Json readAll(std::int64_t unread, std::int64_t started)
+{
+    if (unread <= 0) return {};
+    std::string lost;
+    if (started > 0) {
+        const std::string places = started < unread ? std::to_string(started) + " of them" : unread > 1 ? "all of them" : "it";
+        lost = "You lose your place in " + places + ".";
+    }
+    return Json::object({
+        {"label", "Mark all as read"},
+        {"title", "Mark " + countText(unread, "issue", "issues") + " as read?"},
+        {"message", lost},
+        {"confirm", "Mark as read"},
+    });
+}
+
 std::string pagesText(const Json &pageCount)
 {
     return pageCount.isNull() ? std::string() : countText(pageCount.integer(), "page", "pages");
@@ -158,6 +175,10 @@ void describePublication(Json &publication, const DateWords &words)
     publication.set("unreadText", issues > 1 && unread > 0 ? unreadText : std::string());
     publication.set("isRead", !latest.isNull() && unread == 0);
     publication.set("newestLine", latest["issueLine"].string());
+    publication.set("readAll", readAll(unread, publication["startedCount"].integer()));
+    // A love that was changed here comes as `favorite` alone, as for a song or a movie.
+    const bool isLoved = publication["favorite"].boolean(publication["loved"].boolean());
+    publication.set("favorite", isLoved).set("loved", isLoved);
     // A title with one issue opens that one.
     publication.set("opensIssueId", issues == 1 ? latest["publicId"].string() : std::string());
 }
@@ -168,7 +189,7 @@ void describeReadingReview(Json &review, const DateWords &words)
     review.set("reasonText", sentenceFor(kReviewReasons, review["reason"].string()));
 }
 
-Json::Array issuesByYear(const Json::Array &issues)
+Json::Array issuesByYear(const Json::Array &issues, bool oldestFirst)
 {
     Json::Array years;
     const auto yearOf = [](const Json &group) { return group["year"]; };
@@ -184,7 +205,8 @@ Json::Array issuesByYear(const Json::Array &issues)
     const auto undated = std::ranges::find(years, Json(), yearOf);
     if (undated == years.end() || years.size() == 1) return years;
     undated->set("label", "Without a year");
-    std::rotate(undated, std::next(undated), years.end());
+    if (oldestFirst) std::rotate(years.begin(), undated, std::next(undated));
+    else std::rotate(undated, std::next(undated), years.end());
     return years;
 }
 
