@@ -1,7 +1,9 @@
-import { animate, goalOf, TURN_MS, type Flow, type FlowHost, type Goal, type Sight } from './flow.ts'
-import { firstIndex } from './section-text.ts'
+import { animate, goalOf, TURN_MS, type Errand, type Flow, type FlowHost, type Goal, type Sight } from './flow.ts'
+import { scaled } from './geometry.ts'
 import { pageRoom, type PageRoom } from './look.ts'
 import type { Box, BookSection, Place, PlaceCause } from './messages.ts'
+import type { SectionDocument } from './section-document.ts'
+import { firstIndex } from './section-text.ts'
 import type { Sheet } from './sheet.ts'
 
 /** What a turn and an arrow key move, as shares of the window. */
@@ -18,6 +20,9 @@ const SAY_EVERY_MS = 200
 const CHARACTER = 0.5
 const LINE = 1.5
 
+/** Of a section that ends within this many pixels of the upper edge nothing is in sight. A screen with a fractional scale rounds as much. */
+const EDGE = 1
+
 /** What is higher than this, in CSS pixels, is no line of text. */
 const PICTURE = 160
 
@@ -30,7 +35,9 @@ export class ScrollFlow implements Flow {
   private readonly heights = new Map<number, number>()
   /** Where each section begins, and the end of the last one. */
   private tops: number[] = [0]
-  private goal: { goal: Goal; by: PlaceCause } | null = null
+  pending: Errand | null = null
+  /** The line that stays where it is when heights change, with its height on the strip. */
+  private held: { readonly place: Place; readonly top: number } | null = null
   /** The position that the engine itself has set, which is no scroll of the reader. */
   private own = 0
   /** The same before the browser rounds it, for a movement in many steps. */
@@ -84,9 +91,9 @@ export class ScrollFlow implements Flow {
 
   private measure(): void {
     let top = 0
+    // The browser scrolls to whole pixels, so sections begin at them.
     this.tops = [0, ...this.sections.map(section => {
-      const known = this.heights.get(section.number)
-      top += known ?? this.guess(section)
+      top += Math.ceil(this.heights.get(section.number) ?? this.guess(section))
 
       return top
     })]
@@ -104,7 +111,7 @@ export class ScrollFlow implements Flow {
 
   private near(): { first: number; last: number } {
     const { height } = this.host.size
-    const top = this.scroller.scrollTop
+    const top = this.pending ? this.tops[this.indexOf(this.pending.goal.section)] : this.scroller.scrollTop
     const last = this.sections.length - 1
 
     return {
@@ -119,7 +126,7 @@ export class ScrollFlow implements Flow {
     const { first, last } = this.near()
     const near = this.sections.slice(first, last + 1)
     this.host.keep(new Set(near.map(({ number }) => number)))
-    let hasChanged = false
+    let isLaid = false
     for (const section of near) {
       const sheet = this.host.sheet(section)
       this.load(sheet)
@@ -129,13 +136,13 @@ export class ScrollFlow implements Flow {
         if (section.fixedSize) sheet.layFixed(section.fixedSize, this.scaleOf(section), look)
         else sheet.layStrip(this.roomOf(sheet), look, book.rightToLeft)
         if (sheet.state === 'ready') {
-          hasChanged ||= this.heights.get(section.number) !== sheet.size.height
+          isLaid = true
           this.heights.set(section.number, sheet.size.height)
           this.host.onLaid(sheet)
         }
       }
     }
-    if (hasChanged) this.settle()
+    if (isLaid) this.settle()
     for (const section of near) this.put(this.host.sheet(section))
   }
 
@@ -156,13 +163,41 @@ export class ScrollFlow implements Flow {
     })
   }
 
-  /** Puts the sections where their real heights lead to, without moving what is in sight. */
+  /**
+   * Puts the sections where their real heights lead to, without moving the words in sight: a font or a picture that comes
+   * late changes the lines above them in their own section too.
+   */
   private settle(): void {
-    const top = this.scroller.scrollTop
-    const index = this.indexAt(top)
+    const { pending, held } = this
+    const top = Math.abs(this.scroller.scrollTop - this.own) < 1 ? this.exact : this.scroller.scrollTop
+    const index = this.indexAt(top + EDGE)
     const inside = top - this.tops[index]
     this.measure()
-    this.scrollTo(this.tops[index] + inside)
+    if (pending) return this.scrollTo(this.tops[this.indexOf(pending.goal.section)])
+    const now = held && this.topOf(held.place)
+    if (held && now !== null) {
+      this.held = { place: held.place, top: now }
+      this.scrollTo(top + now - held.top)
+    } else {
+      this.scrollTo(this.tops[index] + inside)
+    }
+  }
+
+  /** Where the line of a character begins on the strip, or the page of vertical text. */
+  private topOf({ section, character }: Place): number | null {
+    const sheet = this.host.opened(section)
+    const index = this.indexOf(section)
+    const box = sheet?.state === 'ready' && sheet.laidFor !== null ? sheet.content?.boxNear(character) : null
+    if (!sheet?.content || !box || index === -1) return null
+    const { content } = sheet
+    const inside = content.isVertical ? content.pageOf(box) * this.host.size.height : box.top * content.scale
+
+    return this.tops[index] + inside
+  }
+
+  private hold(place: Place): void {
+    const top = this.topOf(place)
+    this.held = top === null ? null : { place, top }
   }
 
   private scrollTo(top: number): void {
@@ -180,7 +215,7 @@ export class ScrollFlow implements Flow {
     // A section that only a link leads to stands alone.
     const sections = section.linear ? this.host.book.sections.filter(({ linear }) => linear) : [section]
     if (sections.length !== this.sections.length || !this.sections.includes(section)) this.sections = sections
-    this.goal = { goal, by }
+    this.pending = { goal, by }
     this.measure()
     this.scrollTo(this.tops[this.indexOf(section.number)])
     this.arrive()
@@ -188,29 +223,34 @@ export class ScrollFlow implements Flow {
 
   private arrive(): void {
     this.fill()
-    if (!this.goal) return
-    const { goal, by } = this.goal
+    if (!this.pending) return
+    const { goal, by } = this.pending
     const section = this.host.book.section(goal.section)
     if (!section) return
     const sheet = this.host.sheet(section)
     this.host.onState(sheet)
     if (sheet.state !== 'ready' || !sheet.content) return
-    this.goal = null
-    const character = goalOf(goal, sheet)
-    this.anchor = { section: section.number, character }
-    const line = sheet.content.boxNear(character)
-    const { margin } = this.roomOf(sheet)
-    const isStart = character <= sheet.content.text.pastSpace(0) || !line
+    this.pending = null
+    this.anchor = { section: section.number, character: goalOf(goal, sheet) }
     const top = this.tops[this.indexOf(section.number)]
-    this.scrollTo('end' in goal
-      ? top + sheet.size.height - this.host.size.height
-      : isStart ? top : top + line.top * sheet.content.scale - margin.y / 2)
+    this.scrollTo('end' in goal ? top + sheet.size.height - this.host.size.height : this.topFor(this.anchor, sheet))
+    this.hold(this.anchor)
     this.fill()
     this.look(by, false)
   }
 
+  /** Where the window begins for a character: a little above its line, or at the start of its section or page. */
+  private topFor(place: Place, { content }: Sheet): number {
+    const line = this.topOf(place)
+    const top = this.tops[this.indexOf(place.section)]
+    if (line === null || !content || place.character <= content.text.pastSpace(0)) return top
+
+    return content.isVertical ? line : line - pageRoom(this.host.look, this.host.size, 'text').margin.y / 2
+  }
+
   private look(by: PlaceCause, holds: boolean): void {
     this.sight = this.see()
+    if (this.sight) this.hold(this.sight.start)
     if (this.sight && holds) this.anchor = this.sight.start
     this.host.onSight(by)
   }
@@ -218,7 +258,7 @@ export class ScrollFlow implements Flow {
   private onScroll(): void {
     if (Math.abs(this.scroller.scrollTop - this.own) < 1) return
     this.own = NaN
-    this.goal = null
+    this.pending = null
     this.fill()
     this.saying ??= setTimeout(() => {
       this.saying = undefined
@@ -267,10 +307,7 @@ export class ScrollFlow implements Flow {
   private beside(step: 1 | -1): Goal | null {
     const [section] = this.sections
     if (section.linear) return null
-    const linear = this.host.book.sections.filter(other => other.linear)
-    const next = step === 1
-      ? linear.find(({ number }) => number > section.number)
-      : linear.findLast(({ number }) => number < section.number)
+    const next = this.host.book.beside(section.number, step)
 
     return next ? step === 1 ? { section: next.number, character: 0 } : { section: next.number, end: true } : null
   }
@@ -293,7 +330,7 @@ export class ScrollFlow implements Flow {
 
   get sheets(): readonly Sheet[] {
     const top = this.scroller.scrollTop
-    const first = this.indexAt(top)
+    const first = this.indexAt(top + EDGE)
     const last = this.indexAt(top + this.host.size.height - 1)
 
     return this.sections.slice(first, last + 1).map(section => this.host.sheet(section))
@@ -306,12 +343,9 @@ export class ScrollFlow implements Flow {
     const starts = seen.flatMap(sheet => {
       const { content, section: { number: section } } = sheet
       const from = (top - this.tops[this.indexOf(section)]) / (content?.scale ?? 1)
-      // A picture that is cut off at the top is in sight while its middle is.
-      const character = from <= 0 ? 0 : content?.firstWhere(({ top: line, height }) => (
-        line >= from - 1 || (height > PICTURE && line + height / 2 > from)
-      ))
+      const character = content && this.startIn(content, from)
 
-      return character === null || character === undefined ? [] : [{ section, character }]
+      return character === null ? [] : [{ section, character }]
     })
     const last = seen.at(-1)
     if (!last) return null
@@ -319,7 +353,7 @@ export class ScrollFlow implements Flow {
     const ends = seen.flatMap(sheet => {
       const { content, section: { number: section } } = sheet
       const to = (bottom - this.tops[this.indexOf(section)]) / (content?.scale ?? 1)
-      const character = content?.firstWhere(box => box.top + box.height > to + 1) ?? content?.text.length ?? 0
+      const character = content ? this.endIn(content, to) : 0
 
       return character > 0 ? [{ section, character }] : []
     })
@@ -339,6 +373,25 @@ export class ScrollFlow implements Flow {
     return { start, end, pages: [{ start, end, text, box }] }
   }
 
+  /** The first character of a section that is in sight below a height of it, or null when there is none. */
+  private startIn(content: SectionDocument, from: number): number | null {
+    if (from <= 0) return 0
+    // The lines of vertical text all begin at the top of their page, so its pages are what follows one another.
+    if (content.isVertical) return content.firstOnPage(Math.ceil(from / this.host.size.height - 0.5))
+
+    // A picture that is cut off at the top is in sight while its middle is.
+    return content.firstWhere(({ top, height }) => top >= from - 1 || (height > PICTURE && top + height / 2 > from))
+  }
+
+  /** The end of what is in sight of a section above a height of it. */
+  private endIn(content: SectionDocument, to: number): number {
+    const next = content.isVertical
+      ? content.firstOnPage(Math.floor(to / this.host.size.height + 0.5))
+      : content.firstWhere(({ top, height }) => top + height > to + 1)
+
+    return next ?? content.text.length
+  }
+
   areasOf(sheet: Sheet): readonly Box[] {
     const top = this.scroller.scrollTop - this.tops[this.indexOf(sheet.section.number)]
     const from = Math.max(0, top)
@@ -348,11 +401,14 @@ export class ScrollFlow implements Flow {
   }
 
   show(sheet: Sheet, character: number): void {
-    const line = sheet.content?.boxNear(character)
-    if (!line) return
+    const { section: { number: section }, content } = sheet
+    const index = this.indexOf(section)
+    const box = sheet.laidFor === null ? null : content?.boxNear(character)
+    if (!content || !box || index === -1) return this.go({ section, character }, 'turn')
+    const line = scaled(box, content.scale)
     const { height } = this.host.size
     const { margin } = this.roomOf(sheet)
-    const top = this.tops[this.indexOf(sheet.section.number)] + line.top - this.scroller.scrollTop
+    const top = this.tops[index] + line.top - this.scroller.scrollTop
     const by = top < margin.y ? top - margin.y : Math.max(0, top + line.height + margin.y - height)
     if (by === 0) return
     this.scrollTo(this.scroller.scrollTop + by)
@@ -364,12 +420,12 @@ export class ScrollFlow implements Flow {
 
   relay(): void {
     this.heights.clear()
-    const kept = this.goal ?? (this.anchor && { goal: this.anchor, by: 'layout' as const })
+    const kept = this.pending ?? (this.anchor && { goal: this.anchor, by: 'layout' as const })
     if (kept) this.go(kept.goal, kept.by)
   }
 
   onSheet(sheet: Sheet): void {
-    if (this.goal) return this.arrive()
+    if (this.pending) return this.arrive()
     this.fill()
     if (!this.sheets.includes(sheet)) return
     this.look('layout', false)
@@ -382,7 +438,7 @@ export class ScrollFlow implements Flow {
   dispose(): void {
     clearTimeout(this.saying)
     this.finishMove?.()
-    this.goal = null
+    this.pending = null
     this.scroller.remove()
   }
 }

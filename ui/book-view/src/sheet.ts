@@ -36,6 +36,8 @@ export class Sheet {
   private readonly language: string | null
   private readonly begun = performance.now()
   private looking: ReturnType<typeof setInterval> | undefined
+  /** The pictures that have come so far, while others are still on their way. */
+  private pictures = 0
   private awaitsFonts = false
   private scrolled: Point = { x: 0, y: 0 }
 
@@ -58,7 +60,10 @@ export class Sheet {
     this.frame.setAttribute('sandbox', 'allow-same-origin')
     this.frame.title = title
     this.frame.tabIndex = -1
-    this.frame.addEventListener('load', () => this.onLoad(), { once: true })
+    this.frame.addEventListener('load', () => {
+      this.stopLooking()
+      this.onLoad()
+    }, { once: true })
     this.looking = setInterval(() => this.lookAfter(), LOOK_AGAIN_MS)
     this.frame.src = `${files}${section.number}.xhtml`
   }
@@ -76,6 +81,7 @@ export class Sheet {
    */
   private lookAfter(): void {
     if (!this.element.isConnected) return
+    if (this.state === 'ready') return this.lookForPictures()
     const passed = performance.now() - this.begun
     const { contentDocument: inside } = this.frame
     const hasBegun = inside !== null && inside.URL !== 'about:blank'
@@ -84,14 +90,28 @@ export class Sheet {
     const { page } = this
     const isReadable = passed > PICTURES_WAIT_MS && page && page.readyState !== 'loading'
       && [...page.querySelectorAll('link')].every(link => link.sheet !== null)
-    if (isReadable) this.onLoad()
+    if (!isReadable) return
+    this.pictures = this.countPictures(page)
+    this.onLoad()
+  }
+
+  /** Each picture that comes later moves the text below it. */
+  private lookForPictures(): void {
+    const { page } = this
+    const count = page ? this.countPictures(page) : 0
+    if (count === this.pictures) return
+    this.pictures = count
+    this.onLoad()
+  }
+
+  private countPictures(page: Document): number {
+    return [...page.images].filter(({ complete }) => complete).length
   }
 
   private onLoad(): void {
     if (this.state === 'failed') return
     const { page } = this
     if (!page) return this.fail()
-    this.stopLooking()
     if (!this.content) {
       this.content = new SectionDocument(page, this.section, this.language)
       if (Sheet.hearsFrames(page)) this.content.listen(link => this.events.onPress(this, link))

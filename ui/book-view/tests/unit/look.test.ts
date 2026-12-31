@@ -33,6 +33,12 @@ describe('the pages of a window', () => {
     expect(widthOf(24)).toBe(38 * 24)
   })
 
+  it('keeps the text clear of bars of 53 px in the windows of phones and larger ones', () => {
+    for (const height of [667, 740, 844, 900, 1400]) {
+      expect(pageRoom(look, { width: 390, height }, 'text').margin.y).toBeGreaterThanOrEqual(53)
+    }
+  })
+
   it('shows one page of vertical text, whatever is chosen', () => {
     expect(pageRoom({ ...look, pages: 'two' }, { width: 1400, height: 900 }, 'vertical').shown).toBe(1)
   })

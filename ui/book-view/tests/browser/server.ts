@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { createServer, type ServerResponse } from 'node:http'
 import { build } from 'esbuild'
+import { chapter } from './chapters.ts'
 
 /** Serves a page with the policy of the web app, and the sample book as the server sends the files of a book. */
 
@@ -100,8 +101,9 @@ async function sendFile(name: string, response: ServerResponse): Promise<void> {
     return
   }
   const isPlain = /^(?:\d+\.xhtml|[sr]\/\d+\.\w+)$/.test(name)
-  const body = name === '8.xhtml'
-    ? Buffer.from(long)
+  const made = name === '8.xhtml' ? long : chapter(name)
+  const body = made
+    ? Buffer.from(made)
     : name === 'r/1.woff2'
       ? await readFile(FONT)
       : isPlain ? await readFile(`${PACKAGE}/tests/sample-book/${name}`).catch(() => null) : null

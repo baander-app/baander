@@ -83,6 +83,15 @@ export class Book {
     return shown === 1 ? linear.map(section => [section]) : pairs(linear, this.rightToLeft)
   }
 
+  /** The section that turning leads to from another one, or null at the end of the book. */
+  beside(number: number, step: 1 | -1): BookSection | null {
+    const linear = this.sections.filter(section => section.linear)
+
+    return (step === 1
+      ? linear.find(section => section.number > number)
+      : linear.findLast(section => section.number < number)) ?? null
+  }
+
   shareOf({ section: number, character }: Place): number {
     const section = this.section(number)
     if (!section) return 0

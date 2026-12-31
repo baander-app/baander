@@ -86,8 +86,8 @@ export class BookView implements FlowHost {
   private isSettled = true
   private wasAsked = false
   private held: HandleName | null = null
-  /** The end of the sight on which the word cursor is put when the pages have turned. */
-  private awaited: 'first' | 'last' | null = null
+  /** The word on which the word cursor is put when the section is there that the keys have led to. */
+  private awaited: { readonly section: number; readonly word: 'first' | 'last' } | null = null
   /** A note in another section, whose sheet is on its way. */
   private note: { from: Place; link: Link; label: string; box: Box; hand: Hand; sheet: Sheet } | null = null
 
@@ -146,7 +146,10 @@ export class BookView implements FlowHost {
     this.marks = command.marks
     this.element.setAttribute('aria-label', command.title)
     this.startFlow()
-    this.go(command.at, 'open')
+    // An address can name a section that the book has no more.
+    const goal = this.goalFor(command.at)
+    if (goal && this.book.section(goal.section)) this.flow?.go(goal, 'open')
+    else this.go('start', 'open')
   }
 
   private startFlow(): void {
@@ -176,13 +179,14 @@ export class BookView implements FlowHost {
     this.look = look
     if (!this.flow) return
     if (former.flow === look.flow) return this.flow.relay()
-    const at = this.flow.anchor
+    const { pending, anchor } = this.flow
     this.stage.after(this.layer)
     this.flow.dispose()
     for (const sheet of this.open.values()) sheet.dispose()
     this.open.clear()
     this.startFlow()
-    if (at) this.go(at, 'layout')
+    if (pending) this.flow.go(pending.goal, pending.by)
+    else if (anchor) this.flow.go(anchor, 'layout')
   }
 
   private go(to: Target, by: PlaceCause): void {
@@ -238,6 +242,10 @@ export class BookView implements FlowHost {
     return sheet
   }
 
+  opened(section: number): Sheet | null {
+    return this.open.get(section) ?? null
+  }
+
   keep(sections: ReadonlySet<number>): void {
     for (const [number, sheet] of this.open) {
       if (sections.has(number) || sheet === this.note?.sheet) continue
@@ -286,7 +294,7 @@ export class BookView implements FlowHost {
       pages: sight.pages,
       around: this.around(sight.start.section, sight.start.character, sight.start.character),
     })
-    this.takeAwaited(sight)
+    this.takeAwaited()
   }
 
   private around(section: number, start: number, end: number): Surroundings {
@@ -688,7 +696,7 @@ export class BookView implements FlowHost {
     const { selection } = this
     if (key === 'Enter' && !isShifted) {
       if (selection) this.ask(selection)
-      else this.awaitCursor('first')
+      else this.putCursor()
 
       return true
     }
@@ -709,26 +717,42 @@ export class BookView implements FlowHost {
     return true
   }
 
-  /** Goes on with the cursor in the section before or after. */
+  /** Goes on with the cursor in the section before or after, which may be in sight already. */
   private leaveSection(isForward: boolean): void {
+    const next = this.selection && this.book.beside(this.selection.section, isForward ? 1 : -1)
+    if (!next) return
+    const awaited = { section: next.number, word: isForward ? 'first' : 'last' } as const
+    if (this.putCursorIn(awaited)) return
     this.select(null)
-    this.awaited = isForward ? 'first' : 'last'
-    this.flow?.turn(isForward ? 1 : -1)
+    this.awaited = awaited
+    this.flow?.go(isForward ? { section: next.number, character: 0 } : { section: next.number, end: true }, 'turn')
   }
 
-  private awaitCursor(end: 'first' | 'last'): void {
-    this.awaited = end
+  /** Puts the word cursor on the first word in sight. */
+  private putCursor(): void {
     const sight = this.flow?.sight
-    if (sight) this.takeAwaited(sight)
+    if (!sight) return
+    for (const { section: { number: section }, content } of this.flow?.sheets ?? []) {
+      const head = content?.words.from(section === sight.start.section ? sight.start.character : 0)
+      const isInSight = head && (section < sight.end.section || (section === sight.end.section && head.start < sight.end.character))
+      if (head && isInSight) return this.lead({ section, anchor: null, head, hand: 'keys' })
+    }
   }
 
-  private takeAwaited(sight: Sight): void {
-    if (!this.awaited) return
-    const { section, character } = this.awaited === 'first' ? sight.start : sight.end
-    const words = this.open.get(section)?.content?.words
-    const head = this.awaited === 'first' ? words?.from(character) : words?.upTo(character - 1)
-    this.awaited = null
+  /** Puts the word cursor into a section, if that is there and has words. */
+  private putCursorIn({ section, word }: { section: number; word: 'first' | 'last' }): boolean {
+    const sheet = this.open.get(section)
+    const { words, text } = sheet?.state === 'ready' ? sheet.content ?? {} : {}
+    const head = word === 'first' ? words?.from(0) : words?.upTo((text?.length ?? 0) - 1)
     if (head) this.lead({ section, anchor: null, head, hand: 'keys' })
+
+    return Boolean(head)
+  }
+
+  private takeAwaited(): void {
+    const { awaited } = this
+    this.awaited = null
+    if (awaited) this.putCursorIn(awaited)
   }
 
   /** Leads the word cursor to a word and brings it into sight. */

@@ -1,5 +1,5 @@
 import type { Spread } from './book.ts'
-import { animate, goalOf, TURN_MS, type Flow, type FlowHost, type Goal, type Sight } from './flow.ts'
+import { animate, goalOf, TURN_MS, type Errand, type Flow, type FlowHost, type Goal, type Sight } from './flow.ts'
 import type { Size } from './geometry.ts'
 import { pageRoom, pagesShown, type PageRoom } from './look.ts'
 import type { Box, Place, PlaceCause, ShownPage } from './messages.ts'
@@ -22,7 +22,9 @@ export class PagesFlow implements Flow {
   private spreads: readonly Spread[] = []
   private stop: Stop | null = null
   /** Where to go once its section is there. */
-  private goal: { goal: Goal; by: PlaceCause } | null = null
+  pending: Errand | null = null
+  /** A turn that was asked for while the section was on its way. */
+  private waiting: 1 | -1 | null = null
   /** The pages before and after those in sight, as long as neither these nor a layout change. */
   private readonly beside = new Map<1 | -1, Stop | null>()
   private finishMove: (() => void) | null = null
@@ -104,7 +106,8 @@ export class PagesFlow implements Flow {
     const spread = this.spreadOf(goal.section)
     if (!spread) return
     this.finishMove?.()
-    this.goal = { goal, by }
+    this.pending = { goal, by }
+    this.waiting = null
     this.stop = { spread, page: 0 }
     this.beside.clear()
     this.arrive()
@@ -124,11 +127,11 @@ export class PagesFlow implements Flow {
     const sheets = this.prepare(spread)
     const isThere = sheets.every(({ state }) => state === 'ready')
     // A section that failed keeps the goal for another try.
-    if (isThere && this.goal) {
-      const { goal, by } = this.goal
+    if (isThere && this.pending) {
+      const { goal, by } = this.pending
       const sheet = sheets.find(({ section }) => section.number === goal.section) ?? sheets[0]
       const character = goalOf(goal, sheet)
-      this.goal = null
+      this.pending = null
       this.stop = { spread, page: this.pageOf(sheet, character) }
       this.beside.clear()
       this.anchor = { section: sheet.section.number, character }
@@ -139,6 +142,15 @@ export class PagesFlow implements Flow {
     }
     sheets.forEach(sheet => this.host.onState(sheet))
     this.prepareNeighbours()
+    if (this.isLoading) return
+    const { waiting } = this
+    this.waiting = null
+    if (waiting && isThere) this.turn(waiting)
+  }
+
+  /** Nobody has seen the pages in sight yet, so a turn would pass over them. */
+  private get isLoading(): boolean {
+    return this.sheets.some(({ state }) => state === 'loading')
   }
 
   /** The first of the pages that are shown with a character. */
@@ -198,6 +210,10 @@ export class PagesFlow implements Flow {
   }
 
   turn(step: 1 | -1): void {
+    if (this.isLoading) {
+      this.waiting = step
+      return
+    }
     this.finishMove?.()
     const next = this.neighbour(step)
     if (!next) return this.host.onEdge(step === 1 ? 'end' : 'start')
@@ -220,11 +236,11 @@ export class PagesFlow implements Flow {
     this.dragged = 0
     this.stop = next
     this.beside.clear()
-    this.goal = null
+    this.pending = null
     const sheets = this.prepare(next.spread)
     if (sheets.some(({ state }) => state !== 'ready')) {
       const number = (step === 1 ? next.spread[0] : next.spread[next.spread.length - 1]).number
-      this.goal = { goal: step === 1 ? { section: number, character: 0 } : { section: number, end: true }, by: 'turn' }
+      this.pending = { goal: step === 1 ? { section: number, character: 0 } : { section: number, end: true }, by: 'turn' }
       sheets.forEach(sheet => this.host.onState(sheet))
     }
 
@@ -240,7 +256,7 @@ export class PagesFlow implements Flow {
       this.paint(from, next, side, begun)
       this.finishMove = animate(TURN_MS, share => this.paint(from, next, side, begun + (1 - begun) * share), end)
     }
-    if (!this.goal) {
+    if (!this.pending) {
       this.look('turn', true)
       sheets.forEach(sheet => this.host.onState(sheet))
     }
@@ -248,7 +264,7 @@ export class PagesFlow implements Flow {
 
   drag(by: number): void {
     const { stop } = this
-    if (!stop) return
+    if (!stop || this.isLoading) return
     this.finishMove?.()
     this.dragged = by
     const side = by < 0 ? 1 : -1
@@ -412,15 +428,17 @@ export class PagesFlow implements Flow {
     this.spreads = book.spreads(pagesShown(look, size))
     if (!this.stop) return
     const [section] = this.stop.spread
-    const kept = this.goal ?? { goal: this.anchor ?? { section: section.number, character: 0 }, by: 'layout' as const }
+    const { waiting } = this
+    const kept = this.pending ?? { goal: this.anchor ?? { section: section.number, character: 0 }, by: 'layout' as const }
     this.go(kept.goal, kept.by)
+    if (this.isLoading) this.waiting = waiting
   }
 
   onSheet(sheet: Sheet): void {
     this.beside.clear()
     if (!this.stop) return
     if (this.stop.spread.includes(sheet.section)) {
-      if (this.goal) this.arrive()
+      if (this.pending) this.arrive()
       else this.relay()
     } else {
       this.prepareNeighbours()
@@ -451,6 +469,7 @@ export class PagesFlow implements Flow {
   show(sheet: Sheet, character: number): void {
     const { stop } = this
     if (!stop) return
+    if (!stop.spread.includes(sheet.section)) return this.go({ section: sheet.section.number, character }, 'turn')
     const page = this.pageOf(sheet, character)
     if (page === stop.page) return
     this.finishMove?.()

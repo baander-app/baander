@@ -68,6 +68,11 @@
       const linear = this.sections.filter((section) => section.linear);
       return shown === 1 ? linear.map((section) => [section]) : pairs(linear, this.rightToLeft);
     }
+    /** The section that turning leads to from another one, or null at the end of the book. */
+    beside(number, step) {
+      const linear = this.sections.filter((section) => section.linear);
+      return (step === 1 ? linear.find((section) => section.number > number) : linear.findLast((section) => section.number < number)) ?? null;
+    }
     shareOf({ section: number, character }) {
       const section = this.section(number);
       if (!section) return 0;
@@ -439,7 +444,7 @@
   var LONGEST_LINE = 38;
   var MARGINS = {
     narrow: { aside: [0.04, 12, 28], above: [0.03, 16, 32] },
-    normal: { aside: [0.08, 22, 64], above: [0.06, 28, 60] },
+    normal: { aside: [0.08, 22, 64], above: [0.08, 28, 64] },
     wide: { aside: [0.15, 36, 130], above: [0.09, 40, 96] }
   };
   var LINES = { printed: null, wide: 1.75, wider: 2.1 };
@@ -519,7 +524,7 @@
   function goalOf(goal, sheet) {
     const { content } = sheet;
     if (!content || "end" in goal) return Math.max(0, (content?.text.length ?? 1) - 1);
-    if ("character" in goal) return Math.max(0, Math.min(goal.character, content.text.length - 1));
+    if ("character" in goal) return Math.max(0, Math.min(goal.character || 0, content.text.length - 1));
     const element2 = content.elementNamed(goal.element);
     return element2 ? content.text.placeOf(element2) : 0;
   }
@@ -550,7 +555,9 @@
     spreads = [];
     stop = null;
     /** Where to go once its section is there. */
-    goal = null;
+    pending = null;
+    /** A turn that was asked for while the section was on its way. */
+    waiting = null;
     /** The pages before and after those in sight, as long as neither these nor a layout change. */
     beside = /* @__PURE__ */ new Map();
     finishMove = null;
@@ -617,7 +624,8 @@
       const spread = this.spreadOf(goal.section);
       if (!spread) return;
       this.finishMove?.();
-      this.goal = { goal, by };
+      this.pending = { goal, by };
+      this.waiting = null;
       this.stop = { spread, page: 0 };
       this.beside.clear();
       this.arrive();
@@ -633,11 +641,11 @@
       const { spread } = this.stop;
       const sheets = this.prepare(spread);
       const isThere = sheets.every(({ state }) => state === "ready");
-      if (isThere && this.goal) {
-        const { goal, by } = this.goal;
+      if (isThere && this.pending) {
+        const { goal, by } = this.pending;
         const sheet = sheets.find(({ section }) => section.number === goal.section) ?? sheets[0];
         const character = goalOf(goal, sheet);
-        this.goal = null;
+        this.pending = null;
         this.stop = { spread, page: this.pageOf(sheet, character) };
         this.beside.clear();
         this.anchor = { section: sheet.section.number, character };
@@ -648,6 +656,14 @@
       }
       sheets.forEach((sheet) => this.host.onState(sheet));
       this.prepareNeighbours();
+      if (this.isLoading) return;
+      const { waiting: waiting2 } = this;
+      this.waiting = null;
+      if (waiting2 && isThere) this.turn(waiting2);
+    }
+    /** Nobody has seen the pages in sight yet, so a turn would pass over them. */
+    get isLoading() {
+      return this.sheets.some(({ state }) => state === "loading");
     }
     /** The first of the pages that are shown with a character. */
     pageOf(sheet, character) {
@@ -693,6 +709,10 @@
       return null;
     }
     turn(step) {
+      if (this.isLoading) {
+        this.waiting = step;
+        return;
+      }
       this.finishMove?.();
       const next = this.neighbour(step);
       if (!next) return this.host.onEdge(step === 1 ? "end" : "start");
@@ -712,11 +732,11 @@
       this.dragged = 0;
       this.stop = next;
       this.beside.clear();
-      this.goal = null;
+      this.pending = null;
       const sheets = this.prepare(next.spread);
       if (sheets.some(({ state }) => state !== "ready")) {
         const number = (step === 1 ? next.spread[0] : next.spread[next.spread.length - 1]).number;
-        this.goal = { goal: step === 1 ? { section: number, character: 0 } : { section: number, end: true }, by: "turn" };
+        this.pending = { goal: step === 1 ? { section: number, character: 0 } : { section: number, end: true }, by: "turn" };
         sheets.forEach((sheet) => this.host.onState(sheet));
       }
       const isStill = this.host.isStill || [...this.sheetsOf(from.spread), ...sheets].some((sheet) => sheet.content?.isVertical);
@@ -731,14 +751,14 @@
         this.paint(from, next, side, begun);
         this.finishMove = animate(TURN_MS, (share2) => this.paint(from, next, side, begun + (1 - begun) * share2), end);
       }
-      if (!this.goal) {
+      if (!this.pending) {
         this.look("turn", true);
         sheets.forEach((sheet) => this.host.onState(sheet));
       }
     }
     drag(by) {
       const { stop } = this;
-      if (!stop) return;
+      if (!stop || this.isLoading) return;
       this.finishMove?.();
       this.dragged = by;
       const side = by < 0 ? 1 : -1;
@@ -879,14 +899,16 @@
       this.spreads = book.spreads(pagesShown(look, size));
       if (!this.stop) return;
       const [section] = this.stop.spread;
-      const kept = this.goal ?? { goal: this.anchor ?? { section: section.number, character: 0 }, by: "layout" };
+      const { waiting: waiting2 } = this;
+      const kept = this.pending ?? { goal: this.anchor ?? { section: section.number, character: 0 }, by: "layout" };
       this.go(kept.goal, kept.by);
+      if (this.isLoading) this.waiting = waiting2;
     }
     onSheet(sheet) {
       this.beside.clear();
       if (!this.stop) return;
       if (this.stop.spread.includes(sheet.section)) {
-        if (this.goal) this.arrive();
+        if (this.pending) this.arrive();
         else this.relay();
       } else {
         this.prepareNeighbours();
@@ -913,6 +935,7 @@
     show(sheet, character) {
       const { stop } = this;
       if (!stop) return;
+      if (!stop.spread.includes(sheet.section)) return this.go({ section: sheet.section.number, character }, "turn");
       const page = this.pageOf(sheet, character);
       if (page === stop.page) return;
       this.finishMove?.();
@@ -1223,6 +1246,7 @@
   var SAY_EVERY_MS = 200;
   var CHARACTER = 0.5;
   var LINE = 1.5;
+  var EDGE = 1;
   var PICTURE2 = 160;
   var ScrollFlow = class {
     host;
@@ -1232,7 +1256,9 @@
     heights = /* @__PURE__ */ new Map();
     /** Where each section begins, and the end of the last one. */
     tops = [0];
-    goal = null;
+    pending = null;
+    /** The line that stays where it is when heights change, with its height on the strip. */
+    held = null;
     /** The position that the engine itself has set, which is no scroll of the reader. */
     own = 0;
     /** The same before the browser rounds it, for a movement in many steps. */
@@ -1279,8 +1305,7 @@
     measure() {
       let top = 0;
       this.tops = [0, ...this.sections.map((section) => {
-        const known = this.heights.get(section.number);
-        top += known ?? this.guess(section);
+        top += Math.ceil(this.heights.get(section.number) ?? this.guess(section));
         return top;
       })];
       this.strip.style.height = `${top}px`;
@@ -1294,7 +1319,7 @@
     }
     near() {
       const { height } = this.host.size;
-      const top = this.scroller.scrollTop;
+      const top = this.pending ? this.tops[this.indexOf(this.pending.goal.section)] : this.scroller.scrollTop;
       const last = this.sections.length - 1;
       return {
         first: Math.min(last, this.indexAt(top - AHEAD * height)),
@@ -1307,7 +1332,7 @@
       const { first, last } = this.near();
       const near = this.sections.slice(first, last + 1);
       this.host.keep(new Set(near.map(({ number }) => number)));
-      let hasChanged = false;
+      let isLaid = false;
       for (const section of near) {
         const sheet = this.host.sheet(section);
         this.load(sheet);
@@ -1317,13 +1342,13 @@
           if (section.fixedSize) sheet.layFixed(section.fixedSize, this.scaleOf(section), look);
           else sheet.layStrip(this.roomOf(sheet), look, book.rightToLeft);
           if (sheet.state === "ready") {
-            hasChanged ||= this.heights.get(section.number) !== sheet.size.height;
+            isLaid = true;
             this.heights.set(section.number, sheet.size.height);
             this.host.onLaid(sheet);
           }
         }
       }
-      if (hasChanged) this.settle();
+      if (isLaid) this.settle();
       for (const section of near) this.put(this.host.sheet(section));
     }
     load(sheet) {
@@ -1341,13 +1366,38 @@
         transform: ""
       });
     }
-    /** Puts the sections where their real heights lead to, without moving what is in sight. */
+    /**
+     * Puts the sections where their real heights lead to, without moving the words in sight: a font or a picture that comes
+     * late changes the lines above them in their own section too.
+     */
     settle() {
-      const top = this.scroller.scrollTop;
-      const index = this.indexAt(top);
+      const { pending, held } = this;
+      const top = Math.abs(this.scroller.scrollTop - this.own) < 1 ? this.exact : this.scroller.scrollTop;
+      const index = this.indexAt(top + EDGE);
       const inside = top - this.tops[index];
       this.measure();
-      this.scrollTo(this.tops[index] + inside);
+      if (pending) return this.scrollTo(this.tops[this.indexOf(pending.goal.section)]);
+      const now = held && this.topOf(held.place);
+      if (held && now !== null) {
+        this.held = { place: held.place, top: now };
+        this.scrollTo(top + now - held.top);
+      } else {
+        this.scrollTo(this.tops[index] + inside);
+      }
+    }
+    /** Where the line of a character begins on the strip, or the page of vertical text. */
+    topOf({ section, character }) {
+      const sheet = this.host.opened(section);
+      const index = this.indexOf(section);
+      const box = sheet?.state === "ready" && sheet.laidFor !== null ? sheet.content?.boxNear(character) : null;
+      if (!sheet?.content || !box || index === -1) return null;
+      const { content } = sheet;
+      const inside = content.isVertical ? content.pageOf(box) * this.host.size.height : box.top * content.scale;
+      return this.tops[index] + inside;
+    }
+    hold(place) {
+      const top = this.topOf(place);
+      this.held = top === null ? null : { place, top };
     }
     scrollTo(top) {
       this.exact = top;
@@ -1361,40 +1411,45 @@
       if (!section) return;
       const sections = section.linear ? this.host.book.sections.filter(({ linear }) => linear) : [section];
       if (sections.length !== this.sections.length || !this.sections.includes(section)) this.sections = sections;
-      this.goal = { goal, by };
+      this.pending = { goal, by };
       this.measure();
       this.scrollTo(this.tops[this.indexOf(section.number)]);
       this.arrive();
     }
     arrive() {
       this.fill();
-      if (!this.goal) return;
-      const { goal, by } = this.goal;
+      if (!this.pending) return;
+      const { goal, by } = this.pending;
       const section = this.host.book.section(goal.section);
       if (!section) return;
       const sheet = this.host.sheet(section);
       this.host.onState(sheet);
       if (sheet.state !== "ready" || !sheet.content) return;
-      this.goal = null;
-      const character = goalOf(goal, sheet);
-      this.anchor = { section: section.number, character };
-      const line = sheet.content.boxNear(character);
-      const { margin } = this.roomOf(sheet);
-      const isStart = character <= sheet.content.text.pastSpace(0) || !line;
+      this.pending = null;
+      this.anchor = { section: section.number, character: goalOf(goal, sheet) };
       const top = this.tops[this.indexOf(section.number)];
-      this.scrollTo("end" in goal ? top + sheet.size.height - this.host.size.height : isStart ? top : top + line.top * sheet.content.scale - margin.y / 2);
+      this.scrollTo("end" in goal ? top + sheet.size.height - this.host.size.height : this.topFor(this.anchor, sheet));
+      this.hold(this.anchor);
       this.fill();
       this.look(by, false);
     }
+    /** Where the window begins for a character: a little above its line, or at the start of its section or page. */
+    topFor(place, { content }) {
+      const line = this.topOf(place);
+      const top = this.tops[this.indexOf(place.section)];
+      if (line === null || !content || place.character <= content.text.pastSpace(0)) return top;
+      return content.isVertical ? line : line - pageRoom(this.host.look, this.host.size, "text").margin.y / 2;
+    }
     look(by, holds) {
       this.sight = this.see();
+      if (this.sight) this.hold(this.sight.start);
       if (this.sight && holds) this.anchor = this.sight.start;
       this.host.onSight(by);
     }
     onScroll() {
       if (Math.abs(this.scroller.scrollTop - this.own) < 1) return;
       this.own = NaN;
-      this.goal = null;
+      this.pending = null;
       this.fill();
       this.saying ??= setTimeout(() => {
         this.saying = void 0;
@@ -1438,8 +1493,7 @@
     beside(step) {
       const [section] = this.sections;
       if (section.linear) return null;
-      const linear = this.host.book.sections.filter((other) => other.linear);
-      const next = step === 1 ? linear.find(({ number }) => number > section.number) : linear.findLast(({ number }) => number < section.number);
+      const next = this.host.book.beside(section.number, step);
       return next ? step === 1 ? { section: next.number, character: 0 } : { section: next.number, end: true } : null;
     }
     turn(step) {
@@ -1456,7 +1510,7 @@
     // What is in sight
     get sheets() {
       const top = this.scroller.scrollTop;
-      const first = this.indexAt(top);
+      const first = this.indexAt(top + EDGE);
       const last = this.indexAt(top + this.host.size.height - 1);
       return this.sections.slice(first, last + 1).map((section) => this.host.sheet(section));
     }
@@ -1467,15 +1521,15 @@
       const starts = seen.flatMap((sheet) => {
         const { content, section: { number: section } } = sheet;
         const from = (top - this.tops[this.indexOf(section)]) / (content?.scale ?? 1);
-        const character = from <= 0 ? 0 : content?.firstWhere(({ top: line, height }) => line >= from - 1 || height > PICTURE2 && line + height / 2 > from);
-        return character === null || character === void 0 ? [] : [{ section, character }];
+        const character = content && this.startIn(content, from);
+        return character === null ? [] : [{ section, character }];
       });
       const last = seen.at(-1);
       if (!last) return null;
       const ends = seen.flatMap((sheet) => {
         const { content, section: { number: section } } = sheet;
         const to = (bottom - this.tops[this.indexOf(section)]) / (content?.scale ?? 1);
-        const character = content?.firstWhere((box2) => box2.top + box2.height > to + 1) ?? content?.text.length ?? 0;
+        const character = content ? this.endIn(content, to) : 0;
         return character > 0 ? [{ section, character }] : [];
       });
       const end = ends.at(-1) ?? starts[0] ?? { section: last.section.number, character: 0 };
@@ -1488,6 +1542,17 @@
       ) ?? "").filter((said) => said !== "").join("\n");
       return { start, end, pages: [{ start, end, text, box }] };
     }
+    /** The first character of a section that is in sight below a height of it, or null when there is none. */
+    startIn(content, from) {
+      if (from <= 0) return 0;
+      if (content.isVertical) return content.firstOnPage(Math.ceil(from / this.host.size.height - 0.5));
+      return content.firstWhere(({ top, height }) => top >= from - 1 || height > PICTURE2 && top + height / 2 > from);
+    }
+    /** The end of what is in sight of a section above a height of it. */
+    endIn(content, to) {
+      const next = content.isVertical ? content.firstOnPage(Math.floor(to / this.host.size.height + 0.5)) : content.firstWhere(({ top, height }) => top + height > to + 1);
+      return next ?? content.text.length;
+    }
     areasOf(sheet) {
       const top = this.scroller.scrollTop - this.tops[this.indexOf(sheet.section.number)];
       const from = Math.max(0, top);
@@ -1495,11 +1560,14 @@
       return [{ left: 0, top: from, width: sheet.size.width, height: Math.max(0, to - from) }];
     }
     show(sheet, character) {
-      const line = sheet.content?.boxNear(character);
-      if (!line) return;
+      const { section: { number: section }, content } = sheet;
+      const index = this.indexOf(section);
+      const box = sheet.laidFor === null ? null : content?.boxNear(character);
+      if (!content || !box || index === -1) return this.go({ section, character }, "turn");
+      const line = scaled(box, content.scale);
       const { height } = this.host.size;
       const { margin } = this.roomOf(sheet);
-      const top = this.tops[this.indexOf(sheet.section.number)] + line.top - this.scroller.scrollTop;
+      const top = this.tops[index] + line.top - this.scroller.scrollTop;
       const by = top < margin.y ? top - margin.y : Math.max(0, top + line.height + margin.y - height);
       if (by === 0) return;
       this.scrollTo(this.scroller.scrollTop + by);
@@ -1509,11 +1577,11 @@
     // Changes
     relay() {
       this.heights.clear();
-      const kept = this.goal ?? (this.anchor && { goal: this.anchor, by: "layout" });
+      const kept = this.pending ?? (this.anchor && { goal: this.anchor, by: "layout" });
       if (kept) this.go(kept.goal, kept.by);
     }
     onSheet(sheet) {
-      if (this.goal) return this.arrive();
+      if (this.pending) return this.arrive();
       this.fill();
       if (!this.sheets.includes(sheet)) return;
       this.look("layout", false);
@@ -1525,7 +1593,7 @@
     dispose() {
       clearTimeout(this.saying);
       this.finishMove?.();
-      this.goal = null;
+      this.pending = null;
       this.scroller.remove();
     }
   };
@@ -2476,6 +2544,8 @@
     language;
     begun = performance.now();
     looking;
+    /** The pictures that have come so far, while others are still on their way. */
+    pictures = 0;
     awaitsFonts = false;
     scrolled = { x: 0, y: 0 };
     constructor(section, files, title, language, events) {
@@ -2497,7 +2567,10 @@
       this.frame.setAttribute("sandbox", "allow-same-origin");
       this.frame.title = title;
       this.frame.tabIndex = -1;
-      this.frame.addEventListener("load", () => this.onLoad(), { once: true });
+      this.frame.addEventListener("load", () => {
+        this.stopLooking();
+        this.onLoad();
+      }, { once: true });
       this.looking = setInterval(() => this.lookAfter(), LOOK_AGAIN_MS);
       this.frame.src = `${files}${section.number}.xhtml`;
     }
@@ -2512,19 +2585,32 @@
      */
     lookAfter() {
       if (!this.element.isConnected) return;
+      if (this.state === "ready") return this.lookForPictures();
       const passed = performance.now() - this.begun;
       const { contentDocument: inside } = this.frame;
       const hasBegun = inside !== null && inside.URL !== "about:blank";
       if (inside === null || passed > (hasBegun ? GIVE_UP_MS : NO_ANSWER_MS)) return this.fail();
       const { page } = this;
       const isReadable = passed > PICTURES_WAIT_MS && page && page.readyState !== "loading" && [...page.querySelectorAll("link")].every((link) => link.sheet !== null);
-      if (isReadable) this.onLoad();
+      if (!isReadable) return;
+      this.pictures = this.countPictures(page);
+      this.onLoad();
+    }
+    /** Each picture that comes later moves the text below it. */
+    lookForPictures() {
+      const { page } = this;
+      const count = page ? this.countPictures(page) : 0;
+      if (count === this.pictures) return;
+      this.pictures = count;
+      this.onLoad();
+    }
+    countPictures(page) {
+      return [...page.images].filter(({ complete }) => complete).length;
     }
     onLoad() {
       if (this.state === "failed") return;
       const { page } = this;
       if (!page) return this.fail();
-      this.stopLooking();
       if (!this.content) {
         this.content = new SectionDocument(page, this.section, this.language);
         if (_Sheet.hearsFrames(page)) this.content.listen((link) => this.events.onPress(this, link));
@@ -2679,7 +2765,7 @@
 
   // src/book-view.ts
   var FINGER_REACH = 16;
-  var EDGE = 64;
+  var EDGE2 = 64;
   var EDGE_SHARE = 0.125;
   var SURROUNDINGS = 32;
   var KNOB = 14;
@@ -2715,7 +2801,7 @@
     isSettled = true;
     wasAsked = false;
     held = null;
-    /** The end of the sight on which the word cursor is put when the pages have turned. */
+    /** The word on which the word cursor is put when the section is there that the keys have led to. */
     awaited = null;
     /** A note in another section, whose sheet is on its way. */
     note = null;
@@ -2787,7 +2873,9 @@
       this.marks = command.marks;
       this.element.setAttribute("aria-label", command.title);
       this.startFlow();
-      this.go(command.at, "open");
+      const goal = this.goalFor(command.at);
+      if (goal && this.book.section(goal.section)) this.flow?.go(goal, "open");
+      else this.go("start", "open");
     }
     startFlow() {
       this.flow = this.look.flow === "scroll" ? new ScrollFlow(this) : new PagesFlow(this);
@@ -2814,13 +2902,14 @@
       this.look = look;
       if (!this.flow) return;
       if (former.flow === look.flow) return this.flow.relay();
-      const at2 = this.flow.anchor;
+      const { pending, anchor } = this.flow;
       this.stage.after(this.layer);
       this.flow.dispose();
       for (const sheet of this.open.values()) sheet.dispose();
       this.open.clear();
       this.startFlow();
-      if (at2) this.go(at2, "layout");
+      if (pending) this.flow.go(pending.goal, pending.by);
+      else if (anchor) this.flow.go(anchor, "layout");
     }
     go(to, by) {
       const goal = this.goalFor(to);
@@ -2864,6 +2953,9 @@
       this.open.set(section.number, sheet);
       return sheet;
     }
+    opened(section) {
+      return this.open.get(section) ?? null;
+    }
     keep(sections) {
       for (const [number, sheet] of this.open) {
         if (sections.has(number) || sheet === this.note?.sheet) continue;
@@ -2906,7 +2998,7 @@
         pages: sight.pages,
         around: this.around(sight.start.section, sight.start.character, sight.start.character)
       });
-      this.takeAwaited(sight);
+      this.takeAwaited();
     }
     around(section, start, end) {
       const text = this.open.get(section)?.content?.text;
@@ -3175,7 +3267,7 @@
         this.select(null);
         if (hadRange) return;
       }
-      const edge = Math.max(EDGE, this.size.width * EDGE_SHARE);
+      const edge = Math.max(EDGE2, this.size.width * EDGE_SHARE);
       const zone = at2.x < edge ? "left" : at2.x > this.size.width - edge ? "right" : "middle";
       this.tell({ type: "tap", zone, hand });
     }
@@ -3260,7 +3352,7 @@
       const { selection } = this;
       if (key === "Enter" && !isShifted) {
         if (selection) this.ask(selection);
-        else this.awaitCursor("first");
+        else this.putCursor();
         return true;
       }
       if (!selection) return false;
@@ -3277,24 +3369,38 @@
       else if (!isShifted) this.leaveSection(goesOn(move));
       return true;
     }
-    /** Goes on with the cursor in the section before or after. */
+    /** Goes on with the cursor in the section before or after, which may be in sight already. */
     leaveSection(isForward) {
+      const next = this.selection && this.book.beside(this.selection.section, isForward ? 1 : -1);
+      if (!next) return;
+      const awaited = { section: next.number, word: isForward ? "first" : "last" };
+      if (this.putCursorIn(awaited)) return;
       this.select(null);
-      this.awaited = isForward ? "first" : "last";
-      this.flow?.turn(isForward ? 1 : -1);
+      this.awaited = awaited;
+      this.flow?.go(isForward ? { section: next.number, character: 0 } : { section: next.number, end: true }, "turn");
     }
-    awaitCursor(end) {
-      this.awaited = end;
+    /** Puts the word cursor on the first word in sight. */
+    putCursor() {
       const sight = this.flow?.sight;
-      if (sight) this.takeAwaited(sight);
+      if (!sight) return;
+      for (const { section: { number: section }, content } of this.flow?.sheets ?? []) {
+        const head = content?.words.from(section === sight.start.section ? sight.start.character : 0);
+        const isInSight = head && (section < sight.end.section || section === sight.end.section && head.start < sight.end.character);
+        if (head && isInSight) return this.lead({ section, anchor: null, head, hand: "keys" });
+      }
     }
-    takeAwaited(sight) {
-      if (!this.awaited) return;
-      const { section, character } = this.awaited === "first" ? sight.start : sight.end;
-      const words = this.open.get(section)?.content?.words;
-      const head = this.awaited === "first" ? words?.from(character) : words?.upTo(character - 1);
-      this.awaited = null;
+    /** Puts the word cursor into a section, if that is there and has words. */
+    putCursorIn({ section, word }) {
+      const sheet = this.open.get(section);
+      const { words, text } = sheet?.state === "ready" ? sheet.content ?? {} : {};
+      const head = word === "first" ? words?.from(0) : words?.upTo((text?.length ?? 0) - 1);
       if (head) this.lead({ section, anchor: null, head, hand: "keys" });
+      return Boolean(head);
+    }
+    takeAwaited() {
+      const { awaited } = this;
+      this.awaited = null;
+      if (awaited) this.putCursorIn(awaited);
     }
     /** Leads the word cursor to a word and brings it into sight. */
     lead(selection) {

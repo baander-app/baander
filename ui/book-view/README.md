@@ -83,7 +83,8 @@ Boxes are in CSS pixels from the upper left corner of the engine's element.
 ### `open`
 
 Shows a book. Sections and chapters come as the API gives them. `files` is the address of the prepared files and ends with
-a slash. `at` is where to begin: every target that `go` takes.
+a slash. `at` is where to begin: every target that `go` takes. A place in a section that the book does not have opens it
+at its start.
 
 ```json
 {
@@ -192,7 +193,8 @@ Jumps to a place, to an element as a link names it, to a share of the book, or t
 
 ### `turn`
 
-1 turns on in reading order and -1 back. Scrolling text moves by 85 % of the window.
+1 turns on in reading order and -1 back. Scrolling text moves by 85 % of the window. While the section in sight is on
+its way, the last turn waits for it.
 
 ```json
 { "type": "turn", "by": 1 }

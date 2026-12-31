@@ -11,7 +11,7 @@ const LONGEST_LINE = 38
 /** Shares of a page's width and of its height, with the least and the most in CSS pixels. */
 const MARGINS = {
   narrow: { aside: [0.04, 12, 28], above: [0.03, 16, 32] },
-  normal: { aside: [0.08, 22, 64], above: [0.06, 28, 60] },
+  normal: { aside: [0.08, 22, 64], above: [0.08, 28, 64] },
   wide: { aside: [0.15, 36, 130], above: [0.09, 40, 96] },
 } as const
 

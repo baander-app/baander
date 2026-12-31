@@ -10,6 +10,12 @@ export type Goal =
   /** To its last page. */
   | { readonly section: number; readonly end: true }
 
+/** A way to a place, with what brought it about. */
+export interface Errand {
+  readonly goal: Goal
+  readonly by: PlaceCause
+}
+
 /** What is in sight. */
 export interface Sight {
   readonly start: Place
@@ -27,6 +33,8 @@ export interface FlowHost {
   readonly isStill: boolean
   /** The sheet of a section, which begins to load when it is new. */
   sheet(section: BookSection): Sheet
+  /** The sheet of a section, if it has one already. */
+  opened(section: number): Sheet | null
   /** Lets go of the sheets of all other sections. */
   keep(sections: ReadonlySet<number>): void
   /** The sheet has a new layout, on which the marks are drawn anew. */
@@ -43,6 +51,8 @@ export interface Flow {
   readonly sight: Sight | null
   /** The character that stays in sight when the layout changes, however often it does. */
   readonly anchor: Place | null
+  /** Where the way leads that waits for its section. */
+  readonly pending: Errand | null
   go(goal: Goal, by: PlaceCause): void
   turn(step: 1 | -1): void
   /** Moves by a key that does not turn whole pages, or says that it has no such movement. */
@@ -55,7 +65,7 @@ export interface Flow {
   load(sheet: Sheet): void
   /** The parts of a sheet that hold the text in sight, in the pixels of the sheet. */
   areasOf(sheet: Sheet): readonly Box[]
-  /** Brings a character into sight that the keys lead to. */
+  /** Brings a character into sight that the keys lead to, also in a section beside those in sight. */
   show(sheet: Sheet, character: number): void
   /** The pages follow a finger sideways. */
   drag(by: number): void
@@ -69,7 +79,7 @@ export interface Flow {
 export function goalOf(goal: Goal, sheet: Sheet): number {
   const { content } = sheet
   if (!content || 'end' in goal) return Math.max(0, (content?.text.length ?? 1) - 1)
-  if ('character' in goal) return Math.max(0, Math.min(goal.character, content.text.length - 1))
+  if ('character' in goal) return Math.max(0, Math.min(goal.character || 0, content.text.length - 1))
   const element = content.elementNamed(goal.element)
 
   return element ? content.text.placeOf(element) : 0

@@ -27,6 +27,26 @@ export class Reader {
     await this.page.evaluate(sent => window.send(sent), command)
   }
 
+  /** Keeps a file of the book back until the answer is called. */
+  async hold(file: string): Promise<() => void> {
+    let release = () => {}
+    const released = new Promise<void>(resolve => { release = resolve })
+    await this.page.route(`**/signature/${file}`, async route => {
+      await released
+      await route.continue()
+    })
+
+    return release
+  }
+
+  /** The box of a section's sheet on the page. */
+  async sheet(section: number): Promise<{ x: number; y: number; width: number; height: number }> {
+    const box = await this.page.locator(`[data-section="${section}"]`).boundingBox()
+    if (!box) throw new Error(`Section ${section} has no sheet`)
+
+    return box
+  }
+
   /** Forgets what has happened, sends a command and waits for the event that it leads to. */
   async after<Type extends BookEvent['type']>(type: Type, act: BookCommand | (() => Promise<void>)): Promise<BookEventOf<Type>> {
     await this.forget()
