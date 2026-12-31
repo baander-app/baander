@@ -617,6 +617,163 @@ export interface ChangePasswordRequest {
   passkey?: StepUpPasskeyRequest | null;
 }
 
+/**
+ * At least one field. One left out stays as it is, and null or an empty list empties it; only the title cannot be empty. A field with the value that it has already is confirmed, and leaves the review list.
+ */
+export interface CorrectBookRequest {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  title?: string;
+  /**
+     * @nullable
+     * @items.maxLength 500
+     */
+  authors?: string[] | null;
+  /**
+     * @maxLength 500
+     * @nullable
+     */
+  series?: string | null;
+  /**
+     * The number in the series; it needs a series
+     * @maxLength 500
+     * @nullable
+     */
+  seriesNumber?: string | null;
+}
+
+export interface JoinBooksRequest {
+  /**
+     * The book whose files, places and marks move
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  book: string;
+}
+
+export interface SeparateBookFileRequest {
+  /**
+     * The file that becomes a book of its own
+     * @pattern ^[0-9a-zA-Z_-]{21}$
+     */
+  file: string;
+}
+
+/**
+ * A place in a book: it stands before a character
+ */
+export interface BookPlaceRequest {
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * Counted from 0 in the section
+     * @minimum 0
+     */
+  character: number;
+}
+
+/**
+ * What of a book is in sight
+ */
+export interface ReportBookPlaceRequest {
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * The first character in sight, counted from 0 in the section
+     * @minimum 0
+     */
+  character: number;
+  /** The place behind the last character in sight, which can lie in a later section; at the end of a section it is that section with its length. The server tells by it whether the book was read */
+  end: BookPlaceRequest;
+  /** When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now. */
+  observedAt: string;
+}
+
+export interface SetBookReadRequest {
+  /** False removes the mark and the place */
+  read: boolean;
+}
+
+export interface BookBookmarkRequest {
+  /**
+     * Left out, a stored note stays as it is; an empty one or null removes it
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+}
+
+export type BookHighlightRequestColor = typeof BookHighlightRequestColor[keyof typeof BookHighlightRequestColor];
+
+
+export const BookHighlightRequestColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
+} as const;
+
+/**
+ * The server takes the words of the passage from the book.
+ */
+export interface BookHighlightRequest {
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * The first character of the passage, counted from 0 in the section
+     * @minimum 0
+     */
+  start: number;
+  /**
+     * The character behind the last one, at most 4000 characters behind the first
+     * @minimum 1
+     */
+  end: number;
+  color: BookHighlightRequestColor;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+}
+
+/**
+ * For a highlight only
+ */
+export type ChangeBookMarkRequestColor = typeof ChangeBookMarkRequestColor[keyof typeof ChangeBookMarkRequestColor];
+
+
+export const ChangeBookMarkRequestColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
+} as const;
+
+/**
+ * What is left out stays as it is.
+ */
+export interface ChangeBookMarkRequest {
+  /**
+     * An empty one or null removes the note
+     * @maxLength 2000
+     * @nullable
+     */
+  note?: string | null;
+  /** For a highlight only */
+  color?: ChangeBookMarkRequestColor;
+}
+
 export interface UpdateAlbumRequest {
   /** @nullable */
   title?: string | null;
@@ -1403,6 +1560,7 @@ export const CreateLibraryRequestType = {
   movie: 'movie',
   tv_show: 'tv_show',
   publication: 'publication',
+  book: 'book',
 } as const;
 
 /**
@@ -5286,6 +5444,437 @@ export interface WebSocketTicketResource {
   expiresAt: string;
 }
 
+export type AdministeredBookResourceCorrectedItem = typeof AdministeredBookResourceCorrectedItem[keyof typeof AdministeredBookResourceCorrectedItem];
+
+
+export const AdministeredBookResourceCorrectedItem = {
+  title: 'title',
+  authors: 'authors',
+  series: 'series',
+} as const;
+
+/**
+ * Why the book can or cannot be opened: `damaged` files cannot be read, `protected` ones are protected against copying, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there
+ */
+export type BookResourceState = typeof BookResourceState[keyof typeof BookResourceState];
+
+
+export const BookResourceState = {
+  readable: 'readable',
+  damaged: 'damaged',
+  protected: 'protected',
+  unsupported: 'unsupported',
+  unavailable: 'unavailable',
+} as const;
+
+/**
+ * How far the member is in the book
+ */
+export interface BookProgressResource {
+  /**
+     * The share of the book before the member's place; null opens the book at its beginning
+     * @minimum 0
+     * @maximum 1
+     * @nullable
+     */
+  progress: number | null;
+  /**
+     * When the member reached the back matter or the last page, or marked the book as read
+     * @nullable
+     */
+  readAt: string | null;
+  /**
+     * The time of the newest report
+     * @nullable
+     */
+  updatedAt: string | null;
+}
+
+/**
+ * A book as lists show it
+ */
+export interface BookResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  title: string;
+  authors: string[];
+  /** @nullable */
+  series: string | null;
+  /**
+     * The number of the book in the series
+     * @nullable
+     */
+  seriesNumber: string | null;
+  /**
+     * @minimum 1000
+     * @maximum 9999
+     * @nullable
+     */
+  year: number | null;
+  /** @nullable */
+  publisher: string | null;
+  /**
+     * A language tag
+     * @nullable
+     */
+  language: string | null;
+  /** @nullable */
+  coverUrl: string | null;
+  /** Why the book can or cannot be opened: `damaged` files cannot be read, `protected` ones are protected against copying, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there */
+  state: BookResourceState;
+  /** Whether the member loves the book */
+  loved: boolean;
+  reading: BookProgressResource;
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  libraryPublicId: string;
+}
+
+export type BookFileResourceState = typeof BookFileResourceState[keyof typeof BookFileResourceState];
+
+
+export const BookFileResourceState = {
+  readable: 'readable',
+  damaged: 'damaged',
+  protected: 'protected',
+  unsupported: 'unsupported',
+} as const;
+
+/**
+ * A file that holds a book
+ */
+export interface BookFileResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** Below the folder of the library */
+  path: string;
+  /** @minimum 0 */
+  size: number;
+  state: BookFileResourceState;
+  /**
+     * How long the text is; 0 unless the file is readable
+     * @minimum 0
+     */
+  characterCount: number;
+  /** Whether the last scan found the file */
+  available: boolean;
+}
+
+/**
+ * A book with its files and with what administrators corrected
+ */
+export type AdministeredBookResource = BookResource & ({
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
+  description: string | null;
+  /** The first is the one that members read */
+  files: BookFileResource[];
+  /** The fields that no scan changes any more; the series includes the number */
+  corrected: AdministeredBookResourceCorrectedItem[];
+});
+
+export type BookReviewResourceFile = {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  /** Below the folder of the library */
+  path: string;
+};
+
+/**
+ * `damaged`, `protected` and `unsupported` files cannot be opened, `no_author` means that nothing names who wrote the book, and `same_edition` that the book `other` has the same title and names the same edition with another text
+ */
+export type BookReviewResourceReason = typeof BookReviewResourceReason[keyof typeof BookReviewResourceReason];
+
+
+export const BookReviewResourceReason = {
+  damaged: 'damaged',
+  protected: 'protected',
+  unsupported: 'unsupported',
+  no_author: 'no_author',
+  same_edition: 'same_edition',
+} as const;
+
+/**
+ * A book that an administrator should look at
+ */
+export interface BookReviewResource {
+  book: BookResource;
+  file: BookReviewResourceFile;
+  /** `damaged`, `protected` and `unsupported` files cannot be opened, `no_author` means that nothing names who wrote the book, and `same_edition` that the book `other` has the same title and names the same edition with another text */
+  reason: BookReviewResourceReason;
+  /** The older book of the same edition, which one can join; null for every other reason */
+  other: BookResource | null;
+}
+
+/**
+ * An author or a series. Its name, in any spelling, lists its books at /api/books
+ */
+export interface BookGroupResource {
+  /** The spelling that most of the books use */
+  name: string;
+  /** @minimum 1 */
+  bookCount: number;
+  /**
+     * The cover of the first book
+     * @nullable
+     */
+  coverUrl: string | null;
+  /** Those of the first book of a series; empty for an author */
+  authors: string[];
+}
+
+/**
+ * Where a page with a fixed layout stands in its pair
+ * @nullable
+ */
+export type BookSectionResourceSide = typeof BookSectionResourceSide[keyof typeof BookSectionResourceSide] | null;
+
+
+export const BookSectionResourceSide = {
+  left: 'left',
+  right: 'right',
+  center: 'center',
+} as const;
+
+/**
+ * A document of a book. Its number is its place in the list, from 1, and its prepared file is called so, such as `3.xhtml`
+ */
+export interface BookSectionResource {
+  /**
+     * How many characters it has, counted as places are
+     * @minimum 0
+     */
+  length: number;
+  /** False for a document that is reached by a link alone; reading passes it over */
+  linear: boolean;
+  /**
+     * Width and height in CSS pixels of a page with a fixed layout; null for flowing text
+     * @minItems 2
+     * @maxItems 2
+     * @nullable
+     */
+  size: number[] | null;
+  /**
+     * Where a page with a fixed layout stands in its pair
+     * @nullable
+     */
+  side: BookSectionResourceSide;
+}
+
+/**
+ * A place in a book: it stands before a character
+ */
+export interface BookPlaceResource {
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * Counted from 0 in the section
+     * @minimum 0
+     */
+  character: number;
+}
+
+/**
+ * An entry of the contents. It begins at its place and ends where the next one begins
+ */
+export interface BookChapterResource {
+  title: string;
+  /** @minimum 0 */
+  depth: number;
+  /** Null for a heading that leads nowhere */
+  place: BookPlaceResource | null;
+}
+
+/**
+ * Where the member stands in the book
+ */
+export type BookReadingResource = BookProgressResource & ({
+  /** The first character to show; null opens the book at its beginning */
+  place: BookPlaceResource | null;
+});
+
+/**
+ * A book with what a reader needs beside its files
+ */
+export type BookDetailResource = BookResource & ({
+  /**
+     * Plain text, with line breaks
+     * @nullable
+     */
+  description: string | null;
+  /** Whether the pages turn from left to right */
+  rightToLeft: boolean;
+  /**
+     * Names the text whose characters all places here count, and the files prepared from it; null unless the book is readable
+     * @nullable
+     */
+  revision: string | null;
+  /**
+     * Of the sections that are linear
+     * @minimum 0
+     */
+  characterCount: number;
+  /** In the order of reading; empty unless the book is readable */
+  sections: BookSectionResource[];
+  /** The contents, in the order of the book */
+  chapters: BookChapterResource[];
+  /** Where the notes, the index and the like begin, when the book says so */
+  backMatter: BookPlaceResource | null;
+  /** Whether the member may save the original file */
+  canDownload: boolean;
+  reading: BookReadingResource;
+});
+
+/**
+ * Where the prepared files of a book are. The answer also sets a cookie, by which a browser gets them without a token until it expires
+ */
+export interface BookFilesAddressResource {
+  /** A path with a slash at its end. The first section is `1.xhtml` below it, and all addresses in the files are relative */
+  url: string;
+  /** When the cookie expires. Ask for the address again before */
+  expiresAt: string;
+  /** As in the book. When the two differ, the book changed and has to be loaded again */
+  revision: string;
+}
+
+export type BookMarkResourceKind = typeof BookMarkResourceKind[keyof typeof BookMarkResourceKind];
+
+
+export const BookMarkResourceKind = {
+  bookmark: 'bookmark',
+  highlight: 'highlight',
+} as const;
+
+/**
+ * Null for a bookmark
+ * @nullable
+ */
+export type BookMarkResourceColor = typeof BookMarkResourceColor[keyof typeof BookMarkResourceColor] | null;
+
+
+export const BookMarkResourceColor = {
+  yellow: 'yellow',
+  green: 'green',
+  blue: 'blue',
+  pink: 'pink',
+} as const;
+
+/**
+ * What a member marked in a book; nobody else sees it
+ */
+export interface BookMarkResource {
+  /** @pattern ^[0-9a-zA-Z_-]{21}$ */
+  publicId: string;
+  kind: BookMarkResourceKind;
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * The character before which a bookmark stands, or the first one of a highlight
+     * @minimum 0
+     */
+  start: number;
+  /**
+     * The character behind a highlight, in the same section; null for a bookmark
+     * @minimum 1
+     * @nullable
+     */
+  end: number | null;
+  /**
+     * The passage of a highlight as plain text, with a line for each paragraph; null for a bookmark
+     * @nullable
+     */
+  text: string | null;
+  /**
+     * Null for a bookmark
+     * @nullable
+     */
+  color: BookMarkResourceColor;
+  /**
+     * Plain text with line breaks. The notes of joined books can be longer than one that a member sends
+     * @nullable
+     */
+  note: string | null;
+  /**
+     * The title of the innermost chapter; null before the first one
+     * @nullable
+     */
+  chapter: string | null;
+  /**
+     * The share of the book before the mark
+     * @minimum 0
+     * @maximum 1
+     */
+  progress: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MarkInBookResource = BookMarkResource & {
+  book: BookResource;
+};
+
+export type BookFindResourceLineItem = {
+  text: string;
+  /** Whether the piece is a word that was searched */
+  match: boolean;
+};
+
+/**
+ * Searched words that stand close together in a book
+ */
+export interface BookFindResource {
+  /**
+     * The number of the section
+     * @minimum 1
+     */
+  section: number;
+  /**
+     * Each word or phrase as its first character and the one behind its last. The first begins the find
+     * @minItems 1
+     * @items.minItems 2
+     * @items.maxItems 2
+     * @items.items.minimum 0
+     */
+  words: number[][];
+  /**
+     * The title of the innermost chapter; null before the first one
+     * @nullable
+     */
+  chapter: string | null;
+  /**
+     * The share of the book before the words
+     * @minimum 0
+     * @maximum 1
+     */
+  progress: number;
+  /** One line of the text around the words, cut into pieces that together are the line. The text comes from the book and is plain: show it as text, never as markup */
+  line: BookFindResourceLineItem[];
+}
+
+/**
+ * A book that holds the searched words
+ */
+export interface MatchingBookResource {
+  book: BookResource;
+  /**
+     * In how many passages of about a page the words stand. The search in the book lists each find of them, so it can have more
+     * @minimum 1
+     */
+  passageCount: number;
+  /**
+     * The best, in the order of the book
+     * @maxItems 3
+     */
+  finds: BookFindResource[];
+}
+
 export type AlbumDeletePreviewResourceAlbum = {
   /**
      * @minLength 21
@@ -7622,6 +8211,7 @@ export const LibraryAccessResourceType = {
   movie: 'movie',
   tv_show: 'tv_show',
   publication: 'publication',
+  book: 'book',
 } as const;
 
 export interface LibraryAccessResource {
@@ -7655,6 +8245,7 @@ export const LibraryResourceType = {
   movie: 'movie',
   tv_show: 'tv_show',
   publication: 'publication',
+  book: 'book',
 } as const;
 
 /**
@@ -12999,6 +13590,248 @@ export type PostAuthWebsocketTicket200 = {
   data?: WebSocketTicketResource;
 };
 
+export type AdminBookShow200 = {
+  data: AdministeredBookResource;
+};
+
+export type AdminBookCorrect200 = {
+  data: AdministeredBookResource;
+};
+
+export type AdminBookJoin200 = {
+  data: AdministeredBookResource;
+};
+
+export type AdminBookSeparate200 = {
+  data: AdministeredBookResource;
+};
+
+export type AdminBookReviewParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type AdminBookReview200 = PaginatedResponse & {
+  data: BookReviewResource[];
+};
+
+export type BookIndexParams = {
+  /**
+   * Words of the title, the series or the name of an author
+   * @maxLength 200
+   */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** Name of an author, in any spelling */
+  author?: string;
+  /** Name of a series, in any spelling */
+  series?: string;
+  /** Only books that the member loves */
+  loved?: boolean;
+  /** Without it by title, and the books of one series by their number */
+  sort?: BookIndexSort;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type BookIndexSort = typeof BookIndexSort[keyof typeof BookIndexSort];
+
+
+export const BookIndexSort = {
+  title_asc: 'title_asc',
+  title_desc: 'title_desc',
+  author_asc: 'author_asc',
+  added_desc: 'added_desc',
+  number_asc: 'number_asc',
+} as const;
+
+export type BookIndex200 = PaginatedResponse & {
+  data: BookResource[];
+};
+
+export type BookAuthorIndexParams = {
+  /**
+   * Part of the name
+   * @maxLength 200
+   */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type BookAuthorIndex200 = PaginatedResponse & {
+  data: BookGroupResource[];
+};
+
+export type BookSeriesIndexParams = {
+  /**
+   * Part of the name
+   * @maxLength 200
+   */
+  q?: string;
+  /**
+   * Library public ID
+   * @pattern ^[0-9a-zA-Z_-]{21}$
+   */
+  library?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type BookSeriesIndex200 = PaginatedResponse & {
+  data: BookGroupResource[];
+};
+
+export type BookShow200 = {
+  data: BookDetailResource;
+};
+
+export type GetContinueReadingBooksParams = {
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetContinueReadingBooks200 = PaginatedResponse & {
+  data: BookResource[];
+};
+
+export type BookPosition200 = {
+  data: BookReadingResource;
+};
+
+export type BookRead200 = {
+  data: BookReadingResource;
+};
+
+export type SetBookLove200Data = {
+  bookPublicId: string;
+  favorited: boolean;
+};
+
+export type SetBookLove200 = {
+  data: SetBookLove200Data;
+};
+
+export type DeleteBookLove200Data = {
+  bookPublicId: string;
+  favorited: boolean;
+};
+
+export type DeleteBookLove200 = {
+  data: DeleteBookLove200Data;
+};
+
+export type BookFiles200 = {
+  data: BookFilesAddressResource;
+};
+
+export type BookMarks200 = {
+  data: BookMarkResource[];
+};
+
+export type BookBookmarkSet200 = {
+  data: BookMarkResource;
+};
+
+export type BookHighlightAdd201 = {
+  data: BookMarkResource;
+};
+
+export type BookMarkChange200 = {
+  data: BookMarkResource;
+};
+
+export type GetBookMarksParams = {
+  /**
+   * Words that the note or the passage has to hold, in any order and case; those in quotation marks as they stand
+   * @maxLength 200
+   */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type GetBookMarks200 = PaginatedResponse & {
+  data: MarkInBookResource[];
+};
+
+export type BookSearchParams = {
+  /**
+   * The words
+   * @maxLength 200
+   */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 50
+   */
+  limit?: number;
+};
+
+export type BookSearch200 = PaginatedResponse & {
+  data: MatchingBookResource[];
+};
+
+export type BookTextSearchParams = {
+  /**
+   * The words
+   * @maxLength 200
+   */
+  q?: string;
+  /** @minimum 1 */
+  page?: number;
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+};
+
+export type BookTextSearch200 = PaginatedResponse & {
+  data: BookFindResource[];
+};
+
 export type GetAdminAlbumDeletePreviewParams = {
   /** Also check each song file as a delete with deleteFiles would */
   deleteFiles?: boolean;
@@ -14351,6 +15184,7 @@ export const GetLibraryIndexType = {
   movie: 'movie',
   tv_show: 'tv_show',
   publication: 'publication',
+  book: 'book',
 } as const;
 
 export type GetLibraryIndex200 = {
@@ -14367,6 +15201,7 @@ export const PostLibraryStoreBodyType = {
   movie: 'movie',
   tv_show: 'tv_show',
   publication: 'publication',
+  book: 'book',
 } as const;
 
 export type PostLibraryStoreBodyFilesystemType = typeof PostLibraryStoreBodyFilesystemType[keyof typeof PostLibraryStoreBodyFilesystemType];
@@ -29800,6 +30635,2559 @@ export const usePostAuthWebsocketTicket = <TError = ErrorType<ApiError>,
       > => {
       return useMutation(getPostAuthWebsocketTicketMutationOptions(options), queryClient);
     }
+
+export const getAdminBookShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/books/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Get a book with its files and what was corrected
+ * @param publicId Book public ID
+ */
+export const adminBookShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<AdminBookShow200> => {
+
+  return customInstance<AdminBookShow200>(getAdminBookShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminBookShowQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/admin/books/${publicId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof adminBookShow>>, ErrorType<ApiError>>;
+    }
+
+
+export const getAdminBookShowQueryOptions = <TData = Awaited<ReturnType<typeof adminBookShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminBookShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminBookShow>>> = ({ signal }) => adminBookShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> }
+}
+
+export type AdminBookShowQueryResult = NonNullable<Awaited<ReturnType<typeof adminBookShow>>>
+export type AdminBookShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * @summary Get a book with its files and what was corrected
+ * @param publicId Book public ID
+ */
+export function useAdminBookShow<TData = Awaited<ReturnType<typeof adminBookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminBookShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminBookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> }
+/**
+ * @summary Get a book with its files and what was corrected
+ * @param publicId Book public ID
+ */
+export function useAdminBookShow<TData = Awaited<ReturnType<typeof adminBookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminBookShow>>,
+          TError,
+          Awaited<ReturnType<typeof adminBookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> }
+/**
+ * @summary Get a book with its files and what was corrected
+ * @param publicId Book public ID
+ */
+export function useAdminBookShow<TData = Awaited<ReturnType<typeof adminBookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> }
+/**
+ * @summary Get a book with its files and what was corrected
+ * @param publicId Book public ID
+ */
+export function useAdminBookShow<TData = Awaited<ReturnType<typeof adminBookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> } {
+
+  const queryOptions = getAdminBookShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookShow>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminBookCorrectUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/books/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Corrections survive a rescan, whatever the files say.
+ * @summary Correct the title, the authors or the series of a book
+ * @param publicId Book public ID
+ */
+export const adminBookCorrect = async (publicId: string,
+    correctBookRequest: CorrectBookRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminBookCorrect200> => {
+
+  return customInstance<AdminBookCorrect200>(getAdminBookCorrectUrl(publicId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(correctBookRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminBookCorrectMutationKey = () => ['adminBookCorrect'] as const;
+
+export const getAdminBookCorrectMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookCorrect>>, TError,AdminBookCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminBookCorrect>>, TError,AdminBookCorrectMutationVariables, TContext> => {
+
+const mutationKey = getAdminBookCorrectMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminBookCorrect>>, AdminBookCorrectMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminBookCorrect(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminBookCorrectMutationResult = NonNullable<Awaited<ReturnType<typeof adminBookCorrect>>>
+    export type AdminBookCorrectMutationBody = BodyType<CorrectBookRequest>
+    export type AdminBookCorrectMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminBookCorrectMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<CorrectBookRequest>}
+
+    /**
+ * Corrections survive a rescan, whatever the files say.
+ * @summary Correct the title, the authors or the series of a book
+ */
+export const useAdminBookCorrect = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookCorrect>>, TError,AdminBookCorrectMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminBookCorrect>>,
+        TError,
+        AdminBookCorrectMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminBookCorrectMutationOptions(options), queryClient);
+    }
+
+export const getAdminBookJoinUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/books/${encodeURIComponent(String(publicId))}/join`
+}
+
+/**
+ * The files, the places and the marks of the other book move, and that book is removed. No scan takes them apart again.
+ * @summary Join another book into this one
+ * @param publicId Book public ID
+ */
+export const adminBookJoin = async (publicId: string,
+    joinBooksRequest: JoinBooksRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminBookJoin200> => {
+
+  return customInstance<AdminBookJoin200>(getAdminBookJoinUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(joinBooksRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminBookJoinMutationKey = () => ['adminBookJoin'] as const;
+
+export const getAdminBookJoinMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookJoin>>, TError,AdminBookJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminBookJoin>>, TError,AdminBookJoinMutationVariables, TContext> => {
+
+const mutationKey = getAdminBookJoinMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminBookJoin>>, AdminBookJoinMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminBookJoin(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminBookJoinMutationResult = NonNullable<Awaited<ReturnType<typeof adminBookJoin>>>
+    export type AdminBookJoinMutationBody = BodyType<JoinBooksRequest>
+    export type AdminBookJoinMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminBookJoinMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<JoinBooksRequest>}
+
+    /**
+ * The files, the places and the marks of the other book move, and that book is removed. No scan takes them apart again.
+ * @summary Join another book into this one
+ */
+export const useAdminBookJoin = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookJoin>>, TError,AdminBookJoinMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminBookJoin>>,
+        TError,
+        AdminBookJoinMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminBookJoinMutationOptions(options), queryClient);
+    }
+
+export const getAdminBookSeparateUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/admin/books/${encodeURIComponent(String(publicId))}/separate`
+}
+
+/**
+ * The places and marks of members stay in the other book. No scan joins the two again.
+ * @summary Make a file of a book a book of its own
+ * @param publicId Book public ID
+ */
+export const adminBookSeparate = async (publicId: string,
+    separateBookFileRequest: SeparateBookFileRequest, options?: Parameters<typeof customInstance>[1]): Promise<AdminBookSeparate200> => {
+
+  return customInstance<AdminBookSeparate200>(getAdminBookSeparateUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(separateBookFileRequest)
+  }
+);}
+
+
+
+
+
+export const getAdminBookSeparateMutationKey = () => ['adminBookSeparate'] as const;
+
+export const getAdminBookSeparateMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookSeparate>>, TError,AdminBookSeparateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminBookSeparate>>, TError,AdminBookSeparateMutationVariables, TContext> => {
+
+const mutationKey = getAdminBookSeparateMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminBookSeparate>>, AdminBookSeparateMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  adminBookSeparate(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminBookSeparateMutationResult = NonNullable<Awaited<ReturnType<typeof adminBookSeparate>>>
+    export type AdminBookSeparateMutationBody = BodyType<SeparateBookFileRequest>
+    export type AdminBookSeparateMutationError = ErrorType<ApiError | ValidationError>
+    export type AdminBookSeparateMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<SeparateBookFileRequest>}
+
+    /**
+ * The places and marks of members stay in the other book. No scan joins the two again.
+ * @summary Make a file of a book a book of its own
+ */
+export const useAdminBookSeparate = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBookSeparate>>, TError,AdminBookSeparateMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof adminBookSeparate>>,
+        TError,
+        AdminBookSeparateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAdminBookSeparateMutationOptions(options), queryClient);
+    }
+
+export const getAdminBookReviewUrl = (params?: AdminBookReviewParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/books/review?${stringifiedParams}` : `/api/admin/books/review`
+}
+
+/**
+ * @summary List the books that need a look
+ */
+export const adminBookReview = async (params?: AdminBookReviewParams, options?: Parameters<typeof customInstance>[1]): Promise<AdminBookReview200> => {
+
+  return customInstance<AdminBookReview200>(getAdminBookReviewUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminBookReviewQueryKey = (params?: AdminBookReviewParams,) => {
+    const queryKey = [
+    `/api/admin/books/review`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof adminBookReview>>, ErrorType<ApiError>>;
+    }
+
+
+export const getAdminBookReviewQueryOptions = <TData = Awaited<ReturnType<typeof adminBookReview>>, TError = ErrorType<ApiError>>(params?: AdminBookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminBookReviewQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminBookReview>>> = ({ signal }) => adminBookReview(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> }
+}
+
+export type AdminBookReviewQueryResult = NonNullable<Awaited<ReturnType<typeof adminBookReview>>>
+export type AdminBookReviewQueryError = ErrorType<ApiError>
+
+
+/** @summary List the books that need a look */
+export function useAdminBookReview<TData = Awaited<ReturnType<typeof adminBookReview>>, TError = ErrorType<ApiError>>(
+ params: undefined |  AdminBookReviewParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminBookReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminBookReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> }
+/** @summary List the books that need a look */
+export function useAdminBookReview<TData = Awaited<ReturnType<typeof adminBookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminBookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminBookReview>>,
+          TError,
+          Awaited<ReturnType<typeof adminBookReview>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> }
+/** @summary List the books that need a look */
+export function useAdminBookReview<TData = Awaited<ReturnType<typeof adminBookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminBookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> }
+/** @summary List the books that need a look */
+export function useAdminBookReview<TData = Awaited<ReturnType<typeof adminBookReview>>, TError = ErrorType<ApiError>>(
+ params?: AdminBookReviewParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminBookReview>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> } {
+
+  const queryOptions = getAdminBookReviewQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof adminBookReview>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookIndexUrl = (params?: BookIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/books?${stringifiedParams}` : `/api/books`
+}
+
+/**
+ * @summary List books
+ */
+export const bookIndex = async (params?: BookIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<BookIndex200> => {
+
+  return customInstance<BookIndex200>(getBookIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookIndexQueryKey = (params?: BookIndexParams,) => {
+    const queryKey = [
+    `/api/books`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookIndex>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookIndexQueryOptions = <TData = Awaited<ReturnType<typeof bookIndex>>, TError = ErrorType<ApiError>>(params?: BookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookIndex>>> = ({ signal }) => bookIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> }
+}
+
+export type BookIndexQueryResult = NonNullable<Awaited<ReturnType<typeof bookIndex>>>
+export type BookIndexQueryError = ErrorType<ApiError>
+
+
+/** @summary List books */
+export function useBookIndex<TData = Awaited<ReturnType<typeof bookIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  BookIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> }
+/** @summary List books */
+export function useBookIndex<TData = Awaited<ReturnType<typeof bookIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> }
+/** @summary List books */
+export function useBookIndex<TData = Awaited<ReturnType<typeof bookIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> }
+/** @summary List books */
+export function useBookIndex<TData = Awaited<ReturnType<typeof bookIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> } {
+
+  const queryOptions = getBookIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookIndex>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookAuthorIndexUrl = (params?: BookAuthorIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/books/authors?${stringifiedParams}` : `/api/books/authors`
+}
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of books by name
+ */
+export const bookAuthorIndex = async (params?: BookAuthorIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<BookAuthorIndex200> => {
+
+  return customInstance<BookAuthorIndex200>(getBookAuthorIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookAuthorIndexQueryKey = (params?: BookAuthorIndexParams,) => {
+    const queryKey = [
+    `/api/books/authors`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookAuthorIndexQueryOptions = <TData = Awaited<ReturnType<typeof bookAuthorIndex>>, TError = ErrorType<ApiError>>(params?: BookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookAuthorIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookAuthorIndex>>> = ({ signal }) => bookAuthorIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> }
+}
+
+export type BookAuthorIndexQueryResult = NonNullable<Awaited<ReturnType<typeof bookAuthorIndex>>>
+export type BookAuthorIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of books by name
+ */
+export function useBookAuthorIndex<TData = Awaited<ReturnType<typeof bookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  BookAuthorIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookAuthorIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookAuthorIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of books by name
+ */
+export function useBookAuthorIndex<TData = Awaited<ReturnType<typeof bookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookAuthorIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookAuthorIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of books by name
+ */
+export function useBookAuthorIndex<TData = Awaited<ReturnType<typeof bookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one author.
+ * @summary List the authors of books by name
+ */
+export function useBookAuthorIndex<TData = Awaited<ReturnType<typeof bookAuthorIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookAuthorIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookAuthorIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> } {
+
+  const queryOptions = getBookAuthorIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookAuthorIndex>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookSeriesIndexUrl = (params?: BookSeriesIndexParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/books/series?${stringifiedParams}` : `/api/books/series`
+}
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one series.
+ * @summary List the series of books by name
+ */
+export const bookSeriesIndex = async (params?: BookSeriesIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<BookSeriesIndex200> => {
+
+  return customInstance<BookSeriesIndex200>(getBookSeriesIndexUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookSeriesIndexQueryKey = (params?: BookSeriesIndexParams,) => {
+    const queryKey = [
+    `/api/books/series`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookSeriesIndexQueryOptions = <TData = Awaited<ReturnType<typeof bookSeriesIndex>>, TError = ErrorType<ApiError>>(params?: BookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookSeriesIndexQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookSeriesIndex>>> = ({ signal }) => bookSeriesIndex(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> }
+}
+
+export type BookSeriesIndexQueryResult = NonNullable<Awaited<ReturnType<typeof bookSeriesIndex>>>
+export type BookSeriesIndexQueryError = ErrorType<ApiError>
+
+
+/**
+ * Spellings that differ in case, accents, spaces and dots are one series.
+ * @summary List the series of books by name
+ */
+export function useBookSeriesIndex<TData = Awaited<ReturnType<typeof bookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params: undefined |  BookSeriesIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookSeriesIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookSeriesIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one series.
+ * @summary List the series of books by name
+ */
+export function useBookSeriesIndex<TData = Awaited<ReturnType<typeof bookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookSeriesIndex>>,
+          TError,
+          Awaited<ReturnType<typeof bookSeriesIndex>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one series.
+ * @summary List the series of books by name
+ */
+export function useBookSeriesIndex<TData = Awaited<ReturnType<typeof bookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> }
+/**
+ * Spellings that differ in case, accents, spaces and dots are one series.
+ * @summary List the series of books by name
+ */
+export function useBookSeriesIndex<TData = Awaited<ReturnType<typeof bookSeriesIndex>>, TError = ErrorType<ApiError>>(
+ params?: BookSeriesIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSeriesIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> } {
+
+  const queryOptions = getBookSeriesIndexQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSeriesIndex>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookShowUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Its text comes from the files at the address that `/api/books/{publicId}/files` gives.
+ * @summary Get a book with its contents, its sections and the place of the member
+ * @param publicId Book public ID
+ */
+export const bookShow = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<BookShow200> => {
+
+  return customInstance<BookShow200>(getBookShowUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookShowQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/books/${publicId}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookShow>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookShowQueryOptions = <TData = Awaited<ReturnType<typeof bookShow>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookShowQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookShow>>> = ({ signal }) => bookShow(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> }
+}
+
+export type BookShowQueryResult = NonNullable<Awaited<ReturnType<typeof bookShow>>>
+export type BookShowQueryError = ErrorType<ApiError>
+
+
+/**
+ * Its text comes from the files at the address that `/api/books/{publicId}/files` gives.
+ * @summary Get a book with its contents, its sections and the place of the member
+ * @param publicId Book public ID
+ */
+export function useBookShow<TData = Awaited<ReturnType<typeof bookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookShow>>,
+          TError,
+          Awaited<ReturnType<typeof bookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> }
+/**
+ * Its text comes from the files at the address that `/api/books/{publicId}/files` gives.
+ * @summary Get a book with its contents, its sections and the place of the member
+ * @param publicId Book public ID
+ */
+export function useBookShow<TData = Awaited<ReturnType<typeof bookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookShow>>,
+          TError,
+          Awaited<ReturnType<typeof bookShow>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> }
+/**
+ * Its text comes from the files at the address that `/api/books/{publicId}/files` gives.
+ * @summary Get a book with its contents, its sections and the place of the member
+ * @param publicId Book public ID
+ */
+export function useBookShow<TData = Awaited<ReturnType<typeof bookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> }
+/**
+ * Its text comes from the files at the address that `/api/books/{publicId}/files` gives.
+ * @summary Get a book with its contents, its sections and the place of the member
+ * @param publicId Book public ID
+ */
+export function useBookShow<TData = Awaited<ReturnType<typeof bookShow>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookShow>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> } {
+
+  const queryOptions = getBookShowQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookShow>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetContinueReadingBooksUrl = (params?: GetContinueReadingBooksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/continue-reading/books?${stringifiedParams}` : `/api/user/continue-reading/books`
+}
+
+/**
+ * @summary List the books that the member has not finished, the last read first
+ */
+export const getContinueReadingBooks = async (params?: GetContinueReadingBooksParams, options?: Parameters<typeof customInstance>[1]): Promise<GetContinueReadingBooks200> => {
+
+  return customInstance<GetContinueReadingBooks200>(getGetContinueReadingBooksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetContinueReadingBooksQueryKey = (params?: GetContinueReadingBooksParams,) => {
+    const queryKey = [
+    `/api/user/continue-reading/books`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, ErrorType<ApiError>>;
+    }
+
+
+export const getGetContinueReadingBooksQueryOptions = <TData = Awaited<ReturnType<typeof getContinueReadingBooks>>, TError = ErrorType<ApiError>>(params?: GetContinueReadingBooksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetContinueReadingBooksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getContinueReadingBooks>>> = ({ signal }) => getContinueReadingBooks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> }
+}
+
+export type GetContinueReadingBooksQueryResult = NonNullable<Awaited<ReturnType<typeof getContinueReadingBooks>>>
+export type GetContinueReadingBooksQueryError = ErrorType<ApiError>
+
+
+/** @summary List the books that the member has not finished, the last read first */
+export function useGetContinueReadingBooks<TData = Awaited<ReturnType<typeof getContinueReadingBooks>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetContinueReadingBooksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueReadingBooks>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueReadingBooks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> }
+/** @summary List the books that the member has not finished, the last read first */
+export function useGetContinueReadingBooks<TData = Awaited<ReturnType<typeof getContinueReadingBooks>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingBooksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getContinueReadingBooks>>,
+          TError,
+          Awaited<ReturnType<typeof getContinueReadingBooks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> }
+/** @summary List the books that the member has not finished, the last read first */
+export function useGetContinueReadingBooks<TData = Awaited<ReturnType<typeof getContinueReadingBooks>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingBooksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> }
+/** @summary List the books that the member has not finished, the last read first */
+export function useGetContinueReadingBooks<TData = Awaited<ReturnType<typeof getContinueReadingBooks>>, TError = ErrorType<ApiError>>(
+ params?: GetContinueReadingBooksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getContinueReadingBooks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> } {
+
+  const queryOptions = getGetContinueReadingBooksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getContinueReadingBooks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookPositionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/position`
+}
+
+/**
+ * Reaching the back matter, or in a book without one the last page, marks the book as read, so that it opens at its beginning again.
+ * @summary Report where the member is in a book
+ * @param publicId Book public ID
+ */
+export const bookPosition = async (publicId: string,
+    reportBookPlaceRequest: ReportBookPlaceRequest, options?: Parameters<typeof customInstance>[1]): Promise<BookPosition200> => {
+
+  return customInstance<BookPosition200>(getBookPositionUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(reportBookPlaceRequest)
+  }
+);}
+
+
+
+
+
+export const getBookPositionMutationKey = () => ['bookPosition'] as const;
+
+export const getBookPositionMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookPosition>>, TError,BookPositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookPosition>>, TError,BookPositionMutationVariables, TContext> => {
+
+const mutationKey = getBookPositionMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookPosition>>, BookPositionMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  bookPosition(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookPositionMutationResult = NonNullable<Awaited<ReturnType<typeof bookPosition>>>
+    export type BookPositionMutationBody = BodyType<ReportBookPlaceRequest>
+    export type BookPositionMutationError = ErrorType<ApiError | ValidationError>
+    export type BookPositionMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<ReportBookPlaceRequest>}
+
+    /**
+ * Reaching the back matter, or in a book without one the last page, marks the book as read, so that it opens at its beginning again.
+ * @summary Report where the member is in a book
+ */
+export const useBookPosition = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookPosition>>, TError,BookPositionMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookPosition>>,
+        TError,
+        BookPositionMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookPositionMutationOptions(options), queryClient);
+    }
+
+export const getBookReadUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/read`
+}
+
+/**
+ * @summary Mark a book as read, or as not begun
+ * @param publicId Book public ID
+ */
+export const bookRead = async (publicId: string,
+    setBookReadRequest: SetBookReadRequest, options?: Parameters<typeof customInstance>[1]): Promise<BookRead200> => {
+
+  return customInstance<BookRead200>(getBookReadUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setBookReadRequest)
+  }
+);}
+
+
+
+
+
+export const getBookReadMutationKey = () => ['bookRead'] as const;
+
+export const getBookReadMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookRead>>, TError,BookReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookRead>>, TError,BookReadMutationVariables, TContext> => {
+
+const mutationKey = getBookReadMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookRead>>, BookReadMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  bookRead(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookReadMutationResult = NonNullable<Awaited<ReturnType<typeof bookRead>>>
+    export type BookReadMutationBody = BodyType<SetBookReadRequest>
+    export type BookReadMutationError = ErrorType<ApiError | ValidationError>
+    export type BookReadMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<SetBookReadRequest>}
+
+    /** @summary Mark a book as read, or as not begun */
+export const useBookRead = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookRead>>, TError,BookReadMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookRead>>,
+        TError,
+        BookReadMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookReadMutationOptions(options), queryClient);
+    }
+
+export const getSetBookLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/books/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Favorite a book
+ * @param publicId Book public ID
+ */
+export const setBookLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<SetBookLove200> => {
+
+  return customInstance<SetBookLove200>(getSetBookLoveUrl(publicId),
+  {
+    ...options,
+    method: 'PUT'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetBookLoveMutationKey = () => ['setBookLove'] as const;
+
+export const getSetBookLoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setBookLove>>, TError,SetBookLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof setBookLove>>, TError,SetBookLoveMutationVariables, TContext> => {
+
+const mutationKey = getSetBookLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setBookLove>>, SetBookLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  setBookLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetBookLoveMutationResult = NonNullable<Awaited<ReturnType<typeof setBookLove>>>
+
+    export type SetBookLoveMutationError = ErrorType<ApiError>
+    export type SetBookLoveMutationVariables = {
+/** Book public ID */
+publicId: string}
+
+    /** @summary Favorite a book */
+export const useSetBookLove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setBookLove>>, TError,SetBookLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setBookLove>>,
+        TError,
+        SetBookLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetBookLoveMutationOptions(options), queryClient);
+    }
+
+export const getDeleteBookLoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/user/books/loved/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * @summary Remove a book favorite
+ * @param publicId Book public ID
+ */
+export const deleteBookLove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<DeleteBookLove200> => {
+
+  return customInstance<DeleteBookLove200>(getDeleteBookLoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteBookLoveMutationKey = () => ['deleteBookLove'] as const;
+
+export const getDeleteBookLoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBookLove>>, TError,DeleteBookLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteBookLove>>, TError,DeleteBookLoveMutationVariables, TContext> => {
+
+const mutationKey = getDeleteBookLoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteBookLove>>, DeleteBookLoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  deleteBookLove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteBookLoveMutationResult = NonNullable<Awaited<ReturnType<typeof deleteBookLove>>>
+
+    export type DeleteBookLoveMutationError = ErrorType<ApiError>
+    export type DeleteBookLoveMutationVariables = {
+/** Book public ID */
+publicId: string}
+
+    /** @summary Remove a book favorite */
+export const useDeleteBookLove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteBookLove>>, TError,DeleteBookLoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteBookLove>>,
+        TError,
+        DeleteBookLoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteBookLoveMutationOptions(options), queryClient);
+    }
+
+export const getBookFilesUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/files`
+}
+
+/**
+ * The first reader of a book waits while the server prepares it.
+ * @summary Open a book: get the address of its prepared files
+ * @param publicId Book public ID
+ */
+export const bookFiles = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<BookFiles200> => {
+
+  return customInstance<BookFiles200>(getBookFilesUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookFilesQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/books/${publicId}/files`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookFiles>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookFilesQueryOptions = <TData = Awaited<ReturnType<typeof bookFiles>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookFilesQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookFiles>>> = ({ signal }) => bookFiles(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> }
+}
+
+export type BookFilesQueryResult = NonNullable<Awaited<ReturnType<typeof bookFiles>>>
+export type BookFilesQueryError = ErrorType<ApiError>
+
+
+/**
+ * The first reader of a book waits while the server prepares it.
+ * @summary Open a book: get the address of its prepared files
+ * @param publicId Book public ID
+ */
+export function useBookFiles<TData = Awaited<ReturnType<typeof bookFiles>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookFiles>>,
+          TError,
+          Awaited<ReturnType<typeof bookFiles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> }
+/**
+ * The first reader of a book waits while the server prepares it.
+ * @summary Open a book: get the address of its prepared files
+ * @param publicId Book public ID
+ */
+export function useBookFiles<TData = Awaited<ReturnType<typeof bookFiles>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookFiles>>,
+          TError,
+          Awaited<ReturnType<typeof bookFiles>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> }
+/**
+ * The first reader of a book waits while the server prepares it.
+ * @summary Open a book: get the address of its prepared files
+ * @param publicId Book public ID
+ */
+export function useBookFiles<TData = Awaited<ReturnType<typeof bookFiles>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> }
+/**
+ * The first reader of a book waits while the server prepares it.
+ * @summary Open a book: get the address of its prepared files
+ * @param publicId Book public ID
+ */
+export function useBookFiles<TData = Awaited<ReturnType<typeof bookFiles>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookFiles>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> } {
+
+  const queryOptions = getBookFilesQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookFiles>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookPreparedFileUrl = (publicId: string,
+    revision: string,
+    name: string,) => {
+
+
+
+
+  return `/api/books/files/${encodeURIComponent(String(publicId))}/${encodeURIComponent(String(revision))}/${encodeURIComponent(String(name))}`
+}
+
+/**
+ * Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.
+ * @summary Get a prepared file of a book
+ * @param publicId Book public ID
+ * @param revision The current one of the book
+ * @param name A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`
+ */
+export const bookPreparedFile = async (publicId: string,
+    revision: string,
+    name: string, options?: Parameters<typeof customInstance>[1]): Promise<string | Blob> => {
+
+  return customInstance<string | Blob>(getBookPreparedFileUrl(publicId,revision,name),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookPreparedFileQueryKey = (publicId: string,
+    revision: string,
+    name: string,) => {
+    const queryKey = [
+    `/api/books/files/${publicId}/${revision}/${name}`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookPreparedFile>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookPreparedFileQueryOptions = <TData = Awaited<ReturnType<typeof bookPreparedFile>>, TError = ErrorType<ApiError>>(publicId: string,
+    revision: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookPreparedFileQueryKey(publicId,revision,name);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookPreparedFile>>> = ({ signal }) => bookPreparedFile(publicId,revision,name, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined && revision !== null && revision !== undefined && name !== null && name !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> }
+}
+
+export type BookPreparedFileQueryResult = NonNullable<Awaited<ReturnType<typeof bookPreparedFile>>>
+export type BookPreparedFileQueryError = ErrorType<ApiError>
+
+
+/**
+ * Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.
+ * @summary Get a prepared file of a book
+ * @param publicId Book public ID
+ * @param revision The current one of the book
+ * @param name A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`
+ */
+export function useBookPreparedFile<TData = Awaited<ReturnType<typeof bookPreparedFile>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    revision: string,
+    name: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookPreparedFile>>,
+          TError,
+          Awaited<ReturnType<typeof bookPreparedFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> }
+/**
+ * Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.
+ * @summary Get a prepared file of a book
+ * @param publicId Book public ID
+ * @param revision The current one of the book
+ * @param name A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`
+ */
+export function useBookPreparedFile<TData = Awaited<ReturnType<typeof bookPreparedFile>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    revision: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookPreparedFile>>,
+          TError,
+          Awaited<ReturnType<typeof bookPreparedFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> }
+/**
+ * Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.
+ * @summary Get a prepared file of a book
+ * @param publicId Book public ID
+ * @param revision The current one of the book
+ * @param name A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`
+ */
+export function useBookPreparedFile<TData = Awaited<ReturnType<typeof bookPreparedFile>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    revision: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> }
+/**
+ * Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.
+ * @summary Get a prepared file of a book
+ * @param publicId Book public ID
+ * @param revision The current one of the book
+ * @param name A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`
+ */
+export function useBookPreparedFile<TData = Awaited<ReturnType<typeof bookPreparedFile>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    revision: string,
+    name: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookPreparedFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> } {
+
+  const queryOptions = getBookPreparedFileQueryOptions(publicId,revision,name,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookPreparedFile>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookOriginalFileUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/file`
+}
+
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.
+ * @summary Save the original file of a book
+ * @param publicId Book public ID
+ */
+export const bookOriginalFile = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob | void> => {
+
+  return customInstance<Blob | void>(getBookOriginalFileUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookOriginalFileQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/books/${publicId}/file`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookOriginalFile>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookOriginalFileQueryOptions = <TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookOriginalFileQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookOriginalFile>>> = ({ signal }) => bookOriginalFile(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
+}
+
+export type BookOriginalFileQueryResult = NonNullable<Awaited<ReturnType<typeof bookOriginalFile>>>
+export type BookOriginalFileQueryError = ErrorType<ApiError>
+
+
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.
+ * @summary Save the original file of a book
+ * @param publicId Book public ID
+ */
+export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookOriginalFile>>,
+          TError,
+          Awaited<ReturnType<typeof bookOriginalFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.
+ * @summary Save the original file of a book
+ * @param publicId Book public ID
+ */
+export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookOriginalFile>>,
+          TError,
+          Awaited<ReturnType<typeof bookOriginalFile>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.
+ * @summary Save the original file of a book
+ * @param publicId Book public ID
+ */
+export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> }
+/**
+ * Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.
+ * @summary Save the original file of a book
+ * @param publicId Book public ID
+ */
+export function useBookOriginalFile<TData = Awaited<ReturnType<typeof bookOriginalFile>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookOriginalFile>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> } {
+
+  const queryOptions = getBookOriginalFileQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookOriginalFile>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookMarksUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/marks`
+}
+
+/**
+ * When the text of the book changed, they stand at their words in the new one.
+ * @summary List the member's marks in a book, in its order
+ * @param publicId Book public ID
+ */
+export const bookMarks = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<BookMarks200> => {
+
+  return customInstance<BookMarks200>(getBookMarksUrl(publicId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookMarksQueryKey = (publicId: string,) => {
+    const queryKey = [
+    `/api/books/${publicId}/marks`
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookMarks>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookMarksQueryOptions = <TData = Awaited<ReturnType<typeof bookMarks>>, TError = ErrorType<ApiError>>(publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookMarksQueryKey(publicId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookMarks>>> = ({ signal }) => bookMarks(publicId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> }
+}
+
+export type BookMarksQueryResult = NonNullable<Awaited<ReturnType<typeof bookMarks>>>
+export type BookMarksQueryError = ErrorType<ApiError>
+
+
+/**
+ * When the text of the book changed, they stand at their words in the new one.
+ * @summary List the member's marks in a book, in its order
+ * @param publicId Book public ID
+ */
+export function useBookMarks<TData = Awaited<ReturnType<typeof bookMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookMarks>>,
+          TError,
+          Awaited<ReturnType<typeof bookMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> }
+/**
+ * When the text of the book changed, they stand at their words in the new one.
+ * @summary List the member's marks in a book, in its order
+ * @param publicId Book public ID
+ */
+export function useBookMarks<TData = Awaited<ReturnType<typeof bookMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookMarks>>,
+          TError,
+          Awaited<ReturnType<typeof bookMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> }
+/**
+ * When the text of the book changed, they stand at their words in the new one.
+ * @summary List the member's marks in a book, in its order
+ * @param publicId Book public ID
+ */
+export function useBookMarks<TData = Awaited<ReturnType<typeof bookMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> }
+/**
+ * When the text of the book changed, they stand at their words in the new one.
+ * @summary List the member's marks in a book, in its order
+ * @param publicId Book public ID
+ */
+export function useBookMarks<TData = Awaited<ReturnType<typeof bookMarks>>, TError = ErrorType<ApiError>>(
+ publicId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> } {
+
+  const queryOptions = getBookMarksQueryOptions(publicId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookMarks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookBookmarkSetUrl = (publicId: string,
+    section: number,
+    character: number,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/bookmarks/${encodeURIComponent(String(section))}/${encodeURIComponent(String(character))}`
+}
+
+/**
+ * Repeating a request changes nothing.
+ * @summary Bookmark a place, or change the note of its bookmark
+ * @param publicId Book public ID
+ * @param section The number of the section
+ * @param character The first character in sight, counted from 0 in the section
+ */
+export const bookBookmarkSet = async (publicId: string,
+    section: number,
+    character: number,
+    bookBookmarkRequest: BookBookmarkRequest, options?: Parameters<typeof customInstance>[1]): Promise<BookBookmarkSet200> => {
+
+  return customInstance<BookBookmarkSet200>(getBookBookmarkSetUrl(publicId,section,character),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bookBookmarkRequest)
+  }
+);}
+
+
+
+
+
+export const getBookBookmarkSetMutationKey = () => ['bookBookmarkSet'] as const;
+
+export const getBookBookmarkSetMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookBookmarkSet>>, TError,BookBookmarkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookBookmarkSet>>, TError,BookBookmarkSetMutationVariables, TContext> => {
+
+const mutationKey = getBookBookmarkSetMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookBookmarkSet>>, BookBookmarkSetMutationVariables> = (props) => {
+          const {publicId,section,character,data} = props ?? {};
+
+          return  bookBookmarkSet(publicId,section,character,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookBookmarkSetMutationResult = NonNullable<Awaited<ReturnType<typeof bookBookmarkSet>>>
+    export type BookBookmarkSetMutationBody = BodyType<BookBookmarkRequest>
+    export type BookBookmarkSetMutationError = ErrorType<ApiError | ValidationError>
+    export type BookBookmarkSetMutationVariables = {
+/** Book public ID */
+publicId: string;
+/** The number of the section */
+section: number;
+/** The first character in sight, counted from 0 in the section */
+character: number;data: BodyType<BookBookmarkRequest>}
+
+    /**
+ * Repeating a request changes nothing.
+ * @summary Bookmark a place, or change the note of its bookmark
+ */
+export const useBookBookmarkSet = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookBookmarkSet>>, TError,BookBookmarkSetMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookBookmarkSet>>,
+        TError,
+        BookBookmarkSetMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookBookmarkSetMutationOptions(options), queryClient);
+    }
+
+export const getBookHighlightAddUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/${encodeURIComponent(String(publicId))}/highlights`
+}
+
+/**
+ * Each request adds a highlight.
+ * @summary Highlight a passage of a book
+ * @param publicId Book public ID
+ */
+export const bookHighlightAdd = async (publicId: string,
+    bookHighlightRequest: BookHighlightRequest, options?: Parameters<typeof customInstance>[1]): Promise<BookHighlightAdd201> => {
+
+  return customInstance<BookHighlightAdd201>(getBookHighlightAddUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(bookHighlightRequest)
+  }
+);}
+
+
+
+
+
+export const getBookHighlightAddMutationKey = () => ['bookHighlightAdd'] as const;
+
+export const getBookHighlightAddMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookHighlightAdd>>, TError,BookHighlightAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookHighlightAdd>>, TError,BookHighlightAddMutationVariables, TContext> => {
+
+const mutationKey = getBookHighlightAddMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookHighlightAdd>>, BookHighlightAddMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  bookHighlightAdd(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookHighlightAddMutationResult = NonNullable<Awaited<ReturnType<typeof bookHighlightAdd>>>
+    export type BookHighlightAddMutationBody = BodyType<BookHighlightRequest>
+    export type BookHighlightAddMutationError = ErrorType<ApiError | ValidationError>
+    export type BookHighlightAddMutationVariables = {
+/** Book public ID */
+publicId: string;data: BodyType<BookHighlightRequest>}
+
+    /**
+ * Each request adds a highlight.
+ * @summary Highlight a passage of a book
+ */
+export const useBookHighlightAdd = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookHighlightAdd>>, TError,BookHighlightAddMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookHighlightAdd>>,
+        TError,
+        BookHighlightAddMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookHighlightAddMutationOptions(options), queryClient);
+    }
+
+export const getBookMarkChangeUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/marks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Repeating a request changes nothing.
+ * @summary Change the note of a mark, or the color of a highlight
+ * @param publicId Mark public ID
+ */
+export const bookMarkChange = async (publicId: string,
+    changeBookMarkRequest: ChangeBookMarkRequest, options?: Parameters<typeof customInstance>[1]): Promise<BookMarkChange200> => {
+
+  return customInstance<BookMarkChange200>(getBookMarkChangeUrl(publicId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeBookMarkRequest)
+  }
+);}
+
+
+
+
+
+export const getBookMarkChangeMutationKey = () => ['bookMarkChange'] as const;
+
+export const getBookMarkChangeMutationOptions = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookMarkChange>>, TError,BookMarkChangeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookMarkChange>>, TError,BookMarkChangeMutationVariables, TContext> => {
+
+const mutationKey = getBookMarkChangeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookMarkChange>>, BookMarkChangeMutationVariables> = (props) => {
+          const {publicId,data} = props ?? {};
+
+          return  bookMarkChange(publicId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookMarkChangeMutationResult = NonNullable<Awaited<ReturnType<typeof bookMarkChange>>>
+    export type BookMarkChangeMutationBody = BodyType<ChangeBookMarkRequest>
+    export type BookMarkChangeMutationError = ErrorType<ApiError | ValidationError>
+    export type BookMarkChangeMutationVariables = {
+/** Mark public ID */
+publicId: string;data: BodyType<ChangeBookMarkRequest>}
+
+    /**
+ * Repeating a request changes nothing.
+ * @summary Change the note of a mark, or the color of a highlight
+ */
+export const useBookMarkChange = <TError = ErrorType<ApiError | ValidationError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookMarkChange>>, TError,BookMarkChangeMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookMarkChange>>,
+        TError,
+        BookMarkChangeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookMarkChangeMutationOptions(options), queryClient);
+    }
+
+export const getBookMarkRemoveUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/books/marks/${encodeURIComponent(String(publicId))}`
+}
+
+/**
+ * Succeeds too when the member has no such mark.
+ * @summary Remove a mark
+ * @param publicId Mark public ID
+ */
+export const bookMarkRemove = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<void> => {
+
+  return customInstance<void>(getBookMarkRemoveUrl(publicId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookMarkRemoveMutationKey = () => ['bookMarkRemove'] as const;
+
+export const getBookMarkRemoveMutationOptions = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookMarkRemove>>, TError,BookMarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+): UseMutationOptions<Awaited<ReturnType<typeof bookMarkRemove>>, TError,BookMarkRemoveMutationVariables, TContext> => {
+
+const mutationKey = getBookMarkRemoveMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof bookMarkRemove>>, BookMarkRemoveMutationVariables> = (props) => {
+          const {publicId} = props ?? {};
+
+          return  bookMarkRemove(publicId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type BookMarkRemoveMutationResult = NonNullable<Awaited<ReturnType<typeof bookMarkRemove>>>
+
+    export type BookMarkRemoveMutationError = ErrorType<ApiError>
+    export type BookMarkRemoveMutationVariables = {
+/** Mark public ID */
+publicId: string}
+
+    /**
+ * Succeeds too when the member has no such mark.
+ * @summary Remove a mark
+ */
+export const useBookMarkRemove = <TError = ErrorType<ApiError>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof bookMarkRemove>>, TError,BookMarkRemoveMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof bookMarkRemove>>,
+        TError,
+        BookMarkRemoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getBookMarkRemoveMutationOptions(options), queryClient);
+    }
+
+export const getGetBookMarksUrl = (params?: GetBookMarksParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/user/book-marks?${stringifiedParams}` : `/api/user/book-marks`
+}
+
+/**
+ * @summary List the member's marks in all books, the last changed first
+ */
+export const getBookMarks = async (params?: GetBookMarksParams, options?: Parameters<typeof customInstance>[1]): Promise<GetBookMarks200> => {
+
+  return customInstance<GetBookMarks200>(getGetBookMarksUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetBookMarksQueryKey = (params?: GetBookMarksParams,) => {
+    const queryKey = [
+    `/api/user/book-marks`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof getBookMarks>>, ErrorType<ApiError>>;
+    }
+
+
+export const getGetBookMarksQueryOptions = <TData = Awaited<ReturnType<typeof getBookMarks>>, TError = ErrorType<ApiError>>(params?: GetBookMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetBookMarksQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getBookMarks>>> = ({ signal }) => getBookMarks(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> }
+}
+
+export type GetBookMarksQueryResult = NonNullable<Awaited<ReturnType<typeof getBookMarks>>>
+export type GetBookMarksQueryError = ErrorType<ApiError>
+
+
+/** @summary List the member's marks in all books, the last changed first */
+export function useGetBookMarks<TData = Awaited<ReturnType<typeof getBookMarks>>, TError = ErrorType<ApiError>>(
+ params: undefined |  GetBookMarksParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBookMarks>>,
+          TError,
+          Awaited<ReturnType<typeof getBookMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> }
+/** @summary List the member's marks in all books, the last changed first */
+export function useGetBookMarks<TData = Awaited<ReturnType<typeof getBookMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetBookMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getBookMarks>>,
+          TError,
+          Awaited<ReturnType<typeof getBookMarks>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> }
+/** @summary List the member's marks in all books, the last changed first */
+export function useGetBookMarks<TData = Awaited<ReturnType<typeof getBookMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetBookMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> }
+/** @summary List the member's marks in all books, the last changed first */
+export function useGetBookMarks<TData = Awaited<ReturnType<typeof getBookMarks>>, TError = ErrorType<ApiError>>(
+ params?: GetBookMarksParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getBookMarks>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> } {
+
+  const queryOptions = getGetBookMarksQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof getBookMarks>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookSearchUrl = (params?: BookSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/books/search?${stringifiedParams}` : `/api/books/search`
+}
+
+/**
+ * A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.
+ * @summary Find words inside of all books
+ */
+export const bookSearch = async (params?: BookSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<BookSearch200> => {
+
+  return customInstance<BookSearch200>(getBookSearchUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookSearchQueryKey = (params?: BookSearchParams,) => {
+    const queryKey = [
+    `/api/books/search`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookSearch>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookSearchQueryOptions = <TData = Awaited<ReturnType<typeof bookSearch>>, TError = ErrorType<ApiError>>(params?: BookSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookSearchQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookSearch>>> = ({ signal }) => bookSearch(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> }
+}
+
+export type BookSearchQueryResult = NonNullable<Awaited<ReturnType<typeof bookSearch>>>
+export type BookSearchQueryError = ErrorType<ApiError>
+
+
+/**
+ * A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.
+ * @summary Find words inside of all books
+ */
+export function useBookSearch<TData = Awaited<ReturnType<typeof bookSearch>>, TError = ErrorType<ApiError>>(
+ params: undefined |  BookSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookSearch>>,
+          TError,
+          Awaited<ReturnType<typeof bookSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> }
+/**
+ * A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.
+ * @summary Find words inside of all books
+ */
+export function useBookSearch<TData = Awaited<ReturnType<typeof bookSearch>>, TError = ErrorType<ApiError>>(
+ params?: BookSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookSearch>>,
+          TError,
+          Awaited<ReturnType<typeof bookSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> }
+/**
+ * A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.
+ * @summary Find words inside of all books
+ */
+export function useBookSearch<TData = Awaited<ReturnType<typeof bookSearch>>, TError = ErrorType<ApiError>>(
+ params?: BookSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> }
+/**
+ * A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.
+ * @summary Find words inside of all books
+ */
+export function useBookSearch<TData = Awaited<ReturnType<typeof bookSearch>>, TError = ErrorType<ApiError>>(
+ params?: BookSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> } {
+
+  const queryOptions = getBookSearchQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookSearch>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getBookTextSearchUrl = (publicId: string,
+    params?: BookTextSearchParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/books/${encodeURIComponent(String(publicId))}/search?${stringifiedParams}` : `/api/books/${encodeURIComponent(String(publicId))}/search`
+}
+
+/**
+ * Finds what the search in all books finds.
+ * @summary Find words inside of a book
+ * @param publicId Book public ID
+ */
+export const bookTextSearch = async (publicId: string,
+    params?: BookTextSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<BookTextSearch200> => {
+
+  return customInstance<BookTextSearch200>(getBookTextSearchUrl(publicId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getBookTextSearchQueryKey = (publicId: string,
+    params?: BookTextSearchParams,) => {
+    const queryKey = [
+    `/api/books/${publicId}/search`, ...(params ? [params] : [])
+    ] as const;
+    return queryKey as DataTag<typeof queryKey, Awaited<ReturnType<typeof bookTextSearch>>, ErrorType<ApiError>>;
+    }
+
+
+export const getBookTextSearchQueryOptions = <TData = Awaited<ReturnType<typeof bookTextSearch>>, TError = ErrorType<ApiError>>(publicId: string,
+    params?: BookTextSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getBookTextSearchQueryKey(publicId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof bookTextSearch>>> = ({ signal }) => bookTextSearch(publicId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: publicId !== null && publicId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> }
+}
+
+export type BookTextSearchQueryResult = NonNullable<Awaited<ReturnType<typeof bookTextSearch>>>
+export type BookTextSearchQueryError = ErrorType<ApiError>
+
+
+/**
+ * Finds what the search in all books finds.
+ * @summary Find words inside of a book
+ * @param publicId Book public ID
+ */
+export function useBookTextSearch<TData = Awaited<ReturnType<typeof bookTextSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params: undefined |  BookTextSearchParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookTextSearch>>,
+          TError,
+          Awaited<ReturnType<typeof bookTextSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> }
+/**
+ * Finds what the search in all books finds.
+ * @summary Find words inside of a book
+ * @param publicId Book public ID
+ */
+export function useBookTextSearch<TData = Awaited<ReturnType<typeof bookTextSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: BookTextSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof bookTextSearch>>,
+          TError,
+          Awaited<ReturnType<typeof bookTextSearch>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> }
+/**
+ * Finds what the search in all books finds.
+ * @summary Find words inside of a book
+ * @param publicId Book public ID
+ */
+export function useBookTextSearch<TData = Awaited<ReturnType<typeof bookTextSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: BookTextSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> }
+/**
+ * Finds what the search in all books finds.
+ * @summary Find words inside of a book
+ * @param publicId Book public ID
+ */
+export function useBookTextSearch<TData = Awaited<ReturnType<typeof bookTextSearch>>, TError = ErrorType<ApiError>>(
+ publicId: string,
+    params?: BookTextSearchParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof bookTextSearch>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> } {
+
+  const queryOptions = getBookTextSearchQueryOptions(publicId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof bookTextSearch>>, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAdminAlbumDeletePreviewUrl = (publicId: string,
     params?: GetAdminAlbumDeletePreviewParams,) => {
