@@ -16,6 +16,8 @@
 #include "baander/client/library/reader_selection.h"
 #include "baander/client/library/reader_view.h"
 #include "baander/client/library/reading_positions.h"
+#include "baander/client/library/reload_schedule.h"
+#include "baander/client/live/live_updates.h"
 
 #include <functional>
 #include <map>
@@ -28,8 +30,9 @@ namespace baander::client {
 
 /**
  * One open issue: it reads the issue, holds the pictures and the words of the pages that are shown, knows the member's
- * marks in it, and reports where the member stands. The issue is read once, because another device may have left a later page than a list knows, and is
- * not read again, because an open page must not turn by itself.
+ * marks in it, and reports where the member stands. The issue is read when it opens, because another device may have left
+ * a later page than a list knows. What is read of it afterwards is only whether it has words by now, as long as it has
+ * none: an open page must not turn by itself.
  *
  * It opens at the page that is asked for, as by the result of a search, or without one where the member stopped. A page
  * that was asked for, or that the member jumped to, is reported only after another one was turned to: a look at the last
@@ -48,8 +51,9 @@ public:
         DateWords words{};
     };
 
-    /** The first four have to outlive it. The marks are those of the issue that it opens. */
-    IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks, Opening opening);
+    /** The first five have to outlive it. The marks are those of the issue that it opens. */
+    IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
+                Opening opening);
     /** Reports the page that it was left at. */
     ~IssueReader();
     IssueReader(const IssueReader &) = delete;
@@ -70,11 +74,11 @@ public:
     /** A key by its name, for the words where they take it and for the pages otherwise. Tells whether it meant anything. */
     bool press(std::string_view key, bool selects);
     void retryPage(int page);
-    /** Looks for words on the pages of the issue. */
+    /** Looks for words on the pages of the issue, with the same words once more. */
     void find(std::string_view words);
     /** The overview shows the pages from `first` to `last`, or none of them for 0. */
     void overlook(int first, int last);
-    /** While it is out of sight its marks are not read again. The app may end then, so the position goes out at once. */
+    /** While it is out of sight nothing is read again. The app may end then, so the position goes out at once. */
     void setShown(bool shown);
 
     bool isOpen() const { return pages_.has_value(); }
@@ -98,8 +102,16 @@ public:
 private:
     void read();
     void opened(const ApiAnswer &answer);
+    ApiRequest issueRequest() const;
+    bool hasText() const { return issue_["hasText"].boolean(); }
+    /** Reads whether the server has recognized words of the issue. */
+    void lookForText();
+    /** The live updates count while the issue is in sight and has no words. */
+    void followText();
+    void textCame();
     void show();
     void readTexts(const Spread &shown);
+    void readText(int page);
     /** The words of a page follow its picture. */
     void readWords();
     bool needsLargePictures(const Spread &shown) const;
@@ -117,6 +129,7 @@ private:
     ReadingPositions &positions_;
     ReaderViews &views_;
     std::shared_ptr<PageMarks> marks_;
+    bool inSight_ = false;
     /** While the reader is in sight. */
     Connection marksShown_;
     std::string issueId_;
@@ -138,9 +151,10 @@ private:
     int taps_ = 0;
     /** The page that was reported last, 0 for none. */
     int stood_ = 0;
-    /** The words of the shown pages, empty while they are on their way. */
+    /** The words of the shown pages, empty while they are on their way. A page whose text was empty has none. */
     std::map<int, std::string> texts_;
     IssueSearch search_;
+    ReloadSchedule schedule_;
     Scope scope_;
 };
 

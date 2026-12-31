@@ -307,7 +307,7 @@ class SampleReading(private val core: FakeCore) {
         val words = headlineOf(page).split(' ')
         val at = cursor
         when {
-            key == "enter" && !hasText -> notice = notice.first + 1 to "This page has no text to select."
+            key == "enter" && !hasText -> notice = notice.first + 1 to "No words on this page can be selected so far."
             key == "enter" && at == null -> cursor = 0
             key == "enter" && at != null -> {
                 if (selected == null) selected = Selected(page, at..at, isMoving = false, byFinger = false)
@@ -448,7 +448,7 @@ class SampleReading(private val core: FakeCore) {
 
     private fun serveSearches() = with(core) {
         serve("reading.search") { asked ->
-            if ("harbour" !in asked.text("q")) return@serve SampleLibrary.value("""{"message":"$NOT_FOUND Issues without searchable text are never found.","issues":[]}""")
+            if ("harbour" !in asked.text("q")) return@serve SampleLibrary.value("""{"message":"$NOT_FOUND. Pages that are only pictures are found once the server has read them.","issues":[]}""")
             val found = listOf(harbour[1] to listOf(12, 13, 40), garden to listOf(2))
             val rows = found.joinToString { (issue, pages) -> """{"issue":${row(issue)},"pages":[${pages.joinToString { foundPage(it) }}]}""" }
             SampleLibrary.value("""{"message":"4 pages in 2 issues","issues":[$rows]}""")
@@ -456,10 +456,10 @@ class SampleReading(private val core: FakeCore) {
         serve("reading.readerSearch") {
             val shown = if (hasText && !isSearchBroken && "harbour" in words) listOf(3, 12, 13, 22, 40, 41, 50, 63) else emptyList()
             val message = when {
-                !hasText -> "This issue has no searchable text."
+                !hasText -> "No words of this issue can be searched so far."
                 isSearchBroken && words.isNotEmpty() -> "The pages could not be searched."
                 words.isEmpty() -> ""
-                shown.isEmpty() -> NOT_FOUND
+                shown.isEmpty() -> "$NOT_FOUND so far."
                 else -> "${shown.size} pages"
             }
             """{"searchable":$hasText,"words":"$words","loading":false,"failed":${isSearchBroken && words.isNotEmpty()},"message":"$message",
@@ -600,7 +600,7 @@ class SampleReading(private val core: FakeCore) {
     companion object {
         const val COUNT = 64
         private const val A4 = 210f / 297
-        const val NOT_FOUND = "No page has these words."
+        const val NOT_FOUND = "No page has these words"
         const val NOTE = "Show Ghita the new reading room before we go to the harbour in the spring, and bring the old photographs of the ferry quay along"
 
         private const val COLORS = """[{"value":"yellow","label":"Yellow highlight"},{"value":"green","label":"Green highlight"},{"value":"blue","label":"Blue highlight"},

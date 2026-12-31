@@ -512,7 +512,8 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         auto watch = std::make_shared<Watch>();
         watch->reading = reading;
         const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
-        watch->reader = std::make_shared<IssueReader>(loop, api, reading->positions, reading->views, reading->marksOf(call.parameters["issueId"].string()),
+        watch->reader = std::make_shared<IssueReader>(loop, api, reading->live, reading->positions, reading->views,
+                                                      reading->marksOf(call.parameters["issueId"].string()),
                                                       IssueReader::Opening{.page = asked, .searched = call.parameters["q"].string(),
                                                                            .words = dateWordsOf(call.parameters["dates"])});
         reading->reader = watch->reader;

@@ -313,7 +313,7 @@ that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is Engli
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
 | A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
 
-`reading.reader` reads the issue once when the watch begins, and reports the page where the member stands one second
+`reading.reader` reads the issue when the watch begins, and reports the page where the member stands one second
 after the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
 again every 30 seconds until the app ends, the oldest first. Only the reader that was opened last hears the
 operations. The command `retry` reads an issue again that could not be opened.
@@ -371,6 +371,12 @@ the app colours the pages. `panel` is the tab that the panel of an app showed la
 more on each side, four at a time, while no page of the reader waits. It gives up one that goes out of sight on its way. When
 nobody watches the overview any more it loads none. What is there stays until the issue closes, and a picture that failed is
 asked for again when its page comes back into sight.
+
+The server recognizes the words of scanned pages after the import, one page after the other. While an issue without any
+words is open and in sight, a live update of the family `catalog` makes the core read it again. It takes over `hasText`
+and nothing else, and stops once that is true. The words of later pages come without a live update, so an empty page is
+asked for again when it or the reader comes back into sight, when the member tries to select on it, and when a search is
+made again.
 
 The core reads the words of the shown pages once their pictures are there, and decides what a hand or a key does with them.
 An app draws boxes over the pages, the bar and two handles, and gets no words but the ones to copy. A box has `left`, `top`,
@@ -435,9 +441,9 @@ closes, so an app can close and open its list. It is an empty object before the 
 
 | Member | Value |
 |---|---|
-| `searchable` | whether the issue has text. Without it there is no field, and `message` says why |
+| `searchable` | whether any words of the issue can be searched, which can change while it is open. Without them there is no field, and `message` says so |
 | `words` | what `reading.find` was given last, for the field, or an empty text |
-| `loading`, `failed` | whether the answer is on its way, and whether it did not come. `reading.find` with the same words asks again then |
+| `loading`, `failed` | whether the answer is on its way, and whether it did not come. `reading.find` with the same words asks again, also after an answer |
 | `message` | how many pages were found, that there are none, or what went wrong; empty without words and while it loads |
 | `pages` | as those of `reading.search`, in the order of the issue, each also with `shown`, whether the reader shows that page. `reading.goTo` opens one |
 

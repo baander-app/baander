@@ -102,7 +102,7 @@ class PageSearchTest {
         field.performTextClearance()
         field.performTextInput("zebra")
         compose.press("Search the pages")
-        compose.await("No page has these words. Issues without searchable text are never found.")
+        compose.await("No page has these words. Pages that are only pictures are found once the server has read them.")
         back()
         compose.await("4 pages in 2 issues")
         field.assertTextContains("harbour")

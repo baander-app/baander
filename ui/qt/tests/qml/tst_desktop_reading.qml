@@ -1015,7 +1015,7 @@ TestCase {
         page.searchField.focusInput();
         type("ferry");
         keyClick(Qt.Key_Return);
-        tryCompare(page.results.message, "text", "No page has these words. Issues without searchable text are never found.");
+        tryCompare(page.results.message, "text", "No page has these words. Pages that are only pictures are found once the server has read them.");
         page.searchField.text = "";
         page.search();
         compare(router.route, "/reading");
@@ -1108,7 +1108,7 @@ TestCase {
     function test_an_issue_without_text_says_that_it_cannot_be_searched() {
         const page = openReader().page;
         mouseClick(page.searchButton);
-        compare(page.panel.content.message.text, "This issue has no searchable text.");
+        compare(page.panel.content.message.text, "No words of this issue can be searched so far.");
         verify(!page.panel.content.field.visible && !page.panel.content.submitButton.visible);
         keyClick(Qt.Key_Right);
         compare(page.reader.page, 1);
@@ -2210,7 +2210,7 @@ TestCase {
         keyClick(Qt.Key_Return);
         tryVerify(() => said.length > 0);
         DesktopToasts.host = null;
-        compare(said, ["This page has no text to select."]);
+        compare(said, ["No words on this page can be selected so far."]);
         verify(!f.page.reader.wordCursor);
     }
 

@@ -150,10 +150,10 @@ class ReaderSearchTest {
     fun anIssueWithoutTextSaysSoAndHasNoField() {
         reading.hasText = false
         openSearch()
-        compose.await("This issue has no searchable text.")
+        compose.await("No words of this issue can be searched so far.")
         assertTrue(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().none { "Words" in "${it.config}" })
         compose.press("Close")
-        compose.awaitGone("This issue has no searchable text.")
+        compose.awaitGone("No words of this issue can be searched so far.")
     }
 
     @Test

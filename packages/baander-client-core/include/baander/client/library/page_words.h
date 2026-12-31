@@ -97,7 +97,7 @@ public:
 
     /** Has the words of these pages and of no others, and marks what the words of a search find. */
     void show(const std::vector<int> &pages, const std::string &searched);
-    /** Asks for a page again after a failure. */
+    /** Asks again for a page that failed or has no words. The server recognizes those of a picture later, and does not tell. */
     void retry(int page);
 
     /** `None` for a page that show() did not name. */

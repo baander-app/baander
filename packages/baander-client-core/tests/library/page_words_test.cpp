@@ -43,6 +43,11 @@ struct Fixture : test::LiveFixture
         FAIL("The words of " << asked << " are not asked for.");
         return http.last();
     }
+    void giveNothing(const std::string &asked)
+    {
+        request(asked).answer(200, *Json::parse(R"({"data": {"matches": 0, "words": []}})"));
+        clock.settle();
+    }
     /** A page of the word "harbour", which a search finds. */
     void give(const std::string &asked)
     {
@@ -159,4 +164,44 @@ TEST_CASE_FIXTURE(Fixture, "a page whose words could not be read is asked for ag
     words.retry(4);
     CHECK(asking() == Asked{"4"});
     CHECK(words.state(4) == PageWords::State::Loading);
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page without words is asked for again when it is told to, until it has some")
+{
+    show({4}, "harbour");
+    giveNothing("4?q=harbour");
+    CHECK(words.state(4) == PageWords::State::Ready);
+    CHECK(words.finds(4) == 0);
+    show({4}, "harbour");
+    clock.advance(10min);
+    CHECK(asking().empty());
+
+    words.retry(4);
+    words.retry(4);
+    CHECK(asking() == Asked{"4?q=harbour"});
+    giveNothing("4?q=harbour");
+    CHECK(asking().empty());
+    words.retry(4);
+    give("4?q=harbour");
+    CHECK(words.finds(4) == 1);
+    words.retry(4);
+    CHECK(asking().empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page without words that is on its way for another search is not asked for twice")
+{
+    show({4});
+    giveNothing("4");
+    show({4}, "harbour");
+    words.retry(4);
+    CHECK(asking() == Asked{"4?q=harbour"});
+}
+
+TEST_CASE_FIXTURE(Fixture, "a page without words is asked for again when it comes back into sight")
+{
+    show({4});
+    giveNothing("4");
+    show({5});
+    show({4});
+    CHECK(asking() == Asked{"4"});
 }

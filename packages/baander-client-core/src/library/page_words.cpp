@@ -87,7 +87,9 @@ void PageWords::show(const std::vector<int> &pages, const std::string &searched)
 void PageWords::retry(int page)
 {
     const auto slot = slots_.find(page);
-    if (slot == slots_.end() || slot->second.state != State::Failed) return;
+    if (slot == slots_.end() || slot->second.request != 0) return;
+    const bool isEmpty = slot->second.state == State::Ready && slot->second.text.words.empty();
+    if (slot->second.state != State::Failed && !isEmpty) return;
     slot->second = {};
     load();
     changed();

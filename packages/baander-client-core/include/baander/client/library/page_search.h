@@ -35,7 +35,7 @@ public:
     /** The first two have to outlive it. */
     IssueSearch(Loop &loop, ApiClient &api, std::string issueId);
 
-    /** Without words nothing is looked for. The same words are asked for again only after a failure. */
+    /** Without words nothing is looked for. The same words are asked for again, because the server may have recognized more pages. */
     void find(std::string_view entered);
     /** What was looked for last, as the server takes it. */
     const std::string &words() const { return words_; }

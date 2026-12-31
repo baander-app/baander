@@ -208,6 +208,9 @@ struct Fixture : test::LiveDataFixture
     std::string selectedText() { return call("reading.selectedText")->value["text"].string(); }
 
     static constexpr const char *kMarks = "GET /api/reading/issues/winter/marks";
+    static constexpr const char *kIssueRead = "GET /api/reading/issues/winter";
+    static constexpr const char *kWordsRead = "GET /api/reading/issues/winter/pages/12/words";
+    static constexpr const char *kTextRead = "GET /api/reading/issues/winter/pages/12/text";
 
     /** Of the issue that open() opens. */
     const char *hasText = "false";
@@ -631,7 +634,7 @@ TEST_CASE_FIXTURE(Fixture, "the words of a search are found on the pages of all 
     change("catalog");
     pass(1s);
     answer("GET /api/reading/search?q=the%20harbour", R"({"total": 0, "issues": []})");
-    CHECK(found->value()["value"]["message"] == Json("No page has these words. Issues without searchable text are never found."));
+    CHECK(found->value()["value"]["message"] == Json("No page has these words. Pages that are only pictures are found once the server has read them."));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a search that failed says so")
@@ -709,10 +712,17 @@ TEST_CASE_FIXTURE(Fixture, "the open issue is searched, and the entries of its s
     call("reading.goTo", R"({"page": 3})");
     CHECK(marks() == Json::array({true, false, false}));
 
-    // They are there when the list opens again, and the same words are not asked for again.
+    // They are there when the list opens again.
     CHECK(watch("reading.readerSearch")->value()["pages"].size() == 3);
-    call("reading.find", R"({"q": "harbour"})");
     CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.contains("search"); }));
+    // Meanwhile the server can have recognized the words of more pages.
+    call("reading.find", R"({"q": "harbour"})");
+    CHECK(search->value()["loading"] == Json(true));
+    const auto &again = asked("GET /api/reading/issues/winter/search?q=harbour");
+    call("reading.find", R"({"q": "harbour"})");
+    CHECK_FALSE(again.cancelled);
+    answer("GET /api/reading/issues/winter/search?q=harbour", R"({"total": 1, "pages": [{"page": 40, "line": []}]})");
+    CHECK(search->value()["message"] == Json("1 page"));
 
     call("reading.find", R"({"q": "ferry"})");
     auto &old = asked("GET /api/reading/issues/winter/search?q=ferry");
@@ -720,7 +730,7 @@ TEST_CASE_FIXTURE(Fixture, "the open issue is searched, and the entries of its s
     CHECK(old.cancelled);
     CHECK(search->value()["pages"].empty());
     answer("GET /api/reading/issues/winter/search?q=quay", R"({"total": 0, "pages": []})");
-    CHECK(search->value()["message"] == Json("No page has these words."));
+    CHECK(search->value()["message"] == Json("No page has these words so far."));
     call("reading.find", R"({"q": ""})");
     CHECK(search->value()["message"] == Json(""));
 }
@@ -748,7 +758,91 @@ TEST_CASE_FIXTURE(Fixture, "an issue without text says that it cannot be searche
     CHECK(search->value().empty());
     answer("GET /api/reading/issues/winter", R"({"state": "readable", "pageCount": 3, "hasText": false, "reading": {"page": null}})");
     CHECK(search->value()["searchable"] == Json(false));
-    CHECK(search->value()["message"] == Json("This issue has no searchable text."));
+    CHECK(search->value()["message"] == Json("No words of this issue can be searched so far."));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an open issue whose first words are recognized can be searched, and nothing else of it changes")
+{
+    const auto search = watch("reading.readerSearch");
+    marks = R"([{"publicId": "m13", "kind": "bookmark", "page": 13, "note": null}])";
+    const auto reader = open(64, "12");
+    givePicture(12);
+    call("reading.turn");
+    givePicture(13);
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    call("reading.setView", R"({"panel": "bookmarks"})");
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+
+    change("activity");
+    pass(1s);
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+    change("catalog");
+    pass(1s);
+    CHECK(reader->value()["busy"] == Json(false));
+    answer(kIssueRead, R"({"publicId": "winter", "state": "readable", "hasText": false, "pageCount": 64, "reading": {"page": 12}})");
+    CHECK(search->value()["searchable"] == Json(false));
+    pass(1min);
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+
+    const Json before = reader->value();
+    change("catalog");
+    pass(1s);
+    // Another device has read on, and an administrator has corrected the title.
+    answer(kIssueRead, R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Comet Monthly"}, "state": "readable", "hasText": true,
+        "pageCount": 3, "reading": {"page": 2}})");
+    CHECK(search->value()["searchable"] == Json(true));
+    CHECK(search->value()["message"] == Json(""));
+    Json expected = before;
+    expected.member("issue").set("hasText", true);
+    CHECK(reader->value() == expected);
+    CHECK(reader->value()["page"] == Json(13));
+    CHECK(reader->value()["zoom"] == Json(2));
+    CHECK(reader->value()["panel"] == Json("bookmarks"));
+    CHECK(reader->value()["bookmark"]["set"] == Json(true));
+
+    answer("GET /api/reading/issues/winter/pages/13/text", R"({"page": 13, "text": "The harbour library"})");
+    CHECK(drawn(*reader, "text") == Json("The harbour library"));
+    answer("GET /api/reading/issues/winter/pages/13/words", kWords);
+    press("enter");
+    CHECK(reader->value()["wordCursor"] == Json(true));
+    change("catalog");
+    pass(1min);
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+}
+
+TEST_CASE_FIXTURE(Fixture, "an open issue without words is not read again out of sight, and a read that fails is repeated")
+{
+    const auto search = watch("reading.readerSearch");
+    const auto reader = open(64, "12", kNarrow, R"({"issueId": "winter", "q": "harbour"})");
+    (*reader->commands)(WatchCommand::Hide);
+    change("catalog");
+    pass(1min);
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+    (*reader->commands)(WatchCommand::Show);
+    pass(1s);
+    asked(kIssueRead).answer(502, Json::object());
+    clock.settle();
+    CHECK(reader->value()["status"] == Json("reading"));
+    pass(900ms);
+    CHECK_FALSE(std::ranges::contains(asking(), kIssueRead));
+    pass(200ms);
+    answer(kIssueRead, R"({"state": "readable", "hasText": true, "pageCount": 64, "reading": {"page": 12}})");
+    // The words that the issue was opened with are looked for now.
+    answer("GET /api/reading/issues/winter/search?q=harbour", R"({"total": 1, "pages": [{"page": 12, "line": []}]})");
+    CHECK(search->value()["message"] == Json("1 page"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "words that are recognized while an issue opens are not missed")
+{
+    const auto search = watch("reading.readerSearch");
+    const auto reader = watch("reading.reader", R"({"issueId": "winter"})");
+    auto &first = asked(kIssueRead);
+    change("catalog");
+    pass(1s);
+    first.answer(200, *Json::parse(R"({"data": {"state": "readable", "pageCount": 3, "hasText": false, "reading": {"page": null}}})"));
+    pass(1s);
+    answer(kIssueRead, R"({"state": "readable", "pageCount": 3, "hasText": true, "reading": {"page": null}})");
+    CHECK(search->value()["searchable"] == Json(true));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a bookmark is about the page in the field, also when two pages are shown")
@@ -1350,15 +1444,101 @@ TEST_CASE_FIXTURE(Fixture, "a page without words says so once for each try to se
 
     hand("down", point(2400, 1100), false);
     clock.advance(500ms);
-    CHECK(notice() == *Json::parse(R"({"count": 1, "text": "This page has no text to select."})"));
+    CHECK(notice() == *Json::parse(R"({"count": 1, "text": "No words on this page can be selected so far."})"));
     hand("up", point(2400, 1100), false);
+    // Each try asks the server once more, and the keys wait for its answer.
+    answer(kWordsRead, kNoWords);
+    CHECK(notice()["count"] == Json(1));
     press("enter");
+    CHECK(notice()["count"] == Json(1));
+    answer(kWordsRead, kNoWords);
     CHECK(notice()["count"] == Json(2));
     // A mouse moves the page, also where it has no words.
     hand("down", point(2400, 1100), true);
     hand("move", point(5400, 1100), true);
-    hand("up", point(5400, 1100), true);
+    hand("move", point(6400, 1100), true);
+    hand("up", point(6400, 1100), true);
+    answer(kWordsRead, kNoWords);
     CHECK(notice()["count"] == Json(2));
+    pass(10min);
+    CHECK_FALSE(std::ranges::contains(asking(), kWordsRead));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the words of a page that are recognized after it was opened are there at the next try")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    givePicture(12);
+    answer(kTextRead, R"({"page": 12, "text": ""})");
+    answer(kWordsRead, kNoWords);
+    CHECK_FALSE(std::ranges::contains(asking(), kTextRead));
+    SUBCASE("Enter puts the cursor on them")
+    {
+        press("enter");
+        answer(kWordsRead, kWords);
+        CHECK(reader->value()["wordCursor"] == Json(true));
+        CHECK(reader->value()["notice"]["count"] == Json(0));
+    }
+    SUBCASE("a finger selects the second time")
+    {
+        hand("down", point(2400, 1100), false);
+        clock.advance(500ms);
+        hand("up", point(2400, 1100), false);
+        answer(kWordsRead, kWords);
+        hand("down", point(2400, 1100), false);
+        clock.advance(500ms);
+        CHECK(selectedText() == "harbour");
+        CHECK(reader->value()["notice"]["count"] == Json(1));
+    }
+    SUBCASE("a mouse selects the second time")
+    {
+        selectByMouse();
+        CHECK(reader->value()["selection"].isNull());
+        answer(kWordsRead, kWords);
+        selectByMouse();
+        CHECK(selectedText() == "harbour library opens");
+    }
+    SUBCASE("the page is turned to again")
+    {
+        call("reading.turn");
+        givePicture(13);
+        call("reading.turn", R"({"step": -1})");
+        answer(kTextRead, R"({"page": 12, "text": "The harbour library"})");
+        answer(kWordsRead, kWords);
+    }
+    SUBCASE("the app is in sight again")
+    {
+        (*reader->commands)(WatchCommand::Hide);
+        (*reader->commands)(WatchCommand::Show);
+        answer(kWordsRead, kWords);
+    }
+    if (std::ranges::contains(asking(), kTextRead)) answer(kTextRead, R"({"page": 12, "text": "The harbour library"})");
+    CHECK(drawn(*reader, "text") == Json("The harbour library"));
+    // A page with words is asked for once.
+    (*reader->commands)(WatchCommand::Hide);
+    (*reader->commands)(WatchCommand::Show);
+    press("enter");
+    CHECK_FALSE(std::ranges::contains(asking(), kWordsRead));
+    CHECK_FALSE(std::ranges::contains(asking(), kTextRead));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a search that is made again marks its finds on a shown page whose words were recognized meanwhile")
+{
+    hasText = "true";
+    const auto reader = open(64, "12");
+    givePicture(12);
+    answer(kWordsRead, kNoWords);
+    const std::string search = "GET /api/reading/issues/winter/search?q=harbour";
+    const std::string words = std::string(kWordsRead) + "?q=harbour";
+    call("reading.find", R"({"q": "harbour"})");
+    answer(search, R"({"total": 0, "pages": []})");
+    answer(words, kNoWords);
+    CHECK_FALSE(std::ranges::contains(asking(), words));
+    call("reading.find", R"({"q": "harbour"})");
+    answer(search, R"({"total": 1, "pages": [{"page": 12, "line": []}]})");
+    answer(words, kWords);
+    CHECK(drawn(*reader, "finds").size() == 1);
+    CHECK(reader->value()["spoken"]["text"] == Json("1 find on page 12"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "an issue without text asks for no words, and one whose words could not be read asks again when somebody selects")
@@ -1369,7 +1549,7 @@ TEST_CASE_FIXTURE(Fixture, "an issue without text asks for no words, and one who
         givePicture(12);
         CHECK(std::ranges::none_of(asking(), [](const std::string &request) { return request.ends_with("/words"); }));
         press("enter");
-        CHECK(reader->value()["notice"]["text"] == Json("This page has no text to select."));
+        CHECK(reader->value()["notice"]["text"] == Json("No words on this page can be selected so far."));
     }
     SUBCASE("not read")
     {

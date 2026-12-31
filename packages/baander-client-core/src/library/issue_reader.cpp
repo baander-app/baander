@@ -36,7 +36,8 @@ bool mayRetryPage(const std::string &failure)
 
 } // namespace
 
-IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks, Opening opening)
+IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingPositions &positions, ReaderViews &views, std::shared_ptr<PageMarks> marks,
+                         Opening opening)
     : loop_(loop)
     , api_(api)
     , positions_(positions)
@@ -48,12 +49,18 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, ReadingPositions &positions
     , words_(loop, api, issueId_)
     , hands_(loop, [this]() -> ReaderPages & { return *pages_; }, [this]() -> HandsOnWords * { return selection_ ? &*selection_ : nullptr; })
     , search_(loop, api, issueId_)
+    , schedule_(loop, live, [this] { lookForText(); })
 {
+    schedule_.follow({"catalog"});
     scope_.connect(pictures_.changed, [this] {
         readWords();
         changed();
     });
     scope_.connect(words_.changed, [this] {
+        // Words that were recognized later are in the text of their page too.
+        for (const int page : shown_.pages) {
+            if (!words_.text(page).words.empty()) readText(page);
+        }
         select([this](ReaderSelection &selection) { selection.follow(search_.words()); });
     });
     scope_.connect(pictures_.smallChanged, [this] { overviewChanged(); });
@@ -87,7 +94,13 @@ IssueReader::~IssueReader()
 void IssueReader::read()
 {
     reading_ = true;
-    api_.send(getRequest("/api/reading/issues/" + percentEncoded(issueId_)), scope_.callback([this](const ApiAnswer &answer) { opened(answer); }));
+    api_.send(issueRequest(), scope_.callback([this](const ApiAnswer &answer) { opened(answer); }));
+    schedule_.started();
+}
+
+ApiRequest IssueReader::issueRequest() const
+{
+    return getRequest("/api/reading/issues/" + percentEncoded(issueId_));
 }
 
 void IssueReader::retry()
@@ -100,6 +113,7 @@ void IssueReader::retry()
 void IssueReader::opened(const ApiAnswer &answer)
 {
     reading_ = false;
+    schedule_.ended(true);
     failure_.reset();
     issue_ = {};
     if (!answer.ok()) {
@@ -113,15 +127,42 @@ void IssueReader::opened(const ApiAnswer &answer)
     const int pageCount = issue_["state"].string() == "readable" ? static_cast<int>(issue_["pageCount"].integer(static_cast<std::int64_t>(sizes.size()))) : 0;
     if (pageCount <= 0) return changed();
     pages_.emplace(pageCount, std::move(sizes), opening_.page ? opening_.page : maybeInt(issue_["reading"]["page"]));
-    const bool hasText = issue_["hasText"].boolean();
-    selection_.emplace(*pages_, words_, *marks_, hasText);
+    selection_.emplace(*pages_, words_, *marks_, hasText());
     scope_.connect(selection_->changed, [this] { show(); });
     followView();
     pages_->resize(stage_);
-    if (hasText) search_.find(opening_.searched);
+    if (hasText()) search_.find(opening_.searched);
+    followText();
     searchChanged();
     show();
     overviewChanged();
+}
+
+void IssueReader::followText()
+{
+    schedule_.setShown(inSight_ && pages_ && !hasText());
+}
+
+void IssueReader::lookForText()
+{
+    api_.send(issueRequest(), scope_.callback([this](const ApiAnswer &answer) {
+        const Failure failure = answer.ok() ? Failure() : failureOf(answer, loop_.wallNow());
+        schedule_.ended(answer.ok() || !mayPass(failure), failure.retryAfter);
+        if (answer.ok() && answer.json()["data"]["hasText"].boolean()) textCame();
+    }));
+    schedule_.started();
+}
+
+void IssueReader::textCame()
+{
+    issue_.set("hasText", true);
+    followText();
+    selection_->textCame();
+    readTexts(shown_.pages);
+    readWords();
+    search_.find(search_.words().empty() ? opening_.searched : search_.words());
+    searchChanged();
+    changed();
 }
 
 void IssueReader::followView()
@@ -134,7 +175,10 @@ void IssueReader::followView()
 
 void IssueReader::setShown(bool shown)
 {
+    inSight_ = shown;
     marksShown_ = shown ? marks_->show() : Connection();
+    followText();
+    if (shown && selection_) selection_->askAgain();
     if (!shown) positions_.leave();
 }
 
@@ -190,11 +234,12 @@ void IssueReader::retryPage(int page)
 void IssueReader::find(std::string_view words)
 {
     search_.find(words);
+    if (selection_ && !search_.words().empty()) selection_->askAgain();
 }
 
 Json IssueReader::searchState() const
 {
-    return pages_ ? search_.state(issue_["hasText"].boolean(), shown_.pages) : Json::object();
+    return pages_ ? search_.state(hasText(), shown_.pages) : Json::object();
 }
 
 bool IssueReader::needsLargePictures(const Spread &shown) const
@@ -232,18 +277,22 @@ void IssueReader::show()
 void IssueReader::readTexts(const Spread &shown)
 {
     std::erase_if(texts_, [&shown](const auto &text) { return !std::ranges::contains(shown, text.first); });
-    if (!issue_["hasText"].boolean()) return;
-    for (const int page : shown) {
-        if (!texts_.try_emplace(page).second) continue;
-        // Without its words a page is still a picture, so a failure is not worth a word.
-        api_.send(getRequest("/api/reading/issues/" + percentEncoded(issueId_) + "/pages/" + std::to_string(page) + "/text"),
-                  scope_.callback([this, page](const ApiAnswer &answer) {
-            const auto text = texts_.find(page);
-            if (!answer.ok() || text == texts_.end()) return;
-            text->second = answer.json()["data"]["text"].string();
-            changed();
-        }));
-    }
+    if (!hasText()) return;
+    for (const int page : shown) readText(page);
+}
+
+void IssueReader::readText(int page)
+{
+    if (!texts_.try_emplace(page).second) return;
+    // Without its words a page is still a picture, so a failure is not worth a word.
+    api_.send(getRequest("/api/reading/issues/" + percentEncoded(issueId_) + "/pages/" + std::to_string(page) + "/text"),
+              scope_.callback([this, page](const ApiAnswer &answer) {
+        const auto text = texts_.find(page);
+        if (!answer.ok() || text == texts_.end()) return;
+        text->second = answer.json()["data"]["text"].string();
+        if (text->second.empty()) texts_.erase(text);
+        else changed();
+    }));
 }
 
 void IssueReader::readWords()
@@ -251,7 +300,7 @@ void IssueReader::readWords()
     if (!selection_) return;
     std::vector<int> pages = shown_.pages;
     std::erase_if(pages, [this](int page) { return !pictures_.state(page).usual; });
-    if (!issue_["hasText"].boolean()) pages.clear();
+    if (!hasText()) pages.clear();
     words_.show(pages, search_.words());
     selection_->follow(search_.words());
 }

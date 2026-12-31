@@ -131,7 +131,7 @@ class ReadingScreenshotTest(private val page: Sample, private val screen: Screen
         ReaderDimmed("of 64", { press("Harbour Weekly") }, { view["paper"] = "dimmed" }),
         ReaderInverted("of 64", { press("Harbour Weekly") }, { view["paper"] = "inverted" }),
         ReaderSearch("8 pages", { press("Harbour Weekly"); press("Search this issue"); find("harbour") }),
-        ReaderSearchWithoutText("This issue has no searchable text.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
+        ReaderSearchWithoutText("No words of this issue can be searched so far.", { press("Harbour Weekly"); press("Search this issue") }, { hasText = false }),
         Highlights("Page 48", { pressTab("Bookmarks") }, { highlightSome() }),
         Bookmarks("Page 48", { pressTab("Bookmarks") }),
         BookmarksNone("No bookmarks yet", { pressTab("Bookmarks") }, { bookmarks.clear() }),

@@ -11,7 +11,7 @@ namespace baander::client {
 
 namespace {
 
-constexpr const char *kNoText = "This page has no text to select.";
+constexpr const char *kNoText = "No words on this page can be selected so far.";
 constexpr const char *kNotRead = "The words of this page could not be read. Try again.";
 /** A finger covers more than a line of small text, so it finds a word within so many points. */
 constexpr double kFingerReach = 16;
@@ -109,6 +109,13 @@ void ReaderSelection::refuse(Text text, int page)
     if (text == Text::Failed) words_.retry(page);
 }
 
+void ReaderSelection::askAgain()
+{
+    for (const int page : pages_.around().shown) {
+        if (textOn(page) == Text::Missing) words_.retry(page);
+    }
+}
+
 void ReaderSelection::select(const WordSelection &selection)
 {
     selected_ = selection;
@@ -141,7 +148,10 @@ bool ReaderSelection::open(std::string_view which)
 bool ReaderSelection::dragFrom(const StagePoint &at)
 {
     const int page = pages_.pageAt(at);
-    if (page == 0 || textOn(page) != Text::There) return false;
+    if (page == 0) return false;
+    const Text text = textOn(page);
+    if (text == Text::Missing) words_.retry(page);
+    if (text != Text::There) return false;
     const auto word = wordAt(words_.text(page), pages_.onPage(page, at));
     if (!word) return false;
     select({.page = page, .anchor = word, .head = *word, .by = SelectedBy::Mouse});
@@ -158,6 +168,7 @@ HandsOnWords::Hold ReaderSelection::holdAt(const StagePoint &at)
     if (text == Text::Coming) return Hold::Nothing;
     if (text != Text::There) {
         refuse(text, page);
+        if (text == Text::Missing) words_.retry(page);
         return Hold::Refused;
     }
     const auto word = wordNear(words_.text(page), pages_.onPage(page, at), pages_.aspectOf(page));
@@ -239,7 +250,11 @@ void ReaderSelection::enter()
         ++barAsked_;
         return;
     }
-    if (!selected_) return putFirstCursor();
+    if (!selected_) {
+        // The cursor or the refusal follows the answer.
+        if (shownTexts().empty()) askAgain();
+        return putFirstCursor();
+    }
     const WordSelection cursor = *selected_;
     const PageBox box = wordAtPlace(words_.text(cursor.page), cursor.head).box;
     const ShownHighlight *const under = highlightIn(marks_.highlights(cursor.page), {.x = (box.left + box.right) / 2.0, .y = (box.top + box.bottom) / 2.0});
@@ -353,7 +368,8 @@ void ReaderSelection::sayFinds()
         if (textOn(page) == Text::Coming) return;
         const auto count = words_.finds(page);
         if (!count && textOn(page) != Text::Failed && hasText_) return;
-        pages.push_back(page);
+        // Words that are recognized later can have finds.
+        if (textOn(page) != Text::Missing) pages.push_back(page);
         if (count.value_or(0) > 0) finds.push_back(std::to_string(*count) + (*count == 1 ? " find" : " finds") + " on page " + std::to_string(page));
     }
     saidFinds_.insert(pages.begin(), pages.end());

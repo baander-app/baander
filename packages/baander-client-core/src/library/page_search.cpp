@@ -50,7 +50,7 @@ void describeFoundIssues(Json &found, const DateWords &words)
         shown += static_cast<std::int64_t>(one["pages"].size());
     }
     const auto issues = static_cast<std::int64_t>(found["issues"].size());
-    found.set("message", issues == 0 ? "No page has these words. Issues without searchable text are never found."
+    found.set("message", issues == 0 ? "No page has these words. Pages that are only pictures are found once the server has read them."
                                      : foundPagesText(found["total"].integer(), shown, issues));
 }
 
@@ -59,7 +59,7 @@ IssueSearch::IssueSearch(Loop &loop, ApiClient &api, std::string issueId) : loop
 void IssueSearch::find(std::string_view entered)
 {
     std::string words = searchedWords(entered);
-    if (words == words_ && !failure_) return;
+    if (words == words_ && (asking_ || words.empty())) return;
     words_ = std::move(words);
     failure_.reset();
     found_ = {};
@@ -81,7 +81,7 @@ void IssueSearch::answered(const ApiAnswer &answer)
         found_ = answer.json()["data"];
         describeFoundPages(found_.member("pages"));
         const auto shown = static_cast<std::int64_t>(found_["pages"].size());
-        found_.set("message", shown == 0 ? "No page has these words." : foundPagesText(found_["total"].integer(), shown));
+        found_.set("message", shown == 0 ? "No page has these words so far." : foundPagesText(found_["total"].integer(), shown));
     } else {
         failure_ = withFallback(failureOf(answer, loop_.wallNow()), kPagesNotSearched);
     }
@@ -97,7 +97,7 @@ Json IssueSearch::state(bool hasText, const Spread &shown) const
         {"words", words_},
         {"loading", asking_},
         {"failed", failure_.has_value()},
-        {"message", !hasText ? "This issue has no searchable text." : failure_ ? failure_->message : found_["message"].string()},
+        {"message", !hasText ? "No words of this issue can be searched so far." : failure_ ? failure_->message : found_["message"].string()},
         {"pages", std::move(pages)},
     });
 }

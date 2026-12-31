@@ -31,7 +31,7 @@ std::optional<WordKey> wordKeyOf(std::string_view name);
 class ReaderSelection final : public HandsOnWords
 {
 public:
-    /** The first three outlive it. `hasText` says whether the file of the issue has any words. */
+    /** The first three outlive it. `hasText` says whether any page of the issue has words. */
     ReaderSelection(ReaderPages &pages, PageWords &words, PageMarks &marks, bool hasText)
         : pages_(pages), words_(words), marks_(marks), hasText_(hasText) {}
 
@@ -51,6 +51,10 @@ public:
 
     /** Other pages are shown, their words or finds have come, or the marks are others. */
     void follow(const std::string &searched);
+    /** The first words of the issue were recognized. */
+    void textCame() { hasText_ = true; }
+    /** Asks again for the shown pages that had no words. */
+    void askAgain();
 
     /** Whether words are selected, and not only a cursor stands on one. */
     bool hasWords() const { return selected_ && selected_->anchor; }
