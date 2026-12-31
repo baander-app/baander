@@ -773,8 +773,15 @@ $redis->auth(['default', '6706af0164f758b3cf2c9fe7d5446dbb']);
 $consumerReadiness = [];
 foreach (['messages' => $carriers('consumer'), 'scheduler_occurrences' => $carriers('scheduled-consumer')] as $stream => $consumerIds) {
     $expected = array_map(static fn (string $id): string => 'worker-' . substr(hash('xxh128', $namespace), 0, 16) . '-' . $bootId . '-' . $id . '-1', $consumerIds);
-    $consumers = $redis->xInfo('CONSUMERS', $stream, 'baander');
-    $consumerReadiness[$stream] = workerConsumerReadiness($expected, $consumers);
+    // Redis knows a consumer from its first read on, which on a slow machine comes after the role reports ready.
+    $deadline = hrtime(true) + ($mode === 'readiness-observation' ? 0 : 10_000_000_000);
+    while (true) {
+        $consumerReadiness[$stream] = workerConsumerReadiness($expected, $redis->xInfo('CONSUMERS', $stream, 'baander'));
+        if ($consumerReadiness[$stream]['missing'] === [] || hrtime(true) >= $deadline) {
+            break;
+        }
+        usleep(100_000);
+    }
     if ($mode !== 'readiness-observation' && $consumerReadiness[$stream]['missing'] !== []) {
         throw new RuntimeException('Admitted Redis consumer registration incomplete: ' . json_encode([$stream => $consumerReadiness[$stream]], JSON_THROW_ON_ERROR));
     }
