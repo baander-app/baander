@@ -447,6 +447,7 @@
     normal: { aside: [0.08, 22, 64], above: [0.08, 28, 64] },
     wide: { aside: [0.15, 36, 130], above: [0.09, 40, 96] }
   };
+  var BUTTON_ROOM = { from: 440, least: 46 };
   var LINES = { printed: null, wide: 1.75, wider: 2.1 };
   var LINES_OF_A_SIGN = 3;
   var INVERTED = "invert(1) hue-rotate(180deg)";
@@ -466,7 +467,9 @@
     const shown = isVertical ? 1 : pagesShown(look, stage);
     const slot = Math.floor(stage.width / shown);
     const margins = MARGINS[look.margins];
-    const margin = { x: share(margins.aside, slot), y: share(margins.above, stage.height) };
+    const aside = share(margins.aside, slot);
+    const hasButtonRoom = look.margins !== "narrow" && slot >= BUTTON_ROOM.from;
+    const margin = { x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside, y: share(margins.above, stage.height) };
     const widest = isVertical ? stage.height * 1.5 : LONGEST_LINE * look.size;
     const width = Math.max(1, Math.min(slot, Math.round(widest) + 2 * margin.x));
     return { shown, page: { width, height: Math.floor(stage.height) }, margin };

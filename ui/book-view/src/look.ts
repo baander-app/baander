@@ -15,6 +15,9 @@ const MARGINS = {
   wide: { aside: [0.15, 36, 130], above: [0.09, 40, 96] },
 } as const
 
+/** Beside the text of a page that can spare it, for the button of an app that turns the page: 4 px of air and 36 of button. */
+const BUTTON_ROOM = { from: 440, least: 46 } as const
+
 const LINES = { printed: null, wide: 1.75, wider: 2.1 } as const
 
 /** Pictures below this many lines of text belong to the text, as signs and letters do. */
@@ -58,7 +61,9 @@ export function pageRoom(look: Look, stage: Size, kind: PageKind): PageRoom {
   const shown = isVertical ? 1 : pagesShown(look, stage)
   const slot = Math.floor(stage.width / shown)
   const margins = MARGINS[look.margins]
-  const margin = { x: share(margins.aside, slot), y: share(margins.above, stage.height) }
+  const aside = share(margins.aside, slot)
+  const hasButtonRoom = look.margins !== 'narrow' && slot >= BUTTON_ROOM.from
+  const margin = { x: hasButtonRoom ? Math.max(aside, BUTTON_ROOM.least) : aside, y: share(margins.above, stage.height) }
   const widest = isVertical ? stage.height * 1.5 : LONGEST_LINE * look.size
   const width = Math.max(1, Math.min(slot, Math.round(widest) + 2 * margin.x))
 

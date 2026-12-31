@@ -58,6 +58,8 @@ FocusScope {
     /** In the lower bar. */
     property alias placeBar: placeArea.data
     property real bottomHeight: topBar.height
+    /** Between a button that turns the page and the edge. */
+    property int turnMargin: 16
     /** What is shown before the pages are there. */
     property alias opening: openingArea.data
     /** The panel. It has `takeFocus()`. */
@@ -578,7 +580,7 @@ FocusScope {
                 id: leftButton
                 objectName: "readerLeft"
                 anchors.left: parent.left
-                anchors.leftMargin: 16
+                anchors.leftMargin: root.turnMargin
                 iconName: "chevron-left"
                 turn: root.reader.leftTurn || null
             }
@@ -587,7 +589,7 @@ FocusScope {
                 id: rightButton
                 objectName: "readerRight"
                 anchors.right: parent.right
-                anchors.rightMargin: 16
+                anchors.rightMargin: root.turnMargin
                 iconName: "chevron-right"
                 turn: root.reader.rightTurn || null
             }

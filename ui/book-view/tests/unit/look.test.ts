@@ -39,6 +39,13 @@ describe('the pages of a window', () => {
     }
   })
 
+  it('keeps the text clear of a button at the edge, on a page that can spare the room', () => {
+    for (const width of [440, 700, 899, 900, 1000, 1400]) {
+      expect(pageRoom(look, { width, height: 900 }, 'text').margin.x, `${width} px`).toBeGreaterThanOrEqual(46)
+    }
+    expect(pageRoom(look, { width: 390, height: 844 }, 'text').margin.x).toBeLessThan(46)
+  })
+
   it('shows one page of vertical text, whatever is chosen', () => {
     expect(pageRoom({ ...look, pages: 'two' }, { width: 1400, height: 900 }, 'vertical').shown).toBe(1)
   })

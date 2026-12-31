@@ -11,6 +11,8 @@ import Baander.Desktop.Components
  */
 ReaderFrame {
     id: root
+    // The engine leaves room for the button beside the text.
+    turnMargin: 4
     readonly property string bookId: String(root.params.publicId || "")
     /** The place that the route asked for, or null. */
     property var askedPlace: null
