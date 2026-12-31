@@ -11,6 +11,8 @@ import { useAuthStore } from '@/features/auth/stores/auth-store'
 import { NowPlayingBar } from '@/features/player/components/NowPlayingBar'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { IssueReaderPage } from '@/features/reading/pages/IssueReaderPage'
+import { PublicationPage } from '@/features/reading/pages/PublicationPage'
+import { PublicationsPage } from '@/features/reading/pages/PublicationsPage'
 import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
 import { ReadingMarksPage } from '@/features/reading/pages/ReadingMarksPage'
 import { Toaster } from '@/shared/components/ui/sonner'
@@ -35,6 +37,8 @@ export function Frame() {
           <Route path="/" element={<Link to="/reading/issues/sampleIssue0000000001">Open the issue</Link>} />
           <Route path="/reading" element={<ReadingHomePage />} />
           <Route path="/reading/bookmarks" element={<ReadingMarksPage />} />
+          <Route path="/reading/publications" element={<PublicationsPage />} />
+          <Route path="/reading/publications/:publicationId" element={<PublicationPage />} />
           <Route path="/reading/issues/:issueId" element={<IssueReaderPage />} />
         </Routes>
       </main>

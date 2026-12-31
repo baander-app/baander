@@ -785,6 +785,18 @@ Every client shows shows and episodes in this way. What is not named here is as 
   finished episode of a show with the oldest first.
 - **No podcasts:** the page says how episodes arrive, because Bånder subscribes to no feed.
 
+### Titles of the reading library
+- **Page of a title:** the favorite stands at the end of the row with the name. Below are the order of the
+  issues, the filter "Unread" and "Mark all as read", in one row also at 390px. The years follow the order.
+- **Order and filter:** both stand in the address, and another choice begins at the first page. When the filter
+  leaves nothing, the page says "You have read all issues of this title." with a button that shows all issues.
+- **Mark all as read:** it asks "Mark 48 issues as read?" and adds "You lose your place in 3 of them." only
+  when places are lost. The notice offers Undo for eight seconds, and keeps it for another try when Undo fails.
+  Without unread issues the action is away.
+- **Menu of a title:** Open, the favorite, and "Mark all as read".
+- **Favorites:** they stand first on the home page of Reading and in no other list. A card has no sign for them,
+  as with songs and movies.
+
 ### Reader
 The reader shows the pages of a magazine issue in the main area, on the background of the mood. A page
 is a plain sheet without rounding or shadow. While an issue is open, the player bar is away, and full

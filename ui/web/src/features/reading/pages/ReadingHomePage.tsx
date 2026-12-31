@@ -13,7 +13,7 @@ import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
 import { MAX_QUERY_LENGTH } from '../lib/search-text'
 
 const UNFINISHED = { page: 1, limit: 50 }
-const TITLES = { page: 1, limit: 24 }
+const TITLES = { page: 1, limit: 24, sort: 'loved_desc' } as const
 
 const RowItem = styled.div`
   display: grid;

@@ -1,6 +1,8 @@
+import { useRef, type RefObject } from 'react'
 import { ChevronLeft } from 'lucide-react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import styled from 'styled-components'
+import { FavoriteButton } from '@/features/catalog/components/FavoriteToggle'
 import { isGone } from '@/shared/api-client/answers'
 import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
@@ -8,12 +10,17 @@ import { Page, PageMessage, Section, SectionTitle, TextLink } from '@/shared/com
 import { Pager } from '@/shared/components/pager'
 import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
+import { SortSelect } from '@/shared/components/ui/sort-select'
+import { pageHeading } from '@/shared/hooks/use-corrections'
 import { usePageParam } from '@/shared/hooks/use-page-param'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
-import { usePublication, usePublicationIssues } from '../api/hooks'
-import type { Publication } from '../api/types'
+import { usePublication, usePublicationIssues, usePublicationLove } from '../api/hooks'
+import type { IssueSummary, Publication } from '../api/types'
 import { IssueCard } from '../components/IssueCard'
+import { useFocusAfterRemoval } from '../hooks/use-focus-after-removal'
+import { ISSUE_ORDERS, useIssueChoice } from '../hooks/use-issue-choice'
+import { useReadAll } from '../hooks/use-read-all'
 import { issueCountText } from '../lib/issue-state'
 import { issuesByYear } from '../lib/issue-years'
 import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
@@ -30,6 +37,7 @@ const Header = styled.header`
 /** One line where the counts fit beside the title; on a phone they go below it. */
 const Names = styled.div`
   display: flex;
+  flex: 1;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: var(--space-md);
@@ -50,23 +58,75 @@ const Counts = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
+const Tools = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+`
+
+const Years = styled.div`
+  display: grid;
+  gap: var(--space-xl);
+  min-width: 0;
+`
+
+const NothingUnread = styled.div`
+  display: grid;
+  justify-items: start;
+  gap: var(--space-md);
+`
+
 function counts({ issueCount, unreadCount }: Publication): string {
   return unreadCount > 0 ? `${issueCountText(issueCount)}, ${unreadCount} unread` : issueCountText(issueCount)
 }
 
-function Issues({ publicationId }: { publicationId: string }) {
-  const { page, changePage, beyond } = usePageParam()
-  const issues = usePublicationIssues(publicationId, { page, limit: ISSUES_PER_PAGE })
+function Favorite({ publication }: { publication: Publication }) {
+  return <FavoriteButton size="sm" love={usePublicationLove(publication)} />
+}
 
-  if (issues.isPending) return <LoadingCards label="Loading issues" />
-  if (issues.isLoadingError) return <RetryNotice message="Issues could not be loaded." retry={issues.refetch} />
-  const outside = beyond(issues.data.meta)
-  if (outside) return <Navigate to={outside} replace />
-  if (issues.data.data.length === 0) return <PageMessage>This title has no issues.</PageMessage>
-  const years = issuesByYear(issues.data.data)
+function ReadAllButton({ publication }: { publication: Publication }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const { hasUnread, ask, dialog } = useReadAll(publication, agreed => {
+    const control = agreed ? pageHeading() : button.current
+    control?.focus()
+  })
+  if (!hasUnread) return null
 
   return (
     <>
+      <Button ref={button} variant="ghost" size="sm" onClick={ask}>Mark all as read</Button>
+      {dialog}
+    </>
+  )
+}
+
+interface IssueListProps {
+  issues: readonly IssueSummary[]
+  unreadOnly: boolean
+  onShowAll: () => void
+}
+
+/** An issue that is marked as read goes from the unread ones, and leaves the focus to the next. */
+function IssueList({ issues, unreadOnly, onShowAll }: IssueListProps) {
+  const list = useRef<HTMLDivElement>(null)
+  useFocusAfterRemoval(issues.map(({ publicId }) => publicId), index => {
+    const controls = [...list.current?.querySelectorAll('button') ?? []]
+    const next = controls[index] ?? controls.at(-1)
+    next?.focus()
+  })
+  const years = issuesByYear(issues)
+
+  return (
+    <Years ref={list}>
+      {issues.length === 0 && (unreadOnly
+        ? (
+          <NothingUnread>
+            <PageMessage role="status">You have read all issues of this title.</PageMessage>
+            <Button variant="outline" onClick={onShowAll}>Show all issues</Button>
+          </NothingUnread>
+        )
+        : <PageMessage>This title has no issues.</PageMessage>)}
       {years.map(({ year, issues: ofYear }) => (
         <Section key={year ?? 'none'} aria-label={year === null ? 'Issues without a year' : String(year)}>
           {(year !== null || years.length > 1) && <SectionTitle>{year ?? 'Without a year'}</SectionTitle>}
@@ -75,6 +135,39 @@ function Issues({ publicationId }: { publicationId: string }) {
           </CardGrid>
         </Section>
       ))}
+    </Years>
+  )
+}
+
+interface IssuesProps {
+  publicationId: string
+  /** Gets the focus from the button that ends the filter, and goes with it. */
+  filter: RefObject<HTMLButtonElement | null>
+}
+
+function Issues({ publicationId, filter }: IssuesProps) {
+  const { page, changePage, beyond } = usePageParam()
+  const { order, unreadOnly, asked, showUnreadOnly } = useIssueChoice()
+  const issues = usePublicationIssues(publicationId, { page, limit: ISSUES_PER_PAGE, ...asked })
+
+  function showAll() {
+    showUnreadOnly(false)
+    filter.current?.focus()
+  }
+
+  if (issues.isPending) return <LoadingCards label="Loading issues" />
+  if (issues.isLoadingError) return <RetryNotice message="Issues could not be loaded." retry={issues.refetch} />
+  const outside = beyond(issues.data.meta)
+  if (outside) return <Navigate to={outside} replace />
+
+  return (
+    <>
+      <IssueList
+        key={`${page} ${order} ${unreadOnly}`}
+        issues={issues.data.data}
+        unreadOnly={unreadOnly}
+        onShowAll={showAll}
+      />
       <Pager label="Pages of issues" meta={issues.data.meta} onPage={changePage} />
     </>
   )
@@ -83,6 +176,9 @@ function Issues({ publicationId }: { publicationId: string }) {
 export function PublicationPage() {
   const { publicationId = '' } = useParams<{ publicationId: string }>()
   const publication = usePublication(publicationId)
+  const { order, unreadOnly, chooseOrder, showUnreadOnly } = useIssueChoice()
+  const filter = useRef<HTMLButtonElement>(null)
+  const title = publication.data?.data
 
   if (isGone(publication.error)) {
     return (
@@ -101,16 +197,37 @@ export function PublicationPage() {
             <ChevronLeft size={16} aria-hidden="true" />
           </Link>
         </Button>
-        {publication.data ? (
-          <Names>
-            <Title text={publication.data.data.title} textRole="title" element="h1" />
-            <Counts>{counts(publication.data.data)}</Counts>
-          </Names>
-        ) : publication.isPending ? <Skeleton style={{ width: '14rem', height: '1.875rem' }} /> : null}
+        {title && (
+          <>
+            <Names>
+              <Title text={title.title} textRole="title" element="h1" />
+              <Counts>{counts(title)}</Counts>
+            </Names>
+            <Favorite publication={title} />
+          </>
+        )}
+        {publication.isPending && <Skeleton style={{ width: '14rem', height: '1.875rem' }} />}
       </Header>
       {publication.isLoadingError
         ? <RetryNotice message="This title could not be loaded." retry={publication.refetch} />
-        : <Issues key={publicationId} publicationId={publicationId} />}
+        : (
+          <>
+            <Tools>
+              <SortSelect options={ISSUE_ORDERS} value={order} onChange={chooseOrder} />
+              <Button
+                ref={filter}
+                variant={unreadOnly ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={unreadOnly}
+                onClick={() => showUnreadOnly(!unreadOnly)}
+              >
+                Unread
+              </Button>
+              {title && <ReadAllButton key={publicationId} publication={title} />}
+            </Tools>
+            <Issues key={publicationId} publicationId={publicationId} filter={filter} />
+          </>
+        )}
     </Page>
   )
 }

@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
 import { apiPath } from '@/shared/api-client/api-path'
@@ -6,14 +6,24 @@ import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import type { CorrectIssueRequest, IssueReviewResource, IssueReviewResourceReason } from '@/shared/api-client/gen/endpoints'
 import { saveFile } from '@/shared/utils/save-file'
 import { issueFullName, type NamedIssue } from '../lib/issue-label'
-import { readingKeys, type IssueSearchParams, type PageParams, type PublicationListParams } from '../query-keys'
+import { issueCountText } from '../lib/issue-state'
+import {
+  readingKeys,
+  type IssueListParams,
+  type IssueSearchParams,
+  type PageParams,
+  type PublicationListParams,
+} from '../query-keys'
 import { applyReadingState, invalidateReading } from './reading-cache'
-import type { IssueDetail, IssueSummary, PageSearch, Publication, ReadingState } from './types'
+import type { IssueDetail, IssueSummary, PageSearch, Publication, ReadingState, ReadTogether } from './types'
 
 export type ReviewReason = IssueReviewResourceReason
 export type ReadingReview = IssueReviewResource
 /** What a correction changes: a field that is null is emptied, and one that is left out stays. */
 export type IssueCorrection = CorrectIssueRequest
+
+/** Longer than the default, to leave the time to reach the button. */
+const NOTICE_MS = 8000
 
 export function usePublications(params: PublicationListParams, enabled = true) {
   return useQuery({
@@ -41,7 +51,7 @@ export function usePublication(publicationId: string) {
   })
 }
 
-export function usePublicationIssues(publicationId: string, params: PageParams, enabled = true) {
+export function usePublicationIssues(publicationId: string, params: IssueListParams, enabled = true) {
   return useQuery({
     queryKey: readingKeys.issues(publicationId, params),
     queryFn: async ({ signal }) => {
@@ -130,6 +140,79 @@ export function useMarkIssueRead() {
       toast.error(`Could not mark the issue as ${read ? 'read' : 'unread'}. Try again.`)
     },
   })
+}
+
+/** Marks every unread issue of a title as read. Nothing but its answer leads back, so the notice holds that. */
+export function useReadAllIssues(publicationId: string) {
+  const client = useQueryClient()
+  const undo = useMutation({
+    mutationFn: async (read: ReadTogether) => {
+      const path = apiPath`/api/reading/publications/${publicationId}/read/undo`
+      const response = await AXIOS_INSTANCE.post<ItemResponse<{ issues: number }>>(path, read)
+      return response.data.data
+    },
+    onSuccess: ({ issues }) => {
+      toast(issues === 0
+        ? 'Nothing was left to undo.'
+        : `${issueCountText(issues)} ${issues === 1 ? 'is' : 'are'} unread again`)
+    },
+    onError: (_, read) => {
+      toast.error('Could not mark the issues as unread again.', {
+        duration: NOTICE_MS,
+        action: { label: 'Try again', onClick: () => { undo.mutate(read) } },
+      })
+    },
+    onSettled: () => invalidateReading(client),
+  })
+
+  return useMutation({
+    mutationFn: async () => {
+      const path = apiPath`/api/reading/publications/${publicationId}/read`
+      const response = await AXIOS_INSTANCE.put<ItemResponse<ReadTogether>>(path)
+      return response.data.data
+    },
+    onSuccess: read => {
+      const { issues } = read
+      if (issues === 0) {
+        toast('All issues are read already.')
+        return
+      }
+      toast(`${issueCountText(issues)} ${issues === 1 ? 'was' : 'were'} marked as read`, {
+        duration: NOTICE_MS,
+        action: { label: 'Undo', onClick: () => { undo.mutate(read) } },
+      })
+    },
+    onError: () => {
+      toast.error('Could not mark the issues as read. Try again.')
+    },
+    // Also after a failure: the answer may have been lost on its way, and not the request.
+    onSettled: () => invalidateReading(client),
+  })
+}
+
+/** Whether the member loves a title, which the title says itself, and the way to change it. */
+export function usePublicationLove({ publicId, loved }: Pick<Publication, 'publicId' | 'loved'>) {
+  const client = useQueryClient()
+  const mutationKey = ['love', 'publication', publicId]
+  const isWriting = useIsMutating({ mutationKey }) > 0
+  const write = useMutation({
+    mutationKey,
+    mutationFn: (love: boolean) => {
+      const path = apiPath`/api/user/publications/loved/${publicId}`
+      return love ? AXIOS_INSTANCE.put(path) : AXIOS_INSTANCE.delete(path)
+    },
+    onError: () => {
+      toast.error('Could not update Favorites. Try again.')
+    },
+    onSettled: () => invalidateReading(client),
+  })
+
+  return {
+    loved,
+    label: loved ? 'Remove from Favorites' : 'Add to Favorites',
+    disabled: isWriting,
+    toggle: () => write.mutate(!loved),
+  }
 }
 
 /** Saves the original file. The route takes the client's signed request, which a plain link cannot send. */

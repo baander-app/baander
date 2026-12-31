@@ -1,4 +1,4 @@
-import type { IssueState, IssueSummary, ReadingState } from '../api/types'
+import type { IssueState, IssueSummary, Publication, ReadingState } from '../api/types'
 
 const STATE_LABELS: Record<Exclude<IssueState, 'readable'>, string> = {
   damaged: 'Damaged file',
@@ -29,4 +29,14 @@ export function readingProgress({ reading, pageCount }: Pick<IssueSummary, 'read
 
 export function issueCountText(count: number): string {
   return `${count} ${count === 1 ? 'issue' : 'issues'}`
+}
+
+/** What is asked before all issues of a title are marked as read, and what goes with that, when anything does. */
+export function readAllQuestion({ unreadCount, startedCount }: Pick<Publication, 'unreadCount' | 'startedCount'>) {
+  const lost = unreadCount === 1 ? 'it' : `${startedCount} of them`
+
+  return {
+    question: `Mark ${issueCountText(unreadCount)} as read?`,
+    loss: startedCount === 0 ? undefined : `You lose your place in ${lost}.`,
+  }
 }

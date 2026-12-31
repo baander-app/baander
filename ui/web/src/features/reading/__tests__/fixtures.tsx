@@ -41,6 +41,8 @@ export function aPublication(changes: Partial<Publication> = {}): Publication {
     libraryPublicId: 'newsstand',
     issueCount: 2,
     unreadCount: 2,
+    startedCount: 0,
+    loved: false,
     latestIssue: anIssueOf('2026-12-17'),
     ...changes,
   }

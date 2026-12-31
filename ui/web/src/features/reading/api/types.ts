@@ -10,6 +10,7 @@ import type {
   MatchingIssueResource,
   MatchingPageResource,
   PageMarkResource,
+  PublicationReadResource,
   PublicationResource,
   ReadingStateResource,
 } from '@/shared/api-client/gen/endpoints'
@@ -21,6 +22,8 @@ export type ReadingState = ReadingStateResource
 export type IssueSummary = IssueSummaryResource
 export type IssueCopy = IssueCopyResource
 export type Publication = PublicationResource
+/** The issues of a title that were marked as read together. */
+export type ReadTogether = PublicationReadResource
 /** Another issue of the same title. */
 export type NeighbourIssue = IssueNeighbourResource
 export type HighlightColor = HighlightRequestColor
