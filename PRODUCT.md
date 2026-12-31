@@ -87,8 +87,8 @@ found; catalog work may still be running.
   complete. Concerts do not work yet.
 - **Magazines and newspapers** in PDF files and **comics** in CBZ, CBR, CB7 and CBT files are
   read in the web app, the desktop app and the Android app on phones and tablets.
-- **EPUB books** without copy protection are read in the web app, in the design of their
-  publisher. The desktop app and the Android app do not show them yet.
+- **EPUB books** without copy protection are read in the design of their publisher, in the
+  web app, the desktop app and the Android app on phones and tablets.
 - **Audiobooks** play in the web app, the desktop app and the Android app on phones and
   tablets, with chapters, speed and a sleep timer.
 - **Podcasts** play from episodes on the disk, in the same apps. Bånder does not subscribe

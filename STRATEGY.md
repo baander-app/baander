@@ -86,7 +86,7 @@ Music and movies are the main browser workflows; other media categories have inc
 |------------|--------|
 | Magazines, newspapers and comics | PDF, CBZ, CBR, CB7 and CBT files as titles and issues, with a reader in the web app, the desktop app and the Android app on phones and tablets |
 | Audiobooks | Files on the disk as books with chapters, in the web app, the desktop app and the Android app on phones and tablets |
-| eBooks | EPUB files without copy protection, with a reader in the web app; the desktop app and the Android app follow |
+| eBooks | EPUB files without copy protection, with a reader in the web app, the desktop app and the Android app on phones and tablets |
 | Concerts | Placeholder page; the movie and concert code is groundwork kept correct for this |
 | Podcasts | Episodes on the disk as shows, in the web app, the desktop app and the Android app on phones and tablets; no subscriptions to feeds |
 

@@ -102,13 +102,13 @@ names it understands.
 
 ### Read books
 
-Give a library a folder of EPUB books without copy protection. The web app shows them in
-the design of their publisher, page by page or scrolling, with the text as large as you
-like. Your place, bookmarks, highlights and notes stay at their words when the size
-changes, and follow you to the next browser. Scripts in a book never run, and a book
-loads nothing from the internet. The desktop app and the Android app do not show books
-yet. The [guide to books](docs-book/part-1-operator-guide/media/books.md) explains where
-titles, authors and series come from.
+Give a library a folder of EPUB books without copy protection. The web app, the
+desktop app and the Android app show them in the design of their publisher, page by page
+or scrolling, with the text as large as you like. Your place, bookmarks, highlights and
+notes stay at their words when the size changes, and follow you to the next device.
+Scripts in a book never run, and a book loads nothing from the internet. The
+[guide to books](docs-book/part-1-operator-guide/media/books.md) explains where titles,
+authors and series come from.
 
 ### Listen to audiobooks
 
