@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Transcode\Application\Port\Pdf;
+namespace App\Transcode\Application\Port\Document;
 
 use RuntimeException;
 

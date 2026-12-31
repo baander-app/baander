@@ -10,8 +10,9 @@ use App\Shared\Domain\Model\Uuid;
 final readonly class IssueContents
 {
     /**
-     * @param list<array{float, float}> $pageSizes width and height of each page in points
+     * @param list<array{float, float}> $pageSizes width and height of each page, in points or in the pixels of a comic
      * @param bool                      $fullyRead whether the programs came to an end with the text and the cover too
+     * @param StatedIssue|null          $stated    what the file says of itself
      */
     public function __construct(
         public CopyCondition $condition,
@@ -20,6 +21,7 @@ final readonly class IssueContents
         public ?CoverFingerprint $cover = null,
         public ?Uuid $coverImageId = null,
         public bool $fullyRead = false,
+        public ?StatedIssue $stated = null,
     ) {
     }
 

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Transcode;
 
 use App\Tests\Fixtures\Pdf\SamplePdf;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
-use App\Transcode\Application\Port\Pdf\PdfPageSize;
-use App\Transcode\Application\Port\Pdf\PdfPageWords;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PageSize;
+use App\Transcode\Application\Port\Document\PdfPageWords;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use GdImage;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -47,8 +47,8 @@ final class PopplerDocumentTest extends TestCase
         $text = $documents->text($path, 3);
         $cover = $documents->cover($path, 1600);
 
-        self::assertSame([PdfOutcome::Done, PdfOutcome::Done, PdfOutcome::Done], [$pages->outcome, $text->outcome, $cover->outcome]);
-        self::assertEquals(array_fill(0, 3, new PdfPageSize(595.0, 842.0)), $pages->sizes);
+        self::assertSame([DocumentOutcome::Done, DocumentOutcome::Done, DocumentOutcome::Done], [$pages->outcome, $text->outcome, $cover->outcome]);
+        self::assertEquals(array_fill(0, 3, new PageSize(595.0, 842.0)), $pages->sizes);
         self::assertSame(self::TEXTS, $text->pages);
         self::assertSame([1600, 2265, IMAGETYPE_JPEG], array_slice((array) getimagesizefromstring($cover->jpeg), 0, 3));
     }
@@ -68,7 +68,7 @@ final class PopplerDocumentTest extends TestCase
     {
         $path = $this->pdf(SamplePdf::document(['alpha'], 'autumn', '/CropBox [35 0 595 421] /Rotate 90'));
 
-        self::assertEquals([new PdfPageSize(421.0, 560.0)], new PopplerDocument()->pages($path)->sizes);
+        self::assertEquals([new PageSize(421.0, 560.0)], new PopplerDocument()->pages($path)->sizes);
         $cover = getimagesizefromstring(new PopplerDocument()->cover($path, 1600)->jpeg);
         self::assertSame([1600, 2129], array_slice((array) $cover, 0, 2));
     }
@@ -147,7 +147,7 @@ final class PopplerDocumentTest extends TestCase
 
         $read = new PopplerDocument()->recognize($path, 1);
 
-        self::assertSame(PdfOutcome::Done, $read->outcome);
+        self::assertSame(DocumentOutcome::Done, $read->outcome);
         $stored = array_column($this->words($path, 1, 1)[1], null, 'text');
         self::assertEqualsCanonicalizing(['Venstre', 'spalte', 'Rødgrød', 'Anden', 'kolonne', 'fløde'], array_column($read->words, 'text'));
         foreach ($read->words as $word) {
@@ -159,24 +159,24 @@ final class PopplerDocumentTest extends TestCase
     }
 
     /** Two meters square, which are 15,748 pixels a side at 200 dots per inch; a strip on which Tesseract fails; and sides whose product is zero. */
-    #[TestWith(['5669 5669', PdfOutcome::Done])]
-    #[TestWith(['1 100000', PdfOutcome::LimitReached])]
+    #[TestWith(['5669 5669', DocumentOutcome::Done])]
+    #[TestWith(['1 100000', DocumentOutcome::LimitReached])]
     #[TestWith(['0.'.self::ZEROS.'1 0.'.self::ZEROS.'1', null])]
-    public function testAPageOfAnUnusualSizeEndsWithinTheLimits(string $size, ?PdfOutcome $expected): void
+    public function testAPageOfAnUnusualSizeEndsWithinTheLimits(string $size, ?DocumentOutcome $expected): void
     {
         $path = $this->pdf(SamplePdf::placed([['Venstre', 60, 700, [0.0, 0.0, 0.0]]], '/MediaBox [0 0 ' . $size . ']'));
 
         $outcome = new PopplerDocument()->recognize($path, 1)->outcome;
 
-        self::assertContains($outcome, $expected === null ? [PdfOutcome::Done, PdfOutcome::Damaged, PdfOutcome::LimitReached] : [$expected]);
+        self::assertContains($outcome, $expected === null ? [DocumentOutcome::Done, DocumentOutcome::Damaged, DocumentOutcome::LimitReached] : [$expected]);
     }
 
     public function testAPageWithoutWordsHasNoneAndAMissingPageIsDamaged(): void
     {
         $path = $this->pdf(SamplePdf::document(['', 'alpha'], 'autumn'));
 
-        self::assertEquals(new PdfPageWords(PdfOutcome::Done), new PopplerDocument()->recognize($path, 1));
-        self::assertSame(PdfOutcome::Damaged, new PopplerDocument()->recognize($path, 3)->outcome);
+        self::assertEquals(new PdfPageWords(DocumentOutcome::Done), new PopplerDocument()->recognize($path, 1));
+        self::assertSame(DocumentOutcome::Damaged, new PopplerDocument()->recognize($path, 3)->outcome);
     }
 
     public function testAPageKeepsItsPlaceWhenAFontMapsAGlyphToAFormFeedOrNul(): void
@@ -196,7 +196,7 @@ final class PopplerDocumentTest extends TestCase
     }
 
     #[DataProvider('unreadable')]
-    public function testAnUnreadableDocumentAnswersItsReason(PdfOutcome $expected, string $document): void
+    public function testAnUnreadableDocumentAnswersItsReason(DocumentOutcome $expected, string $document): void
     {
         $path = $this->pdf($document);
         $documents = new PopplerDocument();
@@ -208,13 +208,13 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame($expected, $documents->words($path, 1, 1, $this->folder . '/pages', static fn (): bool => true, static fn () => self::fail('No page has words.')));
     }
 
-    /** @return iterable<string, array{PdfOutcome, string}> */
+    /** @return iterable<string, array{DocumentOutcome, string}> */
     public static function unreadable(): iterable
     {
-        yield 'the first half of a file' => [PdfOutcome::Damaged, SamplePdf::truncated(self::TEXTS)];
-        yield 'an empty file' => [PdfOutcome::Damaged, ''];
-        yield 'a password' => [PdfOutcome::Encrypted, SamplePdf::encrypted(self::TEXTS, 'winter')];
-        yield 'a rights manager' => [PdfOutcome::Encrypted, str_replace('/Filter /Standard', '/Filter /EBX_HANDLER', SamplePdf::encrypted(self::TEXTS, 'winter'))];
+        yield 'the first half of a file' => [DocumentOutcome::Damaged, SamplePdf::truncated(self::TEXTS)];
+        yield 'an empty file' => [DocumentOutcome::Damaged, ''];
+        yield 'a password' => [DocumentOutcome::Encrypted, SamplePdf::encrypted(self::TEXTS, 'winter')];
+        yield 'a rights manager' => [DocumentOutcome::Encrypted, str_replace('/Filter /Standard', '/Filter /EBX_HANDLER', SamplePdf::encrypted(self::TEXTS, 'winter'))];
     }
 
     public function testADocumentThatOnlyForbidsChangesOpens(): void
@@ -228,14 +228,14 @@ final class PopplerDocumentTest extends TestCase
         $tall = $this->pdf(SamplePdf::document(['alpha', 'bravo'], null, '/MediaBox [0 0 100 14400]'));
         $drawn = [];
 
-        self::assertSame(PdfOutcome::LimitReached, $documents->cover($tall, 1600)->outcome);
-        self::assertSame(PdfOutcome::LimitReached, $documents->draw($tall, 1, 2, 1600, $this->folder . '/pages', static function (array $pages) use (&$drawn): bool {
+        self::assertSame(DocumentOutcome::LimitReached, $documents->cover($tall, 1600)->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $documents->draw($tall, 1, 2, 1600, $this->folder . '/pages', static function (array $pages) use (&$drawn): bool {
             $drawn += $pages;
 
             return true;
         }));
         self::assertSame([], $drawn);
-        self::assertSame(PdfOutcome::Done, $documents->cover($this->pdf(SamplePdf::document(self::TEXTS)), 1600)->outcome);
+        self::assertSame(DocumentOutcome::Done, $documents->cover($this->pdf(SamplePdf::document(self::TEXTS)), 1600)->outcome);
     }
 
     public function testACoverThatWouldNotFitInTheHeapOnceDecodedReachesTheLimit(): void
@@ -245,7 +245,7 @@ final class PopplerDocumentTest extends TestCase
 
         $cover = new PopplerDocument()->cover($tall, 1200);
 
-        self::assertSame([PdfOutcome::LimitReached, 0], [$cover->outcome, strlen($cover->jpeg)]);
+        self::assertSame([DocumentOutcome::LimitReached, 0], [$cover->outcome, strlen($cover->jpeg)]);
     }
 
     public function testAPageWithTooManyPixelsIsNotHandedOverAsAPicture(): void
@@ -260,7 +260,7 @@ final class PopplerDocumentTest extends TestCase
             return true;
         });
 
-        self::assertSame([PdfOutcome::LimitReached, []], [$outcome, $drawn]);
+        self::assertSame([DocumentOutcome::LimitReached, []], [$outcome, $drawn]);
     }
 
     public function testARunPastItsTimeReachesTheLimitAndKeepsThePagesItFinished(): void
@@ -274,7 +274,7 @@ final class PopplerDocumentTest extends TestCase
             return true;
         });
 
-        self::assertSame(PdfOutcome::LimitReached, $outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $outcome);
         self::assertNotSame([], $drawn);
         self::assertLessThan(200, count($drawn));
     }
@@ -294,7 +294,7 @@ final class PopplerDocumentTest extends TestCase
             return true;
         });
 
-        self::assertSame(PdfOutcome::Done, $outcome);
+        self::assertSame(DocumentOutcome::Done, $outcome);
         self::assertSame(range(9, 28), array_merge(...$batches));
         self::assertGreaterThan(1, array_filter($batches) |> count(...));
     }
@@ -343,7 +343,7 @@ final class PopplerDocumentTest extends TestCase
         $outcome = new PopplerDocument()->words($path, $first, $last, $this->folder . '/pages', static fn (): bool => true, static function (int $page, array $words) use (&$pages): void {
             $pages[$page] = $words;
         });
-        self::assertSame(PdfOutcome::Done, $outcome);
+        self::assertSame(DocumentOutcome::Done, $outcome);
 
         return $pages;
     }

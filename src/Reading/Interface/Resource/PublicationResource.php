@@ -10,11 +10,12 @@ use App\Shared\Interface\Resource\AbstractResource;
 use OpenApi\Spec as OA;
 
 #[OA\Schema(
-    description: 'A magazine, a newspaper or another title with its issues',
+    description: 'A magazine, a newspaper, a comic or another title with its issues',
     type: 'object',
     properties: [
         'publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
         'title' => new OA\Schema(type: 'string'),
+        'rightToLeft' => new OA\Schema(type: 'boolean', description: 'Whether the title is read from right to left'),
         'libraryPublicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
         'issueCount' => new OA\Schema(type: 'integer', minimum: 0),
         'unreadCount' => new OA\Schema(type: 'integer', minimum: 0),
@@ -22,7 +23,7 @@ use OpenApi\Spec as OA;
         'loved' => new OA\Schema(type: 'boolean', description: 'Whether the member loves the title'),
         'latestIssue' => new OA\Schema(ref: IssueSummaryResource::class, nullable: true),
     ],
-    required: ['publicId', 'title', 'libraryPublicId', 'issueCount', 'unreadCount', 'startedCount', 'loved', 'latestIssue'],
+    required: ['publicId', 'title', 'rightToLeft', 'libraryPublicId', 'issueCount', 'unreadCount', 'startedCount', 'loved', 'latestIssue'],
     component: 'PublicationResource',
 )]
 final class PublicationResource extends AbstractResource
@@ -37,6 +38,7 @@ final class PublicationResource extends AbstractResource
         return [
             'publicId' => $source->publicId,
             'title' => $source->title,
+            'rightToLeft' => $source->isRightToLeft,
             'libraryPublicId' => $source->libraryPublicId,
             'issueCount' => $source->issueCount,
             'unreadCount' => $source->unreadCount,

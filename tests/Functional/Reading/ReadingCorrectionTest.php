@@ -9,6 +9,7 @@ use App\Library\Domain\Model\Library;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Reading\Domain\ValueObject\StatedIssue;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Tests\Functional\TestCase;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -60,20 +61,79 @@ final class ReadingCorrectionTest extends TestCase
         self::assertSame('Sample Week', $this->publications()->findByTitleKey($this->library->getId(), $this->weekly->getTitleKey())?->getTitle(), 'Files with the old name still belong to it.');
     }
 
+    public function testSettingTheDirectionOfATitle(): void
+    {
+        $id = $this->weekly->getState()->publicId->toString();
+        $path = '/api/admin/reading/publications/' . $id;
+
+        $turned = $this->send('PATCH', $path, $this->administrator, ['rightToLeft' => true]);
+        self::assertSame(['Sample Weekly', true], [$turned['title'], $turned['rightToLeft']]);
+        $state = $this->publications()->find($this->weekly->getId())?->getState();
+        self::assertSame([false, true], [$state?->titleLocked, $state?->directionLocked]);
+        self::assertSame(['Prøveugen', false], array_values(array_intersect_key($this->send('PATCH', $path, $this->administrator, ['title' => 'Prøveugen', 'rightToLeft' => false]), ['title' => 0, 'rightToLeft' => 0])));
+        foreach ([['title' => null], ['rightToLeft' => 'yes'], ['title' => ' ', 'rightToLeft' => true]] as $body) {
+            self::assertSame(422, $this->authenticatedRequest('PATCH', $path, $this->administrator, $body)->getStatusCode(), json_encode($body, JSON_THROW_ON_ERROR));
+        }
+
+        self::assertTrue($this->json('app:reading:publication:rename', ['publication' => $id, '--right-to-left' => true])['rightToLeft']);
+        $console = $this->console('app:reading:publication:rename', ['publication' => $id, 'title' => 'Sample Week', '--left-to-right' => true]);
+        self::assertStringContainsString('"Sample Week" is now read from left to right.', $console->getDisplay());
+        self::assertSame(Command::INVALID, $this->console('app:reading:publication:rename', ['publication' => $id])->getStatusCode());
+        self::assertSame(Command::INVALID, $this->console('app:reading:publication:rename', ['publication' => $id, '--left-to-right' => true, '--right-to-left' => true])->getStatusCode());
+    }
+
+    public function testNamingTheStoryOfAComic(): void
+    {
+        $comic = $this->issue($this->publication($this->library, 'Sofus'), 'Sofus 05 - Den blå lygte (1979).cbz');
+        $path = '/api/admin/reading/issues/' . $this->id($comic);
+        $designation = ['date' => null, 'week' => null, 'number' => 6, 'year' => 1979, 'name' => 'Den blå lygte'];
+
+        self::assertSame($designation, $this->send('PATCH', $path, $this->administrator, ['number' => 6])['designation'], 'The name stays.');
+        self::assertSame([...$designation, 'name' => 'Tors brudefærd'], $this->send('PATCH', $path, $this->administrator, ['name' => ' Tors brudefærd '])['designation']);
+        self::assertSame('Tors brudefærd', $this->publications()->findIssue($comic->getId())?->getDesignation()->name);
+        self::assertSame('Ulven er løs', $this->json('app:reading:issue:correct', ['issue' => $this->id($comic), '--name' => 'Ulven er løs'])['designation']['name']);
+        $table = $this->console('app:reading:list', ['--issue' => $this->id($comic)])->getDisplay();
+        self::assertMatchesRegularExpression('/Issue\s+no\. 6 of 1979, Ulven er løs/', $table);
+        self::assertMatchesRegularExpression('/Kind\s+comic/', $table);
+        self::assertNull($this->send('PATCH', $path, $this->administrator, ['name' => null])['designation']['name']);
+        foreach ([['name' => ' '], ['name' => "\u{3000}\u{2003}"], ['name' => "Tors\0hat"], ['name' => str_repeat('a', 501)], ['name' => 5]] as $body) {
+            self::assertSame(422, $this->authenticatedRequest('PATCH', $path, $this->administrator, $body)->getStatusCode(), json_encode($body, JSON_THROW_ON_ERROR));
+        }
+        self::assertSame(Command::INVALID, $this->console('app:reading:issue:correct', ['issue' => $this->id($comic), '--name' => "\u{3000}"])->getStatusCode());
+    }
+
+    public function testATitleNeedsAVisibleNameWithoutControlCharacters(): void
+    {
+        foreach (["\u{3000}\u{2003}", "\u{200B}", "Sample\0Tales"] as $title) {
+            $rename = $this->authenticatedRequest('PATCH', '/api/admin/reading/publications/' . $this->weekly->getState()->publicId->toString(), $this->administrator, ['title' => $title]);
+            $move = $this->authenticatedRequest('PATCH', '/api/admin/reading/issues/' . $this->id($this->issue), $this->administrator, ['newPublicationTitle' => $title]);
+            self::assertSame([422, 422], [$rename->getStatusCode(), $move->getStatusCode()], json_encode($title, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function testAMovedComicTurnsItsNewTitle(): void
+    {
+        $manga = $this->issue($this->publication($this->library, 'Smaple Tales'), 'Smaple Tales v01.cbz', stated: new StatedIssue(rightToLeft: true));
+
+        $moved = $this->send('PATCH', '/api/admin/reading/issues/' . $this->id($manga), $this->administrator, ['newPublicationTitle' => 'Sample Tales']);
+
+        self::assertSame(['Sample Tales', true], [$moved['publication']['title'], $moved['publication']['rightToLeft']]);
+    }
+
     public function testCorrectingADesignationChangesTheGivenFieldsOnly(): void
     {
         $path = '/api/admin/reading/issues/' . $this->id($this->issue);
 
         self::assertSame(
-            ['date' => '2026-12-19', 'week' => 52, 'number' => null, 'year' => 2026],
+            ['date' => '2026-12-19', 'week' => 52, 'number' => null, 'year' => 2026, 'name' => null],
             $this->send('PATCH', $path, $this->administrator, ['date' => '2026-12-19'])['designation'],
         );
         self::assertSame(
-            ['date' => '2026-12', 'week' => null, 'number' => 398, 'year' => 2026],
+            ['date' => '2026-12', 'week' => null, 'number' => 398, 'year' => 2026, 'name' => null],
             $this->send('PATCH', $path, $this->administrator, ['date' => '2026-12', 'week' => null, 'number' => 398, 'year' => null])['designation'],
         );
         self::assertSame(
-            ['date' => null, 'week' => 51, 'number' => 398, 'year' => 2026],
+            ['date' => null, 'week' => 51, 'number' => 398, 'year' => 2026, 'name' => null],
             $this->json('app:reading:issue:correct', ['issue' => $this->id($this->issue), '--week' => '51', '--year' => '2026', '--date' => ''])['designation'],
         );
         foreach ([['week' => 54], ['date' => '2026-02-30'], ['date' => 'soon'], ['number' => -1], ['year' => 26], ['week' => '51'], ['year' => null]] as $body) {
@@ -123,7 +183,7 @@ final class ReadingCorrectionTest extends TestCase
 
         $answer = $this->send('POST', '/api/admin/reading/issues/' . $this->id($this->issue) . '/join', $this->administrator, ['issue' => $this->id($joined)]);
 
-        self::assertSame(['date' => '2026-12-19', 'week' => 52, 'number' => null, 'year' => 2026], $answer['designation']);
+        self::assertSame(['date' => '2026-12-19', 'week' => 52, 'number' => null, 'year' => 2026, 'name' => null], $answer['designation']);
         self::assertCount(2, $answer['copies']);
         self::assertNull($this->publications()->findIssue($joined->getId()));
         self::assertSame(
@@ -145,7 +205,7 @@ final class ReadingCorrectionTest extends TestCase
         self::assertSame(Command::INVALID, $console->getStatusCode(), 'It asks first.');
         $answer = $this->json('app:reading:issue:join', ['issue' => $this->id($this->issue), 'joined' => $this->id($joined), '--force' => true]);
 
-        self::assertSame(['date' => null, 'week' => 51, 'number' => null, 'year' => 2026], $answer['designation']);
+        self::assertSame(['date' => null, 'week' => 51, 'number' => null, 'year' => 2026, 'name' => null], $answer['designation']);
     }
 
     public function testIssuesThatCannotBeJoined(): void
@@ -155,6 +215,9 @@ final class ReadingCorrectionTest extends TestCase
 
         self::assertSame(422, $this->authenticatedRequest('POST', $path, $this->administrator, ['issue' => $this->id($this->issue)])->getStatusCode());
         self::assertSame(422, $this->authenticatedRequest('POST', $path, $this->administrator, ['issue' => $this->id($foreign)])->getStatusCode());
+        $comic = $this->issue($this->weekly, 'Sample Weekly 52 (2026).cbz');
+        $refusal = $this->assertJsonResponse($this->authenticatedRequest('POST', $path, $this->administrator, ['issue' => $this->id($comic)]), 422);
+        self::assertStringContainsString('A comic and a magazine cannot be one issue.', json_encode($refusal, JSON_THROW_ON_ERROR));
         self::assertSame(422, $this->authenticatedRequest('POST', $path, $this->administrator, ['issue' => ''])->getStatusCode());
         self::assertSame(404, $this->authenticatedRequest('POST', $path, $this->administrator, ['issue' => str_repeat('a', 21)])->getStatusCode());
         self::assertSame(Command::FAILURE, $this->console('app:reading:issue:join', ['issue' => $this->id($this->issue), 'joined' => str_repeat('a', 21), '--force' => true])->getStatusCode());
@@ -169,13 +232,24 @@ final class ReadingCorrectionTest extends TestCase
 
         self::assertNotSame($this->id($this->issue), $separated['publicId']);
         self::assertSame('Sample Weekly', $separated['publication']['title']);
-        self::assertSame(['date' => '2026-12-19', 'week' => null, 'number' => null, 'year' => 2026], $separated['designation']);
+        self::assertSame(['date' => '2026-12-19', 'week' => null, 'number' => null, 'year' => 2026, 'name' => null], $separated['designation']);
         self::assertSame([$wrong->getPublicId()->toString()], array_column($separated['copies'], 'publicId'));
 
         $last = $this->publications()->findCopiesOfIssue($this->issue->getId())[0]->getPublicId()->toString();
         self::assertSame(409, $this->authenticatedRequest('POST', $path, $this->administrator, ['copy' => $last])->getStatusCode());
         self::assertSame(404, $this->authenticatedRequest('POST', $path, $this->administrator, ['copy' => $wrong->getPublicId()->toString()])->getStatusCode(), 'It belongs to another issue now.');
         self::assertSame(Command::FAILURE, $this->console('app:reading:issue:separate', ['issue' => $this->id($this->issue), 'copy' => $last])->getStatusCode());
+    }
+
+    public function testASeparatedFileKeepsTheKindAndWhatItSaysOfItself(): void
+    {
+        $comic = $this->issue($this->publication($this->library, 'Sample Tales'), 'Sample Tales 012.cbz');
+        $wrong = $this->copy($comic, 'smpl013.cbz', stated: new StatedIssue('Sample Tales', '13', name: 'The Return'));
+
+        $separated = $this->send('POST', '/api/admin/reading/issues/' . $this->id($comic) . '/separate', $this->administrator, ['copy' => $wrong->getPublicId()->toString()]);
+
+        self::assertSame('comic', $separated['kind']);
+        self::assertSame(['date' => null, 'week' => null, 'number' => 13, 'year' => null, 'name' => 'The Return'], $separated['designation']);
     }
 
     public function testTheReviewListsFilesThatNeedALook(): void
@@ -185,6 +259,9 @@ final class ReadingCorrectionTest extends TestCase
         $this->connection()->executeStatement("UPDATE issue_copies SET condition = 'damaged', page_count = 0, page_sizes = '[]' WHERE id = ?", [$damaged->getId()->toString()]);
         $gone = $this->issue($this->publication($this->library, 'Lost Title'), 'Lost.pdf');
         $this->removeFilesOf($gone);
+        $tales = $this->publication($this->library, 'Sample Tales');
+        $this->issue($tales, 'Collected Tales.cbz');
+        $this->issue($tales, 'a.cbz', stated: new StatedIssue('Sample Tales', name: 'The Return'));
         $half = $this->issue($this->publication($this->library, 'Half Weekly'), 'Half.Weekly.Week.51.2026.pdf');
         $this->connection()->executeStatement('UPDATE issue_copies SET fully_read = FALSE WHERE issue_id = ?', [$half->getId()->toString()]);
 
@@ -193,6 +270,7 @@ final class ReadingCorrectionTest extends TestCase
         self::assertSame([
             ['Collected Essays.pdf', 'no_issue_in_name', 'readable'],
             ['Half.Weekly.Week.51.2026.pdf', 'incomplete', 'readable'],
+            ['Collected Tales.cbz', 'no_issue_in_name', 'readable'],
             ['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged'],
         ], $reviews);
         self::assertSame($reviews, $this->reviews($this->json('app:reading:review', ['--limit' => '100'])));
@@ -206,7 +284,7 @@ final class ReadingCorrectionTest extends TestCase
         $confirmed = $this->issue($this->publication($this->library, 'More Essays'), 'More Essays.pdf');
         $this->json('app:reading:issue:correct', ['issue' => $this->id($confirmed), '--none' => true]);
         self::assertSame(
-            [['Half.Weekly.Week.51.2026.pdf', 'incomplete', 'readable'], ['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged']],
+            [['Half.Weekly.Week.51.2026.pdf', 'incomplete', 'readable'], ['Collected Tales.cbz', 'no_issue_in_name', 'readable'], ['Sample.Weekly.Week.52.2026.pdf', 'damaged', 'damaged']],
             $this->reviews($this->read('/api/admin/reading/review?limit=100', $this->administrator)),
             'An administrator confirmed that the files have no issue.',
         );

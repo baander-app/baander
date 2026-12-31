@@ -14,7 +14,7 @@ use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Service\WorkRounds;
 use App\Shared\Domain\Model\Uuid;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -103,9 +103,9 @@ final readonly class RecognizePagesTurnHandler
         return match ($outcome) {
             // Of a folder that is away, every file is, and the other libraries need not wait for it.
             null => $this->passOver($of, $failures),
-            PdfOutcome::ConfinementUnavailable => $this->giveUp('This server cannot confine the program that recognizes words, so it recognizes none.'),
-            PdfOutcome::LimitReached => $this->afterLimit($of, $failures),
-            PdfOutcome::Done, PdfOutcome::Damaged, PdfOutcome::Encrypted => 0,
+            DocumentOutcome::ConfinementUnavailable => $this->giveUp('This server cannot confine the program that recognizes words, so it recognizes none.'),
+            DocumentOutcome::LimitReached => $this->afterLimit($of, $failures),
+            DocumentOutcome::Done, DocumentOutcome::Damaged, DocumentOutcome::Encrypted => 0,
         };
     }
 

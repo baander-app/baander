@@ -84,7 +84,7 @@ final class ReadingRescanTest extends TestCase
         $this->scanAndImport();
 
         self::assertSame($issue['publicId'], $this->onlyIssue()['publicId']);
-        self::assertSame(['date' => '2026-12-24', 'week' => null, 'number' => null, 'year' => 2026], $this->onlyIssue()['designation']);
+        self::assertSame(['date' => '2026-12-24', 'week' => null, 'number' => null, 'year' => 2026, 'name' => null], $this->onlyIssue()['designation']);
         self::assertSame('Prøveugen', $this->onlyIssue()['publication']['title']);
     }
 

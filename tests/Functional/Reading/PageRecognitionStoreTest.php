@@ -75,6 +75,15 @@ final class PageRecognitionStoreTest extends TestCase
         self::assertSame([['larger.pdf', 1], ['better.pdf', 1]], $this->keepAll('fundet'));
     }
 
+    public function testAComicNeverWaits(): void
+    {
+        $copy = $this->copyOf($this->issue($this->publication($this->library(), 'Sample Tales'), 'Sample Tales 012 (2019).cbz', pages: 22));
+
+        self::assertNull($this->store()->next());
+        self::assertNull($this->store()->next($copy->getId()));
+        self::assertSame(['waitingIssues' => 0, 'putOffIssues' => 0, 'recognizedPages' => 0], $this->store()->progress());
+    }
+
     public function testAFileThatAScanFoundChangedWaitsForItsImport(): void
     {
         $this->issue($this->publication($this->library(), 'Sample Weekly'), 'Sample.Weekly.Week.52.2026.pdf', pages: 1);

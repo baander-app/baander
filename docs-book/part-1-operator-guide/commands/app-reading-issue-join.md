@@ -32,9 +32,9 @@ make exec cmd="php bin/console app:reading:issue:join keptIssuePublicId0001 join
 
 On a terminal the command names both issues and asks before it joins them. Files on disk stay as they are, and a rescan keeps the files together.
 
-The issue that stays takes the date, week and number that the names of the added files say, where it has none, unless an administrator corrected it. A correction of the removed issue is lost. When a member has read both issues, the later page stays, and the issue counts as read if the member finished either. Bookmarks are all kept: where a member has one on the same page of both issues, one bookmark stays with both notes.
+The issue that stays takes the date, week, number and name that the added files say, where it has none, unless an administrator corrected it. A correction of the removed issue is lost. When a member has read both issues, the later page stays, and the issue counts as read if the member finished either. Bookmarks are all kept: where a member has one on the same page of both issues, one bookmark stays with both notes.
 
-Both issues must be in one library. [app:reading:issue:separate](app-reading-issue-separate.md) takes a file out again, but the reading positions and bookmarks stay where the join put them.
+Both issues must be in one library, and a comic cannot join a magazine. [app:reading:issue:separate](app-reading-issue-separate.md) takes a file out again, but the reading positions and bookmarks stay where the join put them.
 
 ## Exit codes
 
@@ -42,4 +42,4 @@ Both issues must be in one library. [app:reading:issue:separate](app-reading-iss
 |------|---------|
 | 0 | The issues were joined |
 | 1 | No issue has one of the public IDs, or the operator declined |
-| 2 | A public ID is malformed, both name one issue, the issues are in different libraries, or no terminal is attached and `--force` was not given |
+| 2 | A public ID is malformed, both name one issue, the issues are in different libraries, one is a comic and the other a magazine, or no terminal is attached and `--force` was not given |

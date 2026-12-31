@@ -1,6 +1,6 @@
 # Reading
 
-A reading library is a folder of PDF magazines, newspapers and other documents. Bånder sorts the files into titles and issues by their names, and members read them in the apps under **Reading**, which appears once they can open such a library. The page a member stopped at follows them from device to device. Bånder never writes to the folder.
+A reading library is a folder of PDF magazines, newspapers and other documents, and of comics. Bånder sorts the files into titles and issues by their names, and members read them in the apps under **Reading**, which appears once they can open such a library. The page a member stopped at follows them from device to device. Bånder never writes to the folder.
 
 ## Set up a library
 
@@ -11,11 +11,13 @@ dc exec web php bin/console app:library:create 'Magazines' /media/magazines publ
 dc exec web php bin/console app:library:scan magazines
 ```
 
-The scan finds every `.pdf` file below the folder, in subfolders too. The import that follows reads the pages, the text and the cover of each file, which takes seconds for a large one, so the issues of a full folder appear one batch after another. Members other than administrators see the library once you [grant them access](../commands/app-library-member-grant.md).
+The scan finds every `.pdf`, `.cbz`, `.cbr`, `.cb7` and `.cbt` file below the folder, in subfolders too. The last four are [comics](#comics). A file whose contents are not what its name says, such as a PDF that is named `.cbz`, is left out, and the server's log names it.
+
+The import that follows reads the pages, the text and the cover of each file, which takes seconds for a large one, so the issues of a full folder appear one batch after another. Members other than administrators see the library once you [grant them access](../commands/app-library-member-grant.md).
 
 ## File names
 
-The title and the issue come from the file name; folders do not matter. A name starts with the title and ends with what names the issue. Dots, spaces, underscores and hyphens may separate the words.
+The title and the issue of a PDF come from the file name; folders do not matter. [Comics](#comics) have rules of their own. A name starts with the title and ends with what names the issue. Dots, spaces, underscores and hyphens may separate the words.
 
 | Part | Examples | Understood as |
 |------|----------|---------------|
@@ -32,11 +34,46 @@ The title and the issue come from the file name; folders do not matter. A name s
 
 A PDF without such a part, such as `Collected Essays.pdf`, becomes a title with one issue.
 
-Issues are listed newest first. A week counts from its Monday and a month from its first day. A number between 13 and 53 with a year is taken for the week of that number; any other number follows the dated issues of its year, and a number without a year follows all dated issues.
+The issues of a magazine are listed newest first. A week counts from its Monday and a month from its first day. A number between 13 and 53 with a year is taken for the week of that number; any other number follows the dated issues of its year, and a number without a year follows all dated issues.
+
+## Comics
+
+A comic is an archive with a picture for each page. The four extensions stand for ZIP, RAR, 7-Zip and TAR, but any of these may be behind any of them, because many `.cbr` files are ZIP archives. The pages are the pictures of the archive in the order of their names, with the numbers in them compared as numbers. JPEG, PNG, WebP, GIF, AVIF, BMP, TIFF and JPEG XL pictures are read.
+
+A comic opens in the same reader and has the same reading positions, bookmarks and favorites as a magazine. It has no words: its pages cannot be searched, nothing on them can be selected, and the server does not [recognize](#scanned-pages) what is in the speech bubbles.
+
+### Names of comics
+
+| Part | Examples | Understood as |
+|------|----------|---------------|
+| Number and year | `Sample Tales 012 (2019).cbz`, `Sample.Tales.012.2019.cbz` | No. 12 of *Sample Tales*, 2019 |
+| Weekly | `Rasmus Rap 1995 uge 35.cbz`, `Rasmus Rap nr. 35 1995.cbz` | No. 35 of *Rasmus Rap*, 1995 |
+| Date without a number | `Sample Tales Maj 2019.cbz`, `Sample Tales 12.05.2019.cbz` | May 2019, and 12 May 2019 |
+| Number and story | `Sofus 05 - Den blå lygte.cbz`, `Sofus - 05 - Den blå lygte.cbz`, `Sofus T05 - Den blå lygte.cbz` | No. 5 of *Sofus*, "Den blå lygte" |
+| Volume | `Sample Tales v01.cbz`, `Sample Tales bind 1.cbz` | No. 1 of *Sample Tales* |
+| Volume and number | `Sample Tales v2 012.cbz` | No. 12 of *Sample Tales, Vol. 2* |
+| First year and number | `Sample Tales (2016) 012.cbz` | No. 12 of *Sample Tales (2016)* |
+| Chapter | `Sample Tales v03 c021.cbz`, `Sample Tales - Chapter 21.cbz` | No. 21 of *Sample Tales* |
+| Number and folder | `Sample Tales/012 (of 24).cbz` | No. 12 of *Sample Tales* |
+
+- **Folders:** a file that starts with its number takes the title from the folder it lies in, but not from the folder of the library itself. A folder that is named after a volume or a year, such as `Sample Tales/Vol. 2`, lies in that of the title.
+- **Volumes:** without a number the volume is the number. Beside one it belongs to the title, since a second volume counts from 1 again. The first volume adds nothing, and four digits are the year in which the series began. The volume of a chapter or of a manga is left out of the title, because those numbers count on through all volumes.
+- **Numbers that are not whole:** `12.5` and `1A` stand in front of the story, as in "12.5 The Return".
+- **Remarks:** what else stands in brackets, such as `(Digital)` or the name of a group, is dropped. A number in brackets counts when the name has no other, as in `Sample Tales (001).cbz`.
+
+Many comics hold a file `ComicInfo.xml` that a tagging program has written into them. What it says of the series, the number, the volume, the story, the date and the reading direction wins over the name of the file, each by itself. This also holds after you rename the file, and for an issue with several files: what one of them says wins over the names of all. A comic that you tag later moves with the next scan to the title that the tag names, and an issue with several files once all of them name that title. Bånder reads the file and never writes into it.
+
+The first issue of a comic stands on top. Issues are ordered by their number within their year, and by their date only without a number.
+
+### Right to left
+
+A title is read from right to left once one of its comics says so in its `ComicInfo.xml`. The next page then comes from the left, and of two pages the first stands at the right. The buttons, the keys, swipes, the slider and the small pictures follow. Another comic of the title that says nothing does not turn it back.
+
+An administrator sets the direction of a title for everybody, see [Corrections](#corrections). A member can choose another one in the menu **View** of the reader; it counts for that title on that device.
 
 ## Copies of an issue
 
-Two files of one title that have as many pages and the same cover are copies of one issue, whatever their names say about it. The issue takes the date, week and number from all of their names. Bånder knows a file by its contents, so an issue keeps its corrections and the members' pages when its file gets another name, also when another file takes the old one. The apps show the best copy that is there: a readable one first, then one with a text layer, then the larger file.
+Two files of one title that have as many pages and the same cover are copies of one issue, whatever their names say about it. Two comics stay apart when their numbers differ, when their years are more than one apart, or, without equal numbers, when their years or the names of their stories differ, because the chapters of a series often begin with the same page. A comic and a PDF are never copies of one issue. The issue takes the date, week, number and story from all of its files. Bånder knows a file by its contents, so an issue keeps its corrections and the members' pages when its file gets another name, also when another file takes the old one. The apps show the best copy that is there: a readable one first, then one with a text layer, then the larger file.
 
 An issue keeps its place, its corrections and the members' pages when you rename, move or replace its file and scan again. When a file is gone, another copy takes over; an issue without any file disappears from the apps and returns with its file.
 
@@ -60,7 +97,7 @@ The menu **View** has these choices. They count for all issues, and each device 
 | Size | The whole page, or its width |
 | Paper | As printed, warm, dimmed or inverted. Warm and dimmed tint the page. Inverted makes light paper dark, photos included |
 
-With two pages the cover stands alone. **Shift pairs** moves the pairs by one page for an issue whose double pages do not fall together. Zoom reaches four times the size that fits.
+With two pages the cover stands alone. **Shift pairs** moves the pairs by one page for an issue whose double pages do not fall together. Zoom reaches four times the size that fits. The menu also has the reading direction for a comic, and for any title that is read from [right to left](#right-to-left).
 
 In the web app and the desktop app `B` sets or removes a bookmark, `O` opens and closes the panel, Backspace leads back after a jump, and `F` switches full screen.
 
@@ -84,7 +121,7 @@ Marks that another program has written into a PDF do not show in the reader. The
 
 ## Search
 
-The search of the web app, the desktop app and the Android app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
+The search of the web app, the desktop app and the Android app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`, and a comic also by the words of its story. Months and the words for week and number are understood in the languages of the [file names](#file-names).
 
 The field on the page **Reading** searches the pages themselves. It lists each page that holds all of the words, under its issue and with a line of its text; the page opens from there. The reader has the same search for the open issue.
 
@@ -115,19 +152,19 @@ Administrators correct titles and issues in the web app, in the desktop app or a
 
 | Correction | Command |
 |------------|---------|
-| Rename a title | [app:reading:publication:rename](../commands/app-reading-publication-rename.md) |
-| Set the date, week, number or year of an issue | [app:reading:issue:correct](../commands/app-reading-issue-correct.md) |
+| Rename a title, or set the direction it is read in | [app:reading:publication:rename](../commands/app-reading-publication-rename.md) |
+| Set the date, week, number, year or story of an issue | [app:reading:issue:correct](../commands/app-reading-issue-correct.md) |
 | Move an issue to another title of the library | [app:reading:issue:move](../commands/app-reading-issue-move.md) |
 | Join two issues that are copies of one | [app:reading:issue:join](../commands/app-reading-issue-join.md) |
 | Make a wrong copy an issue of its own | [app:reading:issue:separate](../commands/app-reading-issue-separate.md) |
 
-[app:reading:list](../commands/app-reading-list.md) prints the public IDs that these commands take.
+A comic and a PDF cannot be joined. [app:reading:list](../commands/app-reading-list.md) prints the public IDs that these commands take.
 
 ## The review list
 
 The review list names the files that need a look. The web app and the desktop app show it to administrators, and [app:reading:review](../commands/app-reading-review.md) prints it.
 
-- **The name does not say which issue it is.** Set the date, week or number. If the PDF has none, save its issue without any, or run `app:reading:issue:correct` with `--none`; the file then leaves the list.
+- **The name does not say which issue it is.** Set the date, week, number or story. If the file has none, save its issue without any, or run `app:reading:issue:correct` with `--none`; the file then leaves the list.
 - **The file cannot be read.** See below.
 
 A file that you delete leaves the list with the next scan.
@@ -138,12 +175,14 @@ Such a file still appears as an issue, but without a cover and, except for `inco
 
 | Reason | Meaning | What to do |
 |--------|---------|------------|
-| `damaged` | The PDF is broken, or reading it takes more time, memory or pages than Bånder allows | Replace the file and scan the library |
-| `encrypted` | The PDF opens only with a password | Replace it with a file that opens without one, and scan the library |
-| `unsupported` | The server could not open PDF files safely when it imported the file | Fix the server, then scan with `--rescan` |
+| `damaged` | The file is broken, a comic has no page, or reading it takes more time, memory or pages than Bånder allows | Replace the file and scan the library |
+| `encrypted` | The file opens only with a password | Replace it with a file that opens without one, and scan the library |
+| `unsupported` | The server could not open such files safely when it imported the file | Fix the server, then scan with `--rescan` |
 | `incomplete` | The pages can be read, but drawing the cover or reading the text took more time or memory than Bånder allows | Scan with `--rescan` to try again |
 
-Bånder opens PDF files only in a separate process that the kernel keeps from other files, the network and new processes. On a server whose kernel cannot do that, every PDF is `unsupported`. After you moved to a server that can, or updated the kernel, read the files again:
+Some comics are `damaged` although another program opens them: RAR archives in several parts, and those with some old kinds of compression, cannot be read. Pack their pictures into a ZIP archive and name it `.cbz`.
+
+Bånder opens PDF files and comics only in a separate process that the kernel keeps from other files, the network and new processes. On a server whose kernel cannot do that, every one of them is `unsupported`. After you moved to a server that can, or updated the kernel, read the files again:
 
 ```bash
 dc exec web php bin/console app:library:scan magazines --rescan
@@ -155,6 +194,6 @@ A rescan reads the files that could not be read, or not fully, and leaves the ot
 
 Each member has a page per issue. The newest report wins, whichever device sends it, also when a device was offline and reports later. The last page marks the issue as read, and a member can mark an issue as read or unread by hand. An issue that was opened and not finished is listed under **Continue Reading**. Deleting an account deletes its positions.
 
-The page of a title lists its issues with the newest or the oldest first, and on request the unread ones alone. **Mark all as read** marks every unread issue of the title that the member can see. It asks first and says in how many of them the member loses their place. **Undo** in the notice makes the same issues unread again and brings the places back; once the notice is gone there is no way back.
+The page of a title lists its issues with the newest or the oldest first, those of a comic with the first one on top unless the member chooses otherwise, and on request the unread ones alone. **Mark all as read** marks every unread issue of the title that the member can see. It asks first and says in how many of them the member loses their place. **Undo** in the notice makes the same issues unread again and brings the places back; once the notice is gone there is no way back.
 
 A title can be a favorite. Favorites stand first on the start page of **Reading**; the page of all titles stays in the order of the names. They belong to the member, as the favorites of songs and movies do.

@@ -18,6 +18,8 @@ final class PublicationState
         public readonly string $titleKey,
         public string $title,
         public bool $titleLocked,
+        public bool $rightToLeft,
+        public bool $directionLocked,
         public readonly DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
     ) {

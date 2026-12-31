@@ -54,7 +54,7 @@ class IssueCopyEntity
     #[ORM\Column(type: 'integer')]
     private int $pageCount;
 
-    /** @var list<array{float, float}> width and height of each page in points */
+    /** @var list<array{float, float}> width and height of each page, in points or in the pixels of a comic */
     #[ORM\Column(type: 'json', options: ['jsonb' => true])]
     private array $pageSizes;
 
@@ -73,6 +73,10 @@ class IssueCopyEntity
 
     #[ORM\Column(type: 'uuid', nullable: true)]
     private ?Uuid $coverImageId;
+
+    /** @var array<string, bool|int|string>|null what the file says of itself, as StatedIssue keeps it */
+    #[ORM\Column(type: 'json', nullable: true, options: ['jsonb' => true])]
+    private ?array $stated;
 
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
@@ -98,6 +102,7 @@ class IssueCopyEntity
         $this->fullyRead = $state->contents->fullyRead;
         $this->coverFingerprint = $state->contents->cover?->toString();
         $this->coverImageId = $state->contents->coverImageId;
+        $this->stated = $state->contents->stated?->toArray();
         $this->createdAt = $state->createdAt;
         $this->updatedAt = $state->updatedAt;
     }

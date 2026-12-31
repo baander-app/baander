@@ -15,10 +15,15 @@ use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
+use App\Reading\Domain\Service\ComicNameParser;
+use App\Reading\Domain\Service\IssueFileNaming;
 use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\Service\PublicationTitleKey;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\IssueContents;
+use App\Reading\Domain\ValueObject\IssueFileType;
+use App\Reading\Domain\ValueObject\ParsedIssueName;
+use App\Reading\Domain\ValueObject\StatedIssue;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use Doctrine\DBAL\Connection;
@@ -47,12 +52,12 @@ trait BuildsReadingLibrary
         return $publication;
     }
 
-    /** An issue with one copy, named and designated by the file. */
-    private function issue(Publication $publication, string $file, int $pages = 3): Issue
+    /** An issue with one copy, named and designated by the file, which is a comic when its extension says so. */
+    private function issue(Publication $publication, string $file, int $pages = 3, ?StatedIssue $stated = null): Issue
     {
-        $issue = Issue::create($publication, new IssueNameParser()->parse($file)->designation);
+        $issue = Issue::create($publication, self::named($file, $stated)->designation, IssueFileType::of($file)->kind());
         $this->publications()->addIssue($issue);
-        $this->copy($issue, $file, $pages);
+        $this->copy($issue, $file, $pages, stated: $stated);
 
         return $issue;
     }
@@ -67,6 +72,7 @@ trait BuildsReadingLibrary
         ?Uuid $cover = null,
         bool $available = true,
         bool $fullyRead = true,
+        ?StatedIssue $stated = null,
     ): IssueCopy {
         $path = $this->connection()->fetchOne('SELECT path FROM libraries WHERE id = ?', [$issue->getLibraryId()->toString()]) . '/' . $file;
         $hash = random_bytes(32) |> bin2hex(...);
@@ -77,13 +83,14 @@ trait BuildsReadingLibrary
             relativePath: $file,
             hash: $hash,
             size: $size,
-            nameRead: new IssueNameParser()->parse($file)->hasIssue(),
+            nameRead: self::named($file, $stated)->hasIssue(),
             contents: new IssueContents(
                 $condition,
                 $condition === CopyCondition::Readable ? array_fill(0, $pages, [595.0, 842.5]) : [],
                 $hasText,
                 coverImageId: $cover,
                 fullyRead: $fullyRead,
+                stated: $stated,
             ),
         );
         $this->publications()->addCopy($copy);
@@ -93,13 +100,20 @@ trait BuildsReadingLibrary
             'path' => $path,
             'hash' => $hash,
             'size' => $size,
-            'extension' => 'pdf',
+            'extension' => pathinfo($file, PATHINFO_EXTENSION),
             'modified_at' => 1_798_500_000,
             'discovered_at' => '2026-12-29 12:00:00+00',
             'available' => $available,
         ], ['available' => ParameterType::BOOLEAN]);
 
         return $copy;
+    }
+
+    private static function named(string $file, ?StatedIssue $stated): ParsedIssueName
+    {
+        $magazines = new IssueNameParser();
+
+        return new IssueFileNaming($magazines, new ComicNameParser($magazines))->of($file, $stated);
     }
 
     /** What a scan records when the files of an issue are gone. */

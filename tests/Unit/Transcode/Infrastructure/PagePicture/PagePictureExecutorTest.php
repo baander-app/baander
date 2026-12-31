@@ -10,8 +10,8 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -30,6 +30,7 @@ final class PagePictureExecutorTest extends TestCase
     private PagePictureFiles $files;
     private InMemoryPagePictureBatches $batches;
     private ScriptedPdfDocuments $documents;
+    private ScriptedComicArchives $comics;
 
     protected function setUp(): void
     {
@@ -39,6 +40,7 @@ final class PagePictureExecutorTest extends TestCase
         $this->files = new PagePictureFiles(self::createConfiguredStub(SystemSettingsPortInterface::class, ['get' => 1]), $this->storage);
         $this->batches = new InMemoryPagePictureBatches();
         $this->documents = new ScriptedPdfDocuments();
+        $this->comics = new ScriptedComicArchives();
     }
 
     protected function tearDown(): void
@@ -65,7 +67,7 @@ final class PagePictureExecutorTest extends TestCase
 
     public function testPagesThatAreThereAreNotDrawnAgain(): void
     {
-        $this->documents->endings = [13 => PdfOutcome::Damaged];
+        $this->documents->endings = [13 => DocumentOutcome::Damaged];
         $this->execute($this->claim(12));
         $this->documents->endings = [];
         $this->documents->runs = [];
@@ -88,14 +90,14 @@ final class PagePictureExecutorTest extends TestCase
 
     public function testAPageThatCannotBeDrawnFailsTheBatchWithItsReasonAndKeepsTheOthers(): void
     {
-        $this->documents->endings = [11 => PdfOutcome::LimitReached];
+        $this->documents->endings = [11 => DocumentOutcome::LimitReached];
 
         $this->execute($this->claim(9));
 
         self::assertSame([9, 10], $this->drawn());
         $work = $this->batches->works['0123456789abcdef-1600-9'];
         self::assertTrue($work->failed);
-        self::assertSame(PdfOutcome::LimitReached, $work->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $work->outcome);
         self::assertSame([[9, 16], [11, 16]], $this->documents->runs, 'The page is tried once more on its own time, and then no more.');
     }
 
@@ -205,13 +207,13 @@ final class PagePictureExecutorTest extends TestCase
 
     public function testAPageWhoseWordsCannotBeReadLeavesTheRequestedOneItsWords(): void
     {
-        $this->documents->endings = [40 => PdfOutcome::LimitReached];
+        $this->documents->endings = [40 => DocumentOutcome::LimitReached];
 
         $this->execute($this->claim(12, words: true));
 
         self::assertTrue($this->files->holds(self::words(), 12));
         self::assertFalse($this->files->holds(self::words(), 13));
-        self::assertSame(PdfOutcome::LimitReached, $this->batches->works['0123456789abcdef-words-1']->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $this->batches->works['0123456789abcdef-words-1']->outcome);
     }
 
     public function testWordsOfAFileThatChangedDuringARunAreNotPublished(): void
@@ -226,10 +228,58 @@ final class PagePictureExecutorTest extends TestCase
         self::assertTrue($this->batches->works['0123456789abcdef-words-1']->failed);
     }
 
+    public function testABrokenPageOfAComicLeavesThePagesOnBothSidesTheirs(): void
+    {
+        $this->makeComic();
+        $this->comics->broken = [12];
+
+        $this->execute($this->claim(12));
+
+        self::assertSame([[12, 13, 14, 15, 16, 9, 10, 11]], $this->comics->runs);
+        self::assertSame([9, 10, 11, 13, 14, 15, 16], $this->drawn());
+        self::assertSame(DocumentOutcome::Damaged, $this->batches->works['0123456789abcdef-1600-9']->outcome);
+        self::assertSame([], $this->documents->runs, 'No PDF program sees the archive.');
+
+        $this->comics->broken = [];
+        $this->execute($this->claim(12));
+
+        self::assertSame([12], $this->comics->runs[1]);
+        self::assertSame(range(9, 16), $this->drawn());
+        self::assertSame([], $this->batches->works);
+        self::assertDirectoryDoesNotExist($this->storage . '/page-pictures/scratch');
+    }
+
+    public function testAStopPutsTheBatchOfAComicBack(): void
+    {
+        $this->makeComic();
+
+        $this->execute($this->claim(9), fn (): bool => $this->files->holds(self::batch(null), 10));
+
+        self::assertSame([9, 10], $this->drawn());
+        self::assertFalse($this->batches->works['0123456789abcdef-1600-9']->failed);
+    }
+
+    public function testAComicHasNoWordsToRead(): void
+    {
+        $this->makeComic();
+
+        $this->execute($this->claim(12, words: true));
+
+        self::assertSame([[], []], [$this->comics->runs, $this->documents->runs]);
+        self::assertTrue($this->batches->works['0123456789abcdef-words-1']->failed);
+    }
+
+    /** As long as the PDF, since the size is part of what the scan found. */
+    private function makeComic(): void
+    {
+        file_put_contents($this->storage . '/a.pdf', "PK\x03\x04");
+        touch($this->storage . '/a.pdf', self::MODIFIED_AT);
+    }
+
     /** @param (Closure(): bool)|null $stopRequested */
     private function execute(PagePictureClaim $claim, ?Closure $stopRequested = null): void
     {
-        new PagePictureExecutor($this->batches, $this->files, $this->documents, new NullLogger())->run($claim, $stopRequested ?? static fn (): bool => false);
+        new PagePictureExecutor($this->batches, $this->files, $this->documents, $this->comics, new NullLogger())->run($claim, $stopRequested ?? static fn (): bool => false);
     }
 
     private function claim(?int $requested, bool $words = false): PagePictureClaim

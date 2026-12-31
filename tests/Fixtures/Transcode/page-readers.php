@@ -16,9 +16,9 @@ use App\Tests\Fixtures\Transcode\CoroutineRequests;
 use App\Tests\Fixtures\Transcode\PageReadersKernel;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Swoole\Coroutine;
 use Symfony\Component\Dotenv\Dotenv;
@@ -61,7 +61,7 @@ Coroutine\run(static function () use ($requests, $files, $batches, $batch, $issu
         $claim = $batches->claim($batch(FAILED_PAGE)->key(), new MediaWorkerIdentity('baander.app:workers', str_repeat('a', 32), 'media', 1));
         // Null when the reader of the last page did not get as far as the queue.
         if ($claim !== null) {
-            $batches->fail($claim, PdfOutcome::LimitReached);
+            $batches->fail($claim, DocumentOutcome::LimitReached);
         }
     });
 });

@@ -35,8 +35,8 @@ final readonly class IssueFileController
     #[OA\Operation\Get(
         path: '/api/reading/issues/{publicId}/file',
         operationId: 'readingIssueFile',
-        summary: 'Save the original PDF of an issue',
-        description: 'Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.',
+        summary: 'Save the original file of an issue',
+        description: 'Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.',
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Issue public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
         ],
@@ -44,7 +44,13 @@ final readonly class IssueFileController
             new OA\Response(
                 response: '200',
                 description: 'The whole file',
-                content: new OA\MediaType(mediaType: 'application/pdf', schema: new OA\Schema(type: 'string', format: 'binary')),
+                content: [
+                    new OA\MediaType(mediaType: 'application/pdf', schema: new OA\Schema(type: 'string', format: 'binary')),
+                    new OA\MediaType(mediaType: 'application/vnd.comicbook+zip', schema: new OA\Schema(type: 'string', format: 'binary')),
+                    new OA\MediaType(mediaType: 'application/vnd.comicbook-rar', schema: new OA\Schema(type: 'string', format: 'binary')),
+                    new OA\MediaType(mediaType: 'application/x-cb7', schema: new OA\Schema(type: 'string', format: 'binary')),
+                    new OA\MediaType(mediaType: 'application/x-cbt', schema: new OA\Schema(type: 'string', format: 'binary')),
+                ],
             ),
             new OA\Response(response: '206', description: 'The requested bytes'),
             new OA\Response(
@@ -67,16 +73,16 @@ final readonly class IssueFileController
     #[Route('/api/reading/issues/{publicId}/file', name: 'reading_issue_file', requirements: ['publicId' => PublicId::PATTERN], methods: ['GET'])]
     public function __invoke(string $publicId): Response
     {
-        $path = $this->pages->original(PublicId::fromString($publicId), $this->scopes->current());
+        $original = $this->pages->original(PublicId::fromString($publicId), $this->scopes->current());
         $member = $this->security->getUser();
         if (!$member instanceof AuthenticatedUserIdentityInterface || !$this->permission->allows(Uuid::fromString($member->getId()))) {
             return $this->forbidden($this->trans('errors.download_not_allowed', domain: 'reading'));
         }
-        $file = LibraryFileResponse::open($path);
+        $file = LibraryFileResponse::open($original->path);
         if ($file === null) {
             return $this->notFound();
         }
-        $file->headers->set('Content-Type', 'application/pdf');
+        $file->headers->set('Content-Type', $original->type->mediaType());
         $file->headers->set('Cache-Control', 'private, no-store');
         // The disposition names no file because Symfony refuses a non-ASCII or `%` fallback name.
         $file->headers->set('Content-Disposition', ResponseHeaderBag::DISPOSITION_ATTACHMENT);

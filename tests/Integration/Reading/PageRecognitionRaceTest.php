@@ -54,7 +54,7 @@ final class PageRecognitionRaceTest extends TestCase
         $keep = $this->startWrite('keep-words', $this->issues[0]->getLibraryId()->toString(), $this->copy->getId()->toString(), self::PATH, 'former');
         $this->awaitWait($keep, advisory: true);
 
-        $this->copy->replaceContents('new', 2000, new IssueContents(CopyCondition::Readable, [[595.0, 842.0]], fullyRead: true));
+        $this->copy->replaceContents('new', 2000, new IssueContents(CopyCondition::Readable, [[595.0, 842.0]], fullyRead: true), nameRead: true);
         $import->replaceText($this->copy, ['']);
         $import->saveCopy($this->copy);
         $this->gate->commit();

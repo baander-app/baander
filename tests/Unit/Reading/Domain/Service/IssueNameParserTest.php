@@ -29,7 +29,7 @@ final class IssueNameParserTest extends TestCase
         self::assertSame($title, $parsed->title);
         self::assertTrue($parsed->hasIssue());
         self::assertSame(
-            [...['date' => null, 'precision' => null, 'week' => null, 'number' => null, 'year' => null], ...$issue],
+            [...['date' => null, 'precision' => null, 'week' => null, 'number' => null, 'year' => null, 'name' => null], ...$issue],
             $parsed->designation->toArray(),
         );
     }

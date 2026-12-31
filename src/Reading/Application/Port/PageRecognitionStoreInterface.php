@@ -8,8 +8,8 @@ use App\Reading\Application\DTO\PageToRecognize;
 use App\Shared\Domain\Model\Uuid;
 
 /**
- * The words that were recognized on pages without text, and which pages still wait for it. Every change needs
- * hold() before it, in the same transaction.
+ * The words that were recognized on the pages of magazines without text, and which pages still wait for it; those
+ * of a comic never do. Every change needs hold() before it, in the same transaction.
  */
 interface PageRecognitionStoreInterface
 {

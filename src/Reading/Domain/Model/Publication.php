@@ -9,7 +9,7 @@ use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
-/** A titled magazine, newspaper or other PDF of a library, which holds its issues. */
+/** A titled magazine, newspaper, comic or other PDF of a library, which holds its issues. */
 final class Publication
 {
     private function __construct(private PublicationState $state)
@@ -27,6 +27,8 @@ final class Publication
             titleKey: $titleKey,
             title: self::named($title),
             titleLocked: false,
+            rightToLeft: false,
+            directionLocked: false,
             createdAt: $now,
             updatedAt: $now,
         ));
@@ -52,6 +54,36 @@ final class Publication
         $this->state->title = self::named($title);
         $this->state->titleLocked = true;
         $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    /**
+     * Takes from a file that the title is read from right to left, unless an administrator set the direction. A file
+     * that says nothing does not turn it back, because many are not marked.
+     *
+     * @return bool whether the title changed
+     */
+    public function turnRightToLeft(): bool
+    {
+        if ($this->state->directionLocked || $this->state->rightToLeft) {
+            return false;
+        }
+        $this->state->rightToLeft = true;
+        $this->state->updatedAt = new DateTimeImmutable();
+
+        return true;
+    }
+
+    /** Sets the direction for good: no file changes it afterwards. */
+    public function setDirection(bool $rightToLeft): void
+    {
+        $this->state->rightToLeft = $rightToLeft;
+        $this->state->directionLocked = true;
+        $this->state->updatedAt = new DateTimeImmutable();
+    }
+
+    public function isRightToLeft(): bool
+    {
+        return $this->state->rightToLeft;
     }
 
     public function getId(): Uuid
@@ -81,7 +113,7 @@ final class Publication
 
     private static function named(string $title): string
     {
-        $title = trim($title);
+        $title = mb_trim($title);
 
         return $title !== '' ? $title : throw new InvalidArgumentException('A publication needs a title.');
     }

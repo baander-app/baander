@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Reading\Domain\ValueObject;
 
 use App\Reading\Domain\ValueObject\IssueDate;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueKind;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -14,13 +15,13 @@ final class IssueDesignationTest extends TestCase
 {
     public function testStoredFormRestoresTheSameDesignation(): void
     {
-        $stored = ['date' => '2026-12-19', 'precision' => 'day', 'week' => 52, 'number' => 51, 'year' => 2026];
+        $stored = ['date' => '2026-12-19', 'precision' => 'day', 'week' => 52, 'number' => 51, 'year' => 2026, 'name' => 'Ulven er løs'];
         $designation = IssueDesignation::fromStored(...$stored);
 
         self::assertSame($stored, $designation->toArray());
-        self::assertTrue($designation->equals(new IssueDesignation(IssueDate::day(2026, 12, 19), 52, 51, 2026)));
+        self::assertTrue($designation->equals(new IssueDesignation(IssueDate::day(2026, 12, 19), 52, 51, 2026, 'Ulven er løs')));
         self::assertFalse($designation->isEmpty());
-        self::assertTrue(IssueDesignation::fromStored(null, null, null, null, null)->isEmpty());
+        self::assertTrue(IssueDesignation::fromStored(null, null, null, null, null, null)->isEmpty());
     }
 
     public function testAMonthDiffersFromItsFirstDay(): void
@@ -33,14 +34,14 @@ final class IssueDesignationTest extends TestCase
     }
 
     #[DataProvider('invalidStoredValues')]
-    public function testRefusesInvalidValues(?string $date, ?string $precision, ?int $week, ?int $number, ?int $year): void
+    public function testRefusesInvalidValues(?string $date, ?string $precision, ?int $week, ?int $number, ?int $year, ?string $name = null): void
     {
         $this->expectException(InvalidArgumentException::class);
 
-        IssueDesignation::fromStored($date, $precision, $week, $number, $year);
+        IssueDesignation::fromStored($date, $precision, $week, $number, $year, $name);
     }
 
-    /** @return iterable<string, array{?string, ?string, ?int, ?int, ?int}> */
+    /** @return iterable<string, array{0: ?string, 1: ?string, 2: ?int, 3: ?int, 4: ?int, 5?: string}> */
     public static function invalidStoredValues(): iterable
     {
         yield 'day that does not exist' => ['2026-02-31', 'day', null, null, null];
@@ -56,6 +57,11 @@ final class IssueDesignationTest extends TestCase
         yield 'negative number' => [null, null, null, -1, null];
         yield 'number beyond a 32-bit integer' => [null, null, null, 2_147_483_648, null];
         yield 'year without four digits' => [null, null, null, null, 26];
+        yield 'blank name' => [null, null, null, null, null, ' '];
+        yield 'name of a wide space' => [null, null, null, null, null, "\u{3000}\u{2003}"];
+        yield 'name that nobody can see' => [null, null, null, null, null, "\u{200B}"];
+        yield 'name with a control character' => [null, null, null, null, null, "Ulven\0er løs"];
+        yield 'name of bytes that are no text' => [null, null, null, null, null, "\xFF"];
     }
 
     #[DataProvider('copies')]
@@ -104,6 +110,39 @@ final class IssueDesignationTest extends TestCase
             new IssueDesignation(IssueDate::day(2026, 12, 28), null, 1, 2027),
             new IssueDesignation(IssueDate::day(2026, 12, 28), 53, null, 2026),
         ];
+        yield 'the name of the story' => [
+            new IssueDesignation(number: 12),
+            new IssueDesignation(number: 12, name: 'Ulven er løs'),
+            new IssueDesignation(number: 12, name: 'Ulven er løs'),
+        ];
+    }
+
+    #[DataProvider('comics')]
+    public function testTwoComicsDifferByTheirNumbersYearsOrStories(IssueDesignation $one, IssueDesignation $other, bool $isOther): void
+    {
+        self::assertSame($isOther, $one->isOtherComicThan($other));
+        self::assertSame($isOther, $other->isOtherComicThan($one));
+    }
+
+    /** @return iterable<string, array{IssueDesignation, IssueDesignation, bool}> */
+    public static function comics(): iterable
+    {
+        yield 'equal numbers of two series' => [new IssueDesignation(number: 12, year: 2012), new IssueDesignation(number: 12, year: 2019), true];
+        yield 'the year of the cover and that of the sale' => [new IssueDesignation(number: 12, date: IssueDate::month(2019, 1)), new IssueDesignation(number: 12, year: 2018), false];
+        yield 'one without a year' => [new IssueDesignation(number: 12, year: 2012), new IssueDesignation(number: 12), false];
+        yield 'annuals' => [new IssueDesignation(year: 1995), new IssueDesignation(year: 1996), true];
+        yield 'different' => [new IssueDesignation(number: 12), new IssueDesignation(number: 13), true];
+        yield 'one without' => [new IssueDesignation(number: 12), new IssueDesignation(name: 'Ulven er løs'), false];
+        yield 'two stories' => [new IssueDesignation(name: 'Ulven er løs'), new IssueDesignation(name: 'Tors brudefærd'), true];
+        yield 'one story' => [new IssueDesignation(name: 'Ulven er løs'), new IssueDesignation(name: 'ULVEN ER LØS'), false];
+        yield 'nothing known' => [new IssueDesignation(), new IssueDesignation(name: 'Ulven er løs'), false];
+        yield 'a half beside a whole one' => [new IssueDesignation(number: 12), new IssueDesignation(name: '12.5 Ulven er løs'), true];
+        yield 'equal halves' => [new IssueDesignation(name: '12.5 Ulven er løs'), new IssueDesignation(name: '12.5'), false];
+        yield 'a variant' => [new IssueDesignation(number: 1), new IssueDesignation(name: '1A'), true];
+        yield 'a letter behind a point' => [new IssueDesignation(name: '1.MU'), new IssueDesignation(name: '2.MU The Return'), true];
+        yield 'halves in one sign' => [new IssueDesignation(name: '½'), new IssueDesignation(number: 1), true];
+        yield 'below zero' => [new IssueDesignation(name: '-1'), new IssueDesignation(number: 1), true];
+        yield 'a number in the story' => [new IssueDesignation(number: 12, name: '3rd Voyage'), new IssueDesignation(number: 12, name: '100 Days'), false];
     }
 
     /**
@@ -113,7 +152,7 @@ final class IssueDesignationTest extends TestCase
     public function testSortKeyOrdersTheIssuesOfOneTitle(array $newestFirst): void
     {
         $sorted = array_reverse($newestFirst);
-        usort($sorted, self::newestFirst(...));
+        usort($sorted, static fn (IssueDesignation $a, IssueDesignation $b): int => self::newestFirst($a, $b));
 
         self::assertEquals($newestFirst, $sorted);
     }
@@ -160,16 +199,41 @@ final class IssueDesignationTest extends TestCase
         $dated = new IssueDesignation(IssueDate::day(2026, 12, 19), 52, 51, 2026);
         $monthly = new IssueDesignation(IssueDate::month(2026, 12), 52, 51, 2026);
 
-        self::assertSame('2026-12-19', $dated->sortKey()->date?->format('Y-m-d'));
-        self::assertNull($dated->sortKey()->number);
-        self::assertSame('2026-12-21', $monthly->sortKey()->date?->format('Y-m-d'));
+        self::assertSame('2026-12-19', $dated->sortKey(IssueKind::Magazine)->date?->format('Y-m-d'));
+        self::assertNull($dated->sortKey(IssueKind::Magazine)->number);
+        self::assertSame('2026-12-21', $monthly->sortKey(IssueKind::Magazine)->date?->format('Y-m-d'));
+    }
+
+    public function testAComicGoesByItsNumberWithinItsYearWhateverItsMonthSays(): void
+    {
+        $march = IssueDate::month(2019, 3);
+        $newestFirst = [
+            new IssueDesignation(number: 1, year: 2020),
+            ...array_map(static fn (int $number): IssueDesignation => match ($number % 3) {
+                0 => new IssueDesignation($march, number: $number),
+                1 => new IssueDesignation(number: $number, year: 2019),
+                default => new IssueDesignation(IssueDate::day(2019, 7, $number % 28 + 1), number: $number),
+            }, range(60, 9)),
+            new IssueDesignation(number: 61, year: 2018),
+            new IssueDesignation(name: 'Ulven er løs'),
+            new IssueDesignation(number: 12),
+        ];
+        $sorted = array_reverse($newestFirst);
+        usort($sorted, static fn (IssueDesignation $a, IssueDesignation $b): int => self::newestFirst($a, $b, IssueKind::Comic));
+
+        self::assertEquals($newestFirst, $sorted);
+    }
+
+    public function testAComicWithoutANumberGoesByItsDate(): void
+    {
+        self::assertSame('2019-03-01', new IssueDesignation(IssueDate::month(2019, 3), name: 'Ulven er løs')->sortKey(IssueKind::Comic)->date?->format('Y-m-d'));
     }
 
     /** ORDER BY sort_date DESC NULLS LAST, sort_number DESC NULLS FIRST */
-    private static function newestFirst(IssueDesignation $a, IssueDesignation $b): int
+    private static function newestFirst(IssueDesignation $a, IssueDesignation $b, IssueKind $kind = IssueKind::Magazine): int
     {
-        $left = $a->sortKey();
-        $right = $b->sortKey();
+        $left = $a->sortKey($kind);
+        $right = $b->sortKey($kind);
 
         return [$right->date !== null, $right->date, $right->number === null, $right->number]
             <=> [$left->date !== null, $left->date, $left->number === null, $left->number];

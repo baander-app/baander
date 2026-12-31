@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\DTO;
 
+use App\Shared\Domain\ValueObject\DocumentFormat;
 use App\Shared\Domain\ValueObject\MediaContainer;
 use App\Shared\Domain\ValueObject\MediaKind;
 
@@ -78,7 +79,7 @@ final readonly class MediaFile
 
     public static function isPublicationExtension(string $extension): bool
     {
-        return strtolower($extension) === 'pdf';
+        return DocumentFormat::ofExtension($extension) !== null;
     }
 
     public static function isVideoSidecarExtension(string $extension): bool

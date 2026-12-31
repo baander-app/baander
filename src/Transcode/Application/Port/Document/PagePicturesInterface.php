@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Transcode\Application\Port\Pdf;
+namespace App\Transcode\Application\Port\Document;
 
 use InvalidArgumentException;
 
-/** Pictures of the pages of a PDF, drawn when a reader asks for them and kept for the next reader. */
+/** Pictures of the pages of a PDF or a comic, drawn when a reader asks for them and kept for the next reader. */
 interface PagePicturesInterface
 {
     /** The width in pixels for an overview of a whole document. */

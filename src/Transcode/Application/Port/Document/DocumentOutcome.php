@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Transcode\Application\Port\Pdf;
+namespace App\Transcode\Application\Port\Document;
 
-/** How a program that opened a PDF ended. Every value but `Done` lasts as long as the file and the server stay as they are. */
-enum PdfOutcome: string
+/** How a program that opened a PDF or a comic ended. Every value but `Done` lasts as long as the file and the server stay as they are. */
+enum DocumentOutcome: string
 {
     case Done = 'done';
 

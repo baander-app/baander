@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\Pdf;
 
-use App\Transcode\Application\Port\Pdf\PageWordsInterface;
+use App\Transcode\Application\Port\Document\PageWordsInterface;
 use App\Transcode\Infrastructure\Pdf\RecognizedWords;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;

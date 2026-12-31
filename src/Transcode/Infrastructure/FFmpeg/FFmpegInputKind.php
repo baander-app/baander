@@ -38,6 +38,8 @@ enum FFmpegInputKind
     case DownloadCover;
     /** The pictures of a timeline preview, which lie on one sheet: JPEG files numbered from 000. */
     case TimelinePreviewPictures;
+    /** The picture of one page, unpacked from a comic. */
+    case ComicPage;
 
     /** The comma-separated demuxers FFmpeg may pick, or null for a forced `lavfi` input. */
     public function formatWhitelist(): ?string
@@ -57,6 +59,7 @@ enum FFmpegInputKind
             self::DownloadSubtitleImages => 'matroska',
             self::DownloadMetadata => 'ffmetadata',
             self::DownloadCover, self::TimelinePreviewPictures => 'image2',
+            self::ComicPage => 'jpeg_pipe,png_pipe,gif,webp_pipe,bmp_pipe,tiff_pipe,jpegxl_pipe,mov',
         };
     }
 

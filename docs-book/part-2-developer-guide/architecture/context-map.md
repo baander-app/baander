@@ -61,7 +61,7 @@ graph TD
     Lyrics -->|"SongLookupInterface"| Catalog
 
     Library -->|"discovered files"| Reading
-    Reading -->|"PDF programs, page pictures"| Transcode
+    Reading -->|"PDF and comic programs, page pictures"| Transcode
     Reading -->|"covers"| Media
     Reading -->|"loves of titles"| Activity
 
@@ -266,13 +266,13 @@ graph TD
 
 | Attribute | Detail |
 |-----------|--------|
-| **Responsibility** | Magazines, newspapers and other PDF files: titles, issues, the files that hold them, and members' reading positions and bookmarks |
+| **Responsibility** | Magazines, newspapers, comics and other PDF files: titles, issues, the files that hold them, and members' reading positions and bookmarks |
 | **Namespace** | `App\Reading` |
 | **Aggregates** | `Publication`, `Issue`, `IssueCopy` (state objects) |
 | **Repositories** | `PublicationRepositoryInterface` |
 | **Ports** | `CoverFingerprinterInterface`, `IssueCopyResolverInterface`, `IssueDownloadPermissionInterface` |
 | **Events** | None |
-| **Tech** | Poppler through Transcode's PDF contract, GD for cover fingerprints |
+| **Tech** | Poppler and libarchive through Transcode's document contract, GD for cover fingerprints |
 
 ---
 
@@ -448,7 +448,7 @@ graph TD
     Transcode -->|"video lookup"| Catalog
     Lyrics -->|"song/album metadata"| Catalog
     Reading -->|"import contract, media files<br/><small>Application</small>"| Library
-    Reading -->|"PDF contract<br/><small>Application</small>"| Transcode
+    Reading -->|"Document contract<br/><small>Application</small>"| Transcode
     Reading -->|"image contract<br/><small>Application</small>"| Media
     Reading -->|"download permission<br/><small>Infrastructure</small>"| Download
     Reading -->|"loves of titles<br/><small>Application, Infrastructure</small>"| Activity

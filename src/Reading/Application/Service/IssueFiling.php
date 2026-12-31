@@ -14,16 +14,18 @@ use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
-use App\Reading\Domain\Service\IssueNameParser;
+use App\Reading\Domain\Service\IssueFileNaming;
 use App\Reading\Domain\Service\PublicationTitleKey;
 use App\Reading\Domain\ValueObject\IssueContents;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueFileType;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Reading\Domain\ValueObject\ParsedIssueName;
 use App\Shared\Domain\Model\Uuid;
 use LogicException;
 
 /**
- * Files a PDF under its title and issue. The title comes from the file's name. A file joins the
+ * Files a PDF or a comic under its title and issue, as IssueFileNaming names them. A file joins the
  * issue of another one when their title, page count and cover agree, because two suppliers can name
  * one issue by its date and by its week. The caller holds the library's lock in an open transaction.
  */
@@ -35,7 +37,7 @@ final readonly class IssueFiling
         private PageMarkStoreInterface $marks,
         private LibraryMediaFilesInterface $mediaFiles,
         private IssueCoverStore $covers,
-        private IssueNameParser $names,
+        private IssueFileNaming $naming,
         private PublicationTitleKey $keys,
     ) {
     }
@@ -76,15 +78,30 @@ final readonly class IssueFiling
         return new FiledIssueFile(IssueFileOutcome::Filed, $contents !== null, array_filter($formerCovers) |> array_values(...));
     }
 
-    /** Names the issue after all of its files, the oldest first. */
+    /** Names the issue after all of its files, and gives its title the direction that one of them states. */
     public function designate(Issue $issue): void
     {
-        $designation = new IssueDesignation();
-        foreach ($this->publications->findCopiesOfIssue($issue->getId()) as $copy) {
-            $designation = $designation->completedFrom($this->nameOf($copy->getPath())->designation);
-        }
-        if ($issue->designateFromNames($designation)) {
+        $copies = $this->publications->findCopiesOfIssue($issue->getId());
+        if ($issue->designateFromNames($this->naming->designationOf($issue->getKind(), $copies))) {
             $this->publications->saveIssue($issue);
+        }
+        $this->direct($issue, $copies);
+    }
+
+    /**
+     * Turns the title of the issue when one of its files is read from right to left.
+     *
+     * @param list<IssueCopy>|null $copies those of the issue, unless the caller has not read them
+     */
+    public function direct(Issue $issue, ?array $copies = null): void
+    {
+        $copies ??= $this->publications->findCopiesOfIssue($issue->getId());
+        if (!array_any($copies, static fn (IssueCopy $copy): bool => $copy->getContents()->stated?->rightToLeft === true)) {
+            return;
+        }
+        $publication = $this->publications->find($issue->getPublicationId());
+        if ($publication?->turnRightToLeft() === true) {
+            $this->publications->save($publication);
         }
     }
 
@@ -164,12 +181,13 @@ final readonly class IssueFiling
 
     private function add(Uuid $libraryId, PreparedIssueFile $entry): void
     {
-        $name = $this->nameOf($entry->file->absolutePath);
         $contents = $this->storeCoverAndDescribe($entry);
+        $name = $this->naming->of($entry->file->relativePath, $contents->stated);
+        $kind = IssueFileType::of($entry->file->relativePath)->kind();
         $publication = $this->publicationNamedInFile($libraryId, $name->title);
-        $issue = $this->issueHolding($publication->getId(), $contents);
+        $issue = $this->issueHolding($publication->getId(), $kind, $name->designation, $contents);
         if ($issue === null) {
-            $issue = Issue::create($publication, $name->designation);
+            $issue = Issue::create($publication, $name->designation, $kind);
             $this->publications->addIssue($issue);
         }
         $copy = IssueCopy::create(
@@ -198,36 +216,40 @@ final readonly class IssueFiling
         if (!$renamed && $entry === null) {
             return null;
         }
-        $name = $this->nameOf($path);
+        $before = $copy->getContents();
+        $contents = $entry === null ? $before : $this->storeCoverAndDescribe($entry);
+        $formerTitle = $this->nameOf($copy)->title;
+        $name = $this->naming->of($relativePath, $contents->stated);
         if ($renamed) {
             $copy->relocate($path, $relativePath, $name->hasIssue());
         }
-        $before = $copy->getContents();
         if ($entry !== null) {
-            $copy->replaceContents($entry->file->hash, $entry->file->size, $this->storeCoverAndDescribe($entry));
+            $copy->replaceContents($entry->file->hash, $entry->file->size, $contents, $name->hasIssue());
             $this->publications->replaceText($copy, $entry->read->texts ?? []);
         }
         $this->publications->saveCopy($copy);
-        $this->place($copy, $renamed ? $name->title : null, showsNewCover: $before->cover === null);
+        $this->place($copy, $name, isNewTitle: $renamed || $name->title !== $formerTitle, showsNewCover: $before->cover === null);
 
         return $entry === null ? null : $before->coverImageId;
     }
 
     /**
-     * An issue with one file follows the title in the file's new name. It joins the issue it is a copy
-     * of when only now their titles agree or its cover can be compared; one that an administrator
-     * corrected stays by itself.
+     * An issue with one file follows the title that the file has by its new name or states since; a comic with
+     * several does once all of them have that title. It joins the issue it is a copy of when only now their
+     * titles agree or its cover can be compared; one that an administrator corrected stays by itself.
      */
-    private function place(IssueCopy $copy, ?string $title, bool $showsNewCover): void
+    private function place(IssueCopy $copy, ParsedIssueName $name, bool $isNewTitle, bool $showsNewCover): void
     {
         $issue = $this->publications->findIssue($copy->getIssueId()) ?? throw new LogicException('A copy has no issue.');
-        if (count($this->publications->findCopiesOfIssue($issue->getId())) === 1) {
-            $moved = $title !== null && $issue->followTitle($this->publicationNamedInFile($issue->getLibraryId(), $title));
+        $copies = $this->publications->findCopiesOfIssue($issue->getId());
+        $isAlone = count($copies) === 1;
+        if ($isAlone || ($isNewTitle && $issue->getKind() === IssueKind::Comic && $this->haveTitle($copies, $name->title))) {
+            $moved = $isNewTitle && $issue->followTitle($this->publicationNamedInFile($issue->getLibraryId(), $name->title));
             if ($moved) {
                 $this->publications->saveIssue($issue);
             }
-            $other = ($moved || $showsNewCover) && !$issue->isCorrected()
-                ? $this->issueHolding($issue->getPublicationId(), $copy->getContents(), except: $issue)
+            $other = ($moved || ($isAlone && $showsNewCover)) && !$issue->isCorrected()
+                ? $this->issueHolding($issue->getPublicationId(), $issue->getKind(), $this->naming->designationOf($issue->getKind(), $copies), $copy->getContents(), except: $issue)
                 : null;
             if ($other !== null) {
                 $this->join($issue, $other);
@@ -236,6 +258,14 @@ final readonly class IssueFiling
             }
         }
         $this->designate($issue);
+    }
+
+    /** @param list<IssueCopy> $copies */
+    private function haveTitle(array $copies, string $title): bool
+    {
+        $key = $this->keys->of($title);
+
+        return array_all($copies, fn (IssueCopy $copy): bool => $this->keys->of($this->nameOf($copy)->title) === $key);
     }
 
     /** Removes a copy whose contents are gone and whose path another copy took, with an issue it was the last file of. */
@@ -253,9 +283,9 @@ final readonly class IssueFiling
         return $copy->getContents()->coverImageId;
     }
 
-    public function nameOf(string $path): ParsedIssueName
+    public function nameOf(IssueCopy $copy): ParsedIssueName
     {
-        return basename($path) |> $this->names->parse(...);
+        return $this->naming->of($copy->getRelativePath(), $copy->getContents()->stated);
     }
 
     /** The title, which is added when the library has none with its key: two would compete for the files that are named so. */
@@ -283,17 +313,21 @@ final readonly class IssueFiling
         return $publication;
     }
 
-    /** The issue of the title that has a file with as many pages and the same cover. */
-    private function issueHolding(Uuid $publicationId, IssueContents $contents, ?Issue $except = null): ?Issue
+    /**
+     * The issue of the title that has a file of the kind with as many pages and the same cover. The chapters
+     * of a comic often share their first page and their length, so there the numbers may not differ either.
+     */
+    private function issueHolding(Uuid $publicationId, IssueKind $kind, IssueDesignation $designation, IssueContents $contents, ?Issue $except = null): ?Issue
     {
         if ($contents->cover === null) {
             return null;
         }
-        $covers = $this->publications->findCovers($publicationId, count($contents->pageSizes));
+        $covers = $this->publications->findCovers($publicationId, $kind, count($contents->pageSizes));
         $same = array_find(
             $covers,
             static fn (array $file): bool => $contents->cover->shows($file['cover'])
-                && ($except === null || !$file['issueId']->equals($except->getId())),
+                && ($except === null || !$file['issueId']->equals($except->getId()))
+                && ($kind === IssueKind::Magazine || !$file['designation']->isOtherComicThan($designation)),
         );
 
         return $same === null ? null : $this->publications->findIssue($same['issueId']);
@@ -313,6 +347,7 @@ final readonly class IssueFiling
             cover: $read->cover,
             coverImageId: $entry->cover?->getId(),
             fullyRead: $read->fullyRead,
+            stated: $read->stated,
         );
     }
 

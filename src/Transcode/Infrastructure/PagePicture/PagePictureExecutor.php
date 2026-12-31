@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\PagePicture;
 
+use App\Shared\Domain\ValueObject\DocumentFormat;
 use App\Shared\Infrastructure\Worker\NativeExecutionException;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
+use App\Transcode\Application\Port\Document\ComicArchivePortInterface;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use App\Transcode\Infrastructure\Storage\WorkerOwnedTreeRemovalException;
 use Closure;
@@ -29,6 +31,7 @@ final readonly class PagePictureExecutor
         private PagePictureBatchesInterface $batches,
         private PagePictureFiles $files,
         private PdfDocumentPortInterface $documents,
+        private ComicArchivePortInterface $comics,
         private LoggerInterface $logger,
     ) {
     }
@@ -40,7 +43,7 @@ final readonly class PagePictureExecutor
             $outcome = $this->draw($claim, $stopRequested);
             match ($outcome) {
                 null => $this->batches->defer($claim),
-                PdfOutcome::Done => $this->batches->complete($claim),
+                DocumentOutcome::Done => $this->batches->complete($claim),
                 default => $this->fail($claim, $outcome, 'the program ended with ' . $outcome->value),
             };
             $this->files->evict();
@@ -68,13 +71,16 @@ final readonly class PagePictureExecutor
      *
      * @param callable(): bool $stopRequested
      *
-     * @return PdfOutcome|null null when the drawing was stopped
+     * @return DocumentOutcome|null null when the drawing was stopped
      */
-    private function draw(PagePictureClaim $claim, callable $stopRequested): ?PdfOutcome
+    private function draw(PagePictureClaim $claim, callable $stopRequested): ?DocumentOutcome
     {
         $batch = $claim->work->batch;
         $start = $batch->requestedPage ?? $batch->firstPage;
         $publish = $this->publisher($claim, $stopRequested);
+        if (self::isComic($batch->source)) {
+            return $this->drawComic($batch, $start, $publish);
+        }
         $runs = $batch->width === null
             ? [[$start, $start], [$batch->firstPage, $batch->lastPage]]
             : [[$start, $batch->lastPage], [$batch->firstPage, $start - 1]];
@@ -99,12 +105,38 @@ final readonly class PagePictureExecutor
                     return null;
                 }
                 if (!$this->files->holds($batch, $missing[0])) {
-                    return $outcome === PdfOutcome::Done ? PdfOutcome::Damaged : $outcome;
+                    return $outcome === DocumentOutcome::Done ? DocumentOutcome::Damaged : $outcome;
                 }
             }
         }
 
-        return PdfOutcome::Done;
+        return DocumentOutcome::Done;
+    }
+
+    /**
+     * All pages at once, in the order of the runs above: each is a picture of its own, so one that cannot be
+     * drawn leaves the others theirs.
+     *
+     * @param Closure(array<int, string>): bool $publish
+     */
+    private function drawComic(PagePictureBatch $batch, int $start, Closure $publish): ?DocumentOutcome
+    {
+        if ($batch->width === null) {
+            throw new RuntimeException('a comic has no words');
+        }
+        $order = [...range($start, $batch->lastPage), ...($start > $batch->firstPage ? range($batch->firstPage, $start - 1) : [])];
+        $missing = array_values(array_filter($order, fn (int $page): bool => !$this->files->holds($batch, $page)));
+        if ($missing === []) {
+            return DocumentOutcome::Done;
+        }
+        self::assertUnchanged($batch->source);
+
+        return $this->comics->draw($batch->source->path, $missing, $batch->width, $this->files->scratch($batch->key()), $publish);
+    }
+
+    private static function isComic(PagePictureSource $source): bool
+    {
+        return DocumentFormat::ofHead((string) @file_get_contents($source->path, length: DocumentFormat::HEAD_BYTES)) === DocumentFormat::Archive;
     }
 
     /**
@@ -165,7 +197,7 @@ final readonly class PagePictureExecutor
         }
     }
 
-    private function fail(PagePictureClaim $claim, ?PdfOutcome $outcome, string $reason): void
+    private function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome, string $reason): void
     {
         $this->batches->fail($claim, $outcome);
         $this->logger->warning('Page pictures {batch} failed: {reason}', ['batch' => $claim->work->batch->key(), 'reason' => $reason]);

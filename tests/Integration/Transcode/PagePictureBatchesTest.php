@@ -8,8 +8,8 @@ use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use PHPUnit\Framework\TestCase;
 
@@ -136,7 +136,7 @@ final class PagePictureBatchesTest extends TestCase
         }
         foreach ([33 => 25, 41 => 23] as $first => $hoursAgo) {
             $this->web->admit(self::batch($first, $first));
-            $this->media->fail($this->claim(self::batch($first)->key()), PdfOutcome::Damaged);
+            $this->media->fail($this->claim(self::batch($first)->key()), DocumentOutcome::Damaged);
             $this->age($first, 'updated_at', $hoursAgo * 3600);
         }
         $this->web->admit(self::batch(49, 49));
@@ -177,7 +177,7 @@ final class PagePictureBatchesTest extends TestCase
         self::assertFalse($this->media->renew($dead));
         self::assertFalse($this->media->complete($dead));
         self::assertFalse($this->media->defer($dead));
-        self::assertFalse($this->media->fail($dead, PdfOutcome::Damaged));
+        self::assertFalse($this->media->fail($dead, DocumentOutcome::Damaged));
         self::assertTrue($this->media->renew($next));
     }
 
@@ -194,11 +194,11 @@ final class PagePictureBatchesTest extends TestCase
     {
         $key = self::batch(9)->key();
         $this->web->admit(self::batch(9, 12));
-        self::assertTrue($this->media->fail($this->claim($key), PdfOutcome::LimitReached));
+        self::assertTrue($this->media->fail($this->claim($key), DocumentOutcome::LimitReached));
         $failed = $this->web->watch($key);
 
         self::assertTrue($failed?->failed);
-        self::assertSame(PdfOutcome::LimitReached, $failed->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, $failed->outcome);
         self::assertSame([], $this->media->pending(10));
         self::assertNull($this->media->claim($key, $this->worker()));
         $this->web->admit(self::batch(9, 14));

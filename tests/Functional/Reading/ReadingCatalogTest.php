@@ -39,6 +39,7 @@ final class ReadingCatalogTest extends TestCase
             [
                 'publicId' => $weekly->getState()->publicId->toString(),
                 'title' => 'Sample Weekly',
+                'rightToLeft' => false,
                 'libraryPublicId' => $library->getPublicId()->toString(),
                 'issueCount' => 3,
                 'unreadCount' => 2,
@@ -46,8 +47,9 @@ final class ReadingCatalogTest extends TestCase
                 'loved' => false,
                 'latestIssue' => [
                     'publicId' => $newest->getPublicId()->toString(),
-                    'publication' => ['publicId' => $weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly'],
-                    'designation' => ['date' => null, 'week' => 52, 'number' => null, 'year' => 2026],
+                    'publication' => ['publicId' => $weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly', 'rightToLeft' => false],
+                    'kind' => 'magazine',
+                    'designation' => ['date' => null, 'week' => 52, 'number' => null, 'year' => 2026, 'name' => null],
                     'pageCount' => 40,
                     'coverUrl' => null,
                     'state' => 'readable',
@@ -59,6 +61,36 @@ final class ReadingCatalogTest extends TestCase
         );
         self::assertEquals($page['data'][1], $this->read('/api/reading/publications/' . $weekly->getState()->publicId->toString(), $member));
         self::assertSame(['Sample Weekly'], array_column($this->read('/api/reading/publications?q=WEEKLY', $member), 'title'));
+    }
+
+    public function testAComicSaysWhatItIsAndItsNeighboursAreInTheOrderOfItsNumbers(): void
+    {
+        $member = $this->createTestUser();
+        $tales = $this->publication($this->library($member), 'Sample Tales');
+        $tales->setDirection(true);
+        $this->publications()->save($tales);
+        // The month of an issue and the weeks of a year say nothing about the order of a comic.
+        $issues = array_map(
+            fn (string $file): string => $this->issue($tales, $file)->getPublicId()->toString(),
+            ['Sample Tales 012 (July 2019).cbz', 'Sample Tales 013 - The Return (2019).cbr', 'Sample Tales 014 (March 2019).cbz', 'Sample Tales 009 (2019).cbz'],
+        );
+        $path = '/api/reading/publications/' . $tales->getState()->publicId->toString();
+
+        self::assertTrue($this->read($path, $member)['rightToLeft']);
+        $listed = $this->read($path . '/issues', $member);
+        self::assertSame([$issues[2], $issues[1], $issues[0], $issues[3]], array_column($listed, 'publicId'));
+        self::assertSame(['comic', 'comic', 'comic', 'comic'], array_column($listed, 'kind'));
+
+        $comic = $this->read('/api/reading/issues/' . $issues[1], $member);
+        self::assertSame(['publicId' => $tales->getState()->publicId->toString(), 'title' => 'Sample Tales', 'rightToLeft' => true], $comic['publication']);
+        self::assertSame(['date' => null, 'week' => null, 'number' => 13, 'year' => 2019, 'name' => 'The Return'], $comic['designation']);
+        self::assertSame(['comic', 'cbr', false], [$comic['kind'], $comic['fileType'], $comic['hasText']]);
+        self::assertSame(
+            ['publicId' => $issues[2], 'kind' => 'comic', 'designation' => ['date' => '2019-03', 'week' => null, 'number' => 14, 'year' => 2019, 'name' => null]],
+            $comic['next'],
+        );
+        self::assertSame($issues[0], $comic['previous']['publicId']);
+        self::assertSame('The Return', $this->read('/api/reading/issues/' . $issues[2], $member)['previous']['designation']['name']);
     }
 
     public function testAMemberSeesNothingOfALibraryTheyCannotOpen(): void
@@ -103,13 +135,13 @@ final class ReadingCatalogTest extends TestCase
 
         self::assertSame(
             [
-                ['date' => '2027-01', 'week' => null, 'number' => null, 'year' => 2027],
-                ['date' => null, 'week' => 52, 'number' => null, 'year' => 2026],
-                ['date' => '2026-12-19', 'week' => null, 'number' => null, 'year' => 2026],
-                ['date' => null, 'week' => null, 'number' => 3, 'year' => 2026],
-                ['date' => null, 'week' => null, 'number' => null, 'year' => null],
-                ['date' => null, 'week' => null, 'number' => 12, 'year' => null],
-                ['date' => null, 'week' => null, 'number' => 7, 'year' => null],
+                ['date' => '2027-01', 'week' => null, 'number' => null, 'year' => 2027, 'name' => null],
+                ['date' => null, 'week' => 52, 'number' => null, 'year' => 2026, 'name' => null],
+                ['date' => '2026-12-19', 'week' => null, 'number' => null, 'year' => 2026, 'name' => null],
+                ['date' => null, 'week' => null, 'number' => 3, 'year' => 2026, 'name' => null],
+                ['date' => null, 'week' => null, 'number' => null, 'year' => null, 'name' => null],
+                ['date' => null, 'week' => null, 'number' => 12, 'year' => null, 'name' => null],
+                ['date' => null, 'week' => null, 'number' => 7, 'year' => null, 'name' => null],
             ],
             array_column($issues, 'designation'),
         );
@@ -132,7 +164,8 @@ final class ReadingCatalogTest extends TestCase
         $this->removeFilesOf($gone);
         $beside = static fn (Issue $issue, int $week, int $year): array => [
             'publicId' => $issue->getPublicId()->toString(),
-            'designation' => ['date' => null, 'week' => $week, 'number' => null, 'year' => $year],
+            'kind' => 'magazine',
+            'designation' => ['date' => null, 'week' => $week, 'number' => null, 'year' => $year, 'name' => null],
         ];
         $neighbours = function (Issue $issue, User $reader): array {
             $detail = $this->read('/api/reading/issues/' . $issue->getPublicId()->toString(), $reader);

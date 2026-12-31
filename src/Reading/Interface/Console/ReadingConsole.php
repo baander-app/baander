@@ -61,11 +61,11 @@ final class ReadingConsole
     /**
      * @param array<string, mixed> $issue an IssueSummaryResource or IssueDetailResource
      *
-     * @return string such as "2026-12-19, week 51 of 2026, no. 398"
+     * @return string such as "2026-12-19, week 51 of 2026, no. 398", or "no. 5 of 1979, Ulven er løs" for a comic
      */
     public static function designation(array $issue): string
     {
-        ['date' => $date, 'week' => $week, 'number' => $number, 'year' => $year] = $issue['designation'];
+        ['date' => $date, 'week' => $week, 'number' => $number, 'year' => $year, 'name' => $name] = $issue['designation'];
         $ofYear = $date === null && $year !== null ? ' of ' . $year : '';
         $parts = array_filter([
             $date,
@@ -73,7 +73,9 @@ final class ReadingConsole
             $number === null ? null : 'no. ' . $number . $ofYear,
         ]);
 
-        return $parts === [] ? (string) ($year ?? '-') : implode(', ', $parts);
+        $parts = array_filter([...$parts === [] ? [$year] : $parts, $name], static fn (int|string|null $part): bool => $part !== null);
+
+        return $parts === [] ? '-' : implode(', ', $parts);
     }
 
     /**
@@ -92,7 +94,9 @@ final class ReadingConsole
 
         $io->definitionList(
             ['Publication' => TerminalText::literal($data['publication']['title'] . ' (' . $data['publication']['publicId'] . ')')],
+            ['Read from' => TerminalText::literal($data['publication']['rightToLeft'] ? 'right to left' : 'left to right')],
             ['Issue' => TerminalText::literal(self::designation($data))],
+            ['Kind' => TerminalText::literal($data['kind'])],
             ['Public ID' => TerminalText::literal($data['publicId'])],
             ['State' => TerminalText::literal($data['state'])],
             ['Pages' => TerminalText::literal((string) ($data['pageCount'] ?? '-'))],

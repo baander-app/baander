@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Transcode\Application\Port\Pdf;
+namespace App\Transcode\Application\Port\Document;
 
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** A PDF whose pages are drawn, as the last scan of its library found it. */
+/** A PDF or a comic whose pages are drawn, as the last scan of its library found it. */
 #[Exclude]
 final readonly class PagePictureSource
 {

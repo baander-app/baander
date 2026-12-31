@@ -35,7 +35,7 @@ final class ReadingErrorTranslationTest extends TestCase
         yield 'a color on a bookmark' => [new BookmarkHasNoColorException()];
         yield 'no such page' => [new PageOutsideIssueException(1234)];
         yield 'too many marks' => [new TooManyMarksException()];
-        foreach (['date', 'week', 'number', 'year', 'title', 'two_titles', 'other_library', 'same_issue'] as $reason) {
+        foreach (['date', 'week', 'number', 'year', 'title', 'name', 'nothing', 'two_titles', 'other_library', 'other_kind', 'same_issue'] as $reason) {
             yield $reason => [InvalidIssueCorrectionException::because($reason)];
         }
     }

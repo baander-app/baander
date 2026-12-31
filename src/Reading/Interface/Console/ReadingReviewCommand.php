@@ -17,7 +17,7 @@ use Throwable;
 /** The CLI counterpart of GET /api/admin/reading/review. */
 #[AsCommand(
     name: 'app:reading:review',
-    description: 'List PDF files that cannot be read, or whose name does not say which issue they hold.',
+    description: 'List PDF files and comics that cannot be read, or whose name does not say which issue they hold.',
 )]
 final class ReadingReviewCommand extends Command
 {

@@ -42,7 +42,7 @@ final readonly class ListedPublications implements ReadingCatalogReadInterface
             ($this->asked)();
         }
 
-        return new PublicationSummary($id->toString(), 'Sample Weekly', $id->toString(), 1, 1, 0, false, null);
+        return new PublicationSummary($id->toString(), 'Sample Weekly', false, $id->toString(), 1, 1, 0, false, null);
     }
 
     #[\Override]

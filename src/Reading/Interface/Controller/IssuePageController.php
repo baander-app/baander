@@ -42,7 +42,7 @@ final readonly class IssuePageController
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Issue public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
             new OA\Parameter(name: 'page', in: 'path', description: 'Page number, from 1', required: true, schema: new OA\Schema(type: 'integer', minimum: 1)),
-            new OA\Parameter(name: 'width', in: 'query', description: 'Width of the picture in pixels; 240 is for an overview of all pages', schema: new OA\Schema(type: 'integer', enum: [240, 1600, 2400], default: 1600)),
+            new OA\Parameter(name: 'width', in: 'query', description: 'Width of the picture in pixels; 240 is for an overview of all pages. The page of a comic is never made wider than it is', schema: new OA\Schema(type: 'integer', enum: [240, 1600, 2400], default: 1600)),
         ],
         responses: [
             new OA\Response(

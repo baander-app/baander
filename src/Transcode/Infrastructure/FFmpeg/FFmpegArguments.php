@@ -137,6 +137,9 @@ final class FFmpegArguments
         if ($kind === FFmpegInputKind::DvdTitle || $kind === FFmpegInputKind::BlurayPlaylist) {
             throw new \InvalidArgumentException('A disc title opens through videoSourceClause(), which selects the title.');
         }
+        if ($kind === FFmpegInputKind::ComicPage) {
+            throw new \InvalidArgumentException('The page of a comic opens through comicPageClause(), which names its demuxer.');
+        }
 
         // A disc menu's list names its cells by absolute path, which the concat demuxer's safe mode
         // refuses; a download's list names its chunks relative to itself. The image file demuxer
@@ -152,6 +155,21 @@ final class FFmpegArguments
         return $kind->formatWhitelist() === null
             ? ['-f', 'lavfi', '-i', $input]
             : self::whitelistedInput($kind, $options, $input);
+    }
+
+    /**
+     * The options that open the page of a comic. The demuxer is the one that belongs to the signature of
+     * the picture, and no other may open it, whatever the picture poses as.
+     *
+     * @return list<string>
+     */
+    public static function comicPageClause(string $input, string $demuxer): array
+    {
+        if (!in_array($demuxer, explode(',', (string) FFmpegInputKind::ComicPage->formatWhitelist()), true)) {
+            throw new \InvalidArgumentException('Unsupported picture of a page.');
+        }
+
+        return ['-format_whitelist', $demuxer, '-protocol_whitelist', FFmpegInputKind::ComicPage->protocolWhitelist(), '-f', $demuxer, '-i', $input];
     }
 
     /**

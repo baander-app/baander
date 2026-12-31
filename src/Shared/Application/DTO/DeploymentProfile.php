@@ -25,7 +25,7 @@ final readonly class DeploymentProfile
     private const int MEDIA_JOB_COMMANDS = 1;
     private const int MEDIA_HELPER_COMMANDS = 1;
     /**
-     * The native client that draws the pages of PDF files. Every deployment has this one slot, remux
+     * The native client that draws the pages of PDF files and comics. Every deployment has this one slot, remux
      * included, beside the slots of its size, so page work never waits behind video or audio.
      */
     private const string PAGE_CLIENT = 'media-page-0';

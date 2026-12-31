@@ -16,10 +16,13 @@ final class InvalidIssueCorrectionException extends InvalidInputException implem
         'week' => 'The year of the issue does not have this week.',
         'number' => 'The issue number is out of range.',
         'year' => 'The year must have four digits.',
-        'title' => 'A title cannot be empty.',
+        'name' => 'The name of an issue cannot be empty or hold a control character.',
+        'title' => 'A title cannot be empty or hold a control character.',
+        'nothing' => 'Give a title, a direction or both.',
         'two_titles' => 'Give either an existing title or a new one.',
         'other_library' => 'An issue stays in its library, and the chosen title or issue belongs to another one.',
         'same_issue' => 'An issue cannot be joined with itself.',
+        'other_kind' => 'A comic and a magazine cannot be one issue.',
     ];
 
     /** @param key-of<self::MESSAGES> $reason */

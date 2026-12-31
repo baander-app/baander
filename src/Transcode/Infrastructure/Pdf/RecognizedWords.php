@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Pdf;
 
-use App\Transcode\Application\Port\Pdf\PageWordsInterface;
+use App\Transcode\Application\Port\Document\PageWordsInterface;
 use RuntimeException;
 
 /**

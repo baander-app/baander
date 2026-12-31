@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reading\Domain\Model;
 
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 use DateTimeImmutable;
@@ -17,7 +18,7 @@ final class Issue
     {
     }
 
-    public static function create(Publication $publication, IssueDesignation $designation): self
+    public static function create(Publication $publication, IssueDesignation $designation, IssueKind $kind): self
     {
         $now = new DateTimeImmutable();
 
@@ -26,6 +27,7 @@ final class Issue
             publicId: new PublicId(),
             libraryId: $publication->getLibraryId(),
             publicationId: $publication->getId(),
+            kind: $kind,
             designation: $designation,
             designationLocked: false,
             publicationLocked: false,
@@ -109,6 +111,11 @@ final class Issue
     public function getLibraryId(): Uuid
     {
         return $this->state->libraryId;
+    }
+
+    public function getKind(): IssueKind
+    {
+        return $this->state->kind;
     }
 
     public function getDesignation(): IssueDesignation

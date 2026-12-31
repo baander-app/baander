@@ -84,6 +84,44 @@ final class ReadingSearchTest extends TestCase
         yield 'nothing' => ['', []];
     }
 
+    /** @param list<string> $files */
+    #[DataProvider('storyQueries')]
+    public function testAComicIsFoundByItsStoryAndNotByItsTitleAlone(string $query, array $files): void
+    {
+        $member = $this->createTestUser();
+        $library = $this->library($member);
+        $issues = [];
+        foreach ([
+            'Sofus' => ['Sofus 06 - Tors brudefærd (1980).cbz', 'Sofus 05 - Den blå lygte (1979).cbz', 'Sofus 04 - Sofus på Café 51 (1978).cbz'],
+            'The Harbour' => ['The Harbour 012 - The Return (2019).cbz', 'The Harbour 011 (2019).cbz'],
+        ] as $title => $names) {
+            $publication = $this->publication($library, $title);
+            foreach ($names as $name) {
+                $issues[$this->issue($publication, $name)->getPublicId()->toString()] = $name;
+            }
+        }
+
+        $found = array_column($this->read('/api/reading/issues?q=' . rawurlencode($query), $member), 'publicId');
+
+        self::assertSame($files, array_map(static fn (string $issue): string => $issues[$issue], $found));
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function storyQueries(): iterable
+    {
+        yield 'the story' => ['den blå lygte', ['Sofus 05 - Den blå lygte (1979).cbz']];
+        yield 'a word of it in another spelling' => ['BLAA', ['Sofus 05 - Den blå lygte (1979).cbz']];
+        yield 'title and story' => ['sofus brudefaerd', ['Sofus 06 - Tors brudefærd (1980).cbz']];
+        yield 'title, number and story' => ['sofus 5 lygte', ['Sofus 05 - Den blå lygte (1979).cbz']];
+        yield 'title and another number' => ['sofus 6 lygte', []];
+        yield 'a number in the story' => ['cafe 51', ['Sofus 04 - Sofus på Café 51 (1978).cbz']];
+        yield 'the title alone, which is in a story too' => ['sofus', []];
+        yield 'words of the title alone, of which a story has one' => ['the harbour', []];
+        yield 'a word that only the story has beside one that both have' => ['the return', ['The Harbour 012 - The Return (2019).cbz']];
+        yield 'number' => ['harbour 11', ['The Harbour 011 (2019).cbz']];
+        yield 'a word that is nowhere' => ['sofus wolf', []];
+    }
+
     public function testIssuesAreFoundOnlyWhereTheMemberCanOpenThem(): void
     {
         $member = $this->createTestUser();
@@ -269,7 +307,7 @@ final class ReadingSearchTest extends TestCase
     {
         $detail = $this->read('/api/reading/issues/' . $issue->getPublicId()->toString(), $member);
 
-        return array_diff_key($detail, ['pageSizes' => 0, 'hasText' => 0, 'canDownload' => 0, 'previous' => 0, 'next' => 0]);
+        return array_diff_key($detail, ['pageSizes' => 0, 'hasText' => 0, 'fileType' => 0, 'canDownload' => 0, 'previous' => 0, 'next' => 0]);
     }
 
     /**

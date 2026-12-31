@@ -1458,8 +1458,11 @@ services:
     App\Transcode\Application\Port\DiscProbePortInterface:
         alias: App\Transcode\Infrastructure\Disc\NativeDiscProbe
 
-    App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface:
+    App\Transcode\Application\Port\Document\PdfDocumentPortInterface:
         alias: App\Transcode\Infrastructure\Pdf\PopplerDocument
+
+    App\Transcode\Application\Port\Document\ComicArchivePortInterface:
+        alias: App\Transcode\Infrastructure\Comic\ComicArchive
 
     App\Metadata\Application\Port\VideoMetadataPortInterface:
         alias: App\Metadata\Infrastructure\Video\VideoMetadataProviders

@@ -37,7 +37,7 @@ final readonly class SeparateIssueCopyHandler
             $publication = $this->publications->find($issue->getPublicationId())
                 ?? throw ReadingNotFoundException::issue($command->issue);
 
-            $separated = Issue::create($publication, $this->filing->nameOf($copy->getPath())->designation);
+            $separated = Issue::create($publication, $this->filing->nameOf($copy)->designation, $issue->getKind());
             if ($issue->getState()->publicationLocked) {
                 $separated->placeUnder($publication);
             }

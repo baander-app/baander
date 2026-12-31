@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Transcode\Application\DTO;
 
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
-/** Consecutive pages of one PDF, which one job draws at one width or reads the words of. */
+/** Consecutive pages of one file, which one job draws at one width or reads the words of. */
 #[Exclude]
 final readonly class PagePictureBatch
 {

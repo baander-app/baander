@@ -12,6 +12,7 @@ use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\IssueContents;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Transcode\PageReadersKernel;
 use App\Tests\Fixtures\Transcode\WebWorkerWithTwoConnections;
@@ -65,7 +66,7 @@ final class PagePictureWaitTest extends TestCase
         $publications = $this->service('test.' . PublicationRepositoryInterface::class, PublicationRepositoryInterface::class);
         $publication = Publication::create($this->library->getId(), 'sample weekly', 'Sample Weekly');
         $publications->add($publication);
-        $issue = Issue::create($publication, new IssueNameParser()->parse(basename($file))->designation);
+        $issue = Issue::create($publication, new IssueNameParser()->parse(basename($file))->designation, IssueKind::Magazine);
         $publications->addIssue($issue);
         $publications->addCopy(IssueCopy::create(
             issueId: $issue->getId(),

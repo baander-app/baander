@@ -59,8 +59,9 @@ final class IssueCopy
     }
 
     /** The file at the path has other contents, or was read again. */
-    public function replaceContents(string $hash, int $size, IssueContents $contents): void
+    public function replaceContents(string $hash, int $size, IssueContents $contents, bool $nameRead): void
     {
+        $this->state->nameRead = $nameRead;
         $this->state->hash = $hash;
         $this->state->size = $size;
         $this->state->contents = $contents;

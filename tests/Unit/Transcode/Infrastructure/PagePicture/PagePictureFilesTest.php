@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;

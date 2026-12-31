@@ -34,6 +34,9 @@ final readonly class JoinIssuesHandler
             if (!$joined->getLibraryId()->equals($issue->getLibraryId())) {
                 throw InvalidIssueCorrectionException::because('other_library');
             }
+            if ($joined->getKind() !== $issue->getKind()) {
+                throw InvalidIssueCorrectionException::because('other_kind');
+            }
             $this->filing->join($joined, $issue);
         });
     }

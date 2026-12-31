@@ -48,7 +48,7 @@ deptrac:
         Reading: ['Reading Domain', 'Reading Application', 'Reading Infrastructure', 'Reading Resources', 'Reading Interface']
         Recommendation: ['Recommendation Artist Merge Contract', 'Recommendation Album Merge Contract', 'Recommendation Similar Music Contract', 'Recommendation Domain', 'Recommendation Application', 'Recommendation Infrastructure', 'Recommendation Resources', 'Recommendation Interface']
         SpokenAudio: ['SpokenAudio Domain', 'SpokenAudio Application', 'SpokenAudio Infrastructure', 'SpokenAudio Resources', 'SpokenAudio Interface']
-        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode PDF Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
+        Transcode: ['Transcode Party Playback Contract', 'Transcode Credit Frames Contract', 'Transcode Quality Contract', 'Transcode Fingerprint Contract', 'Transcode Sound Picture Contract', 'Transcode Document Contract', 'Transcode Timeline Preview Contract', 'Transcode Playback Access Contract', 'Transcode Audio Rendition Contract', 'Transcode Delivery Contract', 'Transcode Probe Contract', 'Transcode Offline Encode Contract', 'Transcode Domain', 'Transcode Application', 'Transcode Infrastructure', 'Transcode Resources', 'Transcode Interface']
         UserPreference: ['UserPreference Settings Contract', 'UserPreference Domain', 'UserPreference Application', 'UserPreference Infrastructure', 'UserPreference Resources', 'UserPreference Interface']
         Discovery: ['Discovery Domain', 'Discovery Application', 'Discovery Infrastructure', 'Discovery Resources', 'Discovery Interface']
         Download: ['Download Work Source Contract', 'Download Permission Contract', 'Download Domain', 'Download Application', 'Download Infrastructure', 'Download Resources', 'Download Interface']
@@ -1208,10 +1208,10 @@ deptrac:
         - type: classLike
           value: '^App\\Transcode\\Application\\Port\\Sound\\'
 
-    - name: 'Transcode PDF Contract'
+    - name: 'Transcode Document Contract'
       collectors:
         - type: classLike
-          value: '^App\\Transcode\\Application\\Port\\Pdf\\'
+          value: '^App\\Transcode\\Application\\Port\\Document\\'
 
     - name: 'Transcode Probe Contract'
       collectors:
@@ -1259,7 +1259,7 @@ deptrac:
             - type: classLike
               value: '^App\\Transcode\\Application\\Port\\Sound\\'
             - type: classLike
-              value: '^App\\Transcode\\Application\\Port\\Pdf\\'
+              value: '^App\\Transcode\\Application\\Port\\Document\\'
             - type: classLike
               value: '^App\\Transcode\\Application\\DTO\\RequestedQuality$'
             - type: classLike
@@ -2250,7 +2250,7 @@ deptrac:
       - 'Library Type Contract'
       - 'Media Image Contract'
       - 'Scheduler Schedulable Contract'
-      - 'Transcode PDF Contract'
+      - 'Transcode Document Contract'
       - 'Reading Domain'
       - 'Shared Domain'
       - 'Shared Application'
@@ -2739,7 +2739,7 @@ deptrac:
       - 'Transcode Quality Contract'
       - Core
       - 'Transcode Timeline Preview Contract'
-      - 'Transcode PDF Contract'
+      - 'Transcode Document Contract'
       - 'Transcode Probe Contract'
       - 'Transcode Playback Access Contract'
       - 'Transcode Audio Rendition Contract'
@@ -2750,7 +2750,7 @@ deptrac:
       - 'Shared Application'
     'Transcode Infrastructure':
       - 'Transcode Receiver Delivery Contract'
-      - 'Transcode PDF Contract'
+      - 'Transcode Document Contract'
       - 'Party Playback Grant Contract'
       - 'Catalog Disc Title Contract'
       - 'Transcode Disc Probe Contract'

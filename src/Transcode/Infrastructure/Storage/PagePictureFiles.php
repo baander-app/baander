@@ -15,7 +15,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * One JPEG per page and width, and one file with the words of a page, below `page-pictures/` in the
- * converted-media storage. The names hold a digest over the library and the content of the PDF, so the
+ * converted-media storage. The names hold a digest over the library and the content of the file, so the
  * results of any run are interchangeable and need no record of who made them. Below, a picture stands for
  * both kinds.
  */

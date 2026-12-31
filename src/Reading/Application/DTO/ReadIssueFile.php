@@ -6,14 +6,16 @@ namespace App\Reading\Application\DTO;
 
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\CoverFingerprint;
+use App\Reading\Domain\ValueObject\StatedIssue;
 
-/** What the PDF programs read from a file, before any of it is stored. */
+/** What the programs read from a file, before any of it is stored. */
 final readonly class ReadIssueFile
 {
     /**
-     * @param list<array{float, float}> $pageSizes width and height of each page in points
-     * @param list<string>              $texts     the text of each page; empty when the text could not be read
-     * @param bool                      $fullyRead whether both the text and the cover could be read
+     * @param list<array{float, float}> $pageSizes width and height of each page, in points or in the pixels of a comic
+     * @param list<string>              $texts     the text of each page; empty for a comic, and when the text could not be read
+     * @param bool                      $fullyRead whether the cover and the text of a PDF could be read
+     * @param StatedIssue|null          $stated    what a comic says of itself
      */
     public function __construct(
         public CopyCondition $condition,
@@ -22,6 +24,7 @@ final readonly class ReadIssueFile
         public ?string $coverJpeg = null,
         public ?CoverFingerprint $cover = null,
         public bool $fullyRead = false,
+        public ?StatedIssue $stated = null,
     ) {
     }
 

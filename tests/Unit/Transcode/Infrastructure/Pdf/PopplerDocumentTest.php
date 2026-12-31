@@ -6,9 +6,9 @@ namespace App\Tests\Unit\Transcode\Infrastructure\Pdf;
 
 use App\Shared\Infrastructure\Worker\NativeExecutionClientInterface;
 use App\Shared\Infrastructure\Worker\NativeExecutionHandle;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
-use App\Transcode\Application\Port\Pdf\PdfPageSize;
-use App\Transcode\Application\Port\Pdf\PdfPageWords;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PageSize;
+use App\Transcode\Application\Port\Document\PdfPageWords;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
 use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,7 +25,7 @@ final class PopplerDocumentTest extends TestCase
     }
 
     #[DataProvider('failures')]
-    public function testAFailedProgramAnswersWithItsReason(PdfOutcome $expected, int $exitCode, string $error): void
+    public function testAFailedProgramAnswersWithItsReason(DocumentOutcome $expected, int $exitCode, string $error): void
     {
         $this->answer($exitCode, '', $error);
 
@@ -35,20 +35,20 @@ final class PopplerDocumentTest extends TestCase
         self::assertSame([], $pages->sizes);
     }
 
-    /** @return iterable<string, array{PdfOutcome, int, string}> */
+    /** @return iterable<string, array{DocumentOutcome, int, string}> */
     public static function failures(): iterable
     {
-        yield 'no catalog' => [PdfOutcome::Damaged, 1, "Syntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't read xref table\n"];
-        yield 'no page' => [PdfOutcome::Damaged, 99, "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"];
-        yield 'a crash' => [PdfOutcome::Damaged, 128 + SIGSEGV, ''];
-        yield 'a password' => [PdfOutcome::Encrypted, 1, "Command Line Error: Incorrect password\n"];
-        yield 'a rights manager' => [PdfOutcome::Encrypted, 1, "Syntax Error: Couldn't find the 'EBX_HANDLER' security handler\n"];
-        yield 'too large a file written' => [PdfOutcome::LimitReached, 128 + SIGXFSZ, ''];
-        yield 'too much output or time' => [PdfOutcome::LimitReached, 128 + SIGKILL, 'Native execution deadline exceeded.'];
-        yield 'an uncaught allocation failure' => [PdfOutcome::LimitReached, 128 + SIGABRT, "terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n"];
-        yield 'an allocation failure that the program outlives' => [PdfOutcome::LimitReached, 0, "Syntax Error (75): Unknown operator 'x'\nOut of memory\n"];
-        yield 'a kernel without Landlock' => [PdfOutcome::ConfinementUnavailable, 1, "Confined media command failed: Landlock ABI 3 or newer is required: Function not implemented\n"];
-        yield 'a kernel without syscall filters' => [PdfOutcome::ConfinementUnavailable, 1, "Confined media command failed: the syscall filter could not be installed: Invalid argument\n"];
+        yield 'no catalog' => [DocumentOutcome::Damaged, 1, "Syntax Error: Couldn't find trailer dictionary\nSyntax Error: Couldn't read xref table\n"];
+        yield 'no page' => [DocumentOutcome::Damaged, 99, "Command Line Error: Wrong page range given: the first page (1) can not be after the last page (0).\n"];
+        yield 'a crash' => [DocumentOutcome::Damaged, 128 + SIGSEGV, ''];
+        yield 'a password' => [DocumentOutcome::Encrypted, 1, "Command Line Error: Incorrect password\n"];
+        yield 'a rights manager' => [DocumentOutcome::Encrypted, 1, "Syntax Error: Couldn't find the 'EBX_HANDLER' security handler\n"];
+        yield 'too large a file written' => [DocumentOutcome::LimitReached, 128 + SIGXFSZ, ''];
+        yield 'too much output or time' => [DocumentOutcome::LimitReached, 128 + SIGKILL, 'Native execution deadline exceeded.'];
+        yield 'an uncaught allocation failure' => [DocumentOutcome::LimitReached, 128 + SIGABRT, "terminate called after throwing an instance of 'std::bad_alloc'\n  what():  std::bad_alloc\n"];
+        yield 'an allocation failure that the program outlives' => [DocumentOutcome::LimitReached, 0, "Syntax Error (75): Unknown operator 'x'\nOut of memory\n"];
+        yield 'a kernel without Landlock' => [DocumentOutcome::ConfinementUnavailable, 1, "Confined media command failed: Landlock ABI 3 or newer is required: Function not implemented\n"];
+        yield 'a kernel without syscall filters' => [DocumentOutcome::ConfinementUnavailable, 1, "Confined media command failed: the syscall filter could not be installed: Invalid argument\n"];
     }
 
     #[DataProvider('faultsOfTheServer')]
@@ -89,8 +89,8 @@ final class PopplerDocumentTest extends TestCase
 
         $pages = new PopplerDocument()->pages('/media/Sample Weekly 52.pdf');
 
-        self::assertSame(PdfOutcome::Done, $pages->outcome);
-        self::assertEquals([new PdfPageSize(595.276, 841.89), new PdfPageSize(421.0, 560.0)], $pages->sizes);
+        self::assertSame(DocumentOutcome::Done, $pages->outcome);
+        self::assertEquals([new PageSize(595.276, 841.89), new PageSize(421.0, 560.0)], $pages->sizes);
     }
 
     public function testAKilledRunHandsOverTheCompletePicturesOnly(): void
@@ -110,7 +110,7 @@ final class PopplerDocumentTest extends TestCase
                 return true;
             });
 
-            self::assertSame(PdfOutcome::LimitReached, $outcome);
+            self::assertSame(DocumentOutcome::LimitReached, $outcome);
             self::assertSame([8 => $folder . '/page-08.jpg'], $drawn);
         } finally {
             new Filesystem()->remove($folder);
@@ -124,7 +124,7 @@ final class PopplerDocumentTest extends TestCase
 
         $pages = new PopplerDocument()->pages('/media/Sample Weekly 52.pdf');
 
-        self::assertSame([PdfOutcome::LimitReached, 0], [$pages->outcome, count($pages->sizes)]);
+        self::assertSame([DocumentOutcome::LimitReached, 0], [$pages->outcome, count($pages->sizes)]);
     }
 
     public function testTextWithoutEndStopsAtItsSize(): void
@@ -134,7 +134,7 @@ final class PopplerDocumentTest extends TestCase
 
         $text = new PopplerDocument()->text('/media/Sample Weekly 52.pdf', 300);
 
-        self::assertSame([PdfOutcome::LimitReached, 0], [$text->outcome, count($text->pages)]);
+        self::assertSame([DocumentOutcome::LimitReached, 0], [$text->outcome, count($text->pages)]);
         self::assertSame(2, $runs, 'The second run passes 8 MiB.');
     }
 
@@ -143,9 +143,9 @@ final class PopplerDocumentTest extends TestCase
         $runs = 0;
         $this->writeText(str_repeat("a\n\f", 100), $runs);
 
-        self::assertSame(PdfOutcome::LimitReached, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 300)->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 300)->outcome);
         self::assertSame(1, $runs);
-        self::assertSame(PdfOutcome::Done, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 100)->outcome, 'Complete text is kept.');
+        self::assertSame(DocumentOutcome::Done, new PopplerDocument(textSeconds: 0)->text('/media/Sample Weekly 52.pdf', 100)->outcome, 'Complete text is kept.');
     }
 
     public function testAProgramThatFloodsItsScratchFolderIsStopped(): void
@@ -174,7 +174,7 @@ final class PopplerDocumentTest extends TestCase
         $client->method('release')->willReturn(true);
         ProcessExecutor::configureNativeExecution($client);
 
-        self::assertSame(PdfOutcome::LimitReached, new PopplerDocument()->pages('/media/Sample Weekly 52.pdf')->outcome);
+        self::assertSame(DocumentOutcome::LimitReached, new PopplerDocument()->pages('/media/Sample Weekly 52.pdf')->outcome);
         self::assertDirectoryDoesNotExist($folder);
     }
 
@@ -201,10 +201,10 @@ final class PopplerDocumentTest extends TestCase
         }
     }
 
-    #[TestWith([1, 'Error opening data file /usr/share/tesseract-ocr/5/tessdata/dan.traineddata', PdfOutcome::LimitReached])]
-    #[TestWith([128 + SIGSEGV, '', PdfOutcome::LimitReached])]
-    #[TestWith([1, 'Confined media command failed: the syscall filter could not be installed: Invalid argument', PdfOutcome::ConfinementUnavailable])]
-    public function testAFailureOfTheRecognitionIsNoDamageOfThePage(int $exitCode, string $error, PdfOutcome $expected): void
+    #[TestWith([1, 'Error opening data file /usr/share/tesseract-ocr/5/tessdata/dan.traineddata', DocumentOutcome::LimitReached])]
+    #[TestWith([128 + SIGSEGV, '', DocumentOutcome::LimitReached])]
+    #[TestWith([1, 'Confined media command failed: the syscall filter could not be installed: Invalid argument', DocumentOutcome::ConfinementUnavailable])]
+    public function testAFailureOfTheRecognitionIsNoDamageOfThePage(int $exitCode, string $error, DocumentOutcome $expected): void
     {
         $answers = [
             'pdfinfo' => ['exitCode' => 0, 'stdout' => "\nPages: 1\nPage 1 size: 595 x 842 pts\nPage 1 rot: 0\n", 'stderr' => ''],

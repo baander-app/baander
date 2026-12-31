@@ -10,6 +10,7 @@ final readonly class PublicationSummary
     public function __construct(
         public string $publicId,
         public string $title,
+        public bool $isRightToLeft,
         public string $libraryPublicId,
         public int $issueCount,
         public int $unreadCount,

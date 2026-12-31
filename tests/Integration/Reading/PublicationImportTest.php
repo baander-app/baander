@@ -6,15 +6,9 @@ namespace App\Tests\Integration\Reading;
 
 use App\Catalog\Application\CommandHandler\FilesDiscoveredHandler;
 use App\Library\Application\Message\DiscoveredFile;
-use App\Library\Application\Message\FilesDiscovered;
 use App\Library\Application\Port\DirectoryScannerPortInterface;
 use App\Library\Application\PublicationScanner;
-use App\Library\Domain\Model\Library;
 use App\Library\Domain\Repository\LibraryFileIndexRepositoryInterface;
-use App\Library\Domain\Repository\LibraryRepositoryInterface;
-use App\Library\Domain\ValueObject\LibraryPath;
-use App\Library\Domain\ValueObject\LibrarySlug;
-use App\Library\Domain\ValueObject\LibraryType;
 use App\Reading\Application\DTO\FiledIssueFile;
 use App\Reading\Application\DTO\IssueFileOutcome;
 use App\Reading\Application\DTO\PreparedIssueFile;
@@ -22,42 +16,18 @@ use App\Reading\Application\Service\IssueFileReader;
 use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
-use App\Shared\Domain\Event\Outbox\RelayOutboxHandler;
 use App\Shared\Domain\Model\Uuid;
-use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Fixtures\Library\ImportsBehindTheScan;
 use App\Tests\Fixtures\Pdf\SamplePdf;
-use Doctrine\DBAL\Connection;
+use App\Tests\Fixtures\Reading\ScansReadingFolder;
 use Psr\Log\NullLogger;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Filesystem\Filesystem;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /** Scans folders with real PDF files and imports what the scan published. */
 final class PublicationImportTest extends KernelTestCase
 {
-    private string $root;
-    private Library $library;
-
-    protected function setUp(): void
-    {
-        self::bootKernel();
-        $suffix = random_bytes(4) |> bin2hex(...);
-        $this->root = sys_get_temp_dir() . '/baander-publications-' . $suffix;
-        new Filesystem()->mkdir($this->root);
-        $this->library = Library::create('Magazines', new LibrarySlug('magazines-' . $suffix), new LibraryPath($this->root), LibraryType::Publication, FilesystemType::Local);
-        self::getContainer()->get(LibraryRepositoryInterface::class)->save($this->library);
-    }
-
-    protected function tearDown(): void
-    {
-        new Filesystem()->remove($this->root);
-        parent::tearDown();
-    }
+    use ScansReadingFolder;
 
     public function testTwoFilesOfOneIssueBecomeOneIssueThatCarriesTheDateAndTheWeek(): void
     {
@@ -423,33 +393,11 @@ final class PublicationImportTest extends KernelTestCase
         $this->file($name, SamplePdf::document($texts, $cover));
     }
 
-    private function file(string $name, string $contents): void
-    {
-        new Filesystem()->dumpFile($this->root . '/' . $name, $contents);
-        new Filesystem()->mkdir($this->root . '/2026');
-    }
-
     private function scanAndImport(bool $rescan = false): void
     {
         foreach ($this->scan($rescan) as $message) {
             self::getContainer()->get(FilesDiscoveredHandler::class)($message);
         }
-    }
-
-    /** @return list<FilesDiscovered> */
-    private function scan(bool $rescan = false): array
-    {
-        $async = self::getContainer()->get('messenger.transport.async');
-        self::assertInstanceOf(InMemoryTransport::class, $async);
-        $async->reset();
-        $tester = new CommandTester(new Application(self::$kernel)->find('app:library:scan'));
-        self::assertSame(0, $tester->execute(['library' => $this->library->getSlug()->toString()] + ($rescan ? ['--rescan' => true] : [])), $tester->getDisplay());
-        self::getContainer()->get(RelayOutboxHandler::class)(new RelayOutboxCommand());
-
-        return array_filter(
-            array_map(static fn (Envelope $envelope): object => $envelope->getMessage(), $async->getSent()),
-            static fn (object $message): bool => $message instanceof FilesDiscovered,
-        ) |> array_values(...);
     }
 
     /** @return list<array<string, mixed>> newest first */
@@ -471,16 +419,5 @@ final class PublicationImportTest extends KernelTestCase
             fn (string $table): array => $this->connection()->fetchAllAssociative("SELECT xmin::text AS version, * FROM $table ORDER BY id"),
             ['publications' => 'publications', 'issues' => 'publication_issues', 'copies' => 'issue_copies'],
         );
-    }
-
-    /** @return list<mixed> */
-    private function column(string $sql): array
-    {
-        return $this->connection()->fetchFirstColumn($sql);
-    }
-
-    private function connection(): Connection
-    {
-        return self::getContainer()->get(Connection::class);
     }
 }

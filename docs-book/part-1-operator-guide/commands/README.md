@@ -135,14 +135,14 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:movie:artwork:set](app-movie-artwork-set.md) | Set or replace a movie poster or backdrop from an image file in the container |
 | [app:movie:delete](app-movie-delete.md) | Delete a movie and its unlinked video records |
 | [app:movie:update](app-movie-update.md) | Change a movie's metadata |
-| [app:reading:issue:correct](app-reading-issue-correct.md) | Correct the date, week, number or year of an issue for good |
+| [app:reading:issue:correct](app-reading-issue-correct.md) | Correct the date, week, number, year or name of an issue for good |
 | [app:reading:issue:join](app-reading-issue-join.md) | Join two issues that are one, with their files, reading positions and bookmarks |
 | [app:reading:issue:move](app-reading-issue-move.md) | Move an issue to another title of its library for good |
 | [app:reading:issue:separate](app-reading-issue-separate.md) | Make a file of an issue an issue of its own |
 | [app:reading:list](app-reading-list.md) | List publications, the issues of one, or the files of one issue |
-| [app:reading:publication:rename](app-reading-publication-rename.md) | Rename a publication for good |
+| [app:reading:publication:rename](app-reading-publication-rename.md) | Rename a publication, or set the direction it is read in, for good |
 | [app:reading:recognize](app-reading-recognize.md) | Have the workers recognize the words of scanned pages, and show how many issues wait |
-| [app:reading:review](app-reading-review.md) | List PDF files that cannot be read, or whose name does not say which issue they hold |
+| [app:reading:review](app-reading-review.md) | List PDF files and comics that cannot be read, or whose name does not say which issue they hold |
 | [app:song:delete](app-song-delete.md) | Delete a song, optionally with its audio file |
 | [app:song:update](app-song-update.md) | Change a song's metadata, or lock and unlock its fields |
 | [app:video:match:apply](app-video-match-apply.md) | Apply an explicit series or movie provider match |

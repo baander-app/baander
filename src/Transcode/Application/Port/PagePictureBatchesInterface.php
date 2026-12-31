@@ -8,7 +8,7 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 
 /** The queue of page pictures between the web server, which admits batches, and the media worker. */
 interface PagePictureBatchesInterface
@@ -45,7 +45,7 @@ interface PagePictureBatchesInterface
     /** Puts the batch back into the queue. */
     public function defer(PagePictureClaim $claim): bool;
 
-    public function fail(PagePictureClaim $claim, ?PdfOutcome $outcome): bool;
+    public function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome): bool;
 
     /**
      * Queues a failed batch again, with the file and the requested page of the given one. Of several

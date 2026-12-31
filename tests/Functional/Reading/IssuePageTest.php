@@ -21,12 +21,12 @@ use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
-use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
-use App\Transcode\Application\Port\Pdf\PageWordsInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\PagePictureBusyException;
+use App\Transcode\Application\Port\Document\PagePictureFailedException;
+use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
+use App\Transcode\Application\Port\Document\PageWordsInterface;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -166,9 +166,9 @@ final class IssuePageTest extends TestCase
     public static function missingPictures(): iterable
     {
         yield 'every page before it is drawn first' => [new PagePictureBusyException(), 503, 'page_not_ready', '2'];
-        yield 'the page passes the limits' => [new PagePictureFailedException(PdfOutcome::LimitReached), 502, 'page_not_drawn', null];
+        yield 'the page passes the limits' => [new PagePictureFailedException(DocumentOutcome::LimitReached), 502, 'page_not_drawn', null];
         yield 'the program did not run' => [new PagePictureFailedException(null), 502, 'page_not_drawn', null];
-        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(PdfOutcome::ConfinementUnavailable), 409, 'unsupported', null];
+        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(DocumentOutcome::ConfinementUnavailable), 409, 'unsupported', null];
     }
 
     public function testAPageAnswersItsWordsWithWhatASearchFindsOnIt(): void
@@ -243,8 +243,8 @@ final class IssuePageTest extends TestCase
     public static function missingWords(): iterable
     {
         yield 'other pages come first' => [new PagePictureBusyException(), 503, 'page_not_ready', '2'];
-        yield 'the page passes the limits' => [new PagePictureFailedException(PdfOutcome::LimitReached), 502, 'words_not_read', null];
-        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(PdfOutcome::ConfinementUnavailable), 409, 'unsupported', null];
+        yield 'the page passes the limits' => [new PagePictureFailedException(DocumentOutcome::LimitReached), 502, 'words_not_read', null];
+        yield 'the server cannot open PDF files safely' => [new PagePictureFailedException(DocumentOutcome::ConfinementUnavailable), 409, 'unsupported', null];
     }
 
     public function testAPageAnswersItsText(): void
@@ -267,6 +267,20 @@ final class IssuePageTest extends TestCase
         $this->client->setServerParameter('HTTP_RANGE', 'bytes=1-3');
         $part = $this->request('/file');
         self::assertSame([206, 'bytes 1-3/' . strlen(self::CONTENTS), 'PDF'], [$part->getStatusCode(), $part->headers->get('Content-Range'), $this->body()]);
+    }
+
+    public function testAComicHasPagesWithoutWordsAndIsSavedAsWhatItIs(): void
+    {
+        file_put_contents($this->folder . '/Sample Tales 012.CBR', "Rar!\x1A\x07\x01\x00");
+        $comic = '/api/reading/issues/' . $this->issue($this->publication($this->library, 'Sample Tales'), 'Sample Tales 012.CBR', pages: 22)->getPublicId()->toString();
+
+        self::assertSame(['page' => 2, 'matches' => 0, 'words' => []], $this->read($comic . '/pages/2/words?q=energi', $this->member));
+        self::assertSame(['page' => 2, 'text' => ''], $this->read($comic . '/pages/2/text', $this->member));
+        self::assertSame(['total' => 0, 'pages' => []], $this->read($comic . '/search?q=energi', $this->member));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM page_picture_batches'));
+        self::assertSame('cbr', $this->read($comic, $this->member)['fileType']);
+        $file = $this->authenticatedRequest('GET', $comic . '/file', $this->member);
+        self::assertSame([200, 'application/vnd.comicbook-rar'], [$file->getStatusCode(), $file->headers->get('Content-Type')]);
     }
 
     public function testAGuestAndAMemberWhoseDownloadsAreOffReadButDoNotSave(): void

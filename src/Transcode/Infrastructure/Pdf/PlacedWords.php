@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Transcode\Infrastructure\Pdf;
 
-use App\Transcode\Application\Port\Pdf\PageWordsInterface;
-use App\Transcode\Application\Port\Pdf\PdfPageSize;
+use App\Transcode\Application\Port\Document\PageSize;
+use App\Transcode\Application\Port\Document\PageWordsInterface;
 use RuntimeException;
 
 /**
@@ -22,7 +22,7 @@ final readonly class PlacedWords
     private const string END = "</html>\n";
 
     /**
-     * @param list<PdfPageSize>                                                                                    $sizes of the pages as they are drawn. The file states
+     * @param list<PageSize>                                                                                    $sizes of the pages as they are drawn. The file states
      *                                                                                                                    those before a turn, while its boxes are turned
      * @param callable(int, list<array{text: string, box: array{int, int, int, int}, line: int, block: int}>): void $keep  gets the words of each page
      *
@@ -66,7 +66,7 @@ final readonly class PlacedWords
     }
 
     /** @return array{int, int, int, int}|null null for a word outside of the page */
-    private static function box(PdfPageSize $size, float $left, float $top, float $right, float $bottom): ?array
+    private static function box(PageSize $size, float $left, float $top, float $right, float $bottom): ?array
     {
         $share = static fn (float $at, float $length): int => (int) round(max(0.0, min(1.0, $at / $length)) * 10_000);
         $box = [$share($left, $size->width), $share($top, $size->height), $share($right, $size->width), $share($bottom, $size->height)];

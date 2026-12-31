@@ -8,8 +8,8 @@ use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\Service\PublicationTitleKey;
 
 /**
- * Reads what a member types to find a title or an issue, such as `harbour weekly week 52` or
- * `harbour 17. december 2026`, as conditions on the rows `publication` and `issue`.
+ * Reads what a member types to find a title or an issue, such as `harbour weekly week 52`,
+ * `harbour 17. december 2026` or the story of a comic, as conditions on the rows `publication` and `issue`.
  */
 final readonly class NameConditions
 {
@@ -35,48 +35,63 @@ final readonly class NameConditions
     /** Finds the titles that hold every word, whichever way one spells `ø` or `é`. */
     public static function ofTitle(string $query): self
     {
-        return self::inTitle(explode(' ', new PublicationTitleKey()->of($query)), 'word');
+        $patterns = [];
+        foreach (explode(' ', new PublicationTitleKey()->of($query)) as $index => $word) {
+            $patterns['word' . $index] = self::pattern($word);
+        }
+
+        return new self(self::folded('publication.title') . ' LIKE ' . self::all($patterns), $patterns);
     }
 
     /**
-     * Finds the issues whose title, day, month, year, week and number hold every word. Null when no
-     * word can name an issue, since a title alone finds the title.
+     * Finds the issues whose title, story, day, month, year, week and number hold every word, and not the
+     * title alone, since that finds the title. Null for a query without words.
+     *
+     * Each title is folded once and not for each of its issues.
      */
     public static function ofIssue(string $query): ?self
     {
         $keys = new PublicationTitleKey();
         preg_match_all(self::STATEMENTS, mb_scrub($query), $statements, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
-        $titleWords = [];
         $conditions = [];
         $naming = [];
+        $patterns = [];
         $parameters = [];
         foreach ($statements as $index => $statement) {
+            $choices = [];
             $name = self::nameOf($statement, 'name' . $index);
-            $word = $statement['word'] ?? $statement['count'];
-            if ($name === null) {
-                $titleWords[] = $keys->of((string) $word);
-                continue;
+            if ($name !== null) {
+                $choices[] = $naming[] = $name->sql;
+                $parameters += $name->parameters;
             }
-            $naming[] = $name->sql;
-            $choices = [$name->sql];
-            $parameters += $name->parameters;
+            $word = $statement['word'] ?? $statement['count'];
             if ($word !== null) {
-                $inTitle = self::inTitle([$keys->of($word)], 'word' . $index . '_');
-                $choices[] = $inTitle->sql;
-                $parameters += $inTitle->parameters;
+                $patterns['word' . $index] = $keys->of($word) |> self::pattern(...);
+                array_push($choices, "title.words LIKE :word{$index}", "story.words LIKE :word{$index}");
             }
             $conditions[] = '(' . implode(' OR ', $choices) . ')';
         }
-        if ($naming === []) {
+        if ($conditions === []) {
             return null;
         }
-        if ($titleWords !== []) {
-            $inTitle = self::inTitle($titleWords, 'title');
-            $conditions[] = $inTitle->sql;
-            $parameters += $inTitle->parameters;
+        if ($patterns !== []) {
+            $naming[] = 'NOT title.words LIKE ' . self::all($patterns);
         }
+        $conditions[] = '(' . implode(' OR ', $naming) . ')';
+        [$title, $story, $where] = [self::folded('publication.title'), self::folded('issue.name'), implode(' AND ', $conditions)];
 
-        return new self(implode(' AND ', $conditions) . ' AND (' . implode(' OR ', $naming) . ')', $parameters);
+        return new self(
+            <<<SQL
+                issue.id IN (
+                    SELECT issue.id
+                    FROM (SELECT publication.id, {$title} AS words FROM publications publication OFFSET 0) title
+                    JOIN publication_issues issue ON issue.publication_id = title.id
+                    CROSS JOIN LATERAL (SELECT {$story} AS words OFFSET 0) story
+                    WHERE {$where}
+                )
+                SQL,
+            $parameters + $patterns,
+        );
     }
 
     /**
@@ -117,24 +132,26 @@ final readonly class NameConditions
         return $month === null ? null : new self("extract(month FROM issue.issue_date) = {$value}", [$parameter => $month]);
     }
 
-    /**
-     * Folds the title as PublicationTitleKey does, except that it keeps its separators, and once for
-     * all words.
-     *
-     * @param non-empty-list<string> $words folded by PublicationTitleKey
-     */
-    private static function inTitle(array $words, string $parameter): self
+    /** Folds a column as PublicationTitleKey does, except that it keeps the separators. */
+    private static function folded(string $column): string
     {
-        $title = 'lower(publication.title)';
+        $text = "lower({$column})";
         foreach (PublicationTitleKey::TRANSCRIPTIONS as $letter => $transcription) {
-            $title = "replace({$title}, '{$letter}', '{$transcription}')";
+            $text = "replace({$text}, '{$letter}', '{$transcription}')";
         }
-        $names = array_map(static fn (int $index): string => $parameter . $index, array_keys($words));
-        $patterns = array_map(static fn (string $word): string => '%' . addcslashes($word, '%_\\') . '%', $words);
 
-        return new self(
-            "regexp_replace(normalize({$title}, NFD), '[''’\\u0300-\\u036f]', '', 'g') LIKE ALL (ARRAY[:" . implode(', :', $names) . '])',
-            array_combine($names, $patterns),
-        );
+        return "regexp_replace(normalize({$text}, NFD), '[''’\\u0300-\\u036f]', '', 'g')";
+    }
+
+    /** @param string $word folded by PublicationTitleKey */
+    private static function pattern(string $word): string
+    {
+        return '%' . addcslashes($word, '%_\\') . '%';
+    }
+
+    /** @param non-empty-array<string, string> $patterns by parameter */
+    private static function all(array $patterns): string
+    {
+        return 'ALL (ARRAY[:' . implode(', :', array_keys($patterns)) . '])';
     }
 }

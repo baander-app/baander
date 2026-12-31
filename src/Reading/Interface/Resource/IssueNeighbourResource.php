@@ -14,9 +14,10 @@ use OpenApi\Spec as OA;
     type: 'object',
     properties: [
         'publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
+        'kind' => new OA\Schema(type: 'string', enum: ['magazine', 'comic']),
         'designation' => new OA\Schema(ref: IssueDesignationResource::class),
     ],
-    required: ['publicId', 'designation'],
+    required: ['publicId', 'kind', 'designation'],
     component: 'IssueNeighbourResource',
 )]
 final class IssueNeighbourResource extends AbstractResource
@@ -30,6 +31,7 @@ final class IssueNeighbourResource extends AbstractResource
     {
         return [
             'publicId' => $source->publicId,
+            'kind' => $source->kind->value,
             'designation' => IssueDesignationResource::from($source->designation),
         ];
     }

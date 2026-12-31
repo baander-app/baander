@@ -1,6 +1,6 @@
 # app:reading:recognize
 
-Have the workers recognize the words of magazine pages that have no text, and show how many issues wait. [Scanned pages](../media/reading.md#scanned-pages) describes what they do and how long it takes.
+Have the workers recognize the words of magazine pages that have no text, and show how many issues wait. Comics are left out. [Scanned pages](../media/reading.md#scanned-pages) describes what they do and how long it takes.
 
 ## Quick start
 

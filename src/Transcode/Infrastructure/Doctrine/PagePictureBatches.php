@@ -8,10 +8,10 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
 
@@ -155,7 +155,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
-    public function fail(PagePictureClaim $claim, ?PdfOutcome $outcome): bool
+    public function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome): bool
     {
         return $this->change($claim, "state = 'failed', outcome = :outcome, " . $this->clearOwnerSql(), ['outcome' => $outcome?->value]);
     }
@@ -207,7 +207,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
             ),
             generation: $row['generation'],
             failed: $row['state'] === 'failed',
-            outcome: $row['outcome'] === null ? null : PdfOutcome::from($row['outcome']),
+            outcome: $row['outcome'] === null ? null : DocumentOutcome::from($row['outcome']),
         );
     }
 }

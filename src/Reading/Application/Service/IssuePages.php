@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reading\Application\Service;
 
 use App\Library\Application\Port\LibraryMediaFilesInterface;
+use App\Reading\Application\DTO\OriginalIssueFile;
 use App\Reading\Application\Exception\IssueNotReadableException;
 use App\Reading\Application\Exception\IssuePageNotDrawnException;
 use App\Reading\Application\Exception\IssuePageNotReadyException;
@@ -14,18 +15,19 @@ use App\Reading\Application\Port\IssueCopyResolverInterface;
 use App\Reading\Application\Port\IssuePageTextInterface;
 use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Reading\Domain\ValueObject\IssueFileType;
 use App\Reading\Domain\ValueObject\PageWords;
 use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
-use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
-use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PagePicturesInterface;
-use App\Transcode\Application\Port\Pdf\PageWordsInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\PagePictureBusyException;
+use App\Transcode\Application\Port\Document\PagePictureFailedException;
+use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\PagePicturesInterface;
+use App\Transcode\Application\Port\Document\PageWordsInterface;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 
 /** What a reader opens of an issue: its pages, their text and words, and the original file. */
 final readonly class IssuePages
@@ -63,7 +65,7 @@ final readonly class IssuePages
         } catch (PagePictureBusyException) {
             throw new IssuePageNotReadyException();
         } catch (PagePictureFailedException $failure) {
-            throw $failure->outcome === PdfOutcome::ConfinementUnavailable
+            throw $failure->outcome === DocumentOutcome::ConfinementUnavailable
                 ? new IssueNotReadableException(CopyCondition::Unsupported)
                 : new IssuePageNotDrawnException();
         }
@@ -83,14 +85,14 @@ final readonly class IssuePages
     {
         $copy = $this->readable($issue, $scope, $page);
         try {
-            // Neither a page without words needs a job nor one whose words were recognized.
+            // Neither a page without words needs a job nor one whose words were recognized. A comic has no words.
             $placed = $this->texts->of($copy->id, $page) === ''
                 ? []
                 : $this->texts->recognized($copy->id, $page) ?? $this->words->words($this->source($copy, $issue), $copy->pageCount, $page);
         } catch (PagePictureBusyException) {
             throw new IssuePageNotReadyException();
         } catch (PagePictureFailedException $failure) {
-            throw $failure->outcome === PdfOutcome::ConfinementUnavailable
+            throw $failure->outcome === DocumentOutcome::ConfinementUnavailable
                 ? new IssueNotReadableException(CopyCondition::Unsupported)
                 : new PageWordsNotReadException();
         }
@@ -110,13 +112,15 @@ final readonly class IssuePages
     }
 
     /**
-     * The real path of the issue's file, also of one whose pages the server cannot read.
+     * The issue's file, also one whose pages the server cannot read.
      *
      * @throws NotFoundException
      */
-    public function original(PublicId $issue, LibraryReadScope $scope): string
+    public function original(PublicId $issue, LibraryReadScope $scope): OriginalIssueFile
     {
-        return $this->path($this->copies->best($issue, $scope) ?? throw ReadingNotFoundException::issue($issue), $issue);
+        $copy = $this->copies->best($issue, $scope) ?? throw ReadingNotFoundException::issue($issue);
+
+        return new OriginalIssueFile($this->path($copy, $issue), IssueFileType::of($copy->path));
     }
 
     private function readable(PublicId $issue, LibraryReadScope $scope, int $page): ResolvedIssueCopy

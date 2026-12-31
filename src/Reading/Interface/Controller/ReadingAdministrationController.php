@@ -56,8 +56,8 @@ final readonly class ReadingAdministrationController
     #[OA\Operation\Patch(
         path: '/api/admin/reading/publications/{publicId}',
         operationId: 'adminReadingPublicationRename',
-        summary: 'Rename a publication',
-        description: 'The name survives a rescan, and files that carry the old name still belong to the publication.',
+        summary: 'Rename a publication, or set the direction it is read in',
+        description: 'Both survive a rescan, and files that carry the old name still belong to the publication.',
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Publication public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
         ],
@@ -68,7 +68,7 @@ final readonly class ReadingAdministrationController
         responses: [
             new OA\Response(
                 response: '200',
-                description: 'The renamed publication',
+                description: 'The corrected publication',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(type: 'object', properties: ['data' => new OA\Schema(ref: PublicationResource::class)], required: ['data']),
                 ),
@@ -90,7 +90,7 @@ final readonly class ReadingAdministrationController
             ),
             new OA\Response(
                 response: '422',
-                description: 'Empty title',
+                description: 'Empty title, or nothing to correct',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
             ),
         ],
@@ -100,7 +100,7 @@ final readonly class ReadingAdministrationController
     public function rename(#[MapRequestPayload] RenamePublicationRequest $payload, string $publicId): JsonResponse
     {
         $id = PublicId::fromString($publicId);
-        $this->dispatch(new RenamePublicationCommand($id, $payload->title));
+        $this->dispatch(new RenamePublicationCommand($id, $payload->title, $payload->rightToLeft));
         $publication = $this->catalog->publication($id, LibraryReadScope::unrestricted(), $this->administrator(), administered: true)
             ?? throw ReadingNotFoundException::publication($id);
 
@@ -144,7 +144,7 @@ final readonly class ReadingAdministrationController
             ),
             new OA\Response(
                 response: '422',
-                description: 'An impossible date or week, or a publication of another library',
+                description: 'An impossible date or week, an empty name, or a publication of another library',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
             ),
         ],
@@ -201,7 +201,7 @@ final readonly class ReadingAdministrationController
             ),
             new OA\Response(
                 response: '422',
-                description: 'The same issue, or one of another library',
+                description: 'The same issue, one of another library, or a comic and a magazine',
                 content: new OA\MediaType\Json(schema: new OA\Schema(ref: ValidationError::class)),
             ),
         ],

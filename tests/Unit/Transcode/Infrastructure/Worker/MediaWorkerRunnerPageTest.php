@@ -13,7 +13,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;

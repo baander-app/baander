@@ -42,8 +42,8 @@ final readonly class ReadingSearchController
     #[OA\Operation\Get(
         path: '/api/reading/issues',
         operationId: 'readingIssueIndex',
-        summary: 'Find issues by title and date, week or number, newest first',
-        description: 'Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.',
+        summary: 'Find issues by title and date, week, number or story, newest first',
+        description: 'Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.',
         parameters: [
             new OA\Parameter(name: 'q', in: 'query', description: 'Words of the title, and what names the issue', schema: new OA\Schema(type: 'string', maxLength: IssueTextSearch::MAX_QUERY_LENGTH)),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),

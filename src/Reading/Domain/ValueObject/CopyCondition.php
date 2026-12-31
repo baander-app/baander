@@ -8,9 +8,9 @@ namespace App\Reading\Domain\ValueObject;
 enum CopyCondition: string
 {
     case Readable = 'readable';
-    /** The PDF cannot be read, or reading it passed the limits of the programs. */
+    /** The file cannot be read or has no page, or reading it passed the limits of the programs. */
     case Damaged = 'damaged';
     case Encrypted = 'encrypted';
-    /** The server that imported the file cannot open PDF files safely. */
+    /** The server that imported the file cannot open such files safely. */
     case Unsupported = 'unsupported';
 }

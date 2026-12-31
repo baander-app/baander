@@ -18,15 +18,13 @@ use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Application\Service\OpenedFile;
+use App\Shared\Domain\ValueObject\DocumentFormat;
 use Closure;
 use Psr\Log\LoggerInterface;
 
-/** Scans a library of magazines, newspapers and other PDF files. */
+/** Scans a library of magazines, newspapers and other PDF files, and of comics. */
 final class PublicationScanner
 {
-    /** Readers accept a PDF whose signature stands anywhere in its first 1,024 bytes. */
-    private const int SIGNATURE_BYTES = 1024;
-
     /**
      * An import opens each file with several programs, and one folder often holds a whole
      * collection. A message for all of it could run past the queue's redelivery timeout.
@@ -66,7 +64,7 @@ final class PublicationScanner
         );
         $publications = array_filter(
             $scan->sources,
-            fn (MediaFile $file): bool => $file->isPublication() && $this->hasSignature($scan->root, $file),
+            fn (MediaFile $file): bool => $file->isPublication() && $this->isWhatItsNameSays($scan->root, $file),
         );
         $this->logger->info('Starting publication library scan', [
             'library' => $library->getSlug()->toString(),
@@ -86,13 +84,13 @@ final class PublicationScanner
     }
 
     /** A file that cannot be opened passes, so that the scan reports it as unread instead of gone. */
-    private function hasSignature(string $root, MediaFile $file): bool
+    private function isWhatItsNameSays(string $root, MediaFile $file): bool
     {
         $opened = OpenedFile::inside($root, $file->getAbsolutePath());
-        if ($opened === null || str_contains($opened->head(self::SIGNATURE_BYTES), '%PDF-')) {
+        if ($opened === null || DocumentFormat::ofHead($opened->head(DocumentFormat::HEAD_BYTES)) === DocumentFormat::ofExtension($file->getExtension())) {
             return true;
         }
-        $this->logger->warning('Skipping a file that is named like a PDF and is none: {path}', ['path' => $file->getAbsolutePath()]);
+        $this->logger->warning('Skipping a file that is not what its name says: {path}', ['path' => $file->getAbsolutePath()]);
 
         return false;
     }

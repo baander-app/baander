@@ -132,7 +132,7 @@ final class ProcessExecutorTest extends TestCase
     public function testALocalPdfProgramIsRefusedBeforeLaunchUnlessConfinedToOneDocument(array $command): void
     {
         $this->expectException(NativeExecutionException::class);
-        $this->expectExceptionMessage('PDF program');
+        $this->expectExceptionMessage('program for documents');
         ProcessExecutor::exec($command);
     }
 

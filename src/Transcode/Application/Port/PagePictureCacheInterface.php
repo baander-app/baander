@@ -6,7 +6,7 @@ namespace App\Transcode\Application\Port;
 
 use App\Transcode\Application\DTO\PagePictureCacheUsage;
 
-/** The pictures of PDF pages that the server keeps. */
+/** The pictures of pages that the server keeps. */
 interface PagePictureCacheInterface
 {
     public function usage(): PagePictureCacheUsage;

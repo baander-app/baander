@@ -218,8 +218,9 @@ final class PageMarkTest extends TestCase
         self::assertEquals(
             [
                 'publicId' => $older->getPublicId()->toString(),
-                'publication' => ['publicId' => $this->weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly'],
-                'designation' => ['date' => null, 'week' => 51, 'number' => null, 'year' => 2026],
+                'publication' => ['publicId' => $this->weekly->getState()->publicId->toString(), 'title' => 'Sample Weekly', 'rightToLeft' => false],
+                'kind' => 'magazine',
+                'designation' => ['date' => null, 'week' => 51, 'number' => null, 'year' => 2026, 'name' => null],
                 'coverUrl' => null,
                 'pageCount' => 40,
             ],

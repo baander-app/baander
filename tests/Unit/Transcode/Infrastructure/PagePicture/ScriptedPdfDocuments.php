@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 
-use App\Transcode\Application\Port\Pdf\PdfCover;
-use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
-use App\Transcode\Application\Port\Pdf\PdfPages;
-use App\Transcode\Application\Port\Pdf\PdfPageWords;
-use App\Transcode\Application\Port\Pdf\PdfText;
+use App\Transcode\Application\Port\Document\DocumentCover;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\DocumentPages;
+use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
+use App\Transcode\Application\Port\Document\PdfPageWords;
+use App\Transcode\Application\Port\Document\PdfText;
 use Closure;
 use LogicException;
 use Throwable;
@@ -20,7 +20,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
     /** @var list<array{int, int}> the first and last page of every run */
     public array $runs = [];
 
-    /** @var array<int, PdfOutcome> how a run ends that reaches the page */
+    /** @var array<int, DocumentOutcome> how a run ends that reaches the page */
     public array $endings = [];
 
     /** @var array<int, Closure(): void> what happens to the file before a run draws the page */
@@ -36,7 +36,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
     public ?Throwable $error = null;
 
     #[\Override]
-    public function pages(string $path): PdfPages
+    public function pages(string $path): DocumentPages
     {
         throw new LogicException('Not scripted.');
     }
@@ -48,13 +48,13 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
     }
 
     #[\Override]
-    public function cover(string $path, int $width): PdfCover
+    public function cover(string $path, int $width): DocumentCover
     {
         throw new LogicException('Not scripted.');
     }
 
     #[\Override]
-    public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?PdfOutcome
+    public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?DocumentOutcome
     {
         $this->runs[] = [$first, $last];
         if ($this->error !== null) {
@@ -62,7 +62,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
         }
         foreach (range($first, $last) as $count => $page) {
             if ($count >= $this->pagesPerRun) {
-                return PdfOutcome::LimitReached;
+                return DocumentOutcome::LimitReached;
             }
             if (isset($this->endings[$page])) {
                 return $this->endings[$page];
@@ -77,7 +77,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
             }
         }
 
-        return PdfOutcome::Done;
+        return DocumentOutcome::Done;
     }
 
     #[\Override]
@@ -88,7 +88,7 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
 
     /** Every page has its number as its only word, except those of `$empty`. */
     #[\Override]
-    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome
+    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?DocumentOutcome
     {
         $this->runs[] = [$first, $last];
         if (!$follow()) {
@@ -104,6 +104,6 @@ final class ScriptedPdfDocuments implements PdfDocumentPortInterface
             $keep($page, in_array($page, $this->empty, true) ? [] : [['text' => 'side ' . $page, 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0]]);
         }
 
-        return PdfOutcome::Done;
+        return DocumentOutcome::Done;
     }
 }

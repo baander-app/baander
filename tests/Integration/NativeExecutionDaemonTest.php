@@ -15,7 +15,7 @@ use App\Shared\Infrastructure\Worker\OutOfMemoryKillOrder;
 use App\Shared\Infrastructure\Worker\OutputTail;
 use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Support\NativeExecutionFixture;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Domain\ValueObject\VideoProbeResult;
 use App\Transcode\Infrastructure\FFmpeg\FFprobeArguments;
 use App\Transcode\Infrastructure\FFmpeg\ProcessExecutor;
@@ -193,7 +193,7 @@ final class NativeExecutionDaemonTest extends TestCase
                 self::fail('The daemon admitted ' . implode(' ', $argv));
             } catch (NativeExecutionException $error) {
                 self::assertFalse($error->uncertain);
-                self::assertStringContainsString('PDF program', $error->getMessage());
+                self::assertStringContainsString('program for documents', $error->getMessage());
             }
         }
         self::assertTrue($this->client->handshake()['ready']);
@@ -207,7 +207,7 @@ final class NativeExecutionDaemonTest extends TestCase
         try {
             self::assertSame(['alpha', 'bravo'], new PopplerDocument()->text($path, 2)->pages);
             file_put_contents($path, SamplePdf::encrypted(['alpha'], 'winter'));
-            self::assertSame(PdfOutcome::Encrypted, new PopplerDocument()->pages($path)->outcome);
+            self::assertSame(DocumentOutcome::Encrypted, new PopplerDocument()->pages($path)->outcome);
         } finally {
             ProcessExecutor::configureNativeExecution(null);
         }

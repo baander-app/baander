@@ -8,6 +8,7 @@ use App\Reading\Application\Command\RenamePublicationCommand;
 use App\Reading\Application\Exception\ReadingNotFoundException;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
 use App\Reading\Interface\Resource\PublicationResource;
+use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Shared\Interface\Console\AdminCommandSupport;
 use App\Shared\Interface\Console\TerminalText;
@@ -15,6 +16,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
@@ -22,7 +24,7 @@ use Throwable;
 /** The CLI counterpart of PATCH /api/admin/reading/publications/{publicId}. */
 #[AsCommand(
     name: 'app:reading:publication:rename',
-    description: 'Rename a publication for good.',
+    description: 'Rename a publication, or set the direction it is read in, for good.',
 )]
 final class PublicationRenameCommand extends Command
 {
@@ -37,7 +39,9 @@ final class PublicationRenameCommand extends Command
     {
         $this
             ->addArgument('publication', InputArgument::REQUIRED, 'The public ID of the publication')
-            ->addArgument('title', InputArgument::REQUIRED, 'The new title');
+            ->addArgument('title', InputArgument::OPTIONAL, 'The new title; without it the publication keeps its own')
+            ->addOption('right-to-left', null, InputOption::VALUE_NONE, 'It is read from right to left')
+            ->addOption('left-to-right', null, InputOption::VALUE_NONE, 'It is read from left to right');
         AdminCommandSupport::addJsonOption($this);
     }
 
@@ -47,17 +51,35 @@ final class PublicationRenameCommand extends Command
 
         try {
             $id = AdminCommandSupport::publicId($input->getArgument('publication'), 'The publication');
-            $this->support->dispatch(new RenamePublicationCommand($id, (string) $input->getArgument('title')));
+            $title = $input->getArgument('title');
+            $rightToLeft = self::direction($input);
+            $this->support->dispatch(new RenamePublicationCommand($id, $title === null ? null : (string) $title, $rightToLeft));
             $publication = $this->catalog->publication($id, LibraryReadScope::unrestricted(), member: null, administered: true)
                 ?? throw ReadingNotFoundException::publication($id);
             if (AdminCommandSupport::wantsJson($input)) {
                 return AdminCommandSupport::json($io, PublicationResource::from($publication));
             }
-            sprintf('The publication is now called "%s".', $publication->title) |> TerminalText::clean(...) |> $io->success(...);
+            $lines = array_filter([
+                $title === null ? null : sprintf('The publication is now called "%s".', $publication->title),
+                $rightToLeft === null ? null : sprintf('"%s" is now read from %s.', $publication->title, $publication->isRightToLeft ? 'right to left' : 'left to right'),
+            ]);
+            array_map(TerminalText::clean(...), $lines) |> array_values(...) |> $io->success(...);
 
             return Command::SUCCESS;
         } catch (Throwable $exception) {
             return AdminCommandSupport::fail($io, $exception);
         }
+    }
+
+    /** @return bool|null whether the publication is read from right to left; null when neither option is given */
+    private static function direction(InputInterface $input): ?bool
+    {
+        $rightToLeft = $input->getOption('right-to-left') === true;
+        $leftToRight = $input->getOption('left-to-right') === true;
+        if ($rightToLeft && $leftToRight) {
+            throw new InvalidInputException('Give either --right-to-left or --left-to-right.');
+        }
+
+        return $rightToLeft || $leftToRight ? $rightToLeft : null;
     }
 }

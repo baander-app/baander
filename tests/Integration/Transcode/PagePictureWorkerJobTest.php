@@ -10,8 +10,8 @@ use App\Tests\Fixtures\Pdf\SamplePdf;
 use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -122,7 +122,7 @@ final class PagePictureWorkerJobTest extends TestCase
         [$exit, $errors] = $this->runJob($batch->key());
 
         self::assertSame(0, $exit, $errors);
-        self::assertSame(PdfOutcome::Damaged, $this->batches->watch($batch->key())?->outcome);
+        self::assertSame(DocumentOutcome::Damaged, $this->batches->watch($batch->key())?->outcome);
     }
 
     public function testAJobLeavesABatchThatAnotherWorkerDraws(): void

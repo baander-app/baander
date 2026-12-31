@@ -41,6 +41,8 @@ use App\Reading\Application\Query\PublicationRead;
 use App\Reading\Application\Service\IssueCoverStore;
 use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Application\Service\PageRecognition;
+use App\Reading\Domain\Service\ComicNameParser;
+use App\Reading\Domain\Service\IssueFileNaming;
 use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\Service\PublicationTitleKey;
 use App\Reading\Infrastructure\Doctrine\PageMarkStore;
@@ -74,7 +76,9 @@ $marks = new PageMarkStore($manager);
 $covers = new ReflectionClass(IssueCoverStore::class)->newInstanceWithoutConstructor();
 $files = new ReflectionClass(LibraryMediaFiles::class)->newInstanceWithoutConstructor();
 new ReflectionProperty($files, 'fileIndex')->setValue($files, new LibraryFileIndexRepository($manager));
-$filing = new IssueFiling($publications, new ReadingPositionStore($manager), $marks, $files, $covers, new IssueNameParser(), new PublicationTitleKey());
+$magazines = new IssueNameParser();
+$naming = new IssueFileNaming($magazines, new ComicNameParser($magazines));
+$filing = new IssueFiling($publications, new ReadingPositionStore($manager), $marks, $files, $covers, $naming, new PublicationTitleKey());
 
 $write = match ($command) {
     'join' => static fn () => new JoinIssuesHandler(new IssueCorrection($publications, $transaction), $publications, $filing)(

@@ -20,6 +20,8 @@ use App\Reading\Application\Query\PublicationSummary;
 use App\Reading\Application\Query\ReadingState;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueFileType;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\SearchResult;
@@ -34,10 +36,11 @@ use Symfony\Component\DependencyInjection\Attribute\AsAlias;
  * SQL because DQL has neither a lateral join, which finds the best copy of each issue, nor
  * DISTINCT ON.
  *
- * @phpstan-type PublicationRow array{id: string, public_id: string, title: string, library_public_id: string}
+ * @phpstan-type PublicationRow array{id: string, public_id: string, title: string, right_to_left: bool, library_public_id: string}
  * @phpstan-type IssueRow array{
  *     id: string, public_id: string, publication_id: string, publication_public_id: string, title: string,
- *     library_public_id: string, issue_date: ?string, date_precision: ?string, week: ?int, number: ?int, year: ?int,
+ *     right_to_left: bool, library_public_id: string, kind: string, issue_date: ?string, date_precision: ?string, week: ?int,
+ *     number: ?int, year: ?int, name: ?string,
  *     available: bool, condition: string, page_count: int, page_sizes: string, has_text: bool, cover_public_id: ?string,
  *     page: ?int, read_at: ?string, observed_at: ?string, ...
  * }
@@ -64,8 +67,8 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         SQL;
 
     private const string ISSUE_COLUMNS = <<<'SQL'
-        issue.id, issue.public_id, issue.publication_id, issue.issue_date, issue.date_precision, issue.week, issue.number, issue.year,
-        publication.public_id AS publication_public_id, publication.title, library.public_id AS library_public_id,
+        issue.id, issue.public_id, issue.publication_id, issue.kind, issue.issue_date, issue.date_precision, issue.week, issue.number, issue.year, issue.name,
+        publication.public_id AS publication_public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id,
         best.available, best.condition, best.page_count, best.has_text OR best.has_recognized_text AS has_text, cover.public_id AS cover_public_id,
         CASE WHEN reading.page > best.page_count AND best.page_count > 0 THEN best.page_count ELSE reading.page END AS page,
         reading.read_at, reading.observed_at
@@ -76,7 +79,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         JOIN publications publication ON publication.id = issue.publication_id
         JOIN libraries library ON library.id = issue.library_id
         CROSS JOIN LATERAL (
-            SELECT copy.condition, copy.page_count, copy.page_sizes, copy.has_text, copy.has_recognized_text, copy.cover_image_id, file.id IS NOT NULL AS available
+            SELECT copy.path, copy.condition, copy.page_count, copy.page_sizes, copy.has_text, copy.has_recognized_text, copy.cover_image_id, file.id IS NOT NULL AS available
         SQL
         . "\n" . IssueCopyResolver::COPIES_BEST_FIRST . "\n" . <<<'SQL'
             LIMIT 1
@@ -91,7 +94,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         JOIN library_file_index present ON present.library_id = reviewed.library_id AND present.path = reviewed.path AND present.available
         WHERE reviewed.condition <> 'readable'
             OR NOT reviewed.fully_read
-            OR (NOT reviewed.name_read AND NOT issue.designation_locked AND num_nonnulls(issue.issue_date, issue.week, issue.number, issue.year) = 0)
+            OR (NOT reviewed.name_read AND NOT issue.designation_locked AND num_nonnulls(issue.issue_date, issue.week, issue.number, issue.year, issue.name) = 0)
         SQL;
 
     public function __construct(
@@ -126,7 +129,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         ];
         /** @var list<PublicationRow> $rows */
         $rows = $this->rows(
-            "SELECT publication.id, publication.public_id, publication.title, library.public_id AS library_public_id {$from}"
+            "SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id {$from}"
             . ' ORDER BY ' . ($lovedFirst ? 'publication.id = ANY(CAST(:loved AS uuid[])) DESC, ' : '') . 'publication.title, publication.public_id LIMIT :limit OFFSET :offset',
             $parameters + self::page($options) + ($lovedFirst ? ['loved' => '{' . implode(',', $this->loves->page($member, LoveKind::Publication, 0, self::ALL_LOVES)) . '}'] : []),
         );
@@ -141,7 +144,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         /** @var list<PublicationRow> $rows */
         $rows = $this->rows(
             <<<SQL
-                SELECT publication.id, publication.public_id, publication.title, library.public_id AS library_public_id
+                SELECT publication.id, publication.public_id, publication.title, publication.right_to_left, library.public_id AS library_public_id
                 FROM publications publication
                 JOIN libraries library ON library.id = publication.library_id
                 WHERE publication.public_id = :id AND {$allowed}
@@ -204,9 +207,9 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     public function issue(PublicId $id, LibraryReadScope $scope, ?Uuid $member, bool $administered = false): ?IssueDetail
     {
         $readable = self::inScope($scope, 'issue') . ($administered ? '' : ' AND best.available');
-        /** @var list<IssueRow> $rows */
+        /** @var list<IssueRow&array{path: string}> $rows */
         $rows = $this->rows(
-            'SELECT ' . self::ISSUE_COLUMNS . ', best.page_sizes ' . self::ISSUES . " WHERE issue.public_id = :id AND {$readable}",
+            'SELECT ' . self::ISSUE_COLUMNS . ', best.page_sizes, best.path ' . self::ISSUES . " WHERE issue.public_id = :id AND {$readable}",
             ['id' => $id->toString(), 'libraries' => $scope->getLibraryIds(), 'member' => $member?->toString()],
         );
         if ($rows === []) {
@@ -219,6 +222,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             summary: self::issueSummary($rows[0]),
             pageSizes: json_decode($rows[0]['page_sizes'], true, flags: JSON_THROW_ON_ERROR),
             hasText: $rows[0]['has_text'],
+            fileType: IssueFileType::of($rows[0]['path']),
             canDownload: $member === null || $this->downloads->allows($member),
             previous: $neighbours['previous'],
             next: $neighbours['next'],
@@ -323,6 +327,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         return array_map(static fn (array $publication): PublicationSummary => new PublicationSummary(
             publicId: $publication['public_id'],
             title: $publication['title'],
+            isRightToLeft: $publication['right_to_left'],
             libraryPublicId: $publication['library_public_id'],
             issueCount: $counts[$publication['id']]['issues'] ?? 0,
             unreadCount: $counts[$publication['id']]['unread'] ?? 0,
@@ -345,13 +350,14 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             . ' FROM publication_issues issue WHERE issue.publication_id = :publication AND (issue.id = :issue OR ' . self::PRESENT . ')'
             . ' WINDOW title AS (ORDER BY ' . self::NEWEST_FIRST . '))'
             . " SELECT CASE neighbour.id WHEN listed.next THEN 'next' ELSE 'previous' END AS side, neighbour.public_id,"
-            . ' neighbour.issue_date, neighbour.date_precision, neighbour.week, neighbour.number, neighbour.year'
+            . ' neighbour.kind, neighbour.issue_date, neighbour.date_precision, neighbour.week, neighbour.number, neighbour.year, neighbour.name'
             . ' FROM listed JOIN publication_issues neighbour ON neighbour.id IN (listed.next, listed.previous) WHERE listed.id = :issue',
             ['issue' => $issue, 'publication' => $publication],
         );
         $sides = array_map(static fn (array $row): IssueNeighbour => new IssueNeighbour(
             $row['public_id'],
-            IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year']),
+            IssueKind::from($row['kind']),
+            IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year'], $row['name']),
         ), array_column($rows, null, 'side'));
 
         return $sides + ['previous' => null, 'next' => null];
@@ -385,8 +391,10 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
             publicId: $row['public_id'],
             publicationPublicId: $row['publication_public_id'],
             publicationTitle: $row['title'],
+            isRightToLeft: $row['right_to_left'],
             libraryPublicId: $row['library_public_id'],
-            designation: IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year']),
+            kind: IssueKind::from($row['kind']),
+            designation: IssueDesignation::fromStored($row['issue_date'], $row['date_precision'], $row['week'], $row['number'], $row['year'], $row['name']),
             pageCount: $row['page_count'] ?: null,
             coverPublicId: $row['cover_public_id'],
             condition: $row['available'] ? CopyCondition::from($row['condition']) : null,

@@ -54,7 +54,7 @@ final class PublicationMarkRaceTest extends TestCase
         $this->writer->executeStatement(
             <<<'SQL'
                 INSERT INTO issue_copies (id, public_id, issue_id, library_id, path, relative_path, hash, size, name_read, condition, page_count, page_sizes, has_text, fully_read, created_at, updated_at)
-                SELECT gen_random_uuid(), public_id, id, library_id, '/media/' || public_id, public_id, public_id, 1000, TRUE, 'readable', 1, '[[595, 842]]', FALSE, TRUE, now(), now()
+                SELECT gen_random_uuid(), public_id, id, library_id, '/media/' || public_id || '.pdf', public_id || '.pdf', public_id, 1000, TRUE, 'readable', 1, '[[595, 842]]', FALSE, TRUE, now(), now()
                 FROM publication_issues
                 SQL,
         );

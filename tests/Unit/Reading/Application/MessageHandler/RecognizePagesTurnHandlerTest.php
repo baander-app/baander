@@ -17,9 +17,9 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Application\Service\WorkRounds;
 use App\Shared\Domain\Model\Uuid;
-use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
-use App\Transcode\Application\Port\Pdf\PdfPageWords;
+use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PdfPageWords;
 use Closure;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
@@ -44,7 +44,7 @@ final class RecognizePagesTurnHandlerTest extends TestCase
     /** @var array<int, true> the pages that wait a day */
     private array $waiting = [];
 
-    /** @var array<int, PdfOutcome|Throwable> how the reading of a page ends */
+    /** @var array<int, DocumentOutcome|Throwable> how the reading of a page ends */
     private array $endings = [];
 
     /** @var list<int> the pages that were read */
@@ -103,7 +103,7 @@ final class RecognizePagesTurnHandlerTest extends TestCase
 
     public function testAPageThatCannotBeReadIsDoneAndOneOutOfTimeWaits(): void
     {
-        $this->endings = [1 => PdfOutcome::Damaged, 2 => PdfOutcome::LimitReached];
+        $this->endings = [1 => DocumentOutcome::Damaged, 2 => DocumentOutcome::LimitReached];
         $handler = $this->handler(3);
 
         $handler(new RecognizePagesMessage(automatic: true));
@@ -129,7 +129,7 @@ final class RecognizePagesTurnHandlerTest extends TestCase
 
     public function testAServerThatCannotConfineTheProgramRecordsNothing(): void
     {
-        $this->endings = [1 => PdfOutcome::ConfinementUnavailable];
+        $this->endings = [1 => DocumentOutcome::ConfinementUnavailable];
 
         $this->handler(3)(new RecognizePagesMessage(automatic: true));
 
@@ -262,11 +262,11 @@ final class RecognizePagesTurnHandlerTest extends TestCase
         $documents->method('recognize')->willReturnCallback(function (string $path, int $page): PdfPageWords {
             $this->read[] = $page;
             $this->whileReading?->__invoke();
-            $ending = $this->endings[$page] ?? PdfOutcome::Done;
+            $ending = $this->endings[$page] ?? DocumentOutcome::Done;
 
             return match (true) {
                 $ending instanceof Throwable => throw $ending,
-                $ending === PdfOutcome::Done => new PdfPageWords($ending, [
+                $ending === DocumentOutcome::Done => new PdfPageWords($ending, [
                     ['text' => 'side', 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0],
                     ['text' => (string) $page, 'box' => [5, 2, 6, 4], 'line' => 0, 'block' => 0],
                 ]),

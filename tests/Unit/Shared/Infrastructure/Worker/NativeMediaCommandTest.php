@@ -36,6 +36,17 @@ final class NativeMediaCommandTest extends TestCase
         );
     }
 
+    public function testAComicIsUnpackedAndItsPagesAreDrawnUnderTheRulesForDocuments(): void
+    {
+        $unpack = [self::LAUNCHER, 'confine', '--read', '/media/Sample Tales 1.cbz', '--write', '/scratch/pages', '--', 'baander-comic', 'extract', '/media/Sample Tales 1.cbz', '/scratch/pages', '0', '1-8'];
+        $draw = [self::LAUNCHER, 'confine', '--document', '--read', '/scratch/pages/1', '--write', '/scratch/pages', '--', 'ffmpeg', '-i', '/scratch/pages/1', '/scratch/pages/page-1.jpg'];
+
+        self::assertSame(array_replace($unpack, [7 => '/usr/bin/baander-comic']), NativeMediaCommand::admit($unpack));
+        self::assertSame(array_replace($draw, [8 => '/usr/bin/ffmpeg']), NativeMediaCommand::admit($draw));
+        self::assertSame([true, true], array_map(NativeMediaCommand::readsDocument(...), [$unpack, $draw]));
+        self::assertFalse(NativeMediaCommand::readsDocument([self::LAUNCHER, 'confine', '--read', '/media/Film', '--', 'ffmpeg', '-i', '/media/Film']));
+    }
+
     public function testAPdfProgramRunsInsideTheLauncherWithOneDocumentAndOneFolder(): void
     {
         self::assertSame(
@@ -88,6 +99,10 @@ final class NativeMediaCommandTest extends TestCase
         yield 'no separator' => [[self::LAUNCHER, 'confine', ...$read, 'ffprobe', '-version']];
         $document = ['--read', '/media/Sample Weekly 52.pdf'];
         $scratch = ['--write', '/scratch/pages'];
+        yield 'an unconfined archive' => [['baander-comic', 'list', '/media/Sample Tales 1.cbz', '/scratch/pages/entries']];
+        yield 'a picture of a page with a second file' => [[self::LAUNCHER, 'confine', '--document', '--read', '/scratch/pages/1', '--read', '/scratch/pages/2', ...$scratch, '--', 'ffmpeg', '-i', '/scratch/pages/1']];
+        yield 'a picture of a page without a folder' => [[self::LAUNCHER, 'confine', '--document', '--read', '/scratch/pages/1', '--', 'ffprobe', '/scratch/pages/1']];
+        yield 'the document mode in another place' => [[self::LAUNCHER, 'confine', '--read', '/scratch/pages/1', '--document', ...$scratch, '--', 'ffmpeg', '-i', '/scratch/pages/1']];
         yield 'an unconfined page count' => [['pdfinfo', '/media/Sample Weekly 52.pdf']];
         yield 'an unconfined text extraction' => [['/usr/bin/pdftotext', '/media/Sample Weekly 52.pdf', '/scratch/pages/text']];
         yield 'unconfined page pictures' => [['pdftoppm', '-jpeg', '/media/Sample Weekly 52.pdf', '/scratch/pages/page']];

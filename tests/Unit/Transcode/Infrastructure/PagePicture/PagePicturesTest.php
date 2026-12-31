@@ -8,10 +8,10 @@ use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureWork;
-use App\Transcode\Application\Port\Pdf\PagePictureBusyException;
-use App\Transcode\Application\Port\Pdf\PagePictureFailedException;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\PagePictureBusyException;
+use App\Transcode\Application\Port\Document\PagePictureFailedException;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
@@ -84,7 +84,7 @@ final class PagePicturesTest extends TestCase
     {
         $this->batches->beforeWatch = $this->afterLooks(2, function (): void {
             $batch = PagePictureBatch::around(self::source(), self::PAGES, 12, null);
-            $this->batches->works[$batch->key()] = new PagePictureWork($batch, 1, true, PdfOutcome::LimitReached);
+            $this->batches->works[$batch->key()] = new PagePictureWork($batch, 1, true, DocumentOutcome::LimitReached);
         });
 
         $this->expectException(PagePictureFailedException::class);
@@ -122,7 +122,7 @@ final class PagePicturesTest extends TestCase
 
     public function testAnEarlierFailureIsTriedOnceMoreFromThePageThatIsAskedFor(): void
     {
-        $this->failBatch(9, PdfOutcome::LimitReached);
+        $this->failBatch(9, DocumentOutcome::LimitReached);
         $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->draw(14));
 
         self::assertStringEndsWith('/14.jpg', $this->page(14));
@@ -134,13 +134,13 @@ final class PagePicturesTest extends TestCase
 
     public function testAFailureThatComesWhileAReaderWaitsEndsTheWaitWithItsReason(): void
     {
-        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->failBatch(9, PdfOutcome::LimitReached));
+        $this->batches->beforeWatch = $this->afterLooks(3, fn () => $this->failBatch(9, DocumentOutcome::LimitReached));
 
         try {
             $this->page(12);
             self::fail('The page was never drawn.');
         } catch (PagePictureFailedException $failure) {
-            self::assertSame(PdfOutcome::LimitReached, $failure->outcome);
+            self::assertSame(DocumentOutcome::LimitReached, $failure->outcome);
         }
     }
 
@@ -148,7 +148,7 @@ final class PagePicturesTest extends TestCase
     {
         $this->batches->beforeWatch = $this->afterLooks(3, function (): void {
             $this->draw(12);
-            $this->failBatch(9, PdfOutcome::LimitReached);
+            $this->failBatch(9, DocumentOutcome::LimitReached);
         });
 
         self::assertStringEndsWith('/12.jpg', $this->page(12));
@@ -241,7 +241,7 @@ final class PagePicturesTest extends TestCase
         }
     }
 
-    private function failBatch(int $first, PdfOutcome $outcome): void
+    private function failBatch(int $first, DocumentOutcome $outcome): void
     {
         $batch = PagePictureBatch::around(self::source(), self::PAGES, $first, 1600);
         $this->batches->admit($batch);

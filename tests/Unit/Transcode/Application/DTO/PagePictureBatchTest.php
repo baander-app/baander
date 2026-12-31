@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Application\DTO;
 
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Pdf\PagePictureSource;
+use App\Transcode\Application\Port\Document\PagePictureSource;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;

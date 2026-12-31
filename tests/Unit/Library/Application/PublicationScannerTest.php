@@ -60,6 +60,29 @@ final class PublicationScannerTest extends TestCase
         );
     }
 
+    public function testAComicIsAnArchiveOfAnyKindBehindAnyOfItsExtensions(): void
+    {
+        $archives = ['zip' => "PK\x03\x04", 'rar 4' => "Rar!\x1A\x07\x00", 'rar 5' => "Rar!\x1A\x07\x01\x00", '7z' => "7z\xBC\xAF\x27\x1C", 'tar' => str_repeat("\0", 257) . "ustar\0" . '00'];
+        $comics = [];
+        foreach ($archives as $kind => $head) {
+            foreach (['cbz', 'CBR', 'cb7', 'cbt'] as $extension) {
+                $comics[] = [$kind . '/Sample Tales ' . count($comics) . '.' . $extension];
+                $this->file($comics[array_key_last($comics)][0], $head);
+            }
+        }
+        $this->file('Sample Tales 1.cbz', "%PDF-1.7\n");
+        $this->file('Sample Tales 2.cbr', 'plain text');
+        $this->file('Sample Tales 3.cbz', '');
+        $this->file('Sample Weekly 4.pdf', "PK\x03\x04");
+        $this->file('Sample Tales 5.zip', "PK\x03\x04");
+        $this->file('Sample Tales 6.rar', "Rar!\x1A\x07\x00");
+
+        $result = $this->scan();
+
+        self::assertSame(20, $result->filesDiscovered);
+        self::assertEqualsCanonicalizing(array_merge(...$comics), array_merge(...$this->published));
+    }
+
     public function testASecondScanOfUnchangedFilesPublishesNothing(): void
     {
         $this->file('Sample.Weekly.Week.52.2026.pdf', "%PDF-1.7\n");

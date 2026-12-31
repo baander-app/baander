@@ -10,8 +10,8 @@ use App\Reading\Application\Port\PageRecognitionStoreInterface;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Reading\Domain\ValueObject\RecognizedText;
 use App\Shared\Application\Port\TransactionPortInterface;
-use App\Transcode\Application\Port\Pdf\PdfDocumentPortInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
+use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 use Closure;
 use Throwable;
 
@@ -35,13 +35,13 @@ final readonly class PageRecognition
     }
 
     /**
-     * @return PdfOutcome|null how the reading ended. The page waits on after all but `Done`, `Damaged` and
+     * @return DocumentOutcome|null how the reading ended. The page waits on after all but `Done`, `Damaged` and
      *                         `Encrypted`. Null when the file is not the one that the last scan saw, or is away
      *                         with its folder; it waits a day
      *
      * @throws Throwable after a failure that is not in the page; its file waits a day
      */
-    public function recognize(PageToRecognize $page): ?PdfOutcome
+    public function recognize(PageToRecognize $page): ?DocumentOutcome
     {
         try {
             $path = $this->unchangedPath($page);
@@ -58,13 +58,13 @@ final readonly class PageRecognition
             return null;
         }
         match ($read->outcome) {
-            PdfOutcome::Done, PdfOutcome::Damaged, PdfOutcome::Encrypted => $this->change(
+            DocumentOutcome::Done, DocumentOutcome::Damaged, DocumentOutcome::Encrypted => $this->change(
                 $page,
                 fn () => $this->store->keep($page, RecognizedText::of($page->page, $read->words), $read->words),
             ),
-            PdfOutcome::LimitReached => $this->change($page, fn () => $this->store->putOffPage($page, self::ATTEMPTS)),
+            DocumentOutcome::LimitReached => $this->change($page, fn () => $this->store->putOffPage($page, self::ATTEMPTS)),
             // The server cannot read any page.
-            PdfOutcome::ConfinementUnavailable => null,
+            DocumentOutcome::ConfinementUnavailable => null,
         };
 
         return $read->outcome;

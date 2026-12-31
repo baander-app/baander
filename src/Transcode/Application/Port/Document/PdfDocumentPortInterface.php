@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Transcode\Application\Port\Pdf;
+namespace App\Transcode\Application\Port\Document;
 
 use RuntimeException;
 
@@ -14,7 +14,7 @@ use RuntimeException;
 interface PdfDocumentPortInterface
 {
     /** @throws RuntimeException */
-    public function pages(string $path): PdfPages;
+    public function pages(string $path): DocumentPages;
 
     /**
      * The text of all pages. Unlike the other calls it runs one program per 100 pages, each within its own
@@ -31,7 +31,7 @@ interface PdfDocumentPortInterface
      *
      * @throws RuntimeException
      */
-    public function cover(string $path, int $width): PdfCover;
+    public function cover(string $path, int $width): DocumentCover;
 
     /**
      * Draws the pages from `$first` to `$last` in order, as JPEG files of the given width in `$directory`,
@@ -42,11 +42,11 @@ interface PdfDocumentPortInterface
      *                                                   the run lasts and once at its end; it may move the
      *                                                   files, and its answer false stops the run
      *
-     * @return PdfOutcome|null null when `$follow` stopped the run; pages it got before a failure are complete
+     * @return DocumentOutcome|null null when `$follow` stopped the run; pages it got before a failure are complete
      *
      * @throws RuntimeException
      */
-    public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?PdfOutcome;
+    public function draw(string $path, int $first, int $last, int $width, string $directory, callable $follow): ?DocumentOutcome;
 
     /**
      * The words of the pages from `$first` to `$last`, as PageWordsInterface describes them. Two programs run
@@ -56,11 +56,11 @@ interface PdfDocumentPortInterface
      * @param callable(): bool                                                                                    $follow    asked several times a second while a program runs; false stops the run
      * @param callable(int, list<array{text: string, box: array{int, int, int, int}, line: int, block: int}>): void $keep      gets the words of each page, an empty list for a page without any, once all pages are read
      *
-     * @return PdfOutcome|null null when `$follow` stopped the run
+     * @return DocumentOutcome|null null when `$follow` stopped the run
      *
      * @throws RuntimeException
      */
-    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?PdfOutcome;
+    public function words(string $path, int $first, int $last, string $directory, callable $follow, callable $keep): ?DocumentOutcome;
 
     /**
      * The words that can be seen on a page, read from a picture of it: for a page whose text the file does not

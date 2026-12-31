@@ -58,7 +58,7 @@ ui/web/
 │   │   ├── playlist/             #   Playlist management
 │   │   ├── podcasts/             #   Podcast shows and episodes
 │   │   ├── radio/                #   Internet radio stations
-│   │   ├── reading/              #   Magazines and newspapers, and the reader
+│   │   ├── reading/              #   Magazines, newspapers and comics, and the reader
 │   │   ├── session/              #   Devices, playback sessions, and party mode
 │   │   ├── settings/             #   User settings and preferences
 │   │   ├── tv/                   #   TV shows, seasons, and episodes

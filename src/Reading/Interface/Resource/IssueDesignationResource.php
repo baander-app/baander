@@ -17,8 +17,9 @@ use OpenApi\Spec as OA;
         'week' => new OA\Schema(type: 'integer', nullable: true, minimum: 1, maximum: 53, description: 'The ISO week'),
         'number' => new OA\Schema(type: 'integer', nullable: true, minimum: 0),
         'year' => new OA\Schema(type: 'integer', nullable: true, description: 'The year of the week or the number, else that of the date'),
+        'name' => new OA\Schema(type: 'string', nullable: true, example: 'Den blå lotus', description: 'The name of the story that the issue tells'),
     ],
-    required: ['date', 'week', 'number', 'year'],
+    required: ['date', 'week', 'number', 'year', 'name'],
     component: 'IssueDesignationResource',
 )]
 final class IssueDesignationResource extends AbstractResource
@@ -26,7 +27,7 @@ final class IssueDesignationResource extends AbstractResource
     /**
      * @param IssueDesignation $source
      *
-     * @return array{date: ?string, week: ?int, number: ?int, year: ?int}
+     * @return array{date: ?string, week: ?int, number: ?int, year: ?int, name: ?string}
      */
     public static function from(mixed $source): array
     {
@@ -35,6 +36,7 @@ final class IssueDesignationResource extends AbstractResource
             'week' => $source->week,
             'number' => $source->number,
             'year' => $source->year ?? ($source->date === null ? null : (int) $source->date->firstDay->format('Y')),
+            'name' => $source->name,
         ];
     }
 }

@@ -8,8 +8,8 @@ use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
-use App\Transcode\Application\Port\Pdf\PdfOutcome;
 use Closure;
 
 /** The queue of page pictures over an array; a claim holds until its batch ends. */
@@ -103,7 +103,7 @@ final class InMemoryPagePictureBatches implements PagePictureBatchesInterface
     }
 
     #[\Override]
-    public function fail(PagePictureClaim $claim, ?PdfOutcome $outcome): bool
+    public function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome): bool
     {
         if (!$this->owns($claim)) {
             return false;

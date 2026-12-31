@@ -102,9 +102,10 @@ final class ReadingListCommand extends Command
             $input,
             $io,
             $items,
-            ['Issue', 'State', 'Pages', 'Public ID'],
+            ['Issue', 'Kind', 'State', 'Pages', 'Public ID'],
             static fn (array $item): array => [
                 ReadingConsole::designation($item),
+                $item['kind'],
                 $item['state'],
                 $item['pageCount'] ?? '-',
                 $item['publicId'],

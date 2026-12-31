@@ -7,6 +7,7 @@ namespace App\Tests\Fixtures\Reading;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Reading\Infrastructure\Doctrine\Repository\PublicationRepository;
 use App\Shared\Domain\Model\Uuid;
 use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
@@ -46,7 +47,7 @@ trait RacesReadingWrites
         $publications = new PublicationRepository($this->reading);
         $this->publication = Publication::create(Uuid::v7(), 'sample weekly', 'Sample Weekly');
         $publications->add($this->publication);
-        $this->issues = [Issue::create($this->publication, new IssueDesignation()), Issue::create($this->publication, new IssueDesignation())];
+        $this->issues = [Issue::create($this->publication, new IssueDesignation(), IssueKind::Magazine), Issue::create($this->publication, new IssueDesignation(), IssueKind::Magazine)];
         self::assertLessThan($this->issues[1]->getId()->toString(), $this->issues[0]->getId()->toString());
         array_walk($this->issues, $publications->addIssue(...));
     }

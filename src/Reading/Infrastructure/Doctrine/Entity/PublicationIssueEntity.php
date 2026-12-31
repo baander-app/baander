@@ -31,6 +31,9 @@ class PublicationIssueEntity
     #[ORM\Column(type: 'uuid')]
     private Uuid $publicationId;
 
+    #[ORM\Column(type: 'text', options: ['default' => 'magazine'])]
+    private string $kind;
+
     /** The day of the issue, or the first of its month. */
     #[ORM\Column(type: 'date_immutable', nullable: true)]
     private ?DateTimeImmutable $issueDate;
@@ -46,6 +49,9 @@ class PublicationIssueEntity
 
     #[ORM\Column(type: 'smallint', nullable: true)]
     private ?int $year;
+
+    #[ORM\Column(type: 'text', nullable: true)]
+    private ?string $name;
 
     /** Newest first is ORDER BY sort_date DESC NULLS LAST, sort_number DESC NULLS FIRST. */
     #[ORM\Column(type: 'date_immutable', nullable: true)]
@@ -68,16 +74,18 @@ class PublicationIssueEntity
 
     public function __construct(IssueState $state)
     {
-        $sort = $state->designation->sortKey();
+        $sort = $state->designation->sortKey($state->kind);
         $this->id = $state->id;
         $this->publicId = $state->publicId->toString();
         $this->libraryId = $state->libraryId;
         $this->publicationId = $state->publicationId;
+        $this->kind = $state->kind->value;
         $this->issueDate = $state->designation->date?->firstDay;
         $this->datePrecision = $state->designation->date?->precision->value;
         $this->week = $state->designation->week;
         $this->number = $state->designation->number;
         $this->year = $state->designation->year;
+        $this->name = $state->designation->name;
         $this->sortDate = $sort->date;
         $this->sortNumber = $sort->number;
         $this->designationLocked = $state->designationLocked;

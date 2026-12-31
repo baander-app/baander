@@ -249,8 +249,8 @@ described above. A `remux` configuration requires `copySlots` and refuses
 counts through `BAANDER_DEPLOYMENT_PROFILE` and the worker manifest's `deploymentProfile`;
 `app:deployment:profile:show` prints both.
 
-Every deployment has one more slot, which draws the pages of magazines and other PDF
-files. No setting changes it, it takes nothing from the slots above, and readers get
+Every deployment has one more slot, which draws the pages of magazines, comics and other
+PDF files. No setting changes it, it takes nothing from the slots above, and readers get
 their pages while every other slot is busy.
 
 A top-level `hardware` entry in a `transcode` configuration names a hardware

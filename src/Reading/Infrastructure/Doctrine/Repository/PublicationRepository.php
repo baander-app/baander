@@ -15,6 +15,8 @@ use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\CoverFingerprint;
 use App\Reading\Domain\ValueObject\IssueContents;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueKind;
+use App\Reading\Domain\ValueObject\StatedIssue;
 use App\Reading\Infrastructure\Doctrine\Entity\IssueCopyEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\IssueCopyRecognitionEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\IssuePageTextEntity;
@@ -103,18 +105,23 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         return $this->copies('c.issueId = :issue', ['issue' => $issueId->toString()]);
     }
 
-    public function findCovers(Uuid $publicationId, int $pageCount): array
+    public function findCovers(Uuid $publicationId, IssueKind $kind, int $pageCount): array
     {
         $rows = $this->entityManager
             ->createQuery(
-                'SELECT c.issueId, c.coverFingerprint FROM ' . IssueCopyEntity::class . ' c WHERE c.pageCount = :pages AND c.coverFingerprint IS NOT NULL'
-                . ' AND c.issueId IN (SELECT i.id FROM ' . PublicationIssueEntity::class . ' i WHERE i.publicationId = :publication) ORDER BY c.createdAt ASC, c.id ASC',
+                'SELECT c.issueId, c.coverFingerprint, i.issueDate, i.datePrecision, i.week, i.number, i.year, i.name FROM ' . IssueCopyEntity::class . ' c'
+                . ' JOIN ' . PublicationIssueEntity::class . ' i WITH i.id = c.issueId WHERE i.publicationId = :publication AND i.kind = :kind'
+                . ' AND c.pageCount = :pages AND c.coverFingerprint IS NOT NULL ORDER BY c.createdAt ASC, c.id ASC',
             )
-            ->setParameters(['pages' => $pageCount, 'publication' => $publicationId->toString()])
+            ->setParameters(['pages' => $pageCount, 'publication' => $publicationId->toString(), 'kind' => $kind->value])
             ->getArrayResult();
 
         return array_map(
-            static fn (array $row): array => ['issueId' => $row['issueId'], 'cover' => CoverFingerprint::fromString($row['coverFingerprint'])],
+            static fn (array $row): array => [
+                'issueId' => $row['issueId'],
+                'designation' => self::designation($row),
+                'cover' => CoverFingerprint::fromString($row['coverFingerprint']),
+            ],
             array_values($rows),
         );
     }
@@ -128,10 +135,12 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
     {
         $state = $publication->getState();
         $this->entityManager->createQuery(
-            'UPDATE ' . PublicationEntity::class . ' p SET p.title = :title, p.titleLocked = :locked, p.updatedAt = :updated WHERE p.id = :id',
+            'UPDATE ' . PublicationEntity::class . ' p SET p.title = :title, p.titleLocked = :locked, p.rightToLeft = :rightToLeft, p.directionLocked = :directionLocked, p.updatedAt = :updated WHERE p.id = :id',
         )
             ->setParameter('title', $state->title)
             ->setParameter('locked', $state->titleLocked, Types::BOOLEAN)
+            ->setParameter('rightToLeft', $state->rightToLeft, Types::BOOLEAN)
+            ->setParameter('directionLocked', $state->directionLocked, Types::BOOLEAN)
             ->setParameter('updated', $state->updatedAt, Types::DATETIME_IMMUTABLE)
             ->setParameter('id', $state->id->toString())
             ->execute();
@@ -145,10 +154,10 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
     public function saveIssue(Issue $issue): void
     {
         $state = $issue->getState();
-        $sort = $state->designation->sortKey();
+        $sort = $state->designation->sortKey($state->kind);
         $this->entityManager->createQuery(
             'UPDATE ' . PublicationIssueEntity::class . ' i SET i.publicationId = :publication, i.issueDate = :date, i.datePrecision = :precision,'
-            . ' i.week = :week, i.number = :number, i.year = :year, i.sortDate = :sortDate, i.sortNumber = :sortNumber,'
+            . ' i.week = :week, i.number = :number, i.year = :year, i.name = :name, i.sortDate = :sortDate, i.sortNumber = :sortNumber,'
             . ' i.designationLocked = :designationLocked, i.publicationLocked = :publicationLocked, i.updatedAt = :updated WHERE i.id = :id',
         )
             ->setParameter('publication', $state->publicationId->toString())
@@ -157,6 +166,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
             ->setParameter('week', $state->designation->week, Types::INTEGER)
             ->setParameter('number', $state->designation->number, Types::INTEGER)
             ->setParameter('year', $state->designation->year, Types::INTEGER)
+            ->setParameter('name', $state->designation->name)
             ->setParameter('sortDate', $sort->date, Types::DATE_IMMUTABLE)
             ->setParameter('sortNumber', $sort->number, Types::INTEGER)
             ->setParameter('designationLocked', $state->designationLocked, Types::BOOLEAN)
@@ -185,7 +195,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
         $this->entityManager->createQuery(
             'UPDATE ' . IssueCopyEntity::class . ' c SET c.issueId = :issue, c.path = :path, c.relativePath = :relative, c.hash = :hash,'
             . ' c.size = :size, c.nameRead = :nameRead, c.condition = :condition, c.pageCount = :pageCount, c.pageSizes = :pageSizes,'
-            . ' c.hasText = :hasText, c.fullyRead = :fullyRead, c.coverFingerprint = :fingerprint, c.coverImageId = :cover, c.updatedAt = :updated WHERE c.id = :id',
+            . ' c.hasText = :hasText, c.fullyRead = :fullyRead, c.coverFingerprint = :fingerprint, c.coverImageId = :cover, c.stated = :stated, c.updatedAt = :updated WHERE c.id = :id',
         )
             ->setParameter('issue', $state->issueId->toString())
             ->setParameter('path', $state->path)
@@ -200,6 +210,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
             ->setParameter('fullyRead', $contents->fullyRead, Types::BOOLEAN)
             ->setParameter('fingerprint', $contents->cover?->toString())
             ->setParameter('cover', $contents->coverImageId?->toString())
+            ->setParameter('stated', $contents->stated?->toArray(), Types::JSON)
             ->setParameter('updated', $state->updatedAt, Types::DATETIME_IMMUTABLE)
             ->setParameter('id', $state->id->toString())
             ->execute();
@@ -255,6 +266,8 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
             titleKey: $row['titleKey'],
             title: $row['title'],
             titleLocked: $row['titleLocked'],
+            rightToLeft: $row['rightToLeft'],
+            directionLocked: $row['directionLocked'],
             createdAt: $row['createdAt'],
             updatedAt: $row['updatedAt'],
         ));
@@ -271,18 +284,26 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
             publicId: PublicId::fromString($row['publicId']),
             libraryId: $row['libraryId'],
             publicationId: $row['publicationId'],
-            designation: IssueDesignation::fromStored(
-                $row['issueDate']?->format('Y-m-d'),
-                $row['datePrecision'],
-                $row['week'],
-                $row['number'],
-                $row['year'],
-            ),
+            kind: IssueKind::from($row['kind']),
+            designation: self::designation($row),
             designationLocked: $row['designationLocked'],
             publicationLocked: $row['publicationLocked'],
             createdAt: $row['createdAt'],
             updatedAt: $row['updatedAt'],
         ));
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function designation(array $row): IssueDesignation
+    {
+        return IssueDesignation::fromStored(
+            $row['issueDate']?->format('Y-m-d'),
+            $row['datePrecision'],
+            $row['week'],
+            $row['number'],
+            $row['year'],
+            $row['name'],
+        );
     }
 
     /**
@@ -320,6 +341,7 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
                 cover: $row['coverFingerprint'] === null ? null : CoverFingerprint::fromString($row['coverFingerprint']),
                 coverImageId: $row['coverImageId'],
                 fullyRead: $row['fullyRead'],
+                stated: $row['stated'] === null ? null : StatedIssue::fromStored($row['stated']),
             ),
             createdAt: $row['createdAt'],
             updatedAt: $row['updatedAt'],

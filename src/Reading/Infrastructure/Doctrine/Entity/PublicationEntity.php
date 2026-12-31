@@ -36,6 +36,12 @@ class PublicationEntity
     #[ORM\Column(type: 'boolean')]
     private bool $titleLocked;
 
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $rightToLeft;
+
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $directionLocked;
+
     #[ORM\Column(type: 'datetime_immutable')]
     private DateTimeImmutable $createdAt;
 
@@ -50,6 +56,8 @@ class PublicationEntity
         $this->titleKey = $state->titleKey;
         $this->title = $state->title;
         $this->titleLocked = $state->titleLocked;
+        $this->rightToLeft = $state->rightToLeft;
+        $this->directionLocked = $state->directionLocked;
         $this->createdAt = $state->createdAt;
         $this->updatedAt = $state->updatedAt;
     }

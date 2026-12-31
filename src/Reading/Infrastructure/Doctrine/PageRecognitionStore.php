@@ -16,8 +16,8 @@ use Doctrine\DBAL\Types\Types;
 final readonly class PageRecognitionStore implements PageRecognitionStoreInterface
 {
     /**
-     * The best copies that have a page without text behind the last one that was looked at. A file that a scan
-     * found changed waits for its import. Counting the texts of a copy reads its primary key alone.
+     * The best copies of magazines that have a page without text behind the last one that was looked at. A file that
+     * a scan found changed waits for its import. Counting the texts of a copy reads its primary key alone.
      */
     private const string WAITING = <<<'SQL'
         FROM publication_issues issue
@@ -29,7 +29,7 @@ final readonly class PageRecognitionStore implements PageRecognitionStoreInterfa
             LIMIT 1
         ) best
         LEFT JOIN issue_copy_recognitions looked ON looked.copy_id = best.id
-        WHERE best.file_hash = best.hash AND best.condition = 'readable' AND best.fully_read
+        WHERE issue.kind = 'magazine' AND best.file_hash = best.hash AND best.condition = 'readable' AND best.fully_read
             AND best.page_count - COALESCE(looked.page, 0)
                 > (SELECT count(*) FROM issue_page_texts text WHERE text.copy_id = best.id AND text.page > COALESCE(looked.page, 0))
         SQL;

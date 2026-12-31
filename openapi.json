@@ -28533,8 +28533,8 @@
                 "tags": [
                     "Reading"
                 ],
-                "summary": "Save the original PDF of an issue",
-                "description": "Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.",
+                "summary": "Save the original file of an issue",
+                "description": "Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.",
                 "operationId": "readingIssueFile",
                 "parameters": [
                     {
@@ -28553,6 +28553,30 @@
                         "description": "The whole file",
                         "content": {
                             "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/vnd.comicbook+zip": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/vnd.comicbook-rar": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/x-cb7": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "application/x-cbt": {
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
@@ -28629,7 +28653,7 @@
                     {
                         "name": "width",
                         "in": "query",
-                        "description": "Width of the picture in pixels; 240 is for an overview of all pages",
+                        "description": "Width of the picture in pixels; 240 is for an overview of all pages. The page of a comic is never made wider than it is",
                         "schema": {
                             "type": "integer",
                             "enum": [
@@ -29792,8 +29816,8 @@
                 "tags": [
                     "Admin - Reading"
                 ],
-                "summary": "Rename a publication",
-                "description": "The name survives a rescan, and files that carry the old name still belong to the publication.",
+                "summary": "Rename a publication, or set the direction it is read in",
+                "description": "Both survive a rescan, and files that carry the old name still belong to the publication.",
                 "operationId": "adminReadingPublicationRename",
                 "parameters": [
                     {
@@ -29819,7 +29843,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The renamed publication",
+                        "description": "The corrected publication",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29867,7 +29891,7 @@
                         }
                     },
                     "422": {
-                        "description": "Empty title",
+                        "description": "Empty title, or nothing to correct",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -29959,7 +29983,7 @@
                         }
                     },
                     "422": {
-                        "description": "An impossible date or week, or a publication of another library",
+                        "description": "An impossible date or week, an empty name, or a publication of another library",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30051,7 +30075,7 @@
                         }
                     },
                     "422": {
-                        "description": "The same issue, or one of another library",
+                        "description": "The same issue, one of another library, or a comic and a magazine",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -30864,8 +30888,8 @@
                 "tags": [
                     "Reading"
                 ],
-                "summary": "Find issues by title and date, week or number, newest first",
-                "description": "Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.",
+                "summary": "Find issues by title and date, week, number or story, newest first",
+                "description": "Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.",
                 "operationId": "readingIssueIndex",
                 "parameters": [
                     {
@@ -47127,19 +47151,21 @@
             },
             "RenamePublicationRequest": {
                 "type": "object",
+                "description": "A field left out stays as it is; one of the two is needed.",
                 "properties": {
                     "title": {
                         "type": "string",
                         "minLength": 1
+                    },
+                    "rightToLeft": {
+                        "type": "boolean",
+                        "description": "Whether the title is read from right to left"
                     }
-                },
-                "required": [
-                    "title"
-                ]
+                }
             },
             "CorrectIssueRequest": {
                 "type": "object",
-                "description": "A field left out stays as it is, and null empties a date, week, number or year. An empty object confirms the designation as it is, so that an issue without one leaves the review list.",
+                "description": "A field left out stays as it is, and null empties a date, week, number, year or name. An empty object confirms the designation as it is, so that an issue without one leaves the review list.",
                 "properties": {
                     "date": {
                         "type": "string",
@@ -47166,6 +47192,13 @@
                         "nullable": true,
                         "minimum": 1000,
                         "maximum": 9999
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the story that the issue tells",
+                        "nullable": true,
+                        "minLength": 1,
+                        "maxLength": 500
                     },
                     "publication": {
                         "type": "string",
@@ -56702,11 +56735,23 @@
                                             },
                                             "title": {
                                                 "type": "string"
+                                            },
+                                            "rightToLeft": {
+                                                "type": "boolean",
+                                                "description": "Whether the title is read from right to left"
                                             }
                                         },
                                         "required": [
                                             "publicId",
-                                            "title"
+                                            "title",
+                                            "rightToLeft"
+                                        ]
+                                    },
+                                    "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                            "magazine",
+                                            "comic"
                                         ]
                                     },
                                     "designation": {
@@ -56727,6 +56772,7 @@
                                 "required": [
                                     "publicId",
                                     "publication",
+                                    "kind",
                                     "designation",
                                     "pageCount",
                                     "coverUrl"
@@ -56783,7 +56829,7 @@
             },
             "PublicationResource": {
                 "type": "object",
-                "description": "A magazine, a newspaper or another title with its issues",
+                "description": "A magazine, a newspaper, a comic or another title with its issues",
                 "properties": {
                     "publicId": {
                         "type": "string",
@@ -56791,6 +56837,10 @@
                     },
                     "title": {
                         "type": "string"
+                    },
+                    "rightToLeft": {
+                        "type": "boolean",
+                        "description": "Whether the title is read from right to left"
                     },
                     "libraryPublicId": {
                         "type": "string",
@@ -56831,6 +56881,7 @@
                 "required": [
                     "publicId",
                     "title",
+                    "rightToLeft",
                     "libraryPublicId",
                     "issueCount",
                     "unreadCount",
@@ -56849,7 +56900,7 @@
                         "properties": {
                             "pageSizes": {
                                 "type": "array",
-                                "description": "Width and height of each page in points; empty unless the issue is readable",
+                                "description": "Width and height of each page, in points or in the pixels of a comic; empty unless the issue is readable. The picture of a page is no wider than its pixels",
                                 "items": {
                                     "type": "array",
                                     "items": {
@@ -56861,7 +56912,18 @@
                             },
                             "hasText": {
                                 "type": "boolean",
-                                "description": "Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open"
+                                "description": "Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open, except in a comic"
+                            },
+                            "fileType": {
+                                "type": "string",
+                                "description": "The kind of the original file and the extension of its name",
+                                "enum": [
+                                    "pdf",
+                                    "cbz",
+                                    "cbr",
+                                    "cb7",
+                                    "cbt"
+                                ]
                             },
                             "canDownload": {
                                 "type": "boolean",
@@ -56908,6 +56970,7 @@
                         "required": [
                             "pageSizes",
                             "hasText",
+                            "fileType",
                             "canDownload",
                             "previous",
                             "next"
@@ -56972,11 +57035,24 @@
                             },
                             "title": {
                                 "type": "string"
+                            },
+                            "rightToLeft": {
+                                "type": "boolean",
+                                "description": "Whether the title is read from right to left"
                             }
                         },
                         "required": [
                             "publicId",
-                            "title"
+                            "title",
+                            "rightToLeft"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "description": "A comic has pictures for pages and no words: nothing of it can be searched or selected",
+                        "enum": [
+                            "magazine",
+                            "comic"
                         ]
                     },
                     "designation": {
@@ -56995,7 +57071,7 @@
                     },
                     "state": {
                         "type": "string",
-                        "description": "Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there",
+                        "description": "Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there",
                         "enum": [
                             "readable",
                             "damaged",
@@ -57015,6 +57091,7 @@
                 "required": [
                     "publicId",
                     "publication",
+                    "kind",
                     "designation",
                     "pageCount",
                     "coverUrl",
@@ -61663,13 +61740,20 @@
                         "type": "integer",
                         "description": "The year of the week or the number, else that of the date",
                         "nullable": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "The name of the story that the issue tells",
+                        "nullable": true,
+                        "example": "Den bl\u00e5 lotus"
                     }
                 },
                 "required": [
                     "date",
                     "week",
                     "number",
-                    "year"
+                    "year",
+                    "name"
                 ]
             },
             "IssueNeighbourResource": {
@@ -61680,12 +61764,20 @@
                         "type": "string",
                         "pattern": "^[0-9a-zA-Z_-]{21}$"
                     },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "magazine",
+                            "comic"
+                        ]
+                    },
                     "designation": {
                         "$ref": "#/components/schemas/IssueDesignationResource"
                     }
                 },
                 "required": [
                     "publicId",
+                    "kind",
                     "designation"
                 ]
             },

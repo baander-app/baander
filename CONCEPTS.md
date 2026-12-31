@@ -833,21 +833,30 @@ The screen covers the player on the tab that plays and takes no input, so the co
 
 ### Publication
 
-A titled magazine, newspaper or other PDF in a library of the type `publication`. It
-holds [issues](#issue); a PDF whose name says nothing about an issue is a publication
-with one issue.
+A titled magazine, newspaper, [comic](#comic) or other PDF in a library of the type
+`publication`. It holds [issues](#issue); a file whose name says nothing about an issue is
+a publication with one issue. A publication is read from left to right, or from right to
+left once one of its comics says so or an administrator sets it.
 
 ### Issue
 
-One number of a [publication](#publication), with what its file names say of it: date,
-week, number, month or year. Reading positions and read marks belong to the issue. Members
+One number of a [publication](#publication), with what its files say of it: date, week,
+number, month, year or the name of its story. Its kind, magazine or [comic](#comic), is that
+of its first file and stays. Reading positions and read marks belong to the issue. Members
 see it while at least one of its [copies](#issue-copy) is there.
+
+### Comic
+
+An [issue](#issue) whose file is an archive with a picture for each page: a `.cbz`, `.cbr`,
+`.cb7` or `.cbt` file. It has no words, and its number within its year gives its place among
+the issues. What the `ComicInfo.xml` in the archive says of the comic wins over the file name.
 
 ### Issue copy
 
 One file of an [issue](#issue). Two files are copies of one issue when their
-publication, their page count and the picture of their first page agree. An
-administrator can join and separate copies. The best copy, one that is there, can be read
+publication, their page count and the picture of their first page agree, and two comics
+only when neither their numbers, nor their years, nor their stories say otherwise. A comic
+and a PDF never are. An administrator can join and separate copies. The best copy, one that is there, can be read
 and has a text layer, gives the issue its pages.
 
 ### Page picture

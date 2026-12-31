@@ -21,7 +21,7 @@ use Throwable;
 /** The CLI counterpart of PATCH /api/admin/reading/issues/{publicId}, for what names the issue. */
 #[AsCommand(
     name: 'app:reading:issue:correct',
-    description: 'Correct the date, week, number or year of an issue for good.',
+    description: 'Correct the date, week, number, year or name of an issue for good.',
 )]
 final class IssueCorrectCommand extends Command
 {
@@ -40,7 +40,8 @@ final class IssueCorrectCommand extends Command
             ->addOption('week', null, InputOption::VALUE_REQUIRED, 'The ISO week; empty for none')
             ->addOption('number', null, InputOption::VALUE_REQUIRED, 'The issue number; empty for none')
             ->addOption('year', null, InputOption::VALUE_REQUIRED, 'The year of the week or the number; empty for none')
-            ->addOption('none', null, InputOption::VALUE_NONE, 'Confirm that the file has no date, week, number or year');
+            ->addOption('name', null, InputOption::VALUE_REQUIRED, 'The name of the story in a comic; empty for none')
+            ->addOption('none', null, InputOption::VALUE_NONE, 'Confirm that the file has no date, week, number, year or name');
         AdminCommandSupport::addJsonOption($this);
     }
 
@@ -67,14 +68,14 @@ final class IssueCorrectCommand extends Command
             if ($value !== null) {
                 $fields[$field] = match (true) {
                     $value === '' => null,
-                    $field === 'date' => $value,
+                    $field === 'date', $field === 'name' => $value,
                     default => AdminCommandSupport::integerOption($input, $field),
                 };
             }
         }
 
         if ($input->getOption('none') === ($fields !== [])) {
-            throw new InvalidInputException('Give --date, --week, --number or --year, or --none alone.');
+            throw new InvalidInputException('Give --date, --week, --number, --year or --name, or --none alone.');
         }
 
         return new IssueDesignationChange($fields === [] ? array_fill_keys(IssueDesignationChange::FIELDS, null) : $fields);

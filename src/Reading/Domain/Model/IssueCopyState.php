@@ -20,7 +20,7 @@ final class IssueCopyState
         public string $relativePath,
         public string $hash,
         public int $size,
-        /** Whether the file name says which issue it is. */
+        /** Whether the file says which issue it is, by its name or by itself. */
         public bool $nameRead,
         public IssueContents $contents,
         public readonly DateTimeImmutable $createdAt,

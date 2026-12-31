@@ -24,14 +24,16 @@ use OpenApi\Spec as OA;
                             properties: [
                                 'publicId' => new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN),
                                 'title' => new OA\Schema(type: 'string'),
+                                'rightToLeft' => new OA\Schema(type: 'boolean', description: 'Whether the title is read from right to left'),
                             ],
-                            required: ['publicId', 'title'],
+                            required: ['publicId', 'title', 'rightToLeft'],
                         ),
+                        'kind' => new OA\Schema(type: 'string', enum: ['magazine', 'comic']),
                         'designation' => new OA\Schema(ref: IssueDesignationResource::class),
                         'pageCount' => new OA\Schema(type: 'integer', nullable: true, minimum: 1, description: 'Null unless the issue is readable'),
                         'coverUrl' => new OA\Schema(type: 'string', nullable: true, description: 'A picture of the whole first page'),
                     ],
-                    required: ['publicId', 'publication', 'designation', 'pageCount', 'coverUrl'],
+                    required: ['publicId', 'publication', 'kind', 'designation', 'pageCount', 'coverUrl'],
                 ),
             ],
             required: ['issue'],
@@ -41,7 +43,7 @@ use OpenApi\Spec as OA;
 )]
 final class MarkInIssueResource extends AbstractResource
 {
-    private const array ISSUE_FIELDS = ['publicId', 'publication', 'designation', 'pageCount', 'coverUrl'];
+    private const array ISSUE_FIELDS = ['publicId', 'publication', 'kind', 'designation', 'pageCount', 'coverUrl'];
 
     /**
      * @param MarkInIssue $source

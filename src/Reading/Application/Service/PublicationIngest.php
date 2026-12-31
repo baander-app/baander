@@ -24,8 +24,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Throwable;
 
 /**
- * Imports the PDF files of a library of publications, each in a transaction of its own. A file is
- * read before its transaction, because the PDF programs take seconds; the transaction then decides
+ * Imports the PDF files and comics of a library of publications, each in a transaction of its own. A file is
+ * read before its transaction, because the programs take seconds; the transaction then decides
  * which copy the file is, since another import can have changed the copies in between.
  */
 final readonly class PublicationIngest implements LibraryFilesIngestInterface

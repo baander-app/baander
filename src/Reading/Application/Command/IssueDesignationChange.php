@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reading\Application\Command;
 
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
+use App\Reading\Domain\Service\GivenName;
 use App\Reading\Domain\ValueObject\IssueDate;
 use App\Reading\Domain\ValueObject\IssueDatePrecision;
 use App\Reading\Domain\ValueObject\IssueDesignation;
@@ -13,9 +14,9 @@ use InvalidArgumentException;
 /** New values for some fields of an issue's designation. Null empties a field; a field left out stays. */
 final readonly class IssueDesignationChange
 {
-    public const array FIELDS = ['date', 'week', 'number', 'year'];
+    public const array FIELDS = ['date', 'week', 'number', 'year', 'name'];
 
-    /** @param array{date?: ?string, week?: ?int, number?: ?int, year?: ?int} $fields the date as "2026-12-17" or "2026-12" */
+    /** @param array{date?: ?string, week?: ?int, number?: ?int, year?: ?int, name?: ?string} $fields the date as "2026-12-17" or "2026-12" */
     public function __construct(private array $fields = [])
     {
     }
@@ -32,6 +33,7 @@ final readonly class IssueDesignationChange
         $week = array_key_exists('week', $this->fields) ? $this->fields['week'] : $current->week;
         $number = array_key_exists('number', $this->fields) ? $this->fields['number'] : $current->number;
         $year = array_key_exists('year', $this->fields) ? $this->fields['year'] : $current->year;
+        $name = array_key_exists('name', $this->fields) ? $this->fields['name'] : $current->name;
         if ($week !== null) {
             $year ??= self::weekYearOf($date);
         }
@@ -40,6 +42,7 @@ final readonly class IssueDesignationChange
             'year' => static fn (): IssueDesignation => new IssueDesignation(year: $year),
             'week' => static fn (): IssueDesignation => new IssueDesignation(week: $week, year: $year),
             'number' => static fn (): IssueDesignation => new IssueDesignation(number: $number),
+            'name' => static fn (): IssueDesignation => new IssueDesignation(name: $name),
         ] as $field => $check) {
             try {
                 $check();
@@ -48,7 +51,7 @@ final readonly class IssueDesignationChange
             }
         }
 
-        return new IssueDesignation($date, $week, $number, $year);
+        return new IssueDesignation($date, $week, $number, $year, $name === null ? null : GivenName::of($name));
     }
 
     private static function date(?string $date): ?IssueDate

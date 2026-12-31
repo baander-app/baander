@@ -8,6 +8,8 @@ use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\ValueObject\CoverFingerprint;
+use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Reading\Domain\ValueObject\IssueKind;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
 
@@ -47,8 +49,8 @@ interface PublicationRepositoryInterface
     /** @return list<IssueCopy> the oldest first */
     public function findCopiesOfIssue(Uuid $issueId): array;
 
-    /** @return list<array{issueId: Uuid, cover: CoverFingerprint}> of the publication's files with this many pages, the oldest first */
-    public function findCovers(Uuid $publicationId, int $pageCount): array;
+    /** @return list<array{issueId: Uuid, designation: IssueDesignation, cover: CoverFingerprint}> one for each file with this many pages in the publication's issues of the kind, the oldest first */
+    public function findCovers(Uuid $publicationId, IssueKind $kind, int $pageCount): array;
 
     public function add(Publication $publication): void;
 
