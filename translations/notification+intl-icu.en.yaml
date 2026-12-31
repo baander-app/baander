@@ -25,7 +25,7 @@ device_code:
 library:
   scan_completed:
     title: "Library scan completed"
-    body: "Scan completed: {filesDiscovered} files discovered, {filesProcessed} processed."
+    body: "Scan completed: {filesDiscovered} files discovered, {filesProcessed} processed.{pdfFilesLeftOut, plural, =0 {} one { A library of books takes EPUB files alone, so # PDF file was left out.} other { A library of books takes EPUB files alone, so # PDF files were left out.}}"
 
 album:
   created:

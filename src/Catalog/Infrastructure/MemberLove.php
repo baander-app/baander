@@ -105,7 +105,7 @@ final readonly class MemberLove implements MemberLoveInterface
             LoveKind::Song => $this->songs->findVisibleByUuids($ids, $scope),
             LoveKind::Album => $this->albums->findVisibleByUuids($ids, $scope),
             LoveKind::Artist => $this->artists->findVisibleByUuids($ids, $scope),
-            LoveKind::Publication => throw self::keptByReading(),
+            LoveKind::Publication, LoveKind::Book => throw self::keptElsewhere(),
         };
 
         return array_map(static fn (Uuid $id): Song|Album|Artist|null => $visible[$id->toString()] ?? null, $ids)
@@ -128,7 +128,7 @@ final readonly class MemberLove implements MemberLoveInterface
             LoveKind::Album => $this->albums->findVisibleByPublicIds($items, $scope),
             LoveKind::Artist => $this->artists->findVisibleByPublicIds($items, $scope),
             LoveKind::Movie => array_column($this->movieRows->moviesByPublicIds($items, $scope, $member), 'movie'),
-            LoveKind::Publication => throw self::keptByReading(),
+            LoveKind::Publication, LoveKind::Book => throw self::keptElsewhere(),
         };
         $ids = [];
         foreach ($visible as $item) {
@@ -145,13 +145,13 @@ final readonly class MemberLove implements MemberLoveInterface
             LoveKind::Album => $this->albums->lockForMark($id),
             LoveKind::Artist => $this->artists->lockForMark($id),
             LoveKind::Movie => $this->movies->lockForMark($id),
-            LoveKind::Publication => throw self::keptByReading(),
+            LoveKind::Publication, LoveKind::Book => throw self::keptElsewhere(),
         };
     }
 
-    private static function keptByReading(): LogicException
+    private static function keptElsewhere(): LogicException
     {
-        return new LogicException('The catalog has no magazine titles; Reading sets and lists the loves of them.');
+        return new LogicException('The catalog has no magazine titles and no books; Reading and Books set and list the loves of them.');
     }
 
     private static function notFound(LoveKind $kind): NotFoundException

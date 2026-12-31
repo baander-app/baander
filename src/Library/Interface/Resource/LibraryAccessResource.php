@@ -24,7 +24,7 @@ use OpenApi\Spec as OA;
         'type' => new OA\Schema(
             description: 'Library type',
             type: 'string',
-            enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'],
+            enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication', 'book'],
         ),
         'granted' => new OA\Schema(description: 'Whether the user may see the library', type: 'boolean'),
     ],

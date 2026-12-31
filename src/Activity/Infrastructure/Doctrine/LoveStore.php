@@ -56,7 +56,7 @@ final readonly class LoveStore implements LovePortInterface
         ) |> self::uuids(...);
     }
 
-    /** Points the loves of $source at $target; a member who loves both keeps the love of $target and its time. */
+    #[\Override]
     public function move(LoveKind $kind, Uuid $source, Uuid $target): void
     {
         $this->table($kind)->move($source, $target);
@@ -76,6 +76,7 @@ final readonly class LoveStore implements LovePortInterface
             LoveKind::Artist => new MemberItemTable($this->connection(), 'artist_loves', 'artist_id'),
             LoveKind::Movie => new MemberItemTable($this->connection(), 'movie_loves', 'movie_id'),
             LoveKind::Publication => new MemberItemTable($this->connection(), 'publication_loves', 'publication_id'),
+            LoveKind::Book => new MemberItemTable($this->connection(), 'book_loves', 'book_id'),
         };
     }
 

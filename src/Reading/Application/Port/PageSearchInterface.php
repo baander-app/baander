@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Reading\Application\Port;
 
-use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\SearchedWords;
 
 interface PageSearchInterface
 {

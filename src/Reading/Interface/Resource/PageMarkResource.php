@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Reading\Interface\Resource;
 
 use App\Reading\Domain\Model\PageMark;
-use App\Reading\Domain\ValueObject\MarkColor;
 use App\Shared\Domain\Model\PublicId;
+use App\Shared\Domain\ValueObject\MarkColor;
 use App\Shared\Interface\Resource\AbstractResource;
 use DateTimeInterface;
 use OpenApi\Spec as OA;

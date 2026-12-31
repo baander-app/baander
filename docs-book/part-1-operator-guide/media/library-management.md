@@ -16,7 +16,7 @@ dc exec web php bin/console app:library:create 'My Music' /media/music music
 |----------|-------------|
 | `name` | Human-readable library name |
 | `path` | Absolute path to the media directory on disk |
-| `type` | `music`, `movie`, `tv_show`, `publication`, `audiobook` or `podcast` |
+| `type` | `music`, `movie`, `tv_show`, `publication`, `book`, `audiobook` or `podcast` |
 
 The slug is auto-generated from the name: lowercased, with each run of characters other than `a`–`z` and `0`–`9` replaced by one hyphen and hyphens trimmed from both ends, so "AC/DC" becomes `ac-dc`. Provide `--slug` to override it:
 

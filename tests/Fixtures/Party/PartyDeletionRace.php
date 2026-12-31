@@ -10,6 +10,7 @@ use App\Auth\Application\CommandHandler\User\DeleteUserHandler;
 use App\Auth\Application\Service\SuperAdminContinuity;
 use App\Auth\Application\Service\UserLookup;
 use App\Auth\Infrastructure\Doctrine\AdministratorActionStore;
+use App\Books\Infrastructure\Doctrine\BooksAccountDeletionLock;
 use App\Party\Application\Command\InvitePartyMemberCommand;
 use App\Party\Application\Command\PurgeEndedPartiesCommand;
 use App\Party\Application\Command\RemovePartyMemberCommand;
@@ -192,7 +193,7 @@ final class PartyDeletionRace
             new PartyItemRepository($manager),
             self::timelines($manager, $transaction),
             new PartyRoomRepository($manager),
-            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection()), new ReadingAccountDeletionLock($manager->getConnection()), new SpokenAudioAccountDeletionLock($manager->getConnection())],
+            [new TranscodeAccountDeletionLock($manager->getConnection()), new ActivityAccountDeletionLock($manager->getConnection()), new RecommendationAccountDeletionLock($manager->getConnection()), new ReadingAccountDeletionLock($manager->getConnection()), new SpokenAudioAccountDeletionLock($manager->getConnection()), new BooksAccountDeletionLock($manager->getConnection())],
         );
 
         $handler = new DeleteUserHandler(

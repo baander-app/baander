@@ -24,6 +24,7 @@ graph TD
     Lyrics["Lyrics"]
     Reading["Reading"]
     SpokenAudio["SpokenAudio"]
+    Books["Books"]
 
     Shared -.->|"used by all"| Auth
     Shared -.->|"used by all"| Library
@@ -41,6 +42,7 @@ graph TD
     Shared -.->|"used by all"| Lyrics
     Shared -.->|"used by all"| Reading
     Shared -.->|"used by all"| SpokenAudio
+    Shared -.->|"used by all"| Books
 
     Library -->|"Doctrine FK"| Auth
     Catalog -->|"ExtractAlbumCoverCommand"| Metadata
@@ -68,6 +70,11 @@ graph TD
     Library -->|"discovered files"| SpokenAudio
     SpokenAudio -->|"length and digest of audio"| Transcode
     SpokenAudio -->|"covers"| Media
+
+    Library -->|"discovered files"| Books
+    Books -->|"EPUB programs, prepared books"| Transcode
+    Books -->|"covers"| Media
+    Books -->|"loves of books"| Activity
 
     Notification -.->|"consumes events"| Auth
     Notification -.->|"consumes events"| Library
@@ -274,6 +281,18 @@ graph TD
 | **Events** | None |
 | **Tech** | Poppler and libarchive through Transcode's document contract, GD for cover fingerprints |
 
+### Books
+
+| Attribute | Detail |
+|-----------|--------|
+| **Responsibility** | EPUB books: titles, authors and series, the files that hold a book, its text and the search in it, and members' places and marks |
+| **Namespace** | `App\Books` |
+| **Aggregates** | `Book`, `BookFile` (state objects) |
+| **Repositories** | `BookRepositoryInterface` |
+| **Ports** | `BookFileResolverInterface`, `BookTextsInterface`, `PassageSearchInterface`, `BookCatalogReadInterface`, `BookPositionStoreInterface`, `StoredPositionsInterface`, `BookMarkStoreInterface`, `BookMarkReadInterface`, `BookDownloadPermissionInterface` |
+| **Events** | None |
+| **Tech** | The confined archive and book readers through Transcode's document contract, PGroonga for the words in the text |
+
 ---
 
 ## Shared Kernel (`src/Shared/`)
@@ -455,6 +474,11 @@ graph TD
     SpokenAudio -->|"import contract, folders of a scan, media files<br/><small>Application</small>"| Library
     SpokenAudio -->|"audio probe, audio digest<br/><small>Infrastructure</small>"| Transcode
     SpokenAudio -->|"image contract<br/><small>Application</small>"| Media
+    Books -->|"import contract, media files, outdated files<br/><small>Application, Infrastructure</small>"| Library
+    Books -->|"Document contract<br/><small>Application</small>"| Transcode
+    Books -->|"image contract<br/><small>Application</small>"| Media
+    Books -->|"download permission<br/><small>Infrastructure</small>"| Download
+    Books -->|"loves of books<br/><small>Application, Infrastructure</small>"| Activity
     Catalog -->|"MusicBrainz lookup, album and artist sync messages, ExtractAlbumCoverCommand<br/><small>Application</small>"| Metadata
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Activity
     Catalog -->|"artist and album merge<br/><small>Infrastructure</small>"| Recommendation
@@ -480,7 +504,7 @@ graph TD
 
 ### Catalog -> Library (Application layer)
 
-- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest` and SpokenAudio's `AudiobookIngest` and `PodcastIngest`. Library imports no class of these; all depend on the `Library Files Discovered Contract` Deptrac layer.
+- **What:** `ScanLibraryHandler` records each directory it indexes as `LibraryDirectoryIndexed` in the transactional outbox. `LibraryDirectoryOutboxEventDispatcher` relays it as Library's `FilesDiscovered` message on the `async` transport, and Catalog's `FilesDiscoveredHandler` creates the catalog entries, or hands the files to the `LibraryFilesIngestInterface` that imports the library's type, such as Reading's `PublicationIngest`, SpokenAudio's `AudiobookIngest` and `PodcastIngest`, and Books' `BookIngest`. Library imports no class of these; all depend on the `Library Files Discovered Contract` Deptrac layer.
 - **Why:** Library scans discover media files and Catalog owns the entities. The outbox records the event in the transaction that commits the index rows.
 
 ### Lyrics -> Catalog (Application + Interface layer)

@@ -13,4 +13,7 @@ enum LoveKind
 
     /** A magazine or newspaper title of Reading. */
     case Publication;
+
+    /** A book of Books. */
+    case Book;
 }

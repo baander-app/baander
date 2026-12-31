@@ -87,7 +87,7 @@ final class SidebarConfigControllerTest extends TestCase
         yield 'concerts' => ['concerts', ['concerts-quick-jump' => ['Home' => '/concerts'], 'concerts-yours' => self::YOURS]];
         yield 'ebooks' => ['ebooks', [
             'ebooks-quick-jump' => ['Home' => '/reading'],
-            'ebooks-library' => ['All Titles' => '/reading/publications', 'Bookmarks' => '/reading/bookmarks'],
+            'ebooks-library' => ['All Titles' => '/reading/publications', 'Books' => '/reading/books', 'Bookmarks' => '/reading/bookmarks'],
             'ebooks-yours' => self::YOURS,
         ]];
         yield 'audiobooks' => ['audiobooks', [

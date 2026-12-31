@@ -10,6 +10,7 @@ configured separately.
 | [Library Management](library-management.md) | Creating libraries, scanning media, inotify file watching, supported audio and video formats, and cover art extraction |
 | [Video Matching](video-matching.md) | TV and movie naming, NFO metadata, provider order, review, ordering, extras and member state |
 | [Reading](reading.md) | Magazines, newspapers and other PDF files: file names, copies of an issue, corrections, the review list and reading positions |
+| [Books](books.md) | EPUB books: what is read from them, copies of a book, corrections, the review list, reading and search |
 | [Audiobooks](audiobooks.md) | Folder layouts, where titles, narrators, series and chapters come from, corrections, and moving books out of a music library |
 | [Podcasts](podcasts.md) | Folder layouts, where titles, dates and pictures come from, the order of the episodes, and corrections |
 | [External APIs](external-apis.md) | Configure providers and understand enrichment failures |

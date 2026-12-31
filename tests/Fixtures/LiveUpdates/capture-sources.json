@@ -168,6 +168,90 @@
   "parent_cascades": [
     {
       "parent": "libraries",
+      "child": "books",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "books",
+      "child": "book_files",
+      "foreign_key": "book_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
+      "child": "book_files",
+      "foreign_key": "library_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "images",
+      "child": "book_files",
+      "foreign_key": "cover_image_id",
+      "action": "SET NULL",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "book_files",
+      "child": "book_section_texts",
+      "foreign_key": "file_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "book_files",
+      "child": "book_passages",
+      "foreign_key": "file_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
+      "parent": "users",
+      "child": "book_positions",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "books",
+      "child": "book_positions",
+      "foreign_key": "book_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "users",
+      "child": "book_marks",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "books",
+      "child": "book_marks",
+      "foreign_key": "book_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "books",
+      "child": "book_loves",
+      "foreign_key": "book_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "users",
+      "child": "book_loves",
+      "foreign_key": "user_id",
+      "action": "CASCADE",
+      "capture": "before-parent-delete"
+    },
+    {
+      "parent": "libraries",
       "child": "audiobooks",
       "foreign_key": "library_id",
       "action": "CASCADE",
@@ -1834,6 +1918,78 @@
     }
   ],
   "sources": [
+    {
+      "table": "books",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "library_id", "title", "authors", "series", "series_number", "published_year", "publisher", "language", "description", "locked_fields", "created_at"],
+      "excluded_columns": ["title_key", "author_keys", "series_key", "search_key", "updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Books/Infrastructure/Doctrine/Query/BookCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "book_files",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookFileEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "book_id", "library_id", "path", "relative_path", "hash", "size", "placed", "condition", "stated", "identifier", "text_digest", "numbering", "layout", "character_count", "rules_version", "cover_image_id", "created_at"],
+      "excluded_columns": ["updated_at"],
+      "families": ["catalog"],
+      "scope_routes": ["library"],
+      "readers": ["src/Books/Infrastructure/Doctrine/Query/BookCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "book_section_texts",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookSectionTextEntity.php",
+      "classification": "excluded",
+      "reason": "The words of a book,  for its search and its marks; they are written with the row of the file,  which is captured."
+    },
+    {
+      "table": "book_passages",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookPassageEntity.php",
+      "classification": "excluded",
+      "reason": "The words of the books for the search; they are written with the row of the file,  which is captured."
+    },
+    {
+      "table": "book_positions",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookPositionEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["user_id", "book_id", "numbering", "section", "char_index", "characters_before", "read_at"],
+      "excluded_columns": ["text_before", "text_after", "observed_at"],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Books/Infrastructure/Doctrine/Query/BookCatalogQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "book_marks",
+      "mapping": "src/Books/Infrastructure/Doctrine/Entity/BookMarkEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["id", "public_id", "user_id", "book_id", "numbering", "section", "char_index", "note", "text", "color", "created_at", "updated_at"],
+      "excluded_columns": ["text_before", "text_after", "passage"],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Books/Infrastructure/Doctrine/Query/BookMarkQuery.php"],
+      "response_cache": "authoritative-read"
+    },
+    {
+      "table": "book_loves",
+      "mapping": "src/Activity/Infrastructure/Doctrine/Entity/BookLoveEntity.php",
+      "classification": "capture",
+      "operations": ["INSERT", "UPDATE", "DELETE"],
+      "relevant_columns": ["book_id", "user_id", "loved_at"],
+      "excluded_columns": [],
+      "families": ["activity"],
+      "scope_routes": ["user"],
+      "readers": ["src/Activity/Infrastructure/Doctrine/LoveStore.php"],
+      "response_cache": "authoritative-read"
+    },
     {
       "table": "library_disc_backups",
       "mapping": "src/Library/Infrastructure/Doctrine/Entity/DiscBackupEntity.php",

@@ -7,12 +7,13 @@ namespace App\Reading\Application\Command;
 use App\Reading\Domain\ValueObject\Passage;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\MarkText;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 
 final readonly class AddHighlightCommand
 {
     /** In characters. */
-    public const int MAX_TEXT_LENGTH = Passage::MAX_LENGTH;
+    public const int MAX_TEXT_LENGTH = MarkText::MAX_PASSAGE_LENGTH;
 
     public const int MAX_LINES = Passage::MAX_LINES;
 

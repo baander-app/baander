@@ -78,6 +78,7 @@ final class SidebarConfigAdapter implements SidebarConfigPortInterface
             ],
             'Library' => [
                 'publications' => ['All Titles', 'layout-grid', '/reading/publications'],
+                'books' => ['Books', 'book', '/reading/books'],
                 'bookmarks' => ['Bookmarks', 'bookmark', '/reading/bookmarks'],
             ],
         ],

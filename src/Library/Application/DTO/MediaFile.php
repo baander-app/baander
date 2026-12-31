@@ -77,6 +77,12 @@ final readonly class MediaFile
         return preg_match(self::PODCAST_SIDECAR, $path) === 1;
     }
 
+    /** The type of a book library alone: DocumentFormat does not know it, so that no library of comics takes a book for one. */
+    public static function isBookExtension(string $extension): bool
+    {
+        return $extension === 'epub';
+    }
+
     public static function isPublicationExtension(string $extension): bool
     {
         return DocumentFormat::ofExtension($extension) !== null;
@@ -100,5 +106,10 @@ final readonly class MediaFile
     public function isPublication(): bool
     {
         return self::isPublicationExtension($this->extension);
+    }
+
+    public function isBook(): bool
+    {
+        return self::isBookExtension($this->extension);
     }
 }

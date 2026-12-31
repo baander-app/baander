@@ -11,16 +11,11 @@ use DateTimeImmutable;
 /**
  * What a member marked on a page, with an optional note: the page itself with a bookmark, or a passage of
  * it with a highlight. It belongs to the issue and not to one of its files. A shorter file can leave it
- * on a page that the issue no longer has.
+ * on a page that the issue no longer has. Joined issues keep all of their marks, and joined notes all of
+ * their text, so both can pass the limits in MarkText.
  */
 final readonly class PageMark
 {
-    /** Holds for what a member sends. Joined issues keep all of their marks, and joined notes all of their text. */
-    public const int MAX_PER_ISSUE = 2000;
-
-    /** In characters. */
-    public const int MAX_NOTE_LENGTH = 2000;
-
     public function __construct(
         public PublicId $publicId,
         public int $page,
@@ -29,14 +24,5 @@ final readonly class PageMark
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
     ) {
-    }
-
-    /** What a member sends, without control characters other than tabs and line breaks; null when nothing is left to read. */
-    public static function plain(string $written): ?string
-    {
-        $text = str_replace(["\r\n", "\r"], "\n", $written);
-        $text = mb_trim((string) preg_replace('/[^\P{Cc}\t\n]+/u', '', $text));
-
-        return $text === '' ? null : $text;
     }
 }

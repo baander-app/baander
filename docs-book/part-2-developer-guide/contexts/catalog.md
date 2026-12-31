@@ -84,7 +84,7 @@ A love is a member's mark on a song, album, artist or movie; Bånder Web calls l
 
 Every successful answer carries `Cache-Control: private, no-store`. A set or unset of an item the member cannot see, or that no longer exists, answers 404.
 
-Loves of magazine titles are [Reading's](reading.md#loved-titles). They have a kind of their own, `LoveKind::Publication`, which no list here answers and `MemberLove` refuses.
+Loves of magazine titles are [Reading's](reading.md#loved-titles) and those of books [Books'](books.md#marks). They have kinds of their own, `LoveKind::Publication` and `LoveKind::Book`, which no list here answers and `MemberLove` refuses.
 
 `MemberLove` implements `MemberLoveInterface` for these four kinds. What the member can see is decided by the read scope `LibraryReadScopeProviderInterface::current()` returns, which is unrestricted for an administrator. Songs, albums and artists are looked up through their ports' `findVisibleByPublicIds()` and `findVisibleByUuids()`, and movies through `MovieDiscoveryReadInterface`. An artist is visible through a credit on an album or a song of a library the member reads. Activity's `LovePortInterface` stores the loves. The list reads them in batches of 100 and keeps the visible items, and each controller builds the kind's resources as the kind's catalog list does.
 

@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Reading\Domain\ValueObject;
 
 use App\Reading\Domain\ValueObject\PageWord;
 use App\Reading\Domain\ValueObject\PageWords;
-use App\Reading\Domain\ValueObject\SearchedWords;
+use App\Shared\Domain\ValueObject\SearchedWords;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

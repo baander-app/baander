@@ -74,6 +74,8 @@ final class ApiRateLimitListener
         'stream_dash_manifest',
         'stream_subtitle_manifest',
         'subtitle_asset_file',
+        // The sections, styles, pictures and fonts of an open book; a section can have hundreds of pictures.
+        'book_prepared_file',
         // HLS/DASH segments; one request per few seconds of video.
         'stream_segment_init_segment',
         'stream_segment_segment',

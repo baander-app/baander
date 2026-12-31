@@ -36,6 +36,7 @@ deptrac:
         Shared: ['Shared Domain', 'Shared Application', 'Shared Infrastructure', 'Shared Live Snapshot Infrastructure', 'Shared Interface']
         Activity: ['Activity Play Recording Contract', 'Activity Episode Advance Contract', 'Activity Viewing State Contract', 'Activity Watched Mark Move Contract', 'Activity Artist Merge Contract', 'Activity Album Merge Contract', 'Activity Music Deletion Contract', 'Activity Member Mark Contract', 'Activity Member Plays Contract', 'Activity Saved Play Queue Contract', 'Activity Domain', 'Activity Application', 'Activity Infrastructure', 'Activity Resources', 'Activity Interface']
         Auth: ['Auth Subsonic Contract', 'Auth Live Authority Contract', 'Auth SignIn Session Contract', 'Auth Domain', 'Auth Identity Contract', 'Auth User Identifier Contract', 'Auth Device Approval Event Contract', 'Auth WebSocket Contract', 'Auth Self-Registration Contract', 'Auth Guest Account Contract', 'Auth People Directory Contract', 'Auth Application', 'Auth Infrastructure', 'Auth Resources', 'Auth Interface']
+        Books: ['Books Domain', 'Books Application', 'Books Infrastructure', 'Books Resources', 'Books Interface']
         Catalog: ['Catalog Disc Title Contract', 'Catalog Movie Discovery Contract', 'Catalog Movie Resource Contract', 'Catalog Member Viewing Contract', 'Catalog Playable Media Contract', 'Catalog Video Title Contract', 'Catalog Audio Track Contract', 'Catalog Watchable Title Adapter', 'Catalog Watchable Title Contract', 'Catalog Video Contract', 'Catalog Video Refresh Contract', 'Catalog Song Availability Contract', 'Catalog Song Lookup Contract', 'Catalog Movie Contract', 'Catalog Director Contract', 'Catalog Person Contract', 'Catalog Domain', 'Catalog Application', 'Catalog Infrastructure', 'Catalog Video Match Adapters', 'Catalog Persistence Associations', 'Catalog Resources', 'Catalog Interface']
         Filesystem: ['Filesystem Infrastructure', 'Filesystem Application', 'Filesystem Command', 'Filesystem Mime', 'Filesystem Watcher']
         Library: ['Library Intro Settings Contract', 'Library Live Audience Contract', 'Library File Availability Contract', 'Library Type Lookup Contract', 'Library Read Scope Contract', 'Library Content Stats Contract', 'Library Files Discovered Contract', 'Library Disc Backup Contract', 'Library Provisioning Contract', 'Library Media Files Contract', 'Library Access Grant Contract', 'Library Domain', 'Library Application', 'Library Infrastructure', 'Library Resources', 'Library Interface']
@@ -606,7 +607,7 @@ deptrac:
     - name: 'Library Files Discovered Contract'
       collectors:
         - type: classLike
-          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface))$'
+          value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface))$'
 
     - name: 'Library Disc Backup Contract'
       collectors:
@@ -664,7 +665,7 @@ deptrac:
             - type: classLike
               value: '^App\\Library\\Application\\Port\\LibraryContentStatsInterface$'
             - type: classLike
-              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface))$'
+              value: '^App\\Library\\Application\\(Message\\(FilesDiscovered|DiscoveredFile)|Port\\(LibraryFiles(IngestInterface|Import)|SpokenAudioFoldersInterface|OutdatedBookFilesInterface))$'
             - type: classLike
               value: '^App\\Library\\Application\\(Message\\DiscBackupObserved|DTO\\DiscCandidateKind|Port\\(LibraryDiscBackupsInterface|ResolvedDiscBackup))$'
             - type: classLike
@@ -697,6 +698,39 @@ deptrac:
           must_not:
             - type: classLike
               value: '^App\\Library\\Interface\\Resource\\'
+
+    # =============================================
+    # Books
+    # =============================================
+    - name: 'Books Domain'
+      collectors:
+        - type: classLike
+          value: '^App\\Books\\Domain\\'
+
+    - name: 'Books Application'
+      collectors:
+        - type: classLike
+          value: '^App\\Books\\Application\\'
+
+    - name: 'Books Infrastructure'
+      collectors:
+        - type: classLike
+          value: '^App\\Books\\Infrastructure\\'
+
+    - name: 'Books Resources'
+      collectors:
+        - type: classLike
+          value: '^App\\Books\\Interface\\Resource\\'
+
+    - name: 'Books Interface'
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^App\\Books\\Interface\\'
+          must_not:
+            - type: classLike
+              value: '^App\\Books\\Interface\\Resource\\'
 
     # =============================================
     # Reading
@@ -2234,6 +2268,50 @@ deptrac:
       - 'Library Resources'
       - 'Auth Identity Contract'
       - 'Library Application'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+
+    # --- Books ---
+    'Books Domain':
+      - Core
+      - 'Shared Domain'
+    'Books Application':
+      - Core
+      - 'Activity Member Mark Contract'
+      - 'Library Files Discovered Contract'
+      - 'Library Media Files Contract'
+      - 'Library Type Contract'
+      - 'Media Image Contract'
+      - 'Transcode Document Contract'
+      - 'Transcode Delivery Contract'
+      - 'Books Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+    'Books Infrastructure':
+      - Core
+      - 'Activity Member Mark Contract'
+      - 'Download Permission Contract'
+      - 'Library Files Discovered Contract'
+      - 'Transcode Document Contract'
+      - 'Books Application'
+      - 'Books Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Infrastructure'
+    'Books Resources':
+      - Core
+      - 'Books Application'
+      - 'Books Domain'
+      - 'Shared Domain'
+      - 'Shared Application'
+      - 'Shared Interface'
+    'Books Interface':
+      - Core
+      - 'Books Resources'
+      - 'Books Application'
+      - 'Auth Identity Contract'
+      - 'Library Read Scope Contract'
       - 'Shared Domain'
       - 'Shared Application'
       - 'Shared Interface'

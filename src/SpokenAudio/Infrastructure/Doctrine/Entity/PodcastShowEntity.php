@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\SpokenAudio\Infrastructure\Doctrine\Entity;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\NameKey;
 use App\SpokenAudio\Domain\Model\PodcastShowState;
-use App\SpokenAudio\Domain\Service\NameKey;
 use App\SpokenAudio\Domain\ValueObject\ShowFacts;
 use DateTimeImmutable;
 use Doctrine\ORM\Mapping as ORM;

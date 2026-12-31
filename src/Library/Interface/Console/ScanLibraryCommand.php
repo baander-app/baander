@@ -234,6 +234,12 @@ final class ScanLibraryCommand extends Command implements SignalableCommandInter
             $summary->directoriesQueued,
             $run->jobId,
         ));
+        if ($summary->pdfFilesLeftOut > 0) {
+            $io->warning(sprintf(
+                'A library of books takes EPUB files alone, and %d PDF files were left out. Put them into a folder of their own and create a library of the type publication for it.',
+                $summary->pdfFilesLeftOut,
+            ));
+        }
         if ($summary->unjudgedFolders !== []) {
             $folders = implode(', ', $summary->unjudgedFolders);
             $io->warning(sprintf(

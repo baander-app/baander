@@ -1,6 +1,6 @@
 # Library
 
-The Library context manages media libraries — collections of media files organized by type (`music`, `podcast`, `audiobook`, `movie`, `tv_show`, `publication`). It handles library creation, file scanning for new or changed media, and user library access tracking. During a scan, each indexed directory is recorded in the transactional outbox as `LibraryDirectoryIndexed` and relayed to Catalog as a `FilesDiscovered` message on the `async` transport; when the scan finishes, `LibraryScanCompleted` is dispatched for Notification.
+The Library context manages media libraries — collections of media files organized by type (`music`, `podcast`, `audiobook`, `movie`, `tv_show`, `publication`, `book`). It handles library creation, file scanning for new or changed media, and user library access tracking. During a scan, each indexed directory is recorded in the transactional outbox as `LibraryDirectoryIndexed` and relayed to Catalog as a `FilesDiscovered` message on the `async` transport; when the scan finishes, `LibraryScanCompleted` is dispatched for Notification.
 
 ## Domain Models
 
@@ -16,7 +16,7 @@ The Library context manages media libraries — collections of media files organ
 |-------|---------|
 | `LibraryPath` | Absolute filesystem path without trailing slashes; rejects an empty or relative path and any `..` sequence |
 | `LibrarySlug` | URL-safe identifier derived from the library name |
-| `LibraryType` | Enum: `Music` (`music`), `Podcast` (`podcast`), `Audiobook` (`audiobook`), `Movie` (`movie`), `TvShow` (`tv_show`), `Publication` (`publication`) |
+| `LibraryType` | Enum: `Music` (`music`), `Podcast` (`podcast`), `Audiobook` (`audiobook`), `Movie` (`movie`), `TvShow` (`tv_show`), `Publication` (`publication`), `Book` (`book`) |
 | `LibraryClaimKind` | Enum identifying what holds a library's exclusive lease: `Scan` (`scan`) or `Delete` (`delete`) |
 | `LibraryClaimAttempt` | Outcome of claiming a library: claimed, held by a live `LibraryClaimKind`, or no such library |
 | `LibraryClaimRelease` | Outcome of releasing a library's claim on an operator's request: released kind, no claim, or blocked by a live claim |
@@ -34,7 +34,7 @@ The Library context manages media libraries — collections of media files organ
 | `ClaimAllLibraryScansCommand` | `ClaimAllLibraryScansHandler` | Claims all unheld libraries for an inline `app:library:scan --all` run. |
 | `ReleaseLibraryScanClaimCommand` | `ReleaseLibraryScanClaimHandler` | Releases a lapsed library claim (or a live one with `force`), marking a scan claim `failed` (`app:library:scan --release`). |
 | `EndLibraryScanClaimCommand` | `EndLibraryScanClaimHandler` | Ends a specific scan claim by claim ID when an inline or unstarted scan cannot finish. |
-| `ScanLibraryCommand` | `ScanLibraryHandler` | Walks the library's filesystem path via `LibraryDiscovery` (`MusicScanner`, `MovieScanner`, `TvScanner`, `PublicationScanner` or `SpokenAudioScanner`) to discover new, changed, or removed media files. For each directory with new or changed files, commits the `library_file_index` upserts and dispatches `LibraryDirectoryIndexed` into the outbox in the same transaction (`LibraryDirectoryOutboxEventDispatcher` relays committed events as `FilesDiscovered` messages on the `async` transport). Dispatches `LibraryScanCompleted` when finished. A cancelled job stops before its next directory and marks the scan `failed`. Scans of [publications, audiobooks and podcasts](#titles-that-are-known-by-their-contents) index all directories before they dispatch the first event. |
+| `ScanLibraryCommand` | `ScanLibraryHandler` | Walks the library's filesystem path via `LibraryDiscovery` (`MusicScanner`, `MovieScanner`, `TvScanner`, `PublicationScanner`, `BookScanner` or `SpokenAudioScanner`) to discover new, changed, or removed media files. For each directory with new or changed files, commits the `library_file_index` upserts and dispatches `LibraryDirectoryIndexed` into the outbox in the same transaction (`LibraryDirectoryOutboxEventDispatcher` relays committed events as `FilesDiscovered` messages on the `async` transport). Dispatches `LibraryScanCompleted` when finished. A cancelled job stops before its next directory and marks the scan `failed`. Scans of [publications, audiobooks and podcasts](#titles-that-are-known-by-their-contents) index all directories before they dispatch the first event. |
 | `GrantLibraryAccessCommand` | `GrantLibraryAccessHandler` | Grants a user access to a library (idempotent). |
 | `RevokeLibraryAccessCommand` | `RevokeLibraryAccessHandler` | Revokes a user's access to a library (idempotent). |
 | `ListLibrariesQuery` | `ListLibrariesHandler` | Lists libraries visible in a `LibraryReadScope`, optionally filtered by `LibraryType`. |
@@ -55,7 +55,8 @@ The Library context manages media libraries — collections of media files organ
 | `LibraryStatsQueryPort` | Per-library content statistics query port inside Library | `LibraryStatsQuery` |
 | `LibraryContentStatsInterface` | Per-library song, album, artist, genre, size and duration totals | Catalog `CatalogStatsQuery` (published as the Library Content Stats Contract) |
 | `LibraryProvisioningInterface` | Finds or creates a local movie library, scans it synchronously and returns `FilesDiscovered` messages for worker-free developer ingest | `LibraryProvisioner` (published as the Library Provisioning Contract; used by Catalog's `app:e2e:ingest-video`) |
-| `LibraryFilesIngestInterface` | Imports the files that scans of one kind of library found, for the context that owns the titles | Catalog `VideoLibraryIngest`, Reading `PublicationIngest`, SpokenAudio `AudiobookIngest` and `PodcastIngest` (published with `LibraryFilesImport` in the Library Files Discovered Contract; music is imported by Catalog's `FilesDiscoveredHandler`) |
+| `LibraryFilesIngestInterface` | Imports the files that scans of one kind of library found, for the context that owns the titles | Catalog `VideoLibraryIngest`, Reading `PublicationIngest`, SpokenAudio `AudiobookIngest` and `PodcastIngest`, Books `BookIngest` (published with `LibraryFilesImport` in the Library Files Discovered Contract; music is imported by Catalog's `FilesDiscoveredHandler`) |
+| `OutdatedBookFilesInterface` | Names the files of a library that older rules read, so that a scan publishes them again although they have not changed | Books `OutdatedBookFiles` (part of the Library Files Discovered Contract) |
 | `SpokenAudioFoldersInterface` | Says with which folder's files those of a disc, part or season folder are published, so that one import sees a whole audiobook or show | SpokenAudio `SpokenAudioFolders` (part of the Library Files Discovered Contract) |
 | `LibraryMediaFilesInterface` | Guards file deletion, verifies indexed hashes by path, and reads size-bounded sidecars inside the library root | `LibraryMediaFiles` (published with its `LibraryMediaFile*` result types as the Library Media Files Contract) |
 | `LibraryMediaFileResolverInterface` | Resolves an absolute catalog path to an existing file inside its owning library root, or an absolute path to an existing file inside any library root | `LibraryMediaFileResolver` (part of the Library Media Files Contract; used by Media's `StreamService`, Catalog's `VideoService`, and Metadata's file reads and cover extraction) |
@@ -127,7 +128,7 @@ Each path gets a `LibraryMediaFileVerdict`: `deletable`, `missing` (nothing at t
 | Event | When Emitted | Consumers |
 |-------|-------------|------------|
 | `LibraryDirectoryIndexed` | Captured in the transactional outbox when a scanner commits a directory's `library_file_index` upserts | Relayed by `LibraryDirectoryOutboxEventDispatcher` as `FilesDiscovered` on the `async` transport for Catalog (`FilesDiscoveredHandler`) |
-| `LibraryScanCompleted` | After a library scan finishes discovering files | Notification (BackgroundJobs category) |
+| `LibraryScanCompleted` | After a library scan finishes discovering files. It counts the PDF files that a library of books left out | Notification (BackgroundJobs category) |
 
 ## API Endpoints
 

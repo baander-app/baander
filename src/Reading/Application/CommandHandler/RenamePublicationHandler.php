@@ -8,8 +8,8 @@ use App\Reading\Application\Command\RenamePublicationCommand;
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
-use App\Reading\Domain\Service\GivenName;
 use App\Shared\Application\Port\TransactionPortInterface;
+use App\Shared\Domain\Service\GivenName;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 final readonly class RenamePublicationHandler

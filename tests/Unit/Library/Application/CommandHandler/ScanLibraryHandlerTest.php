@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Application\CommandHandler;
 
 use App\Library\Application\SpokenAudioScanner;
+use App\Library\Application\BookScanner;
+use App\Library\Application\Port\OutdatedBookFilesInterface;
 use App\Library\Application\Port\SpokenAudioFoldersInterface;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Library\Application\Command\ScanLibraryCommand;
@@ -367,6 +369,7 @@ final class ScanLibraryHandlerTest extends TestCase
                 new TvScanner($movieScanner),
                 new PublicationScanner($directoryScanner, $fileIndex, $logger, $cancellation, new PassThroughTransaction()),
                 new SpokenAudioScanner($directoryScanner, $fileIndex, $this->createStub(SpokenAudioFoldersInterface::class), $logger, $cancellation, new PassThroughTransaction()),
+                new BookScanner($directoryScanner, $fileIndex, $this->createStub(OutdatedBookFilesInterface::class), $logger, $cancellation, new PassThroughTransaction()),
                 $events,
                 $logger,
             ),

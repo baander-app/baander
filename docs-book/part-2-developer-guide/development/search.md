@@ -117,16 +117,20 @@ The `SearchOptions` value object (`src/Shared/Domain/Model/SearchOptions.php`) h
 
 When `query` is empty, `buildFilterQuery()` adds no text condition, so the query returns every item that passes the filters. The song repository's cursor-paginated search, its only user, serves both search and listing this way. The scored builders return an empty result for an empty query, so `AlbumRepository::searchVisible()` answers an empty query with its own listing query.
 
-## Words on the Pages of Issues
+## Words on the Pages of Issues and in Books
 
-The [Reading context](../contexts/reading.md#search) searches long texts instead of titles and has an index with other options:
+The [Reading](../contexts/reading.md#search) and [Books](../contexts/books.md#search) contexts search long texts instead of titles and have indexes with other options:
 
 ```sql
 CREATE INDEX idx_issue_page_texts_text_pgroonga_ngram ON issue_page_texts
     USING pgroonga (text) WITH (tokenizer='TokenNgram', normalizers='NormalizerNFKC150');
+CREATE INDEX idx_book_passages_text_pgroonga_ngram ON book_passages
+    USING pgroonga (text) WITH (tokenizer='TokenNgram', normalizers='NormalizerNFKC150');
 ```
 
-- **No stem filter.** `TokenFilterStem` stems English, and the pages are in several languages. A search for the beginnings of words finds the endings of Danish, German, Norwegian and Swedish words too.
+`WordIndex` in Shared builds the query for both and runs it by index scans alone, since only these have scores.
+
+- **No stem filter.** `TokenFilterStem` stems English, and the texts are in several languages. A search for the beginnings of words finds the endings of Danish, German, Norwegian and Swedish words too.
 - **A query of its own.** The member's words are taken apart in PHP and put together again in Groonga's syntax, so no sign that a member types is an operator.
 
 ## See Also

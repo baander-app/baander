@@ -13,6 +13,7 @@ use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\Model\PageMark;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\MarkText;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -38,7 +39,7 @@ final readonly class SetBookmarkHandler
                     throw new PageOutsideIssueException($command->page);
                 }
                 // The devices of one member share the lock on the account, so together they can pass the limit by a few.
-                if ($this->marks->count($command->member, $issue) >= PageMark::MAX_PER_ISSUE) {
+                if ($this->marks->count($command->member, $issue) >= MarkText::MAX_MARKS) {
                     throw new TooManyMarksException();
                 }
             }

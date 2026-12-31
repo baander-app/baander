@@ -131,6 +131,27 @@ final class DeliveryRouteInventoryTest extends TestCase
         self::assertFalse($this->isPublic($download));
     }
 
+    public function testThePreparedFilesOfABookArePublicAndTheRestOfTheBooksApiIsNot(): void
+    {
+        $matcher = new UrlMatcher(self::$routes, new RequestContext());
+        $files = '/api/books/files/' . self::VIDEO_ID . '/0123456789abcdef/';
+
+        foreach (['1.xhtml', '10000.xhtml', 's/1.css', 'r/12.jpg', 'r/3.woff2'] as $name) {
+            self::assertTrue($this->isPublic($files . $name), $name);
+            self::assertSame('book_prepared_file', $matcher->match($files . $name)['_route'], $name);
+        }
+        foreach (['', '1.html', 's/../1.xhtml', 'r/1.jpg/x', 'mimetype'] as $name) {
+            self::assertFalse($this->isPublic($files . $name), $name);
+        }
+        self::assertFalse($this->isPublic($files . '1.xhtml', 'POST'));
+        foreach (['', '/files', '/file', '/marks'] as $path) {
+            self::assertFalse($this->isPublic('/api/books/' . self::VIDEO_ID . $path), $path);
+        }
+        self::assertContains('book_prepared_file', ApiRateLimitListener::EXEMPT_ROUTES);
+        // Its cookie is no signature in the address: a token that comes in place of the cookie is checked with its proof.
+        self::assertNotContains('book_prepared_file', DpopBindingListener::SIGNED_DELIVERY_ROUTES);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function pathsNoDeliveryRouteServes(): iterable
     {

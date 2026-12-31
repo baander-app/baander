@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Reading\Domain\ValueObject;
 
+use App\Shared\Domain\ValueObject\SearchedWords;
+
 /** The text that a search looks through, made of the words that were recognized on a page. */
 final readonly class RecognizedText
 {

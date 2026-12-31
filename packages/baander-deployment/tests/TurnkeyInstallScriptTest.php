@@ -503,8 +503,8 @@ SH);
     public static function refusals(): iterable
     {
         yield 'no folder' => ['There is no folder DIR/missing. If it is on a drive or a network share, mount that first.', ['--media', 'DIR/missing'], []];
-        yield 'a type that cannot be scanned' => ['Media type must be music, movie, tv_show or publication.', ['--media', 'DIR/music', '--media-type', 'podcast'], []];
-        yield 'another type that cannot be scanned' => ['Media type must be music, movie, tv_show or publication.', ['--media', 'DIR/music', '--media-type', 'audiobook'], []];
+        yield 'a type that cannot be scanned' => ['Media type must be music, movie, tv_show, publication or book.', ['--media', 'DIR/music', '--media-type', 'podcast'], []];
+        yield 'another type that cannot be scanned' => ['Media type must be music, movie, tv_show, publication or book.', ['--media', 'DIR/music', '--media-type', 'audiobook'], []];
         yield 'a name that is no slug' => ['Library slug must contain lowercase letters, digits and single hyphens.', ['--media', 'DIR/music', '--library-slug', 'My_Music'], []];
         yield 'one name for two folders' => ['DIR/music and DIR/other would both become the library music.', ['--media', 'DIR/music', '--media', 'DIR/other', '--library-slug', 'music'], []];
         yield 'a saved name for another folder' => ['The library kept already reads DIR/kept, and a library cannot move to another folder. Give DIR/music another name with --library-slug. If you no longer want the old folder, remove kept=DIR/kept from BAANDER_MEDIA_FOLDERS in DIR/install/.env.', ['--media', 'DIR/music', '--library-slug', 'kept'], []];

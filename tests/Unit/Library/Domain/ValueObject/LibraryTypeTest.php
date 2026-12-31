@@ -53,7 +53,7 @@ final class LibraryTypeTest extends TestCase
 
     public function testAllCasesCount(): void
     {
-        $this->assertCount(6, LibraryType::cases());
+        $this->assertCount(7, LibraryType::cases());
     }
 
     public function testFromValueReturnsCorrectCase(): void

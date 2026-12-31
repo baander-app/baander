@@ -24,7 +24,7 @@ dc exec web php bin/console app:library:create 'My Music' /media/music music --s
 |----------|----------|-------------|
 | `name` | Yes | Human-readable library name |
 | `path` | Yes | Absolute path to the media directory on disk |
-| `type` | Yes | Library type: `music`, `podcast`, `audiobook`, `movie`, `tv_show`, or `publication` for magazines and newspapers in PDF files |
+| `type` | Yes | Library type: `music`, `podcast`, `audiobook`, `movie`, `tv_show`, `publication` for magazines, newspapers and comics, or `book` for EPUB books |
 
 ## Options
 

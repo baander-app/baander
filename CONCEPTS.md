@@ -220,6 +220,10 @@ A video manifest or segment URL that carries an HMAC signature and an expiry ins
 
 Every child playlist, initialization file, media fragment and subtitle URL inherits the manifest's absolute expiry. Reading a playlist cannot extend it; an authenticated signing refresh can issue a new top-level URL. Expiry refuses new delivery requests after the deadline without revoking bytes already admitted or buffered by the player.
 
+### Book cookie
+
+The cookie `baander_book`, which lets a browser fetch the [prepared files](#prepared-book) of one book. Its value is an expiry and an HMAC signature of the address of these files. The server sets it, for the path of that address alone, when it answers a member with the address, because a frame or a web view sends no token and signs no address inside a book. It is a bearer capability as a [signed delivery URL](#signed-delivery-url) is, lasts between 12 and 24 hours, and never stands in an address or a log.
+
 ### Public origins
 
 The origins a deployment answers on: the origin of `APP_URL` and each origin listed in `AUTH_EXTRA_ORIGINS`, such as a LAN address, normalized to `scheme://host[:port]`. The scheme and `Host` a request arrived with never add to them. A DPoP proof may name any of them, passkey ceremonies accept those on the host of `APP_URL` or a subdomain of it, and a response renders the request's origin into its URLs and policies only when the list holds it, otherwise the origin of `APP_URL`. A signed media address carries the origin of the request it answers under the same rule. The WebSocket handshake accepts every origin in the list, unless the operator configured a list of its own for it.
@@ -883,7 +887,46 @@ What a member leaves on a page of an [issue](#issue), with a note if they wrote 
 bookmark of the page, or a highlight, which marks a passage in one of four colors. It
 belongs to the issue and the page number, not to a [copy](#issue-copy), and is only ever
 shown to its member. An issue has at most one bookmark of a member on each page, and any
-number of highlights.
+number of highlights. A mark in a [book](#book) is the same at a [place](#place-in-a-book).
+
+### Book
+
+An EPUB book in a library of the type `book`, with its title, authors, series and number. It
+has one or more [files](#book-file). What its files state is completed by their names, and a
+field that an administrator corrects stays. A book that is spoken is an
+[audiobook](#audiobook), and the two do not know each other.
+
+### Book file
+
+One file of a [book](#book). Files with the same text are one book, whatever their names and
+covers are; pictures and spaces do not count. An administrator can join and separate books,
+and no import undoes that. Members read the file that has been there longest, because the
+numbers of the [places](#place-in-a-book) count its text.
+
+### Section
+
+A document of a [book](#book) in its reading order, counted from 1. It is shown for itself,
+and it has nothing to do with a chapter: a chapter is an entry of the table of contents,
+which leads to a [place](#place-in-a-book) and can begin in the middle of a section.
+
+### Place in a book
+
+A [section](#section) and a character in it, counted from 0, by rules that the server and
+all clients share. Beside the numbers the server keeps the words around a place. When the
+text of the book changed, it finds the place by these words, and where they are gone the
+numbers stay.
+
+### Prepared book
+
+The files of a [book](#book) that a client shows: sections, styles, pictures and fonts,
+rebuilt from what is allowed. The server makes them when somebody first opens the book and
+keeps them until the folder passes its limit. The client never opens the EPUB file.
+
+### Back matter
+
+What follows the text of a [book](#book), such as notes, an index or advertisements. A book
+is read when the end of what is on the screen reaches it, or the end of the last section in
+reading order when nothing says where it begins.
 
 ### Audiobook
 

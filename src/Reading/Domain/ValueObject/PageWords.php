@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reading\Domain\ValueObject;
 
+use App\Shared\Domain\ValueObject\SearchedWords;
 use Normalizer;
 
 /** The words of a page in the order in which one reads them, with those marked that a search finds. */

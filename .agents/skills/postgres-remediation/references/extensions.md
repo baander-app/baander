@@ -220,13 +220,16 @@ Do not replace PGroonga with LIKE/ILIKE/trigrams or reinterpret query syntax as
 a mechanical SQL cleanup. Test representative supported languages, normalization,
 stemming, punctuation, prefix queries and relevance before changing search behavior.
 
-The pages of issues have an index of another kind,
+The pages of issues and the passages of books have indexes of another kind,
+`idx_book_passages_text_pgroonga_ngram`
+([Version20261231200000](../../../../migrations/Version20261231200000.php)) and
 `idx_issue_page_texts_text_pgroonga_ngram`
 ([Version20261229220000](../../../../migrations/Version20261229220000.php)): `TokenNgram`
 and `NormalizerNFKC150`, without a stem filter.
-[PageSearchQuery](../../../../src/Reading/Infrastructure/Doctrine/Query/PageSearchQuery.php)
-builds its `&@~` expression from letters and digits alone and sets `enable_seqscan = off`
-and `pgroonga.match_escalation_threshold = -1` with `SET LOCAL`. Observed on 2026-12-29 in
+[WordIndex](../../../../src/Shared/Infrastructure/Doctrine/WordIndex.php) builds the
+`&@~` expression of both from letters and digits alone and sets `enable_seqscan` and
+`enable_bitmapscan` to `off` and `pgroonga.match_escalation_threshold = -1` with
+`SET LOCAL`. Observed on 2026-12-29 in
 a disposable container of the test database image (PostgreSQL 18.7, PGroonga 4.1.0,
 Groonga 16.2.0):
 
@@ -242,6 +245,13 @@ Groonga 16.2.0):
 - A sequential scan compares by the operator's default options, not by those of an index
   on the column, and gives every row the score 0. `idé*` and `malmö*` matched through the
   index and not in a sequential scan.
+- A parallel bitmap heap scan loses scores. On 2026-12-31 the planner chose one for a word
+  in 75,352 of 1,000,000 rows, and `pgroonga_score(tableoid, ctid)` answered 0 for the rows
+  that a parallel worker read; an index scan of the same query scored all of them.
+- `NormalizerNFKC150` keeps the soft hyphen (U+00AD), and the tokenizer splits a word at it,
+  so `fyrmester` does not find `fyr\u{AD}mester`. The texts of books are stored without it.
+- An index scan reads the row of every match, about 1.5 s for 1,000,000 matches of 2 KB
+  rows, so a query that groups its matches takes seconds for a word that every row holds.
 
 The initial migration also creates public-ID GIN indexes with `gin_trgm_ops`.
 [TrigramSimilarity](../../../../src/Shared/Infrastructure/Doctrine/DQL/TrigramSimilarity.php)

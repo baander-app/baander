@@ -12,4 +12,5 @@ enum LibraryType: string
     case Movie = 'movie';
     case TvShow = 'tv_show';
     case Publication = 'publication';
+    case Book = 'book';
 }

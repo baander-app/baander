@@ -144,10 +144,13 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20261231020000',
                 'DoctrineMigrations\\Version20261231110000',
                 'DoctrineMigrations\\Version20261231150000',
+                'DoctrineMigrations\\Version20261231200000',
+                'DoctrineMigrations\\Version20261231203000',
+                'DoctrineMigrations\\Version20261231210000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
-        self::assertSame(169, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(176, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',

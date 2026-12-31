@@ -9077,6 +9077,2237 @@
                 }
             }
         },
+        "/api/admin/books/{publicId}": {
+            "get": {
+                "tags": [
+                    "Admin - Books"
+                ],
+                "summary": "Get a book with its files and what was corrected",
+                "operationId": "adminBookShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book, also when none of its files is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredBookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "Admin - Books"
+                ],
+                "summary": "Correct the title, the authors or the series of a book",
+                "description": "Corrections survive a rescan, whatever the files say.",
+                "operationId": "adminBookCorrect",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CorrectBookRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The corrected book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredBookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing to correct, an empty title, a number without a series, or a text that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/books/{publicId}/join": {
+            "post": {
+                "tags": [
+                    "Admin - Books"
+                ],
+                "summary": "Join another book into this one",
+                "description": "The files, the places and the marks of the other book move, and that book is removed. No scan takes them apart again.",
+                "operationId": "adminBookJoin",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JoinBooksRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The book with the files of both",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredBookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "One of the books was not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The same book twice, or a book of another library",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/books/{publicId}/separate": {
+            "post": {
+                "tags": [
+                    "Admin - Books"
+                ],
+                "summary": "Make a file of a book a book of its own",
+                "description": "The places and marks of members stay in the other book. No scan joins the two again.",
+                "operationId": "adminBookSeparate",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SeparateBookFileRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The new book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/AdministeredBookResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book or file not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The book has no other file (reason `last_file`)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid file",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/admin/books/review": {
+            "get": {
+                "tags": [
+                    "Admin - Books"
+                ],
+                "summary": "List the books that need a look",
+                "operationId": "adminBookReview",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Files that cannot be opened, books without an author, and books of one edition with different texts, by title",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookReviewResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Administrator role required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List books",
+                "operationId": "bookIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words of the title, the series or the name of an author",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "description": "Name of an author, in any spelling",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "series",
+                        "in": "query",
+                        "description": "Name of a series, in any spelling",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "loved",
+                        "in": "query",
+                        "description": "Only books that the member loves",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Without it by title, and the books of one series by their number",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "title_asc",
+                                "title_desc",
+                                "author_asc",
+                                "added_desc",
+                                "number_asc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Books whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit, library, filter or order, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/authors": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List the authors of books by name",
+                "description": "Spellings that differ in case, accents, spaces and dots are one author.",
+                "operationId": "bookAuthorIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of the name",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Authors with a book whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookGroupResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/series": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List the series of books by name",
+                "description": "Spellings that differ in case, accents, spaces and dots are one series.",
+                "operationId": "bookSeriesIndex",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Part of the name",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "library",
+                        "in": "query",
+                        "description": "Library public ID",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Series with a book whose file is there",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookGroupResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page, limit or library, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Get a book with its contents, its sections and the place of the member",
+                "description": "Its text comes from the files at the address that `/api/books/{publicId}/files` gives.",
+                "operationId": "bookShow",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookDetailResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/continue-reading/books": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List the books that the member has not finished, the last read first",
+                "operationId": "getContinueReadingBooks",
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Unfinished books",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/position": {
+            "put": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Report where the member is in a book",
+                "description": "Reaching the back matter, or in a book without one the last page, marks the book as read, so that it opens at its beginning again.",
+                "operationId": "bookPosition",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReportBookPlaceRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state, which is that of a newer report if there is one",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookReadingResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The book cannot be opened; the error details carry its state as the reason: `damaged`, `protected` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The book has no such place, or the time is invalid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/read": {
+            "put": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Mark a book as read, or as not begun",
+                "operationId": "bookRead",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SetBookReadRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookReadingResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Invalid mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/books/loved/{publicId}": {
+            "put": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Favorite a book",
+                "operationId": "setBookLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Book favorite saved",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "bookPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "bookPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Remove a book favorite",
+                "operationId": "deleteBookLove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Book favorite removed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "bookPublicId": {
+                                                    "type": "string"
+                                                },
+                                                "favorited": {
+                                                    "type": "boolean"
+                                                }
+                                            },
+                                            "required": [
+                                                "bookPublicId",
+                                                "favorited"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/files": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Open a book: get the address of its prepared files",
+                "description": "The first reader of a book waits while the server prepares it.",
+                "operationId": "bookFiles",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The address, with the cookie `baander_book` for the files of this book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookFilesAddressResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The book cannot be opened; the error details carry its state as the reason: `damaged`, `protected` or `unsupported`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The book could not be prepared (reason `book_not_prepared`); another request tries again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The book is not prepared yet (reason `book_not_ready`); it stays in the queue",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 2
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/files/{publicId}/{revision}/{name}": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Get a prepared file of a book",
+                "description": "Opens with the cookie that `/api/books/{publicId}/files` sets, which frames send, or with the token of a member who can read the book.",
+                "operationId": "bookPreparedFile",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "revision",
+                        "in": "path",
+                        "description": "The current one of the book",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{16}$"
+                        }
+                    },
+                    {
+                        "name": "name",
+                        "in": "path",
+                        "description": "A section such as `3.xhtml`, a style sheet such as `s/1.css`, or a picture or font such as `r/12.jpg`",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "\\d{1,6}\\.xhtml|s/\\d{1,6}\\.css|r/\\d{1,6}\\.[a-z0-9]{1,5}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The file",
+                        "headers": {
+                            "Cache-Control": {
+                                "description": "Until the cookie expires; a changed book has another address",
+                                "schema": {
+                                    "type": "string",
+                                    "example": "private, max-age=43200, immutable"
+                                }
+                            },
+                            "Content-Security-Policy": {
+                                "description": "No script runs, and nothing loads from elsewhere",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/xhtml+xml": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "text/css": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "image/*": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            },
+                            "font/*": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The book has no such file or another revision, the cookie expired, or the member cannot read the book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The book cannot be opened any more",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The book could not be prepared (reason `book_not_prepared`); another request tries again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The book is not prepared yet (reason `book_not_ready`); it stays in the queue",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before retrying",
+                                "schema": {
+                                    "type": "integer",
+                                    "example": 2
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/file": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Save the original file of a book",
+                "description": "Supports byte ranges. The attachment names no file; `canDownload` of the book says whether the member may save it.",
+                "operationId": "bookOriginalFile",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The whole file",
+                        "content": {
+                            "application/epub+zip": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "206": {
+                        "description": "The requested bytes"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The member is a guest or may not download",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found, or its file is not available now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/marks": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List the member's marks in a book, in its order",
+                "description": "When the text of the book changed, they stand at their words in the new one.",
+                "operationId": "bookMarks",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "All of the member's marks in the book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/BookMarkResource"
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/bookmarks/{section}/{character}": {
+            "put": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Bookmark a place, or change the note of its bookmark",
+                "description": "Repeating a request changes nothing.",
+                "operationId": "bookBookmarkSet",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "section",
+                        "in": "path",
+                        "description": "The number of the section",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,6}",
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "character",
+                        "in": "path",
+                        "description": "The first character in sight, counted from 0 in the section",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "pattern": "\\d{1,9}",
+                            "minimum": 0
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookBookmarkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored bookmark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The book has no such place, or the note is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/highlights": {
+            "post": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Highlight a passage of a book",
+                "description": "Each request adds a highlight.",
+                "operationId": "bookHighlightAdd",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/BookHighlightRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "The stored highlight",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The member has 2,000 marks in the book (reason `too_many_marks`), or the book cannot be opened and the reason is its state",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The book has no such passage, it holds nothing to read, or a field is out of its bounds",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/marks/{publicId}": {
+            "put": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Change the note of a mark, or the color of a highlight",
+                "description": "Repeating a request changes nothing.",
+                "operationId": "bookMarkChange",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Mark public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeBookMarkRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "The stored mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/BookMarkResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The member has no such mark, or cannot open its book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The note is too long, or a color was given for a bookmark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Remove a mark",
+                "description": "Succeeds too when the member has no such mark.",
+                "operationId": "bookMarkRemove",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Mark public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The member has no such mark any more"
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The member cannot open the book of the mark",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/user/book-marks": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "List the member's marks in all books, the last changed first",
+                "operationId": "getBookMarks",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "Words that the note or the passage has to hold, in any order and case; those in quotation marks as they stand",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Marks in the books that the member can open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MarkInBookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/search": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Find words inside of all books",
+                "description": "A passage of about a page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `\u00f8` counts as `oe`, `\u00e5` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written.",
+                "operationId": "bookSearch",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The words",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50,
+                            "default": 20
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The books, those with the most passages first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/MatchingBookResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/books/{publicId}/search": {
+            "get": {
+                "tags": [
+                    "Books"
+                ],
+                "summary": "Find words inside of a book",
+                "description": "Finds what the search in all books finds.",
+                "operationId": "bookTextSearch",
+                "parameters": [
+                    {
+                        "name": "publicId",
+                        "in": "path",
+                        "description": "Book public ID",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-zA-Z_-]{21}$"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "The words",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 200
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 100,
+                            "default": 50
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What was found, in the order of the book",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PaginatedResponse"
+                                        },
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "data": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/BookFindResource"
+                                                    }
+                                                }
+                                            },
+                                            "required": [
+                                                "data"
+                                            ]
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid page or limit, or a query that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Authentication required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Book not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ApiError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/admin/albums/{publicId}/delete-preview": {
             "get": {
                 "tags": [
@@ -17917,7 +20148,8 @@
                                 "audiobook",
                                 "movie",
                                 "tv_show",
-                                "publication"
+                                "publication",
+                                "book"
                             ]
                         }
                     }
@@ -17989,7 +20221,8 @@
                                             "audiobook",
                                             "movie",
                                             "tv_show",
-                                            "publication"
+                                            "publication",
+                                            "book"
                                         ]
                                     },
                                     "filesystemType": {
@@ -44997,6 +47230,184 @@
                     "newPassword"
                 ]
             },
+            "CorrectBookRequest": {
+                "type": "object",
+                "description": "At least one field. One left out stays as it is, and null or an empty list empties it; only the title cannot be empty. A field with the value that it has already is confirmed, and leaves the review list.",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                    },
+                    "authors": {
+                        "type": "array",
+                        "nullable": true,
+                        "items": {
+                            "type": "string",
+                            "maxLength": 500
+                        }
+                    },
+                    "series": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 500
+                    },
+                    "seriesNumber": {
+                        "type": "string",
+                        "description": "The number in the series; it needs a series",
+                        "nullable": true,
+                        "maxLength": 500,
+                        "example": "2.5"
+                    }
+                }
+            },
+            "JoinBooksRequest": {
+                "type": "object",
+                "properties": {
+                    "book": {
+                        "type": "string",
+                        "description": "The book whose files, places and marks move",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "book"
+                ]
+            },
+            "SeparateBookFileRequest": {
+                "type": "object",
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "description": "The file that becomes a book of its own",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "file"
+                ]
+            },
+            "ReportBookPlaceRequest": {
+                "type": "object",
+                "description": "What of a book is in sight",
+                "properties": {
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "character": {
+                        "type": "integer",
+                        "description": "The first character in sight, counted from 0 in the section",
+                        "minimum": 0
+                    },
+                    "end": {
+                        "description": "The place behind the last character in sight, which can lie in a later section; at the end of a section it is that section with its length. The server tells by it whether the book was read",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BookPlaceRequest"
+                            }
+                        ]
+                    },
+                    "observedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the device showed the page, with a timezone and at most six fractional digits. The newest report wins, and a time in the future counts as now."
+                    }
+                },
+                "required": [
+                    "section",
+                    "character",
+                    "end",
+                    "observedAt"
+                ]
+            },
+            "SetBookReadRequest": {
+                "type": "object",
+                "properties": {
+                    "read": {
+                        "type": "boolean",
+                        "description": "False removes the mark and the place"
+                    }
+                },
+                "required": [
+                    "read"
+                ]
+            },
+            "BookBookmarkRequest": {
+                "type": "object",
+                "properties": {
+                    "note": {
+                        "type": "string",
+                        "description": "Left out, a stored note stays as it is; an empty one or null removes it",
+                        "nullable": true,
+                        "maxLength": 2000
+                    }
+                }
+            },
+            "BookHighlightRequest": {
+                "type": "object",
+                "description": "The server takes the words of the passage from the book.",
+                "properties": {
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "start": {
+                        "type": "integer",
+                        "description": "The first character of the passage, counted from 0 in the section",
+                        "minimum": 0
+                    },
+                    "end": {
+                        "type": "integer",
+                        "description": "The character behind the last one, at most 4000 characters behind the first",
+                        "minimum": 1
+                    },
+                    "color": {
+                        "type": "string",
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "section",
+                    "start",
+                    "end",
+                    "color"
+                ]
+            },
+            "ChangeBookMarkRequest": {
+                "type": "object",
+                "description": "What is left out stays as it is.",
+                "properties": {
+                    "note": {
+                        "type": "string",
+                        "description": "An empty one or null removes the note",
+                        "nullable": true,
+                        "maxLength": 2000
+                    },
+                    "color": {
+                        "type": "string",
+                        "description": "For a highlight only",
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    }
+                }
+            },
             "UpdateAlbumRequest": {
                 "type": "object",
                 "properties": {
@@ -45984,7 +48395,8 @@
                             "audiobook",
                             "movie",
                             "tv_show",
-                            "publication"
+                            "publication",
+                            "book"
                         ]
                     },
                     "filesystemType": {
@@ -51708,6 +54120,556 @@
                     "expiresAt"
                 ]
             },
+            "AdministeredBookResource": {
+                "description": "A book with its files and with what administrators corrected",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BookResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "description": "Plain text, with line breaks",
+                                "nullable": true
+                            },
+                            "files": {
+                                "type": "array",
+                                "description": "The first is the one that members read",
+                                "items": {
+                                    "$ref": "#/components/schemas/BookFileResource"
+                                }
+                            },
+                            "corrected": {
+                                "type": "array",
+                                "description": "The fields that no scan changes any more; the series includes the number",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "title",
+                                        "authors",
+                                        "series"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "files",
+                            "corrected"
+                        ]
+                    }
+                ]
+            },
+            "BookReviewResource": {
+                "type": "object",
+                "description": "A book that an administrator should look at",
+                "properties": {
+                    "book": {
+                        "$ref": "#/components/schemas/BookResource"
+                    },
+                    "file": {
+                        "type": "object",
+                        "properties": {
+                            "publicId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-zA-Z_-]{21}$"
+                            },
+                            "path": {
+                                "type": "string",
+                                "description": "Below the folder of the library"
+                            }
+                        },
+                        "required": [
+                            "publicId",
+                            "path"
+                        ]
+                    },
+                    "reason": {
+                        "type": "string",
+                        "description": "`damaged`, `protected` and `unsupported` files cannot be opened, `no_author` means that nothing names who wrote the book, and `same_edition` that the book `other` has the same title and names the same edition with another text",
+                        "enum": [
+                            "damaged",
+                            "protected",
+                            "unsupported",
+                            "no_author",
+                            "same_edition"
+                        ]
+                    },
+                    "other": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BookResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "The older book of the same edition, which one can join; null for every other reason"
+                    }
+                },
+                "required": [
+                    "book",
+                    "file",
+                    "reason",
+                    "other"
+                ]
+            },
+            "BookResource": {
+                "type": "object",
+                "description": "A book as lists show it",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "authors": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "series": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "seriesNumber": {
+                        "type": "string",
+                        "description": "The number of the book in the series",
+                        "nullable": true,
+                        "example": "2.5"
+                    },
+                    "year": {
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 1000,
+                        "maximum": 9999
+                    },
+                    "publisher": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "A language tag",
+                        "nullable": true,
+                        "example": "da"
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "description": "Why the book can or cannot be opened: `damaged` files cannot be read, `protected` ones are protected against copying, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there",
+                        "enum": [
+                            "readable",
+                            "damaged",
+                            "protected",
+                            "unsupported",
+                            "unavailable"
+                        ]
+                    },
+                    "loved": {
+                        "type": "boolean",
+                        "description": "Whether the member loves the book"
+                    },
+                    "reading": {
+                        "$ref": "#/components/schemas/BookProgressResource"
+                    },
+                    "libraryPublicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "title",
+                    "authors",
+                    "series",
+                    "seriesNumber",
+                    "year",
+                    "publisher",
+                    "language",
+                    "coverUrl",
+                    "state",
+                    "loved",
+                    "reading",
+                    "libraryPublicId"
+                ]
+            },
+            "BookGroupResource": {
+                "type": "object",
+                "description": "An author or a series. Its name, in any spelling, lists its books at /api/books",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The spelling that most of the books use"
+                    },
+                    "bookCount": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "coverUrl": {
+                        "type": "string",
+                        "description": "The cover of the first book",
+                        "nullable": true
+                    },
+                    "authors": {
+                        "type": "array",
+                        "description": "Those of the first book of a series; empty for an author",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "required": [
+                    "name",
+                    "bookCount",
+                    "coverUrl",
+                    "authors"
+                ]
+            },
+            "BookDetailResource": {
+                "description": "A book with what a reader needs beside its files",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BookResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "description": {
+                                "type": "string",
+                                "description": "Plain text, with line breaks",
+                                "nullable": true
+                            },
+                            "rightToLeft": {
+                                "type": "boolean",
+                                "description": "Whether the pages turn from left to right"
+                            },
+                            "revision": {
+                                "type": "string",
+                                "description": "Names the text whose characters all places here count, and the files prepared from it; null unless the book is readable",
+                                "nullable": true
+                            },
+                            "characterCount": {
+                                "type": "integer",
+                                "description": "Of the sections that are linear",
+                                "minimum": 0
+                            },
+                            "sections": {
+                                "type": "array",
+                                "description": "In the order of reading; empty unless the book is readable",
+                                "items": {
+                                    "$ref": "#/components/schemas/BookSectionResource"
+                                }
+                            },
+                            "chapters": {
+                                "type": "array",
+                                "description": "The contents, in the order of the book",
+                                "items": {
+                                    "$ref": "#/components/schemas/BookChapterResource"
+                                }
+                            },
+                            "backMatter": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/BookPlaceResource"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
+                                    }
+                                ],
+                                "description": "Where the notes, the index and the like begin, when the book says so"
+                            },
+                            "canDownload": {
+                                "type": "boolean",
+                                "description": "Whether the member may save the original file"
+                            },
+                            "reading": {
+                                "$ref": "#/components/schemas/BookReadingResource"
+                            }
+                        },
+                        "required": [
+                            "description",
+                            "rightToLeft",
+                            "revision",
+                            "characterCount",
+                            "sections",
+                            "chapters",
+                            "backMatter",
+                            "canDownload",
+                            "reading"
+                        ]
+                    }
+                ]
+            },
+            "BookReadingResource": {
+                "description": "Where the member stands in the book",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BookProgressResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "place": {
+                                "oneOf": [
+                                    {
+                                        "$ref": "#/components/schemas/BookPlaceResource"
+                                    },
+                                    {
+                                        "type": "object",
+                                        "nullable": true,
+                                        "enum": [
+                                            null
+                                        ]
+                                    }
+                                ],
+                                "description": "The first character to show; null opens the book at its beginning"
+                            }
+                        },
+                        "required": [
+                            "place"
+                        ]
+                    }
+                ]
+            },
+            "BookFilesAddressResource": {
+                "type": "object",
+                "description": "Where the prepared files of a book are. The answer also sets a cookie, by which a browser gets them without a token until it expires",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "A path with a slash at its end. The first section is `1.xhtml` below it, and all addresses in the files are relative",
+                        "example": "/api/books/files/V1StGXR8_Z5jdHi6B-myT/5f0c0a4be1d24b7f/"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the cookie expires. Ask for the address again before"
+                    },
+                    "revision": {
+                        "type": "string",
+                        "description": "As in the book. When the two differ, the book changed and has to be loaded again"
+                    }
+                },
+                "required": [
+                    "url",
+                    "expiresAt",
+                    "revision"
+                ]
+            },
+            "BookMarkResource": {
+                "type": "object",
+                "description": "What a member marked in a book; nobody else sees it",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "bookmark",
+                            "highlight"
+                        ]
+                    },
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "start": {
+                        "type": "integer",
+                        "description": "The character before which a bookmark stands, or the first one of a highlight",
+                        "minimum": 0
+                    },
+                    "end": {
+                        "type": "integer",
+                        "description": "The character behind a highlight, in the same section; null for a bookmark",
+                        "nullable": true,
+                        "minimum": 1
+                    },
+                    "text": {
+                        "type": "string",
+                        "description": "The passage of a highlight as plain text, with a line for each paragraph; null for a bookmark",
+                        "nullable": true
+                    },
+                    "color": {
+                        "type": "string",
+                        "description": "Null for a bookmark",
+                        "nullable": true,
+                        "enum": [
+                            "yellow",
+                            "green",
+                            "blue",
+                            "pink"
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "description": "Plain text with line breaks. The notes of joined books can be longer than one that a member sends",
+                        "nullable": true
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "description": "The title of the innermost chapter; null before the first one",
+                        "nullable": true
+                    },
+                    "progress": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "The share of the book before the mark",
+                        "minimum": 0,
+                        "maximum": 1
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "kind",
+                    "section",
+                    "start",
+                    "end",
+                    "text",
+                    "color",
+                    "note",
+                    "chapter",
+                    "progress",
+                    "createdAt",
+                    "updatedAt"
+                ]
+            },
+            "MarkInBookResource": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BookMarkResource"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "book": {
+                                "$ref": "#/components/schemas/BookResource"
+                            }
+                        },
+                        "required": [
+                            "book"
+                        ]
+                    }
+                ]
+            },
+            "MatchingBookResource": {
+                "type": "object",
+                "description": "A book that holds the searched words",
+                "properties": {
+                    "book": {
+                        "$ref": "#/components/schemas/BookResource"
+                    },
+                    "passageCount": {
+                        "type": "integer",
+                        "description": "In how many passages of about a page the words stand. The search in the book lists each find of them, so it can have more",
+                        "minimum": 1
+                    },
+                    "finds": {
+                        "type": "array",
+                        "description": "The best, in the order of the book",
+                        "items": {
+                            "$ref": "#/components/schemas/BookFindResource"
+                        },
+                        "maxItems": 3
+                    }
+                },
+                "required": [
+                    "book",
+                    "passageCount",
+                    "finds"
+                ]
+            },
+            "BookFindResource": {
+                "type": "object",
+                "description": "Searched words that stand close together in a book",
+                "properties": {
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "words": {
+                        "type": "array",
+                        "description": "Each word or phrase as its first character and the one behind its last. The first begins the find",
+                        "items": {
+                            "type": "array",
+                            "items": {
+                                "type": "integer",
+                                "minimum": 0
+                            },
+                            "minItems": 2,
+                            "maxItems": 2
+                        },
+                        "minItems": 1
+                    },
+                    "chapter": {
+                        "type": "string",
+                        "description": "The title of the innermost chapter; null before the first one",
+                        "nullable": true
+                    },
+                    "progress": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "The share of the book before the words",
+                        "minimum": 0,
+                        "maximum": 1
+                    },
+                    "line": {
+                        "type": "array",
+                        "description": "One line of the text around the words, cut into pieces that together are the line. The text comes from the book and is plain: show it as text, never as markup",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {
+                                    "type": "string"
+                                },
+                                "match": {
+                                    "type": "boolean",
+                                    "description": "Whether the piece is a word that was searched"
+                                }
+                            },
+                            "required": [
+                                "text",
+                                "match"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "section",
+                    "words",
+                    "chapter",
+                    "progress",
+                    "line"
+                ]
+            },
             "AlbumDeletePreviewResource": {
                 "type": "object",
                 "properties": {
@@ -54548,7 +57510,8 @@
                             "audiobook",
                             "movie",
                             "tv_show",
-                            "publication"
+                            "publication",
+                            "book"
                         ]
                     },
                     "granted": {
@@ -54595,7 +57558,8 @@
                             "audiobook",
                             "movie",
                             "tv_show",
-                            "publication"
+                            "publication",
+                            "book"
                         ]
                     },
                     "filesystemType": {
@@ -60142,6 +63106,26 @@
                     "response"
                 ]
             },
+            "BookPlaceRequest": {
+                "type": "object",
+                "description": "A place in a book: it stands before a character",
+                "properties": {
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "character": {
+                        "type": "integer",
+                        "description": "Counted from 0 in the section",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "section",
+                    "character"
+                ]
+            },
             "DownloadDeviceCapabilities": {
                 "type": "object",
                 "properties": {
@@ -60788,6 +63772,176 @@
                     "admin-metadata",
                     "admin-media",
                     "deployment-definitions"
+                ]
+            },
+            "BookFileResource": {
+                "type": "object",
+                "description": "A file that holds a book",
+                "properties": {
+                    "publicId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-zA-Z_-]{21}$"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "Below the folder of the library"
+                    },
+                    "size": {
+                        "type": "integer",
+                        "format": "int64",
+                        "minimum": 0
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "readable",
+                            "damaged",
+                            "protected",
+                            "unsupported"
+                        ]
+                    },
+                    "characterCount": {
+                        "type": "integer",
+                        "description": "How long the text is; 0 unless the file is readable",
+                        "minimum": 0
+                    },
+                    "available": {
+                        "type": "boolean",
+                        "description": "Whether the last scan found the file"
+                    }
+                },
+                "required": [
+                    "publicId",
+                    "path",
+                    "size",
+                    "state",
+                    "characterCount",
+                    "available"
+                ]
+            },
+            "BookProgressResource": {
+                "type": "object",
+                "description": "How far the member is in the book",
+                "properties": {
+                    "progress": {
+                        "type": "number",
+                        "format": "float",
+                        "description": "The share of the book before the member's place; null opens the book at its beginning",
+                        "nullable": true,
+                        "minimum": 0,
+                        "maximum": 1
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "When the member reached the back matter or the last page, or marked the book as read",
+                        "nullable": true
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "The time of the newest report",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "progress",
+                    "readAt",
+                    "updatedAt"
+                ]
+            },
+            "BookSectionResource": {
+                "type": "object",
+                "description": "A document of a book. Its number is its place in the list, from 1, and its prepared file is called so, such as `3.xhtml`",
+                "properties": {
+                    "length": {
+                        "type": "integer",
+                        "description": "How many characters it has, counted as places are",
+                        "minimum": 0
+                    },
+                    "linear": {
+                        "type": "boolean",
+                        "description": "False for a document that is reached by a link alone; reading passes it over"
+                    },
+                    "size": {
+                        "type": "array",
+                        "description": "Width and height in CSS pixels of a page with a fixed layout; null for flowing text",
+                        "nullable": true,
+                        "items": {
+                            "type": "number"
+                        },
+                        "minItems": 2,
+                        "maxItems": 2
+                    },
+                    "side": {
+                        "type": "string",
+                        "description": "Where a page with a fixed layout stands in its pair",
+                        "nullable": true,
+                        "enum": [
+                            "left",
+                            "right",
+                            "center"
+                        ]
+                    }
+                },
+                "required": [
+                    "length",
+                    "linear",
+                    "size",
+                    "side"
+                ]
+            },
+            "BookChapterResource": {
+                "type": "object",
+                "description": "An entry of the contents. It begins at its place and ends where the next one begins",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "place": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/BookPlaceResource"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ],
+                        "description": "Null for a heading that leads nowhere"
+                    }
+                },
+                "required": [
+                    "title",
+                    "depth",
+                    "place"
+                ]
+            },
+            "BookPlaceResource": {
+                "type": "object",
+                "description": "A place in a book: it stands before a character",
+                "properties": {
+                    "section": {
+                        "type": "integer",
+                        "description": "The number of the section",
+                        "minimum": 1
+                    },
+                    "character": {
+                        "type": "integer",
+                        "description": "Counted from 0 in the section",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "section",
+                    "character"
                 ]
             },
             "FileDeletionPreviewResource": {
@@ -62634,6 +65788,14 @@
         {
             "name": "Live Updates",
             "description": "Authenticated live update recovery endpoints"
+        },
+        {
+            "name": "Admin - Books",
+            "description": "Corrections of books and their files"
+        },
+        {
+            "name": "Books",
+            "description": "EPUB books, and where the member stands in them"
         },
         {
             "name": "Admin - Album"

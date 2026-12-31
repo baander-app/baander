@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\SpokenAudio\Application\Service;
 
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\NameKey;
 use App\SpokenAudio\Application\DTO\BesideEpisode;
 use App\SpokenAudio\Application\DTO\FiledEpisodes;
 use App\SpokenAudio\Application\DTO\PreparedAudioFile;
@@ -12,7 +13,6 @@ use App\SpokenAudio\Application\DTO\PreparedEpisodes;
 use App\SpokenAudio\Domain\Model\PodcastEpisode;
 use App\SpokenAudio\Domain\Repository\PodcastRepositoryInterface;
 use App\SpokenAudio\Domain\Service\EpisodeDescriber;
-use App\SpokenAudio\Domain\Service\NameKey;
 use App\SpokenAudio\Domain\Service\ShowFolders;
 use App\SpokenAudio\Domain\ValueObject\AudioFileContents;
 use App\SpokenAudio\Domain\ValueObject\AudioTags;

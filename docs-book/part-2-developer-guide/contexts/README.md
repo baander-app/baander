@@ -10,6 +10,7 @@ start with the [Architecture Overview](../architecture/overview.md).
 |------|-------------|
 | [Activity](activity.md) | Play history, love/skip tracking, recently played items, and play analytics |
 | [Auth](auth.md) | OAuth 2.0 server, passkeys, TOTP, and DPoP |
+| [Books](books.md) | EPUB books: titles, authors and series, their files and texts, places, marks and search |
 | [Catalog](catalog.md) | Artists, albums, songs, movies, videos, and genres |
 | [Command](command.md) | CLI utilities (OpenAPI export, documentation generation, dev setup, OAuth key generation) |
 | [Discovery](discovery.md) | LAN server discovery and device pairing |

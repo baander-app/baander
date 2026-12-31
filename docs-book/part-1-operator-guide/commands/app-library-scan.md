@@ -49,6 +49,8 @@ results.
 
 Starting a scan claims the library: its scan status becomes `scanning`, and while the claim holds, neither the admin panel nor this command starts another scan of it, and a delete with files ([app:album:delete](app-album-delete.md), [app:song:delete](app-song-delete.md)) is refused. A delete with files claims the library the same way while it runs, without changing the scan status; a scan started then is refused with the message that a delete with files is in progress (reason `library_busy`, holder `delete`). The command claims the library, then runs the scan in its own process and prints each stage: the claim, then the number of files discovered, processed and skipped, the number of directories queued for ingestion, and the job ID. The run appears in the job monitor under that ID, like a scan the admin panel queues. Ingesting the queued directories happens afterwards in the worker containers.
 
+The scan of a library of [books](../media/books.md) reads EPUB files alone and ends with a warning that says how many PDF files it left out.
+
 The admin panel queues its scans for the worker containers. The command runs each scan in its own process and offers no option to queue one.
 
 With `--all`, the command claims every library that is not scanning, prints the ones it skipped, scans the claimed ones in display order, and ends with the list of libraries it started.

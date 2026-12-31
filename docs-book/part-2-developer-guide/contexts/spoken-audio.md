@@ -28,7 +28,6 @@ Texts from outside are cut: a description to 20,000 characters, every other text
 | `PlayingOrder` | The order of a book's files |
 | `FileMatching` | Which stored file each found one is |
 | `BookDescriber` | What a book is, from the files beside the audio, then the tags, then the names |
-| `NameKey` | Which spellings are one name: it ignores case, accents, spaces and signs, and writes `ø` like `oe` |
 | `PositionTransfer` | Where members are after files changed their books |
 
 `NameReading` holds the words for disc, part, chapter, volume, season and episode in five languages, which the rules share.
@@ -199,7 +198,7 @@ Download programs also write it into other tags. `WebAddress::withoutFeed()` the
 | `PUT /api/podcasts/episodes/{publicId}/position`, `/finished` | The member's state in the episode |
 | `GET /api/user/continue-listening/episodes` | Started episodes, and the next ones of shows with the oldest episode first |
 
-An author or a series has no ID. Its name in any spelling is the filter, because both sides are folded by `NameKey`. The repository stores the keys with the book (`search_key`, `author_keys`, `series_key`), so no query folds a row. The general search of an app can ask the first three routes with `q`.
+An author or a series has no ID. Its name in any spelling is the filter, because both sides are folded by `NameKey` in Shared, which ignores case, accents, spaces and signs and writes `ø` like `oe`. The repository stores the keys with the book (`search_key`, `author_keys`, `series_key`), so no query folds a row. The general search of an app can ask the first three routes with `q`.
 
 ### Query plans
 

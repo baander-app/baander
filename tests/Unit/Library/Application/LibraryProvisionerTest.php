@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Application;
 
 use App\Library\Application\SpokenAudioScanner;
+use App\Library\Application\BookScanner;
+use App\Library\Application\Port\OutdatedBookFilesInterface;
 use App\Library\Application\Port\SpokenAudioFoldersInterface;
 use App\Tests\Fixtures\Catalog\PassThroughTransaction;
 use App\Library\Application\CommandHandler\CreateLibraryHandler;
@@ -153,6 +155,7 @@ final class LibraryProvisionerTest extends TestCase
                 new TvScanner($movieScanner),
                 new PublicationScanner($directoryScanner, $fileIndex, $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
                 new SpokenAudioScanner($directoryScanner, $fileIndex, $this->createStub(SpokenAudioFoldersInterface::class), $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
+                new BookScanner($directoryScanner, $fileIndex, $this->createStub(OutdatedBookFilesInterface::class), $logger, new CancelAtCheckpoint(), new PassThroughTransaction()),
                 $events,
                 $logger,
             ),

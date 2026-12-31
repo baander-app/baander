@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Reading\Application\Port;
 
 use App\Reading\Domain\Model\PageMark;
-use App\Reading\Domain\ValueObject\MarkColor;
 use App\Reading\Domain\ValueObject\Passage;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\MarkColor;
 use DateTimeImmutable;
 
 /**

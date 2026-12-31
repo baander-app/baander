@@ -50,6 +50,7 @@ final readonly class LibraryFileScan
      * @param positive-int|null                                    $filesPerMessage  a directory with more files is published in parts of this size
      * @param (Closure(string): string)|null                       $messageFolder    names the folder, below the library's, with whose files those of a folder are published
      * @param bool                                                 $indexesAllFirst  publishes nothing before every folder is indexed. For titles that are known by their contents: only then can an import tell a file that moved from one that is gone
+     * @param list<string>                                         $outdated         paths of files that are imported again although they did not change
      *
      * @throws JobCancelledException           when the job running the scan was cancelled
      * @throws LibraryScanClaimLostException   when another scan took the claim over
@@ -66,13 +67,14 @@ final readonly class LibraryFileScan
         ?int $filesPerMessage = null,
         ?Closure $messageFolder = null,
         bool $indexesAllFirst = false,
+        array $outdated = [],
     ): ScanResult {
         // Full rescans still reconcile every path that was available.
         $availableHashes = $this->fileIndex->findAvailableIndexPathMapByLibrary($library->getId());
         $this->missingFiles->assertKnownFilesRemain($library, $scan, $availableHashes, $knownDiscs, $lease);
         $unchangedHashes = $rescan ? [] : array_diff_key(
             $availableHashes,
-            array_fill_keys($this->fileIndex->findPathsDueForImport($library->getId()), true),
+            array_fill_keys([...$this->fileIndex->findPathsDueForImport($library->getId()), ...$outdated], true),
         );
 
         $filesByDirectory = [];

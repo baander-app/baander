@@ -59,7 +59,7 @@ final readonly class MissingFileReconciliation
      * folder that is not empty: it holds a file manager's `.directory`, or what a download program has
      * written there since. Only the owner can tell that from a collection that was removed or replaced
      * as a whole, and says so with DirectoryScan::EMPTIED_MARKER in the library's folder, or in the
-     * folder below it that was emptied. One known song, video, publication or disc backup at its place, or under a
+     * folder below it that was emptied. One known song, video, publication, book or disc backup at its place, or under a
      * new name, shows that the drive is there. A file beside them, such as an .nfo or a poster, does
      * not: a program that manages the collection writes it again into the folder of a missing drive.
      *
@@ -199,9 +199,11 @@ final readonly class MissingFileReconciliation
     {
         $extension = pathinfo($path, PATHINFO_EXTENSION);
 
-        return $library->getType() === LibraryType::Publication
-            ? MediaFile::isPublicationExtension($extension)
-            : MediaContainer::forExtension($extension) !== null;
+        return match ($library->getType()) {
+            LibraryType::Publication => MediaFile::isPublicationExtension($extension),
+            LibraryType::Book => MediaFile::isBookExtension(strtolower($extension)),
+            LibraryType::Music, LibraryType::Podcast, LibraryType::Audiobook, LibraryType::Movie, LibraryType::TvShow => MediaContainer::forExtension($extension) !== null,
+        };
     }
 
     private static function pathOf(MediaFile|DiscCandidate $source): string

@@ -6,13 +6,14 @@ namespace App\Reading\Infrastructure\Doctrine;
 
 use App\Reading\Application\Port\PageMarkStoreInterface;
 use App\Reading\Domain\Model\PageMark;
-use App\Reading\Domain\ValueObject\MarkColor;
 use App\Reading\Domain\ValueObject\Passage;
 use App\Reading\Infrastructure\Doctrine\Entity\PageMarkEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\PublicationIssueEntity;
 use App\Reading\Infrastructure\Doctrine\Query\PageMarkQuery;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\MarkText;
+use App\Shared\Domain\ValueObject\MarkColor;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -69,7 +70,7 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
                 'id' => Uuid::v7()->toString(),
                 'public_id' => new PublicId()->toString(),
                 ...self::bookmark($member, $issue, $page),
-                'note' => $note === null ? null : PageMark::plain($note),
+                'note' => $note === null ? null : MarkText::plain($note),
                 'at' => $at,
             ],
             ['page' => Types::INTEGER, 'at' => Types::DATETIME_IMMUTABLE],
@@ -84,7 +85,7 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
     #[\Override]
     public function addHighlight(Uuid $member, Uuid $issue, int $page, Passage $passage, string $note, DateTimeImmutable $at): PageMark
     {
-        $mark = new PageMark(new PublicId(), $page, PageMark::plain($note), $passage, $at, $at);
+        $mark = new PageMark(new PublicId(), $page, MarkText::plain($note), $passage, $at, $at);
         $this->transaction();
         $this->entityManager->persist(new PageMarkEntity(
             id: Uuid::v7(),
@@ -138,7 +139,7 @@ final readonly class PageMarkStore implements PageMarkStoreInterface
             [
                 ...self::markOf($member, $mark),
                 'keeps_note' => $note === null,
-                'note' => PageMark::plain((string) $note),
+                'note' => MarkText::plain((string) $note),
                 'color' => $color?->value,
                 'at' => $at,
             ],

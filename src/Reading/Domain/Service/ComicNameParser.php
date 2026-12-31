@@ -7,6 +7,7 @@ namespace App\Reading\Domain\Service;
 use App\Reading\Domain\ValueObject\IssueDate;
 use App\Reading\Domain\ValueObject\IssueDatePrecision;
 use App\Reading\Domain\ValueObject\StatedIssue;
+use App\Shared\Domain\Service\GivenName;
 use InvalidArgumentException;
 use Normalizer;
 

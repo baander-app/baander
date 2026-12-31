@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reading\Domain\ValueObject;
 
-use App\Reading\Domain\Service\GivenName;
+use App\Shared\Domain\Service\GivenName;
 use DateTimeImmutable;
 use InvalidArgumentException;
 

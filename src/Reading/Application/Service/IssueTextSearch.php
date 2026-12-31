@@ -10,12 +10,12 @@ use App\Reading\Application\Port\PageSearchInterface;
 use App\Reading\Application\Port\ReadingCatalogReadInterface;
 use App\Reading\Application\Query\MatchingIssue;
 use App\Reading\Application\Query\MatchingPage;
-use App\Reading\Domain\ValueObject\PageLine;
-use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\ValueObject\FoundLine;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\SearchedWords;
 
 /** Finds words on the pages of issues. Of more than PageSearchInterface::MAX_PAGES pages it answers the best. */
 final readonly class IssueTextSearch
@@ -77,7 +77,7 @@ final readonly class IssueTextSearch
         usort($pages, static fn (array $one, array $other): int => $one['page'] <=> $other['page']);
 
         return array_map(
-            static fn (array $page): MatchingPage => new MatchingPage($page['page'], PageLine::around($page['text'], $words)),
+            static fn (array $page): MatchingPage => new MatchingPage($page['page'], FoundLine::around($page['text'], $words)),
             $pages,
         );
     }

@@ -12,9 +12,10 @@ use App\Reading\Application\Port\PageMarkStoreInterface;
 use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\Model\PageMark;
 use App\Reading\Domain\ValueObject\CopyCondition;
-use App\Reading\Domain\ValueObject\MarkColor;
 use App\Reading\Domain\ValueObject\Passage;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\MarkText;
+use App\Shared\Domain\ValueObject\MarkColor;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -30,7 +31,7 @@ final readonly class AddHighlightHandler
     #[AsMessageHandler]
     public function __invoke(AddHighlightCommand $command): PageMark
     {
-        $passage = new Passage((string) PageMark::plain($command->text), MarkColor::from($command->color), $command->lines);
+        $passage = new Passage((string) MarkText::plain($command->text), MarkColor::from($command->color), $command->lines);
 
         return $this->write->of($command->member, $command->issue, $command->scope, function (Uuid $issue, ResolvedIssueCopy $copy) use ($command, $passage): PageMark {
             if ($copy->condition !== CopyCondition::Readable) {
@@ -39,7 +40,7 @@ final readonly class AddHighlightHandler
             if ($command->page < 1 || $command->page > $copy->pageCount) {
                 throw new PageOutsideIssueException($command->page);
             }
-            if ($this->marks->count($command->member, $issue) >= PageMark::MAX_PER_ISSUE) {
+            if ($this->marks->count($command->member, $issue) >= MarkText::MAX_MARKS) {
                 throw new TooManyMarksException();
             }
 

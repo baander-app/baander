@@ -183,7 +183,7 @@ final class OpenApiSpecTest extends KernelTestCase
         self::assertNotContains('tokenTypeHint', $revoke['required']);
 
         $library = $schemas['CreateLibraryRequest']['properties'];
-        self::assertSame(['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'], $library['type']['enum']);
+        self::assertSame(['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication', 'book'], $library['type']['enum']);
         self::assertArrayNotHasKey('default', $library['type']);
         self::assertSame(['local'], $library['filesystemType']['enum']);
         self::assertSame('local', $library['filesystemType']['default']);

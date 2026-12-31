@@ -63,7 +63,7 @@ final class LibraryController
                 required: false,
                 schema: new OA\Schema(
                     type: 'string',
-                    enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'],
+                    enum: ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication', 'book'],
                 ),
             ),
         ],

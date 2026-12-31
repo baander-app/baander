@@ -63,6 +63,9 @@ security:
         - { path: '^/api/transcode/[0-9a-zA-Z_-]{21}/subtitles/(?:s[0-9]+|x[0-9a-f]{32})/(media\.m3u8|full\.vtt)$', roles: PUBLIC_ACCESS, methods: [GET] }
         # A download's transfer capability stands in for the token; the controller checks it and the session it names.
         - { path: '^/api/downloads/[0-9a-zA-Z_-]{21}/file$', roles: PUBLIC_ACCESS, methods: [GET, HEAD] }
+        # The prepared files of a book, whose frame sends the book's cookie and no token. The controller asks for the
+        # cookie, or for a member who can read the book.
+        - { path: '^/api/books/files/[0-9a-zA-Z_-]{21}/[0-9a-f]{16}/(?:[0-9]{1,6}\.xhtml|s/[0-9]{1,6}\.css|r/[0-9]{1,6}\.[a-z0-9]{1,5})$', roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: '^/api/monitor', roles: ROLE_ADMIN }
         - { path: '^/api/ws', roles: IS_AUTHENTICATED_FULLY }
         - { path: '^/api/', roles: IS_AUTHENTICATED_FULLY }

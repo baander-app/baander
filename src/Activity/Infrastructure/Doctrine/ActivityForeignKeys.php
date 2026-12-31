@@ -33,6 +33,8 @@ final class ActivityForeignKeys implements ForeignKeyDeclarationProviderInterfac
         yield new ForeignKeyDeclaration('fk_movie_loves_user_id', 'movie_loves', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_publication_loves_publication_id', 'publication_loves', 'publication_id', 'publications', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_publication_loves_user_id', 'publication_loves', 'user_id', 'users', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_book_loves_book_id', 'book_loves', 'book_id', 'books', 'id', 'CASCADE');
+        yield new ForeignKeyDeclaration('fk_book_loves_user_id', 'book_loves', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_song_ratings_song_id', 'song_ratings', 'song_id', 'songs', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_song_ratings_user_id', 'song_ratings', 'user_id', 'users', 'id', 'CASCADE');
         yield new ForeignKeyDeclaration('fk_album_ratings_album_id', 'album_ratings', 'album_id', 'albums', 'id', 'CASCADE');

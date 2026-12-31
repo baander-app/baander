@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Reading\Application\Command;
 
 use App\Reading\Application\Exception\InvalidIssueCorrectionException;
-use App\Reading\Domain\Service\GivenName;
 use App\Reading\Domain\ValueObject\IssueDate;
 use App\Reading\Domain\ValueObject\IssueDatePrecision;
 use App\Reading\Domain\ValueObject\IssueDesignation;
+use App\Shared\Domain\Service\GivenName;
 use InvalidArgumentException;
 
 /** New values for some fields of an issue's designation. Null empties a field; a field left out stays. */

@@ -74,6 +74,7 @@ final class NotificationContentResolver
                     'body' => [
                         'filesDiscovered' => $payload['files_discovered'] ?? 0,
                         'filesProcessed' => $payload['files_processed'] ?? 0,
+                        'pdfFilesLeftOut' => $payload['pdf_files_left_out'] ?? 0,
                     ],
                 ],
             ],

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Reading\Application\Service;
 
-use App\Reading\Domain\Service\GivenName;
 use App\Reading\Domain\ValueObject\IssueDate;
 use App\Reading\Domain\ValueObject\StatedIssue;
+use App\Shared\Domain\Service\GivenName;
 use InvalidArgumentException;
 use XMLReader;
 

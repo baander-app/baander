@@ -230,6 +230,7 @@ match the `README.md` that 16 contexts have and one stylesheet in `Command`.
 |------------|---------|-----------|
 | `Context:Activity` | `file:src/Activity//*` | 81 |
 | `Context:Auth` | `file:src/Auth//*` | 461 |
+| `Context:Books` | `file:src/Books//*` | 156 |
 | `Context:Catalog` | `file:src/Catalog//*` | 627 |
 | `Context:Command` | `file:src/Command//*` | 12 |
 | `Context:Discovery` | `file:src/Discovery//*` | 34 |

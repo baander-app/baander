@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\SpokenAudio\Infrastructure\Doctrine\Query;
 
+use App\Shared\Domain\Service\NameKey;
 use App\SpokenAudio\Application\Query\AudiobookSummary;
 use App\SpokenAudio\Application\Query\ListeningState;
-use App\SpokenAudio\Domain\Service\NameKey;
 use App\SpokenAudio\Domain\ValueObject\BookFacts;
 use App\SpokenAudio\Domain\ValueObject\BookTimeline;
 use App\SpokenAudio\Domain\ValueObject\ListeningSpeed;

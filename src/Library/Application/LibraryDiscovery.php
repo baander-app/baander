@@ -35,6 +35,7 @@ final class LibraryDiscovery
         private readonly TvScanner $tvScanner,
         private readonly PublicationScanner $publicationScanner,
         private readonly SpokenAudioScanner $spokenAudioScanner,
+        private readonly BookScanner $bookScanner,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly LoggerInterface $logger,
     ) {
@@ -63,6 +64,7 @@ final class LibraryDiscovery
                 LibraryType::Movie => $this->movieScanner->scan($library, $rescan, $publishDirectory, $lease, $publishDiscBackup),
                 LibraryType::TvShow => $this->tvScanner->scan($library, $rescan, $publishDirectory, $lease),
                 LibraryType::Publication => $this->publicationScanner->scan($library, $rescan, $publishDirectory, $lease),
+                LibraryType::Book => $this->bookScanner->scan($library, $rescan, $publishDirectory, $lease),
                 LibraryType::Audiobook, LibraryType::Podcast => $this->spokenAudioScanner->scan($library, $rescan, $publishDirectory, $lease),
             };
 
@@ -80,6 +82,7 @@ final class LibraryDiscovery
                 libraryId: $library->getId(),
                 filesDiscovered: $result->filesDiscovered,
                 filesProcessed: $result->filesProcessed,
+                pdfFilesLeftOut: $result->pdfFilesLeftOut,
             ));
         } catch (Throwable $e) {
             $this->fail($library, $lease);

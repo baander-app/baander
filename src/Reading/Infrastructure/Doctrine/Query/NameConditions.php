@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Reading\Infrastructure\Doctrine\Query;
 
 use App\Reading\Domain\Service\IssueNameParser;
-use App\Reading\Domain\Service\PublicationTitleKey;
+use App\Shared\Domain\Service\NameKey;
 
 /**
  * Reads what a member types to find a title or an issue, such as `harbour weekly week 52`,
@@ -36,7 +36,7 @@ final readonly class NameConditions
     public static function ofTitle(string $query): self
     {
         $patterns = [];
-        foreach (explode(' ', new PublicationTitleKey()->of($query)) as $index => $word) {
+        foreach (explode(' ', NameKey::words($query)) as $index => $word) {
             $patterns['word' . $index] = self::pattern($word);
         }
 
@@ -51,7 +51,6 @@ final readonly class NameConditions
      */
     public static function ofIssue(string $query): ?self
     {
-        $keys = new PublicationTitleKey();
         preg_match_all(self::STATEMENTS, mb_scrub($query), $statements, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
         $conditions = [];
         $naming = [];
@@ -66,7 +65,7 @@ final readonly class NameConditions
             }
             $word = $statement['word'] ?? $statement['count'];
             if ($word !== null) {
-                $patterns['word' . $index] = $keys->of($word) |> self::pattern(...);
+                $patterns['word' . $index] = NameKey::words($word) |> self::pattern(...);
                 array_push($choices, "title.words LIKE :word{$index}", "story.words LIKE :word{$index}");
             }
             $conditions[] = '(' . implode(' OR ', $choices) . ')';
@@ -132,18 +131,18 @@ final readonly class NameConditions
         return $month === null ? null : new self("extract(month FROM issue.issue_date) = {$value}", [$parameter => $month]);
     }
 
-    /** Folds a column as PublicationTitleKey does, except that it keeps the separators. */
+    /** Folds a column as NameKey does, except that it keeps the separators. */
     private static function folded(string $column): string
     {
         $text = "lower({$column})";
-        foreach (PublicationTitleKey::TRANSCRIPTIONS as $letter => $transcription) {
+        foreach (NameKey::TRANSCRIPTIONS as $letter => $transcription) {
             $text = "replace({$text}, '{$letter}', '{$transcription}')";
         }
 
         return "regexp_replace(normalize({$text}, NFD), '[''’\\u0300-\\u036f]', '', 'g')";
     }
 
-    /** @param string $word folded by PublicationTitleKey */
+    /** @param string $word folded by NameKey */
     private static function pattern(string $word): string
     {
         return '%' . addcslashes($word, '%_\\') . '%';

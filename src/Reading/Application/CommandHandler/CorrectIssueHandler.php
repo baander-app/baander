@@ -11,9 +11,9 @@ use App\Reading\Application\Service\IssueFiling;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
-use App\Reading\Domain\Service\GivenName;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\GivenName;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 final readonly class CorrectIssueHandler

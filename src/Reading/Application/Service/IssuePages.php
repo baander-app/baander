@@ -17,17 +17,17 @@ use App\Reading\Application\Port\ResolvedIssueCopy;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Reading\Domain\ValueObject\IssueFileType;
 use App\Reading\Domain\ValueObject\PageWords;
-use App\Reading\Domain\ValueObject\SearchedWords;
 use App\Shared\Application\Exception\InvalidInputException;
 use App\Shared\Application\Exception\NotFoundException;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\SearchedWords;
+use App\Transcode\Application\Port\Document\DocumentOutcome;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
-use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
 use App\Transcode\Application\Port\Document\PageWordsInterface;
-use App\Transcode\Application\Port\Document\DocumentOutcome;
 
 /** What a reader opens of an issue: its pages, their text and words, and the original file. */
 final readonly class IssuePages

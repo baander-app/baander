@@ -18,7 +18,7 @@ make exec cmd="php bin/console app:library:list --type=movie --json"
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `--type` | — | Only libraries of this type: `music`, `podcast`, `audiobook`, `movie`, `tv_show` or `publication` |
+| `--type` | — | Only libraries of this type: `music`, `podcast`, `audiobook`, `movie`, `tv_show`, `publication` or `book` |
 | `--json` | — | Print the libraries as the API's `data` array, in JSON, and nothing else |
 
 ## Details

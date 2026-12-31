@@ -6,7 +6,6 @@ namespace App\Reading\Infrastructure\Doctrine\Query;
 
 use App\Reading\Application\Port\PageMarkReadInterface;
 use App\Reading\Domain\Model\PageMark;
-use App\Reading\Domain\ValueObject\MarkColor;
 use App\Reading\Domain\ValueObject\Passage;
 use App\Reading\Infrastructure\Doctrine\Entity\PageMarkEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\PublicationIssueEntity;
@@ -14,6 +13,8 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\SearchOptions;
 use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
+use App\Shared\Domain\ValueObject\MarkColor;
+use App\Shared\Infrastructure\Doctrine\MarkWords;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -24,9 +25,6 @@ final readonly class PageMarkQuery implements PageMarkReadInterface
 {
     /** What mark() reads of the entity `m`. */
     public const string COLUMNS = 'm.publicId, m.page, m.note, m.text, m.color, m.lines, m.createdAt, m.updatedAt';
-
-    /** Words in quotation marks belong together; a mark that is not closed counts as none. */
-    private const string TERMS = '/["“”„‟«»](?<quoted>[^"“”„‟«»]*[^\s"“”„‟«»][^"“”„‟«»]*)["“”„‟«»]|(?<word>[^\s"“”„‟«»]+)/u';
 
     public function __construct(private EntityManagerInterface $entityManager)
     {
@@ -61,10 +59,7 @@ final readonly class PageMarkQuery implements PageMarkReadInterface
     #[\Override]
     public function everywhere(Uuid $member, SearchOptions $options, LibraryReadScope $scope): array
     {
-        $query = mb_scrub($options->getQuery());
-        preg_match_all(self::TERMS, $query, $terms, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL);
-        $words = array_map(static fn (array $term): string => mb_trim($term['quoted'] ?? $term['word']), $terms);
-        $noted = $words === [] ? 'TRUE' : "concat_ws(E'\\n', mark.note, mark.text) ILIKE ALL (ARRAY[:words])";
+        [$noted, $words] = MarkWords::condition($options->getQuery(), 'mark.note', 'mark.text');
         [$allowed, $present] = [ReadingCatalogQuery::inScope($scope, 'issue'), ReadingCatalogQuery::PRESENT];
         $from = <<<SQL
             FROM page_marks mark
@@ -73,7 +68,7 @@ final readonly class PageMarkQuery implements PageMarkReadInterface
             SQL;
         $parameters = [
             'member' => $member->toString(),
-            'words' => array_map(static fn (string $word): string => '%' . addcslashes($word, '%_\\') . '%', $words),
+            'words' => $words,
             'libraries' => $scope->getLibraryIds(),
         ];
         $types = ['words' => ArrayParameterType::STRING, 'libraries' => ArrayParameterType::STRING];

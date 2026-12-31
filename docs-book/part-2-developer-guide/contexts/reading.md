@@ -13,7 +13,7 @@ The Reading context keeps magazines, newspapers and other PDF files, and comics:
 
 An issue belongs to one library for good, that of its publication, so its row holds the library too: the live updates and the member reads use it.
 
-`PublicationTitleKey` folds the spellings of one title, `ø` and `oe` among them. `IssueDesignation` keeps date, week, number, year and the name of a story as separate fields and computes none from another; its `sortKey()` gives the two columns that order the issues of a title. A magazine goes by its date or week, and a number between 13 and 53 counts as a week. A comic goes by its number from the start of its year, whatever date it has, and by its date only without a number.
+`PublicationTitleKey` folds the spellings of one title, `ø` and `oe` among them, with `NameKey` of Shared. The vowel signs of scripts such as Thai stay, because there they tell words apart. `IssueDesignation` keeps date, week, number, year and the name of a story as separate fields and computes none from another; its `sortKey()` gives the two columns that order the issues of a title. A magazine goes by its date or week, and a number between 13 and 53 counts as a week. A comic goes by its number from the start of its year, whatever date it has, and by its date only without a number.
 
 ### Kinds
 
@@ -32,7 +32,7 @@ A volume without a number is the number. Beside one it becomes part of the title
 
 `StatedIssue` brings a number into one form: `#4` is 4, `12/24` is 12 and `1,5` is 1.5. One that is not whole has no place in the integer column and stands in front of the story's name. A comic is never ordered by weeks, so the week in the name of a weekly is its number. Without a number and a volume, a date outside of brackets is read as `IssueNameParser` reads it.
 
-`GivenName` checks what a person types for a title or a story: it needs a visible character and no control character, and is kept in composed form (NFC), in which the search compares letters. `ComicInfoReader` uses it as well.
+`GivenName` in Shared checks what a person types for a title or a story: it needs a visible character and no control character, and is kept in composed form (NFC), in which the search compares letters. `ComicInfoReader` uses it as well.
 
 ## Import
 
@@ -83,12 +83,12 @@ These queries have no index of their own. A search for issues folds each title o
 
 `GET /api/reading/search?q=` searches all issues, and `GET /api/reading/issues/{publicId}/search?q=` one. [`IssueTextSearch`](../../../src/Reading/Application/Service/IssueTextSearch.php) answers at most 50 pages, those with the most matches, and the number of all pages found.
 
-- [`SearchedWords`](../../../src/Reading/Domain/ValueObject/SearchedWords.php) reads the query as terms, each a [`SearchedTerm`](../../../src/Reading/Domain/ValueObject/SearchedTerm.php) in all of its spellings. The index knows nothing of `ø` and `oe`; the query asks for both. A page has to hold every term.
+- [`SearchedWords`](../../../src/Shared/Domain/ValueObject/SearchedWords.php) reads the query as terms, each a [`SearchedTerm`](../../../src/Shared/Domain/ValueObject/SearchedTerm.php) in all of its spellings. The index knows nothing of `ø` and `oe`; the query asks for both. A page has to hold every term.
 - Words in quotation marks are one term. They are whole words, stand next to each other in that order and are spelled in one way throughout: `"roedgroed med floede"` finds *rødgrød med fløde*, and not *rødgrød med floede*. A line break between them does not count, punctuation does. A mark that is not closed is ignored, so that the results stay while somebody types.
 - [`PageSearchQuery`](../../../src/Reading/Infrastructure/Doctrine/Query/PageSearchQuery.php) looks the words up in the PGroonga index of `issue_page_texts`, then keeps the pages of the copy that `IssueCopyResolver` picks for an issue in the member's libraries. Page numbers belong to a copy, so a page of another copy would open the wrong one.
-- [`PageLine`](../../../src/Reading/Domain/ValueObject/PageLine.php) cuts one line out of the page's text, where the most of the words stand together. The answer holds the line in pieces, each with a flag for a match, because the text of a PDF is untrusted and a client must not read markup from it. Characters that turn the direction of writing are left out.
+- [`FoundLine`](../../../src/Shared/Domain/ValueObject/FoundLine.php) cuts one line out of the page's text, where the most of the words stand together. The answer holds the line in pieces, each with a flag for a match, because the text of a PDF is untrusted and a client must not read markup from it. Characters that turn the direction of writing are left out.
 
-The query runs with `enable_seqscan` off and without Groonga's match escalation, both for its transaction only. On a table of a few pages the planner would otherwise compare each text by PGroonga's default rules, which differ from those of the index, and without a score. With its usual threshold Groonga falls back to the beginnings of words when no page holds a whole word, so a short word would find more in a small library than in a large one.
+[`WordIndex`](../../../src/Shared/Infrastructure/Doctrine/WordIndex.php), which the [search in books](books.md#search) uses too, runs the query with `enable_seqscan` and `enable_bitmapscan` off and without Groonga's match escalation, for its transaction only. On a table of a few pages the planner would otherwise compare each text by PGroonga's default rules, which differ from those of the index, and without a score. On a large one it would take a parallel bitmap scan, whose workers do not share the scores: most pages then have a score of 0 and the order is wrong. With its usual threshold Groonga falls back to the beginnings of words when no page holds a whole word, so a short word would find more in a small library than in a large one.
 
 On 5,980 generated pages of 700 words, a search took 2 to 17 ms, and 26 ms for a word on every page. On 65,780 pages its SQL took 2 to 51 ms, and 186 ms for a word on every page. Custom and generic plans use the same index. The first search of a database connection takes about 0.1 s longer, because PostgreSQL loads PGroonga then. For an issue of 150 pages, storing the text takes about 0.1 s longer with the index than without it.
 

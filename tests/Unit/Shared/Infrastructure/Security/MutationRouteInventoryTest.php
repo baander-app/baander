@@ -52,6 +52,10 @@ final class MutationRouteInventoryTest extends TestCase
         'reading corrections, ReadingCorrectionTest' => [
             'admin_reading_publication_rename', 'admin_reading_issue_correct', 'admin_reading_issue_join', 'admin_reading_issue_separate',
         ],
+        'book corrections, BookCorrectionTest' => ['admin_book_correct', 'admin_book_join', 'admin_book_separate'],
+        'places in books, BookPositionTest' => ['book_position', 'book_read'],
+        'loves of books, BookCatalogTest' => ['member_book_love_set', 'member_book_love_remove'],
+        'marks in books, BookMarkTest' => ['book_bookmark_set', 'book_highlight_add', 'book_mark_change', 'book_mark_remove'],
         'listening positions, ListeningPositionTest' => ['audiobook_position', 'audiobook_finished', 'audiobook_speed'],
         'podcast positions, EpisodePositionTest' => ['podcast_episode_position', 'podcast_episode_finished'],
         'podcast choices, MemberPodcastTest' => ['podcast_show_order', 'podcast_show_speed'],

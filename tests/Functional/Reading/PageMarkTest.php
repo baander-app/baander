@@ -8,12 +8,12 @@ use App\Auth\Domain\Model\User;
 use App\Library\Application\Port\LibraryAccessPortInterface;
 use App\Library\Domain\Model\Library;
 use App\Reading\Domain\Model\Issue;
-use App\Reading\Domain\Model\PageMark;
 use App\Reading\Domain\Model\Publication;
 use App\Reading\Domain\ValueObject\CopyCondition;
 use App\Shared\Application\Http\BaanderHeader;
 use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\Model\Uuid;
+use App\Shared\Domain\Service\MarkText;
 use App\Tests\Functional\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
@@ -111,7 +111,7 @@ final class PageMarkTest extends TestCase
             $refusal = $this->assertJsonResponse($this->put($page), 422);
             self::assertSame("The issue has no page $page.", $refusal['error']['message']);
         }
-        $longest = str_repeat('å', PageMark::MAX_NOTE_LENGTH);
+        $longest = str_repeat('å', MarkText::MAX_NOTE_LENGTH);
         self::assertSame($longest, $this->bookmark(1, ['note' => $longest])['note']);
         self::assertSame(422, $this->put(2, ['note' => $longest . 'å'])->getStatusCode());
         self::assertSame(422, $this->put(2, ['note' => 12])->getStatusCode());
@@ -155,7 +155,7 @@ final class PageMarkTest extends TestCase
                 SELECT gen_random_uuid(), lpad(CAST(number AS text), 21, '0'), user_id, issue_id, 1000 + number, created_at, updated_at
                 FROM page_marks, generate_series(1, CAST(:others AS integer)) AS number
                 SQL,
-            ['others' => PageMark::MAX_PER_ISSUE - 1],
+            ['others' => MarkText::MAX_MARKS - 1],
         );
 
         $refusal = $this->assertJsonResponse($this->put(2), 409);
@@ -164,7 +164,7 @@ final class PageMarkTest extends TestCase
         self::assertSame('Sidste plads', $this->bookmark(1, ['note' => 'Sidste plads'])['note']);
         $this->remove(1001);
         self::assertSame(2, $this->bookmark(2)['page']);
-        self::assertCount(PageMark::MAX_PER_ISSUE, $this->marks());
+        self::assertCount(MarkText::MAX_MARKS, $this->marks());
     }
 
     public function testMarksOfALibraryThatIsClosedToTheMemberReturnWithTheAccess(): void
@@ -249,7 +249,7 @@ final class PageMarkTest extends TestCase
         $joined = $this->issue($this->weekly, 'Sample.Weekly.19.December.2026.pdf', pages: 60);
         $only = $this->createTestUser();
         static::getContainer()->get(LibraryAccessPortInterface::class)->grant(Uuid::fromString($only->getId()->toString()), $this->library->getId());
-        $long = str_repeat('a', PageMark::MAX_NOTE_LENGTH);
+        $long = str_repeat('a', MarkText::MAX_NOTE_LENGTH);
         $this->bookmark(10, ['note' => $long]);
         $kept = $this->bookmark(20, ['note' => 'Ældst her']);
         $this->bookmark(30, ['note' => 'Den samme']);
@@ -340,7 +340,7 @@ final class PageMarkTest extends TestCase
                 SELECT gen_random_uuid(), lpad(CAST(number AS text), 21, '0'), user_id, issue_id, page, text, color, lines, created_at, updated_at
                 FROM page_marks, generate_series(1, CAST(:others AS integer)) AS number
                 SQL,
-            ['others' => PageMark::MAX_PER_ISSUE - 1],
+            ['others' => MarkText::MAX_MARKS - 1],
         );
 
         foreach ([$this->postHighlight(), $this->put(2)] as $response) {

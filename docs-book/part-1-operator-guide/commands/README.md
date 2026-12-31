@@ -107,6 +107,11 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:audiobook:list](app-audiobook-list.md) | List audiobooks, or show one with its files |
 | [app:audiobook:review](app-audiobook-review.md) | List audio files that cannot be played, and audiobooks whose author nothing names |
 | [app:audiobook:split](app-audiobook-split.md) | Make some files of an audiobook a book of their own |
+| [app:book:correct](app-book-correct.md) | Correct the title, the authors or the series of a book for good |
+| [app:book:join](app-book-join.md) | Join two books that are one, with their files, places and marks |
+| [app:book:list](app-book-list.md) | List books, or show one with its files |
+| [app:book:review](app-book-review.md) | List books that cannot be opened, that have no author, or that are one edition with different texts |
+| [app:book:separate](app-book-separate.md) | Make a file of a book a book of its own |
 | [app:podcast:cover:set](app-podcast-cover-set.md) | Choose the cover of a podcast show from an image file in the container |
 | [app:podcast:episode:correct](app-podcast-episode-correct.md) | Correct the title, date, season, number or description of a podcast episode for good |
 | [app:podcast:list](app-podcast-list.md) | List podcast shows, the episodes of one show, or show one episode |

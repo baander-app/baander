@@ -25,7 +25,7 @@ device_code:
 library:
   scan_completed:
     title: "Biblioteksscannering fuldført"
-    body: "Scannering fuldført: {filesDiscovered} filer fundet, {filesProcessed} behandlet."
+    body: "Scannering fuldført: {filesDiscovered} filer fundet, {filesProcessed} behandlet.{pdfFilesLeftOut, plural, =0 {} one { Et bibliotek med bøger tager kun EPUB-filer, så # PDF-fil blev udeladt.} other { Et bibliotek med bøger tager kun EPUB-filer, så # PDF-filer blev udeladt.}}"
 
 album:
   created:

@@ -9,7 +9,7 @@ use App\Reading\Application\Exception\BookmarkHasNoColorException;
 use App\Reading\Application\Exception\ReadingNotFoundException;
 use App\Reading\Application\Port\PageMarkStoreInterface;
 use App\Reading\Domain\Model\PageMark;
-use App\Reading\Domain\ValueObject\MarkColor;
+use App\Shared\Domain\ValueObject\MarkColor;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 

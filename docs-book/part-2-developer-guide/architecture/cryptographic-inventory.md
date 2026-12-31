@@ -272,7 +272,7 @@ Every MAC in this table is HMAC-SHA-256 with its full 256-bit tag, compared with
 
 | Site | Primitive and parameters | Protects, and for how long | Verdict | Where |
 | --- | --- | --- | --- | --- |
-| Signed delivery URL | HMAC-SHA-256 over the path and expiry, keyed by `STREAM_URL_HMAC_SECRET` used directly; 64 hexadecimal characters in the URL | Bearer access to manifests, segments, original media and subtitle files. A URL is valid for at most 24 hours; the key for the life of the deployment. | Safe as it is | [`HmacStreamAuthAdapter`](../../../src/Transcode/Infrastructure/Auth/HmacStreamAuthAdapter.php) |
+| Signed delivery URL and book cookie | HMAC-SHA-256 over the path and expiry, keyed by `STREAM_URL_HMAC_SECRET` used directly; 64 hexadecimal characters in the URL, or behind the expiry in the cookie `baander_book` for the prepared files of one book | Bearer access to manifests, segments, original media and subtitle files, and to the prepared files of a book. Both are valid for at most 24 hours; the key for the life of the deployment. | Safe as it is | [`HmacStreamAuthAdapter`](../../../src/Transcode/Infrastructure/Auth/HmacStreamAuthAdapter.php), [`BookFiles`](../../../src/Books/Application/Service/BookFiles.php) |
 | Cache value tag | HMAC-SHA-256, a 32-byte tag before each value. The key is HMAC-SHA-256 of a fixed label under `APP_SECRET`. | Cached values against a forged serialized object, for the life of the entry | Safe as it is | [`AuthenticatedMarshaller`](../../../src/Shared/Infrastructure/Cache/AuthenticatedMarshaller.php) |
 | Signed worker message | HMAC-SHA-256 over the body and headers, under a key derived from `APP_SECRET` | Queued messages against a writer to Redis, while a message is queued or kept as failed | Safe as it is | [`AsyncWorkloadCompilerPass`](../../../src/Shared/Infrastructure/Messaging/AsyncWorkloadCompilerPass.php) (fails the container build for a transport that does not sign); `symfony/messenger` 8.1.12, `SigningSerializer` |
 | Webhook delivery signature | `sha256=` and HMAC-SHA-256 over the timestamp and payload, keyed by the webhook's own secret of 32 random bytes | Authenticity of a delivery to the receiver, until the secret is rotated | Safe as it is | [`HmacSigner`](../../../src/Notification/Infrastructure/Webhook/HmacSigner.php), [`CreateWebhookHandler`](../../../src/Notification/Application/Handler/CreateWebhookHandler.php), [`RotateWebhookSecretHandler`](../../../src/Notification/Application/Handler/RotateWebhookSecretHandler.php) |
@@ -535,6 +535,15 @@ Six cases sit on a boundary:
   the xxh3 of a file in another; the library id keeps their pictures apart. Two files with
   one xxh3 in the same library share their pictures, as the open item on the library file
   identity below describes.
+- **Books use SHA-256 under the third question.**
+  [`BookText`](../../../src/Books/Domain/Service/BookText.php) hashes the text of a book
+  twice: once without spaces and pictures, which says that two files are one book, and once
+  as it is, which says that the numbers of a stored place count in it. Whoever adds a file
+  to a library could otherwise craft one that takes the place of another, together with the
+  members' places and marks.
+  [`ResolvedBookFile`](../../../src/Books/Application/Port/ResolvedBookFile.php) names the
+  prepared files of a book by 16 hex characters of a SHA-256 over the library id, the
+  file's xxh3 and the version of the rules, for the reason that holds for page pictures.
 - **The digest of the audio of audiobooks and podcast episodes is MurmurHash3.** FFmpeg computes it over the packets
   that it copies out of the container
   ([`AudioDigestAdapter`](../../../src/Transcode/Infrastructure/Sound/AudioDigestAdapter.php)),
