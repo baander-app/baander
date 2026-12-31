@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
@@ -37,21 +38,31 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * The sections of an open kind, or the parts of a panel. They scroll sideways, and the open one is always in view. With
- * [wraps] those that do not fit beside the others go on in another row instead.
+ * The sections of an open kind, or the parts of a panel. Those that do not fit beside the others go on in another row. On a
+ * TV they stay in one, which scrolls as the focus moves along it, and the open one is in view.
  */
 @Composable
-fun Tabs(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, wraps: Boolean = false) {
-    val place = Modifier.padding(horizontal = BaanderTheme.pageMargin - 8.dp).selectableGroup()
-    if (wraps) {
+fun Tabs(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    // A screen reader reads all rows before it comes to what stands beside them.
+    val place = Modifier.padding(horizontal = BaanderTheme.pageMargin - 8.dp).selectableGroup().semantics { isTraversalGroup = true }
+    if (BaanderTheme.form != Form.Tv) {
         FlowRow(modifier.fillMaxWidth().then(place)) {
-            labels.forEachIndexed { index, label -> TabWord(label, index == current, { onSelect(index) }) }
+            labels.forEachIndexed { index, label ->
+                Box {
+                    // The open word is bolder and so wider. Every word has that room, so that none changes its row when another opens.
+                    Text(label, TextRole.BodySm, Modifier.defaultMinSize(TouchSize, TouchSize).padding(10.dp, 8.dp).alpha(0f).clearAndSetSemantics {}, weight = 600)
+                    TabWord(label, index == current, { onSelect(index) }, Modifier.matchParentSize())
+                }
+            }
         }
         return
     }

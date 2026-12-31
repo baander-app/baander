@@ -9,6 +9,13 @@ import app.baander.core.call
 import app.baander.core.perform
 import app.baander.reading.Notes
 
+/** Which bookmark or highlight is meant: by its [id], or by its [key] while the server has yet to give it one. */
+class WhichMark(book: String, key: String, id: String) {
+    internal val parameters = arrayOf<Pair<String, Any?>>("bookId" to book, "key" to key, "markId" to id.ifEmpty { null })
+}
+
+private val Item.which get() = WhichMark(text("bookId"), text("key"), text("markId"))
+
 /** What a member does with their bookmarks and highlights in the open book and in the list of those in all books. */
 @Stable
 class BookMarks(private val core: ClientCore, private val news: News, private val notes: Notes) {
@@ -19,7 +26,8 @@ class BookMarks(private val core: ClientCore, private val news: News, private va
         if (mark == null) tellRemoved(answer) else news.tell(answer.text("message"), action = R.string.note_add) { write(mark) }
     }
 
-    fun remove(book: String, key: String) = news.work { tellRemoved(core.call("books.removeMark", "bookId" to book, "key" to key)) }
+    fun remove(mark: Item) = remove(mark.which)
+    fun remove(which: WhichMark) = news.work { tellRemoved(core.call("books.removeMark", *which.parameters)) }
 
     /** What was removed comes back with its notes. */
     private fun tellRemoved(answer: Item) = news.tell(answer.text("message")) {
@@ -28,11 +36,10 @@ class BookMarks(private val core: ClientCore, private val news: News, private va
 
     /** Highlights the words that are selected in the open book. */
     fun highlight(color: String) = news.work { core.perform("books.highlight", "color" to color) }
-    fun recolor(book: String, key: String, color: String) = news.work { core.perform("books.changeMark", "bookId" to book, "key" to key, "color" to color) }
+    fun recolor(which: WhichMark, color: String) = news.work { core.perform("books.changeMark", *which.parameters, "color" to color) }
 
-    fun write(mark: Item) = write(mark.text("bookId"), mark.text("key"), mark.title, mark.text("note"))
-    fun write(book: String, key: String, title: String, note: String) =
-        notes.writeAt(title, note) { core.call("books.changeMark", "bookId" to book, "key" to key, "note" to it) }
+    fun write(mark: Item) = write(mark.which, mark.title, mark.text("note"))
+    fun write(which: WhichMark, title: String, note: String) = notes.writeAt(title, note) { core.call("books.changeMark", *which.parameters, "note" to it) }
 
     /** For the words that are selected in the open book, which are called [title]. With the note they become a highlight in the first color. */
     fun writeForSelected(title: String) = notes.writeAt(title, "") { core.call("books.highlight", "color" to "yellow", "note" to it) }

@@ -17,6 +17,7 @@ import app.baander.core.perform
 import app.baander.core.shown
 import app.baander.core.watch
 import app.baander.reading.PagesModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
@@ -72,10 +73,14 @@ class BookReaderModel(
     /** Several engines have ended one after the other without a turn between them, so the next one would too. */
     val hasGivenUp get() = lostInTurn >= PATIENCE
 
+    /** The core knows of the book. It refuses what is asked of it before. */
+    private val begun = CompletableDeferred<Unit>()
+
     private val watching = listOf(
         scope.launch {
             var told = 0
             watched.failing { OpenBook("failed", message = it.message) }.collect {
+                begun.complete(Unit)
                 book = it
                 if (it.commands == told) return@collect
                 told = it.commands
@@ -152,6 +157,13 @@ class BookReaderModel(
 
     /** Chooses how the pages look. The core keeps it for all books on this device. */
     fun setView(name: String, value: Any) = act("setView", name to value)
+
+    /** Whether the pages turn without a movement. */
+    suspend fun keepStill(still: Boolean) {
+        begun.await()
+        perform("setStill", "still" to still)
+    }
+
     override fun keepTab(key: String) = setView("panel", key)
 
     override fun toggleBookmark() {
@@ -166,17 +178,17 @@ class BookReaderModel(
 
     override fun highlight(color: String) {
         val selection = book.selection ?: return
-        if (selection.isHighlight) marks.recolor(selection.bookId, selection.key, color) else marks.highlight(color)
+        if (selection.isHighlight) marks.recolor(selection.which, color) else marks.highlight(color)
     }
 
     override fun writeNote() {
         val selection = book.selection ?: return
-        if (selection.isHighlight) marks.write(selection.bookId, selection.key, selection.title, selection.note) else marks.writeForSelected(selection.title)
+        if (selection.isHighlight) marks.write(selection.which, selection.title, selection.note) else marks.writeForSelected(selection.title)
     }
 
     override fun removeHighlight() {
         val selection = book.selection ?: return
-        marks.remove(selection.bookId, selection.key)
+        marks.remove(selection.which)
     }
 
     fun closeNote() = act("closeNote")
@@ -194,13 +206,13 @@ class BookReaderModel(
     }
 
     private fun act(name: String, vararg parameters: Pair<String, Any?>) {
-        scope.launch {
-            try {
-                core.perform("books.$name", *parameters)
-            } catch (_: ClientFailure) {
-                // The book is not open yet, or not any more.
-            }
-        }
+        scope.launch { perform(name, *parameters) }
+    }
+
+    private suspend fun perform(name: String, vararg parameters: Pair<String, Any?>) = try {
+        core.perform("books.$name", *parameters)
+    } catch (_: ClientFailure) {
+        // The book is not open yet, or not any more.
     }
 
     override fun close() {

@@ -3,7 +3,10 @@ package app.baander.books
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.TouchInjectionScope
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,7 +35,12 @@ import app.baander.forgetServer
 import app.baander.platform.TestServer
 import app.baander.platform.json
 import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
@@ -40,6 +49,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Assume.assumeTrue
@@ -63,6 +73,9 @@ class BookOnDeviceTest {
     private val places = CopyOnWriteArrayList<String>()
     private val bookmarks = CopyOnWriteArrayList<String>()
 
+    /** A server that a book names and that nobody should connect to. */
+    private val outside = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
+
     @Before
     fun signIn() {
         assumeFalse("Nobody reads books on a TV.", app.isTv)
@@ -78,6 +91,7 @@ class BookOnDeviceTest {
 
     @After
     fun leaveNothingBehind() {
+        outside.close()
         if (!app.isTv) app.forgetServer()
     }
 
@@ -87,6 +101,15 @@ class BookOnDeviceTest {
         awaitPlace("Anden aften")
         work(scenario)
     }
+
+    /** What a script in the engine's page gets, as JSON. */
+    private fun evaluate(scenario: ActivityScenario<MainActivity>, script: String): String {
+        val answer = CompletableFuture<String>()
+        scenario.onActivity { it.window.decorView.browserView()!!.evaluateJavascript(script, answer::complete) }
+        return answer.get(10, TimeUnit.SECONDS)
+    }
+
+    private fun View.browserView(): WebView? = this as? WebView ?: (this as? ViewGroup)?.children?.firstNotNullOfOrNull { it.browserView() }
 
     private fun isThere(label: String) = compose.onAllNodes(hasContentDescription(label, substring = true)).fetchSemanticsNodes().isNotEmpty()
     private fun awaitPlace(chapter: String) = compose.waitUntil(chapter, 30_000) { isThere("$chapter, ") }
@@ -134,13 +157,16 @@ class BookOnDeviceTest {
         ?.config?.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }?.firstOrNull().orEmpty()
 
     @Test
-    fun nothingInABookRunsOrReachesTheNetwork() = open {
+    fun nothingInABookRunsOrReachesTheNetwork() = open { scenario ->
         press("Contents and bookmarks")
         press("Tredje aften")
         awaitWords("Her er intet at se.")
         Thread.sleep(3_000)
         assertEquals("Only what the prepared book holds is asked for.", emptySet<String>(), server.requests.map { it.url.encodedPath }.filter { "/files/" in it }.toSet() - FILES)
         assertFalse("A script has written into the page.", words("Den har kørt"))
+        outside.soTimeout = 1
+        assertThrows("The hint of a book has made a connection.", SocketTimeoutException::class.java) { outside.accept() }
+        assertEquals("\"undefined\"", evaluate(scenario, "typeof RTCPeerConnection"))
         assertNull(CookieManager.getInstance().getCookie(BookFiles.PAGE))
         assertFalse(CookieManager.getInstance().acceptCookie())
     }
@@ -222,15 +248,16 @@ class BookOnDeviceTest {
         "2.xhtml" -> page("<p>$LONG</p>")
         // What the server would never let through, to try the walls behind it.
         "3.xhtml" -> page("""<p>Her er intet at se.</p><script>document.body.append("Den har " + "kørt")</script><img src="https://outside.baander.app/o.png"/><img src="r/1.png"/>
-            <img src="r/7.png" onerror="document.body.append('Den har ' + 'kørt')"/><iframe src="https://outside.baander.app/"/>""")
+            <img src="r/7.png" onerror="document.body.append('Den har ' + 'kørt')"/><iframe src="https://outside.baander.app/"/>""",
+            head = """<link rel="preconnect" href="https://127.0.0.1:${outside.localPort}/"/>""")
         "s/1.css" -> file("text/css", "body { background: #ffeecc; font-size: 18px } p { margin: 0 }".encodeToByteArray())
         "r/1.png" -> file("image/png", ByteArrayOutputStream().also { Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray())
         else -> null
     }
 
-    private fun page(body: String) = file(
+    private fun page(body: String, head: String = "") = file(
         "application/xhtml+xml",
-        """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="da"><head><title>Fyrmesteren</title><link rel="stylesheet" href="s/1.css"/></head><body>$body</body></html>"""
+        """<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" lang="da"><head><title>Fyrmesteren</title><link rel="stylesheet" href="s/1.css"/>$head</head><body>$body</body></html>"""
             .encodeToByteArray(),
     )
 

@@ -113,6 +113,7 @@ data class OpenBook(
         val kind: String,
         val bookId: String = "",
         val key: String = "",
+        val markId: String = "",
         /** "The Road North, 38 %" */
         val title: String = "",
         override val color: String = "",
@@ -124,6 +125,7 @@ data class OpenBook(
         override val problemText: String = "",
     ) : Marked {
         override val isHighlight get() = kind == "highlight"
+        val which get() = WhichMark(bookId, key, markId)
 
         // The engine draws them, and does not say whose hand it was.
         override val handles get() = !isHighlight

@@ -341,8 +341,9 @@ It plays tones of 60 seconds in a circle.
 
 `Shell` lays the kinds of media along the lower edge of a phone, under every page of an account, or into the sidebar of a
 tablet. A phone writes them in as few rows as every word needs, so eight kinds take two rows, and three at 200 percent
-text. `LibraryPage` is the page at the bottom of the stack: it shows the section that `Place` names, and album, artist,
-playlist, movie and series pages lie over it. `Kind.isOnTv` says which kinds a TV offers.
+text. The sections of a kind go on in another row in the same way, and none scrolls sideways; those of a TV do. `LibraryPage`
+is the page at the bottom of the stack: it shows the section that `Place` names, and album, artist, playlist, movie and series
+pages lie over it. `Kind.isOnTv` says which kinds a TV offers.
 
 - **Models.** `Personal` holds everything that an account has loaded, and goes when the person signs out. The models of
   detail pages live as long as their page is in the stack, so Back finds them filled.
@@ -467,16 +468,25 @@ no sections for those: `LibraryModel.sectionsOf` says which ones it has.
   permission, keeps no cookies and no storage, and looks up no address with Google. The scripts of the engine run in the page
   around a book. The book stands in a frame where no script runs, because the headers of its files and the engine's sandbox
   both forbid it.
+- **Ways past `BookFiles`.** For a hint such as `<link rel="preconnect">` the browser view looks up a name and connects to a
+  server without asking the app. `ProxyController` therefore sends every connection to a port of the device where nothing
+  listens, and no name is looked up. WebRTC takes no proxy, and the browser view has no setting against it. `BrowserView` takes
+  `RTCPeerConnection` from the scripts of the engine's page, but not from every frame that such a script could make: one that
+  had taken over that page could still send packets. A script of a book does not get that far, because the server leaves
+  scripts out and the policy of the frame lets none run.
 - **Focus and keys.** The browser view takes neither. The page around it has the focus, as with an issue, and sends the keys
   with `books.press`. A new key belongs in `ReaderFrame`.
 - **Screen readers.** The browser view is hidden from them. `WordsOfPage` lays the text of each page in sight over it, in the
-  language of the book.
+  language of the book. A note that opens is read by itself, first its title and then what it says.
+- **Remove animations.** The browser view learns of this setting of Android only when the app starts. The page tells the core of
+  it with `books.setStill`, once the watch of `books.reader` has begun and at each change.
 - **Boxes.** The core gives them in dp from the corner of the browser view, which keeps clear of the camera. `inStage` turns
   them into pixels of the window.
 - **Text size.** Android would have the browser view enlarge text by the person's own size, on top of what the engine does, so
   `textZoom` is 100. The core gets the person's size as `systemTextSize` instead. It counts until they choose a size for books.
-- **Old browser views.** The engine needs Chromium 133 or later. `browserProblem` compares the version before a book opens. If
-  it is too old, a page names the app that needs an update and leads to the app store. Whoever comes back finds the book.
+- **Old browser views.** The engine needs Chromium 133 or later. Before a book opens, `browserProblem` compares the version and
+  asks for the features that `BrowserView` uses. If something is missing, a page names the app that needs an update and leads
+  to the app store. Whoever comes back finds the book.
 - **Engines that end.** Android can end the process of a browser view to get memory. `BookReaderModel.lost` counts that, a new
   engine takes its place, and the core tells it where the member was. After three in a row without a turn between them the
   page stops and offers "Try again", because the book itself may be what ends them.

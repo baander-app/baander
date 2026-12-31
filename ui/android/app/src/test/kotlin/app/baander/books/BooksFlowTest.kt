@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import app.baander.SampleLibrary
 import app.baander.TestApp
 import app.baander.await
@@ -247,13 +248,26 @@ class BooksFlowTest {
     }
 
     @Test
+    fun aBookmarkOfABookThatIsNotOpenGetsANote() {
+        openReading()
+        compose.pressTab("Bookmarks")
+        compose.await("The timetable of 1911")
+        compose.hold("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
+        compose.press("Edit the note")
+        compose.onNodeWithContentDescription("Note").performTextReplacement("Ask Ove")
+        compose.press("Save")
+        compose.await("Ask Ove")
+        compose.awaitGone("The timetable of 1911")
+    }
+
+    @Test
     fun aBookmarkOpensItsPlaceAndItsMenuRemovesIt() {
         openReading()
         compose.pressTab("Bookmarks")
         compose.await("The timetable of 1911")
         compose.hold("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")
         compose.press("Remove the bookmark")
-        assertEquals("""{"bookId":"ferries","key":"bookmark-3"}""", core.last("books.removeMark"))
+        assertEquals("""{"bookId":"ferries","key":"bookmark-3","markId":"id-bookmark-3"}""", core.last("books.removeMark"))
         compose.awaitGone("The timetable of 1911")
         compose.press("Undo")
         compose.press("Bookmark, Before the Storm, 7\u00a0%, The timetable of 1911")

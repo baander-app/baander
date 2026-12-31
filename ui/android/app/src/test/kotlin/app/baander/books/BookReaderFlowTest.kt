@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -64,8 +66,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h892dp-hdpi")
 class BookReaderFlowTest {
+    /** 0 is what Android's "Remove animations" sets. */
+    private val motion = object : MotionDurationScale {
+        override var scaleFactor by mutableFloatStateOf(1f)
+    }
+
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = createAndroidComposeRule<ComponentActivity>(motion)
 
     private val app = TestApp()
     private val core = app.core
@@ -108,6 +115,16 @@ class BookReaderFlowTest {
     fun theFirstTextSizeFollowsThatOfTheDevice() {
         open(textSize = 1.3f)
         assertTrue(opened(), """"systemTextSize":130""" in opened())
+    }
+
+    @Test
+    fun pagesStandStillWhileAndroidHasNoAnimations() {
+        motion.scaleFactor = 0f
+        open()
+        assertEquals(true, books.isStill)
+        compose.runOnUiThread { motion.scaleFactor = 1f }
+        compose.waitForIdle()
+        assertEquals("The setting counts at once.", false, books.isStill)
     }
 
     @Test
@@ -208,7 +225,7 @@ class BookReaderFlowTest {
         books.refusal = null
         compose.press("Save")
         compose.awaitGone("Save")
-        assertEquals("""{"bookId":"keeper","key":"bookmark-12","note":"Tell Ove"}""", core.last("books.changeMark"))
+        assertEquals("""{"bookId":"keeper","key":"bookmark-12","markId":"id-bookmark-12","note":"Tell Ove"}""", core.last("books.changeMark"))
     }
 
     @Test
@@ -248,9 +265,9 @@ class BookReaderFlowTest {
         open()
         books.pressMark("highlight-1")
         compose.press("Pink highlight")
-        assertEquals("""{"bookId":"keeper","key":"highlight-1","color":"pink"}""", core.last("books.changeMark"))
+        assertEquals("""{"bookId":"keeper","key":"highlight-1","markId":"id-highlight-1","color":"pink"}""", core.last("books.changeMark"))
         compose.press("Remove")
-        assertEquals("""{"bookId":"keeper","key":"highlight-1"}""", core.last("books.removeMark"))
+        assertEquals("""{"bookId":"keeper","key":"highlight-1","markId":"id-highlight-1"}""", core.last("books.removeMark"))
         compose.press("Undo")
         compose.waitUntil(10_000) { books.marks.any { it.key == "highlight-1" } }
     }
@@ -271,11 +288,22 @@ class BookReaderFlowTest {
         compose.waitUntil(10_000) { core.following.none { it.startsWith("books.reader ") } }
     }
 
+    /** Presses the number of a note. A screen reader reads its [words] by itself, as they come to a place that it knows by then. */
+    private fun openNote(words: String) {
+        val read = mutableMapOf<Int, MutableSet<String>>()
+        val places = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)
+        books.pressNote()
+        compose.waitUntil(words, 10_000) {
+            for (place in compose.onAllNodes(places).fetchSemanticsNodes()) read.getOrPut(place.id, ::linkedSetOf) += place.config[SemanticsProperties.Text].joinToString("")
+            read.values.any { words in it.last() }
+        }
+        assertEquals("", read.values.single { words in it.last() }.first())
+    }
+
     @Test
     fun aNoteOpensInASheetOnAPhone() {
         open()
-        books.pressNote()
-        compose.await("The account was first printed in The Harbour Almanac for 1911, and not in the year that the title page names.")
+        openNote("The account was first printed in The Harbour Almanac for 1911, and not in the year that the title page names.")
         compose.onNode(isDialog()).assertExists()
         compose.press("Go to the note")
         awaitPages("Notes, 97\u00a0%")
@@ -286,8 +314,7 @@ class BookReaderFlowTest {
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun aNoteOpensBesideItsNumberOnATabletAndBackClosesIt() {
         open("The Road North, 30\u00a0%")
-        books.pressNote()
-        compose.await("See also the letter of the 4th of March.")
+        openNote("See also the letter of the 4th of March.")
         compose.onNode(isDialog()).assertDoesNotExist()
         back()
         compose.awaitGone("Go to the note")

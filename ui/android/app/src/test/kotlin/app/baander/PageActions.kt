@@ -3,16 +3,17 @@ package app.baander
 import android.content.Context
 import android.os.Looper
 import android.view.KeyEvent
-import android.view.inspector.WindowInspector
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,7 +21,6 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import app.baander.library.Covers
@@ -55,9 +55,9 @@ fun Context.turnOnScreenReader() = shadowOf(getSystemService(AccessibilityManage
 /** Whether something in this view keeps the screen on. */
 fun View.keepsScreenOn(): Boolean = keepScreenOn || this is ViewGroup && (0 until childCount).any { getChildAt(it).keepsScreenOn() }
 
-private fun ComposeTestRule.find(label: String) = run {
-    waitUntil(label, 10_000) { onAllNodes(named(label)).fetchSemanticsNodes().isNotEmpty() }
-    onAllNodes(named(label)).onFirst()
+private fun ComposeTestRule.find(label: String, matcher: SemanticsMatcher = named(label)) = run {
+    waitUntil(label, 10_000) { onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    onAllNodes(matcher).onFirst()
 }
 
 /** The first of several that have the same name, such as a tab before a shelf. */
@@ -67,7 +67,7 @@ fun ComposeTestRule.press(label: String) {
 }
 
 fun ComposeTestRule.pressTab(label: String) {
-    find(label).performScrollTo().performClick()
+    find(label, named(label) and isSelectable()).performClick()
     waitForIdle()
 }
 

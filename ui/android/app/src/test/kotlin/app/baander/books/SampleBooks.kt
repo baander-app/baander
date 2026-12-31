@@ -55,6 +55,9 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
 
     class Mark(val book: String, val key: String, val page: Int, var note: String, var color: String = "", val text: String = "") {
         val isHighlight get() = color.isNotEmpty()
+
+        /** What the server calls it. */
+        val id get() = "id-$key"
     }
 
     val marks = mutableListOf(
@@ -89,6 +92,10 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
     private var link: String? = null
     private var taps = 0
     private var hasCursor = false
+
+    /** Whether the pages turn without a movement, once the app has said so. */
+    var isStill: Boolean? = null
+        private set
     private var spoken = 0 to ""
     private var words = ""
 
@@ -273,6 +280,10 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         }
         act("goBack") { page = jumps.removeLastOrNull() ?: page }
         act("setView") { for ((name, value) in it) view[name] = value.jsonPrimitive.content }
+        act("setStill") {
+            if (this@SampleBooks.asked == null) throw ClientFailure("No book is open.", "no_book")
+            isStill = it.words("still").toBoolean()
+        }
         act("press") { press(it.words("key")) }
         act("find") { words = it.words("q") }
         act("closeNote") { hasNote = false }
@@ -323,7 +334,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         }
         change("removeMark") { asked ->
             opened = null
-            remove(marks.filter { it.key == asked.words("key") }, "The mark was removed")
+            remove(listOf(marked(asked)), "The mark was removed")
         }
         change("restoreMarks") { asked ->
             for (key in asked.getValue("marks") as JsonArray) marks += removed.getValue(key.jsonPrimitive.content)
@@ -336,18 +347,23 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
             """{"message":"${if (note.isEmpty()) "" else "The note was saved"}"}"""
         }
         change("changeMark") { asked ->
-            val mark = marks.first { it.key == asked.words("key") }
+            val mark = marked(asked)
             asked["note"]?.let { mark.note = it.jsonPrimitive.content }
             asked["color"]?.let { mark.color = it.jsonPrimitive.content }
             """{"message":"${if ("note" in asked) "The note was saved" else ""}"}"""
         }
     }
 
+    /** The keys are known for the open book only. */
+    private fun marked(asked: JsonObject) = marks.firstOrNull {
+        if ("markId" in asked) it.id == asked.words("markId") else it.key == asked.words("key") && this.asked != null && it.book == open.id
+    } ?: throw ClientFailure("This bookmark is no longer there.", "mark_gone")
+
     private fun row(mark: Mark, more: String = ""): String {
         val kind = if (mark.isHighlight) "highlight" else "bookmark"
         val title = if (mark.isHighlight) "${mark.color.replaceFirstChar(Char::uppercase)} highlight" else "Bookmark"
         val label = listOf(title, nameOf(mark.page), mark.text, mark.note).filter { it.isNotEmpty() }.joinToString()
-        return """{"key":"${mark.key}","markId":"${mark.key}","bookId":"${mark.book}","kind":"$kind","color":"${mark.color}","note":"${mark.note}",
+        return """{"key":"${mark.key}","markId":"${mark.id}","bookId":"${mark.book}","kind":"$kind","color":"${mark.color}","note":"${mark.note}",
             "text":"${mark.text}","title":"${nameOf(mark.page)}","label":"$label","place":${placeAt(mark.page)},
             "shown":${mark.book == asked?.words("bookId") && mark.page in inSight()},"noteText":"${noteText(mark)}","removeText":"Remove the $kind"$more}"""
     }
@@ -391,7 +407,7 @@ class SampleBooks(private val core: FakeCore) : BookDrawing {
         val mark = marks.firstOrNull { it.key == opened }
         return when {
             selected != null -> """{"kind":"words","bookId":"${open.id}","title":"${nameOf(page)}","box":$box,"noteLabel":"Note","problemText":"$problem"}"""
-            mark != null -> """{"kind":"highlight","bookId":"${open.id}","key":"${mark.key}","title":"${nameOf(mark.page)}","color":"${mark.color}",
+            mark != null -> """{"kind":"highlight","bookId":"${open.id}","key":"${mark.key}","markId":"${mark.id}","title":"${nameOf(mark.page)}","color":"${mark.color}",
                 "note":"${mark.note}","box":$box,"noteLabel":"${noteText(mark)}","removable":true}"""
             else -> "null"
         }

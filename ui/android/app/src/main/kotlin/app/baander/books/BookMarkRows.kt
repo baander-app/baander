@@ -43,7 +43,7 @@ import app.baander.start.outdented
 
 private fun markMenu(marks: BookMarks, mark: Item) = listOf(
     MenuItem(mark.text("noteText")) { marks.write(mark) },
-    MenuItem(mark.text("removeText"), isDestructive = true) { marks.remove(mark.text("bookId"), mark.text("key")) },
+    MenuItem(mark.text("removeText"), isDestructive = true) { marks.remove(mark) },
 )
 
 /** The [bookmarks] and highlights of the open book, in its order. Those in sight are marked. */

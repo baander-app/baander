@@ -107,16 +107,18 @@ internal fun BookStage(model: BookReaderModel, inset: StageInset, place: PagesPl
     }
 }
 
+/** A screen reader reads these [words] in the voice of their [language], if that is known. */
+internal fun inLanguage(words: String, language: String) = AnnotatedString(words, SpanStyle(localeList = if (language.isEmpty()) null else LocaleList(language)))
+
 /** What a page says, in its own [language]. Nobody sees or presses it. */
 @Composable
 private fun WordsOfPage(page: OpenBook.Page, language: String, inset: StageInset, modifier: Modifier) {
-    val style = SpanStyle(localeList = if (language.isEmpty()) null else LocaleList(language))
     Box(
         Modifier
             .offset(inset.left + page.left.dp, inset.top + page.top.dp)
             .size(page.width.dp, page.height.dp)
             .then(modifier)
-            .semantics { text = AnnotatedString(page.text, style) },
+            .semantics { text = inLanguage(page.text, language) },
     )
 }
 

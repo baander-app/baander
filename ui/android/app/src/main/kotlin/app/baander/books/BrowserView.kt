@@ -23,6 +23,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.baander.core.ClientCore
@@ -39,6 +41,7 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
     @SuppressLint("ResourceType")
     private val files = BookFiles(core, context.assets, { resources.openRawResource(R.font.geist) })
     private var replies: JavaScriptReplyProxy? = null
+    private var hasEnded = false
 
     init {
         setWebContentsDebuggingEnabled(context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
@@ -82,7 +85,8 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
             replies = proxy
             message.data?.let { model.hear(it, this) }
         }
-        loadUrl(BookFiles.PAGE)
+        WebViewCompat.addDocumentStartJavaScript(this, NO_PEERS, setOf("*"))
+        ProxyController.getInstance().setProxyOverride(nowhere, context.mainExecutor) { if (!hasEnded) loadUrl(BookFiles.PAGE) }
     }
 
     override fun send(command: String) {
@@ -91,6 +95,7 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
 
     /** It is gone from the page. */
     fun end() {
+        hasEnded = true
         replies = null
         files.close()
         destroy()
@@ -108,6 +113,20 @@ internal class BrowserView(context: Context, core: ClientCore, private val model
         }
     }
 }
+
+private val needed = listOf(WebViewFeature.WEB_MESSAGE_LISTENER, WebViewFeature.PROXY_OVERRIDE, WebViewFeature.DOCUMENT_START_SCRIPT)
+
+/**
+ * For a hint such as `preconnect` a page connects to a server without asking [BookFiles]. With this proxy it does not, nor does
+ * it look up the server's name. Nothing answers there, because no app may listen on so low a port.
+ */
+private val nowhere by lazy { ProxyConfig.Builder().addProxyRule("127.0.0.1:9").removeImplicitRules().build() }
+
+/**
+ * WebRTC goes past the proxy too, and the browser view has no setting against it. This takes it from the scripts of the page.
+ * One that looked for it in an empty frame would still find it.
+ */
+private const val NO_PEERS = "delete globalThis.RTCPeerConnection; delete globalThis.webkitRTCPeerConnection"
 
 /** Everything that a page could ask the app or the device for is refused. */
 private class Refusals : WebChromeClient() {
@@ -147,7 +166,7 @@ private const val BROWSER_APP = "com.google.android.webview"
 internal fun browserProblem(context: Context): BrowserProblem? {
     val browser = WebViewCompat.getCurrentWebViewPackage(context) ?: return BrowserProblem(BROWSER_APP, "", "")
     val version = browser.versionName.orEmpty()
-    if (!isTooOld(version) && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return null
+    if (!isTooOld(version) && needed.all(WebViewFeature::isFeatureSupported)) return null
     val name = browser.applicationInfo?.loadLabel(context.packageManager)?.toString().orEmpty()
     return BrowserProblem(browser.packageName, name, version.substringBefore('.'))
 }

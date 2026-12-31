@@ -30,12 +30,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.unit.dp
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /** The controls of one group, for one screenshot in each look and at each text size. */
 enum class Sample(val form: Form, val content: @Composable () -> Unit) {
@@ -340,7 +340,7 @@ private fun FloatingBarSample() = Stack {
 /** What an open book adds: tabs in more than one row, chapters, a place without a number, the slider over all of it, and a note. */
 @Composable
 private fun BookSample() = Stack {
-    Box(Modifier.width(240.dp)) { Tabs(listOf("Contents", "Bookmarks", "Search"), 0, {}, wraps = true) }
+    Box(Modifier.width(240.dp)) { Tabs(listOf("Contents", "Bookmarks", "Search"), 0, {}) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         NotFocused { ListRow("Part One", {}, wraps = true, enabled = false) }
         ListRow("What the Ferryman Said about the Lamp on the Outer Mole", {}, Modifier.padding(start = 16.dp), time = "38 %", isSelected = true, wraps = true)

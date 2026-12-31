@@ -36,8 +36,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
@@ -67,6 +72,8 @@ import app.baander.reading.Reader
 import app.baander.reading.WordsField
 import app.baander.reading.placeBar
 import app.baander.reading.readAsPart
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** The lower bar: the chapter, the share of the book that is read, and what is left of the chapter, with the slider over the whole book. */
@@ -193,20 +200,39 @@ private fun Options(title: String, choices: List<Reader.ViewChoice>, chosen: Str
         for ((value, label) in choices) OptionButton(label, value == chosen, { onChoose(value) }, swatch = swatchOf(value))
     }
 
+/** What the [note] says, in the [language] of the book. A screen reader has it in one piece and reads it by itself. */
 @Composable
-private fun NoteText(note: OpenBook.Note) {
-    for (paragraph in note.paragraphs) SetText(paragraph.map { SetPiece(it.text, it.bold, it.italic, it.raised) }, TextRole.Body)
+private fun NoteText(note: OpenBook.Note, language: String) {
+    val words = note.paragraphs.joinToString("\n") { runs -> runs.joinToString("") { it.text } }
+    // Android tells of what is new in a window before it tells of the window. What changes later comes after the title.
+    var isRead by remember(words) { mutableStateOf(false) }
+    LaunchedEffect(words) {
+        delay(NoteReadAfter)
+        isRead = true
+    }
+    Column(
+        Modifier.clearAndSetSemantics {
+            liveRegion = LiveRegionMode.Polite
+            text = if (isRead) inLanguage(words, language) else AnnotatedString("")
+        },
+        Arrangement.spacedBy(8.dp),
+    ) {
+        for (paragraph in note.paragraphs) SetText(paragraph.map { SetPiece(it.text, it.bold, it.italic, it.raised) }, TextRole.Body)
+    }
 }
+
+/** The window or the card of the note is there by then. */
+private val NoteReadAfter = 500.milliseconds
 
 /** What the pressed note says: in a sheet where the window is [narrow][isNarrow], and otherwise beside its number, in what is [free] of the window. */
 @Composable
 internal fun NoteOver(
-    note: OpenBook.Note, isNarrow: Boolean, inset: StageInset, free: Density.(IntSize) -> Rect, model: BookReaderModel, onDone: () -> Unit,
+    note: OpenBook.Note, language: String, isNarrow: Boolean, inset: StageInset, free: Density.(IntSize) -> Rect, model: BookReaderModel, onDone: () -> Unit,
 ) {
     if (isNarrow) {
         return Sheet(note.title, model::closeNote) {
             Column(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
-                NoteText(note)
+                NoteText(note, language)
                 Button(note.goText, model::goToNote, Modifier.fillMaxWidth().padding(top = 8.dp))
             }
         }
@@ -216,7 +242,7 @@ internal fun NoteOver(
     DisposableEffect(Unit) { onDispose { if (hasFocus) onDone() } }
     val using = Modifier.onFocusChanged { if (it.hasFocus || model.book.note != null) hasFocus = it.hasFocus }
     Layout(
-        { FloatingCard(note.title, { Button(note.goText, model::goToNote) }, using.over().readAsPart(3)) { NoteText(note) } },
+        { FloatingCard(note.title, { Button(note.goText, model::goToNote) }, using.over().readAsPart(3)) { NoteText(note, language) } },
         Modifier.fillMaxSize(),
     ) { cards, window ->
         val whole = IntSize(window.maxWidth, window.maxHeight)

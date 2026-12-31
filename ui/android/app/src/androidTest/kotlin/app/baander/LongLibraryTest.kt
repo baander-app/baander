@@ -10,7 +10,6 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.baander.core.perform
 import app.baander.platform.TestServer
 import app.baander.platform.json
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
@@ -29,7 +29,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 
 private const val SONGS = 10_000
 
@@ -63,7 +62,7 @@ class LongLibraryTest {
     fun tenThousandSongsScrollToTheirEndInAboutTheMemoryOfTheFirstOnes() {
         ActivityScenario.launch(MainActivity::class.java).use {
             compose.await("Songs")
-            compose.onNode(hasText("Songs") and hasClickAction()).performScrollTo().performClick()
+            compose.onNode(hasText("Songs") and hasClickAction()).performClick()
             compose.await("Song 00000")
             val list = compose.onNode(hasScrollToIndexAction())
             // The first few thousand fill what the pictures may take, and warm up everything else.

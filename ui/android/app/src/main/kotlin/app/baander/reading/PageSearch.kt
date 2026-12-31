@@ -127,7 +127,7 @@ fun PageSearchPage(page: Page.PageSearch, found: WordSearch, ways: Ways, onBack:
 /** What is found, or listed, of issues and of books stands apart. */
 @Composable
 internal fun IssuesOrBooks(inBooks: Boolean, onChoose: (inBooks: Boolean) -> Unit, modifier: Modifier = Modifier) = Tabs(
-    listOf(stringResource(R.string.shelf_issues), stringResource(R.string.section_books)), if (inBooks) 1 else 0, { onChoose(it == 1) }, modifier, wraps = true,
+    listOf(stringResource(R.string.shelf_issues), stringResource(R.string.section_books)), if (inBooks) 1 else 0, { onChoose(it == 1) }, modifier,
 )
 
 @Composable

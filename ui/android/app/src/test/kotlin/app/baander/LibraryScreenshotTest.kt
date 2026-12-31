@@ -3,6 +3,7 @@ package app.baander
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import app.baander.search.answerSearches
@@ -29,7 +30,11 @@ class LibraryScreenshotTest(private val page: Sample, private val isDark: Boolea
         }),
         Playlists("Sunday, slowly", { pressTab("Playlists") }),
         Genres("Folk", { pressTab("Genres") }),
-        Favorites("After the Frost", { pressTab("Favorites") }),
+        Favorites("Late Bloom", {
+            pressTab("Favorites")
+            // At a large size the tabs leave no room for more than the first shelf, which is called as one of them.
+            waitUntil("the albums", 10_000) { onAllNodesWithText("Albums").fetchSemanticsNodes().size == 2 }
+        }),
         Album("Tram No. 6", { pressTab("Albums"); press("Brushes on Slate") }),
         Artist("1 album", { pressTab("Artists"); press("Lily Broberg") }),
         Playlist("Antenna Hill", { pressTab("Playlists"); press("Sunday, slowly") }),

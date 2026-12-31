@@ -27,9 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -76,6 +78,7 @@ import app.baander.reading.readAsPart
 import app.baander.start.ObstaclePage
 import app.baander.start.PageAction
 import kotlin.math.roundToInt
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 
 /** An open book in the whole window. Its controls and Android's bars go away while nobody uses them. */
@@ -93,6 +96,11 @@ fun BookReaderPage(page: Page.BookReader, personal: Personal, onBack: () -> Unit
     val model = remember(page) { personal.bookReader(page, hasReadOn, textSize) }
     val book = model.book
     WhileSeen(model, model::beSeen)
+    // The browser view learns of Android's "Remove animations" only when the app starts.
+    LaunchedEffect(model) {
+        val motion = currentCoroutineContext()[MotionDurationScale] ?: return@LaunchedEffect
+        snapshotFlow { motion.scaleFactor == 0f }.collect(model::keepStill)
+    }
     LaunchedEffect(book.turned) { if (book.turned) hasReadOn = true }
     // Android may have ended the app, and the core with the words. The core knows those that the place was found by.
     var words by rememberSaveable { mutableStateOf(page.words) }
@@ -149,7 +157,7 @@ private fun OpenedBook(model: BookReaderModel, page: Page.BookReader, personal: 
             over = { free, onDone ->
                 if (book.failedText.isNotEmpty()) FailedPart(book.failedText, model::retrySections)
                 BackHandler(book.note != null, model::closeNote)
-                book.note?.let { NoteOver(it, isOver, inset, free, model, onDone) }
+                book.note?.let { NoteOver(it, book.book?.text("language").orEmpty(), isOver, inset, free, model, onDone) }
             },
         ) { tab, onChosen, first, end ->
             val choose = { place: Item? ->

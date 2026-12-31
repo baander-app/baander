@@ -181,10 +181,10 @@ class ControlTest {
     }
 
     @Test
-    fun theOpenTabIsInView() {
+    fun theOpenTabIsInViewOnATv() {
         var current by mutableStateOf(6)
         val sections = listOf("Home", "Albums", "Artists", "Songs", "Playlists", "Genres", "Favorites")
-        show { Box(Modifier.width(240.dp)) { Tabs(sections, current, {}) } }
+        show(Form.Tv) { Box(Modifier.width(240.dp)) { Tabs(sections, current, {}) } }
         compose.onNodeWithText("Favorites").assertIsDisplayed()
         compose.onNodeWithText("Home").assertIsNotDisplayed()
 
@@ -193,11 +193,18 @@ class ControlTest {
     }
 
     @Test
-    fun tabsThatWrapAreAllInView() {
-        val parts = listOf("Contents", "Bookmarks", "Search")
-        show { Box(Modifier.width(200.dp)) { Tabs(parts, 0, {}, wraps = true) } }
-        for (part in parts) compose.onNodeWithText(part).assertIsDisplayed()
-        assertTrue(compose.onNodeWithText("Search").getUnclippedBoundsInRoot().top > compose.onNodeWithText("Contents").getUnclippedBoundsInRoot().top)
+    fun tabsThatDoNotFitGoOnInAnotherRow() {
+        val sections = listOf("Home", "Albums", "Artists", "Songs", "Playlists", "Genres", "Favorites")
+        var current by mutableStateOf(0)
+        show { Box(Modifier.width(240.dp)) { Tabs(sections, current, {}) } }
+        fun places() = sections.map { compose.onNodeWithText(it).assertIsDisplayed().assertTouchHeightIsEqualTo(48.dp).getUnclippedBoundsInRoot() }
+        val places = places()
+        assertTrue(places.last().top > places.first().top)
+        assertTrue("None is cut.", places.all { it.right <= 250.dp })
+        for (open in sections.indices) {
+            current = open
+            assertEquals("Each keeps its place while ${sections[open]} is open.", places, places())
+        }
     }
 
     @Test
