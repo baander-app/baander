@@ -18,6 +18,7 @@
 #include "desktop/desktop_settings.h"
 #include "desktop/window_placement.h"
 #include "desktop/server_discovery.h"
+#include "platform/library_path.h"
 #include "platform/single_instance.h"
 #include "platform/window_buttons.h"
 #include "playback/output_capabilities.h"
@@ -143,6 +144,7 @@ int main(int argc, char *argv[])
 {
     ignoreLinkArguments(argc, argv);
     if (handleInformationalOption(argc, argv)) return 0;
+    baander::platform::keepLibrariesToThisProcess();
     // Qt removes the variable from the environment.
     const QByteArray activationToken = qgetenv("XDG_ACTIVATION_TOKEN");
     QApplication application(argc, argv);

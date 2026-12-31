@@ -24,7 +24,7 @@ Item {
         model: [
             { id: "open", label: "Open the page" },
             { id: "note", label: root.mark.note ? "Edit the note" : "Add a note" },
-            { id: "remove", label: root.mark.kind === "highlight" ? "Remove the highlight" : "Remove the bookmark", icon: "trash", danger: true }
+            { id: "remove", label: root.mark.kind === "highlight" ? "Remove the highlight" : "Remove the bookmark", danger: true }
         ]
         onTriggered: id => {
             if (id === "open") root.opened(root.mark);

@@ -22,6 +22,8 @@ Item {
     property string accessibleName: ""
     /** The value in words where the number alone says too little, such as a time. */
     property string valueText: ""
+    /** Takes a key from the slider, for one whose keys mean something else: gets the event and returns whether it did. */
+    property var takesKey: null
 
     readonly property alias pressed: control.pressed
     readonly property alias hovered: control.hovered
@@ -59,6 +61,7 @@ Item {
         onToChanged: if (!pressed) value = root.value
         Accessible.name: root.accessibleName
         Accessible.description: root.valueText
+        Keys.onPressed: event => { event.accepted = root.takesKey !== null && root.takesKey(event); }
         onMoved: {
             root.moved(value)
             if (root.live || !pressed) {

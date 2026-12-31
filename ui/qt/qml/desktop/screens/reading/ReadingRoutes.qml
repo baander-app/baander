@@ -25,9 +25,9 @@ QtObject {
     /** The pages that have the words. */
     function pagesWith(words) { return root.home + "?q=" + encodeURIComponent(words); }
 
-    /** This page of the bookmarks whose notes have the words. */
-    function bookmarksWith(words, page) {
-        const parts = (words.length > 0 ? ["q=" + encodeURIComponent(words)] : []).concat(page > 1 ? ["page=" + page] : []);
+    /** This page of the bookmarks whose notes have the words, those in issues or in books. */
+    function bookmarksWith(words, page, inBooks) {
+        const parts = (inBooks ? ["in=books"] : []).concat(words.length > 0 ? ["q=" + encodeURIComponent(words)] : []).concat(page > 1 ? ["page=" + page] : []);
         return root.bookmarks + (parts.length > 0 ? "?" + parts.join("&") : "");
     }
 

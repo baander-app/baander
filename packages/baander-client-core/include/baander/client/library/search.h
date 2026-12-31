@@ -77,6 +77,13 @@ std::string readingSearchMessage(const ResourceState &state, const Json &paramet
 std::vector<SearchedList> audiobookSearch(const Json &parameters);
 
 /**
+ * The books that the words `q` find by their title, their series and the names of their authors, as `books`, and the authors
+ * and the series with these words, as `authors` and `series`. The parameters of these names say how many at most, each 12
+ * when it is left out.
+ */
+std::vector<SearchedList> bookSearch(const Json &parameters);
+
+/**
  * The podcast shows and episodes for the words `q`, as `shows` and `episodes`. The parameters of these names say how many
  * at most, 12 and 50 when they are left out.
  */

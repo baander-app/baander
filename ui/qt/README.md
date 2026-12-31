@@ -16,6 +16,7 @@ classes here give the core its network, keys, files and players, and show its st
 | `desktop` (`src/desktop`) | Desktop-mode server settings, first-party auth/session controller, authenticated QML API bridge and live session | `core`, Qt Qml |
 | `playback` (`src/playback`) | the client core's music and video playback as Qt types, its players on libmpv, refresh rate matching | `core` |
 | `platform` (`src/platform`) | media controls, tray, application menu, single instance and display sleep, per operating system | `core`, Qt Widgets, Qt Network, Qt D-Bus |
+| `books`, `book_view_module` (`src/books`) | the browser view for books, a library of its own that the app loads with the first book, and the interfaces between the two | Qt WebEngine, Qt WebChannel |
 | `typographycore` (`src/typography`) | bundled Geist and Noto variable fonts loaded from Qt resources | Qt Gui |
 | `input` (`src/input`) | HDMI-CEC, gamepad and remote keys, delivered as Qt key events | Qt Gui |
 | `theme` (`qml/Theme`) | the `Baander.Theme` QML singleton for the TV scale | Qt Quick |
@@ -403,6 +404,10 @@ On openSUSE Tumbleweed (`layer-shell-qt6-devel` is optional; without it the over
 ```sh
 zypper install git-core cmake ninja gcc-c++ nodejs-default libopenssl-devel tpm2-0-tss-devel qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel SDL3-devel
 ```
+
+Books need Qt WebEngine as well: `qt6-webenginequick-devel`, `qt6-webengine-imports`, `qt6-webchannel-devel` and
+`qt6-webchannel-imports`. Without them CMake says so and leaves the browser view for books out, and an open book says what is
+missing. `-DBAANDER_QT_REQUIRE_BOOKS=ON` makes that an error, as CI and the release builds have it.
 
 CMake enables the TPM 2.0 key store when `pkg-config` finds `tss2-esys` and `tss2-tctildr`; install `tpm2-0-tss-devel` to
 build it. Without those libraries the client builds the file key backend and reports the TPM as unavailable. On
@@ -1680,6 +1685,46 @@ Three places search magazines, newspapers and comics. They draw what the client 
 `MatchLine` sets the found words of a line in bold. The line comes from the file of an issue, so `MatchLine` escapes
 every piece of it before it adds markup of its own.
 
+### Books
+
+The media type Reading also has books in the format EPUB, below `/reading/books`: the page with Continue Reading, authors,
+series and all titles (`BooksPage`), the list of all authors or series (`BookGroupsPage`), the books of one (`BookGroupPage`),
+a book with its chapters (`BookPage`), and the reader (`BookReaderPage`). The names of the client core that begin with `books.`
+read and change everything there. `ReadingKinds` says whether the member has issues, books or both to read, so that the start
+page, the bookmarks and the searches show nothing of a kind that is missing. An administrator corrects a book in its details
+(`BookDetails`) and in the list "Book reviews" of the Metadata tab, both with `BookCorrections`.
+
+`ReaderFrame` is what the readers of issues and of books have in common: the bars, the buttons beside the pages, the panel,
+the keys and full screen. `IssueReaderPage` and `BookReaderPage` put their pages, their part of the lower bar and their panel
+into it. `PageMarks`, `MarkList`, `ReaderSearch`, `HighlightBar` and `PageNote` serve both.
+
+The pages of a book come from an engine in a browser view. The package [`ui/book-view`](../book-view/README.md) has the
+engine, and `src/books` has the view:
+
+- `book_view_module` is a library of its own, `baander-book-view`. The app does not link Qt WebEngine. `bookViewModule()`
+  loads the library when the first book opens, from beside the program, from the bundle on macOS, or from where the package
+  `baander-books` puts it. The metadata of the library has the version of Bånder that it was built with, which the app compares
+  before any code of the library runs. Where the library is missing or of another version, the reader says what to install, and
+  its Retry looks again. `-DBAANDER_QT_VERSION` sets the version of both, and a release passes its own.
+- `BookView` in `Baander.Desktop.Components` makes the view and carries the messages: events of the engine go to `books.hear`,
+  and `books.takeCommands` has the commands for it. The core decides all else.
+- The view knows one address, `baander-book://view/`. It has the page of the engine, the font files of simple text and, below
+  `book/`, the files of the open book, which `books.file` fetches with the member's token. Every other request is refused, and
+  one for a foreign address is written to the log. The page of the engine runs its own script and that of the message channel.
+  The files of a book stand in frames that run no scripts, and nothing is kept on the disk. A `preconnect` in a book and WebRTC
+  open connections without a request, so `ChromiumSwitches` has Chromium refuse every host and send no UDP for WebRTC.
+- The reader keeps the keys. A press reaches the pages only while the view takes the focus with it, so `BookView` gives it back
+  at once (`keysTaken`). With the focus in the view, Orca would keep the arrows for itself. The words of each page are there as
+  text for a screen reader, and `spoken` in the state has what the keys have led to.
+- Qt WebEngine offers its pages to a screen reader once Qt tells it that one runs, and Qt tells it at the start of the screen
+  reader alone. The view is made with the first book, long after that, so `Bridge::loaded()` has Qt say it again.
+- On Linux Qt WebEngine is linked with the FFmpeg of the system. Bånder's own has the same sonames and is in the process
+  first, so the linker binds Qt WebEngine to it. Ours lacks one function that the distribution adds, without which the view
+  would not load, and `first_dts.cpp` stands in for that. `tst_book_view_module` loads the view beside our libmpv, plays music and
+  reads a book meanwhile. It turns the sandbox of Chromium off, because a container has none to give; the app leaves it on.
+
+The test of the view and the packages have run on Linux alone.
+
 ### Responsive UI updates
 
 `MpvPlayer::publishPosition()` coalesces libmpv's observed `time-pos` property changes into at most one `positionChanged` emission every 100 ms for QML bindings; `position()` still reads mpv's current property directly, and load, seek and stop discard any pending value so a jump is shown immediately. `tst_mpv` verifies the emission spacing and count.
@@ -1858,7 +1903,9 @@ controls and their sides, window menu, maximize toggle and resize grips), `tst_t
 tabular numerals and bundled fonts), `tst_tv_settings.qml`, `tst_search.qml`, `tst_on_screen_keyboard.qml` and `tst_server_setup.qml` (those pages of the TV mode),
 `tst_desktop_equalizer.qml` and `tst_desktop_equalizer_lyrics.qml`. `FakeServer.qml` is the API of a page test: it
 answers from a map of routes, records the requests, can hold its answers back, and announces live changes with
-`live.changed(families)` once `watch(page)` has connected the page. `tst_mpv_music_player` covers what the core's player does with mpv,
+`live.changed(families)` once `watch(page)` has connected the page. `tst_desktop_books.qml` tests the pages and the reader
+of books. There the test plays the engine: `ScriptedBookView` stands in for the browser view, records the commands that it got
+and tells the events that the test gives it. `tst_mpv_music_player` covers what the core's player does with mpv,
 `tst_spoken_mpv` a book in the real mpv, and `tst_music_engine` what the core tells the screens. With the folder of
 `SpokenAudioFiles::writeHours()` (`packages/baander-media-metadata/tests`) in `BAANDER_SPOKEN_HOURS`, `tst_spoken_mpv` also
 checks that files of an hour go on at 50:00; the rules of music playback have their tests in the core.
@@ -1937,10 +1984,16 @@ with its wrapper; without `--qualify` the package carries no qualification tool.
 `libmpv.so` and filters the prefix's own shared-library sonames out of RPM's generated requirements, so the bundled
 libraries are not required from the distribution. The client keeps the build-time RUNPATH; `/usr/bin/baander` sets
 `LD_LIBRARY_PATH` to the package's media `lib` directory before running `/usr/libexec/baander-tv/baander`, and the
-bundled libraries resolve their neighbours through their `$ORIGIN` rpaths. No `ld.so.conf.d` entry is installed, so
+bundled libraries resolve their neighbours through their `$ORIGIN` rpaths. The client takes that directory out of its
+environment again (`keepLibrariesToThisProcess`), because the programs that it starts, such as the process of the browser view
+for books, need the FFmpeg of the system. No `ld.so.conf.d` entry is installed, so
 the package's FFmpeg libraries do not shadow system libraries for other programs.
 
-The package installs:
+A build with the browser view for books gives a second package, `baander-books`. It holds
+`/usr/lib64/baander/baander-book-view.so` and requires `baander-tv` of the same version and Qt WebEngine. `baander-tv` requires
+none of that, so a TV box stays without a browser; `build-rpm.sh` fails when it does.
+
+The package `baander-tv` installs:
 
 - `/usr/bin/baander` and `/usr/libexec/baander-tv/baander`, the client launcher and binary.
 - `/usr/share/baander-tv/input.conf`, which mpv loads for the playback keys forwarded to the overlay.
@@ -1989,9 +2042,9 @@ the client and the box qualification run remain VM and box checks.
 
 The `app` target carries platform packaging metadata: on macOS it builds a `baander.app` bundle from `src/app/Info.plist.in` with bundle name, identifier `app.baander`, version, copyright and `app.baander.icns`; on Windows it builds a GUI-subsystem executable with `src/app/baander.rc.in` carrying the product version strings and `app.baander.ico`. `main.cpp` handles `--help`/`--version` before creating `QApplication`, and on Windows attaches the parent console (`AttachConsole`/`CONOUT$`) so those options print when launched from a terminal. `ui/qt/icons/` contains the SVG, ICO and ICNS app icons generated from the cassette artwork.
 
-`bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance, copies the `.app` bundle, runs `macdeployqt`, copies the media dylibs into `Contents/Frameworks/qt-media/lib`, rewrites install names to `@rpath`, adds `@loader_path`/`@executable_path` rpaths, removes build-prefix rpaths, copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt` and the media provenance into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature.
+`bash ui/qt/packaging/build-macos.sh --media-prefix DIR` builds a DMG from an existing macOS CMake build. It requires a native media prefix with valid LGPL/Apache provenance, copies the `.app` bundle and the browser view for books, runs `macdeployqt` on both, copies the media dylibs into `Contents/Frameworks/qt-media/lib`, rewrites install names to `@rpath`, adds `@loader_path`/`@executable_path` rpaths, removes build-prefix rpaths, copies `LICENSE.md`, the Geist and Noto OFL texts, `Lucide-LICENSE.txt` and the media provenance into the bundle, and creates `baander-<version>-macos-<arch>.dmg` with an Applications link. `--sign-identity` codesigns with hardened runtime; `--notary-profile` submits with `notarytool` and staples the result; without an identity the script uses an ad-hoc signature. `QtWebEngineProcess` is signed with the entitlements that Qt ships for it, since the hardened runtime otherwise keeps it from making code at run time, and the framework and the bundle around it are signed again after it.
 
-`powershell -ExecutionPolicy Bypass -File ui/qt/packaging/build-windows.ps1 -BuildDir BUILD -MediaPrefix PREFIX -OutputDir DIR -Version VERSION` builds the portable Windows package. It finds `windeployqt`/`windeployqt6`, stages `baander.exe` with Qt's deployed DLLs and plugins, copies the media prefix's `bin/*.dll`, adds the license texts, writes `baander-<version>-windows-x64.zip`, and with `-Installer` configures and compiles the per-user Inno Setup script from `packaging/windows/installer.iss.in` into `baander-<version>-windows-x64-setup.exe`. `check-packaging.sh` checks the icons, CMake metadata, CLI source, packaging scripts, installer template and release workflow without running macOS or Windows tools.
+`powershell -ExecutionPolicy Bypass -File ui/qt/packaging/build-windows.ps1 -BuildDir BUILD -MediaPrefix PREFIX -OutputDir DIR -Version VERSION` builds the portable Windows package. It finds `windeployqt`/`windeployqt6`, stages `baander.exe` and `baander-book-view.dll` with Qt's deployed DLLs and plugins, Qt WebEngine among them, copies the media prefix's `bin/*.dll`, adds the license texts, writes `baander-<version>-windows-x64.zip`, and with `-Installer` configures and compiles the per-user Inno Setup script from `packaging/windows/installer.iss.in` into `baander-<version>-windows-x64-setup.exe`. `check-packaging.sh` checks the icons, CMake metadata, CLI source, packaging scripts, installer template and release workflow without running macOS or Windows tools.
 
 `.github/workflows/qt-release.yaml` runs on `v*` tags and `workflow_dispatch` with an optional `tag` input (an existing `vMAJOR.MINOR.PATCH[-prerelease]` tag). Four jobs build the Linux RPM, macOS DMG and Windows ZIP/installer using the same CI Tumbleweed toolchain, MSYS2 UCRT64 Qt packages and `qt-media-*` cache keys, run `qt-media-check`, route-manifest, packaging and Qt tests, and upload their assets; `publish-release` attaches them with `SHA256SUMS.txt` to a GitHub release and marks tags containing a hyphen as prereleases. Optional macOS signing uses the `QT_MACOS_CERTIFICATE_P12`, `QT_MACOS_CERTIFICATE_PASSWORD`, `QT_MACOS_SIGN_IDENTITY`, `QT_MACOS_NOTARY_APPLE_ID`, `QT_MACOS_NOTARY_TEAM_ID` and `QT_MACOS_NOTARY_PASSWORD` secrets; without them the DMG is ad-hoc signed and not notarized. `qt-media-cross.yaml` and the Linux cache workflow remain the source of the media prefix caches.
 

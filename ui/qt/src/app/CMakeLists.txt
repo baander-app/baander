@@ -50,7 +50,7 @@ endif()
 qt_add_qml_module(app URI Baander.App VERSION 1.0 NO_IMPORT_SCAN QML_FILES Main.qml)
 target_compile_definitions(app PRIVATE
     BAANDER_QT_INPUT_CONF_PATH="${CMAKE_CURRENT_SOURCE_DIR}/input.conf"
-    BAANDER_QT_VERSION="${PROJECT_VERSION}")
+    BAANDER_QT_VERSION="${BAANDER_QT_VERSION}")
 find_package(LayerShellQt QUIET)
 if(TARGET LayerShellQt::Interface)
     target_compile_definitions(app PRIVATE BAANDER_QT_HAVE_LAYERSHELLQT=1)

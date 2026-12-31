@@ -159,7 +159,7 @@ void addMediaTypes(Registry &names)
     names.addState("library.mediaTypes", [&names](const NamedCall &call, Registry::Report report) {
         // Clients build controls from the types, so only a changed list is worth a report. Which ones are filled is
         // known later than what to offer, so it is told to those that ask.
-        const auto tell = [report = std::move(report), wantsFilled = call.parameters["filled"].boolean(),
+        const auto tell = [report = std::move(report), wantsFilled = call.parameters["filled"].boolean(), wantsReading = call.parameters["reading"].boolean(),
                            told = std::make_shared<Json>()](const NamedOutcome &answer) {
             const Json libraries = answer ? answer->value : Json();
             const Json &rows = libraries["rows"];
@@ -168,6 +168,7 @@ void addMediaTypes(Registry &names)
                 const bool isKnown = !rows.items().empty() || (answer && !libraries["loading"].boolean() && libraries["failure"].isNull());
                 types.set("filled", isKnown ? filledMediaTypes(rows) : Json());
             }
+            if (wantsReading) types.set("reading", readingKinds(rows));
             if (types == *told) return;
             *told = types;
             report(NamedReply{.value = Json::object({{"value", std::move(types)}})});

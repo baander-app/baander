@@ -18,7 +18,7 @@ Item {
     property bool editing: false
 
     /**
-     * `album`, `artist`, `song`, `movie`, `audiobook`, `podcastShow`, `podcastEpisode`, `issue` or empty. Those from
+     * `album`, `artist`, `song`, `movie`, `audiobook`, `podcastShow`, `podcastEpisode`, `issue`, `book` or empty. Those from
      * `audiobook` on are read and shown by parts of their own.
      */
     property string kind: ""
@@ -224,11 +224,23 @@ Item {
             id: spokenLoader
             anchors.fill: parent
             anchors.topMargin: selectionHeader.height
-            sourceComponent: ({ audiobook: bookDetails, podcastShow: showDetails, podcastEpisode: episodeDetails })[root.kind] || null
+            sourceComponent: ({ audiobook: audiobookDetails, book: bookDetails, podcastShow: showDetails, podcastEpisode: episodeDetails })[root.kind] || null
         }
 
         Component {
             id: bookDetails
+
+            BookDetails {
+                client: root.client
+                isAdmin: root.isAdmin
+                bookId: root.publicId
+                active: root.opened
+                onNavigateRequested: path => root.navigateRequested(path)
+            }
+        }
+
+        Component {
+            id: audiobookDetails
 
             AudiobookDetails {
                 client: root.client

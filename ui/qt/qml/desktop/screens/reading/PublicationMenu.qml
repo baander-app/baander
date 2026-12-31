@@ -12,7 +12,7 @@ QtObject {
         DesktopMenu {
             objectName: "publicationMenu"
             accessibleName: String(root.publication.title || "")
-            model: [{ id: "favorite", label: root.publication.favorite === true ? "Remove from Favorites" : "Add to Favorites", icon: "favorites", enabled: !ReadingTitles.busy }]
+            model: [{ id: "favorite", label: root.publication.favorite === true ? "Remove from Favorites" : "Add to Favorites", enabled: !ReadingTitles.busy }]
                 .concat(root.publication.readAll ? [{ id: "readAll", label: root.publication.readAll.label, enabled: !ReadingTitles.busy }] : [])
                 .concat([{ id: "copy", label: "Copy title" }])
             onTriggered: id => {

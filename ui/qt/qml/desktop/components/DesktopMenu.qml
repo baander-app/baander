@@ -8,7 +8,7 @@ import Baander.DesktopTheme
  * entries or plain strings; choosing a leaf entry emits `triggered(id)`. An entry with a
  * `submenu` array opens that list beside the main list and emits its leaf id when chosen.
  * An entry with `checked`, true or false, is one of a choice or a switch; the one that is on has a check mark, and the
- * menu stays open, so that the choice shows before the next one. `group` names what it belongs to for a screen reader.
+ * menu stays open, so that the choice shows before the next one. It stays for an entry with `stays` too. `group` names what it belongs to for a screen reader.
  * An entry with `heading` stands above such a group and cannot be chosen.
  * A menu taller than its window scrolls, with an arrow at each edge that hides entries.
  */
@@ -233,7 +233,7 @@ DesktopPopup {
             return
         }
         const id = root.entryId(option, index)
-        if (root.entry(option).checked === undefined) root.close()
+        if (root.entry(option).checked === undefined && root.entry(option).stays !== true) root.close()
         else root.keptIndex = index
         root.triggered(id)
     }

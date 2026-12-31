@@ -4,8 +4,9 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The start page of magazines, newspapers and comics: the issues that the member has begun, and the titles. With words in the
- * route it shows the pages that have them instead, so that Back returns to them from the reader.
+ * The start page of all that there is to read: the issues and books that the member has begun, the books that came last, and
+ * the titles of magazines, newspapers and comics. With words in the route it shows the pages and the passages that have them
+ * instead, so that Back returns to them from the reader.
  */
 FocusScope {
     id: root
@@ -20,10 +21,19 @@ FocusScope {
     property string queryText: ""
     readonly property bool searching: root.queryText.length > 0
 
+    /** The issues and books that the member has begun, the last read first. */
+    readonly property var begun: unfinishedRead.rows.map(issue => ({ publicId: issue.publicId, issue: issue }))
+        .concat(kinds.books ? unfinishedBooksRead.rows.map(book => ({ publicId: book.publicId, book: book })) : [])
+        .map(entry => Object.assign(entry, { readAt: Date.parse((entry.issue || entry.book).reading?.updatedAt || "") || 0 }))
+        .sort((one, other) => other.readAt - one.readAt)
+
     readonly property alias unfinished: unfinishedRead
+    readonly property alias unfinishedBooks: unfinishedBooksRead
     readonly property alias titles: titlesRead
     readonly property alias searchField: searchField
     readonly property alias results: results
+    readonly property alias passages: passages
+    readonly property alias lastBooks: lastBooks
     readonly property alias unfinishedCards: unfinishedCards
     readonly property alias titleCards: titleCards
     readonly property alias unfinishedState: unfinishedState
@@ -52,10 +62,15 @@ FocusScope {
 
     Component.onCompleted: root.readRoute()
 
+    ReadingKinds {
+        id: kinds
+        client: root.client
+    }
+
     ClientRead {
         id: pagesRead
         client: root.client
-        name: root.searching ? "reading.search" : ""
+        name: root.searching && kinds.issues ? "reading.search" : ""
         parameters: ({ q: root.queryText, dates: SystemDates.words })
     }
 
@@ -67,9 +82,30 @@ FocusScope {
     }
 
     ClientRead {
+        id: passagesRead
+        client: root.client
+        name: root.searching && kinds.books ? "books.search" : ""
+        parameters: ({ q: root.queryText, limit: 20 })
+    }
+
+    ClientRead {
+        id: unfinishedBooksRead
+        client: root.client
+        name: root.searching || !kinds.books ? "" : "books.continueReading"
+        parameters: ({ limit: 50 })
+    }
+
+    ClientRead {
+        id: lastBooksRead
+        client: root.client
+        name: root.searching || !kinds.books ? "" : "books.books"
+        parameters: ({ limit: 12, sort: "added_desc" })
+    }
+
+    ClientRead {
         id: titlesRead
         client: root.client
-        name: root.searching ? "" : "reading.publications"
+        name: root.searching || !kinds.issues ? "" : "reading.publications"
         parameters: ({ limit: 24, lovedFirst: true, dates: SystemDates.words })
     }
 
@@ -88,7 +124,7 @@ FocusScope {
     DesktopPageScrollArea {
         anchors.fill: parent
         router: root.router
-        ready: !pagesRead.loading && !unfinishedRead.loading && !titlesRead.loading
+        ready: ![pagesRead, passagesRead, unfinishedRead, unfinishedBooksRead, lastBooksRead, titlesRead].some(read => read.loading)
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -111,15 +147,37 @@ FocusScope {
                 DesktopButton {
                     objectName: "readingPagesSearchButton"
                     text: "Search"
-                    iconName: "search"
                     onClicked: root.search()
                 }
+            }
+
+            DesktopText {
+                visible: passages.visible && results.visible
+                text: "Books"
+                heading: true
+                typeRole: DesktopTheme.text.subtitle
+            }
+
+            PassageSearchResults {
+                id: passages
+                width: parent.width
+                visible: root.searching && kinds.books
+                words: root.queryText
+                read: passagesRead
+                router: root.router
+            }
+
+            DesktopText {
+                visible: passages.visible && results.visible
+                text: "Issues"
+                heading: true
+                typeRole: DesktopTheme.text.subtitle
             }
 
             PageSearchResults {
                 id: results
                 width: parent.width
-                visible: root.searching
+                visible: root.searching && kinds.issues
                 words: root.queryText
                 read: pagesRead
                 router: root.router
@@ -139,15 +197,15 @@ FocusScope {
                 MediaStateView {
                     id: unfinishedState
                     width: parent.width
-                    loading: unfinishedRead.loading
-                    errorMessage: unfinishedRead.errorMessage
-                    loadingText: "Loading the issues you are reading…"
-                    onRetryRequested: unfinishedRead.retry()
+                    loading: unfinishedRead.loading || unfinishedBooksRead.loading
+                    errorMessage: unfinishedRead.errorMessage || unfinishedBooksRead.errorMessage
+                    loadingText: "Loading what you are reading…"
+                    onRetryRequested: [unfinishedRead, unfinishedBooksRead].filter(read => read.errorMessage.length > 0).forEach(read => read.retry())
                 }
 
                 DesktopText {
                     id: nothingBegun
-                    visible: unfinishedRead.empty
+                    visible: !unfinishedState.active && root.begun.length === 0
                     text: "Nothing to continue yet."
                     color: DesktopTheme.color.mutedForeground
                 }
@@ -155,20 +213,37 @@ FocusScope {
                 MusicCardRow {
                     id: unfinishedCards
                     width: parent.width
-                    visible: !unfinishedRead.loading && unfinishedRead.rows.length > 0
-                    items: unfinishedRead.rows
-                    delegate: IssueCard {
-                        issue: JSON.parse(model.json)
-                        continues: true
+                    visible: !unfinishedState.active && root.begun.length > 0
+                    items: root.begun
+                    delegate: UnfinishedCard {
+                        entry: JSON.parse(model.json)
                         client: root.client
                         router: root.router
                     }
                 }
             }
 
+            CoverShelf {
+                id: lastBooks
+                width: parent.width
+                visible: !root.searching && kinds.books
+                title: "Recently added books"
+                linkText: "All books"
+                read: lastBooksRead
+                loadingText: "Loading books…"
+                emptyTitle: "No books yet"
+                emptyDescription: "They appear here after a library scan."
+                onLinked: root.router.navigate(BookRoutes.home)
+                delegate: BookCard {
+                    book: JSON.parse(model.json)
+                    client: root.client
+                    router: root.router
+                }
+            }
+
             Column {
                 width: parent.width
-                visible: !root.searching
+                visible: !root.searching && kinds.issues
                 spacing: 16
 
                 RowLayout {

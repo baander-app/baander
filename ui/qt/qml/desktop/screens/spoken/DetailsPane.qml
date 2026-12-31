@@ -13,6 +13,8 @@ Item {
     property bool isAdmin: false
     property string coverIcon: ""
     property string subtitle: ""
+    /** That of its cover, which is square unless this says something else. */
+    property real coverHeight: root.lineWidth
     default property alias content: body.data
     property alias administration: adminColumn.data
     /** The width of a line of its content. */
@@ -51,7 +53,7 @@ Item {
 
             SpokenCover {
                 width: parent.width
-                height: width
+                height: root.coverHeight
                 radius: DesktopTheme.radius.lg
                 source: String(root.item.coverUrl || "")
                 iconName: root.coverIcon

@@ -2,6 +2,7 @@
 
 #include "baander/client/app/favorite_names.h"
 
+#include "app/signed_in_member.h"
 #include "library/live_data_fixture.h"
 #include "support/fake_files.h"
 #include "support/fake_storage.h"
@@ -32,23 +33,6 @@ constexpr const char *kNoWords = R"({"page": 12, "matches": 0, "words": []})";
 /** "harbour library" in yellow, as the server answers. */
 constexpr const char *kHighlight = R"({"publicId": "h1", "kind": "highlight", "page": 12, "note": null, "text": "harbour library", "color": "yellow",
     "lines": [[2000, 1000, 3900, 1200]]})";
-
-struct Member final : SignedInAccount
-{
-    explicit Member(ApiClient &client) : client_(client) { account_.id = "user_anna"; }
-
-    ApiClient &api() override { return client_; }
-    bool isAuthenticated() const override { return signedIn; }
-    const Account &account() const override { return account_; }
-    void refreshProfile() override {}
-    void become(std::string id) { account_.id = std::move(id); }
-
-    bool signedIn = true;
-
-private:
-    ApiClient &client_;
-    Account account_;
-};
 
 struct Fixture : test::LiveDataFixture
 {
@@ -222,7 +206,7 @@ struct Fixture : test::LiveDataFixture
     const char *marks = "[]";
     const char *previous = "null";
     const char *next = "null";
-    Member member{api};
+    test::SignedInMember member{api};
     test::FakeStorage storage;
     test::FakeLog log;
     Registry names;
@@ -1122,10 +1106,12 @@ TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, a
     answer("GET /api/user/continue-reading?limit=50&page=1", "[]");
     call("reading.removeMark", R"({"issueId": "winter", "page": 90})");
     CHECK(list->value()["rows"].empty());
+    CHECK(list->value()["total"] == Json(119));
     asked("DELETE /api/reading/issues/winter/bookmarks/90").answer(500, Json::object());
     clock.settle();
     CHECK(answers.back().error().message == "The bookmark of page 90 could not be removed. Try again.");
     CHECK(list->value()["rows"].size() == 1);
+    CHECK(list->value()["total"] == Json(120));
 
     call("reading.removeMark", R"({"issueId": "winter", "markId": "m90"})");
     removed(90);

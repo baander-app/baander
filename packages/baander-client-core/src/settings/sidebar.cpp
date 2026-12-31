@@ -90,6 +90,7 @@ Json readingSidebar()
         }),
         section("ebooks-library", "Library", "navigation", {
             page("ebooks-publications", "All Titles", "layout-grid", "/reading/publications"),
+            page("ebooks-books", "Books", "book", "/reading/books"),
             page("ebooks-bookmarks", "Bookmarks", "bookmark", "/reading/bookmarks"),
         }),
     });
@@ -169,19 +170,26 @@ Json offeredMediaTypes(const Json &libraries)
     Json types = Json::array({"music", "movies", "tv"});
     if (hasLibrary(libraries, "podcast")) types.append("podcasts");
     if (hasLibrary(libraries, "audiobook")) types.append("audiobooks");
-    if (hasLibrary(libraries, "publication")) types.append("ebooks");
+    if (hasLibrary(libraries, "publication") || hasLibrary(libraries, "book")) types.append("ebooks");
     return types;
 }
 
 Json filledMediaTypes(const Json &libraries)
 {
     static constexpr auto kLibraries = std::to_array<std::pair<std::string_view, std::string_view>>(
-        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}, {"audiobooks", "audiobook"}, {"ebooks", "publication"}});
+        {{"music", "music"}, {"movies", "movie"}, {"tv", "tv_show"}, {"podcasts", "podcast"}, {"audiobooks", "audiobook"}});
     Json types = Json::array();
     for (const auto &[type, library] : kLibraries) {
         if (hasLibrary(libraries, library)) types.append(type);
     }
+    if (hasLibrary(libraries, "publication") || hasLibrary(libraries, "book")) types.append("ebooks");
     return types;
+}
+
+Json readingKinds(const Json &libraries)
+{
+    const bool books = hasLibrary(libraries, "book");
+    return Json::object({{"issues", !books || hasLibrary(libraries, "publication")}, {"books", books}});
 }
 
 Json defaultSidebar(std::string_view mediaType)

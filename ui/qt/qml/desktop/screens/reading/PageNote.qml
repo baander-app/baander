@@ -9,7 +9,7 @@ CorrectionDialog {
     property string before: ""
 
     objectName: "pageNote"
-    title: "Page " + root.mark.page
+    title: root.mark.title || "Page " + root.mark.page
     saveText: "Save"
     ready: true
     form: DesktopTextArea {

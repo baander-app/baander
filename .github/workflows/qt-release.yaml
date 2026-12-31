@@ -50,6 +50,7 @@ jobs:
                       rpm-build \
                       libopenssl-devel tpm2-0-tss-devel \
                       qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
+                      qt6-webenginequick-devel qt6-webengine-imports qt6-webchannel-devel qt6-webchannel-imports dejavu-fonts \
                       SDL3-devel dbus-1-daemon \
                       meson pkgconf curl zstd \
                       wayland-devel wayland-protocols-devel libxkbcommon-devel \
@@ -126,7 +127,7 @@ jobs:
                 run: |
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                      -DBAANDER_QT_REQUIRE_MPV=ON
+                      -DBAANDER_QT_REQUIRE_MPV=ON -DBAANDER_QT_REQUIRE_BOOKS=ON -DBAANDER_QT_VERSION="$VERSION"
                     cmake --build ui/qt/build
 
             -   name: Qt Test and Qt Quick Test
@@ -199,7 +200,7 @@ jobs:
                 uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
                 with:
                     version: '6.12.*'
-                    modules: 'qtwebsockets'
+                    modules: 'qtwebsockets qtwebengine qtwebchannel qtpositioning'
                     cache: true
 
             -   name: Cache qt-media prefix
@@ -232,8 +233,9 @@ jobs:
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
                       -DBAANDER_QT_REQUIRE_MPV=ON \
+                      -DBAANDER_QT_REQUIRE_BOOKS=ON -DBAANDER_QT_VERSION="$VERSION" \
                       -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
-                    cmake --build ui/qt/build --target app
+                    cmake --build ui/qt/build --target app book_view_module
 
             -   name: Import signing identity (optional)
                 env:
@@ -352,6 +354,8 @@ jobs:
                         mingw-w64-ucrt-x86_64-qt6-base
                         mingw-w64-ucrt-x86_64-qt6-declarative
                         mingw-w64-ucrt-x86_64-qt6-websockets
+                        mingw-w64-ucrt-x86_64-qt6-webengine
+                        mingw-w64-ucrt-x86_64-qt6-webchannel
                         mingw-w64-ucrt-x86_64-qt6-svg
                         mingw-w64-ucrt-x86_64-qt6-imageformats
                         mingw-w64-ucrt-x86_64-cppwinrt
@@ -380,8 +384,9 @@ jobs:
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
                       -DBAANDER_QT_REQUIRE_MPV=ON \
+                      -DBAANDER_QT_REQUIRE_BOOKS=ON -DBAANDER_QT_VERSION="$VERSION" \
                       -DCMAKE_PREFIX_PATH=/ucrt64
-                    cmake --build ui/qt/build --target app
+                    cmake --build ui/qt/build --target app book_view_module
                     bash ui/qt/packaging/tests/check-packaging.sh
 
             -   name: Install Inno Setup
@@ -464,7 +469,7 @@ jobs:
                       \( -name '*.rpm' -o -name '*.dmg' -o -name '*.zip' -o -name '*-setup.exe' \) \
                       -exec cp {} assets/ \;
                     ls -l assets
-                    ls assets/*.rpm assets/*.dmg assets/*.zip >/dev/null
+                    ls assets/baander-tv-*.rpm assets/baander-books-*.rpm assets/*.dmg assets/*.zip >/dev/null
                     for required in '*.rpm' '*.dmg' '*.zip'; do
                       compgen -G "assets/$required" >/dev/null || { echo "::error::missing release asset $required"; exit 1; }
                     done
@@ -489,5 +494,5 @@ jobs:
                         --verify-tag \
                         --title "Bånder $VERSION" \
                         "${prerelease_args[@]}" \
-                        --notes "Native Bånder Qt client $VERSION packages: Linux RPM, macOS DMG and Windows portable ZIP (with Inno Setup installer). SHA256SUMS.txt lists every asset's SHA-256."
+                        --notes "Native Bånder Qt client $VERSION packages: Linux RPMs (baander-books adds the reader of EPUB books to baander-tv), macOS DMG and Windows portable ZIP (with Inno Setup installer). SHA256SUMS.txt lists every asset's SHA-256."
                     fi

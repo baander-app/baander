@@ -3418,6 +3418,7 @@ jobs:
                       git-core cmake ninja make gcc-c++ ccache nasm nodejs-default python3 \
                       libopenssl-devel tpm2-0-tss-devel \
                       qt6-base-devel qt6-declarative-devel qt6-declarative-imports qt6-quickcontrols2-devel qt6-quicktest-devel qt6-test-devel qt6-websockets-devel \
+                      qt6-webenginequick-devel qt6-webengine-imports qt6-webchannel-devel qt6-webchannel-imports dejavu-fonts \
                       SDL3-devel dbus-1-daemon \
                       meson pkgconf curl zstd \
                       wayland-devel wayland-protocols-devel libxkbcommon-devel \
@@ -3508,7 +3509,7 @@ jobs:
                     cmake -S ui/qt -B ui/qt/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
                       -DBAANDER_QT_MEDIA_PREFIX="$PWD/$QT_MEDIA_CACHE_PREFIX" \
-                      -DBAANDER_QT_REQUIRE_MPV=ON
+                      -DBAANDER_QT_REQUIRE_MPV=ON -DBAANDER_QT_REQUIRE_BOOKS=ON
                     started=$(date +%s)
                     cmake --build ui/qt/build
                     ccache --evict-older-than "$(( $(date +%s) - started + 60 ))s"

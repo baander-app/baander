@@ -18,6 +18,8 @@ if [ -n "$media_path" ]; then
     else
         LD_LIBRARY_PATH="$media_path"
     fi
-    export LD_LIBRARY_PATH
+    # The client takes these folders out of the environment again, for the programs that it starts.
+    BAANDER_QT_MEDIA_PATH=$media_path
+    export LD_LIBRARY_PATH BAANDER_QT_MEDIA_PATH
 fi
 exec /usr/libexec/baander-tv/baander "$@"

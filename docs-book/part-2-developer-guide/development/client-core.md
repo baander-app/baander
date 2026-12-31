@@ -341,14 +341,26 @@ A request that adds something each time must not be repeated when its answer is 
 and lines was made by that request; without one the change has failed, and only then may the member's next try
 go out.
 
+`PageMarks` for issues and `BookMarks` for books share these rules in `MemberMarks`, which knows no page and no
+chapter: each of the two says how its marks are read, sent and compared.
+
 The words of a page never reach an app. `PageWords` reads them, `word_selection.h` has the rules of a selection
 as plain functions, and `ReaderSelection` decides what a hand or a key means. An app draws the boxes that the
 state of the reader has, in shares of the page, and forwards what is touched and pressed. The web app has the
 same rules in `word-selection.ts` with the same test names, so change both together.
 
+A book is laid out by an engine in a browser view of the app, the package `ui/book-view`, and `BookReader`
+decides what it shows. The app carries messages between the two and draws the bars, the ribbons and the panels
+that the state describes. It hands every event of the engine to `books.hear`, takes the commands with
+`books.takeCommands` when their count in the state has grown, and answers the view's requests for files with
+`books.fileHead` and `books.file`. The core refuses a path that is no file of the open book. Shares of a book
+count the characters of the sections that belong to its reading order, as the server and `Book` in the engine
+count them. `BookOutline` has that rule for the core; change the three together.
+
 A choice that belongs to an account on one device stays in the app's `Storage` instead of on the server.
 `ReaderViews` keeps the page layout, the fit and the paper of the reader there, and the order and the filter
-of the issue lists, in one entry for each account. `addServerNames` therefore takes the `Storage` and the `Log`.
+of the issue lists, in one entry for each account. `BookViews`
+does the same for the look of books. `addServerNames` therefore takes the `Storage` and the `Log`.
 
 `api-routes.json` in the package lists each route the clients call, with the fields they send and
 read. A new name for a new route needs its entry there:

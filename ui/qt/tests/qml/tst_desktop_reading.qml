@@ -467,19 +467,19 @@ TestCase {
     function test_a_title_is_loved_on_its_page() {
         const kept = twoTitles(), f = openTitleShell(kept), button = f.page.favoriteButton;
         tryCompare(button, "visible", true);
-        compare(screenReader.read(button).name, "Add to Favorites");
-        verify(!button.checked && !button.icon.filled);
+        compare(screenReader.read(button).name, "Favorite");
+        verify(!button.checked && screenReader.read(button).states.indexOf("checked") < 0);
         click(button);
-        tryCompare(button, "text", "Remove from Favorites");
+        tryCompare(button, "checked", true);
         compare(kept.loved, ["harbour"]);
-        verify(button.checked && button.icon.filled);
+        verify(screenReader.read(button).states.indexOf("checked") >= 0);
         tryVerify(() => lastNotice(f.shell).toastText === "Added to Favorites.");
         // A right click on the name has the same menu.
         mouseClick(f.page.header, 20, 20, Qt.RightButton);
         tryVerify(() => f.page.titleMenu.menu !== null && f.page.titleMenu.menu.opened);
         compare(f.page.titleMenu.menu.model[0].label, "Remove from Favorites");
         f.page.titleMenu.menu.triggerIndex(0);
-        tryCompare(button, "text", "Add to Favorites");
+        tryCompare(button, "checked", false);
         compare(kept.loved, []);
     }
 
@@ -1060,19 +1060,20 @@ TestCase {
         type(" harbour");
         compare(f.server.reads("/api/reading/issues/winter/search"), 0);
         keyClick(Qt.Key_Return);
-        tryCompare(page.panel.content.rows, "count", 3);
+        tryCompare(page.panel.content.list, "count", 3);
         compare(f.server.last("GET", "/api/reading/issues/winter/search").query.q, "harbour");
         compare(page.panel.content.message.text, "3 pages");
 
-        const rows = page.panel.content.rows;
-        compare(screenReader.read(rows.itemAt(1)).name, "Page 5, …at the harbours of the coast…");
-        verify(rows.itemAt(0).selected);
-        click(rows.itemAt(1));
+        const rows = page.panel.content.list;
+        tryVerify(() => rows.itemAtIndex(2) !== null);
+        compare(screenReader.read(rows.itemAtIndex(1)).name, "Page 5, …at the harbours of the coast…");
+        verify(rows.itemAtIndex(0).selected);
+        click(rows.itemAtIndex(1));
         compare(page.reader.page, 5);
-        tryVerify(() => rows.itemAt(1).selected && !rows.itemAt(0).selected);
+        tryVerify(() => rows.itemAtIndex(1).selected && !rows.itemAtIndex(0).selected);
         verify(page.panel !== null);
         // A pointer leaves the keys to the pages, and a key leaves them in the list, where those of the reader rest.
-        rows.itemAt(1).forceActiveFocus();
+        rows.itemAtIndex(1).forceActiveFocus();
         for (const key of [Qt.Key_Right, Qt.Key_End, Qt.Key_F]) keyClick(key);
         compare(page.reader.page, 5);
         verify(!page.fillsWindow);
@@ -1086,7 +1087,7 @@ TestCase {
         verify(page.reader.page > 5);
         mouseClick(page.searchButton);
         compare(page.panel.content.field.text, "harbour");
-        compare(page.panel.content.rows.count, 3);
+        compare(page.panel.content.list.count, 3);
         compare(f.server.reads("/api/reading/issues/winter/search"), 1);
         page.focusInitial();
         keyClick(Qt.Key_Escape);
@@ -1105,8 +1106,9 @@ TestCase {
         verify(!page.stage.visible);
         type("harbour");
         keyClick(Qt.Key_Return);
-        tryCompare(page.panel.content.rows, "count", 3);
-        click(page.panel.content.rows.itemAt(2));
+        tryCompare(page.panel.content.list, "count", 3);
+        tryVerify(() => page.panel.content.list.itemAtIndex(2) !== null);
+        click(page.panel.content.list.itemAtIndex(2));
         compare(page.panel, null);
         compare(page.reader.page, 6);
         verify(page.stage.visible);
@@ -1902,13 +1904,13 @@ TestCase {
         compare(page.reader.bookmark.set, false);
     }
 
-    function test_the_help_names_the_keys_of_an_open_issue() {
+    function test_the_help_names_the_keys_of_an_open_issue_or_book() {
         const f = openShell(["music", "publication"]);
         tryCompare(f.shell.sidebar.mediaRepeater, "count", 4);
         f.shell.toggleShortcutsHelp();
         tryVerify(() => f.shell.shortcutsOverlay !== null);
-        const group = f.shell.shortcutsOverlay.groups.find(entry => entry.title === "An open issue");
-        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+C", "F"]);
+        const group = f.shell.shortcutsOverlay.groups.find(entry => entry.title === "An open issue or book");
+        compare(group.entries.map(entry => entry.keys[0]), ["B", "O", "+", "Backspace", "Enter", "Shift+Arrow keys", "Ctrl+C", "F"]);
         f.shell.toggleShortcutsHelp();
     }
 
@@ -2421,7 +2423,7 @@ TestCase {
         mouseClick(page.searchButton);
         const search = page.panel.content;
         compare(search.field.text, "harbour");
-        tryCompare(search.rows, "count", 1);
+        tryCompare(search.list, "count", 1);
         // Another search there is in the route as well, and an empty field ends the finds.
         search.field.text = "";
         type("the");
@@ -2487,6 +2489,10 @@ TestCase {
         keyClick(Qt.Key_Return);
         compare(router.route, "/reading/issues/almanac?page=2");
         router.back();
+        // The first frames after that give the focus back to the row.
+        let area = page.rows.itemAt(0).parent;
+        while (area.settled === undefined) area = area.parent;
+        tryCompare(area, "settled", true);
 
         page.filterField.focusInput();
         type("ferry");
@@ -2959,7 +2965,7 @@ TestCase {
         compare(f.shell.router.path, "/reading");
         tryCompare(f.shell.routeView.currentScreen, "routeName", "reading.home");
         const labels = f.shell.sidebar.model.sectionsFor("ebooks").map(section => section.items.map(item => item.label).join());
-        compare(labels, ["Home", "All Titles,Bookmarks", "Party rooms,Downloads"]);
+        compare(labels, ["Home", "All Titles,Books,Bookmarks", "Party rooms,Downloads"]);
 
         f.server.routes = Object.assign({}, f.server.routes, { "GET /api/libraries": [{ publicId: "l0", name: "music", type: "music" }] });
         f.client.change(["libraries"]);

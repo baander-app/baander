@@ -3,6 +3,7 @@
 #include "baander/client/auth/signed_in_account.h"
 #include "baander/client/base/json.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/library/account_entry.h"
 #include "baander/client/library/issue_label.h"
 #include "baander/client/library/page_geometry.h"
 #include "baander/client/platform/log.h"
@@ -72,7 +73,7 @@ class ReaderViews
 {
 public:
     /** All of them have to outlive it. */
-    ReaderViews(Storage &storage, Log &log, SignedInAccount &account) : storage_(storage), log_(log), account_(account) {}
+    ReaderViews(Storage &storage, Log &log, SignedInAccount &account) : entry_(storage, log, account, "reader-views", "The view of the reader") {}
 
     /** That of the account that is signed in now. */
     const ReaderView &chosen();
@@ -94,11 +95,7 @@ private:
     void follow();
     void store();
 
-    Storage &storage_;
-    Log &log_;
-    SignedInAccount &account_;
-    /** The server and the user that the view belongs to, nothing before one was asked for. */
-    std::optional<std::string> owner_;
+    AccountEntry entry_;
     ReaderView view_;
     IssueView issues_;
     /** By the id of the title. */

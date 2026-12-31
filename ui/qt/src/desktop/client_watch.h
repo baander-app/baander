@@ -63,6 +63,8 @@ signals:
     void activeChanged();
     void heldChanged();
     void stateChanged();
+    /** The core has begun to watch for these parameters, and can be spoken to about them. */
+    void watchBegan();
 
 protected:
     void componentComplete() override;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the baander-tv RPM from an existing client build and an existing media prefix.
+# Builds the baander-tv and baander-books RPMs from an existing client build and an existing media prefix.
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -18,6 +18,8 @@ Options:
   --app FILE            Existing built client binary (overrides --build-dir binary)
   --media-prefix DIR    Existing FFmpeg and libmpv prefix to install (required)
   --qualify FILE        Optional existing baander-qualify binary to include
+  --book-module FILE    Existing browser view for books, for the package baander-books
+                        (default: src/app/baander-book-view.so of the build directory; without it there is no such package)
   --output-dir DIR      Where the finished RPM is copied (default: ui/qt/build/rpm)
   --version VERSION     Package version (default: 0.1.0)
   --topdir DIR          Keep rpmbuild's top directory there instead of a temporary one
@@ -29,6 +31,7 @@ build_dir="$repo_root/ui/qt/build"
 app_binary=""
 media_prefix=""
 qualify_binary=""
+book_module=""
 output_dir="$repo_root/ui/qt/build/rpm"
 version="0.1.0"
 topdir=""
@@ -49,6 +52,10 @@ while [ "$#" -gt 0 ]; do
             ;;
         --qualify)
             qualify_binary="${2:-}"
+            shift 2
+            ;;
+        --book-module)
+            book_module="${2:-}"
             shift 2
             ;;
         --output-dir)
@@ -114,6 +121,17 @@ if [ -n "$qualify_binary" ]; then
         exit 1
     fi
     qualify_binary=$(cd "$(dirname "$qualify_binary")" && pwd)/$(basename "$qualify_binary")
+fi
+
+if [ -z "$book_module" ] && [ -f "$build_dir/src/app/baander-book-view.so" ]; then
+    book_module="$build_dir/src/app/baander-book-view.so"
+fi
+if [ -n "$book_module" ]; then
+    if [ ! -f "$book_module" ]; then
+        echo "build-rpm.sh: there is no browser view for books at $book_module" >&2
+        exit 1
+    fi
+    book_module=$(cd "$(dirname "$book_module")" && pwd)/$(basename "$book_module")
 fi
 
 if ! printf '%s\n' "$version" | grep -Eq '^[0-9][A-Za-z0-9._+~]*$'; then
@@ -187,14 +205,27 @@ rpm_macros=(
 if [ -n "$qualify_binary" ]; then
     rpm_macros+=(--define "_baander_qualify_binary $qualify_binary")
 fi
+if [ -n "$book_module" ]; then
+    rpm_macros+=(--define "_baander_book_module $book_module")
+fi
 
 rpmbuild -bb "${rpm_macros[@]}" "$script_dir/baander-tv.spec"
 
-rpm_file=$(find "$topdir/RPMS" -type f -name 'baander-tv-*.rpm' -print -quit)
-if [ -z "$rpm_file" ]; then
-    echo "build-rpm.sh: rpmbuild produced no baander-tv RPM" >&2
-    exit 1
+packages=(baander-tv)
+if [ -n "$book_module" ]; then
+    packages+=(baander-books)
 fi
 mkdir -p "$output_dir"
-cp -f "$rpm_file" "$output_dir/"
-echo "Built $output_dir/$(basename "$rpm_file")"
+for package in "${packages[@]}"; do
+    rpm_file=$(find "$topdir/RPMS" -type f -name "$package-*.rpm" -print -quit)
+    if [ -z "$rpm_file" ]; then
+        echo "build-rpm.sh: rpmbuild produced no $package RPM" >&2
+        exit 1
+    fi
+    if [ "$package" = baander-tv ] && rpm -qp --requires "$rpm_file" | grep -qi 'webengine\|webchannel'; then
+        echo "build-rpm.sh: baander-tv requires Qt WebEngine, which belongs to baander-books alone" >&2
+        exit 1
+    fi
+    cp -f "$rpm_file" "$output_dir/"
+    echo "Built $output_dir/$(basename "$rpm_file")"
+done

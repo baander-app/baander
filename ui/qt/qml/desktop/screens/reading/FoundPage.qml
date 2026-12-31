@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** A page that has the searched words, with its number and the text around them. A click, Return, Enter or Space opens it. */
+/** A place that has the searched words, with its name and the text around them. A click, Return, Enter or Space opens it. */
 FocusScope {
     id: root
     /** The page as the client core describes it. */
@@ -14,6 +14,8 @@ FocusScope {
     /** The name of this entry on its page, for `DesktopPageScrollArea`. */
     property string positionKey: ""
 
+    /** The page of an issue, or the chapter and the share of a book. */
+    readonly property string name: root.found.title || root.found.pageText || ""
     readonly property bool selected: root.found.shown === true
     readonly property alias text: line
 
@@ -24,7 +26,7 @@ FocusScope {
     activeFocusOnTab: true
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: root.found.pageText + ", " + line.plainText
+    Accessible.name: root.name + ", " + line.plainText
     Accessible.selectable: true
     Accessible.selected: root.selected
     Accessible.onPressAction: root.opened()
@@ -41,14 +43,13 @@ FocusScope {
         color: root.selected ? DesktopTheme.color.selected : pointer.containsMouse ? DesktopTheme.color.hover : "transparent"
     }
 
-    DesktopText {
+    PlaceName {
         id: number
         x: 8
-        y: root.gap
-        anchors.baseline: root.stacked ? undefined : line.baseline
-        text: root.found.pageText
-        typeRole: DesktopTheme.text.monoSm
-        Accessible.ignored: true
+        y: root.gap + (root.stacked ? 0 : (line.lineHeight - height) / 2)
+        width: root.stacked ? root.width - 16 : implicitWidth
+        title: root.name
+        chapter: root.found.chapter || ""
     }
 
     MatchLine {

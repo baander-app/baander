@@ -11,12 +11,14 @@ namespace baander::client {
 
 /**
  * The media types to offer, in their order: podcasts and audiobooks only beside a library of them, and `ebooks`, which the
- * apps call Reading, beside one of publications. A library of the server cannot hold concerts, so they are not offered yet.
+ * apps call Reading, beside one of publications or books. A library of the server cannot hold concerts, so they are not offered yet.
  */
 Json offeredMediaTypes(const Json &libraries);
 
 /** Those of the offered media types that the account has a library of. */
 Json filledMediaTypes(const Json &libraries);
+/** What the account has to read: `issues` and `books`. Without a library of either it is issues, which then are none yet. */
+Json readingKinds(const Json &libraries);
 
 /**
  * The sections of a sidebar that nobody has changed, for `music`, `movies`, `tv`, `podcasts`, `audiobooks`,

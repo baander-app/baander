@@ -3,6 +3,7 @@
 #include "baander/client/admin/figures.h"
 #include "baander/client/base/text.h"
 #include "baander/client/library/audiobooks.h"
+#include "baander/client/library/books.h"
 #include "baander/client/library/movies.h"
 #include "baander/client/library/music.h"
 #include "baander/client/library/named_routes.h"
@@ -106,6 +107,26 @@ std::vector<SearchedList> audiobookSearch(const Json &parameters)
         list("books", "/api/audiobooks", "activity", describeAudiobook),
         list("authors", "/api/audiobooks/authors", "catalog", describeAudiobookGroup),
         list("series", "/api/audiobooks/series", "catalog", describeAudiobookGroup),
+    };
+}
+
+std::vector<SearchedList> bookSearch(const Json &parameters)
+{
+    const std::string words = searchedWords(parameters["q"].string());
+    const auto list = [&](const char *name, const char *path, const char *family, void (*describe)(Json &)) -> SearchedList {
+        return {name, {
+            .path = words.empty() ? "" : path,
+            .parameters = Json::object({{"q", words}, {"limit", parameters[name].integer(12)}}),
+            .families = {family},
+            .describeRow = describe,
+            .failure = "Books could not be searched.",
+        }};
+    };
+    return {
+        // The books have the member's place. A change of the catalog reaches this family too.
+        list("books", "/api/books", "activity", describeBook),
+        list("authors", "/api/books/authors", "catalog", describeBookGroup),
+        list("series", "/api/books/series", "catalog", describeBookGroup),
     };
 }
 

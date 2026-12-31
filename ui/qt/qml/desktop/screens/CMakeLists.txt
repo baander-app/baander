@@ -1,5 +1,5 @@
-set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml media/SystemDates.qml
-    reading/ReadingRoutes.qml reading/PageMarks.qml reading/PagePaper.qml reading/ReadingTitles.qml audiobooks/AudiobookRoutes.qml podcasts/PodcastRoutes.qml
+set_source_files_properties(music/MusicSongActions.qml reading/IssueDownloads.qml books/BookDownloads.qml media/SystemDates.qml
+    reading/ReadingRoutes.qml reading/PageMarks.qml reading/PagePaper.qml reading/ReadingTitles.qml books/BookRoutes.qml audiobooks/AudiobookRoutes.qml podcasts/PodcastRoutes.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_library(desktop_screens STATIC)
@@ -177,15 +177,36 @@ qt_add_qml_module(desktop_screens
         audiobooks/AudiobookSearchResults.qml
         audiobooks/AudiobooksHomePage.qml
         audiobooks/AudiobooksPage.qml
+        books/BookActions.qml
+        books/BookCard.qml
+        books/BookChapterRow.qml
+        books/BookContents.qml
+        books/BookCorrections.qml
+        books/BookDetails.qml
+        books/BookDownloads.qml
+        books/BookGroupCard.qml
+        books/BookGroupPage.qml
+        books/BookGroupsPage.qml
+        books/BookNote.qml
+        books/BookPage.qml
+        books/BookPlaceBar.qml
+        books/BookReaderPage.qml
+        books/BookRoutes.qml
+        books/BookSearchResults.qml
+        books/BookShelf.qml
+        books/BookViewMenu.qml
+        books/BooksPage.qml
+        books/PassageSearchResults.qml
         concerts/ConcertsHomePage.qml
         reading/BookmarkSign.qml
         reading/ColorSign.qml
+        reading/FileDownloads.qml
+        reading/FoundInFiles.qml
         reading/FoundPage.qml
         reading/HighlightBar.qml
         reading/IssueActions.qml
         reading/IssueCard.qml
         reading/IssueCorrections.qml
-        reading/IssueCover.qml
         reading/IssueDetails.qml
         reading/IssueDownloads.qml
         reading/IssueReaderPage.qml
@@ -200,11 +221,15 @@ qt_add_qml_module(desktop_screens
         reading/PageOverview.qml
         reading/PagePaper.qml
         reading/PageSearchResults.qml
+        reading/PlaceName.qml
+        reading/PrintedCover.qml
         reading/PublicationCard.qml
         reading/PublicationMenu.qml
         reading/ReadAllDialog.qml
         reading/ReaderChooser.qml
+        reading/ReaderFrame.qml
         reading/ReaderImage.qml
+        reading/ReaderOffer.qml
         reading/ReaderPanel.qml
         reading/ReaderPicture.qml
         reading/ReaderSearch.qml
@@ -214,6 +239,7 @@ qt_add_qml_module(desktop_screens
         reading/ReaderWords.qml
         reading/ReadingCard.qml
         reading/ReadingHomePage.qml
+        reading/ReadingKinds.qml
         reading/ReadingMarksPage.qml
         reading/ReadingRoutes.qml
         reading/ReadingSearchResults.qml
@@ -221,6 +247,8 @@ qt_add_qml_module(desktop_screens
         reading/ReadingTitles.qml
         reading/ReadingTitlesPage.qml
         reading/SelectionHandle.qml
+        reading/UnfinishedCard.qml
+        reading/ViewMenu.qml
         PeoplePage.qml
         PersonDetailPage.qml
         SearchPage.qml
@@ -322,6 +350,7 @@ qt_add_qml_module(desktop_screens
         admin/library/VideoMatchDialog.qml
         admin/library/VideoMatchReviewSection.qml
         admin/library/AudiobookReviewSection.qml
+        admin/library/BookReviewSection.qml
         admin/library/PodcastReviewSection.qml
         admin/library/ReadingReviewSection.qml
         admin/library/ReviewSection.qml

@@ -35,6 +35,8 @@ Item {
 
     /** Those with something to show. */
     readonly property var mediaTypes: typesRead.value ? typesRead.value.types : []
+    /** Of the media type Reading, whether there are `issues` and `books`. */
+    readonly property var readingKinds: typesRead.value && typesRead.value.reading ? typesRead.value.reading : ({ issues: true, books: false })
     readonly property var mediaIcons: ({
         music: "music", movies: "movies", tv: "tv",
         podcasts: "podcasts", audiobooks: "audiobook", concerts: "concerts", ebooks: "ebooks"
@@ -124,6 +126,7 @@ Item {
         id: typesRead
         client: root.client
         name: "library.mediaTypes"
+        parameters: ({ reading: true })
         active: root.visible
     }
 

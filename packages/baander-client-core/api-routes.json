@@ -8030,6 +8030,540 @@
           "meta.total"
         ]
       }
+    },
+    {
+      "method": "get",
+      "path": "/api/books",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.authors",
+          "data.series",
+          "data.seriesNumber",
+          "data.year",
+          "data.publisher",
+          "data.language",
+          "data.coverUrl",
+          "data.state",
+          "data.loved",
+          "data.reading.progress",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/authors",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.name",
+          "data.bookCount",
+          "data.coverUrl",
+          "data.authors",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/series",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.name",
+          "data.bookCount",
+          "data.coverUrl",
+          "data.authors",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/search",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.book.publicId",
+          "data.book.title",
+          "data.book.authors",
+          "data.book.series",
+          "data.book.seriesNumber",
+          "data.book.year",
+          "data.book.publisher",
+          "data.book.language",
+          "data.book.coverUrl",
+          "data.book.state",
+          "data.book.loved",
+          "data.book.reading.progress",
+          "data.book.reading.readAt",
+          "data.book.libraryPublicId",
+          "data.passageCount",
+          "data.finds.section",
+          "data.finds.words",
+          "data.finds.chapter",
+          "data.finds.progress",
+          "data.finds.line.text",
+          "data.finds.line.match",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.authors",
+          "data.series",
+          "data.seriesNumber",
+          "data.year",
+          "data.publisher",
+          "data.language",
+          "data.coverUrl",
+          "data.state",
+          "data.loved",
+          "data.reading.progress",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "data.reading.place.section",
+          "data.reading.place.character",
+          "data.description",
+          "data.rightToLeft",
+          "data.revision",
+          "data.sections.length",
+          "data.sections.linear",
+          "data.sections.size",
+          "data.sections.side",
+          "data.chapters.title",
+          "data.chapters.depth",
+          "data.chapters.place.section",
+          "data.chapters.place.character",
+          "data.canDownload"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/{publicId}/file",
+      "request": [],
+      "responses": {
+        "200": [],
+        "403": [],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/{publicId}/files",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.url",
+          "data.expiresAt",
+          "data.revision"
+        ],
+        "404": [],
+        "409": [
+          "error.message"
+        ],
+        "502": [
+          "error.message"
+        ],
+        "503": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/{publicId}/search",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.section",
+          "data.words",
+          "data.chapter",
+          "data.progress",
+          "data.line.text",
+          "data.line.match",
+          "meta.last_page",
+          "meta.total"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/books/{publicId}/position",
+      "request": [
+        "section",
+        "character",
+        "end.section",
+        "end.character",
+        "revision",
+        "observedAt"
+      ],
+      "responses": {
+        "200": [
+          "data.progress",
+          "data.readAt",
+          "data.place.section",
+          "data.place.character"
+        ],
+        "404": [],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/books/{publicId}/read",
+      "request": [
+        "read"
+      ],
+      "responses": {
+        "200": [
+          "data.progress",
+          "data.readAt",
+          "data.place.section",
+          "data.place.character"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/books/{publicId}/marks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.section",
+          "data.start",
+          "data.end",
+          "data.text",
+          "data.color",
+          "data.note",
+          "data.chapter",
+          "data.progress"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/books/{publicId}/bookmarks/{section}/{character}",
+      "request": [
+        "note",
+        "revision"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.section",
+          "data.start",
+          "data.end",
+          "data.text",
+          "data.color",
+          "data.note",
+          "data.chapter",
+          "data.progress"
+        ],
+        "404": [],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/books/{publicId}/highlights",
+      "request": [
+        "section",
+        "start",
+        "end",
+        "color",
+        "note",
+        "revision"
+      ],
+      "responses": {
+        "201": [
+          "data.publicId",
+          "data.kind",
+          "data.section",
+          "data.start",
+          "data.end",
+          "data.text",
+          "data.color",
+          "data.note",
+          "data.chapter",
+          "data.progress"
+        ],
+        "409": [
+          "error.message"
+        ],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/books/marks/{publicId}",
+      "request": [
+        "note",
+        "color"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.section",
+          "data.start",
+          "data.end",
+          "data.text",
+          "data.color",
+          "data.note",
+          "data.chapter",
+          "data.progress"
+        ],
+        "404": [],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/books/marks/{publicId}",
+      "request": [],
+      "responses": {
+        "204": []
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/book-marks",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.kind",
+          "data.section",
+          "data.start",
+          "data.end",
+          "data.text",
+          "data.color",
+          "data.note",
+          "data.chapter",
+          "data.progress",
+          "data.book.publicId",
+          "data.book.title",
+          "data.book.authors",
+          "data.book.series",
+          "data.book.seriesNumber",
+          "data.book.year",
+          "data.book.publisher",
+          "data.book.language",
+          "data.book.coverUrl",
+          "data.book.state",
+          "data.book.loved",
+          "data.book.reading.progress",
+          "data.book.reading.readAt",
+          "data.book.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/user/continue-reading/books",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.authors",
+          "data.series",
+          "data.seriesNumber",
+          "data.year",
+          "data.publisher",
+          "data.language",
+          "data.coverUrl",
+          "data.state",
+          "data.loved",
+          "data.reading.progress",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "put",
+      "path": "/api/user/books/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.favorited"
+        ]
+      }
+    },
+    {
+      "method": "delete",
+      "path": "/api/user/books/loved/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.favorited"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/books/review",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.book.publicId",
+          "data.book.title",
+          "data.book.authors",
+          "data.book.series",
+          "data.book.seriesNumber",
+          "data.book.year",
+          "data.book.publisher",
+          "data.book.language",
+          "data.book.coverUrl",
+          "data.book.state",
+          "data.book.loved",
+          "data.book.reading.progress",
+          "data.book.reading.readAt",
+          "data.book.libraryPublicId",
+          "data.file.publicId",
+          "data.file.path",
+          "data.reason",
+          "data.other.publicId",
+          "data.other.title",
+          "data.other.authors",
+          "data.other.series",
+          "data.other.seriesNumber",
+          "data.other.year",
+          "data.other.publisher",
+          "data.other.language",
+          "data.other.coverUrl",
+          "data.other.state",
+          "data.other.loved",
+          "data.other.reading.progress",
+          "data.other.reading.readAt",
+          "data.other.libraryPublicId",
+          "meta.last_page",
+          "meta.total"
+        ]
+      }
+    },
+    {
+      "method": "get",
+      "path": "/api/admin/books/{publicId}",
+      "request": [],
+      "responses": {
+        "200": [
+          "data.publicId",
+          "data.title",
+          "data.authors",
+          "data.series",
+          "data.seriesNumber",
+          "data.year",
+          "data.publisher",
+          "data.language",
+          "data.coverUrl",
+          "data.state",
+          "data.loved",
+          "data.reading.progress",
+          "data.reading.readAt",
+          "data.libraryPublicId",
+          "data.description",
+          "data.files.publicId",
+          "data.files.path",
+          "data.files.size",
+          "data.files.state",
+          "data.files.characterCount",
+          "data.files.available"
+        ],
+        "404": []
+      }
+    },
+    {
+      "method": "patch",
+      "path": "/api/admin/books/{publicId}",
+      "request": [
+        "title",
+        "authors",
+        "series",
+        "seriesNumber"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId"
+        ],
+        "404": [],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/books/{publicId}/join",
+      "request": [
+        "book"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId"
+        ],
+        "404": [],
+        "422": [
+          "error.message"
+        ]
+      }
+    },
+    {
+      "method": "post",
+      "path": "/api/admin/books/{publicId}/separate",
+      "request": [
+        "file"
+      ],
+      "responses": {
+        "200": [
+          "data.publicId"
+        ],
+        "404": [],
+        "422": [
+          "error.message"
+        ]
+      }
     }
   ]
 }

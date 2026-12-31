@@ -3,11 +3,13 @@ import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The bookmarks and highlights of the open issue in the order of its pages. */
+/** The bookmarks and highlights of the open issue or book in the order of its pages. */
 FocusScope {
     id: root
     property var client: null
     property string issueId: ""
+    /** The book whose marks they are, in the place of an issue. */
+    property string bookId: ""
 
     readonly property alias read: marksRead
     readonly property alias list: list
@@ -15,7 +17,8 @@ FocusScope {
     readonly property alias stateView: stateView
     readonly property alias menu: markMenu.menu
 
-    signal pageChosen(int page)
+    /** `mark` as the client core describes it, which names the place to open. */
+    signal chosen(var mark)
 
     /** Whether the first mark gets the keys as soon as it is there. */
     property bool awaited: false
@@ -31,8 +34,8 @@ FocusScope {
     ClientRead {
         id: marksRead
         client: root.client
-        name: root.issueId.length > 0 ? "reading.marks" : ""
-        parameters: ({ issueId: root.issueId })
+        name: root.bookId.length > 0 ? "books.marks" : root.issueId.length > 0 ? "reading.marks" : ""
+        parameters: root.bookId.length > 0 ? { bookId: root.bookId } : { issueId: root.issueId }
     }
 
     MediaStateView {
@@ -88,7 +91,7 @@ FocusScope {
         delegate: MarkRow {
             width: ListView.view.width
             mark: JSON.parse(model.json)
-            onOpened: root.pageChosen(mark.openPage)
+            onOpened: root.chosen(mark)
             onMenuRequested: (source, x, y) => markMenu.show(mark, source, x, y)
         }
     }
@@ -100,6 +103,6 @@ FocusScope {
 
     MarkMenu {
         id: markMenu
-        onOpened: mark => root.pageChosen(mark.openPage)
+        onOpened: mark => root.chosen(mark)
     }
 }

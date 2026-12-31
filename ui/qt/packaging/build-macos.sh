@@ -173,8 +173,22 @@ trap cleanup EXIT
 app="$work_dir/Bånder.app"
 ditto "$app_source" "$app"
 
-# Deploy the linked Qt frameworks, plugins and QML runtime into the bundle.
-"$macdeployqt_tool" "$app" -always-overwrite -qmldir="$repo_root/ui/qt/qml"
+# The browser view for books stands beside the bundle in a build. The app loads it with the first book.
+book_source="$(dirname "$app_source")/baander-book-view.dylib"
+[ -f "$book_source" ] || fail "no browser view for books at $book_source; build the target book_view_module"
+book_module="$app/Contents/PlugIns/baander/baander-book-view.dylib"
+mkdir -p "$(dirname "$book_module")"
+ditto "$book_source" "$book_module"
+
+# Deploy the linked Qt frameworks, plugins and QML runtime into the bundle, with Qt WebEngine for the view of books.
+"$macdeployqt_tool" "$app" -always-overwrite -executable="$book_module" \
+    -qmldir="$repo_root/ui/qt/qml" -qmldir="$repo_root/ui/qt/src/books"
+
+web_engine="$app/Contents/Frameworks/QtWebEngineCore.framework"
+web_process=$(find "$web_engine" -type d -name 'QtWebEngineProcess.app' -print -quit 2>/dev/null || true)
+[ -n "$web_process" ] || fail "macdeployqt did not copy QtWebEngineProcess"
+web_entitlements="$web_process/Contents/Resources/QtWebEngineProcess.entitlements"
+[ -f "$web_entitlements" ] || fail "QtWebEngineProcess has no entitlements at $web_entitlements"
 
 qt_frameworks="$app/Contents/Frameworks"
 media_dest="$qt_frameworks/qt-media/lib"
@@ -256,6 +270,8 @@ rewrite_media_dependencies "$app_executable"
 add_rpath_if_missing "$app_executable" "@executable_path/../Frameworks/qt-media/lib"
 add_rpath_if_missing "$app_executable" "@executable_path/../Frameworks"
 remove_build_rpaths "$app_executable"
+add_rpath_if_missing "$book_module" "@executable_path/../Frameworks"
+remove_build_rpaths "$book_module"
 
 if otool -L "$app_executable" | grep -Fq "$media_prefix"; then
     fail "the app executable still references the build media prefix"
@@ -280,12 +296,20 @@ cp "$repo_root/packages/baander-client-core/third_party/nlohmann/LICENSE.MIT" "$
 cp "$repo_root/packages/baander-client-core/third_party/qrcodegen/NOTICE.md" "$licenses_dir/qrcodegen-NOTICE.md"
 cp "$provenance" "$licenses_dir/qt-media-provenance.txt"
 
+sign_options=(--force)
 if [ -n "$sign_identity" ]; then
-    codesign --force --deep --options runtime --timestamp --sign "$sign_identity" "$app"
+    sign_options+=(--options runtime --timestamp --sign "$sign_identity")
 else
     echo "build-macos.sh: no signing identity; using an ad-hoc signature" >&2
-    codesign --force --deep --sign - "$app"
+    sign_options+=(--sign -)
 fi
+codesign "${sign_options[@]}" --deep "$app"
+# The process of the browser view makes code at run time, which the hardened runtime allows with Qt's entitlements alone. The
+# signatures around it count its own, so they follow from the inside out.
+codesign "${sign_options[@]}" --entitlements "$web_entitlements" "$web_process"
+codesign "${sign_options[@]}" "$web_engine"
+codesign "${sign_options[@]}" "$app"
+codesign --verify --deep --strict "$app"
 
 dmg="$output_dir/baander-${version}-macos-${arch}.dmg"
 stage_dir="$work_dir/dmg"

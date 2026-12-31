@@ -63,7 +63,7 @@ FocusScope {
     readonly property alias tvModeDialog: tvModeDialog
     readonly property alias pageNote: pageNote
     readonly property alias readAllDialog: readAllDialog
-    /** The page has the whole screen, as an open issue can. */
+    /** The page has the whole screen, as an open issue or book can. */
     readonly property bool pageFillsWindow: routeView.currentScreen !== null && routeView.currentScreen.fillsWindow === true
     /** The page has the room of the player bar as well, and steers what plays itself. */
     readonly property bool pageTakesPlayer: root.pageFillsWindow
@@ -87,6 +87,12 @@ FocusScope {
 
     Binding {
         target: IssueDownloads
+        property: "client"
+        value: root.client
+    }
+
+    Binding {
+        target: BookDownloads
         property: "client"
         value: root.client
     }
@@ -184,7 +190,7 @@ FocusScope {
     Keys.onPressed: event => {
         const focused = root.Window.activeFocusItem;
         const page = routeView.currentScreen;
-        // An open issue keeps its keys when a press on the player has taken the focus out of it.
+        // An open issue or book keeps its keys when a press on the player has taken the focus out of it.
         const isElsewhere = root.covered || focused instanceof TextInput || focused instanceof TextEdit;
         event.accepted = !isElsewhere && page !== null && typeof page.takesKey === "function" && page.takesKey(event, root.panelHasFocus());
         if (event.accepted) return;
@@ -500,7 +506,7 @@ FocusScope {
         enabled: root.enabled
         onActivated: root.toggleContextPanel()
     }
-    // Qt's own sequences for it have Backspace on some desktops, which an open issue takes for itself.
+    // Qt's own sequences for it have Backspace on some desktops, which an open issue or book takes for itself.
     Shortcut {
         sequences: ["Alt+Left", "Back"]
         enabled: root.enabled && !root.covered
@@ -744,7 +750,8 @@ FocusScope {
         objectName: "desktopSpotlight"
         client: root.client
         controller: root.controller
-        offersReading: sidebar.model.mediaTypes.includes("ebooks")
+        offersReading: sidebar.model.mediaTypes.includes("ebooks") && sidebar.model.readingKinds.issues
+        offersBooks: sidebar.model.mediaTypes.includes("ebooks") && sidebar.model.readingKinds.books
         offersAudiobooks: sidebar.model.mediaTypes.includes("audiobooks")
         offersPodcasts: sidebar.model.mediaTypes.includes("podcasts")
         onNavigateRequested: path => root.navigate(path)
@@ -759,7 +766,7 @@ FocusScope {
     Connections {
         target: routeView
         function onCurrentMatchChanged() {
-            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue", "audiobooks.book": "audiobook",
+            const kinds = { "music.album": "album", "music.artist": "artist", "music.song": "song", "movies.movie": "movie", "reading.issue": "issue", "books.book": "book", "books.reader": "book", "audiobooks.book": "audiobook",
                 "podcasts.show": "podcastShow", "podcasts.episode": "podcastEpisode" };
             const match = routeView.currentMatch;
             if (kinds[match.name]) root.followItem(kinds[match.name], match.params.publicId);

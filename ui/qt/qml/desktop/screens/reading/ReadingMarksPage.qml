@@ -2,7 +2,10 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The member's bookmarks and highlights in all issues, the newest change first, with a filter and pages. The route has the words and the page. */
+/**
+ * The member's bookmarks and highlights, the newest change first, with a filter and pages. Those in books have a tab of their
+ * own when there are issues to read as well. The route has the tab, the words and the page.
+ */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -14,6 +17,9 @@ FocusScope {
     property bool selfNavigating: false
     property string title: "Bookmarks"
     property string queryText: ""
+    /** The tab that the route asks for. */
+    property string askedTab: "issues"
+    readonly property string tab: !kinds.books ? "issues" : !kinds.issues ? "books" : root.askedTab
 
     readonly property alias marks: marksRead
     readonly property alias rows: rows
@@ -22,6 +28,7 @@ FocusScope {
     readonly property alias message: message
     readonly property alias filterField: filterField
     readonly property alias pager: pager
+    readonly property alias tabs: tabs
 
     focus: false
     anchors.fill: parent
@@ -31,6 +38,7 @@ FocusScope {
     function readRoute() {
         const query = root.router ? root.router.query : {};
         root.queryText = query.q || "";
+        root.askedTab = query.in === "books" ? "books" : "issues";
         filterField.text = root.queryText;
         marksRead.page = Math.max(1, Math.floor(Number(query.page)) || 1);
     }
@@ -41,20 +49,32 @@ FocusScope {
         marksRead.page = page;
         root.selfNavigating = true;
         try {
-            root.router.navigate(ReadingRoutes.bookmarksWith(root.queryText, page));
+            root.router.navigate(ReadingRoutes.bookmarksWith(root.queryText, page, kinds.issues && root.tab === "books"));
         } finally {
             root.selfNavigating = false;
         }
     }
 
-    function openMark(mark) { root.router.navigate(ReadingRoutes.issuePage(mark.issueId, mark.openPage)); }
+    function showTab(tab) {
+        root.askedTab = tab;
+        root.show(1);
+    }
+
+    function openMark(mark) {
+        root.router.navigate(mark.bookId ? BookRoutes.readerAt(mark.bookId, mark.place) : ReadingRoutes.issuePage(mark.issueId, mark.openPage));
+    }
 
     Component.onCompleted: root.readRoute()
+
+    ReadingKinds {
+        id: kinds
+        client: root.client
+    }
 
     ClientRead {
         id: marksRead
         client: root.client
-        name: "reading.allMarks"
+        name: root.tab === "books" ? "books.allMarks" : "reading.allMarks"
         parameters: ({ q: root.queryText, dates: SystemDates.words })
     }
 
@@ -100,6 +120,21 @@ FocusScope {
                 }
             }
 
+            DesktopTabs {
+                id: tabs
+                objectName: "readingMarksTabs"
+                visible: kinds.issues && kinds.books
+                Accessible.name: "Where the bookmarks are"
+                model: [{ key: "issues", label: "Issues" }, { key: "books", label: "Books" }]
+                onTabSelected: key => root.showTab(key)
+
+                Binding {
+                    target: tabs
+                    property: "currentKey"
+                    value: root.tab
+                }
+            }
+
             MediaStateView {
                 id: stateView
                 width: parent.width
@@ -142,7 +177,7 @@ FocusScope {
                     delegate: MarkRow {
                         width: parent.width
                         mark: JSON.parse(model.json)
-                        namesIssue: true
+                        namesSource: true
                         positionKey: "mark:" + model.key
                         onOpened: root.openMark(mark)
                         onMenuRequested: (source, x, y) => markMenu.show(mark, source, x, y)

@@ -207,6 +207,8 @@ private slots:
         };
         constexpr int ready = 1;
         QTRY_COMPARE_WITH_TIMEOUT(pictureOf(0), ready, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(pictureOf(14), ready, 5000);
+        // Time for the covers that it should not ask for.
         QTest::qWait(100);
         QCOMPARE(readers, QSet<QByteArray>{"DPoP access-a"});
         // The tiles are 240 pixels wide, and the window shows less than three rows of four. The first covers were on the home page.

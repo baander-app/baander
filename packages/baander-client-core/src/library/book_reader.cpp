@@ -1,0 +1,694 @@
+#include "baander/client/library/book_reader.h"
+
+#include "baander/client/api/fetch.h"
+#include "baander/client/base/text.h"
+#include "baander/client/base/url.h"
+#include "baander/client/library/books.h"
+#include "baander/client/library/media_facts.h"
+#include "baander/client/library/member_marks.h"
+
+#include <algorithm>
+#include <array>
+#include <utility>
+
+namespace baander::client {
+
+namespace {
+
+constexpr const char *kNotLoaded = "The book could not be loaded.";
+constexpr const char *kNotPrepared = "The book could not be prepared for reading.";
+/** The controls of the reader go away after this time without input. */
+constexpr milliseconds kControlsRest{3000};
+constexpr const char *kChanged = "This book has changed, so it was loaded again.";
+/** The book and its files are read anew when a scan has changed the text between the two answers. */
+constexpr int kMismatches = 3;
+
+using Name = std::pair<std::string_view, const char *>;
+/** The keys that the pages take, by their names here and in the DOM. */
+constexpr auto kKeys = std::to_array<Name>({
+    {"right", "ArrowRight"}, {"left", "ArrowLeft"}, {"down", "ArrowDown"}, {"up", "ArrowUp"}, {"home", "Home"}, {"end", "End"},
+    {"pageDown", "PageDown"}, {"pageUp", "PageUp"}, {"enter", "Enter"},
+});
+/** Those that select too. */
+constexpr std::size_t kMovingKeys = 6;
+constexpr auto kSizeKeys = std::to_array<std::pair<std::string_view, int>>({{"zoomIn", 1}, {"zoomOut", -1}, {"zoomReset", 0}});
+
+Json engineSections(const Json &sections)
+{
+    Json list = Json::array();
+    int number = 0;
+    for (const Json &section : sections.items()) {
+        const Json &size = section["size"];
+        list.append(Json::object({
+            {"number", ++number},
+            {"length", section["length"]},
+            {"linear", section["linear"].boolean(true)},
+            {"fixedSize", size.isArray() ? Json::object({{"width", size.at(0)}, {"height", size.at(1)}}) : Json()},
+            {"side", section["side"]},
+        }));
+    }
+    return list;
+}
+
+Json engineChapters(const Json &chapters)
+{
+    Json list = Json::array();
+    for (const Json &chapter : chapters.items()) list.append(Json::object({{"title", chapter["title"]}, {"place", chapter["place"]}}));
+    return list;
+}
+
+/** What the question about a link out of the book says. A book can hold any address, and only those of the web and of mail are opened. */
+Json outsideLink(const std::string &address)
+{
+    const auto url = Url::parse(address);
+    if (!url || (!url->isHttp() && url->scheme() != "mailto")) return {};
+    std::string name = url->isHttp() ? url->host() : url->path();
+    if (url->isHttp() && url->port()) name += ':' + std::to_string(*url->port());
+    return Json::object({{"title", "Open " + name + " in the browser?"}, {"name", name}, {"address", url->text()}, {"confirm", "Open"}});
+}
+
+} // namespace
+
+BookReader::BookReader(Loop &loop, ApiClient &api, ReadingPositions &positions, BookViews &views, std::shared_ptr<BookMarks> marks, Opening opening)
+    : loop_(loop)
+    , api_(api)
+    , positions_(positions)
+    , views_(views)
+    , marks_(std::move(marks))
+    , bookId_(marks_->bookId())
+    , opening_(std::move(opening))
+    , files_(loop, api, bookId_)
+    , finds_(loop, api, bookId_)
+{
+    scope_.connect(files_.changed, [this] { filesChanged(); });
+    scope_.connect(marks_->changed, [this] {
+        // A highlight that was removed, here or on another device, takes its bar along.
+        if (!pressed_.empty() && marks_->find(pressed_).isNull()) closeBar();
+        tellMarks();
+        sightChanged();
+        changed();
+    });
+    scope_.connect(views_.changed, [this] {
+        tellLook();
+        changed();
+    });
+    scope_.connect(positions_.outdated, [this](const std::string &path) {
+        if (path == positionPath()) readChanged();
+    });
+    scope_.connect(finds_.changed, [this] {
+        tellFinds();
+        sayFinds();
+        sightChanged();
+        changed();
+    });
+    read();
+    setShown(true);
+}
+
+BookReader::~BookReader()
+{
+    positions_.leave();
+}
+
+void BookReader::read()
+{
+    reading_ = true;
+    failure_.reset();
+    api_.send(getRequest("/api/books/" + percentEncoded(bookId_)), scope_.callback([this](const ApiAnswer &answer) { opened(answer); }));
+}
+
+void BookReader::retry()
+{
+    if (reading_ || (isOpen() && !failure_)) return;
+    // The book itself can fail when it is read anew, with its files there.
+    if (isReadable() && !failure_) return files_.open();
+    read();
+    changed();
+}
+
+void BookReader::opened(const ApiAnswer &answer)
+{
+    reading_ = false;
+    if (!answer.ok()) {
+        failure_ = withFallback(failureOf(answer, loop_.wallNow()), kNotLoaded);
+        if (failure_->status == 404) failure_->message = "This book is not in your libraries.";
+        return changed();
+    }
+    book_ = answer.json()["data"];
+    describeBook(book_);
+    outline_ = BookOutline(book_);
+    shownBook_ = book_;
+    for (const char *member : {"sections", "chapters", "description"}) shownBook_.remove(member);
+    isShowing_ = false;
+    sight_.reset();
+    jumps_.clear();
+    marks_->setRevision(book_["revision"].string());
+    contentsChanged();
+    if (!isReadable()) return changed();
+    if (finds_.words().empty()) finds_.find(opening_.searched);
+    if (files_.state() == BookFiles::State::Open) return filesChanged();
+    files_.open();
+}
+
+void BookReader::readChanged()
+{
+    if (reading_) return;
+    notice_.say(kChanged);
+    isShowing_ = false;
+    // The places of a link and of the finds are those of the text before.
+    opening_ = {.place = {}, .searched = finds_.words(), .address = std::move(opening_.address), .simpleFont = std::move(opening_.simpleFont)};
+    finds_.find({});
+    selected_.reset();
+    note_ = {};
+    closeBar();
+    mismatches_ = 0;
+    marks_->retry();
+    files_.open();
+    read();
+    changed();
+}
+
+BookMarks::Report BookReader::noticing(BookMarks::Report report)
+{
+    auto isChanged = scope_.callback([this] { readChanged(); });
+    return [isChanged, report = std::move(report)](std::expected<Json, Failure> outcome) mutable {
+        const bool hasOtherText = !outcome && hasChanged(outcome.error());
+        if (hasOtherText) outcome.error().message = std::string(kChanged) + " Try once more.";
+        report(std::move(outcome));
+        if (hasOtherText) isChanged();
+    };
+}
+
+bool BookReader::isReadable() const
+{
+    return book_["isReadable"].boolean() && !outline_.empty();
+}
+
+void BookReader::filesChanged()
+{
+    if (files_.state() == BookFiles::State::Open && !reading_) {
+        // The text has changed between the two answers, and with it every place.
+        if (files_.revision() != book_["revision"].string() && ++mismatches_ < kMismatches) read();
+        else if (isListening_ && !isShowing_) tellOpen();
+    }
+    changed();
+}
+
+void BookReader::setShown(bool shown)
+{
+    marksShown_ = shown ? marks_->show() : Connection();
+    if (!shown) positions_.leave();
+}
+
+Json BookReader::takeCommands()
+{
+    isOpenTaken_ = isShowing_;
+    return Json(std::exchange(commands_, {}));
+}
+
+void BookReader::tell(Json command)
+{
+    // A book that is not open yet has its marks and its look along when it opens.
+    if (!isShowing_) return;
+    commands_.push_back(std::move(command));
+    ++told_;
+    changed();
+}
+
+void BookReader::tellOpen()
+{
+    const Json place = book_["reading"]["place"];
+    toldMarks_ = marks_->drawn();
+    toldFinds_ = {};
+    commands_.clear();
+    isShowing_ = true;
+    isOpenTaken_ = false;
+    hasBegun_ = false;
+    tell(Json::object({
+        {"type", "open"},
+        {"files", opening_.address + filesFolder()},
+        {"title", book_["title"]},
+        {"language", book_["language"]},
+        {"rightToLeft", book_["rightToLeft"].boolean()},
+        {"sections", engineSections(book_["sections"])},
+        {"chapters", engineChapters(book_["chapters"])},
+        {"look", engineLook(views_.chosen(), opening_.simpleFont, still_)},
+        {"marks", toldMarks_},
+        // A view that had to begin anew shows the pages that were in sight.
+        {"at", sight_ ? toJson(sight_->start) : opening_.place ? toJson(*opening_.place) : place.isNull() ? Json("start") : place},
+    }));
+    tellFinds();
+}
+
+void BookReader::tellMarks()
+{
+    Json marks = marks_->drawn();
+    if (!isShowing_ || marks == toldMarks_) return;
+    toldMarks_ = std::move(marks);
+    tell(Json::object({{"type", "marks"}, {"marks", toldMarks_}}));
+}
+
+void BookReader::tellFinds()
+{
+    Json finds = finds_.drawn();
+    if (!isShowing_ || finds == toldFinds_ || (finds.empty() && toldFinds_.isNull())) return;
+    toldFinds_ = std::move(finds);
+    tell(Json::object({{"type", "finds"}, {"finds", toldFinds_}}));
+}
+
+void BookReader::tellLook()
+{
+    tell(Json::object({{"type", "look"}, {"look", engineLook(views_.chosen(), opening_.simpleFont, still_)}}));
+}
+
+void BookReader::setStill(Json still)
+{
+    if (still_ == still) return;
+    still_ = std::move(still);
+    tellLook();
+}
+
+Connection BookReader::fetch(const std::string &path, std::shared_ptr<HttpSink> sink, BookFiles::Answered answered)
+{
+    const std::string folder = filesFolder();
+    const std::string name = path.starts_with(folder) ? path.substr(folder.size()) : std::string();
+    if (files_.revision().empty() || !bookFileType(name)) {
+        ApiAnswer nothing;
+        nothing.status = 404;
+        answered(nothing);
+        return Connection();
+    }
+    return files_.fetch(name, std::move(sink), std::move(answered));
+}
+
+void BookReader::hear(const Json &event)
+{
+    const std::string type = event["type"].string();
+    // The engine begins with what becomes of a section. A jump on the way replaces the place by `open`, which then never comes.
+    if (type == "section" || (type == "place" && event["by"].string() == "open")) hasBegun_ = isOpenTaken_;
+    if (type != "ready" && !(isShowing_ && hasBegun_)) return;
+    if (type == "ready") {
+        isListening_ = true;
+        isShowing_ = false;
+        filesChanged();
+    } else if (type == "place") {
+        see(event);
+    } else if (type == "edge") {
+        if (event["side"].string() == "end") ++wakes_;
+    } else if (type == "tap") {
+        hearTap(event);
+    } else if (type == "selection") {
+        hearSelection(event["selected"]);
+    } else if (type == "cursor") {
+        hasCursor_ = true;
+        const std::int64_t count = event["selected"].integer();
+        spoken_.say(event["word"].string() + (count == 0 ? std::string() : ", " + countText(count, "word", "words") + " selected"));
+    } else if (type == "mark") {
+        note_ = {};
+        openHighlight(event["mark"].string());
+        pressedBox_ = event["box"];
+        if (event["hand"].string() == "keys") ++barAsked_;
+    } else if (type == "note") {
+        closeBar();
+        note_ = Json::object({{"title", std::string(trimmed("Note " + event["label"].string()))}, {"paragraphs", event["content"]}, {"box", event["box"]},
+                              {"place", event["to"]}, {"goText", "Go to the note"}});
+    } else if (type == "link") {
+        note_ = {};
+        hearLink(event["to"]);
+    } else if (type == "section") {
+        hearSection(event);
+    } else {
+        return;
+    }
+    changed();
+}
+
+void BookReader::see(const Json &event)
+{
+    const auto start = readBookPlace(event["start"]);
+    const auto end = readBookPlace(event["end"]);
+    if (!start || !end) return;
+    const std::string by = event["by"].string();
+    Sight sight{.start = *start, .end = *end, .shareStart = event["share"]["start"].number(), .shareEnd = event["share"]["end"].number(), .chapter = {}, .pages = {}};
+    if (const auto chapter = event["chapter"].maybeInteger()) sight.chapter = static_cast<std::size_t>(*chapter);
+    for (const Json &page : event["pages"].items()) {
+        sight.pages.push_back({.start = readBookPlace(page["start"]).value_or(*start), .end = readBookPlace(page["end"]).value_or(*end),
+                               .box = page["box"], .text = page["text"].string()});
+    }
+    const bool isOtherChapter = !sight_ || sight_->chapter != sight.chapter;
+    const bool wasAtEnd = sight_ && sight_->shareEnd >= 1;
+    // Another layout shows the same words, and can come while a jump is on its way.
+    const bool isMoved = by != "layout";
+    if (isMoved) {
+        const bool hasRead = by == "turn" || by == "scroll";
+        if (by == "jump" && !isReturning_ && sight_ && sight_->start != *start) jumps_.push_back(sight_->start);
+        isReturning_ = false;
+        hasTurned_ = hasTurned_ || hasRead;
+        hasCursor_ = false;
+        failedSection_ = 0;
+        // A look at the last page is no reason to call the book read, except when it opens there and has nowhere to turn.
+        const bool isWhole = by == "open" && !opening_.place && sight.shareEnd >= 1;
+        if (hasRead || isWhole) {
+            positions_.stand(positionPath(), Json::object({{"section", start->section}, {"character", start->character}, {"end", toJson(*end)},
+                                                           {"revision", book_["revision"]}}));
+        }
+        if (sight.shareEnd >= 1 && !wasAtEnd) ++wakes_;
+    }
+    sight_ = std::move(sight);
+    note_ = {};
+    closeBar();
+    if (isMoved) sayFinds();
+    if (isOtherChapter) contentsChanged();
+    sightChanged();
+}
+
+void BookReader::sayFinds()
+{
+    const int count = finds_.countIn([this](const BookPlace &place) { return isShown(place); });
+    if (count > 0) spoken_.say(countText(count, "find", "finds") + " on these pages");
+}
+
+void BookReader::hearSelection(const Json &selected)
+{
+    if (selected.isNull()) return selected_.reset();
+    const bool isAsked = selected["asked"].boolean();
+    if (isAsked && !(selected_ && selected_->isAsked)) ++barAsked_;
+    selected_ = Selected{
+        .passage = {.section = intOf(selected["section"]), .start = intOf(selected["start"]), .end = intOf(selected["end"]), .text = selected["text"].string()},
+        .box = selected["box"], .isSettled = selected["settled"].boolean(true), .isAsked = isAsked};
+    note_ = {};
+    closeBar();
+}
+
+void BookReader::hearTap(const Json &event)
+{
+    hasCursor_ = false;
+    // A press beside a note or an open highlight closes it and does nothing else.
+    if (!note_.isNull() || !pressed_.empty()) {
+        note_ = {};
+        return closeBar();
+    }
+    // A mouse brings the controls by moving.
+    if (event["hand"].string() != "finger") return;
+    const std::string zone = event["zone"].string();
+    if (zone == "middle" || views_.chosen().pages == BookPages::Scroll) ++taps_;
+    else turn((zone == "right") == book_["rightToLeft"].boolean() ? -1 : 1);
+}
+
+void BookReader::hearLink(const Json &to)
+{
+    const auto address = to["address"].maybeString();
+    if (!address) return go(to);
+    link_ = outsideLink(*address);
+    if (link_.isNull()) notice_.say("This link leads to nothing that a browser opens.");
+}
+
+void BookReader::hearSection(const Json &event)
+{
+    const int section = intOf(event["section"]);
+    if (event["state"].string() == "failed") failedSection_ = section;
+    else if (failedSection_ == section) failedSection_ = 0;
+}
+
+void BookReader::go(Json target)
+{
+    tell(Json::object({{"type", "go"}, {"to", std::move(target)}}));
+}
+
+void BookReader::turn(int step)
+{
+    tell(Json::object({{"type", "turn"}, {"by", step < 0 ? -1 : 1}}));
+}
+
+void BookReader::goTo(const BookPlace &place) { go(toJson(place)); }
+
+void BookReader::goToShare(double share) { go(Json::object({{"share", std::clamp(share, 0.0, 1.0)}})); }
+
+void BookReader::moveBy(double share)
+{
+    if (!sight_) return;
+    goToShare(share > 0 ? std::max(sight_->shareEnd, sight_->shareStart + share) : sight_->shareStart + share);
+}
+
+void BookReader::goBack()
+{
+    if (jumps_.empty()) return;
+    const BookPlace place = jumps_.back();
+    jumps_.pop_back();
+    isReturning_ = true;
+    goTo(place);
+}
+
+bool BookReader::press(std::string_view key, bool selects)
+{
+    if (key == "escape") {
+        if (!note_.isNull()) {
+            closeNote();
+        } else if (!pressed_.empty()) {
+            closeBar();
+            changed();
+        } else if (hasCursor_ && isShowing_) {
+            // The engine ends the selection first and leaves the cursor, for the next words.
+            if (!selected_) hasCursor_ = false;
+            tell(Json::object({{"type", "key"}, {"key", "Escape"}, {"shift", false}}));
+        } else if (selected_) {
+            clearSelection();
+        } else {
+            return false;
+        }
+        return true;
+    }
+    if (const auto size = std::ranges::find(kSizeKeys, key, &std::pair<std::string_view, int>::first); size != kSizeKeys.end()) {
+        if (!outline_.isFixed()) views_.choose(Json::object({{"size", nextBookSize(views_.chosen(), size->second)}}));
+        return true;
+    }
+    const auto known = std::ranges::find(kKeys, key, &Name::first);
+    if (known == kKeys.end() || (selects && known - kKeys.begin() >= static_cast<std::ptrdiff_t>(kMovingKeys))) return false;
+    tell(Json::object({{"type", "key"}, {"key", known->second}, {"shift", selects}}));
+    return true;
+}
+
+void BookReader::retrySections()
+{
+    failedSection_ = 0;
+    tell(Json::object({{"type", "retry"}}));
+}
+
+void BookReader::find(std::string_view words) { finds_.find(words); }
+
+void BookReader::openHighlight(const std::string &which)
+{
+    const std::string key(marks_->keyIn(which));
+    if (pressed_ == key) return;
+    pressed_ = key;
+    pressedBox_ = {};
+    tell(Json::object({{"type", "choose"}, {"mark", key.empty() ? Json() : Json(key)}}));
+}
+
+void BookReader::closeBar() { openHighlight({}); }
+
+void BookReader::clearSelection()
+{
+    if (selected_) tell(Json::object({{"type", "select"}, {"passage", nullptr}}));
+    selected_.reset();
+    closeBar();
+    changed();
+}
+
+std::string BookReader::selectedText() const
+{
+    return !pressed_.empty() ? marks_->find(pressed_)["text"].string() : selected_ ? selected_->passage.text : std::string();
+}
+
+void BookReader::highlight(const std::string &color, const std::string &note, BookMarks::Report report)
+{
+    if (!selected_) return report(refused("nothing_selected", "Select some words first."));
+    const BookPassage passage = selected_->passage;
+    if (const std::string problem = passageProblem(passage); !problem.empty()) return report(refused("passage_too_long", problem));
+    clearSelection();
+    auto ended = scope_.callback([this, passage, color, isColor = trimmed(note).empty()](bool isMade) {
+        if (!isMade) {
+            tell(Json::object({{"type", "select"},
+                               {"passage", Json::object({{"section", passage.section}, {"start", passage.start}, {"end", passage.end}})}}));
+        } else if (isColor) {
+            say("Highlighted in " + color);
+        }
+    });
+    marks_->addHighlight(passage, outline_.chapterTitle(passage.place()), outline_.shareOf(passage.place()), color, note,
+                         [ended, report = noticing(std::move(report))](std::expected<Json, Failure> outcome) mutable {
+        ended(outcome.has_value());
+        report(std::move(outcome));
+    });
+}
+
+bool BookReader::isShown(const BookPlace &place) const
+{
+    return sight_ && std::ranges::any_of(sight_->pages, [&place](const Page &page) { return page.holds(place); });
+}
+
+std::vector<std::string> BookReader::bookmarksInSight() const
+{
+    std::vector<std::string> keys;
+    for (const Json &mark : marks_->all()) {
+        if (isBookmark(mark) && isShown({.section = intOf(mark["section"]), .character = intOf(mark["start"])})) keys.push_back(mark["key"].string());
+    }
+    return keys;
+}
+
+void BookReader::switchBookmark(BookMarks::Report report)
+{
+    if (!sight_) return report(refused("not_possible", "No book is open."));
+    if (const auto inSight = bookmarksInSight(); !inSight.empty()) return marks_->remove(inSight, {}, std::move(report));
+    marks_->addBookmark(sight_->start, outline_.chapterTitle(sight_->start), outline_.shareOf(sight_->start), noticing(std::move(report)));
+}
+
+void BookReader::closeNote()
+{
+    note_ = {};
+    changed();
+}
+
+void BookReader::goToNote()
+{
+    const Json place = note_["place"];
+    if (place.isNull()) return;
+    note_ = {};
+    go(place);
+}
+
+void BookReader::closeLink()
+{
+    link_ = {};
+    changed();
+}
+
+void BookReader::say(std::string text)
+{
+    spoken_.say(std::move(text));
+    changed();
+}
+
+std::string BookReader::nameOfShare(double share) const
+{
+    return placeName(outline_.chapterTitle(outline_.placeAt(share)), std::clamp(share, 0.0, 1.0));
+}
+
+Json BookReader::contents() const
+{
+    Json rows = Json::array();
+    const Json place = book_["reading"]["place"];
+    const auto read = readBookPlace(place);
+    const auto current = sight_ ? sight_->chapter : read ? outline_.chapterAt(*read) : std::nullopt;
+    for (Json chapter : book_["chapters"].items()) {
+        const bool isCurrent = current && chapter["index"].integer() == static_cast<std::int64_t>(*current);
+        rows.append(chapter.set("current", isCurrent).set("key", asText(chapter["index"])));
+    }
+    const bool isLoading = book_.isNull();
+    const std::string message = !isLoading && rows.empty() ? "This book has no list of its chapters." : "";
+    return Json::object({
+        {"loading", isLoading}, {"message", message}, {"current", current ? Json(static_cast<std::int64_t>(*current)) : Json()}, {"rows", std::move(rows)}});
+}
+
+Json BookReader::searchState() const
+{
+    return finds_.state([this](const BookPlace &place) { return isShown(place); });
+}
+
+Json BookReader::selectionState() const
+{
+    Json state = Json::object({{"bookId", bookId_}});
+    if (!pressed_.empty() && !pressedBox_.isNull()) {
+        const Json mark = marks_->find(pressed_);
+        if (mark.isNull()) return {};
+        for (const char *member : {"key", "markId", "color", "note", "text"}) state.set(member, mark[member]);
+        return state.set("kind", "highlight").set("title", mark["title"]).set("box", pressedBox_).set("moving", false).set("problemText", "")
+            .set("noteLabel", mark["noteText"]).set("removable", true);
+    }
+    if (!selected_) return {};
+    for (const char *member : {"key", "markId", "color", "note"}) state.set(member, "");
+    return state.set("kind", "words").set("title", outline_.nameOf(selected_->passage.place())).set("text", selected_->passage.text).set("box", selected_->box)
+        .set("moving", !selected_->isSettled).set("problemText", passageProblem(selected_->passage)).set("noteLabel", "Note").set("removable", false);
+}
+
+Json BookReader::turnState(bool atRight) const
+{
+    const bool goesOn = atRight != book_["rightToLeft"].boolean();
+    return Json::object({
+        {"step", goesOn ? 1 : -1},
+        {"label", goesOn ? "Next page" : "Previous page"},
+        {"possible", sight_ && (goesOn ? sight_->shareEnd < 1 : sight_->shareStart > 0)},
+    });
+}
+
+Json BookReader::state() const
+{
+    const BookView &view = views_.chosen();
+    const auto status = [this] {
+        if (failure_ || (isReadable() && files_.state() == BookFiles::State::Failed)) return "failed";
+        if (book_.isNull()) return "opening";
+        if (!isReadable()) return "unreadable";
+        return isOpen() ? "reading" : "preparing";
+    }();
+    std::string message = failure_ ? failure_->message : std::string();
+    if (!failure_ && files_.failure()) message = withFallback(*files_.failure(), kNotPrepared).message;
+    if (status == std::string_view("unreadable")) message = book_["problemText"].maybeString().value_or("This book has no text.");
+    const auto said = [](const Message &one) { return Json::object({{"count", one.count}, {"text", one.text}}); };
+    Json state = Json::object({
+        {"status", status},
+        {"book", shownBook_},
+        {"busy", reading_ || files_.state() == BookFiles::State::Opening},
+        {"message", message},
+        {"mayRetry", failure_ ? failure_->status != 404 : status == std::string_view("failed")},
+        {"openingText", "Opening the book…"},
+        {"commands", told_},
+        {"viewChoices", bookViewChoices()},
+        {"viewHeadings", bookViewHeadings(view)},
+        {"sizeSteps", bookSizeSteps(view)},
+        {"fixed", outline_.isFixed()},
+        {"rightToLeft", book_["rightToLeft"].boolean()},
+        {"noteLimit", kLongestNote},
+        {"highlightColors", highlightColors()},
+        {"controlsRest", kControlsRest.count()},
+        {"taps", taps_},
+        {"wakes", wakes_},
+        {"barAsked", barAsked_},
+        {"spoken", said(spoken_)},
+        {"notice", said(notice_)},
+        {"turned", hasTurned_},
+        {"selection", selectionState()},
+        {"wordCursor", hasCursor_},
+        {"note", note_},
+        {"link", link_},
+        {"failedText", failedSection_ > 0 ? "This part of the book could not be loaded." : ""},
+    });
+    state.set("view", toJson(view));
+    const bool isMarked = !bookmarksInSight().empty();
+    state.set("bookmark", Json::object({{"set", isMarked}, {"label", isMarked ? "Remove the bookmark" : "Bookmark this page"}}));
+    state.set("returnLabel", jumps_.empty() ? std::string() : "Back to " + outline_.nameOf(jumps_.back()));
+    state.set("leftTurn", turnState(false));
+    state.set("rightTurn", turnState(true));
+    Json pages = Json::array();
+    if (sight_) {
+        const std::string chapter = outline_.chapterTitle(sight_->start);
+        state.set("chapterText", chapter);
+        state.set("shareText", percentText(sight_->shareEnd));
+        state.set("timeLeftText", outline_.timeLeftText(sight_->chapter, sight_->end));
+        state.set("placeText", placeName(chapter, outline_.shareOf(sight_->start)));
+        state.set("shownText", placeName(chapter, sight_->shareEnd) + (isMarked ? ", bookmarked" : ""));
+        state.set("share", sight_->shareStart);
+        double leftmost = sight_->pages.empty() ? 0 : sight_->pages.front().box["left"].number();
+        for (const Page &page : sight_->pages) leftmost = std::min(leftmost, page.box["left"].number());
+        for (const Page &page : sight_->pages) {
+            const bool hasBookmark = std::ranges::any_of(marks_->all(), [&page](const Json &mark) {
+                return isBookmark(mark) && page.holds({.section = intOf(mark["section"]), .character = intOf(mark["start"])});
+            });
+            Json drawn = page.box;
+            pages.append(drawn.set("text", page.text).set("bookmarked", hasBookmark)
+                             .set("ribbonAtLeft", sight_->pages.size() > 1 && page.box["left"].number() <= leftmost));
+        }
+    }
+    state.set("pages", std::move(pages));
+    return state;
+}
+
+} // namespace baander::client

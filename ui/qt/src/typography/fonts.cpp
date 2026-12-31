@@ -5,9 +5,12 @@
 #include <QFontDatabase>
 #include <QLibrary>
 
+#include <algorithm>
 #include <atomic>
+#include <iterator>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -40,6 +43,17 @@ constexpr BundledFont kEastAsian[] = {
     { "NotoSansJP.woff2", "Noto Sans JP" },
     { "NotoSansKR.woff2", "Noto Sans KR" },
 };
+
+/** Those of running text. */
+std::vector<BundledFont> textFonts()
+{
+    std::vector<BundledFont> fonts;
+    for (const std::span<const BundledFont> some : { std::span<const BundledFont>(kLatin), std::span<const BundledFont>(kSmallScripts),
+                                                     std::span<const BundledFont>(kEastAsian) }) {
+        std::ranges::copy_if(some, std::back_inserter(fonts), [](const BundledFont &font) { return !std::string_view(font.family).ends_with("Mono"); });
+    }
+    return fonts;
+}
 
 QString resourcePath(const QString &fileName)
 {
@@ -135,6 +149,24 @@ QStringList bundledFontFamilies()
         for (const BundledFont &font : fonts) families.append(QString::fromLatin1(font.family));
     }
     return families;
+}
+
+QByteArray bundledFontRules(const QByteArray &folder)
+{
+    QByteArray rules;
+    for (const BundledFont &font : textFonts()) {
+        rules += QByteArray("@font-face { font-family: \"") + font.family + "\"; src: url(\"" + folder + font.fileName
+            + "\") format(\"woff2\"); font-weight: 100 900 }\n";
+    }
+    return rules;
+}
+
+QString bundledTextFamilies()
+{
+    QStringList families;
+    for (const BundledFont &font : textFonts()) families.append(u'"' + QString::fromLatin1(font.family) + u'"');
+    families.append(QStringLiteral("sans-serif"));
+    return families.join(QStringLiteral(", "));
 }
 
 bool bundledFontResourceExists(const QString &fileName)

@@ -5,8 +5,8 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * Quick search over artists, albums and songs, and over podcasts, audiobooks, magazines, newspapers and comics for a member who
- * has some. An artist or album opens in the context panel; a song plays with the other playable results as the queue; all else
+ * Quick search over artists, albums and songs, and over podcasts, audiobooks, books, magazines, newspapers and comics for a member
+ * who has some. An artist or album opens in the context panel; a song plays with the other playable results as the queue; all else
  * opens its page.
  */
 DesktopPopup {
@@ -16,6 +16,8 @@ DesktopPopup {
     property var controller: null
     /** Whether the member has a library of magazines, newspapers or comics. */
     property bool offersReading: false
+    /** Whether the member has a library of books. */
+    property bool offersBooks: false
     /** Whether the member has a library of podcasts. */
     property bool offersPodcasts: false
     /** Whether the member has a library of audiobooks. */
@@ -26,7 +28,7 @@ DesktopPopup {
     /** Headings `{ heading, label }` and results `{ kind, item, label, meta, index }`, as listed. */
     property var rows: []
     /** The results are not those of the words in the field yet. The ones before them stay until then. */
-    readonly property bool loading: root.query !== root.searched || searchRead.loading || podcastsRead.loading || booksRead.loading || readingRead.loading
+    readonly property bool loading: root.query !== root.searched || searchRead.loading || podcastsRead.loading || audiobooksRead.loading || booksRead.loading || readingRead.loading
     /** The words that the core searches: the ones in the field as soon as the typing pauses. */
     property string searched: ""
 
@@ -36,6 +38,7 @@ DesktopPopup {
         : root.loading ? ""
         : searchRead.errorMessage.length > 0 ? searchRead.errorMessage
         : podcastsRead.errorMessage.length > 0 ? podcastsRead.errorMessage
+        : audiobooksRead.errorMessage.length > 0 ? audiobooksRead.errorMessage
         : booksRead.errorMessage.length > 0 ? booksRead.errorMessage
         : readingRead.errorMessage.length > 0 ? readingRead.errorMessage
         : root.rows.length > 0 ? "" : "No results for “" + root.query + "”."
@@ -84,11 +87,12 @@ DesktopPopup {
         const reading = readingRead.value;
         root.rows = [].concat(root.rowsOf("artist", "Artists", music), root.rowsOf("album", "Albums", music), root.rowsOf("song", "Songs", music),
                               root.podcastRows(podcastsRead.value),
-                              root.rowsOf("book", "Audiobooks", booksRead.value), root.rowsOf("title", "Titles", reading), root.rowsOf("issue", "Issues", reading));
+                              root.rowsOf("audiobook", "Audiobooks", audiobooksRead.value, "books"), root.rowsOf("book", "Books", booksRead.value), root.rowsOf("title", "Titles", reading), root.rowsOf("issue", "Issues", reading));
     }
 
-    function rowsOf(kind, heading, found) {
-        const items = found ? found[kind + "s"] : [];
+    /** `list` is the member of `found` that has them. */
+    function rowsOf(kind, heading, found, list) {
+        const items = found ? found[list || kind + "s"] : [];
         if (items.length === 0) return [];
         return [{ heading: true, label: heading }].concat(items.map((item, index) => ({
             kind: kind, item: item, index: index,
@@ -105,7 +109,7 @@ DesktopPopup {
 
     function metaOf(kind, item) {
         if (kind === "issue") return item.storyLine;
-        if (kind === "book") return item.authorsText;
+        if (kind === "book" || kind === "audiobook") return item.authorsText;
         if (kind === "show") return "Show";
         if (kind === "episode") return item.show.title;
         if (kind === "artist" || kind === "title") return "";
@@ -134,7 +138,7 @@ DesktopPopup {
     /** The route of a result, for the kinds that open a page. */
     readonly property var pageOf: ({
         show: item => PodcastRoutes.show(item.publicId), episode: item => PodcastRoutes.episode(item.publicId),
-        book: item => AudiobookRoutes.book(item.publicId),
+        audiobook: item => AudiobookRoutes.book(item.publicId), book: item => BookRoutes.book(item.publicId),
         title: item => ReadingRoutes.title(item), issue: item => ReadingRoutes.issue(item.publicId)
     })
 
@@ -185,6 +189,14 @@ DesktopPopup {
         ClientRead {
             id: booksRead
             client: root.client
+            name: root.offersBooks && root.searched.length > 0 ? "search.books" : ""
+            parameters: ({ q: root.searched, books: 5, authors: 1, series: 1 })
+            onChanged: if (!root.loading) root.showFound()
+        }
+
+        ClientRead {
+            id: audiobooksRead
+            client: root.client
             name: root.offersAudiobooks && root.searched.length > 0 ? "search.audiobooks" : ""
             parameters: ({ q: root.searched, books: 5, authors: 1, series: 1 })
             onChanged: if (!root.loading) root.showFound()
@@ -220,7 +232,7 @@ DesktopPopup {
                 objectName: "desktopSpotlightInput"
                 width: parent.width
                 leadingIconName: "search"
-                placeholderText: ["Search albums", "artists", "songs"].concat(root.offersPodcasts ? ["podcasts"] : [], root.offersAudiobooks ? ["audiobooks"] : [], root.offersReading ? ["magazines", "comics"] : []).join(", ") + "…"
+                placeholderText: ["Search albums", "artists", "songs"].concat(root.offersPodcasts ? ["podcasts"] : [], root.offersAudiobooks ? ["audiobooks"] : [], root.offersReading ? ["magazines", "comics"] : [], root.offersBooks ? ["books"] : []).join(", ") + "…"
                 onAccepted: root.choose(list.currentIndex)
             }
 

@@ -1,6 +1,7 @@
 #include "baander/client/library/reading_positions.h"
 
-#include "baander/client/base/url.h"
+#include "baander/client/api/fetch.h"
+#include "baander/client/library/member_marks.h"
 #include "baander/client/media/viewing_progress.h"
 
 #include <algorithm>
@@ -20,11 +21,11 @@ void ReadingPositions::forgetOthers()
     waiting_.clear();
 }
 
-void ReadingPositions::stand(const std::string &issueId, int page)
+void ReadingPositions::stand(const std::string &path, const Json &place)
 {
     forgetOthers();
-    std::erase_if(waiting_, [&issueId](const Position &position) { return position.issueId == issueId; });
-    waiting_.push_back({.issueId = issueId, .page = page, .observedAt = loop_.wallNow()});
+    std::erase_if(waiting_, [&path](const Position &position) { return position.path == path; });
+    waiting_.push_back({.path = path, .place = place, .observedAt = loop_.wallNow()});
     timer_.start(kRest);
 }
 
@@ -42,14 +43,15 @@ void ReadingPositions::send()
     if (!account_.isAuthenticated()) return timer_.start(kAgain);
     sending_ = true;
     const Position first = waiting_.front();
-    const Json body = Json::object({{"page", first.page}, {"observedAt", isoTime(first.observedAt)}});
-    account_.api().send(jsonRequest("PUT", "/api/reading/issues/" + percentEncoded(first.issueId) + "/position", body),
+    const Json body = merged(first.place, Json::object({{"observedAt", isoTime(first.observedAt)}}));
+    account_.api().send(jsonRequest("PUT", first.path, body),
                         scope_.callback([this, first](const ApiAnswer &answer) {
         sending_ = false;
         const bool settled = settlesReport(answer);
         // One that has replaced it since stays.
         if (settled) std::erase(waiting_, first);
         if (answer.ok()) saved();
+        else if (settled && hasChanged(failureOf(answer, loop_.wallNow()))) outdated(first.path);
         if (waiting_.empty() || timer_.isActive()) return;
         if (settled) send();
         else timer_.start(kAgain);

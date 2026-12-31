@@ -3,37 +3,33 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * Stands at the right of the open issue, or over it in a narrow window, with small pictures of all pages, the bookmarks and
- * the search. The keys that move and turn the pages rest while the focus is in it.
+ * Stands at the right of the open issue or book, or over it in a narrow window: the tabs, the button that closes it, and the
+ * part of the open tab. The keys that move and turn the pages rest while the focus is in it.
  */
 FocusScope {
     id: root
-    property var client: null
-    property string issueId: ""
-    /** What it shows: `pages`, `bookmarks` or `search`. */
-    property string tab: "pages"
-    /** The state `reading.readerSearch` of the client core. */
-    required property var search
-    /** The paper that the pages are shown on. */
-    property string paper: ""
-    property real pixelRatio: 1
-    /** Whether the issue has a search. A comic has no words. */
-    property bool offersSearch: true
+    /** `{ key, label }` of each tab. */
+    property var entries: []
+    /** The key of the open one. */
+    property string tab: ""
+    /** Its content, which has `takeFocus()`. */
+    property Component part: null
     /** Whether it lies over the pages instead of beside them. */
     property bool covers: false
 
     readonly property alias tabs: tabs
     readonly property alias closeButton: closeButton
-    /** The open tab: a `PageOverview`, a `MarkList` or a `ReaderSearch`. */
+    /** The content of the open tab. */
     readonly property alias content: content.item
 
     signal tabChosen(string tab)
-    signal submitted(string words)
-    signal pageChosen(int page)
     signal closeRequested()
 
     Accessible.role: Accessible.Pane
-    Accessible.name: root.offersSearch ? "Pages, bookmarks and search" : "Pages and bookmarks"
+    Accessible.name: {
+        const words = root.entries.map((entry, index) => index === 0 ? entry.label : entry.label.toLowerCase());
+        return words.length > 1 ? words.slice(0, -1).join(", ") + " and " + words[words.length - 1] : words.join("");
+    }
 
     /** Gives the keys to the open tab. */
     function takeFocus() {
@@ -58,18 +54,17 @@ FocusScope {
     Item {
         id: head
         width: parent.width
-        height: Math.max(48, DesktopTheme.scaled(32) + 16)
+        height: Math.max(48, DesktopTheme.scaled(32) + 16, tabs.height + 16)
 
         DesktopTabs {
             id: tabs
             anchors.left: parent.left
-            anchors.leftMargin: 8
+            anchors.leftMargin: 16
             anchors.right: closeButton.left
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             Accessible.name: "What the panel shows"
-            model: [{ key: "pages", label: "Pages" }, { key: "bookmarks", label: "Bookmarks" }]
-                .concat(root.offersSearch ? [{ key: "search", label: "Search" }] : [])
+            model: root.entries
             Component.onCompleted: tabs.currentKey = root.tab
             onTabSelected: key => root.tabChosen(key)
         }
@@ -99,36 +94,7 @@ FocusScope {
         anchors.top: head.bottom
         anchors.bottom: parent.bottom
         width: parent.width
-        sourceComponent: root.tab === "search" ? searchTab : root.tab === "bookmarks" ? marksTab : pagesTab
-    }
-
-    Component {
-        id: pagesTab
-        PageOverview {
-            client: root.client
-            issueId: root.issueId
-            paper: root.paper
-            pixelRatio: root.pixelRatio
-            onPageChosen: page => root.pageChosen(page)
-        }
-    }
-
-    Component {
-        id: marksTab
-        MarkList {
-            client: root.client
-            issueId: root.issueId
-            onPageChosen: page => root.pageChosen(page)
-        }
-    }
-
-    Component {
-        id: searchTab
-        ReaderSearch {
-            search: root.search
-            onSubmitted: words => root.submitted(words)
-            onPageChosen: page => root.pageChosen(page)
-        }
+        sourceComponent: root.part
     }
 
     Rectangle {

@@ -2,7 +2,9 @@
 
 #include "baander/client/api/fetch.h"
 #include "baander/client/app/named_changes.h"
+#include "baander/client/app/saved_file.h"
 #include "baander/client/app/search_names.h"
+#include "baander/client/app/shared_marks.h"
 #include "baander/client/base/text.h"
 #include "baander/client/base/url.h"
 #include "baander/client/library/issue_reader.h"
@@ -20,7 +22,6 @@
 #include <expected>
 #include <functional>
 #include <initializer_list>
-#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -43,21 +44,12 @@ struct Reading
         , api(account.api())
         , live(updates)
         , changes(loop, api)
-        , markChanges(loop, api)
+        , marks(loop, api, live)
         , positions(loop, account)
         , views(storage, log, account)
         , favorites(std::move(loves))
     {
-    }
-
-    /** The marks of an issue, which all that show or change them share. */
-    std::shared_ptr<PageMarks> marksOf(const std::string &issueId)
-    {
-        std::erase_if(marks, [](const auto &issue) { return issue.second.marks.expired(); });
-        if (const auto known = marks.find(issueId); known != marks.end()) return known->second.marks.lock();
-        auto made = std::make_shared<PageMarks>(loop, api, live, markChanges, issueId);
-        marks.insert_or_assign(issueId, Marks{.marks = made, .changed = made->changed.connect([this] { overviewChanged(); })});
-        return made;
+        scope.connect(marks.changed, [this] { overviewChanged(); });
     }
 
     /** The row of the list of all marks that this is about, or null. */
@@ -70,28 +62,18 @@ struct Reading
         });
         return row == listedMarks.end() ? Json() : *row;
     }
-    /** Keeps the marks until the server has answered, also those of an issue that is not open. */
-    PageMarks::Report whileKept(const std::shared_ptr<PageMarks> &marksOfIssue, OwnChanges::Report report)
-    {
-        const auto kept = busy.insert(busy.end(), marksOfIssue);
-        return [this, kept, report = std::move(report)](std::expected<Json, Failure> outcome) {
-            // The marks are still at work on this answer.
-            scope.post(loop, [this, kept] { busy.erase(kept); });
-            report(std::move(outcome));
-        };
-    }
 
     /** The removal takes the mark out of the list of all marks at once, by its id: another one of the page has a new id. */
     void removeMark(const Json &given, const OwnChanges::Report &report)
     {
-        const auto ofIssue = marksOf(given["issueId"].string());
+        const auto ofIssue = marks.of(given["issueId"].string());
         const Json row = listed(given);
         const std::string which = given["markId"].maybeString().value_or(given["key"].string());
         const Json &known = which.empty() ? ofIssue->bookmark(intOf(given["page"])) : ofIssue->find(which);
         const Json &mark = known.isNull() ? row : known;
         const std::string id = row["markId"].string();
         if (!id.empty()) removedMarks.insert(id);
-        auto removed = whileKept(ofIssue, [this, id, report](std::expected<Json, Failure> outcome) {
+        auto removed = marks.whileKept(ofIssue, [this, id, report](std::expected<Json, Failure> outcome) {
             if (!outcome && removedMarks.erase(id) > 0) listChanged();
             report(std::move(outcome));
         });
@@ -104,13 +86,13 @@ struct Reading
 
     void changeMark(const Json &given, const OwnChanges::Report &report)
     {
-        const auto ofIssue = marksOf(given["issueId"].string());
+        const auto ofIssue = marks.of(given["issueId"].string());
         const std::string which = given["markId"].maybeString().value_or(given["key"].string());
         const auto color = given["color"].maybeString();
         const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
         const Json &known = ofIssue->find(which);
         const Json mark = known.isNull() ? listed(given) : known;
-        auto changed = whileKept(ofIssue, [this, color, note, report](std::expected<Json, Failure> outcome) {
+        auto changed = marks.whileKept(ofIssue, [this, color, note, report](std::expected<Json, Failure> outcome) {
             if (const auto open = reader.lock(); open && outcome && color && !note) {
                 open->select([&color](ReaderSelection &selection) { selection.say("Highlighted in " + *color); });
             }
@@ -124,8 +106,8 @@ struct Reading
     /** Brings back what a removal has answered as `restore`. */
     void restoreMark(const Json &given, const OwnChanges::Report &report)
     {
-        const auto ofIssue = marksOf(given["issueId"].string());
-        auto restored = whileKept(ofIssue, report);
+        const auto ofIssue = marks.of(given["issueId"].string());
+        auto restored = marks.whileKept(ofIssue, report);
         const int page = intOf(given["page"]);
         if (given["kind"].string() != "highlight") {
             const auto note = given.contains("note") ? std::optional(given["note"].string()) : std::nullopt;
@@ -143,24 +125,14 @@ struct Reading
         return open && open->issueId() == issueId ? open : nullptr;
     }
 
-    struct Marks
-    {
-        std::weak_ptr<PageMarks> marks;
-        Connection changed;
-    };
-
     Loop &loop;
     ApiClient &api;
     LiveUpdates &live;
     OwnChanges changes;
-    /** A mark changes no list of issues, so it does not read those again. */
-    OwnChanges markChanges;
+    SharedMarks<PageMarks> marks;
     ReadingPositions positions;
     ReaderViews views;
     std::shared_ptr<Favorites> favorites;
-    std::map<std::string, Marks> marks;
-    /** Those that wait for an answer of the server. */
-    std::list<std::shared_ptr<PageMarks>> busy;
     /** The rows that the list of all marks showed last. */
     Json::Array listedMarks;
     /** The ids of those that were removed here and may stand in an earlier answer. */
@@ -326,12 +298,11 @@ void addReads(NamedRoutes &routes, const Shared &reading)
             .failure = "The bookmarks could not be loaded.",
         };
     }, {
-        .follow = [reading](const Json &, Resource &resource, Scope &scope) { reading->markChanges.follow(resource, scope); },
+        .follow = [reading](const Json &, Resource &resource, Scope &scope) { reading->marks.changes().follow(resource, scope); },
         .complete = [reading](Json &state, const Json &given) {
-            Json::Array &rows = state.member("rows").mutableItems();
-            std::erase_if(rows, [&removed = reading->removedMarks](const Json &row) { return removed.contains(row["markId"].string()); });
-            reading->listedMarks = rows;
-            const bool isEmpty = rows.empty() && !state["loading"].boolean() && state["failure"].isNull();
+            dropMarks(state, reading->removedMarks);
+            reading->listedMarks = state["rows"].items();
+            const bool isEmpty = reading->listedMarks.empty() && !state["loading"].boolean() && state["failure"].isNull();
             state.member("value").set("message", isEmpty ? noMarksText(given["q"].string()) : std::string());
         },
         .dependsOn = {&reading->listChanged},
@@ -445,23 +416,8 @@ void addIssueView(Registry &names, const Shared &reading, Loop &loop)
 void addMarks(Registry &names, const Shared &reading, Loop &loop)
 {
     names.addState("reading.marks", loop, [reading](const NamedCall &call) -> std::function<Json()> {
-        struct Watch
-        {
-            std::shared_ptr<PageMarks> marks;
-            Connection shown;
-            Scope scope;
-        };
-        const auto watch = std::make_shared<Watch>();
         const std::string issueId = call.parameters["issueId"].string();
-        watch->marks = reading->marksOf(issueId);
-        watch->shown = watch->marks->show();
-        if (call.commands) {
-            watch->scope.connect(*call.commands, [watch = watch.get()](WatchCommand command) {
-                if (command == WatchCommand::Retry || command == WatchCommand::Refresh) watch->marks->retry();
-                if (command == WatchCommand::Show) watch->shown = watch->marks->show();
-                if (command == WatchCommand::Hide) watch->shown = {};
-            });
-        }
+        const auto watch = reading->marks.watch(issueId, call);
         return [watch, reading, issueId] {
             const auto reader = reading->readerOf(issueId);
             return reader ? watch->marks->state(reader->shownPages(), reader->pageCount(), reader->noMarksText())
@@ -529,7 +485,7 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
         watch->reading = reading;
         const auto asked = maybeInt(call.parameters["page"]).and_then([](int page) { return page > 0 ? std::optional(page) : std::nullopt; });
         watch->reader = std::make_shared<IssueReader>(loop, api, reading->live, reading->positions, reading->views,
-                                                      reading->marksOf(call.parameters["issueId"].string()),
+                                                      reading->marks.of(call.parameters["issueId"].string()),
                                                       IssueReader::Opening{.page = asked, .searched = call.parameters["q"].string(),
                                                                            .words = dateWordsOf(call.parameters["dates"])});
         reading->reader = watch->reader;
@@ -666,7 +622,7 @@ void addSelection(Registry &names, const Shared &reading)
     addChange(names, "reading.highlight", {"color"}, [reading](const Json &given, const OwnChanges::Report &report) {
         const auto reader = reading->reader.lock();
         if (!reader || !reader->isOpen()) return report(refused("not_possible", "No issue is open."));
-        auto made = reading->whileKept(reading->marksOf(reader->issueId()), report);
+        auto made = reading->marks.whileKept(reading->marks.of(reader->issueId()), report);
         reader->select([&](ReaderSelection &selection) { selection.highlight(given["color"].string(), given["note"].string(), std::move(made)); });
     });
 }
@@ -697,44 +653,7 @@ void addReadingNames(Registry &names, Loop &loop, SignedInAccount &account, Live
 
 void addReadingFileName(Registry &names, Loop &loop, ApiClient &api, Files &files)
 {
-    names.addOperation("reading.saveFile", [&loop, &api, &files](const NamedCall &call, const Registry::Report &report) {
-        struct Saving
-        {
-            std::string path;
-            std::unique_ptr<FileWriter> file;
-            Connection request;
-            bool ended = false;
-        };
-        const auto saving = std::make_shared<Saving>(Saving{.path = call.parameters["path"].string(), .file = files.writer(), .request = {}});
-        Json parameters = call.parameters;
-        auto path = filledPath("/api/reading/issues/{issueId}/file", parameters);
-        if (!path || saving->path.empty() || !saving->file->open(saving->path, 0)) {
-            report(path ? refused("file_not_stored", "The file could not be written there.") : std::unexpected(std::move(path.error())));
-            return Connection();
-        }
-        ApiRequest request = getRequest(std::move(*path));
-        request.sink = saving->file->sink();
-        request.inactivityTimeout = seconds(60);
-        const auto discard = [&files](Saving &one) {
-            one.ended = true;
-            one.file.reset();
-            files.remove(one.path);
-        };
-        const auto id = api.send(std::move(request), [&loop, report, saving, discard](const ApiAnswer &answer) {
-            if (!answer.ok()) {
-                discard(*saving);
-                return report(std::unexpected(withFallback(failureOf(answer, loop.wallNow()), "Could not download the issue. Try again.")));
-            }
-            saving->ended = true;
-            saving->file.reset();
-            report(NamedReply{});
-        });
-        saving->request = api.cancelAtEnd(id);
-        return Connection([saving, discard] {
-            saving->request.disconnect();
-            if (!saving->ended) discard(*saving);
-        });
-    });
+    addSavedFile(names, loop, api, files, "reading.saveFile", "/api/reading/issues/{issueId}/file", "Could not download the issue. Try again.");
 }
 
 } // namespace baander::client

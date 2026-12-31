@@ -1,25 +1,15 @@
 #include "baander/client/library/reader_view.h"
 
-#include "baander/client/base/encoding.h"
-#include "baander/client/base/sha256.h"
+#include "baander/client/library/choices.h"
+#include "baander/client/library/papers.h"
 
-#include <algorithm>
 #include <array>
-#include <cstddef>
 #include <string_view>
 #include <utility>
 
 namespace baander::client {
 
 namespace {
-
-template<class Value>
-struct Choice
-{
-    Value value;
-    const char *name;
-    const char *label;
-};
 
 constexpr auto kLayouts = std::to_array<Choice<PageLayout>>({
     {PageLayout::Automatic, "automatic", "Two where they fit"},
@@ -29,12 +19,6 @@ constexpr auto kLayouts = std::to_array<Choice<PageLayout>>({
 constexpr auto kFits = std::to_array<Choice<PageFit>>({
     {PageFit::Page, "page", "Fit page"},
     {PageFit::Width, "width", "Fit width"},
-});
-constexpr auto kPapers = std::to_array<Choice<ReaderPaper>>({
-    {ReaderPaper::Printed, "printed", "As printed"},
-    {ReaderPaper::Warm, "warm", "Warm"},
-    {ReaderPaper::Dimmed, "dimmed", "Dimmed"},
-    {ReaderPaper::Inverted, "inverted", "Inverted"},
 });
 constexpr auto kOrders = std::to_array<Choice<bool>>({
     {false, "newest", "Newest first"},
@@ -48,24 +32,6 @@ constexpr auto kTabs = std::to_array<Choice<ReaderTab>>({
     {ReaderTab::Pages, "pages", "Pages"},
     {ReaderTab::Bookmarks, "bookmarks", "Bookmarks"},
 });
-
-template<class Value, std::size_t Count>
-const char *nameOf(const std::array<Choice<Value>, Count> &choices, Value value)
-{
-    return std::ranges::find(choices, value, &Choice<Value>::value)->name;
-}
-
-/** False for a name that is no choice. Without one the field stays. */
-template<class Value, std::size_t Count>
-bool take(Value &field, const std::array<Choice<Value>, Count> &choices, const Json &given)
-{
-    if (given.isNull()) return true;
-    const std::string name = given.string();
-    const auto choice = std::ranges::find_if(choices, [&name](const Choice<Value> &one) { return one.name == name; });
-    if (choice == choices.end()) return false;
-    field = choice->value;
-    return true;
-}
 
 std::optional<ReaderView> withChanges(ReaderView view, const Json &given)
 {
@@ -94,18 +60,6 @@ IssueView storedIssueView(const Json &kept)
     const Json comics = Json::object({{"kind", nameOf(IssueKind::Comic)}, {"order", kept["comicOrder"]}});
     const IssueView view = withChanges(IssueView(), kept).value_or(IssueView());
     return withChanges(view, comics).value_or(view);
-}
-
-Json entries(const auto &choices)
-{
-    Json entries = Json::array();
-    for (const auto &choice : choices) entries.append(Json::object({{"value", choice.name}, {"label", choice.label}}));
-    return entries;
-}
-
-std::string entryOf(std::string_view owner)
-{
-    return "reader-views/" + hexEncode(sha256(owner)) + ".json";
 }
 
 } // namespace
@@ -139,8 +93,7 @@ const char *nameOf(ReadingDirection direction)
 
 std::optional<ReadingDirection> readingDirectionOf(std::string_view name)
 {
-    const auto choice = std::ranges::find_if(kDirections, [name](const Choice<ReadingDirection> &one) { return one.name == name; });
-    return choice == kDirections.end() ? std::nullopt : std::optional(choice->value);
+    return valueOf(kDirections, name);
 }
 
 ReadingDirection directionOf(const Json &publication)
@@ -167,34 +120,21 @@ Json describedIssueView(const IssueView &view, IssueKind kind)
 
 void ReaderViews::follow()
 {
-    const std::string &user = account_.account().id;
-    std::string present = user.empty() ? std::string() : account_.api().server().origin() + ' ' + user;
-    if (owner_ == present) return;
-    owner_ = std::move(present);
-    view_ = {};
-    issues_ = {};
+    const auto kept = entry_.another();
+    if (!kept) return;
+    view_ = withChanges(ReaderView(), *kept).value_or(ReaderView());
+    issues_ = storedIssueView((*kept)["issues"]);
     directions_.clear();
-    if (owner_->empty()) return;
-    const auto stored = storage_.read(entryOf(*owner_));
-    if (!stored) return log_.warning("The view of the reader could not be read: " + stored.error());
-    const Json kept = *stored ? Json::parse(**stored).value_or(Json()) : Json();
-    view_ = withChanges(view_, kept).value_or(view_);
-    issues_ = storedIssueView(kept["issues"]);
-    for (const auto &[title, name] : kept["directions"].members()) {
+    for (const auto &[title, name] : (*kept)["directions"].members()) {
         if (const auto direction = readingDirectionOf(name.string())) directions_.insert_or_assign(title, *direction);
     }
 }
 
 void ReaderViews::store()
 {
-    if (!owner_->empty()) {
-        Json directions = Json::object();
-        for (const auto &[title, direction] : directions_) directions.set(title, nameOf(direction));
-        const Json kept = toJson(view_).set("issues", toJson(issues_)).set("directions", std::move(directions));
-        if (const auto written = storage_.write(entryOf(*owner_), kept.dump()); !written) {
-            log_.warning("The view of the reader could not be saved: " + written.error());
-        }
-    }
+    Json directions = Json::object();
+    for (const auto &[title, direction] : directions_) directions.set(title, nameOf(direction));
+    entry_.keep(toJson(view_).set("issues", toJson(issues_)).set("directions", std::move(directions)));
     changed();
 }
 

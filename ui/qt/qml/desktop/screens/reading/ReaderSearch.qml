@@ -1,21 +1,27 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** Finds words on the pages of the open issue. */
+/** Finds words in the open issue or book. */
 FocusScope {
     id: root
-    /** The state `reading.readerSearch` of the client core. */
+    /** The state of the search in the client core, `reading.readerSearch` or `books.readerSearch`. */
     required property var search
+    /** What it has found, each with the member `keyField` that names it. */
+    property var finds: []
+    property string keyField: "key"
+    property string placeholder: ""
+    property string loadingText: ""
 
     readonly property alias field: field
     readonly property alias submitButton: submitButton
     readonly property alias message: message
     readonly property alias retryButton: retryButton
-    readonly property alias rows: rows
+    readonly property alias list: list
 
     signal submitted(string words)
-    signal pageChosen(int page)
+    signal chosen(var find)
 
     function takeFocus() {
         if (root.search.searchable) field.focusInput();
@@ -44,7 +50,7 @@ FocusScope {
             anchors.right: submitButton.left
             anchors.rightMargin: 8
             visible: root.search.searchable
-            placeholderText: "Words on the pages"
+            placeholderText: root.placeholder
             onAccepted: root.submitted(field.text)
         }
 
@@ -61,75 +67,80 @@ FocusScope {
         }
     }
 
-    DesktopScrollArea {
-        id: area
+    Column {
+        id: said
         anchors.top: form.bottom
-        anchors.bottom: parent.bottom
-        width: parent.width
+        anchors.topMargin: 16
+        x: 16
+        width: parent.width - 32
+        spacing: 8
 
-        Column {
-            x: 8
-            width: area.availableWidth - 16
-            topPadding: 16
-            bottomPadding: 16
-            spacing: 8
+        DesktopSkeleton {
+            width: parent.width
+            height: DesktopTheme.scaled(64)
+            visible: root.search.loading
+            Accessible.role: Accessible.StaticText
+            Accessible.name: root.loadingText
+        }
 
-            DesktopSkeleton {
-                x: 8
-                width: parent.width - 16
-                height: DesktopTheme.scaled(64)
-                visible: root.search.loading
-                Accessible.role: Accessible.StaticText
-                Accessible.name: "Searching the pages…"
-            }
+        DesktopErrorText {
+            id: message
+            objectName: "readerSearchMessage"
+            width: parent.width
+            text: root.search.message
+            failed: root.search.failed
+            typeRole: DesktopTheme.text.body
 
-            DesktopErrorText {
-                id: message
-                objectName: "readerSearchMessage"
-                x: 8
-                width: parent.width - 16
-                text: root.search.message
-                failed: root.search.failed
-                typeRole: DesktopTheme.text.body
-
-                DesktopAnnouncement {
-                    item: message
-                    text: message.failed ? "" : message.text
-                    urgent: false
-                }
-            }
-
-            DesktopButton {
-                id: retryButton
-                objectName: "readerSearchRetry"
-                x: 8
-                visible: root.search.failed
-                text: "Retry"
-                size: "sm"
-                onClicked: root.submitted(root.search.words)
-            }
-
-            Column {
-                width: parent.width
-                spacing: 2
-
-                ArrowGroup {}
-
-                Repeater {
-                    id: rows
-                    model: DesktopRowModel {
-                        items: root.search.pages
-                        keyField: "page"
-                    }
-                    delegate: FoundPage {
-                        width: parent.width
-                        found: JSON.parse(model.json)
-                        stacked: true
-                        gap: 8
-                        onOpened: root.pageChosen(found.page)
-                    }
-                }
+            DesktopAnnouncement {
+                item: message
+                text: message.failed ? "" : message.text
+                urgent: false
             }
         }
+
+        DesktopButton {
+            id: retryButton
+            objectName: "readerSearchRetry"
+            visible: root.search.failed
+            text: "Retry"
+            size: "sm"
+            onClicked: root.submitted(root.search.words)
+        }
+    }
+
+    ListView {
+        id: list
+        anchors.top: said.bottom
+        anchors.bottom: parent.bottom
+        x: 8
+        width: parent.width - 16
+        topMargin: 8
+        bottomMargin: 16
+        clip: true
+        spacing: 2
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: false
+        Accessible.role: Accessible.List
+        Accessible.name: "Finds"
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        ArrowGroup {}
+
+        model: DesktopRowModel {
+            items: root.finds
+            keyField: root.keyField
+        }
+        delegate: FoundPage {
+            width: ListView.view.width
+            found: JSON.parse(model.json)
+            stacked: true
+            gap: 8
+            onOpened: root.chosen(found)
+        }
+    }
+
+    FocusReveal {
+        view: list
+        margin: 8
     }
 }

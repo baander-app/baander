@@ -297,7 +297,7 @@ void IssueReader::show()
         const bool isRead = !opening_.page && pages_->returnPage() == 0 && page == pages_->pageCount();
         if (page != stood_ && (pages_->hasTurned() || isRead)) {
             stood_ = page;
-            positions_.stand(issueId_, page);
+            positions_.stand("/api/reading/issues/" + percentEncoded(issueId_) + "/position", Json::object({{"page", page}}));
         }
     }
     changed();

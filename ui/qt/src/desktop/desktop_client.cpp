@@ -6,6 +6,7 @@
 #include "desktop/desktop_image_source.h"
 #include "desktop/desktop_live.h"
 
+#include "baander/client/app/book_names.h"
 #include "baander/client/app/download_names.h"
 #include "baander/client/app/reading_names.h"
 #include "baander/client/app/server_names.h"
@@ -19,6 +20,7 @@ DesktopClient::DesktopClient(DesktopAuthController *auth, DesktopLive *live, Des
     client::addServerNames(registry_, core::appLoop(), session, live->updates(), auth->storage(), auth->log(), party);
     client::addDownloadNames(registry_, core::appLoop(), session.api(), live->updates(), downloads->core(), downloads->device());
     client::addReadingFileName(registry_, core::appLoop(), session.api(), files_);
+    client::addBookFileName(registry_, core::appLoop(), session.api(), files_);
 }
 
 DesktopClient::~DesktopClient()

@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The movies, people, franchises, collections, music, podcasts, audiobooks, magazines, newspapers and comics that
+ * The movies, people, franchises, collections, music, podcasts, audiobooks, books, magazines, newspapers and comics that
  * match some words. A song result plays with the other song results queued behind it.
  */
 FocusScope {
@@ -32,7 +32,7 @@ FocusScope {
     readonly property alias musicLoading: musicRead.loading
     readonly property alias musicError: musicRead.errorMessage
     /** The media types that the switcher offers the member. */
-    readonly property var offeredTypes: typesRead.value !== null ? typesRead.value.types : []
+    readonly property var offeredTypes: kinds.types
     /** The scopes that are searched alone. Music has no such page, so its search goes through all media. */
     readonly property var ownScopes: ["movies", "podcasts", "audiobooks", "ebooks"]
 
@@ -61,9 +61,9 @@ FocusScope {
         movies: "Search movies, people, franchises, and your collections.",
         podcasts: "Search podcast shows and episodes by title or author.",
         audiobooks: "Search audiobooks by title, series, author or narrator.",
-        ebooks: "Search magazines, newspapers and comics by title, and their issues by date, week, number or the name of a story."
+        ebooks: "Search magazines, newspapers and comics by title, their issues by date, week, number or the name of a story, and books by title, author or series."
     })[root.scope] || "Search your library."
-    readonly property string fieldPlaceholder: ({ movies: "Search movies", podcasts: "Search podcasts", audiobooks: "Search audiobooks", ebooks: "Search titles and issues" })[root.scope] || "Search library"
+    readonly property string fieldPlaceholder: ({ movies: "Search movies", podcasts: "Search podcasts", audiobooks: "Search audiobooks", ebooks: "Search titles, issues and books" })[root.scope] || "Search library"
 
     readonly property alias searchField: searchFieldItem
     readonly property alias scopeButton: scopeButtonItem
@@ -80,6 +80,7 @@ FocusScope {
     readonly property alias podcastResults: podcastResults
     readonly property alias audiobookResults: audiobookResults
     readonly property alias readingResults: readingResults
+    readonly property alias bookResults: bookResults
     readonly property alias addDialog: addDialogItem
     readonly property alias selection: selection
 
@@ -137,7 +138,7 @@ FocusScope {
         root.queryText = root.searchField.text.trim();
         root.navigate(root.buildPath());
         root.readQuery();
-        if (again) for (const read of [moviesRead, musicRead, podcastsRead, audiobooksRead, readingRead]) read.retry();
+        if (again) for (const read of [moviesRead, musicRead, podcastsRead, audiobooksRead, booksRead, readingRead]) read.retry();
     }
 
     function toggleScope() {
@@ -196,12 +197,6 @@ FocusScope {
     }
 
     ClientRead {
-        id: typesRead
-        client: root.client
-        name: "library.mediaTypes"
-    }
-
-    ClientRead {
         id: podcastsRead
         client: root.client
         name: root.queryText.length > 0 && root.includesPodcasts ? "search.podcasts" : ""
@@ -215,10 +210,22 @@ FocusScope {
         parameters: ({ q: root.queryText })
     }
 
+    ReadingKinds {
+        id: kinds
+        client: root.client
+    }
+
+    ClientRead {
+        id: booksRead
+        client: root.client
+        name: root.queryText.length > 0 && root.includesReading && kinds.books ? "search.books" : ""
+        parameters: ({ q: root.queryText })
+    }
+
     ClientRead {
         id: readingRead
         client: root.client
-        name: root.queryText.length > 0 && root.includesReading ? "search.reading" : ""
+        name: root.queryText.length > 0 && root.includesReading && kinds.issues ? "search.reading" : ""
         parameters: ({ q: root.queryText, dates: SystemDates.words })
     }
 
@@ -253,7 +260,7 @@ FocusScope {
         anchors.fill: parent
         anchors.bottomMargin: selectionBar.room
         router: root.router
-        ready: !root.moviesLoading && !root.musicLoading && !podcastsRead.loading && !audiobooksRead.loading && !readingRead.loading
+        ready: !root.moviesLoading && !root.musicLoading && !podcastsRead.loading && !audiobooksRead.loading && !booksRead.loading && !readingRead.loading
 
         Column {
             x: DesktopTheme.layout.pageMargin
@@ -680,10 +687,20 @@ FocusScope {
                 router: root.router
             }
 
+            BookSearchResults {
+                id: bookResults
+                width: parent.width
+                visible: root.queryText.length > 0 && root.includesReading && kinds.books
+                read: booksRead
+                words: root.queryText
+                client: root.client
+                router: root.router
+            }
+
             ReadingSearchResults {
                 id: readingResults
                 width: parent.width
-                visible: root.queryText.length > 0 && root.includesReading
+                visible: root.queryText.length > 0 && root.includesReading && kinds.issues
                 read: readingRead
                 words: root.queryText
                 client: root.client

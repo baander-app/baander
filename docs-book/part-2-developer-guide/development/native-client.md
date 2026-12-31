@@ -84,6 +84,15 @@ screen: the levels of 31 third-octave bands, RMS levels and momentary loudness. 
 bit-perfect playback have no measurement, and the bar modes then show the configured
 equalizer response.
 
+## Books
+
+A book in the format EPUB keeps the design of its publisher. The engine in `ui/book-view` lays it out
+in a browser view, for which the client uses Qt WebEngine. The view is a library of its own,
+`baander-book-view`, which the client loads with the first book. The client links nothing of Qt
+WebEngine, because the TV mode is the same program and is installed without it. The core's `BookReader`
+decides what the engine shows. The [README of the Qt client](../../../ui/qt/README.md#books) has the
+details, and what the view may fetch and run.
+
 ## Responsive updates
 
 The client keeps position and artwork work proportional to what the user can see:
@@ -115,7 +124,9 @@ The CMake application target carries the platform bundle metadata: a macOS
 with a version and icon resource from `ui/qt/src/app/baander.rc.in`. The Linux TV
 box package remains the RPM built by `ui/qt/packaging/build-rpm.sh`; the TV box
 installs it and reads `server_url` from the `baander` user's XDG config file,
-`/var/lib/baander/.config/baander/box.conf`, before the first boot.
+`/var/lib/baander/.config/baander/box.conf`, before the first boot. The same script
+builds `baander-books`, the browser view for books. It requires Qt WebEngine and
+`baander-tv` of the same version. On macOS and Windows the view is part of the package.
 
 `ui/qt/packaging/build-macos.sh` builds a DMG from an existing macOS build and media
 prefix, copies the media dylibs into the bundle, rewrites their install names and
@@ -128,7 +139,7 @@ Inno Setup installer from `ui/qt/packaging/windows/installer.iss.in` when
 `-Installer` is given; neither needs administrator rights.
 
 `.github/workflows/qt-release.yaml` runs on `v*` tags or a manual dispatch with an
-existing tag input. It builds the Linux RPM, macOS DMG and Windows package in four
+existing tag input. It builds the Linux RPMs, macOS DMG and Windows package in four
 jobs, restores the same Qt media prefix caches as CI, runs the route and media
 checks, and attaches the packages with `SHA256SUMS.txt` to a GitHub release. A tag
 containing a hyphen is marked as a prerelease. macOS signing uses optional

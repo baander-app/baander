@@ -22,6 +22,8 @@ qt_add_qml_module(desktop_components
         ../../../src/desktop/arrow_group.h
         ../../../src/desktop/arrow_pass.cpp
         ../../../src/desktop/arrow_pass.h
+        ../../../src/desktop/book_view.cpp
+        ../../../src/desktop/book_view.h
         ../../../src/desktop/client_actions.cpp
         ../../../src/desktop/client_actions.h
         ../../../src/desktop/client_read.cpp
@@ -97,4 +99,4 @@ qt_add_qml_module(desktop_components
 )
 # The generated type registration includes the headers by their names alone.
 target_include_directories(desktop_components PRIVATE ../../../src/desktop)
-target_link_libraries(desktop_components PUBLIC desktop desktop_themeplugin typographyplugin Qt6::Quick Qt6::QuickControls2)
+target_link_libraries(desktop_components PUBLIC desktop typographycore books desktop_themeplugin typographyplugin Qt6::Quick Qt6::QuickControls2)

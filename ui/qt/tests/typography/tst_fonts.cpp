@@ -5,6 +5,7 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QFontMetrics>
+#include <QRegularExpression>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
@@ -30,6 +31,21 @@ private slots:
         for (const QString &file : files) {
             QVERIFY2(baander::typography::bundledFontResourceExists(file), qPrintable(file));
         }
+    }
+
+    void thePagesOfBooksGetTheFontsOfText()
+    {
+        const QString families = baander::typography::bundledTextFamilies();
+        QVERIFY2(families.startsWith(u"\"Geist\", "_s) && families.endsWith(u", sans-serif"_s), qPrintable(families));
+        const QString rules = QString::fromUtf8(baander::typography::bundledFontRules("fonts/"));
+        static const QRegularExpression file(u"font-family: \"([^\"]+)\"; src: url\\(\"fonts/([^\"]+)\"\\)"_s);
+        int count = 0;
+        for (const QRegularExpressionMatch &rule : file.globalMatch(rules)) {
+            QVERIFY2(families.contains(u'"' + rule.captured(1) + u'"'), qPrintable(rule.captured(1)));
+            QVERIFY2(baander::typography::bundledFontResourceExists(rule.captured(2)), qPrintable(rule.captured(2)));
+            ++count;
+        }
+        QCOMPARE(count, families.count(u','));
     }
 
     void registersEveryBundledFamily()

@@ -13,6 +13,12 @@ namespace baander::typography {
 /** Family names the bundled variable fonts provide after registration. */
 QStringList bundledFontFamilies();
 
+/** The rules of a style sheet for the fonts of running text, whose files lie in `folder` beside it. */
+QByteArray bundledFontRules(const QByteArray &folder);
+
+/** The families of those rules as a style sheet lists them, in the order in which one stands in for another. */
+QString bundledTextFamilies();
+
 /** Whether the bundled font resource holds the given file name. */
 bool bundledFontResourceExists(const QString &fileName);
 

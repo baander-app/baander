@@ -117,9 +117,17 @@ if (Test-Path -LiteralPath $stageDir) { Remove-Item -LiteralPath $stageDir -Recu
 New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 $stageExe = Join-Path $stageDir "baander.exe"
 Copy-Item -LiteralPath $appExe -Destination $stageExe -Force
+# The app loads the browser view for books with the first book.
+$bookModule = Join-Path (Split-Path -Parent $appExe) "baander-book-view.dll"
+if (-not (Test-Path -LiteralPath $bookModule -PathType Leaf)) {
+    Fail "no browser view for books at $bookModule; build the target book_view_module"
+}
+$stageBookModule = Join-Path $stageDir "baander-book-view.dll"
+Copy-Item -LiteralPath $bookModule -Destination $stageBookModule -Force
 
 $qmlDir = Join-Path $repoRoot "ui\qt\qml"
-$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--qmldir", $qmlDir, "--dir", $stageDir, $stageExe)
+$bookQmlDir = Join-Path $repoRoot "ui\qt\src\books"
+$deployArgs = @("--release", "--compiler-runtime", "--no-translations", "--qmldir", $qmlDir, "--qmldir", $bookQmlDir, "--dir", $stageDir, $stageExe, $stageBookModule)
 & $windeployqtPath @deployArgs
 if ($LASTEXITCODE -ne 0) { Fail "windeployqt failed with exit status $LASTEXITCODE" }
 
@@ -128,7 +136,7 @@ foreach ($dll in (Get-ChildItem -LiteralPath $mediaBin -Filter "*.dll" -File)) {
 }
 $deployedMpv = Get-ChildItem -LiteralPath $stageDir -Filter "libmpv*.dll" -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $deployedMpv) { Fail "media DLLs were not copied beside baander.exe" }
-foreach ($requiredQt in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Quick.dll", "Qt6QuickControls2.dll")) {
+foreach ($requiredQt in @("Qt6Core.dll", "Qt6Gui.dll", "Qt6Quick.dll", "Qt6QuickControls2.dll", "Qt6WebEngineCore.dll", "QtWebEngineProcess.exe")) {
     if (-not (Test-Path -LiteralPath (Join-Path $stageDir $requiredQt) -PathType Leaf)) {
         Fail "windeployqt did not copy $requiredQt"
     }

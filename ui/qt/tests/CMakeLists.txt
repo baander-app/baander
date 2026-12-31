@@ -144,6 +144,41 @@ qt_add_executable(tst_window_buttons platform/tst_window_buttons.cpp)
 target_link_libraries(tst_window_buttons PRIVATE platform Qt6::Test)
 add_test(NAME tst_window_buttons COMMAND tst_window_buttons)
 
+qt_add_executable(tst_library_path platform/tst_library_path.cpp)
+target_link_libraries(tst_library_path PRIVATE platform Qt6::Test)
+add_test(NAME tst_library_path COMMAND tst_library_path)
+
+qt_add_executable(tst_file_stream books/tst_file_stream.cpp ../src/books/file_stream.cpp ../src/books/file_stream.h)
+target_link_libraries(tst_file_stream PRIVATE books Qt6::Test)
+add_test(NAME tst_file_stream COMMAND tst_file_stream)
+
+if(UNIX AND NOT APPLE)
+    # A view of another version, in a folder with the program that looks for one.
+    add_library(other_book_view MODULE books/other_version.cpp books/other_version.json)
+    target_link_libraries(other_book_view PRIVATE books)
+    set_target_properties(other_book_view PROPERTIES AUTOMOC ON PREFIX "" OUTPUT_NAME "baander-book-view"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
+    qt_add_executable(tst_book_view_loader books/tst_book_view_loader.cpp)
+    target_link_libraries(tst_book_view_loader PRIVATE desktop Qt6::Test)
+    string(REPLACE "-" "~" _packaged_version "${BAANDER_QT_VERSION}")
+    target_compile_definitions(tst_book_view_loader PRIVATE PACKAGED_VERSION="${_packaged_version}")
+    set_target_properties(tst_book_view_loader PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/other_version")
+    add_dependencies(tst_book_view_loader other_book_view)
+    add_test(NAME tst_book_view_loader COMMAND tst_book_view_loader)
+endif()
+
+if(TARGET book_view_module)
+    qt_add_executable(tst_book_view_module books/tst_book_view_module.cpp)
+    target_link_libraries(tst_book_view_module PRIVATE books platform playback typographycore Qt6::Network Qt6::Quick Qt6::Test)
+    target_compile_definitions(tst_book_view_module PRIVATE
+        BAANDER_BOOK_VIEW_MODULE="$<TARGET_FILE:book_view_module>" BAANDER_QT_VERSION="${BAANDER_QT_VERSION}")
+    set_target_properties(tst_book_view_module PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+    add_dependencies(tst_book_view_module book_view_module)
+    add_test(NAME tst_book_view_module COMMAND tst_book_view_module)
+    # A container lets no process make the namespaces that the sandbox of the browser view is built from.
+    set_tests_properties(tst_book_view_module PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_DISABLE_SANDBOX=1")
+endif()
+
 if(UNIX AND NOT APPLE)
     # It starts the client with a runtime directory of its own, which only Linux takes from the environment.
     qt_add_executable(tst_single_instance platform/tst_single_instance.cpp)
@@ -187,7 +222,7 @@ qt_add_executable(tst_late_fonts typography/tst_late_fonts.cpp)
 target_link_libraries(tst_late_fonts PRIVATE typographycore Qt6::Test Qt6::Gui)
 add_test(NAME tst_late_fonts COMMAND tst_late_fonts)
 
-qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/held_key.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_client.cpp qml/scripted_client.h
+qt_add_executable(tst_qml qml/tst_qml.cpp qml/facts.h qml/held_key.h qml/pointer_shape.h qml/screen_reader.h qml/scripted_book_view.h qml/scripted_client.cpp qml/scripted_client.h
     qml/scripted_downloads.cpp qml/scripted_downloads.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/app/page_picture_provider.h)

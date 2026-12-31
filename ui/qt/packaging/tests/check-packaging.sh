@@ -97,6 +97,7 @@ require_text "$client_wrapper" "sleep 2"
 client_launcher="$packaging_dir/bin/baander"
 require_text "$client_launcher" "LD_LIBRARY_PATH"
 require_text "$client_launcher" "BAANDER_QT_MEDIA_ROOT"
+require_text "$client_launcher" "BAANDER_QT_MEDIA_PATH"
 require_text "$client_launcher" "exec /usr/libexec/baander-tv/baander"
 
 # SDDM boots the baander user straight into the session and logs it back in after exit.
@@ -151,7 +152,11 @@ for text in \
     "usermod -a -G tss baander" \
     "Requires:       gpm" \
     "Provides:       group(baander)" \
-    "Provides:       user(baander)"; do
+    "Provides:       user(baander)" \
+    "%package -n baander-books" \
+    "Requires:       %{name}%{?_isa} = %{version}-%{release}" \
+    "Requires:       qt6-webengine-imports" \
+    "%{_libdir}/baander/baander-book-view.so"; do
     require_text "$spec" "$text"
 done
 if ! grep -Fq '%attr(0664,root,baander) %{_localstatedir}/lib/baander/.config/baander/box.conf' "$spec"; then
@@ -159,6 +164,9 @@ if ! grep -Fq '%attr(0664,root,baander) %{_localstatedir}/lib/baander/.config/ba
 fi
 if grep -Fq "/etc/baander" "$spec"; then
     fail "the TV box package still installs the box configuration under /etc"
+fi
+if sed '/^%package -n baander-books/,$d' "$spec" | grep -Eqi '^(Requires|Recommends):.*web(engine|channel)'; then
+    fail "the TV box package must not require Qt WebEngine"
 fi
 require_text "$packaging_dir/build-rpm.sh" "--media-prefix"
 require_text "$packaging_dir/build-rpm.sh" "rpmbuild -bb"
@@ -249,6 +257,8 @@ for text in \
     "qt-media-provenance.txt" \
     "--sign-identity" \
     "--notary-profile" \
+    "baander-book-view.dylib" \
+    "QtWebEngineProcess.entitlements" \
     "libmpv" \
     "provenance.txt"; do
     require_text "$macos_script" "$text"
@@ -271,6 +281,8 @@ for text in \
     "[switch]\$Installer" \
     "[string]\$Version" \
     "[string]\$Windeployqt" \
+    "baander-book-view.dll" \
+    "QtWebEngineProcess.exe" \
     "installer.iss.in"; do
     require_text "$windows_script" "$text"
 done
@@ -314,6 +326,10 @@ for text in \
     "check-api-routes.mjs"; do
     require_text "$workflow" "$text"
 done
+# Each platform brings the browser view for books, and a build without it has to fail.
+[ "$(grep -c -- "-DBAANDER_QT_REQUIRE_BOOKS=ON" "$workflow")" -eq 3 ] || fail "a release build does not require the browser view for books"
+# The client names the package with the view by its version, and takes no view of another one.
+[ "$(grep -c -- '-DBAANDER_QT_VERSION="$VERSION"' "$workflow")" -eq 3 ] || fail "a release build does not get the version of the release"
 
 # ffmpeg.yaml saves the Linux media prefix under the key that ci.yaml and qt-release.yaml restore.
 workflows=$(dirname "$workflow")

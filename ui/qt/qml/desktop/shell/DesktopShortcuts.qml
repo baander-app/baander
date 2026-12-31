@@ -61,9 +61,10 @@ QtObject {
             { keys: ["Esc"], label: "Clear the selection" },
             { keys: ["Del"], label: "Remove from your playlist" }
         ] },
-        ...(root.mediaTypes.includes("ebooks") ? [{ title: "An open issue", entries: [
+        ...(root.mediaTypes.includes("ebooks") ? [{ title: "An open issue or book", entries: [
             { keys: ["B"], label: "Set or remove a bookmark" },
-            { keys: ["O"], label: "Open or close pages and bookmarks" },
+            { keys: ["O"], label: "Open or close pages or contents, and bookmarks" },
+            { keys: ["+", "-", "0"], label: "Larger or smaller pages or text, or back to 100\u00a0%" },
             { keys: ["Backspace"], label: "Go back to the page before a jump" },
             { keys: ["Enter"], label: "Go to the words of the page, then to their actions" },
             { keys: ["Shift+Arrow keys"], label: "Select words" },

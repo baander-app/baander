@@ -161,25 +161,16 @@ FocusScope {
                         onOptionSelected: value => root.look({ order: value })
                     }
 
-                    DesktopIconButton {
+                    DesktopButton {
                         id: favoriteButton
                         objectName: "titleFavorite"
-                        readonly property bool favorite: root.publication !== null && root.publication.favorite === true
                         visible: root.publication !== null
-                        iconName: "favorites"
-                        tooltip: favoriteButton.favorite ? "Remove from Favorites" : "Add to Favorites"
+                        text: "Favorite"
                         variant: "ghost"
-                        checked: favoriteButton.favorite
+                        twoState: true
+                        checked: root.publication !== null && root.publication.favorite === true
                         enabled: !ReadingTitles.busy
-                        // Its name says what a press does, so it has no state beside that.
-                        Accessible.role: Accessible.Button
-                        onClicked: ReadingTitles.setFavorite(root.publicationId, !favoriteButton.favorite)
-
-                        Binding {
-                            target: favoriteButton.icon
-                            property: "filled"
-                            value: favoriteButton.favorite
-                        }
+                        onClicked: ReadingTitles.setFavorite(root.publicationId, !favoriteButton.checked)
                     }
 
                     DesktopIconButton {

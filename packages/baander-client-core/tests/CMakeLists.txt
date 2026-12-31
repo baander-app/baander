@@ -23,6 +23,8 @@ add_executable(baander_client_tests
     app/admin_operations_names_test.cpp
     app/admin_people_names_test.cpp
     app/audiobook_names_test.cpp
+    app/book_names_test.cpp
+    app/book_reader_test.cpp
     app/download_names_test.cpp
     app/household_client_test.cpp
     app/household_playback_names_test.cpp
@@ -72,6 +74,10 @@ add_executable(baander_client_tests
     downloads/requests_test.cpp
     downloads/transfers_test.cpp
     library/audiobooks_test.cpp
+    library/book_files_test.cpp
+    library/book_outline_test.cpp
+    library/book_view_test.cpp
+    library/books_test.cpp
     library/duplicates_test.cpp
     library/favorites_test.cpp
     library/images_test.cpp

@@ -5,6 +5,7 @@
 #include "baander/client/base/loop.h"
 #include "baander/client/base/scope.h"
 #include "baander/client/base/signal.h"
+#include "baander/client/platform/http.h"
 
 #include <expected>
 #include <functional>
@@ -45,6 +46,8 @@ struct NamedCall
     Json parameters = {};
     std::string body = {};
     std::string bodyType = {};
+    /** Takes the body of the reply as it arrives, for an operation whose reply has one. An app that calls the core from C++ can give it. */
+    std::shared_ptr<HttpSink> sink = {};
     /** Null in a call that is no watch of a state. */
     std::shared_ptr<Signal<WatchCommand>> commands = {};
 };

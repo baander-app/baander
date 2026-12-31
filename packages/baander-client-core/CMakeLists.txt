@@ -33,6 +33,7 @@ add_library(baander-client STATIC
     src/app/admin_operations_names.cpp
     src/app/admin_people_names.cpp
     src/app/audiobook_names.cpp
+    src/app/book_names.cpp
     src/app/device_player.cpp
     src/app/download_names.cpp
     src/app/favorite_names.cpp
@@ -55,6 +56,7 @@ add_library(baander-client STATIC
     src/app/radio_names.cpp
     src/app/reading_names.cpp
     src/app/registry.cpp
+    src/app/saved_file.cpp
     src/app/search_names.cpp
     src/app/server_names.cpp
     src/app/server_search_names.cpp
@@ -102,8 +104,16 @@ add_library(baander-client STATIC
     src/downloads/presets.cpp
     src/downloads/requests.cpp
     src/downloads/transfers.cpp
+    src/library/account_entry.cpp
     src/library/artwork_color.cpp
     src/library/audiobooks.cpp
+    src/library/book_files.cpp
+    src/library/book_finds.cpp
+    src/library/book_marks.cpp
+    src/library/book_outline.cpp
+    src/library/book_reader.cpp
+    src/library/book_view.cpp
+    src/library/books.cpp
     src/library/correction_form.cpp
     src/library/duplicates.cpp
     src/library/favorites.cpp
@@ -113,6 +123,7 @@ add_library(baander-client STATIC
     src/library/listening.cpp
     src/library/lyrics.cpp
     src/library/media_facts.cpp
+    src/library/member_marks.cpp
     src/library/metadata_draft.cpp
     src/library/metadata_form.cpp
     src/library/movie_edit.cpp

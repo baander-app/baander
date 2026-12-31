@@ -1,0 +1,737 @@
+import QtQuick
+import Baander.DesktopTheme
+import Baander.Desktop.Components
+
+/**
+ * What the readers of issues and of books have in common: the bars above and below the pages, which go away while nobody uses
+ * them, the buttons beside the pages, the panel, and the keys. A reader puts its pages, what lies on them, its part of the
+ * lower bar and its panel into it, and passes on what the member asks for: the client core decides what follows, and its state
+ * is `reader`. The player bar is away meanwhile, and a button above the pages pauses what plays. In full screen the pages take
+ * the whole window, without the navigation and the panel of the shell.
+ */
+FocusScope {
+    id: root
+    property var controller: typeof appController !== "undefined" ? appController : null
+    property var client: typeof desktopClient !== "undefined" ? desktopClient : null
+    property var router: null
+    property var params: ({})
+    property string route: ""
+    property string routeName: ""
+    property bool selfNavigating: false
+    /** The page stays loaded while only its `params` change. */
+    readonly property bool takesParams: true
+
+    /** The operations of the reader in the client core begin with it, such as `reading`. */
+    property string names: ""
+    /** The state of the reader in the client core, set with each of its reports. */
+    property var reader: ({ status: "opening" })
+    readonly property bool reading: root.reader.status === "reading"
+    /** Above the pages, in two lines. */
+    property string heading: ""
+    property string subheading: ""
+    /** What the search button says, such as "Search this issue". */
+    property string searchText: ""
+    /** The tabs of the panel's button, in words. */
+    property string panelText: ""
+    /** The original file: whether the member may have it, and whether it is on its way. */
+    property bool canDownload: false
+    property bool downloading: false
+    /** Whether there is something to search. */
+    property bool offersSearch: true
+
+    /** What cannot be read, above the reason, and what the button for another try says while that is on its way. */
+    property string noticeName: ""
+    property string busyText: ""
+    /** Speaks to a screen reader for the pages. */
+    property Item announcer: pagesArea
+
+    /** The pages, on the whole area below the bars. */
+    default property alias pagesContent: pagesArea.data
+    /** What lies on the pages and above the controls. */
+    property alias overlays: overlayArea.data
+    /** The view menu of the reader, whose `menu` keeps the controls in sight while it is open. */
+    property alias viewArea: viewArea.data
+    property var viewMenu: null
+    /** Above the lower bar, at the right. */
+    property alias offers: offerColumn.data
+    property bool hasOffers: false
+    /** In the lower bar. */
+    property alias placeBar: placeArea.data
+    property real bottomHeight: topBar.height
+    /** What is shown before the pages are there. */
+    property alias opening: openingArea.data
+    /** The panel. It has `takeFocus()`. */
+    property Component panelComponent: null
+
+    /** Whether the page takes the whole screen. The shell sees to it, and takes it back when the window leaves full screen. */
+    property bool fillsWindow: false
+    /** The shell leaves its player bar away. */
+    readonly property bool takesPlayer: true
+    /** What plays, on this device or on another, as every part of the app shows it. */
+    readonly property var playing: root.controller?.nowPlaying ?? ({})
+    /** Whether the controls are out of sight. */
+    property bool resting: false
+    property int tapsSeen: 0
+    /** What the reader has said and asked for so far, by the counts of its state. */
+    property var countsSeen: ({ barAsked: 0, spoken: 0, notice: 0, wakes: 0 })
+    /** The selected words or the open highlight, or null. */
+    readonly property var selection: root.reader.selection || null
+    /** What a screen reader hears of the pages in sight. */
+    property string heardText: ""
+    /** The tab of the open panel, or empty while it is closed. */
+    property string panelTab: ""
+    /** The tab that its button opens, which this device has shown last, or empty for that of the search. */
+    readonly property string lastTab: root.reader.panel || root.reader.view?.panel || ""
+    /** Whether the panel would leave too little room for the pages beside it, and the toolbar has none for every button. */
+    readonly property bool narrow: root.width < DesktopTheme.scaled(768)
+    /** How much of the lower edge a notice leaves free. */
+    readonly property real noticeRoom: bottomBar.height + (offerColumn.visible ? offerColumn.height + 16 : 0)
+
+    readonly property alias topBar: topBar
+    readonly property alias bottomBar: bottomBar
+    readonly property alias controls: controls
+    readonly property alias pagesArea: pagesArea
+    readonly property alias pointer: hover
+    readonly property alias backButton: backButton
+    readonly property alias playbackButton: playbackButton
+    readonly property alias bookmarkButton: bookmarkButton
+    readonly property alias searchButton: searchButton
+    readonly property alias panelButton: panelButton
+    readonly property alias downloadButton: downloadButton
+    readonly property alias fullButton: fullButton
+    readonly property alias leftButton: leftButton
+    readonly property alias rightButton: rightButton
+    /** In the order of reading. */
+    readonly property Item previousButton: root.reader.rightToLeft === true ? rightButton : leftButton
+    readonly property Item nextButton: root.reader.rightToLeft === true ? leftButton : rightButton
+    readonly property alias highlightBar: highlightBar
+    readonly property alias returnButton: returnButton
+    readonly property alias notice: notice
+    readonly property alias retryButton: retryButton
+    /** The open panel, or null. */
+    readonly property Item panel: panelLoader.item
+    readonly property alias panelLoader: panelLoader
+
+    /** Takes a key for what lies open on the pages: gets the event and returns whether it did. */
+    property var overlayTakesKey: null
+
+    /** The mark that the buttons over the words are about. */
+    property var mark: ({})
+    /** Where the selected words stand on the pages. */
+    property rect selectionPlace: Qt.rect(0, 0, 0, 0)
+
+    signal bookmarkRequested()
+    signal downloadRequested()
+    /** The member leaves the reader, which has no page to go back to. */
+    signal homeRequested()
+    signal retryRequested()
+    signal copyRequested()
+    signal colorChosen(string color)
+    signal noteRequested()
+    signal removeRequested()
+    /** A key has moved the word cursor. */
+    signal wordsMoved()
+
+    focus: false
+    anchors.fill: parent
+
+    /** Gives the keys to the pages. The scope would pass them on to the control that had them last. */
+    function focusInitial() {
+        controls.focus = false;
+        overlayArea.focus = false;
+        highlightBar.focus = false;
+        panelLoader.focus = false;
+        root.forceActiveFocus();
+    }
+
+    /** Passes `name` and its parameters to the open reader. */
+    function act(name, parameters) { actions.call(root.names + "." + name, parameters || {}); }
+
+    /** What the open reader answers to `name`, which it does at once, or an empty object. */
+    function ask(name, parameters) {
+        let value = null;
+        actions.call(root.names + "." + name, parameters || {}, answer => { value = answer.value; });
+        return value || ({});
+    }
+
+    /** Opens the panel at `tab`, whose content gets the keys when a key asked for it or there are no pages beside it. */
+    function openPanel(tab) {
+        root.panelTab = tab;
+        if (tab !== "search") root.act("setView", { panel: tab });
+        if (tab === "search" || root.narrow || DesktopKeys.keyboard) panelLoader.item.takeFocus();
+    }
+
+    /** Shows another tab of the open panel. Its tab keeps the keys, but for the search, which goes on with the field. */
+    function changeTab(tab) {
+        root.panelTab = tab;
+        if (tab === "search") panelLoader.item.takeFocus();
+        else root.act("setView", { panel: tab });
+    }
+
+    function closePanel() {
+        root.panelTab = "";
+        root.focusInitial();
+    }
+
+    /** The tab beside the search that this device has shown last. */
+    function switchPanel() {
+        if (root.panelTab.length > 0 && root.panelTab !== "search") root.closePanel();
+        else root.openPanel(root.lastTab);
+    }
+
+    function switchSearch() {
+        if (root.panelTab === "search") root.closePanel();
+        else root.openPanel("search");
+    }
+
+    /** After a place was chosen from the panel. */
+    function leavePanel() {
+        if (root.narrow) root.closePanel();
+        else root.giveKeysBack();
+    }
+
+    /** Takes over the counts of a reader that opens, so that nothing of the one before is said again. */
+    function begin(state) { root.countsSeen = root.countsOf(state); }
+
+    function countsOf(state) {
+        return { barAsked: state.barAsked || 0, spoken: state.spoken?.count || 0, notice: state.notice?.count || 0, wakes: state.wakes || 0 };
+    }
+
+    /** Says, shows and opens what the reader has asked for since its last report. */
+    function answerCounts(state) {
+        const seen = root.countsSeen;
+        const counts = root.countsOf(state);
+        root.countsSeen = counts;
+        if (counts.spoken > seen.spoken) root.announcer.Accessible.announce(state.spoken.text, Accessible.Polite);
+        if (counts.notice > seen.notice) PageMarks.tell(state.notice.text);
+        if (counts.barAsked > seen.barAsked && highlightBar.visible) highlightBar.takeFocus();
+        if (counts.wakes > seen.wakes) root.wake();
+        const taps = state.taps || 0;
+        if (taps !== root.tapsSeen) {
+            root.tapsSeen = taps;
+            if (root.resting) root.wake();
+            else root.resting = true;
+        }
+    }
+
+    function leave() {
+        if (!root.router) return;
+        if (root.router.canGoBack) root.router.back();
+        else root.homeRequested();
+    }
+
+    /** Shows the controls, which go away again unless one of them has the focus or its menu is open. */
+    function wake() {
+        root.resting = false;
+        if (controls.activeFocus || root.viewMenu && root.viewMenu.menu.visible) rest.stop();
+        else rest.restart();
+    }
+
+    /** A pointer that used a control leaves the keys to the pages, so that Space reads on. */
+    function giveKeysBack() { if (!DesktopKeys.keyboard) root.focusInitial(); }
+
+    readonly property var keyNames: ({
+        [Qt.Key_Right]: "right", [Qt.Key_Left]: "left", [Qt.Key_Down]: "down", [Qt.Key_Up]: "up",
+        [Qt.Key_PageDown]: "pageDown", [Qt.Key_PageUp]: "pageUp", [Qt.Key_Space]: "pageDown",
+        [Qt.Key_Home]: "home", [Qt.Key_End]: "end", [Qt.Key_Return]: "enter", [Qt.Key_Enter]: "enter",
+        [Qt.Key_Plus]: "zoomIn", [Qt.Key_Equal]: "zoomIn", [Qt.Key_Minus]: "zoomOut", [Qt.Key_0]: "zoomReset"
+    })
+
+    /**
+     * Does what a key means in the reader and tells whether it means anything. The shell asks too, because a press on
+     * the sidebar takes the focus out of this page, and with `inDetails` while its own panel has the focus. Keys with a
+     * modifier belong to the shell.
+     */
+    function takesKey(event, inDetails) {
+        const inPages = !inDetails && root.reading && !panelLoader.activeFocus;
+        if (inPages && root.overlayTakesKey !== null && root.overlayTakesKey(event)) return true;
+        if (inPages && root.takesKeyOfWords(event)) return true;
+        const typesPlus = event.key === Qt.Key_Plus && (event.modifiers & ~(Qt.ShiftModifier | Qt.KeypadModifier)) === 0;
+        if (DesktopKeys.modified(event) && !typesPlus) return false;
+        const held = event.isAutoRepeat;
+        if (root.reading && !(root.Window.activeFocusItem instanceof TextInput)) {
+            if (event.key === Qt.Key_B) {
+                if (!held) root.bookmarkRequested();
+                return true;
+            }
+            if (event.key === Qt.Key_O) {
+                if (!held) root.switchPanel();
+                return true;
+            }
+            // Without a jump to undo it does nothing, instead of leaving the reader.
+            if (event.key === Qt.Key_Backspace) {
+                if (!held && root.reader.returnLabel) root.act("goBack");
+                return true;
+            }
+        }
+        if (inDetails) return false;
+        if (event.key === Qt.Key_Escape) {
+            if (root.panelTab.length > 0) root.closePanel();
+            else if (root.fillsWindow) root.fillsWindow = false;
+            else root.leave();
+            return true;
+        }
+        if (!root.reading || panelLoader.activeFocus) return false;
+        if (event.key === Qt.Key_F) {
+            if (!held) root.fillsWindow = !root.fillsWindow;
+            return true;
+        }
+        const name = root.keyNames[event.key];
+        if (!name) return false;
+        root.act("press", { key: name });
+        if (root.reader.wordCursor === true) root.uncoverWords();
+        return true;
+    }
+
+    /** Sends the controls away, which would cover the first and the last lines of the page from the word cursor. */
+    function uncoverWords() { if (!controls.activeFocus) root.resting = true; }
+
+    /** While something is open on the pages or has the word cursor, these keys belong to it, also those that the shell has another use for. */
+    function takesKeyOfWords(event) {
+        const hasWords = root.selection !== null || root.reader.wordCursor === true;
+        if (!hasWords && !root.reader.note) return false;
+        if (root.selection !== null && event.matches(StandardKey.Copy)) {
+            root.copyRequested();
+            return true;
+        }
+        if (event.key === Qt.Key_Escape && !DesktopKeys.modified(event)) return root.ask("press", { key: "escape" }).taken === true;
+        const selects = (event.modifiers & ~Qt.KeypadModifier) === Qt.ShiftModifier;
+        const moves = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down, Qt.Key_Home, Qt.Key_End].includes(event.key);
+        if (!hasWords || !moves || DesktopKeys.modified(event) && !selects) return false;
+        // In the bar they go from button to button.
+        if (highlightBar.activeFocus) return true;
+        root.act("press", { key: root.keyNames[event.key], "extends": selects });
+        root.uncoverWords();
+        return true;
+    }
+
+    Keys.onPressed: event => { event.accepted = root.takesKey(event); }
+
+    ClientActions {
+        id: actions
+        client: root.client
+    }
+
+    Timer {
+        id: rest
+        interval: root.reader.controlsRest || 3000
+        // The menu hangs on a button of the bar, and wakes the controls again when it closes.
+        onTriggered: if (!root.viewMenu || !root.viewMenu.menu.visible) root.resting = true
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: DesktopTheme.color.background
+    }
+
+    component Bar: Rectangle {
+        width: parent.width
+        height: Math.max(48, DesktopTheme.scaled(32) + 16)
+        color: DesktopTheme.color.card
+
+        // The pages below take no part in what is done here.
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onWheel: wheel => wheel.accepted = true
+        }
+    }
+
+    component Edge: Rectangle {
+        width: parent.width
+        height: 1
+        color: DesktopTheme.color.border
+    }
+
+    /** The button at one side of the pages. */
+    component TurnButton: Rectangle {
+        id: turnButton
+        property alias iconName: turnIcon.iconName
+        /** What it does, as the client core says: `step`, `label` and whether it is `possible`. */
+        property var turn: null
+        property alias button: turnIcon
+
+        anchors.verticalCenter: parent.verticalCenter
+        enabled: turnButton.turn !== null && turnButton.turn.possible
+        width: turnIcon.width
+        height: turnIcon.height
+        radius: DesktopTheme.radius.md
+        color: DesktopTheme.color.card
+        border.width: 1
+        border.color: DesktopTheme.color.border
+
+        DesktopIconButton {
+            id: turnIcon
+            size: "iconLg"
+            tooltip: turnButton.turn !== null ? turnButton.turn.label : ""
+            variant: "ghost"
+            onClicked: {
+                root.act("turn", { step: turnButton.turn.step });
+                root.giveKeysBack();
+            }
+        }
+    }
+
+    /** The pages with their controls, which make room for the panel beside them. */
+    Item {
+        id: pages
+        width: root.width - (root.panelTab.length > 0 && !root.narrow ? panelLoader.width : 0)
+        height: parent.height
+        visible: root.panelTab.length === 0 || !root.narrow
+
+        Item {
+            id: pagesArea
+            anchors.fill: parent
+
+            DesktopAnnouncement {
+                item: root.announcer
+                text: root.heardText
+                urgent: false
+            }
+        }
+
+        FocusScope {
+            id: controls
+            objectName: "readerControls"
+            anchors.fill: parent
+            visible: root.reading
+            // They keep their places among the Tab stops and come back with the focus.
+            opacity: root.resting ? 0 : 1
+            onActiveFocusChanged: root.wake()
+
+            Behavior on opacity { NumberAnimation { duration: DesktopTheme.reducedMotion ? 0 : 120; easing.type: Easing.OutQuad } }
+
+            // The controls lie over the pages, which hear nothing of a pointer that hovers.
+            HoverHandler {
+                id: hover
+                property point seen: Qt.point(-1, -1)
+                /** The pointer itself has moved, and not only the pages below it. */
+                signal moved()
+                onPointChanged: {
+                    const at = point.scenePosition;
+                    if (at.x === seen.x && at.y === seen.y) return;
+                    seen = at;
+                    root.wake();
+                    moved();
+                }
+            }
+
+            Bar {
+                id: topBar
+                objectName: "readerTopBar"
+                readonly property int margin: root.narrow ? 8 : 16
+                anchors.top: parent.top
+
+                Edge { anchors.bottom: parent.bottom }
+
+                DesktopIconButton {
+                    id: backButton
+                    objectName: "readerBack"
+                    x: topBar.margin
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "chevron-left"
+                    tooltip: "Back"
+                    variant: "ghost"
+                    onClicked: root.leave()
+                }
+
+                Column {
+                    anchors.left: backButton.right
+                    anchors.leftMargin: 8
+                    anchors.right: tools.left
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    DesktopText {
+                        objectName: "readerTitle"
+                        width: parent.width
+                        text: root.heading
+                        heading: true
+                        fontWeight: 600
+                    }
+
+                    DesktopText {
+                        objectName: "readerIssue"
+                        width: parent.width
+                        visible: text.length > 0
+                        text: root.subheading
+                        typeRole: DesktopTheme.text.caption
+                        color: DesktopTheme.color.mutedForeground
+                    }
+                }
+
+                Row {
+                    id: tools
+                    anchors.right: parent.right
+                    anchors.rightMargin: topBar.margin
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: root.narrow ? 4 : 8
+
+                    DesktopIconButton {
+                        id: playbackButton
+                        objectName: "readerPlayback"
+                        readonly property bool plays: root.playing.playing === true
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: (root.playing.title || "").length > 0
+                        iconName: playbackButton.plays ? "pause" : "play"
+                        tooltip: (playbackButton.plays ? "Pause " : "Play ") + (root.playing.title || "")
+                        variant: "ghost"
+                        onClicked: {
+                            root.controller.togglePlaying();
+                            root.giveKeysBack();
+                        }
+                    }
+
+                    DesktopIconButton {
+                        id: bookmarkButton
+                        objectName: "readerBookmark"
+                        readonly property var bookmark: root.reader.bookmark || ({ set: false, label: "" })
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "bookmark"
+                        tooltip: bookmarkButton.bookmark.label
+                        shortcut: "B"
+                        variant: "ghost"
+                        checked: bookmarkButton.bookmark.set === true
+                        // Its name says what a press does, so it has no state beside that.
+                        Accessible.role: Accessible.Button
+                        onClicked: {
+                            root.bookmarkRequested();
+                            root.giveKeysBack();
+                        }
+
+                        Binding {
+                            target: bookmarkButton.icon
+                            property: "filled"
+                            value: bookmarkButton.checked
+                        }
+                    }
+
+                    DesktopIconButton {
+                        id: searchButton
+                        objectName: "readerSearch"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: root.offersSearch
+                        iconName: "search"
+                        tooltip: root.searchText
+                        variant: "ghost"
+                        twoState: true
+                        checked: root.panelTab === "search"
+                        onClicked: root.switchSearch()
+                    }
+
+                    DesktopIconButton {
+                        id: panelButton
+                        objectName: "readerPanel"
+                        anchors.verticalCenter: parent.verticalCenter
+                        iconName: "panel-right"
+                        tooltip: root.panelText
+                        shortcut: "O"
+                        variant: "ghost"
+                        twoState: true
+                        checked: root.panelTab.length > 0 && root.panelTab !== "search"
+                        onClicked: {
+                            root.giveKeysBack();
+                            root.switchPanel();
+                        }
+                    }
+
+                    Item {
+                        id: viewArea
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: childrenRect.width
+                        height: childrenRect.height
+                    }
+
+                    DesktopIconButton {
+                        id: downloadButton
+                        objectName: "readerDownload"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !root.narrow && root.canDownload
+                        iconName: "download"
+                        tooltip: root.downloading ? "Downloading the file…" : "Download the file"
+                        variant: "ghost"
+                        enabled: !root.downloading
+                        onClicked: {
+                            root.downloadRequested();
+                            root.giveKeysBack();
+                        }
+                    }
+
+                    DesktopIconButton {
+                        id: fullButton
+                        objectName: "readerFullScreen"
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !root.narrow
+                        iconName: root.fillsWindow ? "exit-fullscreen" : "fullscreen"
+                        tooltip: root.fillsWindow ? "Leave full screen" : "Full screen"
+                        shortcut: "F"
+                        variant: "ghost"
+                        onClicked: {
+                            root.fillsWindow = !root.fillsWindow;
+                            root.giveKeysBack();
+                        }
+                    }
+                }
+            }
+
+            TurnButton {
+                id: leftButton
+                objectName: "readerLeft"
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                iconName: "chevron-left"
+                turn: root.reader.leftTurn || null
+            }
+
+            TurnButton {
+                id: rightButton
+                objectName: "readerRight"
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                iconName: "chevron-right"
+                turn: root.reader.rightTurn || null
+            }
+
+            ReaderOffer {
+                id: returnButton
+                objectName: "readerReturn"
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.bottom: bottomBar.top
+                anchors.bottomMargin: 16
+                visible: !!root.reader.returnLabel
+                room: parent.width - 32
+                text: root.reader.returnLabel || ""
+                onClicked: {
+                    root.act("goBack");
+                    root.giveKeysBack();
+                }
+                onVanished: root.focusInitial()
+            }
+
+            Column {
+                id: offerColumn
+                readonly property bool fitsBeside: !returnButton.visible || width + returnButton.width + 48 <= parent.width
+                anchors.right: parent.right
+                anchors.rightMargin: 16
+                anchors.bottom: offerColumn.fitsBeside ? bottomBar.top : returnButton.top
+                anchors.bottomMargin: offerColumn.fitsBeside ? 16 : 8
+                visible: root.hasOffers
+                spacing: 8
+            }
+
+            Bar {
+                id: bottomBar
+                objectName: "readerBottomBar"
+                height: root.bottomHeight
+                anchors.bottom: parent.bottom
+
+                Edge { anchors.top: parent.top }
+
+                Item {
+                    id: placeArea
+                    x: 16
+                    width: parent.width - 32
+                    height: parent.height
+                }
+            }
+        }
+
+        FocusScope {
+            id: overlayArea
+            anchors.fill: parent
+        }
+
+        HighlightBar {
+            id: highlightBar
+            objectName: "highlightBar"
+            selection: root.selection
+            colors: root.reader.highlightColors || []
+            paper: root.reader.paper || root.reader.view?.paper || ""
+            place: root.selectionPlace
+            from: topBar.height + 8
+            to: parent.height - bottomBar.height - 8
+            onCopyRequested: {
+                root.copyRequested();
+                root.giveKeysBack();
+            }
+            onColorChosen: color => {
+                root.colorChosen(color);
+                root.giveKeysBack();
+            }
+            onNoteRequested: root.noteRequested()
+            onRemoveRequested: root.removeRequested()
+            onVanished: root.focusInitial()
+        }
+
+        Item {
+            id: openingArea
+            anchors.fill: parent
+        }
+
+        Column {
+            id: notice
+            objectName: "readerNotice"
+            anchors.centerIn: parent
+            width: Math.max(0, Math.min(480, parent.width - 48))
+            visible: root.reader.status === "failed" || root.reader.status === "unreadable"
+            spacing: 16
+
+            DesktopText {
+                width: parent.width
+                visible: text.length > 0
+                text: root.noticeName
+                heading: true
+                typeRole: DesktopTheme.text.title
+                horizontalAlignment: Text.AlignHCenter
+                fit: "wrap"
+            }
+
+            DesktopErrorText {
+                objectName: "readerReason"
+                width: parent.width
+                text: root.reader.message || ""
+                typeRole: DesktopTheme.text.body
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                DesktopButton {
+                    id: retryButton
+                    objectName: "readerRetry"
+                    visible: root.reader.mayRetry === true
+                    text: root.reader.busy !== true ? "Retry" : root.busyText
+                    enabled: root.reader.busy !== true
+                    onClicked: root.retryRequested()
+                }
+
+                DesktopButton {
+                    objectName: "readerNoticeDownload"
+                    visible: root.canDownload
+                    text: root.downloading ? "Downloading…" : "Download the file"
+                    enabled: !root.downloading
+                    onClicked: root.downloadRequested()
+                }
+
+                DesktopButton {
+                    objectName: "readerNoticeBack"
+                    text: "Back"
+                    variant: "ghost"
+                    onClicked: root.leave()
+                }
+            }
+        }
+    }
+
+    Loader {
+        id: panelLoader
+        anchors.right: parent.right
+        width: root.narrow ? parent.width : DesktopTheme.scaled(320)
+        height: parent.height
+        active: root.panelTab.length > 0
+        sourceComponent: root.panelComponent
+    }
+}

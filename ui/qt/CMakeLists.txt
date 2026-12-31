@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(baander-qt VERSION 0.1.0 LANGUAGES CXX)
+set(BAANDER_QT_VERSION "${PROJECT_VERSION}" CACHE STRING "The version that the client says it has, which a release sets to its own")
 
 set(CMAKE_CXX_STANDARD 26)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,6 +41,7 @@ endif()
 add_subdirectory(src/input)
 add_subdirectory(src/desktop)
 add_subdirectory(src/platform)
+add_subdirectory(src/books)
 add_subdirectory(qml/Theme)
 add_subdirectory(qml/typography)
 add_subdirectory(qml/components)

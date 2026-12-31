@@ -3,18 +3,20 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * A bookmark or a highlight in a list: the page, the first two lines of the passage and of the note, with the issue and its
- * cover where the list has the marks of several. A highlight has its colour beside the page. A click, Return, Enter or Space
- * opens the page; right-click and the More button open its menu.
+ * A bookmark or a highlight in a list: its place, the first two lines of the passage and of the note, with the issue or the
+ * book and its cover where the list has the marks of several. A highlight has its colour beside the place. A click, Return,
+ * Enter or Space opens the place; right-click and the More button open its menu.
  */
 FocusScope {
     id: root
     /** The mark as the client core describes it. */
     property var mark: ({})
-    property bool namesIssue: false
+    property bool namesSource: false
     /** The name of this entry on its page, for `DesktopPageScrollArea`. */
     property string positionKey: ""
 
+    /** The issue or the book that it is in. */
+    readonly property string sourceName: root.mark.issueName || root.mark.bookName || ""
     readonly property bool selected: root.mark.shown === true
     readonly property bool isHighlight: root.mark.kind === "highlight"
     /** The passage of a highlight. */
@@ -63,15 +65,15 @@ FocusScope {
         onClicked: mouse => { if (mouse.button === Qt.LeftButton) root.opened(); }
     }
 
-    IssueCover {
+    PrintedCover {
         id: cover
         x: 8
         y: 8
-        visible: root.namesIssue
+        visible: root.namesSource
         width: 40
         height: 60
         radius: DesktopTheme.radius.sm
-        issue: root.mark
+        picture: root.mark.coverUrl || ""
         iconSize: 16
     }
 
@@ -86,8 +88,8 @@ FocusScope {
 
         DesktopText {
             width: parent.width
-            visible: root.namesIssue
-            text: root.mark.issueName || ""
+            visible: root.namesSource
+            text: root.sourceName
             Accessible.ignored: true
         }
 
@@ -103,16 +105,15 @@ FocusScope {
                 ink: root.isHighlight ? PagePaper.inkOf("")[root.mark.color] : null
             }
 
-            DesktopText {
+            PlaceName {
                 id: pageName
                 anchors.left: colorSign.visible ? colorSign.right : parent.left
                 anchors.leftMargin: colorSign.visible ? 8 : 0
                 anchors.right: parent.right
-                text: root.mark.title || ""
-                typeRole: DesktopTheme.text.monoSm
-                color: !root.namesIssue ? DesktopTheme.color.foreground
+                title: root.mark.title || ""
+                chapter: root.mark.chapter || ""
+                color: !root.namesSource ? DesktopTheme.color.foreground
                     : words.stateFill ? DesktopTheme.color.stateMutedForeground : DesktopTheme.color.mutedForeground
-                Accessible.ignored: true
             }
         }
 
@@ -147,7 +148,7 @@ FocusScope {
         anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         iconName: "more"
-        tooltip: "Options for " + (root.namesIssue ? root.mark.issueName + ", " : "") + root.mark.title
+        tooltip: "Options for " + (root.namesSource ? root.sourceName + ", " : "") + root.mark.title
         size: "iconSm"
         variant: "ghost"
         onClicked: root.menuRequested(menuButton, 0, menuButton.height + 4)

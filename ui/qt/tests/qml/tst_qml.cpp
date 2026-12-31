@@ -5,6 +5,7 @@
 #include "pointer_shape.h"
 #include "held_key.h"
 #include "screen_reader.h"
+#include "scripted_book_view.h"
 #include "scripted_client.h"
 #include "typography/fonts.h"
 
@@ -58,6 +59,7 @@ public slots:
         // Pages get these from context properties; tests put the real ones into their fakes.
         qmlRegisterType<baander::playback::AudioSettings>("Baander.Test", 1, 0, "AudioSettings");
         qmlRegisterType<baander::desktop::DesktopFiles>("Baander.Test", 1, 0, "DesktopFiles");
+        qmlRegisterType<baander::desktop::test::ScriptedBookView>("Baander.Test", 1, 0, "ScriptedBookView");
         qmlRegisterType<baander::desktop::test::ScriptedClient>("Baander.Test", 1, 0, "ScriptedClient");
         qmlRegisterType<baander::desktop::test::Facts>("Baander.Test", 1, 0, "Facts");
         qmlRegisterType<baander::desktop::test::ScreenReader>("Baander.Test", 1, 0, "ScreenReader");

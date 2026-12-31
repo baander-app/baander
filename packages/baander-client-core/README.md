@@ -56,7 +56,7 @@ a call from a wrong thread ends the tests.
 | `include/baander/client/settings` | What the settings pages and the equalizer's editor may change and send: checks, defaults, sidebars, profile files, and the device's limit for metered connections |
 | `include/baander/client/app` | The client of one person and the one of a household, and the operations and states by name |
 | `include/baander_client.h` | The C interface, which `src/c` implements |
-| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums; magazines and newspapers, and the reader of an issue |
+| `include/baander/client/library` | The server's data by name: one value or a list that stays current, changes, pictures, and preferences with a version; the edits of an album, artist, song or movie, matches with MusicBrainz and video providers, and duplicate albums; magazines, newspapers and comics with the reader of an issue, and books with the reader of a book |
 | `api-routes.json` | Each route the clients call, its method, the request fields they send and the response fields they read per status. A dotted field such as `data.artist.name` walks into nested objects and array items |
 | `src` | The implementation, in the same areas |
 | `Package.swift`, `swift` | The Swift package over the C interface, and its tests |
@@ -116,7 +116,7 @@ layout and the theme, so those names fail there with its answer.
 | `library.genres` | A list without parts: the genres that have no parent, or all of them with `flat` |
 | `library.songs` | A list, with `q`, `sort`, `order`, `genres`, `artistId`, `albumId`, `publicIds`. A row also has `artworkUrl`, `lengthText` and `bitrateText`. It has no numbered parts: `value` names the end of a part as `next_cursor`, and with that as `cursor` a list begins there |
 | `library.song`, `library.album`, `library.artist` | The one with `publicId`, and `facts` about it as `code`, `label` and `value`. An album also has `playable`, `detailText`, and as `accentColor` the strongest color of its cover, such as `#6d8ac6`, or an empty text; its songs are those of a list |
-| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, `podcasts` and `audiobooks`, each when the account can see a library of them, and `ebooks` when it can see one of publications. The apps call that one Reading. The server has no libraries of concerts yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read |
+| `library.mediaTypes` | `types` to offer, in their order: `music`, `movies`, `tv`, `podcasts` and `audiobooks`, each when the account can see a library of them, and `ebooks` when it can see one of publications or books. The apps call that one Reading. The server has no libraries of concerts yet. With the parameter `filled` also `filled`: those of them that the account can see a library of, or null until the libraries have been read. With the parameter `reading` also `reading` with `issues` and `books`: which of the two there is to read, and issues alone without a library of either |
 | `library.artistPerson` | The person behind the artist `publicId`; the failure has the status 404 when there is none |
 | `library.albumDuplicates` | Albums that look like `publicId`, with that one first |
 | `library.timeline` | Every album: rows with a decade as `label` and its `years`, each with `label` and `albums` |
@@ -143,6 +143,7 @@ layout and the theme, so those names fail there with its answer.
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
 | `search.audiobooks` | `books`, `authors` and `series` for the words `q`, at most as many as the parameters of these names say, or 12. It is loading until all three lists are there. An app has this in its general search when `library.mediaTypes` has `audiobooks` |
 | `search.podcasts` | `shows` and `episodes` for the words `q`, at most as many as the parameters of these names say, or 12 and 50. It is loading until both lists are there. `message` is the sentence to show below the episodes when there are more, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `podcasts` |
+| `search.books` | `books`, `authors` and `series` for the words `q`, at most as many as the parameters of these names say, or 12. It is loading until all three lists are there. `message` is the sentence for a search that has found none of them. An app has this in its general search when there are books to read |
 | `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week, number or story. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
 | `search.kinds` | The kinds of items that a search asks for one by one, in the order of their rows, for an app that is operated from across the room: those that the account can see a library of, and the radio stations. When the libraries could not be read, it is all of them. A row has its `id`, a `title`, the `kind` of its items (`album`, `artist`, `song`, `movie`, `series`, `show`, `episode`, `book`, `author`, `bookSeries` or `station`) and the `shape` of its pictures: `square`, `poster`, or `station` for a card with the name beside a small one |
 | `search.found` | At most 20 items for the words `q`, of the kind with the `id` that the parameter `kind` gives. Each kind is a watch of its own, so that none waits for another, and one that fails is tried again alone. An album, artist, song, movie or series is a tile: `kind`, `publicId`, `title`, `subtitle` and `artworkUrl`, which is empty where there is no picture; a song also has the members that `music.tracks` takes. All others are the rows of their own lists, such as `radio.stations` |
@@ -187,6 +188,17 @@ layout and the theme, so those names fail there with its answer.
 | `podcasts.episode` | The episode `episodeId` with its `chapters` |
 | `podcasts.administeredShow`, `podcasts.administeredEpisode` | The same `showId` with its `folder`, and the same `episodeId` with its file, for an administrator |
 | `podcasts.review` | A list of the episodes that do not play or have an uncertain date, each with its `episode`, `reasonText`, and `isCorrectable`, whether a correction can settle it |
+| `books.continueReading` | A list of the EPUB books that the member has begun, the last read first |
+| `books.books` | A list of the books, with `q`, `library`, `author`, `series`, `loved` and `sort`: `title_asc`, `title_desc`, `author_asc`, `added_desc` or `number_asc`. Without a `sort` it goes by title, and within a series by number. `except` leaves one out, for the choice of another. `value.message` stands in the place of books when there are none |
+| `books.authors`, `books.series` | A list of the authors or series by name, with `q`, `library` and the same `message` |
+| `books.book` | The book `bookId` with its `chapters` |
+| `books.administered` | The same book for an administrator, with its `files` |
+| `books.review` | A list of the books that an administrator should look at, each with its `book`, `file` and `reasonText` |
+| `books.search` | A list of the books that have the words `q` in their text, those with the most passages first: `book`, up to three `finds`, and `allText` when there are more. Without words it finds nothing. `value.message` says how many books, that there are none, or that the words are too common to be searched |
+| `books.reader` | The open book `bookId`, for as long as it is watched. See below |
+| `books.contents`, `books.readerSearch` | The chapters of the open book, and the search in it, which `books.find` begins. See below |
+| `books.marks` | The member's bookmarks and highlights in the book `bookId`, in its order. It has the members of every read, but no parts. See below |
+| `books.allMarks` | A list of the member's bookmarks and highlights in all books, the last changed first, with `q`: the note or the passage has to hold each of its words |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
 | `reading.publications` | A list of the magazines, newspapers and comics by title, with `q` and `library`. `lovedFirst` puts those first that the member loves. `except` leaves one out, for the choice of another |
 | `reading.publication` | The title `publicationId` |
@@ -466,6 +478,89 @@ closes, so an app can close and open its list. It is an empty object before the 
 The pieces of a `line` come from the file of an issue and are untrusted. An app joins them as plain text and never reads
 markup in them.
 
+The reads of books add these members:
+
+| Row | Members |
+|---|---|
+| A book | `authorsText`; `fullName` with title and authors; `numberText` such as `Book 2.5` for the page of its series, and `seriesText` such as `Havnen, book 2.5` for the page of its author; `isReadable`, and `problemText`, why it cannot be opened; `isBegun`, `isRead`, which are both true for a book that is read again, `progress` from 0 to 1 and `progressText`, `34 % read`; `stateText`, one of the last three in words; `factsText` with year, publisher and progress; `openText` for the button that opens it; `readMarks`, each with `label` and `read` for `books.setRead`; `favorite`; and `fileName` for its original file |
+| `books.book` | in each of the `chapters` `index`, `level` from 0 to 3 for the indent, `shareText`, which is empty for a heading that leads nowhere, and `current`, whether the member stopped in it |
+| `books.administered` | `filesTitle`, and in each of the `files` `factsText` and `separable` |
+| An author or a series | `authorsText`, `booksText` |
+| `books.review` | `reasonText`; `lacksAuthor`, whether `books.leaveWithoutAuthor` applies; and `namesTwo`, whether `other` names the same edition, which `books.join` or `books.keepApart` settle |
+
+#### The reader of books
+
+An engine in a browser view of the app lays the pages out. The package [`ui/book-view`](../../ui/book-view/README.md) has it,
+and describes its commands and events. The core decides what the engine shows, and the app carries the messages between them:
+
+1. The app opens its browser view with the engine's `host.html`, and watches `books.reader` with `bookId` and `address`.
+   `address` is an address in the browser view, with a slash at its end, below which the app answers with the files of books.
+2. It hands each event of the engine to `books.hear`, as `event`. The core waits for `ready` and may also have to wait for the
+   server, which prepares a book when it is first opened. Each watch waits for a `ready` of its own, while the engine sends the
+   event once. An app that keeps its browser view for another book or place therefore hands the same event on again, or the
+   book stays blank.
+3. When `commands` in the state has grown, the app calls `books.takeCommands`, which answers within the call with a list, and
+   sends each of them to the engine in their order.
+4. For each request below `address`, the app hands the rest of the path to `books.fileHead`, which has the `type` and the
+   `headers` to answer with, and then to `books.file`, which has the bytes. It answers every other request of the browser view
+   with a refusal, but for the engine's own page. The core refuses any path that is no file of the open book, asks for the files
+   with the member's token, and replaces an address that has run out.
+
+`books.reader` also takes the `place` that a search result or a mark leads to, the words `q` of that search, whose finds the
+pages mark, `simpleFont`, the font families of simple text, and `systemTextSize`, the size of text on the device in percent.
+Without a `place` the book opens where the member stopped. While the account has chosen no view on this device, `view.size` is
+the size of the row that is nearest to `systemTextSize`. Once anything is chosen, the kept view counts.
+
+When the server has another text of the book than the one that is open, the core loads the book again, opens it where the
+member's place is in the new text, and says so in `notice`. A bookmark or highlight that was refused for it says so in its own
+failure, and the member sets it once more.
+
+The core reports the place where the member stands one second after the last turn or scroll, at the end of the watch and when
+its screen is hidden. Only the reader that was opened last hears the operations. The command `retry` opens a book again that
+has failed.
+
+| Member | Value |
+|---|---|
+| `status` | `opening` until the book is known, `preparing` until its files are there, `reading`, `failed`, or `unreadable` |
+| `book`, `busy` | the row of a book, or null; whether the server has yet to answer |
+| `message`, `mayRetry`, `openingText` | why there are no pages, whether asking again makes sense, and the sentence below the cover until they are there |
+| `commands` | how many commands there have been for the engine |
+| `chapterText`, `shareText`, `timeLeftText` | the lower bar: the chapter, the share up to the last word in sight, and how long the rest of the chapter takes. The first and the last can be empty |
+| `share`, `placeText` | the value of the slider from 0 to 1, and the name of that place, `The Road North, 38 %` |
+| `shownText` | what a screen reader hears at a turn. It also says that the page is bookmarked |
+| `pages` | each page in sight with its place in the browser view, `left`, `top`, `width` and `height`, its `text` for a screen reader, whether it is `bookmarked`, and `ribbonAtLeft` |
+| `rightToLeft`, `leftTurn`, `rightTurn` | as in `reading.reader`, for `books.turn` |
+| `bookmark` | whether one is `set` in sight, and the `label` of the button that calls `books.switchBookmark` |
+| `returnLabel` | `Back to The Road North, 38 %`, for `books.goBack`, or an empty text |
+| `turned` | whether the member has read on from where the book opened. From then on an app no longer asks for the `place` when it opens the book again, for example from its history |
+| `view` | what the member chose with `books.setView`, for all books of the account on this device: `pages` (`fitting`, `one`, `two` or `scroll`), `size` in percent, `margins`, `lines`, `simple`, `paper` and `panel` (`contents` or `bookmarks`) |
+| `viewChoices`, `viewHeadings` | the entries for `pages`, `margins`, `lines` and `paper`, each with `value` and `label`, and the word above each. `size` and `simple` have a heading alone |
+| `sizeSteps` | the entries for the size of the text, each with the `size` to choose, `label` and `possible` |
+| `fixed` | whether the publisher laid out every page. An app then offers nothing for size, margins, lines and simple text |
+| `selection` | null, or the selected words or the highlight whose bar is open: `kind` (`words` or `highlight`), `bookId`, `key`, `markId`, `title`, `text`, `color`, `note`, `box`, where it stands in the browser view, `moving`, `noteLabel`, `removable` and `problemText` |
+| `note` | null, or the note that was pressed: `title`, its `paragraphs` as the engine has them, `box`, where its number stands, and `goText` for the button that calls `books.goToNote` |
+| `link` | null, or the question about a link out of the book: `title`, `address` and `confirm`. The app opens the address in the browser of the device, or does not, and calls `books.closeLink` |
+| `failedText` | why a part in sight is missing, for a notice with a button that calls `books.retrySections`, or an empty text |
+| `wordCursor`, `barAsked`, `spoken`, `notice`, `highlightColors`, `noteLimit`, `taps`, `controlsRest` | as in `reading.reader` |
+| `wakes` | how often the controls had a reason to come back by themselves, as at the end of the book |
+
+A jump leaves the place before it for `books.goBack`, whether an operation, a link or a key made it, and several jumps lead
+back one after the other. The core reports no place after a jump until the member turns or scrolls on. A press beside an open
+note or highlight closes it and does nothing else.
+
+`books.contents` has `loading`, `message` when the book has no chapters, `current`, the index of the chapter in sight or null,
+and `rows`: the `chapters` of `books.book`, whose `current` follows the pages, each with a `key`. `place` of a row goes to
+`books.goTo`.
+
+`books.readerSearch` has `words`, `loading`, `failed` and `message` as `reading.readerSearch`, and `finds`: each with `key`,
+`title`, the chapter and the share, `place`, `line` in pieces with `text` and `match`, and `shown`, whether the pages in sight
+have it. The core asks for at most 500 finds, and `message` says how many there are.
+
+The rows of `books.marks` and `books.allMarks` have `key`, `markId`, `bookId`, `kind`, `color`, `note` and `label` as those of
+issues. `title` is the chapter and the share, `text` the passage of a highlight, `place` goes to `books.goTo` or opens the
+book, and `noteText` and `removeText` are the words of the menu. In `books.marks` `shown` says whether the place is in sight,
+and in `books.allMarks` a row also has `book`, `bookName` and `coverUrl`.
+
 A row of `downloads.list` has these members. It leaves the list at once when it is deleted or
 hidden, and returns when the server refuses to delete it.
 
@@ -610,7 +705,7 @@ again after a failure.
 | `library.image` | `address` from a row of the server, and `pixels`, the width that it is shown in, for the smallest size of the server that is as wide | bytes with their media type |
 | `music.tracks` | What to play: `kind` (`song`, `album` or `artist`) with the `item` as a state has it, or `songs` with the list, its `name`, its `sourceId` and `from`, the names its songs lack. `index` or `songId` is the song to begin with, `shuffle` mixes them, and `queue` says that they join the queue | `sourceId`, `name`, `tracks`, `index` of the first one to play, and `notice`, a sentence to show or an empty one |
 | `library.albumArtist` | `album` as a state has it | `publicId` of its first artist, or null for an album without one |
-| `favorites.set` | `kind` (`song`, `album`, `artist`, `movie`, or `publication` for a title of magazines), `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
+| `favorites.set` | `kind` (`song`, `album`, `artist`, `movie`, `book`, or `publication` for a title of magazines), `publicId`, `favorite` | `favorite` and `message`. Every state that shows the item has the change at once |
 | `favorites.setAll` | `kind`, `publicIds`, `favorite` | the same for several items. It stops at the first one that is refused, and the failure says how many went before it |
 | `music.describeSongs` | `songs` as a state has them | `count`, how many they are, `text`, also how long, and `playable` |
 | `music.describeQueued` | how many songs were `added` to the queue, and how many were `wanted` | `message` |
@@ -707,6 +802,34 @@ again after a failure.
 | `podcasts.showForm`, `podcasts.episodeForm` | `show` or `episode` as `podcasts.administeredShow` or `podcasts.administeredEpisode` has it; `fields` with what was entered as text: `title`, `author` and `description`; or `title`, `date` as `2026-12-17`, `season`, `number` and `description` | as for `audiobooks.form`. A date that only the time of the file tells is empty in the form |
 | `podcasts.correctShow`, `podcasts.correctEpisode` | `showId`, `show`, `fields`; or `episodeId`, `episode`, `fields` | the show; the episode |
 | `podcasts.setCover` | `showId`, and the bytes of the picture with their media type | the show |
+| `books.setRead` | `bookId`, `read` | the server's. Without the mark the book has no place either |
+| `books.form` | `book` as a state has it; `fields` with what was entered as text: `title`, `authors` with one name on each line, `series` and `seriesNumber` | as for `audiobooks.form` |
+| `books.correct` | `bookId`, `book`, `fields` | the book, as for the next four rows |
+| `books.leaveWithoutAuthor` | `bookId`. The book leaves the review list, and no scan gives it an author | |
+| `books.keepApart` | `bookId`, and its `title`. The book leaves the review list, and the other one that names the same edition stays beside it | |
+| `books.join` | `bookId`, and `book`, one of the same library whose files, places and marks move into it | |
+| `books.separate` | `bookId`, and the id of the `file` that becomes a book of its own | |
+| `books.hear` | `event`, an event of the engine | nothing: `books.reader` shows what follows, as for the next rows without another answer |
+| `books.takeCommands` | | within the call the commands for the engine that were not taken yet |
+| `books.fileHead` | `path`, what follows the `address` | within the call the `type` and the `headers` of the file. It fails for a path that no book has |
+| `books.file` | `path` | the bytes with their media type. An app that calls the core from C++ can give a `sink`, which takes the bytes as they arrive |
+| `books.turn` | `step`, 1 or -1 | |
+| `books.goTo` | `place`; or `share` from 0 to 1, for a slider that was let go; or `by`, a share to move by, for a key on the slider, which passes the pages in sight in any case | |
+| `books.nameShare` | `share` | within the call the `text` of the label at the slider while it moves |
+| `books.goBack` | | |
+| `books.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `enter` or `escape`; `zoomIn`, `zoomOut` and `zoomReset` for the size of the text; and `extends`, as with Shift, to select | whether the key was `taken` |
+| `books.setView` | any member of `view` | nothing. It works without an open book, and fails with `invalid_view` for a value that is no choice |
+| `books.setStill` | `still`: true turns without a movement, false with one, and null as the browser view has it | |
+| `books.retrySections` | | |
+| `books.find` | `q` | |
+| `books.clearSelection` | | |
+| `books.selectedText` | | within the call the `text` to copy and a `message` |
+| `books.closeNote`, `books.goToNote`, `books.closeLink` | | |
+| `books.switchBookmark` | | `message`, and when it has set a bookmark its `mark`, for the offer to add a note, otherwise `restore` |
+| `books.highlight` | `color`, and `note` for one with a note. It takes the selected words | `markId`, and `message`, which is empty without a note |
+| `books.changeMark` | `bookId`, `markId` or `key`, and `color`, `note` or both. What is missing stays. An empty `markId` counts as missing | `message`, which is empty for a color |
+| `books.removeMark` | `bookId`, `markId` or `key` | `message`, and `restore`, the parameters with which `books.restoreMarks` brings the mark back |
+| `books.restoreMarks` | that `restore` | `message` |
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
 | `reading.markAllRead` | `publicationId` | `message`, and `restore` for the way back, null when there was nothing to mark. A later call has no way back to an earlier one |
 | `reading.undoAllRead` | that `restore` | `message`. Issues that the member has opened or marked since stay as they are |
@@ -866,8 +989,8 @@ holds, the song and the title that play stay as they are, and it ends for those 
 its stream comes from the station.
 
 The app adds the `downloads` names with `addDownloadNames`, because they need its `LocalDownloads`:
-the files, their transfers and the folder. It adds `reading.saveFile` with `addReadingFileName`, which needs its
-`Files`: the operation stores the original file of `issueId` at `path`. The C interface has neither.
+the files, their transfers and the folder. It adds `reading.saveFile` with `addReadingFileName` and `books.saveFile` with `addBookFileName`, which need its
+`Files`: the operations store the original file of `issueId` or `bookId` at `path`. The C interface has none of them.
 
 `live.pause` first waits until the server knows what stands here, for example a pause of a second ago. Then it
 reports that this device goes, closes the connection and answers. All of it takes five seconds at most, and the

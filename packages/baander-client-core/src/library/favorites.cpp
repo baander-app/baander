@@ -30,8 +30,9 @@ constexpr auto kKinds = std::to_array<Kind>({
     {"song", "/api/user/songs/loved", "/api/user/songs/loved/state", "songIds", "/api/user/songs/loved/", "song"},
     {"album", "/api/user/albums/loved", "/api/user/albums/loved/state", "albumIds", "/api/user/albums/loved/", "album"},
     {"artist", "/api/user/artists/loved", "/api/user/artists/loved/state", "artistIds", "/api/user/artists/loved/", "artist"},
-    // A title says itself whether it is loved. Without a path nothing is read.
+    // A title or a book says itself whether it is loved. Without a path nothing is read.
     {"publication", "", "", "", "/api/user/publications/loved/", "title"},
+    {"book", "", "", "", "/api/user/books/loved/", "book"},
     {"movie", "/api/user/movies/loved", "/api/user/movies/loved/state", "movieIds", "/api/user/movies/loved/", "movie"},
 });
 

@@ -124,6 +124,7 @@ void ClientWatch::open()
                                      [this](client::NamedOutcome outcome) { report(std::move(outcome)); });
     if (!shown_) tell(client::WatchCommand::Hide);
     if (held_) tell(client::WatchCommand::Hold);
+    emit watchBegan();
 }
 
 void ClientWatch::report(client::NamedOutcome outcome)

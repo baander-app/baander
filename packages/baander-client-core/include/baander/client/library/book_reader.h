@@ -1,0 +1,260 @@
+#pragma once
+
+#include "baander/client/api/api_client.h"
+#include "baander/client/api/failure.h"
+#include "baander/client/base/json.h"
+#include "baander/client/base/loop.h"
+#include "baander/client/base/scope.h"
+#include "baander/client/base/signal.h"
+#include "baander/client/base/url.h"
+#include "baander/client/library/book_files.h"
+#include "baander/client/library/book_finds.h"
+#include "baander/client/library/book_marks.h"
+#include "baander/client/library/book_outline.h"
+#include "baander/client/library/book_view.h"
+#include "baander/client/library/reading_positions.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace baander::client {
+
+/**
+ * One open book. An engine in a browser view of the app lays its pages out; the package `ui/book-view` has it. The reader
+ * tells the engine what to show and hears what happens on the pages: the app carries the messages of both, which are JSON.
+ * It knows the book, its files and the member's marks in it, and reports where the member stands. The book is read when it
+ * opens, because another device may have left a later place than a list knows, and not again, because an open page must not
+ * turn by itself.
+ *
+ * It opens at the place that is asked for, as by the result of a search, or without one where the member stopped. Only a
+ * turn and a scroll tell where somebody reads, so a jump is reported only once the member goes on from there.
+ */
+class BookReader
+{
+public:
+    /** How a book is opened. */
+    struct Opening
+    {
+        /** The place that a link names, as the result of a search does. */
+        std::optional<BookPlace> place{};
+        /** What was searched to find it. */
+        std::string searched{};
+        /** The address in the browser view that the app answers with the files of books. It ends with a slash. */
+        std::string address{};
+        /** The font families of simple text, or null for those of the engine. */
+        Json simpleFont{};
+    };
+
+    /** The first four have to outlive it. The marks are those of the book that it opens. */
+    BookReader(Loop &loop, ApiClient &api, ReadingPositions &positions, BookViews &views, std::shared_ptr<BookMarks> marks, Opening opening);
+    /** Reports the place that it was left at. */
+    ~BookReader();
+    BookReader(const BookReader &) = delete;
+    BookReader &operator=(const BookReader &) = delete;
+
+    /** Reads or opens the book again, when that has failed. */
+    void retry();
+    /** While it is out of sight the marks are not read again. The app may end then, so the place goes out at once. */
+    void setShown(bool shown);
+
+    /** An event of the engine, as its messages name them. */
+    void hear(const Json &event);
+    /** The commands for the engine that nobody has taken yet, in their order. */
+    Json takeCommands();
+    /**
+     * Gets a file for the browser view, whose `path` follows the address of the opening. Nothing but a file of this book is
+     * asked of the server. Without a sink the body comes with the answer.
+     */
+    [[nodiscard]] Connection fetch(const std::string &path, std::shared_ptr<HttpSink> sink, BookFiles::Answered answered);
+
+    /** Turns to the next pages, or with -1 to those before. */
+    void turn(int step);
+    void goTo(const BookPlace &place);
+    void goToShare(double share);
+    /** Moves by a share of the book, and past the pages in sight in any case, as a key on the slider asks. */
+    void moveBy(double share);
+    /** Back to where the last jump began, and then to where the one before it did. */
+    void goBack();
+    /** A key by its name, `right` or `pageDown` for example. Tells whether it meant anything. */
+    bool press(std::string_view key, bool selects);
+    /** Loads the parts in sight again that have failed. */
+    void retrySections();
+    /** Turns without a movement, or with null as the system has it. */
+    void setStill(Json still);
+
+    void find(std::string_view words);
+    /** Opens the bar over a highlight that is in sight, or closes it for an empty key. */
+    void openHighlight(const std::string &which);
+    /** Ends the selection and closes the bar. */
+    void clearSelection();
+    /** The text of the selected words or of the open highlight. */
+    std::string selectedText() const;
+    /** Makes a highlight of the selected words. When that fails they are selected again. */
+    void highlight(const std::string &color, const std::string &note, BookMarks::Report report);
+    /** Sets a bookmark at the first character in sight, or takes all bookmarks in sight away. */
+    void switchBookmark(BookMarks::Report report);
+    void closeNote();
+    /** Jumps to the note that is open. */
+    void goToNote();
+    /** The question about a link out of the book has its answer. */
+    void closeLink();
+    /** Says something to a screen reader. */
+    void say(std::string text);
+
+    const std::string &bookId() const { return bookId_; }
+    /** Whether the pages can be read. */
+    bool isOpen() const { return isReadable() && files_.state() == BookFiles::State::Open; }
+    bool isShown(const BookPlace &place) const;
+    /** How the place under a share of the book is called, for the label of the slider. */
+    std::string nameOfShare(double share) const;
+
+    /** What there is to draw beside the pages; the package's README describes it. */
+    Json state() const;
+    Signal<> changed;
+    /** The chapters with the one in sight, as the package's README describes them. */
+    Json contents() const;
+    /** The chapters are there, or another one is in sight. */
+    Signal<> contentsChanged;
+    Json searchState() const;
+    /** The search is another, or which finds and marks are in sight. */
+    Signal<> sightChanged;
+
+private:
+    /** A page in sight, or the window while the text scrolls. */
+    struct Page
+    {
+        BookPlace start;
+        BookPlace end;
+        Json box;
+        std::string text;
+
+        bool holds(const BookPlace &place) const { return place == start || (place > start && place < end); }
+    };
+    struct Sight
+    {
+        BookPlace start;
+        BookPlace end;
+        double shareStart = 0;
+        double shareEnd = 0;
+        std::optional<std::size_t> chapter;
+        std::vector<Page> pages;
+    };
+    struct Selected
+    {
+        BookPassage passage;
+        Json box;
+        /** False while a hand still changes it. */
+        bool isSettled = true;
+        /** The Enter key has asked for the bar. */
+        bool isAsked = false;
+    };
+    /** Something that happens again and again, with the last text of it. */
+    struct Message
+    {
+        int count = 0;
+        std::string text{};
+
+        void say(std::string sentence)
+        {
+            ++count;
+            text = std::move(sentence);
+        }
+    };
+
+    void read();
+    void opened(const ApiAnswer &answer);
+    void filesChanged();
+    /** Loads the book anew after the server has found another text. The place of the member and the marks are moved there. */
+    void readChanged();
+    /** Tells `report`, and loads the book anew when the text has changed. */
+    BookMarks::Report noticing(BookMarks::Report report);
+    bool isReadable() const;
+    /** Where its places are reported. */
+    std::string positionPath() const { return "/api/books/" + percentEncoded(bookId_) + "/position"; }
+    /** What stands before the names of the files in the browser view. Another text has another one, so that nothing old is shown. */
+    std::string filesFolder() const { return bookId_ + '/' + files_.revision() + '/'; }
+
+    void tell(Json command);
+    void tellOpen();
+    void tellMarks();
+    void tellFinds();
+    void tellLook();
+    void closeBar();
+    void go(Json target);
+    void see(const Json &event);
+    void hearSelection(const Json &selected);
+    void hearTap(const Json &event);
+    void hearLink(const Json &to);
+    void hearSection(const Json &event);
+    /** The bookmarks in sight. */
+    std::vector<std::string> bookmarksInSight() const;
+    void sayFinds();
+
+    Json selectionState() const;
+    Json turnState(bool atRight) const;
+
+    Loop &loop_;
+    ApiClient &api_;
+    ReadingPositions &positions_;
+    BookViews &views_;
+    std::shared_ptr<BookMarks> marks_;
+    /** While the reader is in sight. */
+    Connection marksShown_;
+    std::string bookId_;
+    Opening opening_;
+    Json still_;
+
+    bool reading_ = false;
+    Json book_;
+    /** The same without its sections and chapters, of which a book can have thousands. */
+    Json shownBook_;
+    /** How often the files had another text than the book. */
+    int mismatches_ = 0;
+    BookOutline outline_;
+    std::optional<Failure> failure_;
+    BookFiles files_;
+    BookFinds finds_;
+
+    /** The engine takes commands. */
+    bool isListening_ = false;
+    /** The engine has been told to show this book. */
+    bool isShowing_ = false;
+    /** The app has fetched that command, so the engine can know of it. */
+    bool isOpenTaken_ = false;
+    /** The engine has begun with this book. What it says before that is about the text that it showed until then. */
+    bool hasBegun_ = false;
+    Json::Array commands_;
+    int told_ = 0;
+    /** What the engine draws now. */
+    Json toldMarks_;
+    Json toldFinds_;
+
+    std::optional<Sight> sight_;
+    /** Where the jumps began, the last one at the end. */
+    std::vector<BookPlace> jumps_;
+    /** Whether the pages that come next are those before a jump, which is none itself. */
+    bool isReturning_ = false;
+    bool hasTurned_ = false;
+    std::optional<Selected> selected_;
+    /** The highlight whose bar is open, by its key, and where it stands. */
+    std::string pressed_;
+    Json pressedBox_;
+    /** The word cursor of the keyboard stands on a word. */
+    bool hasCursor_ = false;
+    Json note_;
+    /** `address` and `name` of a link out of the book that the member has pressed. */
+    Json link_;
+    /** The part in sight that could not be loaded, 0 for none. */
+    int failedSection_ = 0;
+    int taps_ = 0;
+    int wakes_ = 0;
+    int barAsked_ = 0;
+    Message spoken_;
+    Message notice_;
+    Scope scope_;
+};
+
+} // namespace baander::client

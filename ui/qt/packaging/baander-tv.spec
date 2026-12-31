@@ -7,6 +7,12 @@
 %else
 %global _baander_with_qualify 0
 %endif
+%{!?_baander_book_module:%global _baander_book_module %{nil}}
+%if "%{_baander_book_module}" != ""
+%global _baander_with_books 1
+%else
+%global _baander_with_books 0
+%endif
 
 # The bundled libmpv and FFmpeg libraries live in the package's private directory and
 # satisfy their own NEEDED entries through their $ORIGIN rpaths. Do not turn them into
@@ -46,6 +52,19 @@ the HDMI-CEC adapter units and the box configuration file.
 Install this package on an openSUSE Tumbleweed TV box and set server_url in
 /var/lib/baander/.config/baander/box.conf before the first boot into the Bånder session.
 
+%if %{_baander_with_books}
+%package -n baander-books
+Summary:        Reads EPUB books in the Bånder client
+License:        Apache-2.0
+Requires:       %{name}%{?_isa} = %{version}-%{release}
+Requires:       qt6-webengine-imports
+Requires:       qt6-webchannel-imports
+
+%description -n baander-books
+The browser view that shows books in the desktop mode of the Bånder client. It needs Qt WebEngine, which a TV box can do
+without, so it is a package of its own.
+%endif
+
 %prep
 
 %build
@@ -82,6 +101,10 @@ install -d %{buildroot}%{_libdir}/baander/qt-media
 cp -a %{_baander_media_prefix}/. %{buildroot}%{_libdir}/baander/qt-media/
 find %{buildroot}%{_libdir}/baander/qt-media -type d -exec chmod 0755 {} +
 find %{buildroot}%{_libdir}/baander/qt-media -type f -exec chmod u+rw,go+r,go-w {} +
+
+%if %{_baander_with_books}
+install -Dpm0755 %{_baander_book_module} %{buildroot}%{_libdir}/baander/baander-book-view.so
+%endif
 
 %if %{_baander_with_qualify}
 install -Dpm0755 %{_baander_qualify_binary} %{buildroot}%{_libexecdir}/baander-tv/baander-qualify
@@ -141,3 +164,8 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 %config(noreplace) %{_udevrulesdir}/99-baander-cec.rules
 %{_unitdir}/baander-cec-adapter.service
 %{_unitdir}/baander-cec-inputattach@.service
+
+%if %{_baander_with_books}
+%files -n baander-books
+%{_libdir}/baander/baander-book-view.so
+%endif

@@ -77,11 +77,11 @@ Item {
             bottomPadding: 16
             spacing: 16
 
-            IssueCover {
+            PrintedCover {
                 width: parent.width
                 height: 288
                 radius: DesktopTheme.radius.lg
-                issue: root.issue
+                picture: content.issue.coverUrl || ""
             }
 
             Column {

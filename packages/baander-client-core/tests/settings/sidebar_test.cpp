@@ -18,6 +18,7 @@ TEST_CASE("a sidebar without sections is the default one of its medium")
             {"id": "ebooks-home", "type": "page_link", "label": "Home", "icon": "home", "config": {"route": "/reading"}}]},
         {"id": "ebooks-library", "label": "Library", "type": "navigation", "items": [
             {"id": "ebooks-publications", "type": "page_link", "label": "All Titles", "icon": "layout-grid", "config": {"route": "/reading/publications"}},
+            {"id": "ebooks-books", "type": "page_link", "label": "Books", "icon": "book", "config": {"route": "/reading/books"}},
             {"id": "ebooks-bookmarks", "type": "page_link", "label": "Bookmarks", "icon": "bookmark", "config": {"route": "/reading/bookmarks"}}]},
         {"id": "ebooks-yours", "label": "Yours", "type": "navigation", "items": [
             {"id": "ebooks-parties", "type": "page_link", "label": "Party rooms", "icon": "users", "config": {"route": "/party/rooms"}},
@@ -116,6 +117,8 @@ TEST_CASE("Reading is offered beside a library of magazines and newspapers only"
     CHECK(offeredMediaTypes(Json::array({library("publication"), library("podcast")})) == Json::array({"music", "movies", "tv", "podcasts", "ebooks"}));
     CHECK(offeredMediaTypes(Json::array({library("music")})) == Json::array({"music", "movies", "tv"}));
     CHECK(filledMediaTypes(Json::array({library("publication")})) == Json::array({"ebooks"}));
+    CHECK(offeredMediaTypes(Json::array({library("book")})) == Json::array({"music", "movies", "tv", "ebooks"}));
+    CHECK(filledMediaTypes(Json::array({library("book"), library("publication")})) == Json::array({"ebooks"}));
 }
 
 TEST_CASE("the filled media types are the offered ones with a library")
@@ -148,4 +151,14 @@ TEST_CASE("a new item without a label, a route or a place is refused")
     const Json item = Json::object({{"label", "Comedy"}, {"route", "/tv/comedy"}});
     CHECK(withSidebarItem(sections, "gone", item, "a").error().message == "The sidebar has no section to add the item to.");
     CHECK(withSidebarItem(Json::array(), "", item, "a").error().message == "The sidebar has no section to add the item to.");
+}
+
+TEST_CASE("what there is to read follows the libraries, and is issues without any")
+{
+    const auto library = [](const char *type) { return Json::object({{"type", type}}); };
+    const auto kinds = [](bool issues, bool books) { return Json::object({{"issues", issues}, {"books", books}}); };
+    CHECK(readingKinds({}) == kinds(true, false));
+    CHECK(readingKinds(Json::array({library("publication")})) == kinds(true, false));
+    CHECK(readingKinds(Json::array({library("book")})) == kinds(false, true));
+    CHECK(readingKinds(Json::array({library("book"), library("publication")})) == kinds(true, true));
 }
