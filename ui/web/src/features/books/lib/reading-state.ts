@@ -9,6 +9,8 @@ export type StoodAt = BookPlace & { end: BookPlace }
 export interface ReadingState {
   /** Null until the first pages are there. */
   sight: Sight | null
+  /** How often other pages came into sight by a turn or a jump. */
+  moves: number
   /** Where the jumps began, the last one at the end. */
   jumps: readonly BookPlace[]
   /** Whether the pages that come next are those before a jump, which is none itself. */
@@ -26,6 +28,7 @@ export type ReadingAction =
 
 export const NOTHING_SEEN: ReadingState = {
   sight: null,
+  moves: 0,
   jumps: [],
   isReturning: false,
   hasTurned: false,
@@ -62,6 +65,7 @@ export function readingState(state: ReadingState, action: ReadingAction): Readin
 
   return {
     sight,
+    moves: by === 'scroll' ? state.moves : state.moves + 1,
     jumps: isJump ? [...state.jumps, state.sight!.start] : state.jumps,
     isReturning: false,
     hasTurned: state.hasTurned || hasRead,

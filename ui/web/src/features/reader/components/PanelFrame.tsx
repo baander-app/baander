@@ -38,8 +38,9 @@ const Head = styled.div`
   padding: var(--space-xs) var(--space-md);
   border-bottom: 1px solid var(--color-border);
 
+  /* The words can take a second row. */
   @media (pointer: coarse) {
-    [role='tablist'] { height: 2.75rem; }
+    && [role='tablist'] [role='tab'] { min-height: 2.75rem; }
   }
 `
 

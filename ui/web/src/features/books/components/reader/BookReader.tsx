@@ -11,7 +11,7 @@ import {
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import styled from 'styled-components'
-import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
+import { SpokenText } from '@/features/reader/components/Announcement'
 import { BackOffer } from '@/features/reader/components/BackOffer'
 import { HighlightBar } from '@/features/reader/components/HighlightBar'
 import { NoteDialog } from '@/features/reader/components/NoteDialog'
@@ -46,6 +46,7 @@ import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '.
 import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
 import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
 import { holds, NOTHING_SEEN, readingState } from '../../lib/reading-state'
+import { hasBookChanged } from '../../lib/refusals'
 import { useBookFinds } from '../../services/use-book-finds'
 import { useBookPosition } from '../../services/use-book-position'
 import { useBookView } from '../../services/use-book-view'
@@ -65,8 +66,11 @@ const MAX_PASSAGE_LENGTH = 4000
 /** Below this width of the pages the lower bar has the slider above the words, in px. */
 const ONE_ROW_FROM = 720
 
+/** The turn buttons stand in the margins of the text, and the lower bar has two rows in narrow pages. */
 const BookFrame = styled(Reader)`
-  &[data-narrow] { --lower-bar: calc(4.25rem + 1px); }
+  --turn-inset: var(--space-xs);
+
+  &[data-narrow] { --lower-bar: calc(3.25rem + 1px); }
 `
 
 /** The layers of the engine stay below the controls. */
@@ -80,7 +84,7 @@ const Stage = styled.div`
   &:focus-visible::after {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: var(--upper-bar) 0 var(--lower-bar);
     z-index: 2;
     outline: 2px solid var(--color-ring);
     outline-offset: -2px;
@@ -133,6 +137,8 @@ interface BookReaderProps {
   files: string
   /** Asks for the address again, for one that has run out. */
   askForFiles: () => Promise<unknown>
+  /** The server counts places in another text of the book by now. */
+  onChanged: () => void
   /** Null to open where the member stopped. */
   asked: BookPlace | null
   /** Whether the list of the finds is open from the start. */
@@ -151,6 +157,7 @@ export function BookReader({
   book,
   files,
   askForFiles,
+  onChanged,
   asked,
   listsFinds,
   searched,
@@ -167,7 +174,7 @@ export function BookReader({
   const stageSize = useSize(stage)
   const order = useMemo(() => orderOf(book), [book])
   const { look, chooseLook } = useBookLook()
-  const [{ sight, jumps, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
+  const [{ sight, moves, jumps, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
   const [selected, setSelected] = useState<Selected | null>(null)
   const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
@@ -177,7 +184,7 @@ export function BookReader({
   const { spoken, speak } = useSpoken()
   const coversPages = useMediaQuery(COVERS_PAGES)
   const marks = useBookMarks(bookId)
-  const actions = useBookMarkActions(bookId)
+  const actions = useBookMarkActions(bookId, { revision: book.revision, onChanged })
   const found = useBookFinds(bookId, searched)
 
   const send = useBookView({
@@ -203,7 +210,7 @@ export function BookReader({
     focusPages,
   })
 
-  useBookPosition(bookId, stoodAt)
+  useBookPosition({ book, stoodAt, onChanged })
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (hasTurned) turned() }, [hasTurned])
   const isAtEnd = sight?.share.end === 1
@@ -243,6 +250,7 @@ export function BookReader({
 
   function onTap({ zone, hand }: BookEventOf<'tap'>) {
     if (note) return setNote(null)
+    if (pressed) return setPressed(null)
     if (hand !== 'finger') return
     if (zone === 'middle' || look.pages === 'scroll') {
       if (hidden) wake()
@@ -354,6 +362,7 @@ export function BookReader({
       actions.highlight(passage, at, color)
         .then(() => speak(`Highlighted in ${color}`))
         .catch((error: unknown) => {
+          if (hasBookChanged(error)) return onChanged()
           toast.error(markRefusal(error, NOT_HIGHLIGHTED))
           send({ type: 'select', passage })
         })
@@ -418,8 +427,13 @@ export function BookReader({
       <Pages inert={panel.tab !== null && coversPages}>
         <Stage ref={stage} lang={language ?? undefined} />
         <BookRibbons pages={ribbons} />
-        <Announcement text={shownName + (inSight.length > 0 ? ', bookmarked' : '')} />
-        <Announcement text={findsInSight === 0 ? '' : `${findsInSight} ${findsInSight === 1 ? 'find' : 'finds'} on these pages`} />
+        <SpokenText spoken={{ count: moves, text: shownName + (inSight.length > 0 ? ', bookmarked' : '') }} />
+        <SpokenText
+          spoken={{
+            count: moves,
+            text: findsInSight === 0 ? '' : `${findsInSight} ${findsInSight === 1 ? 'find' : 'finds'} on these pages`,
+          }}
+        />
         <SpokenText spoken={spoken} />
         {lost.isLost && (
           <Failure role="alert">

@@ -22,9 +22,11 @@ export const ItemHeader = styled(Header)`
 /** In a narrow page the buttons stand below the names, which need the line. */
 export const HeaderActions = styled.div`
   display: flex;
+  align-items: center;
   gap: var(--space-sm);
 
   @container (max-width: 32rem) {
+    flex-wrap: wrap;
     flex-basis: 100%;
     padding-inline-start: var(--space-sm);
 

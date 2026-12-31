@@ -291,11 +291,11 @@ test('lists the bookmarks of all issues, and opens an issue at one', async ({ pa
   await button(page, 'Undo').click()
   await expect(listed).toHaveCount(2)
 
-  await page.getByRole('textbox', { name: 'Words in your notes' }).fill('harbour')
+  await page.getByRole('textbox', { name: 'Notes and highlights' }).fill('harbour')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('main').getByRole('link')).toHaveCount(1)
   await page.getByRole('link', { name: /page 9/ }).click()
   await expect(announced(page)).toHaveText('Pages 8 and 9 of 12, page 9 bookmarked')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('textbox', { name: 'Words in your notes' })).toHaveValue('harbour')
+  await expect(page.getByRole('textbox', { name: 'Notes and highlights' })).toHaveValue('harbour')
 })

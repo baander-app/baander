@@ -1,21 +1,16 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { FakeServer } from '../../__tests__/fake-server'
 import { aBook, begun, detailsOf, pageOf, READ, renderAt } from '../../__tests__/fixtures'
 import type { AdministeredBook, BookFile } from '../../api/types'
 import { BookDetailsPanel } from '../BookDetailsPanel'
 
 const admin = vi.hoisted(() => ({ is: false }))
 vi.mock('@/features/auth/hooks/use-admin-check', () => ({ useIsAdmin: () => admin.is }))
-vi.mock('@/shared/api-client/axios-instance', () => ({
-  AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn(), patch: vi.fn(), post: vi.fn(), delete: vi.fn() },
-}))
 
-const get = vi.mocked(AXIOS_INSTANCE.get)
-const put = vi.mocked(AXIOS_INSTANCE.put)
-const patch = vi.mocked(AXIOS_INSTANCE.patch)
-const post = vi.mocked(AXIOS_INSTANCE.post)
+const ADMINISTRATION = '/api/admin/books/lighthouse'
+let server: FakeServer
 
 const BOOK = aBook('lighthouse', { reading: begun(0.3), series: 'Kysten', seriesNumber: '1', year: 2019, publisher: 'Strandforlaget' })
 const OTHER = aBook('second', { title: 'Fyrmesteren, 2. udgave' })
@@ -42,16 +37,15 @@ function mount() {
 
 beforeEach(() => {
   admin.is = false
-  get.mockImplementation(async url => ({
-    data: url === '/api/books'
-      ? pageOf([BOOK, OTHER])
-      : { data: url.startsWith('/api/admin/') ? ADMINISTERED : detailsOf(BOOK, { description: 'A daughter\ngoes north.' }) },
-  }))
+  server = new FakeServer()
+  server.on('GET', '/api/books', pageOf([BOOK, OTHER]))
+  server.on('GET', ADMINISTRATION, { data: ADMINISTERED })
+  server.on('GET', '/api/books/lighthouse', { data: detailsOf(BOOK, { description: 'A daughter\ngoes north.' }) })
 })
 
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  server.close()
 })
 
 describe('the details of a book', () => {
@@ -62,19 +56,31 @@ describe('the details of a book', () => {
     expect(screen.getByText('2019 · Strandforlaget · 30 % read')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Kysten' })).toHaveAttribute('href', '/reading/books/series/Kysten')
     expect(screen.queryByRole('button', { name: 'Correct details' })).toBeNull()
-    expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/books/lighthouse'])
+    expect(server.asked.map(({ path }) => path)).toEqual(['/api/books/lighthouse'])
   })
 
   it('show a book as read as soon as the server has taken the mark', async () => {
-    put.mockResolvedValue({ data: { data: { ...READ, place: null } } })
+    server.on('PUT', '/api/books/lighthouse/read', { data: { ...READ, place: null } })
     const user = mount()
-    get.mockImplementation(() => new Promise(() => undefined))
-    await user.click(await screen.findByRole('button', { name: 'Mark as read' }))
+    const mark = await screen.findByRole('button', { name: 'Mark as read' })
+    server.on('GET', '/api/books/lighthouse', () => new Promise(() => undefined))
+    await user.click(mark)
 
-    expect(put).toHaveBeenCalledWith('/api/books/lighthouse/read', { read: true })
     expect(await screen.findByText('Read')).toBeInTheDocument()
+    expect(server.requests('PUT', '/api/books/lighthouse/read')).toMatchObject([{ body: { read: true } }])
     expect(screen.getByRole('link', { name: 'Start reading' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mark as read' })).toBeNull()
+  })
+
+  it('go on with a book that is read a second time, and can end that both ways', async () => {
+    server.on('GET', '/api/books/lighthouse', { data: detailsOf({ ...BOOK, reading: { ...READ, progress: 0.12 } }) })
+    mount()
+
+    expect(await screen.findByRole('link', { name: 'Continue reading' })).toBeInTheDocument()
+    expect(screen.getByText('2019 · Strandforlaget · 12 % read')).toBeInTheDocument()
+    expect(screen.queryByText('Read')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Mark as read' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mark as unread' })).toBeInTheDocument()
   })
 })
 
@@ -82,7 +88,7 @@ describe('what an administrator changes', () => {
   beforeEach(() => { admin.is = true })
 
   it('sends the corrected fields alone', async () => {
-    patch.mockResolvedValue({ data: null })
+    server.on('PATCH', ADMINISTRATION, { data: ADMINISTERED })
     const user = mount()
     await user.click(await screen.findByRole('button', { name: 'Correct details' }))
     const number = screen.getByRole('textbox', { name: 'Number' })
@@ -90,11 +96,11 @@ describe('what an administrator changes', () => {
     await user.type(number, '1.5')
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() => expect(patch).toHaveBeenCalledExactlyOnceWith('/api/admin/books/lighthouse', { seriesNumber: '1.5' }))
+    await waitFor(() => expect(server.requests('PATCH', ADMINISTRATION)).toMatchObject([{ body: { seriesNumber: '1.5' } }]))
   })
 
   it('tells the files apart and separates one', async () => {
-    post.mockResolvedValue({ data: null })
+    server.on('POST', `${ADMINISTRATION}/separate`, { data: ADMINISTERED })
     const user = mount()
     const files = await screen.findByRole('list', { name: 'Files' })
     expect(await within(files).findByText(/412,873 characters$/)).toBeInTheDocument()
@@ -102,19 +108,23 @@ describe('what an administrator changes', () => {
     await user.click(within(files).getByRole('button', { name: 'Separate file Ghita Nørby/copy.epub' }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Separate file' }))
 
-    await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith('/api/admin/books/lighthouse/separate', { file: 'copy' }))
+    await waitFor(() => expect(server.requests('POST', /./)).toMatchObject([
+      { path: `${ADMINISTRATION}/separate`, body: { file: 'copy' } },
+    ]))
   })
 
   it('joins another book after a second look at what goes', async () => {
-    post.mockResolvedValue({ data: null })
+    server.on('POST', `${ADMINISTRATION}/join`, { data: ADMINISTERED })
     const user = mount()
     await user.click(await screen.findByRole('button', { name: 'Join with another book' }))
     await user.click(await screen.findByRole('radio', { name: /2\. udgave/ }))
     await user.click(screen.getByRole('button', { name: 'Next' }))
-    expect(post).not.toHaveBeenCalled()
+    expect(server.requests('POST', /./)).toEqual([])
     expect(screen.getByRole('group', { name: 'The book that stays' })).toHaveTextContent('Fyrmesteren')
     await user.click(screen.getByRole('button', { name: 'Join books' }))
 
-    await waitFor(() => expect(post).toHaveBeenCalledExactlyOnceWith('/api/admin/books/lighthouse/join', { book: 'second' }))
+    await waitFor(() => expect(server.requests('POST', /./)).toMatchObject([
+      { path: `${ADMINISTRATION}/join`, body: { book: 'second' } },
+    ]))
   })
 })

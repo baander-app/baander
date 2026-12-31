@@ -1,3 +1,4 @@
+import { isAxiosError } from 'axios'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import {
   onAccessTokenChange,
@@ -22,17 +23,23 @@ type Report<Place> = Place & { observedAt: string }
 export class PositionReporter<Place extends object, Reading> {
   private readonly path: string
   private readonly onReported: (reading: Reading) => void
+  private readonly onRefused: (error: unknown) => void
   private pending: Report<Place> | null = null
   private sending: Report<Place> | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private signed: { request: PreparedKeepaliveRequest; at: number } | null = null
   private signing = 0
+  private isClosed = false
   private readonly unsubscribe: () => void
   private readonly unregister: () => void
 
-  /** @param path where the server takes the reports, which it answers with what it stored */
-  constructor(path: string, onReported: (reading: Reading) => void) {
+  /**
+   * @param path where the server takes the reports, which it answers with what it stored
+   * @param onRefused gets the reason of a report that the server will never take, while the reports go on
+   */
+  constructor(path: string, onReported: (reading: Reading) => void, onRefused: (error: unknown) => void = () => undefined) {
     this.path = path
+    this.onRefused = onRefused
     this.onReported = onReported
     this.unsubscribe = onAccessTokenChange(() => {
       this.signed = null
@@ -50,6 +57,7 @@ export class PositionReporter<Place extends object, Reading> {
 
   /** Ends the reports. The application goes on, so the last one takes the usual way. */
   close(): void {
+    this.isClosed = true
     clearTimeout(this.timer)
     if (this.pending && this.pending !== this.sending) this.report()
     this.unregister()
@@ -68,6 +76,11 @@ export class PositionReporter<Place extends object, Reading> {
         this.onReported(reading)
       })
       .catch((error: unknown) => {
+        if (isAxiosError(error) && error.response?.status === 409) {
+          if (this.pending === position) this.pending = null
+          if (!this.isClosed) this.onRefused(error)
+          return
+        }
         // The next turn, or leaving, reports again.
         console.warn('[Reader] The place could not be saved:', error instanceof Error ? error.message : error)
       })

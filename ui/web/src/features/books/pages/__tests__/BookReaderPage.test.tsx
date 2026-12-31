@@ -1,16 +1,14 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
-import MockAdapter from 'axios-mock-adapter'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import type { BookEvent } from '../../../../../../book-view/src/index.ts'
 import { noticesGone } from '../../../../../tests/notices'
 import { render } from '../../../../../tests/test-utils'
 import { FakeBookView, seen, selected } from '../../__tests__/fake-engine'
+import { FakeServer, Refusal, type AskedOfServer } from '../../__tests__/fake-server'
 import { aBook, aBookmark, aHighlight, begun, detailsOf } from '../../__tests__/fixtures'
 import type { BookDetail, BookMark } from '../../api/types'
 import { useBookLookStore } from '../../stores/book-look-store'
@@ -27,7 +25,7 @@ const FIRST_PAGE = { section: 2, from: 0, to: 900, share: [0, 0.1] as [number, n
 const SECOND_PAGE = { section: 2, from: 900, to: 1800, share: [0.1, 0.21] as [number, number] }
 const HARBOUR = { section: 3, from: 0, to: 900, share: [0.33, 0.44] as [number, number], chapter: 2 }
 
-let api: MockAdapter
+let server: FakeServer
 let client: OwnedQueryClient
 let marks: BookMark[]
 
@@ -42,22 +40,8 @@ const say = (event: BookEvent) => act(() => engine().tell(event))
 const press = (key: string, options: KeyboardEventInit = {}) => (
   fireEvent.keyDown(document.activeElement ?? document.body, { key, ...options })
 )
-const reports = () => api.history.put.filter(({ url }) => url === `${PATH}/position`).map(({ data }) => JSON.parse(data as string) as object)
+const reports = () => server.requests('PUT', `${PATH}/position`).map(({ body }) => body)
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
-
-/** Refuses a request as the client of the app gives it on, with the reason of the server. */
-function conflict(message: string, reason: string) {
-  return (config: AxiosRequestConfig): never => {
-    const request = config as InternalAxiosRequestConfig
-    throw new AxiosError(message, AxiosError.ERR_BAD_REQUEST, request, null, {
-      status: 409,
-      statusText: '',
-      headers: {},
-      config: request,
-      data: { error: { code: 409, message, details: { reason } } },
-    })
-  }
-}
 
 function mount(address = '/reading/books/book-1/read') {
   render(
@@ -76,7 +60,7 @@ function mount(address = '/reading/books/book-1/read') {
 
 /** Opens the book with its first pages in sight. */
 async function open(changes: Partial<BookDetail> = {}, search = '') {
-  api.onGet(PATH).reply(200, { data: detailsOf(aBook('book-1'), changes) })
+  server.on('GET', PATH, { data: detailsOf(aBook('book-1'), changes) })
   mount(`/reading/books/book-1/read${search}`)
   await screen.findByRole('region', { name: 'Fyrmesteren' })
   say(seen('open', FIRST_PAGE))
@@ -90,28 +74,26 @@ beforeEach(() => {
   client = new OwnedQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   marks = []
-  api = new MockAdapter(AXIOS_INSTANCE)
-  api.onGet(`${PATH}/files`).reply(200, { data: FILES })
-  api.onGet(`${PATH}/marks`).reply(() => [200, { data: marks }])
-  api.onPut(`${PATH}/position`).reply(200, { data: { ...begun(0.1), place: { section: 2, character: 900 } } })
-  api.onPut(/\/bookmarks\/\d+\/\d+$/).reply(({ url }) => {
-    const [, section, character] = /(\d+)\/(\d+)$/.exec(url!)!
+  server = new FakeServer()
+  server.on('GET', `${PATH}/files`, { data: FILES })
+  server.on('GET', `${PATH}/marks`, () => ({ data: marks }))
+  server.on('PUT', `${PATH}/position`, { data: { ...begun(0.1), place: { section: 2, character: 900 } } })
+  server.on('PUT', /\/bookmarks\/\d+\/\d+$/, ({ path }: AskedOfServer) => {
+    const [, section, character] = /(\d+)\/(\d+)$/.exec(path)!
     const mark = aBookmark(Number(section), Number(character))
     marks = [...marks, mark]
 
-    return [200, { data: mark }]
+    return { data: mark }
   })
-  api.onDelete(/\/api\/books\/marks\/.+/).reply(({ url }) => {
-    marks = marks.filter(({ publicId }) => !url!.endsWith(publicId))
-
-    return [204]
+  server.on('DELETE', /^\/api\/books\/marks\//, ({ path }: AskedOfServer) => {
+    marks = marks.filter(({ publicId }) => !path.endsWith(publicId))
   })
 })
 
 afterEach(async () => {
   await noticesGone()
   cleanup()
-  api.restore()
+  server.close()
   client.dispose()
   useBookLookStore.setState(useBookLookStore.getInitialState())
   vi.useRealTimers()
@@ -142,8 +124,10 @@ describe('opening a book', () => {
   it('shows cover and title while the server prepares the files, and asks again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let asked = 0
-    api.onGet(`${PATH}/files`).reply(() => asked++ === 0 ? [503, {}, { 'retry-after': '2' }] : [200, { data: FILES }])
-    api.onGet(PATH).reply(200, { data: detailsOf(aBook('book-1')) })
+    server.on('GET', `${PATH}/files`, () => (
+      asked++ === 0 ? new Refusal(503, 'Not ready', 'book_not_ready', { 'retry-after': '2' }) : { data: FILES }
+    ))
+    server.on('GET', PATH, { data: detailsOf(aBook('book-1')) })
     mount()
 
     expect(await screen.findByRole('heading', { name: 'Fyrmesteren' })).toBeInTheDocument()
@@ -153,29 +137,99 @@ describe('opening a book', () => {
   })
 
   it('says why a protected book does not open, and asks for no files', async () => {
-    api.onGet(PATH).reply(200, { data: detailsOf(aBook('book-1', { state: 'protected' }), { sections: [], chapters: [], revision: null }) })
+    server.on('GET', PATH, {
+      data: detailsOf(aBook('book-1', { state: 'protected' }), { sections: [], chapters: [], revision: null }),
+    })
     mount()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Protected against copying')
-    expect(api.history.get.map(({ url }) => url)).not.toContain(`${PATH}/files`)
+    expect(server.requests('GET', `${PATH}/files`)).toEqual([])
   })
 
   it('says what the server found when it was to prepare the book', async () => {
-    api.onGet(PATH).reply(200, { data: detailsOf(aBook('book-1')) })
-    api.onGet(`${PATH}/files`).reply(conflict('The book cannot be opened.', 'damaged'))
+    server.on('GET', PATH, { data: detailsOf(aBook('book-1')) })
+    server.on('GET', `${PATH}/files`, new Refusal(409, 'The book cannot be opened.', 'damaged'))
     mount()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Damaged file')
   })
 
   it('reads the book again when the files have another text', async () => {
-    api.onGet(PATH).replyOnce(200, { data: detailsOf(aBook('book-1')) })
-      .onGet(PATH).reply(200, { data: detailsOf(aBook('book-1'), { revision: 'second', sections: [{ length: 77, linear: true, size: null, side: null }] }) })
-    api.onGet(`${PATH}/files`).reply(200, { data: { ...FILES, revision: 'second' } })
+    const changed = { revision: 'second', sections: [{ length: 77, linear: true, size: null, side: null }] }
+    let asked = 0
+    server.on('GET', PATH, () => ({ data: detailsOf(aBook('book-1'), asked++ === 0 ? {} : changed) }))
+    server.on('GET', `${PATH}/files`, { data: { ...FILES, revision: 'second' } })
     mount()
     await screen.findByRole('region', { name: 'Fyrmesteren' })
 
     expect(engine().sent('open')[0].sections).toMatchObject([{ number: 1, length: 77 }])
+  })
+})
+
+describe('a text that changes while the book is open', () => {
+  /** The server has the second text from the next request on, and refuses places in the first one. */
+  const change = (refused: 'position' | 'highlights') => {
+    const second = { revision: 'second', reading: { ...begun(0.4), place: { section: 3, character: 7 } } }
+    server.on('GET', PATH, { data: detailsOf(aBook('book-1'), second) })
+    server.on('GET', `${PATH}/files`, { data: { ...FILES, url: '/api/books/files/book-1/second/', revision: 'second' } })
+    server.on(refused === 'position' ? 'PUT' : 'POST', `${PATH}/${refused}`, new Refusal(409, 'The text has changed.', 'book_changed'))
+  }
+
+  it('is loaded again when the server refuses a place, and opens where the server has found it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open({}, '?section=2&character=120')
+    const before = engine()
+    change('position')
+    say(seen('turn', SECOND_PAGE))
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    await waitFor(() => expect(engine()).not.toBe(before))
+
+    expect(engine().sent('open')[0]).toMatchObject({ files: '/api/books/files/book-1/second/', at: { section: 3, character: 7 } })
+    expect(screen.getByText('The text of this book has changed. It was loaded again.')).toBeInTheDocument()
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(reports()).toHaveLength(1)
+  })
+
+  it('is loaded again when the renewed address names it, at the place where the member read on to', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.on('GET', `${PATH}/files`, { data: { ...FILES, expiresAt: new Date(Date.now() + 60_000).toISOString() } })
+    await open({}, '?section=2&character=120')
+    const before = engine()
+    say(seen('turn', SECOND_PAGE))
+    await act(() => vi.advanceTimersByTimeAsync(1100))
+    marks = [aHighlight(3, 5, 30)]
+    change('position')
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    await waitFor(() => expect(engine()).not.toBe(before))
+
+    expect(engine().sent('open')[0]).toMatchObject({ files: '/api/books/files/book-1/second/', at: { section: 3, character: 7 } })
+    expect(screen.getByText('The text of this book has changed. It was loaded again.')).toBeInTheDocument()
+    await waitFor(() => expect(engine().sent('marks').at(-1)?.marks).toMatchObject([{ id: 'highlight-3-5' }]))
+  })
+
+  it('says so when it cannot be loaded again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open()
+    change('position')
+    server.on('GET', PATH, new Refusal(500, 'Out of order'))
+    say(seen('turn', SECOND_PAGE))
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(await screen.findByText('The book could not be loaded.')).toBeInTheDocument()
+    expect(button('Retry')).toBeEnabled()
+  })
+
+  it('is told once when a highlight is refused, and the words are not selected again', async () => {
+    await open()
+    const before = engine()
+    change('highlights')
+    say(selected(2, 5, 30, 'The lamp was in order'))
+    fireEvent.click(button('Green highlight'))
+    await waitFor(() => expect(engine()).not.toBe(before))
+
+    expect(await screen.findByText('The text of this book has changed. It was loaded again.')).toBeInTheDocument()
+    expect(screen.queryByText('The text has changed.')).toBeNull()
+    expect(before.sent('select').every(({ passage }) => passage === null)).toBe(true)
   })
 })
 
@@ -190,8 +244,51 @@ describe('the place', () => {
     say(seen('turn', SECOND_PAGE))
     await act(() => vi.advanceTimersByTimeAsync(2000))
     expect(reports()).toEqual([
-      { section: 2, character: 900, end: { section: 2, character: 1800 }, observedAt: expect.any(String) as string },
+      {
+        section: 2,
+        character: 900,
+        end: { section: 2, character: 1800 },
+        revision: 'first',
+        observedAt: expect.any(String) as string,
+      },
     ])
+  })
+
+  it('is said at every turn, also when chapter and share stay the same', async () => {
+    await open()
+    const [announced] = within(screen.getByRole('region', { name: 'Fyrmesteren' })).getAllByRole('status')
+    const said = [announced.textContent]
+    for (const from of [900, 1000, 1100]) {
+      say(seen('turn', { section: 2, from, to: from + 100, share: [0.1, 0.102] }))
+      said.push(announced.textContent)
+    }
+
+    expect(said.slice(1).map(text => text?.trim())).toEqual(Array(3).fill('The Road North, 10\u00a0%'))
+    expect(said.every((text, turn) => text !== said[turn - 1])).toBe(true)
+  })
+
+  it('is stored without reading the marks again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    await open()
+    for (const from of [900, 1000]) {
+      say(seen('turn', { section: 2, from, to: from + 100, share: [0.1, 0.102] }))
+      await act(() => vi.advanceTimersByTimeAsync(1100))
+    }
+
+    expect(reports()).toHaveLength(2)
+    expect(server.requests('GET', `${PATH}/marks`)).toHaveLength(1)
+  })
+
+  it('stays open when the server puts off the renewal of its files', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    server.on('GET', `${PATH}/files`, { data: { ...FILES, expiresAt: new Date(Date.now() + 60_000).toISOString() } })
+    await open()
+    server.on('GET', `${PATH}/files`, new Refusal(429, 'Too many requests'))
+    await act(() => vi.advanceTimersByTimeAsync(65_000))
+
+    expect(server.requests('GET', `${PATH}/files`).length).toBeGreaterThan(1)
+    expect(screen.getByRole('region', { name: 'Fyrmesteren' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('is told by the chapter, the share that is read and the minutes that are left', async () => {
@@ -231,7 +328,7 @@ describe('bookmarks', () => {
     press('b')
 
     expect(await screen.findByText('The page is bookmarked')).toBeInTheDocument()
-    expect(api.history.put.map(({ url }) => url)).toContain(`${PATH}/bookmarks/2/0`)
+    expect(server.requests('PUT', `${PATH}/bookmarks/2/0`)).toHaveLength(1)
     expect(button('Remove the bookmark')).toHaveAttribute('data-on', 'true')
     say(seen('turn', SECOND_PAGE))
     expect(button('Bookmark this page')).toHaveAttribute('data-on', 'false')
@@ -247,35 +344,34 @@ describe('bookmarks', () => {
     expect(marks.map(({ start }) => start)).toEqual([900])
     fireEvent.click(button('Undo'))
     await screen.findByText('2 bookmarks are back')
-    const sent = api.history.put.filter(({ url }) => url?.includes('/bookmarks/'))
-    expect(sent.map(({ url, data }) => [url, data as string])).toEqual([
-      [`${PATH}/bookmarks/2/10`, '{}'],
-      [`${PATH}/bookmarks/2/700`, '{"note":"Ask Ove"}'],
+    expect(server.requests('PUT', /\/bookmarks\//)).toMatchObject([
+      { path: `${PATH}/bookmarks/2/10`, body: { revision: 'first' } },
+      { path: `${PATH}/bookmarks/2/700`, body: { note: 'Ask Ove', revision: 'first' } },
     ])
   })
 })
 
 describe('words', () => {
   it('are highlighted in a color, and the selection ends', async () => {
-    api.onPost(`${PATH}/highlights`).reply(({ data }) => {
-      const { section, start, end } = JSON.parse(data as string) as { section: number; start: number; end: number }
+    server.on('POST', `${PATH}/highlights`, ({ body }: AskedOfServer) => {
+      const { section, start, end } = body as { section: number; start: number; end: number }
       marks = [aHighlight(section, start, end)]
 
-      return [201, { data: marks[0] }]
+      return { data: marks[0] }
     })
     await open()
     say(selected(2, 5, 30, 'The lamp was in order'))
     fireEvent.click(button('Yellow highlight'))
 
     expect(engine().sent('select').at(-1)?.passage).toBeNull()
-    await waitFor(() => expect(api.history.post.map(({ data }) => JSON.parse(data as string) as object)).toEqual([
-      { section: 2, start: 5, end: 30, color: 'yellow' },
+    await waitFor(() => expect(server.requests('POST', `${PATH}/highlights`).map(({ body }) => body)).toEqual([
+      { section: 2, start: 5, end: 30, color: 'yellow', revision: 'first' },
     ]))
     await waitFor(() => expect(engine().sent('marks').at(-1)?.marks).toMatchObject([{ id: 'highlight-2-5' }]))
   })
 
   it('are selected again when the server refuses the highlight', async () => {
-    api.onPost(`${PATH}/highlights`).reply(conflict('A book holds 2,000 marks.', 'too_many_marks'))
+    server.on('POST', `${PATH}/highlights`, new Refusal(409, 'A book holds 2,000 marks.', 'too_many_marks'))
     await open()
     say(selected(2, 5, 30, 'The lamp was in order'))
     fireEvent.click(button('Pink highlight'))
@@ -303,6 +399,21 @@ describe('words', () => {
     expect(engine().sent('choose').at(-1)?.mark).toBe('highlight-2-5')
     say(seen('turn', SECOND_PAGE))
     expect(screen.queryByRole('toolbar')).toBeNull()
+  })
+})
+
+describe('a press beside a highlight', () => {
+  it.each(['mouse', 'finger'] as const)('closes its bar and does nothing else (%s)', async hand => {
+    marks = [aHighlight(2, 5, 30, { color: 'green' })]
+    await open()
+    await waitFor(() => expect(engine().sent('marks').at(-1)?.marks).toHaveLength(1))
+    say({ type: 'mark', mark: 'highlight-2-5', box: { left: 0, top: 200, width: 90, height: 20 }, hand })
+    expect(screen.getByRole('toolbar', { name: 'Green highlight' })).toBeInTheDocument()
+    say({ type: 'tap', zone: 'right', hand })
+
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    expect(engine().sent('choose').at(-1)?.mark).toBeNull()
+    expect(engine().sent('turn')).toEqual([])
   })
 })
 
@@ -367,7 +478,7 @@ describe('a section that does not come', () => {
     await open()
     say({ type: 'section', section: 3, state: 'failed' })
     await waitFor(() => expect(engine().sent('retry')).toHaveLength(1))
-    expect(api.history.get.filter(({ url }) => url === `${PATH}/files`)).toHaveLength(2)
+    expect(server.requests('GET', `${PATH}/files`)).toHaveLength(2)
     expect(screen.queryByText('This part of the book could not be loaded.')).toBeNull()
 
     say({ type: 'section', section: 3, state: 'failed' })
@@ -429,11 +540,11 @@ describe('the search', () => {
   })
 
   it('lists the finds, marks them on the pages and leads to them', async () => {
-    api.onGet(`${PATH}/search`).reply(({ params }) => {
-      const { page } = params as { page: number }
+    server.on('GET', `${PATH}/search`, ({ query }: AskedOfServer) => {
+      const page = Number(query.page)
       const meta = { current_page: page, last_page: 2, per_page: 100, total: 3 }
 
-      return [200, { data: page === 1 ? [find(40), find(95)] : [find(2000)], meta }]
+      return { data: page === 1 ? [find(40), find(95)] : [find(2000)], meta }
     })
     await open()
     fireEvent.click(button('Search this book'))
@@ -450,7 +561,7 @@ describe('the search', () => {
 
 it('offers nothing to choose about the text of a book with a fixed layout', async () => {
   const plate = { length: 1, linear: true, size: [600, 800] as [number, number], side: null }
-  api.onGet(PATH).reply(200, { data: detailsOf(aBook('book-1'), { sections: [plate, plate, plate], chapters: [] }) })
+  server.on('GET', PATH, { data: detailsOf(aBook('book-1'), { sections: [plate, plate, plate], chapters: [] }) })
   mount()
   await screen.findByRole('region', { name: 'Fyrmesteren' })
   say(seen('open', { ...FIRST_PAGE, chapter: null }))

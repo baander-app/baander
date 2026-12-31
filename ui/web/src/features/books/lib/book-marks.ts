@@ -13,10 +13,22 @@ export interface BookPassage {
   text: string
 }
 
+interface NewMark {
+  /** Names the mark until the server has given it an id. */
+  key: string
+  at: NamedPlace
+  note?: string
+  /** The text whose characters the place counts, when the client has it open. */
+  revision?: string | null
+}
+
+type AddedMark =
+  | NewMark & { action: 'bookmark'; place: BookPlace }
+  | NewMark & { action: 'highlight'; passage: BookPassage; color: HighlightColor }
+
 /** What a member did to the marks of a book. What is left out of a change stays as it is stored. */
 export type BookMarkChange =
-  | { action: 'bookmark'; key: string; place: BookPlace; at: NamedPlace; note?: string }
-  | { action: 'highlight'; key: string; passage: BookPassage; at: NamedPlace; color: HighlightColor; note?: string }
+  | AddedMark
   | { action: 'change'; markId: string; note?: string; color?: HighlightColor }
   | { action: 'remove'; markId: string }
 
@@ -97,7 +109,7 @@ export function withBookMarkChange(
 }
 
 /** What brings a removed mark back as it was, under another id. */
-export function restoring(mark: BookMark): BookMarkChange {
+export function restoring(mark: BookMark): AddedMark {
   const { section, start, note, chapter, progress } = mark
   const common = { key: `new-${crypto.randomUUID()}`, at: { chapter, progress }, note: note ?? undefined }
   if (!isBookHighlight(mark)) return { action: 'bookmark', place: { section, character: start }, ...common }

@@ -5,19 +5,12 @@ import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { anIssueOf, begun as begunIssue } from '@/features/reading/__tests__/fixtures'
 import { ReadingHomePage } from '@/features/reading/pages/ReadingHomePage'
 import { ReadingMarksPage } from '@/features/reading/pages/ReadingMarksPage'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
-import { aBook, aBookmark, begun, detailsOf, pageOf, READ, refusedWith, renderAt } from '../../__tests__/fixtures'
+import { FakeServer, Refusal } from '../../__tests__/fake-server'
+import { aBook, aBookmark, begun, detailsOf, pageOf, READ, renderAt } from '../../__tests__/fixtures'
 import type { Book, BookGroup } from '../../api/types'
 import { BookDetailPage } from '../BookDetailPage'
 import { BookShelvesPage } from '../BookShelvesPage'
 import { BookAuthorPage, BooksOfSeriesPage } from '../BooksOfGroupPage'
-
-vi.mock('@/shared/api-client/axios-instance', () => ({
-  AXIOS_INSTANCE: { get: vi.fn(), put: vi.fn(), delete: vi.fn() },
-}))
-
-const get = vi.mocked(AXIOS_INSTANCE.get)
-const put = vi.mocked(AXIOS_INSTANCE.put)
 
 const LIGHTHOUSE = aBook('lighthouse', { reading: begun(0.3899), series: 'Kysten', seriesNumber: '1' })
 const HARBOUR = aBook('harbour', { title: 'Havnen', reading: READ, series: 'Kysten', seriesNumber: '2.5' })
@@ -26,32 +19,25 @@ const FLOOD = aBook('flood', { title: 'Stormfloden', authors: ['Dirch Passer'], 
 const group = (name: string, bookCount: number): BookGroup => ({ name, bookCount, coverUrl: null, authors: [] })
 const library = (type: string) => ({ publicId: type, name: type, slug: type, type, sortOrder: 1 })
 
-/** What the server answers, by the path of the request. */
-let answers: Record<string, unknown>
+let server: FakeServer
 
-const asked = (path: string) => get.mock.calls.filter(([url]) => url === path).map(([, config]) => config?.params as unknown)
+const asked = (path: string) => server.requests('GET', path).map(({ query }) => query)
 
 beforeEach(() => {
-  answers = {
-    '/api/books': pageOf([LIGHTHOUSE, HARBOUR, FLOOD]),
-    '/api/books/authors': pageOf([group('Dirch Passer', 1), group('Ghita Nørby', 2)]),
-    '/api/books/series': pageOf([]),
-    '/api/user/continue-reading/books': pageOf([LIGHTHOUSE]),
-    '/api/user/continue-reading': pageOf([]),
-    '/api/reading/publications': pageOf([]),
-    '/api/libraries': { data: [library('book')] },
-  }
-  get.mockImplementation(async url => {
-    if (!(url in answers)) throw refusedWith(404, 'Not found')
-
-    return { data: answers[url] }
-  })
+  server = new FakeServer()
+  server.on('GET', '/api/books', pageOf([LIGHTHOUSE, HARBOUR, FLOOD]))
+  server.on('GET', '/api/books/authors', pageOf([group('Dirch Passer', 1), group('Ghita Nørby', 2)]))
+  server.on('GET', '/api/books/series', pageOf([]))
+  server.on('GET', '/api/user/continue-reading/books', pageOf([LIGHTHOUSE]))
+  server.on('GET', '/api/user/continue-reading', pageOf([]))
+  server.on('GET', '/api/reading/publications', pageOf([]))
+  server.on('GET', '/api/libraries', { data: [library('book')] })
 })
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
-  vi.clearAllMocks()
+  server.close()
   useSelectionStore.setState(useSelectionStore.getInitialState())
 })
 
@@ -89,42 +75,42 @@ describe('the page of all books', () => {
   it('asks for another order and for the favorites, and begins at the first page', async () => {
     const user = userEvent.setup()
     const { router } = mount('?page=2')
-    answers['/api/books'] = pageOf([LIGHTHOUSE], { current_page: 2, last_page: 3 })
+    server.on('GET', '/api/books', pageOf([LIGHTHOUSE], { current_page: 2, last_page: 3 }))
     await user.click(await screen.findByRole('button', { name: 'Title' }))
     await user.click(await screen.findByRole('menuitemradio', { name: 'Recently added' }))
     await user.click(screen.getByRole('button', { name: 'Favorites' }))
 
     expect(router.state.location.search).toBe('?sort=added_desc&loved=true')
-    await waitFor(() => expect(asked('/api/books').at(-1)).toEqual({ page: 1, limit: 50, sort: 'added_desc', loved: true }))
+    await waitFor(() => expect(asked('/api/books').at(-1)).toEqual({ page: '1', limit: '50', sort: 'added_desc', loved: 'true' }))
     expect(screen.queryByRole('region', { name: 'Authors' })).toBeNull()
   })
 
   it('says that no book has the words', async () => {
-    answers['/api/books'] = pageOf([])
+    server.on('GET', '/api/books', pageOf([]))
     mount('?q=dune')
 
     expect(await screen.findByText(/^No book has these words/)).toBeInTheDocument()
-    expect(asked('/api/books')).toEqual([{ page: 1, limit: 50, sort: 'title_asc', q: 'dune' }])
+    expect(asked('/api/books')).toEqual([{ page: '1', limit: '50', sort: 'title_asc', q: 'dune' }])
   })
 })
 
 describe('the books of an author and of a series', () => {
   it('leaves the order to the server and shows where a book belongs', async () => {
-    answers['/api/books'] = pageOf([LIGHTHOUSE, HARBOUR])
+    server.on('GET', '/api/books', pageOf([LIGHTHOUSE, HARBOUR]))
     renderAt('/reading/books/series/Kysten', [{ path: '/reading/books/series/:name', element: <BooksOfSeriesPage /> }])
 
     const card = await screen.findByRole('article', { name: 'Havnen by Ghita Nørby' })
     expect(card).toHaveTextContent('Book 2.5')
-    expect(asked('/api/books')).toEqual([{ page: 1, limit: 50, series: 'Kysten' }])
+    expect(asked('/api/books')).toEqual([{ page: '1', limit: '50', series: 'Kysten' }])
     expect(screen.getByRole('link', { name: 'Ghita Nørby' })).toHaveAttribute('href', '/reading/books/authors/Ghita%20N%C3%B8rby')
   })
 
   it('names the series of each book of an author', async () => {
-    answers['/api/books'] = pageOf([HARBOUR])
+    server.on('GET', '/api/books', pageOf([HARBOUR]))
     renderAt('/reading/books/authors/Ghita%20N%C3%B8rby', [{ path: '/reading/books/authors/:name', element: <BookAuthorPage /> }])
 
     expect(await screen.findByRole('article', { name: 'Havnen by Ghita Nørby' })).toHaveTextContent('Kysten, book 2.5')
-    expect(asked('/api/books')).toEqual([{ page: 1, limit: 50, author: 'Ghita Nørby' }])
+    expect(asked('/api/books')).toEqual([{ page: '1', limit: '50', author: 'Ghita Nørby' }])
   })
 })
 
@@ -132,7 +118,7 @@ describe('the page of a book', () => {
   const mount = (book: Book, changes = {}) => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40)
-    answers[`/api/books/${book.publicId}`] = { data: detailsOf(book, changes) }
+    server.on('GET', `/api/books/${book.publicId}`, { data: detailsOf(book, changes) })
 
     return renderAt(`/reading/books/${book.publicId}`, [
       { path: '/reading/books/:bookId', element: <BookDetailPage /> },
@@ -166,24 +152,24 @@ describe('the page of a book', () => {
   })
 
   it('changes the favorite', async () => {
-    put.mockResolvedValue({ data: { data: { bookPublicId: 'lighthouse', favorited: true } } })
+    server.on('PUT', '/api/user/books/loved/lighthouse', { data: { bookPublicId: 'lighthouse', favorited: true } })
     mount(LIGHTHOUSE)
     fireEvent.click(await screen.findByRole('button', { name: 'Favorite' }))
 
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/user/books/loved/lighthouse'))
+    await waitFor(() => expect(server.requests('PUT', '/api/user/books/loved/lighthouse')).toHaveLength(1))
   })
 })
 
 describe('books among the other things to read', () => {
   it('stand under Continue Reading in the order of the last reading', async () => {
-    answers['/api/libraries'] = { data: [library('book'), library('publication')] }
-    answers['/api/user/continue-reading'] = pageOf([
+    server.on('GET', '/api/libraries', { data: [library('book'), library('publication')] })
+    server.on('GET', '/api/user/continue-reading', pageOf([
       anIssueOf('2026-12-17', { reading: { ...begunIssue(4), updatedAt: '2026-12-22T10:00:00Z' } }),
-    ])
-    answers['/api/user/continue-reading/books'] = pageOf([
+    ]))
+    server.on('GET', '/api/user/continue-reading/books', pageOf([
       { ...LIGHTHOUSE, reading: { ...begun(0.2), updatedAt: '2026-12-23T10:00:00Z' } },
       { ...HARBOUR, reading: { ...begun(0.6), updatedAt: '2026-12-21T10:00:00Z' } },
-    ])
+    ]))
     renderAt('/reading', [{ path: '/reading', element: <ReadingHomePage /> }])
     const shelf = screen.getByRole('region', { name: 'Continue Reading' })
     await within(shelf).findByText('Havnen')
@@ -195,17 +181,35 @@ describe('books among the other things to read', () => {
     ])
   })
 
+  it('stand under Continue Reading with their share, also when they are read a second time', async () => {
+    server.on('GET', '/api/user/continue-reading/books', pageOf([{ ...LIGHTHOUSE, reading: { ...READ, progress: 0.12 } }]))
+    renderAt('/reading/books', [{ path: '/reading/books', element: <BookShelvesPage /> }])
+    const shelf = await screen.findByRole('region', { name: 'Continue Reading' })
+
+    expect(await within(shelf).findByText('12 % read')).toBeInTheDocument()
+    expect(within(shelf).queryByText('Read')).toBeNull()
+  })
+
+  it('are not searched for words that stand everywhere, and the server says so once', async () => {
+    server.on('GET', '/api/books/search', new Refusal(422, 'These words stand in too many places. Add a rarer one.', 'words_too_common'))
+    renderAt('/reading?q=the', [{ path: '/reading', element: <ReadingHomePage /> }])
+
+    expect(await screen.findByText('These words stand in too many places. Add a rarer one.')).toBeInTheDocument()
+    expect(asked('/api/books/search')).toEqual([{ q: 'the', page: '1', limit: '20' }])
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
   it('are not asked for by a member who has none', async () => {
-    answers['/api/libraries'] = { data: [library('publication')] }
+    server.on('GET', '/api/libraries', { data: [library('publication')] })
     renderAt('/reading', [{ path: '/reading', element: <ReadingHomePage /> }])
     await screen.findByText(/^No magazines/)
 
-    expect(get.mock.calls.map(([url]) => url).filter(url => url.includes('/books'))).toEqual([])
+    expect(server.requests('GET', /\/books/)).toEqual([])
   })
 
   it('have the list of their marks beside that of the issues', async () => {
-    answers['/api/libraries'] = { data: [library('book'), library('publication')] }
-    answers['/api/user/book-marks'] = pageOf([{ ...aBookmark(2, 40, { note: 'Ask Ove', progress: 0.38 }), book: LIGHTHOUSE }])
+    server.on('GET', '/api/libraries', { data: [library('book'), library('publication')] })
+    server.on('GET', '/api/user/book-marks', pageOf([{ ...aBookmark(2, 40, { note: 'Ask Ove', progress: 0.38 }), book: LIGHTHOUSE }]))
     const user = userEvent.setup()
     const { router } = renderAt('/reading/bookmarks', [{ path: '/reading/bookmarks', element: <ReadingMarksPage /> }])
     await user.click(await screen.findByRole('tab', { name: 'Books' }))

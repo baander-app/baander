@@ -9,8 +9,14 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
-import { apiPath } from '@/shared/api-client/api-path'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import {
+  bookBookmarkSet,
+  bookHighlightAdd,
+  bookMarkChange,
+  bookMarkRemove,
+  bookMarks,
+  getBookMarks,
+} from '@/shared/api-client/gen/endpoints'
 import { withBookMarkChange, type BookMarkChange } from '../lib/book-marks'
 import { bookKeys, type BookMarkListParams } from '../query-keys'
 import type { BookMark, MarkInBook } from './types'
@@ -39,12 +45,6 @@ function withStoredId(client: QueryClient, bookId: string, change: BookMarkChang
   return { ...change, markId: added?.state.data?.publicId ?? change.markId }
 }
 
-async function fetchMarks(bookId: string, signal?: AbortSignal): Promise<ItemResponse<BookMark[]>> {
-  const response = await AXIOS_INSTANCE.get<ItemResponse<BookMark[]>>(apiPath`/api/books/${bookId}/marks`, { signal })
-
-  return response.data
-}
-
 /**
  * The member's marks in a book, with the changes that the server has not answered yet. A refused change is
  * gone from them again, whatever was read in the meantime.
@@ -53,7 +53,7 @@ export function useBookMarks(bookId: string) {
   const client = useQueryClient()
   const { data, isPending, isLoadingError, refetch } = useQuery({
     queryKey: bookKeys.marks(bookId),
-    queryFn: ({ signal }) => fetchMarks(bookId, signal),
+    queryFn: ({ signal }) => bookMarks(bookId, { signal }),
     retry: retryRead,
   })
   const changes = useMutationState({
@@ -74,18 +74,16 @@ export function useBookMarks(bookId: string) {
  * one, its marks are read instead of asking again.
  */
 async function addHighlight(bookId: string, change: BookMarkChange & { action: 'highlight' }): Promise<BookMark> {
-  const { passage: { section, start, end }, color, note } = change
+  const { passage: { section, start, end }, color, note, revision } = change
+  const highlight = { section, start, end, color, note, revision: revision ?? undefined }
   try {
-    const response = await AXIOS_INSTANCE.post<ItemResponse<BookMark>>(
-      apiPath`/api/books/${bookId}/highlights`,
-      { section, start, end, color, note },
-    )
+    const { data } = await bookHighlightAdd(bookId, highlight)
 
-    return response.data.data
+    return data
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined
     if (!isAxiosError(error) || (status !== undefined && status < 500)) throw error
-    const { data } = await fetchMarks(bookId).catch(() => ({ data: NO_MARKS }))
+    const { data } = await bookMarks(bookId).catch(() => ({ data: NO_MARKS }))
     const added = data.find(mark => (
       mark.section === section && mark.start === start && mark.end === end && mark.color === color
     ))
@@ -98,24 +96,20 @@ async function addHighlight(bookId: string, change: BookMarkChange & { action: '
 async function sendChange(bookId: string, change: BookMarkChange): Promise<BookMark | null> {
   switch (change.action) {
     case 'bookmark': {
-      const { place: { section, character }, note } = change
-      const response = await AXIOS_INSTANCE.put<ItemResponse<BookMark>>(
-        apiPath`/api/books/${bookId}/bookmarks/${section}/${character}`,
-        note === undefined ? {} : { note },
-      )
+      const { place: { section, character }, note, revision } = change
+      const bookmark = { note, revision: revision ?? undefined }
 
-      return response.data.data
+      return (await bookBookmarkSet(bookId, section, character, bookmark)).data
     }
     case 'highlight':
       return addHighlight(bookId, change)
     case 'change': {
       const { markId, note, color } = change
-      const response = await AXIOS_INSTANCE.put<ItemResponse<BookMark>>(apiPath`/api/books/marks/${markId}`, { note, color })
 
-      return response.data.data
+      return (await bookMarkChange(markId, { note, color })).data
     }
     case 'remove':
-      await AXIOS_INSTANCE.delete(apiPath`/api/books/marks/${change.markId}`)
+      await bookMarkRemove(change.markId)
 
       return null
   }
@@ -159,10 +153,7 @@ export function useAllBookMarks(params: BookMarkListParams) {
   })
   const { data, isPending, isLoadingError, refetch } = useQuery({
     queryKey: bookKeys.allMarks(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<MarkInBook>>('/api/user/book-marks', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await getBookMarks(params, { signal }) as PageResponse<MarkInBook>,
     placeholderData: keepPreviousData,
     retry: retryRead,
   })

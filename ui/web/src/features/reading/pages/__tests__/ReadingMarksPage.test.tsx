@@ -92,7 +92,7 @@ describe('the bookmarks of all issues', () => {
   it('searches the notes on the server, and keeps the words in the address', async () => {
     read.mockResolvedValue(pageOf<MarkInIssue>([]))
     const { router } = openPage()
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Words in your notes and highlights' }), 'harbour library{Enter}')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Notes and highlights' }), 'harbour library{Enter}')
 
     expect(await screen.findByText('No bookmark or highlight has these words.')).toBeVisible()
     expect(read.mock.lastCall?.[0]).toEqual({ page: 1, limit: 50, q: 'harbour library' })

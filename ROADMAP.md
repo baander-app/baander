@@ -995,7 +995,10 @@ plays music, radio, films and series online. Open:
   in several parts, nor some old compression methods; such comics are listed as damaged.
 - **EPUB books.** The web app reads them, in the design of their publisher. Open: the desktop
   app and the Android app ([plan](docs/plans/2026-12-31-1655-feat-epub-books-plan.md), U5 and
-  U6), and a trial with a real phone, Safari and a screen reader.
+  U6), and a trial with a real phone, Safari and a screen reader. The live message `activity`
+  stands for places and marks alike, so each reported turn reads the marks of the book or the
+  issue again; a family of its own would end that. In magazines, words with accents and Thai
+  words are found only as they are written, unlike in books.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

@@ -25,7 +25,7 @@ export function TurnButtons({ rightToLeft, hasPrevious, hasNext, onTurn }: TurnB
         variant="ghost"
         size="icon-lg"
         aria-label={label}
-        style={{ [isAtLeft ? 'left' : 'right']: 'var(--space-md)' }}
+        style={{ [isAtLeft ? 'left' : 'right']: 'var(--turn-inset)' }}
         disabled={!isThere}
         onClick={() => onTurn(step)}
       >

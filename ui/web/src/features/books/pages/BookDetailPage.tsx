@@ -63,7 +63,7 @@ function OpenedBook({ book }: { book: BookDetail }) {
         </Names>
         <HeaderActions>
           <FavoriteButton size="sm" love={love} />
-          <Button variant="ghost" onClick={() => showDetails({ type: 'book', publicId })}>Details</Button>
+          <Button variant="ghost" size="sm" onClick={() => showDetails({ type: 'book', publicId })}>Details</Button>
           {!problem && (
             <Button asChild>
               <ReadLink to={readBookRoute(publicId)}>{readLabel(book)}</ReadLink>

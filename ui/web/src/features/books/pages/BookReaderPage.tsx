@@ -1,5 +1,7 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import styled from 'styled-components'
 import { PrintedCover } from '@/features/reader/components/PrintedCover'
 import { ReaderNotice } from '@/features/reader/components/ReaderNotice'
@@ -10,12 +12,14 @@ import { Button } from '@/shared/components/ui/button'
 import { Spinner } from '@/shared/components/ui/spinner'
 import { textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
+import { forgetPlaces } from '../api/book-cache'
 import { useDownloadBook } from '../api/hooks'
 import type { BookDetail, BookPlace, BookState } from '../api/types'
 import { BookReader } from '../components/reader/BookReader'
 import { bookRoute, BOOKS_ROUTE } from '../lib/book-routes'
 import { bookProblem } from '../lib/book-state'
-import { isRefused, refusedState, useBookFiles, useOpenedBook } from '../services/opened-book'
+import { isRefused, refusedState } from '../lib/refusals'
+import { useBookFiles, useOpenedBook } from '../services/opened-book'
 
 const Opening = styled.div`
   display: grid;
@@ -83,6 +87,7 @@ interface OpenedBookProps {
 }
 
 function OpenedBook({ bookId, ...room }: OpenedBookProps) {
+  const client = useQueryClient()
   const opened = useOpenedBook(bookId)
   const { data: book } = opened
   const isReadable = book?.state === 'readable' && book.sections.length > 0
@@ -93,12 +98,19 @@ function OpenedBook({ bookId, ...room }: OpenedBookProps) {
   const { refetch: readAgain } = opened
   const { refetch: askForFiles } = files
 
-  // The text has changed between the two answers, and with it every place.
-  useEffect(() => {
-    if (isOutdated) Promise.all([readAgain(), askForFiles()]).catch(() => undefined)
-  }, [isOutdated, readAgain, askForFiles])
+  /** The text that the reader opened with. The place in the address counts its characters. */
+  const [firstText, setFirstText] = useState<string | null>(null)
+  if (firstText === null && files.data && !isOutdated) setFirstText(files.data.revision)
+  const wasOpen = firstText !== null
+  const loadAgain = useCallback(() => {
+    if (wasOpen) toast('The text of this book has changed. It was loaded again.', { id: 'book-changed' })
+    Promise.all([readAgain(), askForFiles(), forgetPlaces(client, bookId)]).catch(() => undefined)
+  }, [wasOpen, readAgain, askForFiles, client, bookId])
 
-  if (opened.error && !book) {
+  // The text has changed between the two answers, and with it every place.
+  useEffect(() => { if (isOutdated) loadAgain() }, [isOutdated, loadAgain])
+
+  if (opened.error && (!book || isOutdated)) {
     const gone = isGone(opened.error)
 
     return (
@@ -112,7 +124,7 @@ function OpenedBook({ bookId, ...room }: OpenedBookProps) {
   if (book && isRefused(files.error)) {
     return <UnreadableBook book={book} state={refusedState(files.error) ?? book.state} onLeave={leave} />
   }
-  if (book && files.error && !files.data) {
+  if (book && files.error && (!files.data || isOutdated)) {
     return (
       <ReaderNotice name={book.title} reason="The book could not be prepared for reading.">
         <Button variant="secondary" disabled={files.isFetching} onClick={() => files.refetch()}>Retry</Button>
@@ -136,7 +148,8 @@ function OpenedBook({ bookId, ...room }: OpenedBookProps) {
       book={book}
       files={files.data.url}
       askForFiles={() => askForFiles({ throwOnError: true })}
-      asked={asked?.place ?? null}
+      onChanged={loadAgain}
+      asked={book.revision === firstText ? asked?.place ?? null : null}
       listsFinds={asked?.listsFinds ?? false}
       searched={searched}
       onSearch={search}

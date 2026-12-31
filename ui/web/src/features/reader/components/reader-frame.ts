@@ -12,6 +12,8 @@ export const Reader = styled.section`
   background-color: var(--color-background);
   --upper-bar: calc(3rem + 1px);
   --lower-bar: calc(3rem + 1px);
+  /* Between the turn buttons and the edges. */
+  --turn-inset: var(--space-md);
 
   @media (pointer: coarse) {
     --upper-bar: calc(3.25rem + 1px);

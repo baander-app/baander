@@ -1,12 +1,10 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { isAxiosError } from 'axios'
-import { apiErrorReason } from '@/features/auth/lib/parse-api-error'
 import { untilReady } from '@/features/reader/services/until-ready'
-import type { ItemResponse, PageResponse } from '@/shared/api-client/answers'
-import { apiPath } from '@/shared/api-client/api-path'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import type { PageResponse } from '@/shared/api-client/answers'
+import { bookFiles, bookShow, bookTextSearch } from '@/shared/api-client/gen/endpoints'
 import { retryOnce } from '@/shared/api-client/query-time-limit'
-import type { BookDetail, BookFilesAddress, BookFind, BookState } from '../api/types'
+import type { BookDetail, BookFind } from '../api/types'
+import { isRefused } from '../lib/refusals'
 
 /** How long before its end an address is asked for again. */
 const AHEAD_MS = 10 * 60_000
@@ -24,27 +22,10 @@ const MOST_FINDS = 500
 export function useOpenedBook(bookId: string) {
   return useQuery({
     queryKey: ['book-opened', bookId],
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<ItemResponse<BookDetail>>(apiPath`/api/books/${bookId}`, { signal })
-      return response.data.data
-    },
+    queryFn: async ({ signal }) => (await bookShow(bookId, { signal })).data as BookDetail,
     staleTime: Infinity,
     gcTime: 0,
   })
-}
-
-/** Whether the server has said for good that it cannot open the book, or that it is not there. */
-export function isRefused(error: unknown): boolean {
-  const status = isAxiosError(error) ? error.response?.status : undefined
-
-  return status !== undefined && status < 500
-}
-
-/** Why the server does not open the book, when it says so. */
-export function refusedState(error: unknown): BookState | null {
-  const reason = apiErrorReason(error)
-
-  return reason === 'damaged' || reason === 'protected' || reason === 'unsupported' ? reason : null
 }
 
 /** The address of the prepared files, once the server has them, and a new one before it runs out. */
@@ -53,13 +34,9 @@ export function useBookFiles(bookId: string, enabled: boolean) {
     queryKey: ['book-files', bookId],
     queryFn: async ({ signal }) => {
       const since = Date.now()
-      const response = await untilReady(
-        () => AXIOS_INSTANCE.get<ItemResponse<BookFilesAddress>>(apiPath`/api/books/${bookId}/files`, { signal }),
-        signal,
-        () => since,
-      )
+      const { data } = await untilReady(() => bookFiles(bookId, { signal }), signal, () => since)
 
-      return response.data.data
+      return data
     },
     enabled,
     staleTime: Infinity,
@@ -76,14 +53,9 @@ export function useBookFiles(bookId: string, enabled: boolean) {
 export function useBookSearch(bookId: string, query: string) {
   return useInfiniteQuery({
     queryKey: ['book-search', bookId, query],
-    queryFn: async ({ pageParam: page, signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<BookFind>>(
-        apiPath`/api/books/${bookId}/search`,
-        { params: { q: query, page, limit: FINDS_AT_ONCE }, signal },
-      )
-
-      return response.data
-    },
+    queryFn: async ({ pageParam: page, signal }) => (
+      await bookTextSearch(bookId, { q: query, page, limit: FINDS_AT_ONCE }, { signal }) as PageResponse<BookFind>
+    ),
     initialPageParam: 1,
     getNextPageParam: ({ meta: { current_page: page, last_page: last } }) => (
       page < last && page * FINDS_AT_ONCE < MOST_FINDS ? page + 1 : undefined

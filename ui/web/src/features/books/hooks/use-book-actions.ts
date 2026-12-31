@@ -17,6 +17,7 @@ export function readLabel({ reading }: Pick<Book, 'reading'>): string {
 /** A book in progress can be marked both ways: as read, or as one that was not begun. */
 export function useReadMarkActions(book: Book): BookAction[] {
   const mark = useMarkBookRead()
+  const begun = isBeingRead(book.reading)
   const read = isRead(book)
   const action = (label: string, value: boolean): BookAction => ({
     label,
@@ -27,7 +28,7 @@ export function useReadMarkActions(book: Book): BookAction[] {
 
   return [
     ...(read ? [] : [action('Mark as read', true)]),
-    ...(read || book.reading.progress !== null ? [action('Mark as unread', false)] : []),
+    ...(begun || read ? [action('Mark as unread', false)] : []),
   ]
 }
 

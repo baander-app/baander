@@ -12,6 +12,7 @@ import type { HighlightColor } from '@/features/reader/lib/marks'
 import { useChangeBookMarks } from '../api/marks'
 import type { BookMark, BookPlace } from '../api/types'
 import { bookMarkName, isBookHighlight, restoring, type BookPassage, type NamedPlace } from '../lib/book-marks'
+import { hasBookChanged } from '../lib/refusals'
 
 const NOT_BOOKMARKED = 'The page could not be bookmarked. Try again.'
 
@@ -24,19 +25,34 @@ function removedText(marks: readonly BookMark[]): string {
   return marks.length === 1 ? `The ${bookMarkName(marks[0])} was removed` : `${marks.length} bookmarks were removed`
 }
 
-/** Changes the member's marks in a book. Notices tell the result, also after the list that asked has closed. */
-export function useBookMarkActions(bookId: string) {
+interface OpenBook {
+  /** The text whose characters the places count. */
+  revision: string | null
+  /** That text is not the book's any more, which the reader tells itself. */
+  onChanged: () => void
+}
+
+/**
+ * Changes the member's marks in a book. Notices tell the result, also after the list that asked has closed.
+ *
+ * @param open given by the reader, which counts places in the text that it has loaded
+ */
+export function useBookMarkActions(bookId: string, open?: OpenBook) {
   const { mutateAsync: change } = useChangeBookMarks(bookId)
+  const tellRefusal = (error: unknown, otherwise: string) => {
+    if (open && hasBookChanged(error)) open.onChanged()
+    else toast.error(markRefusal(error, otherwise))
+  }
 
   const bringBack = (marks: readonly BookMark[]) => {
     const [first] = marks
-    Promise.all(marks.map(mark => change(restoring(mark))))
+    Promise.all(marks.map(mark => change({ ...restoring(mark), revision: open?.revision })))
       .then(() => toast(
         marks.length === 1 ? `The ${bookMarkName(first)} is back` : `${marks.length} bookmarks are back`,
         { id: REMOVED_NOTICE },
       ))
       .catch((error: unknown) => {
-        toast.error(markRefusal(error, isBookHighlight(first) ? NOT_HIGHLIGHTED : NOT_BOOKMARKED))
+        tellRefusal(error, isBookHighlight(first) ? NOT_HIGHLIGHTED : NOT_BOOKMARKED)
       })
   }
 
@@ -44,7 +60,7 @@ export function useBookMarkActions(bookId: string) {
     /** @param onWriteNote answers the notice, which offers to write a note */
     addBookmark: (place: BookPlace, at: NamedPlace, onWriteNote: (mark: BookMark) => void) => {
       toast.dismiss(REMOVED_NOTICE)
-      change({ action: 'bookmark', key: `new-${crypto.randomUUID()}`, place, at })
+      change({ action: 'bookmark', key: `new-${crypto.randomUUID()}`, place, at, revision: open?.revision })
         .then(mark => {
           if (!mark) return
           toast('The page is bookmarked', {
@@ -54,7 +70,7 @@ export function useBookMarkActions(bookId: string) {
           })
         })
         .catch((error: unknown) => {
-          toast.error(markRefusal(error, NOT_BOOKMARKED))
+          tellRefusal(error, NOT_BOOKMARKED)
         })
     },
     remove: (marks: readonly BookMark[]) => {
@@ -87,6 +103,7 @@ export function useBookMarkActions(bookId: string) {
         at,
         color,
         note,
+        revision: open?.revision,
       })
       if (mark?.note) tellNote(mark)
     },

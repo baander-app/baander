@@ -1,4 +1,5 @@
 import { Navigate } from 'react-router-dom'
+import { parseApiError } from '@/features/auth/lib/parse-api-error'
 import {
   Found,
   FoundCover,
@@ -20,6 +21,7 @@ import { usePassageSearch } from '../../api/hooks'
 import type { BookFind, MatchingBook } from '../../api/types'
 import { bookPlaceRoute, bookRoute } from '../../lib/book-routes'
 import { bookCountText, bookFullName } from '../../lib/book-text'
+import { areWordsTooCommon } from '../../lib/refusals'
 import { ChapterPlace } from '../ChapterPlace'
 
 const BOOKS_PER_PAGE = 20
@@ -65,7 +67,7 @@ function FoundBook({ book, passageCount, finds, query }: MatchingBook & { query:
 /** The books that hold the words, each with its best passages. A passage opens in the reader. */
 export function PassageSearchResults({ query }: { query: string }) {
   const { page, changePage, beyond } = usePageParam()
-  const { data, isPending, isLoadingError, refetch } = usePassageSearch({ q: query, page, limit: BOOKS_PER_PAGE })
+  const { data, error, isPending, isLoadingError, refetch } = usePassageSearch({ q: query, page, limit: BOOKS_PER_PAGE })
   const outside = beyond(data?.meta)
 
   if (outside) return <Navigate to={outside} replace />
@@ -74,6 +76,13 @@ export function PassageSearchResults({ query }: { query: string }) {
       <FoundItems role="status" aria-label="Searching the books">
         {[0, 1, 2].map(index => <LoadingFound key={index} />)}
       </FoundItems>
+    )
+  }
+  if (areWordsTooCommon(error)) {
+    return (
+      <PageMessage role="status">
+        {parseApiError(error, 'These words stand in too many places. Add a rarer one.').message}
+      </PageMessage>
     )
   }
   if (isLoadingError) return <RetryNotice message="The books could not be searched." retry={refetch} />

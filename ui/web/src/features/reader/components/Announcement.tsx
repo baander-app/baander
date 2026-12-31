@@ -12,5 +12,5 @@ export function Announcement({ text }: { text: string }) {
 
 /** What was said last. A space more makes another text of a word that comes twice, so that it is announced again. */
 export function SpokenText({ spoken: { text, count } }: { spoken: Spoken }) {
-  return <Announcement text={text + (count % 2 === 0 ? '' : '\u00a0')} />
+  return <Announcement text={text && text + (count % 2 === 0 ? '' : '\u00a0')} />
 }

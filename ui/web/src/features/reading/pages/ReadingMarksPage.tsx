@@ -28,7 +28,7 @@ export function ReadingMarksPage() {
         <PageTitle ref={heading} tabIndex={-1}>Bookmarks</PageTitle>
         <SearchForm
           label="Search your bookmarks"
-          field="Words in your notes and highlights"
+          field="Notes and highlights"
           query={query}
           maxLength={MAX_QUERY_LENGTH}
           onSearch={words => show(words, inBooks ? 'books' : 'issues')}

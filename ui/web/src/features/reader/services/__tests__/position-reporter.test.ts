@@ -97,6 +97,24 @@ describe('position reports', () => {
     expect(sendKeepaliveRequest).not.toHaveBeenCalled()
   })
 
+  it('drops a report that the server refuses for good, and says why while it is open', async () => {
+    const onRefused = vi.fn()
+    api.reset()
+    api.onPut(POSITION).reply(409, { error: { details: { reason: 'book_changed' } } })
+    reporter.close()
+    reporter = new PositionReporter(POSITION, onReported, onRefused)
+    reporter.stand({ page: 12 })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(onRefused).toHaveBeenCalledOnce()
+    leaveBrowser()
+    expect(sendKeepaliveRequest).not.toHaveBeenCalled()
+
+    reporter.stand({ page: 13 })
+    reporter.close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onRefused).toHaveBeenCalledOnce()
+  })
+
   it('keeps a report that failed for the way out', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     api.reset()

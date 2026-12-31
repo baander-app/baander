@@ -16,9 +16,11 @@ test('shows a note beside its number and leads to its place', async ({ page }) =
   const note = page.getByRole('group', { name: 'Note 1' })
   await expect(note).toContainText('The post came on Tuesdays only. Ove Sprogøe carried it.')
   await expect(note).toBeFocused()
-  const { y, width } = await box(note)
+  const { y, width, height } = await box(note)
   expect(width).toBeLessThanOrEqual(360)
-  expect(y).toBeGreaterThan(number.y)
+  const away = Math.max(number.y - (y + height), y - (number.y + number.height))
+  expect(away).toBeGreaterThan(0)
+  expect(away).toBeLessThan(24)
   await page.keyboard.press('Escape')
   await expect(note).toHaveCount(0)
 

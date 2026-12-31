@@ -12,12 +12,14 @@ export function bookProblem(state: BookState): string | null {
   return state === 'readable' ? null : STATE_LABELS[state]
 }
 
+/** Whether the member has read the book and is not in the middle of it again. */
 export function isRead({ reading }: Pick<Book, 'reading'>): boolean {
-  return reading.readAt !== null
+  return reading.readAt !== null && !isBeingRead(reading)
 }
 
+/** The server forgets the place at the end of a book, so there is one only in between. */
 export function isBeingRead(reading: BookProgress): reading is BookProgress & { progress: number } {
-  return reading.progress !== null && reading.readAt === null
+  return reading.progress !== null
 }
 
 /** A share in whole percent. Only the end of the book is 100 %. */
@@ -26,7 +28,7 @@ export function percent(share: number): string {
   return `${Math.floor(share * 100 + 1e-6)}\u00a0%`
 }
 
-/** How far the member is, or null for a book that is not begun or is read. */
+/** How far the member is, or null for a book that nobody is in the middle of. */
 export function progressText({ reading }: Pick<Book, 'reading'>): string | null {
   return isBeingRead(reading) ? `${percent(reading.progress)} read` : null
 }

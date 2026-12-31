@@ -38,6 +38,10 @@ test('highlights what the mouse selects, and opens its bar again at a press', as
   await page.mouse.click(x + width / 2, y + height / 2)
   const bar = page.getByRole('toolbar', { name: 'Green highlight' })
   await expect(bar).toBeVisible()
+  await page.mouse.click(x + width / 2, y + height * 8)
+  await expect(bar).toHaveCount(0)
+
+  await page.mouse.click(x + width / 2, y + height / 2)
   await bar.getByRole('button', { name: 'Remove the highlight' }).click()
   await expect.poll(() => server.marks).toEqual([])
   await page.getByRole('button', { name: 'Undo' }).click()

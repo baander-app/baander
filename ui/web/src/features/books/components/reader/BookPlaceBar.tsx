@@ -47,8 +47,23 @@ const Track = styled.div`
   min-height: 2rem;
   align-items: center;
 
-  [data-narrow] & { grid-column: 1 / -1; grid-row: 1; }
-  @media (pointer: coarse) { min-height: 2.5rem; }
+  @media (pointer: coarse) { min-height: 2.75rem; }
+
+  /* A press anywhere above or below the line counts. */
+  > [data-slot='slider'] { align-self: stretch; }
+
+  /* Fingers can take the slider on the words below it as well, which have no press of their own. */
+  [data-narrow] & {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    min-height: 1.75rem;
+
+    @media (pointer: coarse) {
+      z-index: 1;
+      min-height: 2.75rem;
+      margin-bottom: -1rem;
+    }
+  }
 `
 
 const Share = styled.span`
@@ -97,7 +112,7 @@ interface BookPlaceBarProps {
 /** Where the member is, and the slider over the whole book. The pages follow it when it is let go. */
 export function BookPlaceBar({ sight: { share }, shown, language, minutes, rightToLeft, placeAt, onGo }: BookPlaceBarProps) {
   const [dragged, setDragged] = useState<number | null>(null)
-  const value = dragged ?? share.start
+  const value = dragged ?? share.end
   const label = dragged === null ? null : placeName({ ...placeAt(dragged), progress: dragged })
 
   const press = (event: KeyboardEvent) => {

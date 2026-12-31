@@ -78,6 +78,34 @@ export async function wordsOutOfSight(page: Page, words: string) {
   await expect.poll(() => find(page, words)).toBeNull()
 }
 
+/** The words in sight that a control lies on, even in part. */
+export function coveredWords(page: Page): Promise<string[]> {
+  return pages(page).evaluate(engine => {
+    const covered = new Set<string>()
+    for (const frame of engine.querySelectorAll('iframe')) {
+      const inside = frame.contentDocument
+      if (!inside?.body || getComputedStyle(frame).visibility === 'hidden') continue
+      const outer = frame.getBoundingClientRect()
+      const walker = inside.createTreeWalker(inside.body, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const range = inside.createRange()
+        range.selectNodeContents(walker.currentNode)
+        for (const { left, right, top, bottom } of range.getClientRects()) {
+          if (left < 0 || right > outer.width || top < 0 || bottom > outer.height) continue
+          for (const x of [left + 1, right - 1]) {
+            for (const y of [top + 1, bottom - 1]) {
+              const above = document.elementFromPoint(outer.left + x, outer.top + y)
+              if (above && !engine.contains(above)) covered.add(walker.currentNode.textContent!.trim().slice(0, 40))
+            }
+          }
+        }
+      }
+    }
+
+    return [...covered]
+  })
+}
+
 /** Drags with the mouse from the start of some words to their end. */
 export async function selectWords(page: Page, words: string) {
   const { x, y, width, height } = await wordsInSight(page, words)

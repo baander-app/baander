@@ -28,13 +28,10 @@ export const bookLiveCoverage = [
     responseCaches: ['authoritative-read'],
     consumers: [
       'src/features/books/api/hooks.ts#useQuery:bookKeys.books(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/books'",
       'src/features/books/api/hooks.ts#useQuery:bookKeys.book(bookId)',
-      'src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${bookId}`',
       'src/features/books/api/hooks.ts#useQuery:bookKeys.passages(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/books/search'",
       'src/features/books/api/hooks.ts#useQuery:bookKeys.continueReading(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/user/continue-reading/books'",
+      'src/features/books/api/hooks.ts#getContinueReadingBooks:generated',
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['tests/live-updates/book-consumers.test.tsx'] },
@@ -56,9 +53,7 @@ export const bookLiveCoverage = [
     responseCaches: ['authoritative-read'],
     consumers: [
       'src/features/books/api/hooks.ts#useQuery:bookKeys.authors(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/books/authors'",
       'src/features/books/api/hooks.ts#useQuery:bookKeys.series(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/books/series'",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['tests/live-updates/book-consumers.test.tsx'] },
@@ -80,9 +75,8 @@ export const bookLiveCoverage = [
     responseCaches: ['authoritative-read'],
     consumers: [
       'src/features/books/api/marks.ts#useQuery:bookKeys.marks(bookId)',
-      'src/features/books/api/marks.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${bookId}/marks`',
       'src/features/books/api/marks.ts#useQuery:bookKeys.allMarks(params)',
-      "src/features/books/api/marks.ts#AXIOS_INSTANCE.get:'/api/user/book-marks'",
+      'src/features/books/api/marks.ts#getBookMarks:generated',
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['tests/live-updates/book-consumers.test.tsx'] },
@@ -104,9 +98,7 @@ export const bookLiveCoverage = [
     responseCaches: ['authoritative-read'],
     consumers: [
       'src/features/books/api/hooks.ts#useQuery:bookKeys.administered(bookId)',
-      'src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:apiPath`/api/admin/books/${bookId}`',
       'src/features/books/api/hooks.ts#useQuery:bookKeys.review(params)',
-      "src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:'/api/admin/books/review'",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: { unitProofs: ['tests/live-updates/book-consumers.test.tsx'] },
@@ -137,12 +129,8 @@ export const bookLiveCoverage = [
     responseCaches: [],
     consumers: [
       "src/features/books/services/opened-book.ts#useQuery:['book-opened',bookId]",
-      'src/features/books/services/opened-book.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${bookId}`',
       "src/features/books/services/opened-book.ts#useQuery:['book-files',bookId]",
-      'src/features/books/services/opened-book.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${bookId}/files`',
       "src/features/books/services/opened-book.ts#useInfiniteQuery:['book-search',bookId,query]",
-      'src/features/books/services/opened-book.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${bookId}/search`',
-      'src/features/books/api/hooks.ts#AXIOS_INSTANCE.get:apiPath`/api/books/${book.publicId}/file`',
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
     behaviorVerification: {

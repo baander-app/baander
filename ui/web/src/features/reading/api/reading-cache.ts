@@ -40,6 +40,17 @@ export function applyReadingState(client: QueryClient, issueId: string, reading:
   )
 }
 
+/** After a turn: what shows how far a member is, which the marks do not. */
+export function invalidateReadIssues(client: QueryClient): Promise<void> {
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => {
+      const path = pathOf(queryKey)
+
+      return (path.startsWith('/api/reading/') && !path.endsWith('/marks')) || path === '/api/user/continue-reading'
+    },
+  })
+}
+
 export function invalidateReading(client: QueryClient): Promise<void> {
   return client.invalidateQueries({
     predicate: ({ queryKey }) => {

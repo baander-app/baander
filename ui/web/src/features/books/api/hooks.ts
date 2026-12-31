@@ -1,10 +1,26 @@
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { retryRead, type ItemResponse, type PageResponse } from '@/shared/api-client/answers'
-import { apiPath } from '@/shared/api-client/api-path'
-import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import {
+  adminBookCorrect,
+  adminBookJoin,
+  adminBookReview,
+  adminBookSeparate,
+  adminBookShow,
+  bookAuthorIndex,
+  bookIndex,
+  bookOriginalFile,
+  bookRead,
+  bookSearch,
+  bookSeriesIndex,
+  bookShow,
+  deleteBookLove,
+  getContinueReadingBooks,
+  setBookLove,
+} from '@/shared/api-client/gen/endpoints'
 import { saveFile } from '@/shared/utils/save-file'
 import { bookFileName } from '../lib/book-text'
+import { areWordsTooCommon } from '../lib/refusals'
 import {
   bookKeys,
   type BookListParams,
@@ -13,24 +29,12 @@ import {
   type PassageSearchParams,
 } from '../query-keys'
 import { applyBookReading, invalidateBooks } from './book-cache'
-import type {
-  AdministeredBook,
-  Book,
-  BookCorrection,
-  BookDetail,
-  BookGroup,
-  BookReading,
-  BookReview,
-  MatchingBook,
-} from './types'
+import type { Book, BookCorrection, BookDetail, BookGroup, BookReview, MatchingBook } from './types'
 
 export function useBooks(params: BookListParams, enabled = true) {
   return useQuery({
     queryKey: bookKeys.books(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<Book>>('/api/books', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await bookIndex(params, { signal }) as PageResponse<Book>,
     enabled,
     retry: retryRead,
   })
@@ -39,10 +43,7 @@ export function useBooks(params: BookListParams, enabled = true) {
 export function useBook(bookId: string) {
   return useQuery({
     queryKey: bookKeys.book(bookId),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<ItemResponse<BookDetail>>(apiPath`/api/books/${bookId}`, { signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await bookShow(bookId, { signal }) as ItemResponse<BookDetail>,
     retry: retryRead,
   })
 }
@@ -50,10 +51,7 @@ export function useBook(bookId: string) {
 export function useBookAuthors(params: GroupListParams, enabled = true) {
   return useQuery({
     queryKey: bookKeys.authors(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<BookGroup>>('/api/books/authors', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await bookAuthorIndex(params, { signal }) as PageResponse<BookGroup>,
     enabled,
     retry: retryRead,
   })
@@ -62,10 +60,7 @@ export function useBookAuthors(params: GroupListParams, enabled = true) {
 export function useBookSeries(params: GroupListParams, enabled = true) {
   return useQuery({
     queryKey: bookKeys.series(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<BookGroup>>('/api/books/series', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await bookSeriesIndex(params, { signal }) as PageResponse<BookGroup>,
     enabled,
     retry: retryRead,
   })
@@ -75,11 +70,9 @@ export function useBookSeries(params: GroupListParams, enabled = true) {
 export function usePassageSearch(params: PassageSearchParams) {
   return useQuery({
     queryKey: bookKeys.passages(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<MatchingBook>>('/api/books/search', { params, signal })
-      return response.data
-    },
-    retry: retryRead,
+    queryFn: async ({ signal }) => await bookSearch(params, { signal }) as PageResponse<MatchingBook>,
+    // The server takes seconds to find out that words are too common.
+    retry: (count, error) => !areWordsTooCommon(error) && retryRead(count, error),
   })
 }
 
@@ -87,10 +80,7 @@ export function usePassageSearch(params: PassageSearchParams) {
 export function useContinueBooks(params: PageParams, enabled = true) {
   return useQuery({
     queryKey: bookKeys.continueReading(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<Book>>('/api/user/continue-reading/books', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await getContinueReadingBooks(params, { signal }) as PageResponse<Book>,
     enabled,
     retry: retryRead,
   })
@@ -100,10 +90,7 @@ export function useContinueBooks(params: PageParams, enabled = true) {
 export function useAdministeredBook(bookId: string) {
   return useQuery({
     queryKey: bookKeys.administered(bookId),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<ItemResponse<AdministeredBook>>(apiPath`/api/admin/books/${bookId}`, { signal })
-      return response.data
-    },
+    queryFn: ({ signal }) => adminBookShow(bookId, { signal }),
     retry: retryRead,
   })
 }
@@ -111,10 +98,7 @@ export function useAdministeredBook(bookId: string) {
 export function useBookReviews(params: PageParams) {
   return useQuery({
     queryKey: bookKeys.review(params),
-    queryFn: async ({ signal }) => {
-      const response = await AXIOS_INSTANCE.get<PageResponse<BookReview>>('/api/admin/books/review', { params, signal })
-      return response.data
-    },
+    queryFn: async ({ signal }) => await adminBookReview(params, { signal }) as PageResponse<BookReview>,
     placeholderData: keepPreviousData,
     retry: retryRead,
   })
@@ -123,11 +107,8 @@ export function useBookReviews(params: PageParams) {
 export function useMarkBookRead() {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: async ({ bookId, read }: { bookId: string; read: boolean }) => {
-      const response = await AXIOS_INSTANCE.put<ItemResponse<BookReading>>(apiPath`/api/books/${bookId}/read`, { read })
-      return response.data.data
-    },
-    onSuccess: (reading, { bookId }) => {
+    mutationFn: ({ bookId, read }: { bookId: string; read: boolean }) => bookRead(bookId, { read }),
+    onSuccess: ({ data: reading }, { bookId }) => {
       applyBookReading(client, bookId, reading)
       return invalidateBooks(client)
     },
@@ -144,10 +125,7 @@ export function useBookLove({ publicId, loved }: Pick<Book, 'publicId' | 'loved'
   const isWriting = useIsMutating({ mutationKey }) > 0
   const write = useMutation({
     mutationKey,
-    mutationFn: (love: boolean) => {
-      const path = apiPath`/api/user/books/loved/${publicId}`
-      return love ? AXIOS_INSTANCE.put(path) : AXIOS_INSTANCE.delete(path)
-    },
+    mutationFn: (love: boolean): Promise<unknown> => love ? setBookLove(publicId) : deleteBookLove(publicId),
     onError: () => {
       toast.error('Could not update Favorites. Try again.')
     },
@@ -166,8 +144,8 @@ export function useBookLove({ publicId, loved }: Pick<Book, 'publicId' | 'loved'
 export function useDownloadBook() {
   return useMutation({
     mutationFn: async (book: Pick<Book, 'publicId' | 'title' | 'authors'>) => {
-      const response = await AXIOS_INSTANCE.get<Blob>(apiPath`/api/books/${book.publicId}/file`, { responseType: 'blob' })
-      saveFile(response.data, bookFileName(book))
+      const file = await bookOriginalFile(book.publicId)
+      if (file) saveFile(file, bookFileName(book))
     },
     onError: () => {
       toast.error('Could not download the book. Try again.')
@@ -179,7 +157,7 @@ export function useCorrectBook() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ bookId, correction }: { bookId: string; correction: BookCorrection }) =>
-      AXIOS_INSTANCE.patch(apiPath`/api/admin/books/${bookId}`, correction),
+      adminBookCorrect(bookId, correction),
     onSuccess: () => invalidateBooks(client),
   })
 }
@@ -189,7 +167,7 @@ export function useJoinBooks() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ bookId, joined }: { bookId: string; joined: string }) =>
-      AXIOS_INSTANCE.post(apiPath`/api/admin/books/${bookId}/join`, { book: joined }),
+      adminBookJoin(bookId, { book: joined }),
     onSuccess: () => invalidateBooks(client),
   })
 }
@@ -199,7 +177,7 @@ export function useSeparateBookFile() {
   const client = useQueryClient()
   return useMutation({
     mutationFn: ({ bookId, fileId }: { bookId: string; fileId: string }) =>
-      AXIOS_INSTANCE.post(apiPath`/api/admin/books/${bookId}/separate`, { file: fileId }),
+      adminBookSeparate(bookId, { file: fileId }),
     onSuccess: () => invalidateBooks(client),
   })
 }

@@ -6,6 +6,7 @@ import { aBook as aPrintedBook } from '@/features/books/__tests__/fixtures'
 import { anEpisode, aShow } from '@/features/podcasts/__tests__/fixtures'
 import { aComic, anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { bookIndex } from '@/shared/api-client/gen/endpoints'
 import { SpotlightOverlay } from '../SpotlightOverlay'
 
 const offered = vi.hoisted(() => ({ types: ['music', 'ebooks'], reads: { issues: true, books: false } }))
@@ -14,6 +15,7 @@ vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get: vi
 vi.mock('../../hooks/use-offered-media-types', () => ({ useOfferedMediaTypes: () => offered.types }))
 vi.mock('@/features/reading/hooks/use-reading-kinds', () => ({ useReadingKinds: () => offered.reads }))
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
+  bookIndex: vi.fn(),
   useGetAlbumIndex: () => ({ data: { data: [] } }),
   useGetArtistIndex: () => ({ data: { data: [] } }),
   useGetSongIndex: () => ({ data: { data: [] } }),
@@ -71,13 +73,14 @@ it('shows the story of a comic that was found by it', async () => {
 
 it('opens the page of a book, and asks for no issues of a member who has books alone', async () => {
   offered.reads = { issues: false, books: true }
-  get.mockResolvedValue({ data: pageOf([aPrintedBook('lighthouse')]) })
+  vi.mocked(bookIndex).mockResolvedValue(pageOf([aPrintedBook('lighthouse')]))
   const { router, search, user } = openSpotlight()
   await search('fyr')
   await user.click(await screen.findByRole('option', { name: /^Fyrmesteren ?Ghita Nørby$/ }))
 
   expect(router.state.location.pathname).toBe('/reading/books/lighthouse')
-  expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/books'])
+  expect(bookIndex).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'fyr' }), expect.anything())
+  expect(get).not.toHaveBeenCalled()
 })
 
 it('opens a title from the keyboard', async () => {

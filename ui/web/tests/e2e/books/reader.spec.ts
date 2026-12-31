@@ -1,5 +1,18 @@
 import { expect, test } from '@playwright/test'
-import { openBook, pages, PHONE, press, reachFixture, reader, share, slider, wake, wordsInSight, wordsOutOfSight } from './book-page'
+import {
+  coveredWords,
+  openBook,
+  pages,
+  PHONE,
+  press,
+  reachFixture,
+  reader,
+  share,
+  slider,
+  wake,
+  wordsInSight,
+  wordsOutOfSight,
+} from './book-page'
 import { READER_PATH, serveSampleBooks } from './sample-library'
 
 const HEADING = 'The Road North'
@@ -195,6 +208,27 @@ test('has one page on a phone, and every control inside of the window', async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
 })
 
+for (const { name, viewport, hasTouch } of [
+  { name: 'on a small phone', viewport: { width: 360, height: 667 }, hasTouch: true },
+  { name: 'in a window of two pages', viewport: { width: 1160, height: 800 }, hasTouch: false },
+]) {
+  test.describe(name, () => {
+    test.use({ viewport, hasTouch })
+
+    test('keeps the bars and the turn buttons clear of the words', async ({ page }) => {
+      // Words that slide past a button are not covered by it.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await openBook(page, { place: { section: 2, character: 0 } })
+      await page.keyboard.press('PageDown')
+      await wordsOutOfSight(page, HEADING)
+      await wake(page)
+      await expect(reader(page)).not.toHaveAttribute('data-rested')
+
+      expect(await coveredWords(page)).toEqual([])
+    })
+  })
+}
+
 test.describe('by touch', () => {
   test.use({ hasTouch: true, viewport: PHONE })
 
@@ -216,7 +250,7 @@ test('names the book for a screen reader, and says the place at a turn', async (
   await openBook(page, { place: { section: 2, character: 0 } })
   await expect(pages(page)).toHaveAccessibleName('Fyrmesteren')
   const announced = reader(page).getByRole('status').first()
-  await expect(announced).toHaveText(/^The Road North, \d+\s%$/)
+  await expect(announced).toHaveText(/^The Road North, \d+\s%\s?$/)
   const before = await announced.textContent()
   await page.keyboard.press('ArrowRight')
 
