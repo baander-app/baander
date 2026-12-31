@@ -102,8 +102,8 @@ const resolvedBase = resolveRefs(base);
 const allMoods = readJson('tokens/mood/moods.json');
 const accentPalette = readJson('tokens/accent/palette.json');
 const semantics = readJson('tokens/web/semantic-colors.json');
-const { paper } = readJson('tokens/reader.json');
-const web = generateWeb(resolvedBase, allMoods, accentPalette, semantics, paper);
+const reader = readJson('tokens/reader.json');
+const web = generateWeb(resolvedBase, allMoods, accentPalette, semantics, reader);
 writeOut('web/theme.css', web.css);
 writeOut('web/theme.ts', web.typescript);
 
@@ -124,13 +124,13 @@ console.log('\n QML:');
 
 const tvScale = readJson('tokens/tv/scale.json');
 writeOut('qml/Theme.qml', generateQml(resolvedBase, web.themes.dark.violet.colors, tvScale));
-writeOut('qml/DesktopTheme.qml', generateDesktopQml(resolvedBase, web.themes, accentPalette.accent, paper));
+writeOut('qml/DesktopTheme.qml', generateDesktopQml(resolvedBase, web.themes, accentPalette.accent, reader));
 
 // ── Kotlin: the Android client's theme ───────────────────────────────
 
 console.log('\n Kotlin:');
 
-writeOut('android/Theme.kt', generateKotlin(resolvedBase, web.themes, accentPalette.accent, tvScale, readJson('tokens/well.json'), paper));
+writeOut('android/Theme.kt', generateKotlin(resolvedBase, web.themes, accentPalette.accent, tvScale, readJson('tokens/well.json'), reader));
 
 if (stale) process.exitCode = 1;
 else console.log(check ? 'Design tokens are current.' : '\n Design tokens built successfully\n');

@@ -19,12 +19,14 @@ import {
   FLICK_SPEED,
   KEY_ZOOM,
   PAGE_STEP,
+  SIGHT_EDGE,
   SIGN_INSET,
   SIGN_WIDTH,
   TAP_ZOOM,
   TURN_SHARE,
   TWO_PAGES_FROM,
 } from './reader-thresholds'
+import type { Box } from './word-selection'
 
 /** A page that a jump left. */
 interface LeftPage {
@@ -114,21 +116,100 @@ export function placeSpread(state: ReaderState, spread: readonly number[], side:
   return placeSheet(state.stage, fittedSpread(state, spread), view)
 }
 
+/** Where a page of a spread stands on the stage. */
+export function placePage(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1, page: number): SheetPlace {
+  const sheet = placeSpread(state, spread, side)
+  const shares = pageShares(state.pageSizes, spread)
+  const index = spread.indexOf(page)
+
+  return {
+    ...sheet,
+    left: sheet.left + sheet.width * shares.slice(0, index).reduce((sum, share) => sum + share, 0),
+    width: sheet.width * shares[index],
+  }
+}
+
+/** The full width and height of a page in the units of the boxes on it. */
+const WHOLE_PAGE = 10_000
+
+/** A point of the stage in the units of the boxes on `page`, also when it lies beside the page. */
+export function pointOnPage(state: ReaderState, page: number, { x, y }: Point): Point {
+  const place = placePage(state, spreadsAround(state).shown, 0, page)
+
+  return { x: (x - place.left) / place.width * WHOLE_PAGE, y: (y - place.top) / place.height * WHOLE_PAGE }
+}
+
+/** A length in px in the units of the boxes on `page`, across and down. */
+export function lengthOnPage(state: ReaderState, page: number, length: number): Point {
+  const { width, height } = placePage(state, spreadsAround(state).shown, 0, page)
+
+  return { x: length / width * WHOLE_PAGE, y: length / height * WHOLE_PAGE }
+}
+
+/** The shown page at a point of the stage, or null beside the pages. */
+export function pageAt(state: ReaderState, point: Point): number | null {
+  return spreadsAround(state).shown.find(page => {
+    const { x, y } = pointOnPage(state, page, point)
+
+    return x >= 0 && x < WHOLE_PAGE && y >= 0 && y < WHOLE_PAGE
+  }) ?? null
+}
+
+/** Where a box on a shown page lies on the stage. */
+export function placeBox(state: ReaderState, page: number, [left, top, right, bottom]: Box): SheetPlace {
+  const place = placePage(state, spreadsAround(state).shown, 0, page)
+
+  return {
+    left: place.left + place.width * left / WHOLE_PAGE,
+    top: place.top + place.height * top / WHOLE_PAGE,
+    width: place.width * (right - left) / WHOLE_PAGE,
+    height: place.height * (bottom - top) / WHOLE_PAGE,
+  }
+}
+
+/** The part of a shown page that the stage has in sight, in the units of the boxes on it. */
+export function sightOf(state: ReaderState, page: number): Box {
+  const { width, height } = state.stage
+  const start = pointOnPage(state, page, { x: 0, y: 0 })
+  const end = pointOnPage(state, page, { x: width, y: height })
+
+  return [Math.max(0, start.x), Math.max(0, start.y), Math.min(WHOLE_PAGE, end.x), Math.min(WHOLE_PAGE, end.y)]
+}
+
+/** Moves a page that is larger than the stage so far that a box on it is in sight, clear of the bars. */
+export function bringIntoSight(page: number, box: Box): ReaderChange {
+  return state => {
+    if (!spreadsAround(state).shown.includes(page)) return state
+    const { left, top, width, height } = placeBox(state, page, box)
+    /** How far to move, so that the start of what is too long for the stage is in sight. */
+    const missing = (start: number, length: number, stage: number, edge: number) => {
+      if (start < edge) return edge - start
+
+      return Math.max(edge - start, Math.min(0, stage - edge - start - length))
+    }
+    const by = {
+      x: missing(left, width, state.stage.width, SIGHT_EDGE),
+      y: missing(top, height, state.stage.height, SIGHT_EDGE),
+    }
+    // Less than a pixel is what the shares of a page are rounded by.
+    const moved = Math.hypot(by.x, by.y) < 1 ? state : movePage(by)(state)
+
+    return moved === state ? state : { ...moved, settles: true }
+  }
+}
+
 /**
  * Where the sign of a bookmark stands on the stage: in the upper outer corner of what can be seen of
  * the page, or nowhere when that is too narrow for it.
  */
 export function placeSign(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1, page: number): Point | null {
-  const sheet = placeSpread(state, spread, side)
-  const shares = pageShares(state.pageSizes, spread)
-  const index = spread.indexOf(page)
-  const start = sheet.left + sheet.width * shares.slice(0, index).reduce((sum, share) => sum + share, 0)
-  const left = Math.max(0, start)
-  const right = Math.min(state.stage.width, start + sheet.width * shares[index])
+  const place = placePage(state, spread, side, page)
+  const left = Math.max(0, place.left)
+  const right = Math.min(state.stage.width, place.left + place.width)
   if (right - left < SIGN_WIDTH + 2 * SIGN_INSET) return null
-  const isLeftPage = index === 0 && spread.length > 1
+  const isLeftPage = page === spread[0] && spread.length > 1
 
-  return { x: isLeftPage ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, sheet.top) }
+  return { x: isLeftPage ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, place.top) }
 }
 
 export function roomToMove(state: ReaderState): SheetRoom {

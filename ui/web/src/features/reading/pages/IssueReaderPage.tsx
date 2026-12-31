@@ -7,6 +7,7 @@ import { Button } from '@/shared/components/ui/button'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import type { IssueDetail } from '../api/types'
 import { IssueReader } from '../components/reader/IssueReader'
+import type { AskedPlace } from '../components/reader/use-sought'
 import { ReaderNotice, UnreadableIssue } from '../components/reader/UnreadableIssue'
 import { useFullWindow } from '../components/reader/use-full-window'
 import { issueRoute, publicationRoute, READING_HOME } from '../lib/reading-routes'
@@ -57,20 +58,30 @@ function openedEntry({ key, state }: Location): OpenedEntry {
 }
 
 /**
- * The page in the address, which a search result or a bookmark asks for. It goes from the address as
- * soon as the member turns to another page, so that a reload opens the issue where they stopped.
+ * What the address asks for. The place goes from it as soon as the member turns to another page, so that
+ * a reload opens the issue where they stopped. The searched words stay, with the finds that they mark.
  */
-function useAskedPage(entry: OpenedEntry) {
+function useAskedPlace(entry: OpenedEntry) {
   const [params, setParams] = useSearchParams()
-  const [askedPage] = useState(() => {
+  const [asked] = useState((): AskedPlace | null => {
     const page = Number(params.get('page'))
-    return Number.isSafeInteger(page) && page > 0 ? page : null
+    return Number.isSafeInteger(page) && page > 0 ? { page, markId: params.get('mark') } : null
   })
-  const forgetPage = () => {
-    if (params.has('page')) setParams({}, { replace: true, state: entry })
+  const replace = (changes: Record<string, string>) => {
+    const next = new URLSearchParams(params)
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === '') next.delete(name)
+      else next.set(name, value)
+    }
+    setParams(next, { replace: true, state: entry })
   }
 
-  return { askedPage, forgetPage }
+  return {
+    asked,
+    forgetPlace: () => { if (params.has('page')) replace({ page: '', mark: '' }) },
+    searched: params.get('q') ?? '',
+    search: (words: string) => replace({ q: words }),
+  }
 }
 
 interface OpenedIssueProps {
@@ -85,7 +96,7 @@ function OpenedIssue({ issueId, full, onSwitchFull }: OpenedIssueProps) {
   const location = useLocation()
   // Taken once, because a change of the address gives the same entry another key.
   const [entry] = useState(() => openedEntry(location))
-  const { askedPage, forgetPage } = useAskedPage(entry)
+  const { asked, forgetPlace, searched, search } = useAskedPlace(entry)
 
   const leave = () => {
     if (!entry.startsVisit) navigate(-1)
@@ -101,10 +112,12 @@ function OpenedIssue({ issueId, full, onSwitchFull }: OpenedIssueProps) {
         <IssueReader
           issue={issue}
           pageCount={pageCount}
-          askedPage={askedPage}
+          asked={asked}
+          searched={searched}
+          onSearch={search}
           full={full}
           onSwitchFull={onSwitchFull}
-          onTurn={forgetPage}
+          onTurn={forgetPlace}
           onLeave={leave}
           onOpenIssue={openInPlace}
         />

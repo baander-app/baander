@@ -1,14 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Toaster } from 'sonner'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast, Toaster } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import {
   getReadingMarks,
   readingIssueBookmarkRemove,
   readingIssueBookmarkSet,
+  readingIssueHighlightAdd,
+  readingMarkRemove,
 } from '@/shared/api-client/gen/endpoints'
-import { anIssueOf, dayName, pageOf, refusedWith, renderAt } from '../../__tests__/fixtures'
+import { aBookmark, aHighlight, anIssueOf, dayName, pageOf, refusedWith, renderAt } from '../../__tests__/fixtures'
 import type { MarkInIssue } from '../../api/types'
 import { ReadingMarksPage } from '../ReadingMarksPage'
 
@@ -17,22 +19,19 @@ vi.mock('@/shared/api-client/gen/endpoints', async importOriginal => ({
   getReadingMarks: vi.fn(),
   readingIssueBookmarkRemove: vi.fn(),
   readingIssueBookmarkSet: vi.fn(),
+  readingIssueHighlightAdd: vi.fn(),
+  readingMarkRemove: vi.fn(),
 }))
 vi.spyOn(AXIOS_INSTANCE, 'get').mockResolvedValue({ data: new Blob() })
 
 const read = vi.mocked(getReadingMarks)
 
 function aMarkIn(date: string, page: number, note: string | null = null): MarkInIssue {
-  return {
-    publicId: `${date}-${page}`,
-    kind: 'bookmark',
-    page,
-    note,
-    createdAt: '2026-12-20T10:00:00Z',
-    updatedAt: '2026-12-20T10:00:00Z',
-    issue: anIssueOf(date),
-  }
+  return { ...aBookmark(page, note), publicId: `${date}-${page}`, issue: anIssueOf(date) }
 }
+
+// The notices outlive the page that they are shown on.
+afterEach(() => { toast.dismiss() })
 
 const openPage = (address = '/reading/bookmarks') => renderAt(address, [
   { path: '/reading/bookmarks', element: <><ReadingMarksPage /><Toaster /></> },
@@ -65,15 +64,15 @@ describe('the bookmarks of all issues', () => {
   it('says how to make a bookmark when there is none', async () => {
     read.mockResolvedValue(pageOf<MarkInIssue>([]))
     openPage()
-    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
   })
 
   it('searches the notes on the server, and keeps the words in the address', async () => {
     read.mockResolvedValue(pageOf<MarkInIssue>([]))
     const { router } = openPage()
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Words in your notes' }), 'harbour library{Enter}')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Words in your notes and highlights' }), 'harbour library{Enter}')
 
-    expect(await screen.findByText('No bookmark has these words.')).toBeVisible()
+    expect(await screen.findByText('No bookmark or highlight has these words.')).toBeVisible()
     expect(read.mock.lastCall?.[0]).toEqual({ page: 1, limit: 50, q: 'harbour library' })
     expect(router.state.location.search).toBe('?q=harbour+library')
   })
@@ -138,7 +137,7 @@ describe('the menu of a bookmark', () => {
     openPage()
     await choose('Remove the bookmark', '2026-12-10')
 
-    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+    expect(await screen.findByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Bookmarks' })).toHaveFocus())
   })
 
@@ -166,5 +165,37 @@ describe('the menu of a bookmark', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     const row = (await screen.findByText('For Ove')).closest('a')
     await waitFor(() => expect(row).toHaveFocus())
+  })
+
+  it('knows a highlight by its passage and its color, opens it, and changes it by its id', async () => {
+    const highlight = aHighlight(40, { color: 'pink', note: 'For Ove' })
+    stored = [{ ...highlight, issue: anIssueOf('2026-12-17') }]
+    vi.mocked(readingMarkRemove).mockImplementation(async () => { stored = [] })
+    vi.mocked(readingIssueHighlightAdd).mockImplementation(async (_issueId, sent) => {
+      const added = { ...highlight, color: sent.color, note: sent.note ?? null, publicId: 'added-again' }
+      stored = [{ ...added, issue: anIssueOf('2026-12-17') }]
+
+      return { data: added }
+    })
+    openPage()
+    const name = `Harbour Weekly, ${dayName('2026-12-17')}, Pink highlight, page 40, The harbour library, For Ove`
+    const link = await screen.findByRole('link', { name })
+    expect(link).toHaveAttribute('href', '/reading/issues/2026-12-17?page=40&mark=highlight-40')
+
+    await userEvent.click(screen.getByRole('button', { name: /^Actions for the highlight on page 40/ }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the highlight' }))
+    expect(await screen.findByText('The highlight on page 40 was removed')).toBeVisible()
+    expect(readingMarkRemove).toHaveBeenCalledExactlyOnceWith('highlight-40')
+    expect(readingIssueBookmarkRemove).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(readingIssueHighlightAdd).toHaveBeenCalledExactlyOnceWith('2026-12-17', {
+      page: 40,
+      text: 'The harbour library',
+      lines: highlight.lines,
+      color: 'pink',
+      note: 'For Ove',
+    })
+    expect(await screen.findByRole('link', { name })).toBeVisible()
   })
 })

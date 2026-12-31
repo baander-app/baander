@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { PageView, Point } from './page-geometry'
 import {
   canMove,
@@ -17,9 +17,12 @@ import {
   DOUBLE_TAP_REACH,
   DRAG_FROM,
   FLICK_WINDOW_MS,
+  LONG_PRESS_MS,
+  SELECT_FROM,
   WHEEL_NOTCH,
   WHEEL_ZOOM,
 } from './reader-thresholds'
+import type { WordHands } from './use-word-selection'
 
 interface Moment {
   at: Point
@@ -30,6 +33,7 @@ type Gesture =
   | { kind: 'press'; start: Point; byMouse: boolean }
   | { kind: 'move'; last: Point }
   | { kind: 'swipe'; start: Point; trail: Moment[] }
+  | { kind: 'select' }
   | { kind: 'pinch'; start: Point; spread: number; view: PageView }
   | { kind: 'none' }
 
@@ -37,6 +41,7 @@ interface PageGestures {
   stage: RefObject<HTMLDivElement | null>
   state: ReaderState
   change: (change: ReaderChange) => void
+  words: Pick<WordHands, 'under' | 'begin' | 'extend' | 'finish' | 'press'>
   onTap: () => void
 }
 
@@ -50,12 +55,17 @@ function middle(a: Point, b: Point): Point {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
-/** What a hand does on the pages: a finger turns or moves, two fingers zoom, a mouse moves, the wheel does both. */
-export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
+/**
+ * What a hand does on the pages. A finger turns or moves, and selects words after a rest on one; two
+ * fingers zoom. A mouse selects from a word on and moves from anywhere else, and the wheel moves and zooms.
+ */
+export function usePageGestures({ stage, state, change, words, onTap }: PageGestures) {
   const fingers = useRef(new Map<number, Point>())
   const gesture = useRef<Gesture>({ kind: 'none' })
   const lastTap = useRef<Moment | null>(null)
   const tapWait = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** Where a finger rests that has neither moved nor let go. */
+  const [restsAt, setRestsAt] = useState<Point | null>(null)
 
   const pointAt = (event: { clientX: number; clientY: number }): Point => {
     const box = stage.current?.getBoundingClientRect()
@@ -65,7 +75,18 @@ export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
 
   useEffect(() => () => clearTimeout(tapWait.current), [])
 
-  // React listens to the wheel passively, which could not keep the browser from zooming the whole page.
+  /** Selects the word that the finger rests on. Without one the press is over, and is no tap any more. */
+  const selectRested = useEffectEvent((at: Point) => {
+    gesture.current = { kind: words.begin(at, 'finger') ? 'select' : 'none' }
+  })
+  useEffect(() => {
+    if (!restsAt) return
+    const timer = setTimeout(() => selectRested(restsAt), LONG_PRESS_MS)
+
+    return () => clearTimeout(timer)
+  }, [restsAt])
+
+  // React listens to the wheel and to touches passively, which could not keep them from the browser.
   useEffect(() => {
     const element = stage.current
     if (!element) return
@@ -80,13 +101,24 @@ export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
         change(movePage({ x: -event.deltaX * unit, y: -event.deltaY * unit }))
       }
     }
+    // A finger that lets go of a selection while it moves is no flick, whose end would swallow the next tap.
+    const onTouchMove = (event: TouchEvent) => { if (gesture.current.kind === 'select') event.preventDefault() }
     element.addEventListener('wheel', onWheel, { passive: false })
+    element.addEventListener('touchmove', onTouchMove, { passive: false })
 
-    return () => element.removeEventListener('wheel', onWheel)
+    return () => {
+      element.removeEventListener('wheel', onWheel)
+      element.removeEventListener('touchmove', onTouchMove)
+    }
   }, [stage, change])
 
   const tap = (at: Point, time: number, byMouse: boolean) => {
     clearTimeout(tapWait.current)
+    // What a press opens or ends on the words is no tap for the controls, nor the first one of two.
+    if (words.press(at)) {
+      lastTap.current = null
+      return
+    }
     const previous = lastTap.current
     if (previous && time - previous.time < DOUBLE_TAP_MS && distance(previous.at, at) < DOUBLE_TAP_REACH) {
       lastTap.current = null
@@ -112,8 +144,12 @@ export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
     event.currentTarget.setPointerCapture(event.pointerId)
     fingers.current.set(event.pointerId, pointAt(event))
     const [first, second] = fingers.current.values()
+    setRestsAt(null)
+    if (gesture.current.kind === 'select') return
     if (fingers.current.size === 1) {
-      gesture.current = { kind: 'press', start: first, byMouse: event.pointerType === 'mouse' }
+      const byMouse = event.pointerType === 'mouse'
+      gesture.current = { kind: 'press', start: first, byMouse }
+      if (!byMouse) setRestsAt(first)
     } else if (fingers.current.size === 2) {
       gesture.current = {
         kind: 'pinch',
@@ -125,32 +161,48 @@ export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
   }
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!fingers.current.has(event.pointerId)) return
     const at = pointAt(event)
+    if (!fingers.current.has(event.pointerId)) {
+      if (event.pointerType === 'mouse') event.currentTarget.dataset.under = words.under(at) ?? ''
+      return
+    }
     fingers.current.set(event.pointerId, at)
     let current = gesture.current
+    if (current.kind === 'press' && current.byMouse && distance(current.start, at) > SELECT_FROM) {
+      if (words.begin(current.start, 'mouse')) current = { kind: 'select' }
+      gesture.current = current
+    }
     if (current.kind === 'press' && distance(current.start, at) > DRAG_FROM) {
+      setRestsAt(null)
       current = dragged(current.start, at, current.byMouse)
       gesture.current = current
     }
 
-    if (current.kind === 'pinch') {
+    if (current.kind === 'select') {
+      words.extend(at)
+    } else if (current.kind === 'pinch') {
       const [first, second] = fingers.current.values()
       const zoom = current.view.zoom * distance(first, second) / current.spread
       change(zoomTo(zoom, current.start, middle(first, second), current.view))
     } else if (current.kind === 'move') {
       change(movePage({ x: at.x - current.last.x, y: at.y - current.last.y }))
-      current.last = at
+      gesture.current = { kind: 'move', last: at }
     } else if (current.kind === 'swipe') {
       const time = event.timeStamp
-      current.trail = [...current.trail.filter(moment => time - moment.time < FLICK_WINDOW_MS), { at, time }]
+      const trail = [...current.trail.filter(moment => time - moment.time < FLICK_WINDOW_MS), { at, time }]
+      gesture.current = { ...current, trail }
       change(swipePage(at.x - current.start.x))
     }
   }
 
   const release = (event: PointerEvent<HTMLDivElement>, completed: boolean) => {
     if (!fingers.current.delete(event.pointerId)) return
+    setRestsAt(null)
     const done = gesture.current
+    if (done.kind === 'select') {
+      if (fingers.current.size > 0) return
+      words.finish()
+    }
     // The finger that stays after a pinch goes on moving the page.
     const [staying] = fingers.current.values()
     gesture.current = done.kind === 'pinch' && staying ? { kind: 'move', last: staying } : { kind: 'none' }
@@ -170,5 +222,7 @@ export function usePageGestures({ stage, state, change, onTap }: PageGestures) {
     onPointerMove,
     onPointerUp: (event: PointerEvent<HTMLDivElement>) => release(event, true),
     onPointerCancel: (event: PointerEvent<HTMLDivElement>) => release(event, false),
+    // The browser's own menu would come up under the finger that rests.
+    onContextMenu: (event: MouseEvent) => { if (fingers.current.size > 0) event.preventDefault() },
   }
 }

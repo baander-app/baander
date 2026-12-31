@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/component
 import { Textarea } from '@/shared/components/ui/textarea'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import { textRole } from '@/shared/theme'
-import { bookmarkRefusal } from '../../hooks/use-bookmarks'
+import { markRefusal } from '../../hooks/use-page-marks'
 import { MAX_NOTE_LENGTH } from '../../lib/page-marks'
 import { COVERS_PAGES } from './reader-thresholds'
 
@@ -92,13 +92,22 @@ function Frame({ title, changed, onClose, restoreFocus, children }: FrameProps) 
 interface NoteDialogProps {
   page: number
   note: string
+  /** What is said when the server does not tell why it refused. */
+  unexplained?: string
   save: (note: string) => Promise<unknown>
   onClose: () => void
   restoreFocus: () => void
 }
 
-/** Writes the note of a bookmark. A refused note stays in the field. */
-export function NoteDialog({ page, note, save, onClose, restoreFocus }: NoteDialogProps) {
+/** Writes the note of a mark. A refused note stays in the field. */
+export function NoteDialog({
+  page,
+  note,
+  unexplained = 'The note could not be saved. Try again.',
+  save,
+  onClose,
+  restoreFocus,
+}: NoteDialogProps) {
   const [text, setText] = useState(note)
   const [saving, setSaving] = useState(false)
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -115,7 +124,7 @@ export function NoteDialog({ page, note, save, onClose, restoreFocus }: NoteDial
       await save(text)
       onClose()
     } catch (error) {
-      setRefusal(bookmarkRefusal(error, 'The note could not be saved. Try again.'))
+      setRefusal(markRefusal(error, unexplained))
       setSaving(false)
     }
   }

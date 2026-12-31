@@ -1,4 +1,5 @@
 import type {
+  HighlightRequestColor,
   IssueCopyResource,
   IssueDesignationResource,
   IssueDetailResource,
@@ -12,6 +13,7 @@ import type {
   PublicationResource,
   ReadingStateResource,
 } from '@/shared/api-client/gen/endpoints'
+import type { Box } from '../components/reader/word-selection'
 
 export type IssueDesignation = IssueDesignationResource
 export type IssueState = IssueSummaryResourceState
@@ -21,8 +23,16 @@ export type IssueCopy = IssueCopyResource
 export type Publication = PublicationResource
 /** Another issue of the same title. */
 export type NeighbourIssue = IssueNeighbourResource
-export type PageMark = PageMarkResource
-export type MarkInIssue = MarkInIssueResource
+export type HighlightColor = HighlightRequestColor
+/** The schema gives each box four numbers, which the generated type does not say. */
+export type PageMark = Omit<PageMarkResource, 'lines'> & { lines: Box[] | null }
+export type MarkInIssue = PageMark & Pick<MarkInIssueResource, 'issue'>
+export type Highlight = PageMark & {
+  kind: 'highlight'
+  text: string
+  color: HighlightColor
+  lines: Box[]
+}
 export type MatchingIssue = MatchingIssueResource
 export type MatchingPage = MatchingPageResource
 /** The schema gives each page size two numbers, which the generated type does not say. */

@@ -14,13 +14,13 @@ import { ContentText } from '@/shared/typography'
 import { useReadingMarks } from '../api/marks'
 import type { MarkInIssue } from '../api/types'
 import { IssueCover } from '../components/IssueCover'
-import { NoteLines } from '../components/NoteLines'
+import { MarkLines } from '../components/MarkLines'
 import { NoteDialog } from '../components/reader/NoteDialog'
 import { Line } from '../components/search/line-style'
-import { bookmarkMenu, useBookmarkActions } from '../hooks/use-bookmarks'
 import { useFocusAfterRemoval } from '../hooks/use-focus-after-removal'
+import { markMenu, useMarkActions } from '../hooks/use-page-marks'
 import { issueFullName, issueLabel } from '../lib/issue-label'
-import { NO_BOOKMARKS_YET } from '../lib/page-marks'
+import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET } from '../lib/page-marks'
 import { issuePageRoute } from '../lib/reading-routes'
 import { MAX_QUERY_LENGTH } from '../lib/search-text'
 
@@ -86,23 +86,27 @@ interface MarkRowProps {
 }
 
 function MarkRow({ mark, onWriteNote }: MarkRowProps) {
-  const { page, note, issue } = mark
-  const { remove } = useBookmarkActions(issue.publicId)
+  const { page, publicId, issue } = mark
+  const { remove } = useMarkActions(issue.publicId)
+  const fullName = issueFullName(issue)
   const { title } = issue.publication
   const { name } = issueLabel(issue)
   const place = name === title ? `Page ${page}` : `${name}, page ${page}`
 
   return (
     <VideoActionMenu
-      label={`Actions for the bookmark of page ${page} in ${issueFullName(issue)}`}
-      actions={bookmarkMenu(mark, onWriteNote, () => remove(mark))}
+      label={`Actions for the ${markName(mark)} in ${fullName}`}
+      actions={markMenu(mark, onWriteNote, () => remove(mark))}
     >
-      <MarkLink to={issuePageRoute(issue.publicId, page)}>
+      <MarkLink
+        to={issuePageRoute(issue.publicId, { page, markId: isHighlight(mark) ? publicId : undefined })}
+        aria-label={isHighlight(mark) ? `${fullName}, ${markLabel(mark)}` : undefined}
+      >
         <Cover source={issue.coverUrl} />
         <Names>
           <Title text={title} textRole="body" />
           <NamesLine>{place}</NamesLine>
-          {note !== null && <NoteLines>{note}</NoteLines>}
+          <MarkLines mark={mark} />
         </Names>
       </MarkLink>
     </VideoActionMenu>
@@ -115,10 +119,12 @@ interface MarkNoteProps {
   restoreFocus: () => void
 }
 
-function MarkNote({ mark: { page, note, issue }, ...dialog }: MarkNoteProps) {
-  const { saveNote } = useBookmarkActions(issue.publicId)
+function MarkNote({ mark, ...dialog }: MarkNoteProps) {
+  const { page, publicId, note, issue } = mark
+  const { saveBookmarkNote, saveHighlightNote } = useMarkActions(issue.publicId)
+  const save = (text: string) => isHighlight(mark) ? saveHighlightNote(publicId, text) : saveBookmarkNote(page, text)
 
-  return <NoteDialog page={page} note={note ?? ''} save={text => saveNote(page, text)} {...dialog} />
+  return <NoteDialog page={page} note={note ?? ''} save={save} {...dialog} />
 }
 
 function MarkRows({ marks, onEmpty }: { marks: readonly MarkInIssue[]; onEmpty: () => void }) {
@@ -153,7 +159,7 @@ function MarkRows({ marks, onEmpty }: { marks: readonly MarkInIssue[]; onEmpty: 
   )
 }
 
-/** The member's bookmarks in all issues, the last changed first. */
+/** The member's bookmarks and highlights in all issues, the last changed first. */
 export function ReadingMarksPage() {
   const [params, setParams] = useSearchParams()
   const { page, changePage, beyond } = usePageParam()
@@ -179,7 +185,9 @@ export function ReadingMarksPage() {
     return (
       <Results>
         {marks.length === 0 && (
-          <PageMessage role="status">{query === '' ? NO_BOOKMARKS_YET : 'No bookmark has these words.'}</PageMessage>
+          <PageMessage role="status">
+            {query === '' ? NO_BOOKMARKS_YET : 'No bookmark or highlight has these words.'}
+          </PageMessage>
         )}
         <MarkRows marks={marks} onEmpty={() => heading.current?.focus()} />
         {meta && <Pager label="Pages of bookmarks" meta={meta} onPage={changePage} />}
@@ -195,7 +203,7 @@ export function ReadingMarksPage() {
         <PageTitle ref={heading} tabIndex={-1}>Bookmarks</PageTitle>
         <SearchForm
           label="Search your bookmarks"
-          field="Words in your notes"
+          field="Words in your notes and highlights"
           query={query}
           maxLength={MAX_QUERY_LENGTH}
           onSearch={words => setParams(words === '' ? {} : { q: words })}

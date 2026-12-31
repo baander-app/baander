@@ -168,10 +168,10 @@ describe('the search in all issues', () => {
     const issue = within(screen.getByRole('article', { name: `Harbour Weekly, ${dayName('2026-12-17')}` }))
     const pages = issue.getAllByRole('link', { name: /^Page/ })
     expect(pages.map(page => page.getAttribute('href')))
-      .toEqual(['/reading/issues/2026-12-17?page=12', '/reading/issues/2026-12-17?page=40'])
+      .toEqual(['/reading/issues/2026-12-17?page=12&q=harbour', '/reading/issues/2026-12-17?page=40&q=harbour'])
     pages[1].focus()
     await user.keyboard('{Enter}')
-    expect(router.state.location).toMatchObject({ pathname: '/reading/issues/2026-12-17', search: '?page=40' })
+    expect(router.state.location).toMatchObject({ pathname: '/reading/issues/2026-12-17', search: '?page=40&q=harbour' })
   })
 
   it('marks the match and shows what the file says as text', async () => {

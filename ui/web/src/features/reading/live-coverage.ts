@@ -56,7 +56,7 @@ export const readingLiveCoverage = [
     family: 'activity',
     policy: {
       kind: 'stored',
-      reason: 'A member\'s bookmark on one device shows on the others, in the open issue and in the list of all issues. A join of issues and a change of access move marks too.',
+      reason: 'A member\'s bookmark or highlight on one device shows on the others, in the open issue and in the list of all issues. A join of issues and a change of access move marks too.',
     },
     audiences: ['library', 'user'],
     sourceTables: ['page_marks', 'publications', 'publication_issues', 'issue_copies'],
@@ -101,7 +101,7 @@ export const readingLiveCoverage = [
     family: 'catalog',
     policy: {
       kind: 'demand',
-      reason: 'The reader reads the issue once when it opens and each page as it is shown; a refresh would turn an open page. The member searches its pages and saves the original file on request.',
+      reason: 'The reader reads the issue once when it opens and each page as it is shown; a refresh would turn an open page. The words of a shown page are read with it. The member searches its pages and saves the original file on request.',
     },
     audiences: ['library'],
     sourceTables: ['publication_issues', 'issue_copies'],
@@ -110,12 +110,14 @@ export const readingLiveCoverage = [
       '/api/reading/issues/{issueId}',
       '/api/reading/issues/{issueId}/pages/{page}',
       '/api/reading/issues/{issueId}/pages/{page}/text',
+      '/api/reading/issues/{issueId}/pages/{page}/words',
       '/api/reading/issues/{issueId}/search',
       '/api/reading/issues/{issueId}/file',
     ],
     keyVariants: [
       "['reading-issue-opened', issueId]",
       "['reading-page-text', issueId, page]",
+      "['reading-page-words', issueId, page, query]",
       "['reading-issue-search', issueId, query]",
     ],
     dependentFamilies: [],
@@ -124,6 +126,7 @@ export const readingLiveCoverage = [
     consumers: [
       "src/features/reading/services/use-reader-queries.ts#useQuery:['reading-issue-opened',issueId]",
       "src/features/reading/services/use-reader-queries.ts#useQuery:['reading-page-text',issueId,page]",
+      "src/features/reading/services/use-reader-queries.ts#useQuery:['reading-page-words',issueId,page,query]",
       "src/features/reading/services/use-reader-queries.ts#useQuery:['reading-issue-search',issueId,query]",
       'src/features/reading/services/reader-api.ts#AXIOS_INSTANCE.get:apiPath`/api/reading/issues/${issueId}/search`',
       'src/features/reading/services/reader-api.ts#AXIOS_INSTANCE.get:apiPath`/api/reading/issues/${issueId}`',

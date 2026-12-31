@@ -347,6 +347,7 @@ QtObject {
             readonly property color dimmed: "#adadad"
             readonly property var inverted: [0.574,-1.43,-0.144,1,-0.426,-0.43,-0.144,1,-0.426,-1.43,0.856,1]
         }
+        readonly property var marks: ({"light":{"yellow":{"fill":"#66ffd000","line":"#b07c00"},"green":{"fill":"#664ccf6a","line":"#23893c"},"blue":{"fill":"#664fa6ff","line":"#2a78d8"},"pink":{"fill":"#66ff6fb0","line":"#d43a85"},"find":"#d9480f","edge":"#ffffff","selection":"#4d1f5fe0","cursor":"#1f5fe0"},"inverted":{"yellow":{"fill":"#66e0b400","line":"#c08c00"},"green":{"fill":"#662fae52","line":"#2f9e4f"},"blue":{"fill":"#663b8cff","line":"#3f8af0"},"pink":{"fill":"#66e0559c","line":"#e0559c"},"find":"#f06a1a","edge":"#000000","selection":"#735b97f5","cursor":"#5b97f5"}})
     }
     readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }
 

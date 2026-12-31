@@ -98,6 +98,15 @@ test('the papers of the reader are the tokens', () => {
   assert.ok(qml.includes(`readonly property var inverted: ${JSON.stringify(paper.inverted.matrix.flat())}`));
 });
 
+test('the marks of the reader are the tokens, with the opacity first as Qt reads a color', () => {
+  const { marks } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  const written = JSON.parse(qml.match(/readonly property var marks: \((.*)\)\n/)[1]);
+  const read = value => typeof value === 'string'
+    ? value.replace(/^#(\w{2})(\w{6})$/, '#$2$1')
+    : Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, read(entry)]));
+  assert.deepEqual(read(written), marks);
+});
+
 test('focus and layout metrics fit a resizable desktop window', () => {
   const focus = group('focus');
   const ring = focus.ringColor === 'desktopTheme.color.ring' ? THEMES.dark.violet.colors.ring : focus.ringColor;

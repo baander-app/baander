@@ -8,9 +8,23 @@ export function issueRoute(issueId: string): string {
   return `/reading/issues/${encodeURIComponent(issueId)}`
 }
 
-/** Opens the issue at `page` instead of where the member stopped. */
-export function issuePageRoute(issueId: string, page: number): string {
-  return `${issueRoute(issueId)}?page=${page}`
+interface PlaceInIssue {
+  page: number
+  /** Words whose finds are marked on the pages. */
+  words?: string
+  /** A highlight that is brought into sight. */
+  markId?: string
+}
+
+/** Opens the issue at a place instead of where the member stopped. */
+export function issuePageRoute(issueId: string, { page, words, markId }: PlaceInIssue): string {
+  const query = new URLSearchParams({
+    page: String(page),
+    ...(markId && { mark: markId }),
+    ...(words && { q: words }),
+  })
+
+  return `${issueRoute(issueId)}?${query}`
 }
 
 /** The pages that hold the words, on the home of Reading. */

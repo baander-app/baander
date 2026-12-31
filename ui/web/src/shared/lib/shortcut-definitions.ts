@@ -342,6 +342,7 @@ function createMediaTypeEntries(offered?: readonly MediaType[]): ShortcutEntry[]
 
 const READER_SHORTCUTS = [
   { id: 'reader.bookmark', keys: 'B', description: 'Bookmark the page, or remove its bookmark' },
+  { id: 'reader.words', keys: 'Enter', description: 'Select words on the page' },
   { id: 'reader.lists', keys: 'O', description: 'Pages and bookmarks' },
   { id: 'reader.go-back', keys: 'Backspace', description: 'Back to the page before a jump' },
   { id: 'reader.full-screen', keys: 'F', description: 'Full screen' },

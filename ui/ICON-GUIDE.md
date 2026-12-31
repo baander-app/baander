@@ -90,6 +90,7 @@ Each concept below has one icon. Use it where an icon is warranted (overlay menu
 | Delete / remove | `Trash2` |
 | Edit | `Pencil` |
 | Favorite / star | `Star` |
+| Copy text | `Copy` |
 | Play item | `Play` |
 
 ### Status indicators (inline badges, not menu items)

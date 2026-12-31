@@ -48,6 +48,8 @@ interface DirectorBrowseLayoutProps {
   navigation?: ReactNode
   query: string
   searchLabel: string
+  /** What stands in the empty field. */
+  searchField?: string
   onSearch: (query: string) => void
   children: ReactNode
   containerRef?: Ref<HTMLElement>
@@ -59,6 +61,7 @@ export function DirectorBrowseLayout({
   navigation,
   query,
   searchLabel,
+  searchField,
   onSearch,
   children,
   containerRef,
@@ -75,7 +78,7 @@ export function DirectorBrowseLayout({
         <ContentText text={title} textRole="title-lg" element="h1" />
         {description ? <Message>{description}</Message> : null}
         <SearchForm onSubmit={submit} role="search" aria-label={searchLabel}>
-          <Input key={query} name="q" defaultValue={query} aria-label={searchLabel} />
+          <Input key={query} name="q" defaultValue={query} aria-label={searchLabel} placeholder={searchField} />
           <Button type="submit" variant="secondary">
             <Search size={16} aria-hidden="true" />
             Search

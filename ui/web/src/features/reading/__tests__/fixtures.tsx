@@ -1,4 +1,4 @@
-import type { IssueDetail, IssueSummary, Publication, ReadingState } from '../api/types'
+import type { Highlight, IssueDetail, IssueSummary, PageMark, Publication, ReadingState } from '../api/types'
 
 export { pageOf, refusedWith, renderAt } from '../../../../tests/pages'
 
@@ -42,6 +42,32 @@ export function aPublication(changes: Partial<Publication> = {}): Publication {
     issueCount: 2,
     unreadCount: 2,
     latestIssue: anIssueOf('2026-12-17'),
+    ...changes,
+  }
+}
+
+export function aBookmark(page: number, note: string | null = null): PageMark {
+  return {
+    publicId: `bookmark-${page}`,
+    kind: 'bookmark',
+    page,
+    note,
+    text: null,
+    color: null,
+    lines: null,
+    createdAt: '2026-12-20T10:00:00Z',
+    updatedAt: '2026-12-20T10:00:00Z',
+  }
+}
+
+export function aHighlight(page: number, changes: Partial<Highlight> = {}): Highlight {
+  return {
+    ...aBookmark(page),
+    publicId: `highlight-${page}`,
+    kind: 'highlight',
+    text: 'The harbour library',
+    color: 'yellow',
+    lines: [[1000, 5000, 6000, 5200]],
     ...changes,
   }
 }

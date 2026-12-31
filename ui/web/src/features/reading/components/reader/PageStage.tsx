@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react'
 import styled from 'styled-components'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import type { PagePictures } from '../../services/page-pictures'
@@ -17,6 +17,8 @@ import {
 } from './reader-state'
 import { SHEET_GAP } from './reader-thresholds'
 import { usePageGestures } from './use-page-gestures'
+import type { WordHands } from './use-word-selection'
+import { WordMarks } from './WordMarks'
 
 const Stage = styled.div`
   position: absolute;
@@ -26,8 +28,12 @@ const Stage = styled.div`
   -webkit-user-select: none;
   user-select: none;
 
+  -webkit-touch-callout: none;
+
   &[data-movable] { cursor: grab; }
   &[data-movable]:active { cursor: grabbing; }
+  &[data-under='word'], &[data-under='word']:active { cursor: text; }
+  &[data-under='highlight'] { cursor: pointer; }
 `
 
 const Slot = styled.div`
@@ -65,6 +71,9 @@ interface PageStageProps {
   pictures: PagePictures
   hasText: boolean
   isBookmarked: (page: number) => boolean
+  hands: WordHands
+  /** What lies on the words of a page. Only a shown one has finds and a selection. */
+  marksOn: (page: number) => ComponentProps<typeof WordMarks>
   onTap: () => void
 }
 
@@ -81,11 +90,13 @@ export function PageStage({
   pictures,
   hasText,
   isBookmarked,
+  hands,
+  marksOn,
   onTap,
 }: PageStageProps) {
   const stage = useRef<HTMLDivElement>(null)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const gestures = usePageGestures({ stage, state, change, onTap })
+  const gestures = usePageGestures({ stage, state, change, words: hands, onTap })
 
   useLayoutEffect(() => {
     const element = stage.current
@@ -135,7 +146,9 @@ export function PageStage({
                   width={`${100 * shares[index]}%`}
                   pictures={pictures}
                   readsText={hasText && side === 0}
-                />
+                >
+                  <WordMarks {...marksOn(page)} />
+                </PagePicture>
               ))}
             </Sheet>
             {spread.filter(isBookmarked).map(page => {

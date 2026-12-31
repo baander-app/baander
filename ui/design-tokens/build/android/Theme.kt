@@ -1737,6 +1737,42 @@ object ReaderPaper {
     )
 }
 
+/** The colors of a highlight: the fill over its words, and the line below them. */
+class HighlightColors internal constructor(val fill: Color, val line: Color)
+
+/** What lies over a page of the reader: `Inverted` for that paper, `Light` for all others. The edge keeps a find and the cursor apart from the page. */
+enum class ReaderMarks(
+    val yellow: HighlightColors,
+    val green: HighlightColors,
+    val blue: HighlightColors,
+    val pink: HighlightColors,
+    val find: Color,
+    val edge: Color,
+    val selection: Color,
+    val cursor: Color,
+) {
+    Light(
+        yellow = HighlightColors(fill = Color(0x66FFD000), line = Color(0xFFB07C00)),
+        green = HighlightColors(fill = Color(0x664CCF6A), line = Color(0xFF23893C)),
+        blue = HighlightColors(fill = Color(0x664FA6FF), line = Color(0xFF2A78D8)),
+        pink = HighlightColors(fill = Color(0x66FF6FB0), line = Color(0xFFD43A85)),
+        find = Color(0xFFD9480F),
+        edge = Color(0xFFFFFFFF),
+        selection = Color(0x4D1F5FE0),
+        cursor = Color(0xFF1F5FE0),
+    ),
+    Inverted(
+        yellow = HighlightColors(fill = Color(0x66E0B400), line = Color(0xFFC08C00)),
+        green = HighlightColors(fill = Color(0x662FAE52), line = Color(0xFF2F9E4F)),
+        blue = HighlightColors(fill = Color(0x663B8CFF), line = Color(0xFF3F8AF0)),
+        pink = HighlightColors(fill = Color(0x66E0559C), line = Color(0xFFE0559C)),
+        find = Color(0xFFF06A1A),
+        edge = Color(0xFF000000),
+        selection = Color(0x735B97F5),
+        cursor = Color(0xFF5B97F5),
+    ),
+}
+
 /** The measures of the well, the same as in `ui/web/src/shared/theme/well.ts`. */
 object WellMeasures {
     /** How far down the face the shade fades, as a share of its height. */

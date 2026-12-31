@@ -108,6 +108,8 @@ export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
             aria-label="Words on the pages"
             placeholder="Words on the pages"
             data-opens-here
+            // The finds go from the pages with the words.
+            onChange={event => { if (event.currentTarget.value === '' && found.query !== '') onSearch('') }}
           />
           <IconControl label="Search" type="submit"><Search /></IconControl>
         </Form>

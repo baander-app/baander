@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { announced, box, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
+import { announced, box, expectColor, openIssue, PHONE, picture, reachFixture, reader, restingBox } from './reader-page'
 import { ISSUE_PATH, NEXT_ISSUE_ID, serveSampleIssue, SMALL, type SampleServer } from './sample-issue'
 
 test.beforeEach(reachFixture)
@@ -192,22 +192,8 @@ test('puts the paper over the pages without a change of their place or another p
   const [place, signPlace] = [await restingBox(picture(page, 6)), await restingBox(sign(page, 6))]
   await page.waitForTimeout(300)
   const loaded = server.pictures.length
-  /** The color of the page's left margin, which is white as printed. */
-  const paper = async () => {
-    const [x, y] = [Math.ceil(place.x) + 20, 400]
-    const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, type: 'png' })
-
-    return page.evaluate(async base64 => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
-      const canvas = new OffscreenCanvas(1, 1).getContext('2d')!
-      canvas.drawImage(image, 0, 0)
-
-      return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)]
-    }, shot.toString('base64'))
-  }
-  const near = async (color: number[]) => {
-    await expect.poll(async () => Math.max(...(await paper()).map((value, index) => Math.abs(value - color[index])))).toBeLessThanOrEqual(3)
-  }
+  // The left margin of the page is white as printed.
+  const near = (color: number[]) => expectColor(page, { x: Math.ceil(place.x) + 20, y: 400 }, color)
 
   for (const [name, color] of [['Warm', [246, 230, 200]], ['Dimmed', [173, 173, 173]], ['Inverted', [0, 0, 0]]] as const) {
     await button(page, 'View').click()

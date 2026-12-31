@@ -117,6 +117,34 @@
   --reader-paper-warm: #f6e6c8;
   --reader-paper-dimmed: #adadad;
   --reader-paper-inverted: invert(1) hue-rotate(180deg);
+  --reader-marks-light-yellow-fill: #ffd000;
+  --reader-marks-light-yellow-line: #b07c00;
+  --reader-marks-light-green-fill: #4ccf6a;
+  --reader-marks-light-green-line: #23893c;
+  --reader-marks-light-blue-fill: #4fa6ff;
+  --reader-marks-light-blue-line: #2a78d8;
+  --reader-marks-light-pink-fill: #ff6fb0;
+  --reader-marks-light-pink-line: #d43a85;
+  --reader-marks-light-fill-opacity: 0.4;
+  --reader-marks-light-find: #d9480f;
+  --reader-marks-light-edge: #ffffff;
+  --reader-marks-light-selection: #1f5fe0;
+  --reader-marks-light-selection-opacity: 0.3;
+  --reader-marks-light-cursor: #1f5fe0;
+  --reader-marks-inverted-yellow-fill: #e0b400;
+  --reader-marks-inverted-yellow-line: #c08c00;
+  --reader-marks-inverted-green-fill: #2fae52;
+  --reader-marks-inverted-green-line: #2f9e4f;
+  --reader-marks-inverted-blue-fill: #3b8cff;
+  --reader-marks-inverted-blue-line: #3f8af0;
+  --reader-marks-inverted-pink-fill: #e0559c;
+  --reader-marks-inverted-pink-line: #e0559c;
+  --reader-marks-inverted-fill-opacity: 0.4;
+  --reader-marks-inverted-find: #f06a1a;
+  --reader-marks-inverted-edge: #000000;
+  --reader-marks-inverted-selection: #5b97f5;
+  --reader-marks-inverted-selection-opacity: 0.45;
+  --reader-marks-inverted-cursor: #5b97f5;
 }
 
 @media (max-width: 767px) {

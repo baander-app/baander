@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { aMark, announced, isCovered, ISSUE, press, readerHarness } from '../../__tests__/reader-harness'
+import { aBookmark } from '../../__tests__/fixtures'
+import { announced, isCovered, ISSUE, press, readerHarness } from '../../__tests__/reader-harness'
 import { useReaderViewStore } from '../../stores/reader-view-store'
 
 const reader = readerHarness()
@@ -33,7 +34,7 @@ describe('a bookmark', () => {
   })
 
   it('concerns the page of the page field, and leaves the other page of the pair alone', async () => {
-    reader.marks = [aMark(5)]
+    reader.marks = [aBookmark(5)]
     await openIssue({ reading: { page: 4, readAt: null, updatedAt: null } })
     await waitFor(() => expect(sign(5)).not.toBeNull())
     expect(screen.getByRole('textbox', { name: 'Page number' })).toHaveValue('4')
@@ -116,7 +117,7 @@ describe('the note of a bookmark', () => {
     return within(await screen.findByRole('dialog', { name: 'Page 4' }))
   }
 
-  beforeEach(() => { reader.marks = [aMark(4, 'The harbour library')] })
+  beforeEach(() => { reader.marks = [aBookmark(4, 'The harbour library')] })
 
   it('is changed from the list, and removed when it is emptied', async () => {
     await openIssue()
@@ -160,7 +161,7 @@ describe('the note of a bookmark', () => {
 
   it('is shown whole when two joined notes are too long, and is saved once it is shorter', async () => {
     const joined = 'æ'.repeat(2100)
-    reader.marks = [aMark(4, joined)]
+    reader.marks = [aBookmark(4, joined)]
     await openIssue()
     const dialog = await writeNote('Edit the note')
     expect(dialog.getByRole('textbox')).toHaveValue(joined)
@@ -180,7 +181,7 @@ describe('the list of bookmarks', () => {
   }
 
   it('stands in the order of the pages, and a press opens the page', async () => {
-    reader.marks = [aMark(4), aMark(9, 'The crossword')]
+    reader.marks = [aBookmark(4), aBookmark(9, 'The crossword')]
     await openIssue()
     await openList()
     const entries = within(await panel().findByRole('list', { name: 'Bookmarks' })).getAllByRole('button', { name: /^Page/ })
@@ -193,7 +194,7 @@ describe('the list of bookmarks', () => {
   })
 
   it('opens the last page for a mark that a shorter file left past the end, and removes it by its own number', async () => {
-    reader.marks = [aMark(40)]
+    reader.marks = [aBookmark(40)]
     await openIssue()
     await openList()
     await userEvent.click(await panel().findByRole('button', { name: 'Page 40' }))
@@ -203,13 +204,13 @@ describe('the list of bookmarks', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Remove the bookmark' }))
     await waitFor(() => expect(reader.marks).toEqual([]))
     expect(reader.api.history.delete[0].url).toBe('/api/reading/issues/issue-1/bookmarks/40')
-    expect(panel().getByText('No bookmarks yet. Press Bookmark while you read a page.')).toBeVisible()
+    expect(panel().getByText('No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.')).toBeVisible()
   })
 
   it('offers to load again after a failure', async () => {
     // The client asks once more by itself.
     reader.unreadable = 2
-    reader.marks = [aMark(4)]
+    reader.marks = [aBookmark(4)]
     await openIssue()
     await openList()
     expect(await panel().findByText('The bookmarks could not be loaded.', {}, { timeout: 4000 })).toBeVisible()
@@ -220,7 +221,7 @@ describe('the list of bookmarks', () => {
 
 describe('the overview of all pages', () => {
   it('marks the shown and the bookmarked pages, and a press opens a page', async () => {
-    reader.marks = [aMark(4)]
+    reader.marks = [aBookmark(4)]
     await openIssue()
     await userEvent.click(button('Pages and bookmarks'))
     expect(panel().getByRole('button', { name: 'Page 1' })).toHaveAttribute('aria-current', 'page')

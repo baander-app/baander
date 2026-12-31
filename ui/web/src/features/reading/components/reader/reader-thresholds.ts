@@ -30,6 +30,18 @@ export const WHEEL_NOTCH = 25
 /** A press becomes a drag after this many px. */
 export const DRAG_FROM = 10
 
+/** A mouse selects words after this many px, since a short word is hardly wider than a drag needs. */
+export const SELECT_FROM = 4
+
+/** A finger that rests this long on a word selects it, in ms. */
+export const LONG_PRESS_MS = 500
+
+/** How far beside a word a finger finds it, in px. */
+export const FINGER_REACH = 16
+
+/** The distance from the edges of the stage at which a word counts as in sight, in px. It keeps clear of the bars. */
+export const SIGHT_EDGE = 64
+
 /** Two taps within this time, in ms, and this distance, in px, are a double tap. */
 export const DOUBLE_TAP_MS = 300
 export const DOUBLE_TAP_REACH = 32

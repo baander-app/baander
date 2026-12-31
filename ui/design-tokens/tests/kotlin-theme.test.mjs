@@ -83,6 +83,18 @@ test('the papers of the reader are the tokens, with a matrix that counts to 255'
   ]);
 });
 
+test('the marks of the reader are the tokens for both kinds of paper', () => {
+  const { marks } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  const body = kotlin.split('\nenum class ReaderMarks(')[1].split('\n}\n')[0];
+  for (const [paper, { find, edge, selection, cursor, ...highlights }] of Object.entries(marks)) {
+    const entry = body.split(`\n    ${pascal(paper)}(\n`)[1].split('\n    ),')[0];
+    const written = [...entry.matchAll(/Color\(0x(\w{2})(\w{6})\)/g)]
+      .map(([, opacity, value]) => `#${value}${opacity === 'FF' ? '' : opacity}`.toLowerCase());
+    const values = [...Object.values(highlights).flatMap(({ fill, line }) => [fill, line]), find, edge, selection, cursor];
+    assert.deepEqual(written, values, paper);
+  }
+});
+
 test('spacing, radii and durations are the web scale', () => {
   assert.deepEqual(constants('Space'), { Xs: 4, Sm: 8, Md: 16, Lg: 24, Xl: 32, Xl2: 48, Xl3: 64 });
   assert.deepEqual(constants('Radius'), { Sm: 6, Md: 8, Lg: 12, Xl: 16, Xl2: 18, Xl3: 22, Xl4: 26 });

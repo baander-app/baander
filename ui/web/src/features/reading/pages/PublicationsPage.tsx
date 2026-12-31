@@ -53,7 +53,13 @@ export function PublicationsPage() {
   if (outside) return <Navigate to={outside} replace />
 
   return (
-    <DirectorBrowseLayout title="All titles" query={query} searchLabel="Search titles" onSearch={search}>
+    <DirectorBrowseLayout
+      title="All titles"
+      query={query}
+      searchLabel="Search titles"
+      searchField="Words in the title"
+      onSearch={search}
+    >
       {renderTitles()}
     </DirectorBrowseLayout>
   )

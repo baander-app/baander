@@ -6,14 +6,23 @@ import { toast } from 'sonner'
 import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import type { IssueDetail } from '../../api/types'
-import { BOOKMARKED_NOTICE, useBookmarks } from '../../hooks/use-bookmarks'
+import type { Highlight, HighlightColor, IssueDetail, PageMark } from '../../api/types'
+import {
+  BOOKMARKED_NOTICE,
+  markRefusal,
+  NOT_HIGHLIGHTED,
+  noteLabel,
+  usePageMarks,
+} from '../../hooks/use-page-marks'
+import { copyText } from '../../lib/copy-text'
 import { issueFullName } from '../../lib/issue-label'
-import { bookmarkOf } from '../../lib/page-marks'
+import { bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
 import { PAGE_WIDTHS } from '../../services/reader-api'
 import { usePagePictures } from '../../services/use-page-pictures'
 import { usePositionReports } from '../../services/use-position-reports'
 import { useReaderView, type ReaderView } from '../../stores/reader-view-store'
+import { markColorsOfPaper } from '../highlight-colors'
+import { HighlightBar } from './HighlightBar'
 import { NoteDialog } from './NoteDialog'
 import { PageChooser } from './PageChooser'
 import { spreadName } from './page-spreads'
@@ -25,6 +34,7 @@ import {
   goBack,
   goToPage,
   openReader,
+  placeBox,
   placeSpread,
   readPage,
   returnPage,
@@ -37,12 +47,29 @@ import {
 } from './reader-state'
 import { COVERS_PAGES, TOOLBAR_ROOM } from './reader-thresholds'
 import { ReaderToolbar } from './ReaderToolbar'
+import { SelectionHandles } from './SelectionHandles'
 import { useNoticeRoom } from './use-notice-room'
 import { useReaderKeys } from './use-reader-keys'
 import { useRestingControls } from './use-resting-controls'
+import { useShownWords } from './use-shown-words'
+import { useSought, type AskedPlace } from './use-sought'
+import { useWordSelection } from './use-word-selection'
 import { WayOn } from './WayOn'
+import {
+  around,
+  findsOf,
+  passageLines,
+  passageProblem,
+  passageText,
+  rangeOf,
+  type Find,
+  type WordSelection,
+} from './word-selection'
+
+const COPY_NOTICE = 'reading-copied'
 
 const Reader = styled.section`
+  ${markColorsOfPaper}
   position: relative;
   display: flex;
   height: 100%;
@@ -123,6 +150,14 @@ const TurnButton = styled(Button)`
   }
 `
 
+/** How many finds the shown pages have, which a screen reader gets as a number instead of one by one. */
+function findsText(finds: ReadonlyMap<number, readonly Find[]>): string {
+  return [...finds]
+    .filter(([, found]) => found.length > 0)
+    .map(([page, { length }]) => `${length} ${length === 1 ? 'find' : 'finds'} on page ${page}`)
+    .join(', ')
+}
+
 function applyChange(state: ReaderState, change: ReaderChange): ReaderState {
   return change(state)
 }
@@ -134,11 +169,20 @@ function needsLargePictures(state: ReaderState, shown: readonly number[]): boole
   return width / shown.length * window.devicePixelRatio > PAGE_WIDTHS.usual
 }
 
+/** What the open note belongs to. For words that are not highlighted yet it makes the highlight. */
+type Noted =
+  | { kind: 'bookmark'; page: number }
+  | { kind: 'highlight'; mark: Highlight }
+  | { kind: 'words'; passage: Passage }
+
 interface IssueReaderProps {
   issue: IssueDetail
   pageCount: number
-  /** The page that a link asked for, or null to open where the member stopped. */
-  askedPage: number | null
+  /** Null to open where the member stopped. */
+  asked: AskedPlace | null
+  /** The words whose finds are marked on the pages. */
+  searched: string
+  onSearch: (words: string) => void
   full: boolean
   onSwitchFull: (full: boolean) => void
   /** The member turned to another page than the one the issue opened at. */
@@ -151,7 +195,9 @@ interface IssueReaderProps {
 export function IssueReader({
   issue,
   pageCount,
-  askedPage,
+  asked,
+  searched,
+  onSearch,
   full,
   onSwitchFull,
   onTurn,
@@ -160,37 +206,58 @@ export function IssueReader({
 }: IssueReaderProps) {
   const reader = useRef<HTMLElement>(null)
   const panelElement = useRef<HTMLElement>(null)
+  const barButtons = useRef<HTMLDivElement>(null)
+  /** The selection as a finger found it when it took one of its handles. */
+  const taken = useRef<WordSelection | null>(null)
   const { view, chooseView } = useReaderView()
   const [state, change] = useReducer(applyChange, null, () => openReader({
     pageCount,
     pageSizes: issue.pageSizes,
-    page: askedPage ?? issue.reading.page,
+    page: asked?.page ?? issue.reading.page,
     layout: view.layout,
     fit: view.fit,
   }))
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
   const [panel, setPanel] = useState<PanelTab | null>(null)
-  const [searched, setSearched] = useState('')
-  const [noted, setNoted] = useState<number | null>(null)
+  const [noted, setNoted] = useState<Noted | null>(null)
+  const [spoken, setSpoken] = useState({ count: 0, text: '' })
   const coversPages = useMediaQuery(COVERS_PAGES)
   const focusPages = () => reader.current?.focus({ preventScroll: true })
-  const bookmarks = useBookmarks(issue.publicId, page => {
+  const marks = usePageMarks(issue.publicId, page => {
     // The notices give their focus back when they lose it, which would take it out of the dialog again.
     focusPages()
-    setNoted(page)
+    setNoted({ kind: 'bookmark', page })
   })
+  const highlights = marks.marks.filter(isHighlight)
 
   const { before, shown, after } = spreadsAround(state)
-  const name = spreadName(shown, pageCount, bookmarks.isBookmarked)
+  const name = spreadName(shown, pageCount, marks.isBookmarked)
   const pictures = usePagePictures(issue.publicId, {
     pages: shown,
     pageCount,
     forward: state.forward,
     large: needsLargePictures(state, shown),
   })
+  const words = useShownWords(issue, shown, pictures, searched)
+  const finds = new Map([...words].map(([page, { text }]) => [page, text ? findsOf(text) : []]))
+  const speak = (text: string) => setSpoken(({ count }) => ({ count: count + 1, text }))
+  const hands = useWordSelection({
+    state,
+    change,
+    words,
+    highlights,
+    onRefuse: reason => toast(reason, { id: 'reading-no-words' }),
+    onLead: text => {
+      // The first words of a page can lie under the upper bar.
+      hide()
+      speak(text)
+    },
+    onAskBar: () => barButtons.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(),
+  })
+  const seek = useSought(asked, { state, change, finds, highlights })
   const stoodAt = readPage(state)
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
-  const opensAtEnd = askedPage === null && state.jumps.length === 0 && stoodAt === pageCount
+  const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
   usePositionReports(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
@@ -223,7 +290,8 @@ export function IssueReader({
     if (panel === null || panel === 'search') openPanel(view.list, byKey)
     else closePanel()
   }
-  const chooseInPanel = (page: number, byPointer: boolean) => {
+  const chooseInPanel = (page: number, byPointer: boolean, markId: string | null = null) => {
+    seek({ page, markId })
     change(goToPage(page))
     if (coversPages) closePanel()
     else if (byPointer) focusPages()
@@ -234,6 +302,59 @@ export function IssueReader({
     if (choice.layout) change(chooseLayout(choice.layout))
   }
 
+  const { selection, highlight } = hands
+  const selected = selection && rangeOf(selection)
+  const selectedText = selection && words.get(selection.page)?.text
+  /** The selected words, or the highlight whose bar is open. */
+  const marked: Passage | null = selected && selectedText
+    ? { page: selection.page, text: passageText(selectedText, selected), lines: passageLines(selectedText, selected) }
+    : highlight
+  const copyWords = (text: string) => {
+    copyText(text)
+      .then(() => toast('Copied', { id: COPY_NOTICE }))
+      .catch(() => toast.error('The words could not be copied.', { id: COPY_NOTICE }))
+  }
+  const closeBar = () => {
+    hands.close()
+    focusPages()
+  }
+  const pressColor = (color: HighlightColor) => {
+    closeBar()
+    if (highlight) {
+      if (color !== highlight.color) marks.recolor(highlight.publicId, color)
+    } else if (marked) {
+      marks.highlight(marked, color)
+        .then(() => speak(`Highlighted in ${color}`))
+        .catch((error: unknown) => {
+          toast.error(markRefusal(error, NOT_HIGHLIGHTED))
+          hands.selectAgain(selection)
+        })
+    }
+  }
+  const saveNote = async (target: Noted, note: string) => {
+    if (target.kind === 'bookmark') await marks.saveBookmarkNote(target.page, note)
+    else if (target.kind === 'highlight') await marks.saveHighlightNote(target.mark.publicId, note)
+    else {
+      await marks.highlight(target.passage, 'yellow', note)
+      hands.close()
+    }
+  }
+  const markOf = (target: Noted): PageMark | null => {
+    if (target.kind === 'words') return null
+
+    return target.kind === 'highlight' ? target.mark : bookmarkOf(marks.marks, target.page) ?? null
+  }
+
+  const marksOn = (page: number) => ({
+    highlights: highlights.filter(mark => mark.page === page),
+    chosen: highlight?.publicId ?? null,
+    finds: finds.get(page) ?? [],
+    selected: marked && selection?.page === page ? marked.lines : [],
+    cursor: selection?.by === 'keys' && selection.page === page
+      ? selectedText?.words[selection.head]?.box ?? null
+      : null,
+  })
+
   useReaderKeys({
     change,
     onFullScreen: () => onSwitchFull(!full),
@@ -242,9 +363,21 @@ export function IssueReader({
       else if (full) onSwitchFull(false)
       else onLeave()
     },
-    onBookmark: () => bookmarks.toggle(state.page),
+    onBookmark: () => marks.toggleBookmark(state.page),
     onSwitchLists: () => switchLists(true),
     onGoBack: () => change(goBack()),
+    onWords: (key, isShifted) => {
+      const isTaken = hands.onKey(key, isShifted)
+      // The bar takes the focus along when Escape closes it.
+      if (isTaken && key === 'Escape') focusPages()
+
+      return isTaken
+    },
+    onCopy: () => {
+      if (marked) copyWords(marked.text)
+
+      return marked !== null
+    },
   })
 
   useEffect(() => reader.current?.focus({ preventScroll: true }), [])
@@ -282,10 +415,17 @@ export function IssueReader({
           change={change}
           pictures={pictures}
           hasText={issue.hasText}
-          isBookmarked={bookmarks.isBookmarked}
+          isBookmarked={marks.isBookmarked}
+          hands={hands}
+          marksOn={marksOn}
           onTap={() => { if (hidden) wake(); else hide() }}
         />
         <VisuallyHidden.Root role="status" aria-live="polite">{name}</VisuallyHidden.Root>
+        <VisuallyHidden.Root role="status" aria-live="polite">{findsText(finds)}</VisuallyHidden.Root>
+        {/* A space more makes another text of a word that comes twice, so that it is announced again. */}
+        <VisuallyHidden.Root role="status" aria-live="polite">
+          {spoken.text + (spoken.count % 2 === 0 ? '' : '\u00a0')}
+        </VisuallyHidden.Root>
         <Controls
           onPointerDown={wake}
           onPointerMove={wake}
@@ -297,7 +437,7 @@ export function IssueReader({
             <ReaderToolbar
               issue={issue}
               page={state.page}
-              bookmarked={bookmarks.isBookmarked(state.page)}
+              bookmarked={marks.isBookmarked(state.page)}
               view={view}
               twoPages={showsTwoPages(state)}
               shifted={state.shifted}
@@ -305,7 +445,7 @@ export function IssueReader({
               panel={panel}
               short={coversPages || state.stage.width < TOOLBAR_ROOM}
               onBack={onLeave}
-              onBookmark={() => bookmarks.toggle(state.page)}
+              onBookmark={() => marks.toggleBookmark(state.page)}
               onSwitchSearch={() => { if (panel === 'search') closePanel(); else openPanel('search', true) }}
               onSwitchLists={switchLists}
               onChooseView={choose}
@@ -352,6 +492,33 @@ export function IssueReader({
             />
           </BottomBar>
         </Controls>
+        {marked && selection?.by === 'finger' && (
+          <SelectionHandles
+            first={placeBox(state, marked.page, marked.lines[0])}
+            last={placeBox(state, marked.page, marked.lines[marked.lines.length - 1])}
+            onTake={() => { taken.current = selection }}
+            onDrag={(handle, point) => { if (taken.current) hands.drag(taken.current, handle, point) }}
+            onLetGo={hands.finish}
+          />
+        )}
+        {marked && !hands.isMoving && (
+          <HighlightBar
+            ref={barButtons}
+            around={placeBox(state, marked.page, around(marked.lines))}
+            stage={state.stage}
+            color={highlight?.color ?? null}
+            note={highlight?.note ?? null}
+            noteLabel={highlight ? noteLabel(highlight) : 'Note'}
+            problem={selected && selectedText ? passageProblem(selectedText, selected) : null}
+            onCopy={() => copyWords(marked.text)}
+            onColor={pressColor}
+            onNote={() => setNoted(highlight ? { kind: 'highlight', mark: highlight } : { kind: 'words', passage: marked })}
+            onRemove={highlight ? () => {
+              closeBar()
+              marks.remove(highlight)
+            } : undefined}
+          />
+        )}
       </Pages>
       {panel && (
         <ReaderPanel
@@ -361,26 +528,29 @@ export function IssueReader({
           pageCount={pageCount}
           pageSizes={issue.pageSizes}
           hasText={issue.hasText}
-          bookmarks={bookmarks}
+          marks={marks}
           query={searched}
           shown={shown}
           onSwitchTab={switchTab}
-          onSearch={setSearched}
+          onSearch={onSearch}
           onChoose={chooseInPanel}
-          onWriteNote={setNoted}
+          onChooseMark={(mark, byPointer) => chooseInPanel(mark.page, byPointer, isHighlight(mark) ? mark.publicId : null)}
+          onWriteNote={mark => setNoted(
+            isHighlight(mark) ? { kind: 'highlight', mark } : { kind: 'bookmark', page: mark.page },
+          )}
           onLoseFocus={focusPanel}
           onClose={closePanel}
         />
       )}
-      {noted !== null && (
+      {noted && (
         <NoteDialog
-          key={noted}
-          page={noted}
-          note={bookmarkOf(bookmarks.marks, noted)?.note ?? ''}
-          save={note => bookmarks.saveNote(noted, note)}
+          page={noted.kind === 'bookmark' ? noted.page : noted.kind === 'highlight' ? noted.mark.page : noted.passage.page}
+          note={markOf(noted)?.note ?? ''}
+          unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
+          save={note => saveNote(noted, note)}
           onClose={() => setNoted(null)}
           restoreFocus={() => {
-            const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark-page="${noted}"]`)
+            const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markOf(noted)?.publicId}"]`)
             if (entry) entry.focus()
             else if (panel) focusPanel()
             else focusPages()

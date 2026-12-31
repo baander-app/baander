@@ -5,14 +5,16 @@ import { VideoActionMenu } from '@/features/catalog/components/VideoActionMenu'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage } from '@/shared/components/page-layout'
 import { Skeleton } from '@/shared/components/ui/skeleton'
-import { bookmarkMenu, type Bookmarks } from '../../hooks/use-bookmarks'
+import type { PageMark } from '../../api/types'
+import { markMenu, type PageMarks } from '../../hooks/use-page-marks'
 import { useFocusAfterRemoval } from '../../hooks/use-focus-after-removal'
-import { NO_BOOKMARKS_YET } from '../../lib/page-marks'
-import { NoteLines } from '../NoteLines'
+import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET } from '../../lib/page-marks'
+import { MarkLines } from '../MarkLines'
 import { PageButton, PageNumber } from './page-entry'
 
 const PLAIN_ROW = 44
 const ROW_WITH_NOTE = 84
+const ROW_OF_HIGHLIGHT = 124
 
 const Scroller = styled.div`
   height: 100%;
@@ -56,27 +58,33 @@ const LoadingMark = styled(Skeleton)`
 `
 
 interface MarkListProps {
-  bookmarks: Bookmarks
+  marks: PageMarks
   /** The pages that the reader shows. */
   shown: readonly number[]
-  onChoose: (page: number, byPointer: boolean) => void
-  onWriteNote: (page: number) => void
+  onChoose: (mark: PageMark, byPointer: boolean) => void
+  onWriteNote: (mark: PageMark) => void
   onLoseFocus: () => void
 }
 
-/** The member's bookmarks in the open issue, in the order of its pages. */
-export function MarkList({ bookmarks, shown, onChoose, onWriteNote, onLoseFocus }: MarkListProps) {
-  const { marks, isPending, isLoadingError, refetch, remove } = bookmarks
+function heightOf(mark: PageMark): number {
+  if (isHighlight(mark)) return ROW_OF_HIGHLIGHT
+
+  return mark.note === null ? PLAIN_ROW : ROW_WITH_NOTE
+}
+
+/** The member's bookmarks and highlights in the open issue, in the order of its pages. */
+export function MarkList({ marks: listed, shown, onChoose, onWriteNote, onLoseFocus }: MarkListProps) {
+  const { marks, isPending, isLoadingError, refetch, remove } = listed
   const scroller = useRef<HTMLDivElement>(null)
   const rows = useVirtualizer({
     count: marks.length,
     getScrollElement: () => scroller.current,
-    getItemKey: index => marks[index].page,
-    estimateSize: index => marks[index].note === null ? PLAIN_ROW : ROW_WITH_NOTE,
+    getItemKey: index => marks[index].publicId,
+    estimateSize: index => heightOf(marks[index]),
     overscan: 6,
   })
-  useFocusAfterRemoval(marks.map(({ page }) => String(page)), index => {
-    const next = scroller.current?.querySelector<HTMLElement>(`[data-mark-page='${marks[index]?.page}']`)
+  useFocusAfterRemoval(marks.map(({ publicId }) => publicId), index => {
+    const next = scroller.current?.querySelector<HTMLElement>(`[data-mark='${marks[index]?.publicId}']`)
     if (next) next.focus()
     else onLoseFocus()
   })
@@ -107,18 +115,19 @@ export function MarkList({ bookmarks, shown, onChoose, onWriteNote, onLoseFocus 
               style={{ transform: `translateY(${start}px)` }}
             >
               <Mark
-                label={`Actions for the bookmark of page ${mark.page}`}
-                actions={bookmarkMenu(mark, () => onWriteNote(mark.page), () => remove(mark))}
+                label={`Actions for the ${markName(mark)}`}
+                actions={markMenu(mark, () => onWriteNote(mark), () => remove(mark))}
               >
                 <PageButton
                   variant="ghost"
                   aria-current={shown.includes(mark.page) ? 'page' : undefined}
-                  data-mark-page={mark.page}
+                  aria-label={isHighlight(mark) ? markLabel(mark) : undefined}
+                  data-mark={mark.publicId}
                   data-opens-here={index === 0 || undefined}
-                  onClick={({ detail }) => onChoose(mark.page, detail > 0)}
+                  onClick={({ detail }) => onChoose(mark, detail > 0)}
                 >
                   <PageNumber>Page {mark.page}</PageNumber>
-                  {mark.note !== null && <NoteLines>{mark.note}</NoteLines>}
+                  <MarkLines mark={mark} />
                 </PageButton>
               </Mark>
             </Row>

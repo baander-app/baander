@@ -47,3 +47,23 @@ export async function restingBox(locator: Locator) {
 
   return box(locator)
 }
+
+/** That a point of the window has a color, give or take what a browser rounds. */
+export async function expectColor(page: Page, { x, y }: { x: number; y: number }, color: readonly number[]) {
+  const colorThere = async () => {
+    const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, type: 'png' })
+
+    return page.evaluate(async base64 => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
+      const canvas = new OffscreenCanvas(1, 1).getContext('2d')!
+      canvas.drawImage(image, 0, 0)
+
+      return [...canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    }, shot.toString('base64'))
+  }
+  await expect.poll(async () => {
+    const there = await colorThere()
+
+    return there.every((value, index) => Math.abs(value - color[index]) <= 4) ? color : there
+  }).toEqual(color)
+}

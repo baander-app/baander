@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { VisuallyHidden } from 'radix-ui'
 import styled, { css } from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
@@ -91,9 +92,11 @@ interface PagePictureProps {
   width: string
   pictures: PagePictures
   readsText: boolean
+  /** What lies on the picture. */
+  children?: ReactNode
 }
 
-export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText }: PagePictureProps) {
+export function PagePicture({ issueId, coverUrl, page, width, pictures, readsText, children }: PagePictureProps) {
   const { src, largeSrc, failure } = usePagePicture(pictures, page)
   const mayComeBack = failure === 'failed' || failure === 'unavailable'
 
@@ -102,6 +105,7 @@ export function PagePicture({ issueId, coverUrl, page, width, pictures, readsTex
       {src && <Picture src={src} alt={`Page ${page}`} draggable={false} />}
       {largeSrc && <Picture src={largeSrc} alt="" decoding="async" draggable={false} />}
       {src && <Tint />}
+      {src && children}
       {failure && (
         <Failure role="alert">
           <Reason>{failure === 'failed' ? 'This page could not be loaded.' : issueProblem(failure)}</Reason>

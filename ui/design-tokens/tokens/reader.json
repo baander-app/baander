@@ -9,5 +9,27 @@
         [-0.426, -1.43, 0.856, 1]
       ]
     }
+  },
+  "marks": {
+    "light": {
+      "yellow": { "fill": "#ffd00066", "line": "#b07c00" },
+      "green": { "fill": "#4ccf6a66", "line": "#23893c" },
+      "blue": { "fill": "#4fa6ff66", "line": "#2a78d8" },
+      "pink": { "fill": "#ff6fb066", "line": "#d43a85" },
+      "find": "#d9480f",
+      "edge": "#ffffff",
+      "selection": "#1f5fe04d",
+      "cursor": "#1f5fe0"
+    },
+    "inverted": {
+      "yellow": { "fill": "#e0b40066", "line": "#c08c00" },
+      "green": { "fill": "#2fae5266", "line": "#2f9e4f" },
+      "blue": { "fill": "#3b8cff66", "line": "#3f8af0" },
+      "pink": { "fill": "#e0559c66", "line": "#e0559c" },
+      "find": "#f06a1a",
+      "edge": "#000000",
+      "selection": "#5b97f573",
+      "cursor": "#5b97f5"
+    }
   }
 }

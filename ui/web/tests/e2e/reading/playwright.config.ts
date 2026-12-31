@@ -31,7 +31,13 @@ export default defineConfig({
       name: 'firefox',
       use: {
         browserName: 'firefox',
-        launchOptions: { firefoxUserPrefs: { 'network.dns.localDomains': FIXTURE_HOST } },
+        launchOptions: {
+          firefoxUserPrefs: {
+            'network.dns.localDomains': FIXTURE_HOST,
+            // Over HTTP/2 some module files of the development server break off, and the page never starts.
+            'network.http.http2.enabled': false,
+          },
+        },
       },
     },
     { name: 'webkit', use: { browserName: 'webkit' } },

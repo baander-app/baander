@@ -1,11 +1,12 @@
 import type { BrowserContext, Page, Route } from '@playwright/test'
+import { samplePage, sampleWords, type PageSize } from './sample-page'
 
 export const ISSUE_ID = 'sampleIssue0000000001'
 export const NEXT_ISSUE_ID = 'sampleIssue0000000002'
 export const ISSUE_PATH = `/reading/issues/${ISSUE_ID}`
 
-const A4: [number, number] = [595, 842]
-const WIDE: [number, number] = [1190, 842]
+export const A4: PageSize = [595, 842]
+const WIDE: PageSize = [1190, 842]
 
 export interface PositionReport {
   page: number
@@ -26,13 +27,20 @@ export interface SampleServer {
   marks: SampleMark[]
   /** The most small pictures that were on their way at once. */
   smallAtOnce: number
-  /** Refuses every change of a bookmark. */
+  /** The pages whose words were given. */
+  wordsGiven: number[]
+  /** Refuses every new mark. */
   refusing: boolean
 }
 
 export interface SampleMark {
+  /** Given for a highlight. A bookmark is known by its page. */
+  id?: string
   page: number
   note: string | null
+  text?: string
+  color?: string
+  lines?: number[][]
 }
 
 export interface SampleIssue {
@@ -57,22 +65,6 @@ const FOUND_LINE = [
   { text: ' cuts the ribbon at noon…', match: false },
 ]
 
-/** A page of the invented Sample Weekly, whose number and columns tell where a view stands. */
-export function samplePage(page: number, [width, height]: [number, number]): string {
-  const hue = (page * 47) % 360
-  const lines = Array.from({ length: 40 }, (_, line) => (
-    `<text x="40" y="${330 + line * 12}" font-size="9">Page ${page}, line ${line + 1}: the harbour library opens its reading room again after a winter of repairs.</text>`
-  ))
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * 3}" height="${height * 3}" viewBox="0 0 ${width} ${height}" font-family="serif">
-    <rect width="${width}" height="${height}" fill="#fff"/>
-    <rect x="40" y="40" width="${width - 80}" height="200" fill="hsl(${hue} 45% 72%)"/>
-    <text x="60" y="110" font-size="48" font-weight="700">${page === 1 ? 'Sample Weekly' : `Page ${page}`}</text>
-    <text x="40" y="290" font-size="24" font-weight="700">The harbour reads again</text>
-    ${lines.join('')}
-  </svg>`
-}
-
 /** Answers the reading routes for one invented issue. Nothing leaves the browser. */
 export async function serveSampleIssue(target: Page | BrowserContext, issue: SampleIssue = {}): Promise<SampleServer> {
   const { pageCount = 12, widePages = [], state = 'readable', hasText = true } = issue
@@ -84,6 +76,7 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
     delay: 0,
     marks: issue.marks ?? [],
     smallAtOnce: 0,
+    wordsGiven: [],
     refusing: false,
   }
   let smallOnTheirWay = 0
@@ -102,17 +95,21 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
     publicId,
     designation: { date: null, week, number: null, year: 2026 },
   })
-  const mark = ({ page, note }: SampleMark) => ({
-    publicId: `sampleMark${String(page).padStart(11, '0')}`,
-    kind: 'bookmark',
+  let highlights = 0
+  const mark = ({ id, page, note, text = undefined, color = undefined, lines = undefined }: SampleMark) => ({
+    publicId: id ?? `sampleMark${String(page).padStart(11, '0')}`,
+    kind: id ? 'highlight' : 'bookmark',
     page,
     note,
+    text: text ?? null,
+    color: color ?? null,
+    lines: lines ?? null,
     createdAt: '2026-12-20T10:00:00Z',
     updatedAt: '2026-12-20T10:00:00Z',
   })
   const changeMark = (route: Route, page: number) => {
     if (server.refusing) return route.fulfill({ status: 500, json: { error: { code: 500, message: 'Internal error' } } })
-    const stored = server.marks.find(other => other.page === page)
+    const stored = server.marks.find(other => other.page === page && !other.id)
     server.marks = server.marks.filter(other => other !== stored)
     if (route.request().method() === 'DELETE') return route.fulfill({ status: 204 })
     const { note } = route.request().postDataJSON() as { note?: string }
@@ -120,6 +117,26 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
     server.marks = [...server.marks, changed].sort((one, other) => one.page - other.page)
 
     return route.fulfill({ json: { data: mark(changed) } })
+  }
+  const addHighlight = (route: Route) => {
+    if (server.refusing) return route.fulfill({ status: 500, json: { error: { code: 500, message: 'Internal error' } } })
+    const sent = route.request().postDataJSON() as Omit<SampleMark, 'id'>
+    const added = { ...sent, note: sent.note || null, id: `sampleHighlight${String(++highlights).padStart(6, '0')}` }
+    server.marks = [...server.marks, added].sort((one, other) => one.page - other.page)
+
+    return route.fulfill({ status: 201, json: { data: mark(added) } })
+  }
+  const changeHighlight = (route: Route, id: string) => {
+    if (route.request().method() === 'DELETE') {
+      server.marks = server.marks.filter(stored => stored.id !== id)
+      return route.fulfill({ status: 204 })
+    }
+    const changes = route.request().postDataJSON() as Partial<SampleMark>
+    server.marks = server.marks.map(stored => (
+      stored.id === id ? { ...stored, ...changes, note: changes.note === undefined ? stored.note : changes.note || null } : stored
+    ))
+
+    return route.fulfill({ json: { data: mark(server.marks.find(stored => stored.id === id)!) } })
   }
   const found = FOUND_PAGES.map(number => ({ page: number, line: FOUND_LINE }))
 
@@ -138,12 +155,26 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
 
       return route.fulfill({ contentType: 'image/svg+xml', body: samplePage(number, sizes[number - 1]) })
     }
+    const words = /\/pages\/(\d+)\/words$/.exec(url.pathname)
+    if (words) {
+      const number = Number(words[1])
+      const listed = sampleWords(number, sizes[number - 1], url.searchParams.get('q') ?? '')
+
+      await route.fulfill({
+        json: { data: { page: number, matches: Math.max(0, ...listed.map(({ match }) => match ?? 0)), words: listed } },
+      })
+      server.wordsGiven.push(number)
+      return
+    }
+    if (url.pathname.endsWith('/highlights')) return addHighlight(route)
+    const changed = /\/api\/reading\/marks\/(.+)$/.exec(url.pathname)
+    if (changed) return changeHighlight(route, changed[1])
     const bookmark = /\/bookmarks\/(\d+)$/.exec(url.pathname)
     if (bookmark) return changeMark(route, Number(bookmark[1]))
     if (url.pathname.endsWith('/marks')) return route.fulfill({ json: { data: server.marks.map(mark) } })
     if (url.pathname === '/api/user/reading-marks') {
       const words = (url.searchParams.get('q') ?? '').toLowerCase()
-      const listed = server.marks.filter(({ note }) => words === '' || note?.toLowerCase().includes(words))
+      const listed = server.marks.filter(({ note, text }) => `${note} ${text}`.toLowerCase().includes(words))
       const data = listed.map(stored => ({ ...mark(stored), issue: summary() }))
 
       return route.fulfill({ json: { data, meta: { current_page: 1, last_page: 1, per_page: 50, total: data.length } } })

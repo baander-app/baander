@@ -8,6 +8,10 @@ interface ReaderKeyActions {
   onBookmark: () => void
   onSwitchLists: () => void
   onGoBack: () => void
+  /** Takes a key for the words of the pages, or says that it is none of theirs. */
+  onWords: (key: string, isShifted: boolean) => boolean
+  /** Copies what is selected, if anything is. */
+  onCopy: () => boolean
 }
 
 const TEXT_FIELD = 'input, textarea, select, [contenteditable="true"]'
@@ -17,7 +21,7 @@ const OPENS_OVER = ['dialog', 'alertdialog', 'menu']
   .join(', ')
 /** The sidebar and the context panel are asides; Escape closes them, not the issue. */
 const TAKES_EVERY_KEY = `aside, ${TEXT_FIELD}, ${OPENS_OVER}`
-const TAKES_ARROWS = '[role="slider"], [role="tab"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"]'
+const TAKES_ARROWS = '[role="toolbar"], [role="slider"], [role="tab"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"]'
 
 function isReaderKey(key: string): key is ReaderKey {
   return (READER_KEYS as readonly string[]).includes(key)
@@ -30,7 +34,7 @@ function isIn(target: EventTarget | null, places: string): boolean {
 /** Whether the focused control needs the key itself. */
 function isTaken(key: string, target: EventTarget | null): boolean {
   if (isIn(target, TAKES_EVERY_KEY)) return true
-  if (key === ' ') return isIn(target, 'button, a[href], summary, [role="switch"], [role="checkbox"]')
+  if (key === ' ' || key === 'Enter') return isIn(target, 'button, a[href], summary, [role="switch"], [role="checkbox"]')
 
   return /^(?:Arrow|Page|Home|End)/.test(key) && isIn(target, TAKES_ARROWS)
 }
@@ -44,9 +48,17 @@ function isTaken(key: string, target: EventTarget | null): boolean {
 export function useReaderKeys({ change, ...actions }: ReaderKeyActions): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const { key, target } = event
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
-    // Shift belongs to other shortcuts, except where a layout needs it to type a plus.
-    if (event.shiftKey && key !== '+') return
+    if (event.defaultPrevented || event.altKey) return
+    if (event.ctrlKey || event.metaKey) {
+      const isCopy = key.toLowerCase() === 'c' && !event.shiftKey && !isIn(target, TAKES_EVERY_KEY)
+      if (isCopy && actions.onCopy()) event.preventDefault()
+      return
+    }
+    // Shift belongs to other shortcuts, except where it selects words or where a layout needs it to type a plus.
+    if (event.shiftKey && key !== '+') {
+      if (/^(?:Arrow|Home|End)/.test(key) && !isTaken(key, target) && actions.onWords(key, true)) event.preventDefault()
+      return
+    }
 
     const everywhere = new Map([
       ['b', actions.onBookmark],
@@ -62,6 +74,7 @@ export function useReaderKeys({ change, ...actions }: ReaderKeyActions): void {
     }
 
     if (isTaken(key, target)) return
+    if (actions.onWords(key, false)) return event.preventDefault()
     if (isReaderKey(key)) change(pressKey(key))
     else if (key.toLowerCase() === 'f') { if (!event.repeat) actions.onFullScreen() }
     else if (key === 'Escape') actions.onEscape()

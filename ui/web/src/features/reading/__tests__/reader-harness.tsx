@@ -3,21 +3,26 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import MockAdapter from 'axios-mock-adapter'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { Toaster } from 'sonner'
+import { toast, Toaster } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { OwnedQueryClient } from '@/shared/live/query-client'
 import { render } from '../../../../tests/test-utils'
 import type { IssueDetail, PageMark } from '../api/types'
+import type { PageWord } from '../components/reader/word-selection'
 import { IssueReaderPage } from '../pages/IssueReaderPage'
 import { useReaderViewStore } from '../stores/reader-view-store'
+import { aBookmark, aHighlight } from './fixtures'
 import { Address, KeyboardShortcuts } from './ReaderSurroundings'
 
 export const ISSUE_PATH = '/api/reading/issues/issue-1'
 export const PAGE_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)$/
 export const TEXT_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)\/text$/
 const MARKS_PATH = `${ISSUE_PATH}/marks`
+export const WORDS_PATH = /^\/api\/reading\/issues\/issue-1\/pages\/(\d+)\/words(?:\?q=(.*))?$/
+const HIGHLIGHTS_PATH = `${ISSUE_PATH}/highlights`
+const MARK_PATH = /^\/api\/reading\/marks\/(.+)$/
 const BOOKMARK_PATH = /^\/api\/reading\/issues\/issue-1\/bookmarks\/(\d+)$/
 
 export const ISSUE: IssueDetail = {
@@ -36,16 +41,21 @@ export const ISSUE: IssueDetail = {
   next: null,
 }
 
-export function aMark(page: number, note: string | null = null): PageMark {
-  return {
-    publicId: `mark-${page}`,
-    kind: 'bookmark',
-    page,
-    note,
-    createdAt: '2026-12-20T10:00:00Z',
-    updatedAt: '2026-12-20T10:00:00Z',
-  }
-}
+/**
+ * Two lines of three words on every page, 100 px wide and 40 px high on a page of 600 by 800 px. The
+ * last word of the first line is divided.
+ */
+export const SAMPLE_WORDS: PageWord[] = [
+  ['The', 'harbour', 'libra'],
+  ['ry', 'opens', 'again'],
+].flatMap((line, row) => line.map((text, column): PageWord => ({
+  text,
+  box: [1000 + column * 2000, 5000 + row * 1000, 2667 + column * 2000, 5500 + row * 1000],
+  line: row,
+  block: 0,
+  continues: text === 'libra',
+  match: null,
+})))
 
 export const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key })
 export const announced = () => screen.getByText(/^Pages? \d+(?: and \d+)? of \d+/)
@@ -67,6 +77,8 @@ export function readerHarness() {
     marks: [] as PageMark[],
     /** The answer to every change of a bookmark while it is set. */
     refusal: null as { status: number; message: string } | null,
+    /** The words of a page that has others than the sample. */
+    words: new Map<number, PageWord[]>(),
     /** What an answer to a change of a bookmark waits for. */
     gate: Promise.resolve(),
     /** How often the list of bookmarks still fails. */
@@ -119,6 +131,7 @@ export function readerHarness() {
     harness.failures = new Map()
     harness.marks = []
     harness.refusal = null
+    harness.words = new Map()
     harness.gate = Promise.resolve()
     harness.unreadable = 0
     for (const [property, side] of [['clientWidth', 'width'], ['offsetWidth', 'width'], ['clientHeight', 'height'], ['offsetHeight', 'height']] as const) {
@@ -152,10 +165,43 @@ export function readerHarness() {
       const page = Number(BOOKMARK_PATH.exec(url!)![1])
       const { note } = JSON.parse(data as string) as { note?: string }
       const stored = harness.marks.find(mark => mark.page === page)
-      const mark = aMark(page, note === undefined ? stored?.note ?? null : note || null)
+      const mark = aBookmark(page, note === undefined ? stored?.note ?? null : note || null)
       harness.marks = [...harness.marks.filter(other => other !== stored), mark].sort((one, other) => one.page - other.page)
 
       return [200, { data: mark }]
+    })
+    api.onGet(WORDS_PATH).reply(({ url }) => {
+      const [, page, query] = WORDS_PATH.exec(url!)!
+      const asked = query && decodeURIComponent(query)
+      const words = (harness.words.get(Number(page)) ?? SAMPLE_WORDS)
+        .map(word => ({ ...word, match: word.text === asked ? 1 : null }))
+
+      return [200, { data: { page: Number(page), matches: words.filter(({ match }) => match !== null).length, words } }]
+    })
+    api.onPost(HIGHLIGHTS_PATH).reply(async config => {
+      await harness.gate
+      refuse(config)
+      const mark = aHighlight(0, { note: null, ...JSON.parse(config.data as string) as object })
+      const stored = { ...mark, publicId: `highlight-${mark.page}-${harness.marks.length}`, note: mark.note || null }
+      harness.marks = [...harness.marks, stored]
+
+      return [201, { data: stored }]
+    })
+    api.onPut(MARK_PATH).reply(async config => {
+      await harness.gate
+      refuse(config)
+      const id = MARK_PATH.exec(config.url!)![1]
+      const changes = JSON.parse(config.data as string) as Partial<PageMark>
+      harness.marks = harness.marks.map(mark => mark.publicId === id ? { ...mark, ...changes } : mark)
+
+      return [200, { data: harness.marks.find(({ publicId }) => publicId === id) }]
+    })
+    api.onDelete(MARK_PATH).reply(async config => {
+      await harness.gate
+      refuse(config)
+      harness.marks = harness.marks.filter(({ publicId }) => publicId !== MARK_PATH.exec(config.url!)![1])
+
+      return [204]
     })
     api.onDelete(BOOKMARK_PATH).reply(async config => {
       await harness.gate
@@ -170,6 +216,8 @@ export function readerHarness() {
   })
 
   afterEach(() => {
+    // The notices outlive the page that they are shown on.
+    toast.dismiss()
     cleanup()
     harness.api.restore()
     harness.client.dispose()

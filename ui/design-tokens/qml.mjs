@@ -13,6 +13,9 @@ export const round = value => Number(value.toFixed(2));
 /** The web stacks name fontsource's family, "Geist Variable"; an installed font is "Geist". */
 const nativeFamily = stack => stack.split(',')[0].trim().replace(/^"|"$/g, '').replace(/ Variable$/, '');
 
+/** Qt writes the opacity of a color first. */
+const qtColor = color => `#${color.slice(7)}${color.slice(1, 7)}`;
+
 function literal(type, value) {
   return ['color', 'string'].includes(type) ? JSON.stringify(value) : String(value);
 }
@@ -137,9 +140,10 @@ export function generateQml(base, colors, tv) {
  * text and borders nearer to the foreground. `textScale`, which the client sets, scales the text roles and what `scaled` returns.
  *
  * `reader.paper` colors the pages of an issue: `warm` and `dimmed` multiply them, and `inverted` is a matrix in rows of
- * red, green, blue and the share that is added, for channels from 0 to 1.
+ * red, green, blue and the share that is added, for channels from 0 to 1. `reader.marks` has what lies over the page, such
+ * as `reader.marks.light.yellow.fill`: `inverted` for that paper, `light` for all others.
  */
-export function generateDesktopQml(base, themes, accent, paper) {
+export function generateDesktopQml(base, themes, accent, { paper, marks }) {
   const defaultColors = themes.dark.violet.colors;
   const colorProperties = Object.keys(defaultColors);
   const colorGroup = colors => colorProperties.map(key => `${key}: ${JSON.stringify(colors[key])}`);
@@ -266,6 +270,7 @@ export function generateDesktopQml(base, themes, accent, paper) {
     `            readonly property color dimmed: ${JSON.stringify(paper.dimmed.multiply)}`,
     `            readonly property var inverted: ${JSON.stringify(paper.inverted.matrix.flat())}`,
     '        }',
+    `        readonly property var marks: (${JSON.stringify(marks, (_, value) => typeof value === 'string' ? qtColor(value) : value)})`,
     '    }',
     '    readonly property QtObject text: TextRoles { scale: desktopTheme.textScale }',
     '',

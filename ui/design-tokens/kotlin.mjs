@@ -9,9 +9,14 @@ import { mix } from './web.mjs';
 /** An Android TV is this many dp wide whatever its resolution, so the canvas gives up its scale there. */
 const TV_WIDTH = 960;
 
+const HIGHLIGHTS = ['yellow', 'green', 'blue', 'pink'];
+const OTHER_MARKS = ['find', 'edge', 'selection', 'cursor'];
+
 const pascal = name => name[0].toUpperCase() + name.slice(1);
 const key = name => pascal(qmlKey(name));
-const color = value => value === 'transparent' ? 'Color.Transparent' : `Color(0xFF${value.slice(1).toUpperCase()})`;
+const color = value => value === 'transparent'
+  ? 'Color.Transparent'
+  : `Color(0x${value.slice(7).toUpperCase() || 'FF'}${value.slice(1, 7).toUpperCase()})`;
 
 function constants(name, comment, entries) {
   return [
@@ -43,7 +48,7 @@ function textRoles(text) {
   });
 }
 
-export function generateKotlin(base, themes, accent, tv, well, paper) {
+export function generateKotlin(base, themes, accent, tv, well, { paper, marks }) {
   if (tv.canvas.width / tv.scale !== TV_WIDTH) {
     throw new Error(`The TV canvas of ${tv.canvas.width} pixels at scale ${tv.scale} is not the ${TV_WIDTH} dp of an Android TV.`);
   }
@@ -133,6 +138,24 @@ export function generateKotlin(base, themes, accent, tv, well, paper) {
     ...paper.inverted.matrix.map(([red, green, blue, added]) => `        ${red}f, ${green}f, ${blue}f, 0f, ${added * 255}f,`),
     '        0f, 0f, 0f, 1f, 0f,',
     '    )',
+    '}',
+    '',
+    '/** The colors of a highlight: the fill over its words, and the line below them. */',
+    'class HighlightColors internal constructor(val fill: Color, val line: Color)',
+    '',
+    '/** What lies over a page of the reader: `Inverted` for that paper, `Light` for all others. The edge keeps a find and the cursor apart from the page. */',
+    'enum class ReaderMarks(',
+    ...HIGHLIGHTS.map(name => `    val ${name}: HighlightColors,`),
+    ...OTHER_MARKS.map(name => `    val ${name}: Color,`),
+    ') {',
+    ...Object.entries(marks).flatMap(([name, colors]) => [
+      `    ${pascal(name)}(`,
+      ...HIGHLIGHTS.map(highlight => (
+        `        ${highlight} = HighlightColors(fill = ${color(colors[highlight].fill)}, line = ${color(colors[highlight].line)}),`
+      )),
+      ...OTHER_MARKS.map(entry => `        ${entry} = ${color(colors[entry])},`),
+      '    ),',
+    ]),
     '}',
     '',
     '/** The measures of the well, the same as in `ui/web/src/shared/theme/well.ts`. */',

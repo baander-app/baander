@@ -2,7 +2,8 @@ import type { Ref } from 'react'
 import { X } from 'lucide-react'
 import styled from 'styled-components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
-import type { Bookmarks } from '../../hooks/use-bookmarks'
+import type { PageMark } from '../../api/types'
+import type { PageMarks } from '../../hooks/use-page-marks'
 import { IconControl } from './IconControl'
 import { IssueSearch } from './IssueSearch'
 import { MarkList } from './MarkList'
@@ -68,7 +69,7 @@ interface ReaderPanelProps {
   pageCount: number
   pageSizes: PageSizes
   hasText: boolean
-  bookmarks: Bookmarks
+  marks: PageMarks
   query: string
   /** The pages that the reader shows. */
   shown: readonly number[]
@@ -76,7 +77,8 @@ interface ReaderPanelProps {
   onSearch: (query: string) => void
   /** @param byPointer whether a pointer chose the page, which leaves the focus to the pages */
   onChoose: (page: number, byPointer: boolean) => void
-  onWriteNote: (page: number) => void
+  onChooseMark: (mark: PageMark, byPointer: boolean) => void
+  onWriteNote: (mark: PageMark) => void
   onLoseFocus: () => void
   onClose: () => void
 }
@@ -89,12 +91,13 @@ export function ReaderPanel({
   pageCount,
   pageSizes,
   hasText,
-  bookmarks,
+  marks,
   query,
   shown,
   onSwitchTab,
   onSearch,
   onChoose,
+  onChooseMark,
   onWriteNote,
   onLoseFocus,
   onClose,
@@ -123,15 +126,15 @@ export function ReaderPanel({
             pageCount={pageCount}
             pageSizes={pageSizes}
             shown={shown}
-            isBookmarked={bookmarks.isBookmarked}
+            isBookmarked={marks.isBookmarked}
             onChoose={onChoose}
           />
         </List>
         <List value="bookmarks" tabIndex={-1}>
           <MarkList
-            bookmarks={bookmarks}
+            marks={marks}
             shown={shown}
-            onChoose={onChoose}
+            onChoose={onChooseMark}
             onWriteNote={onWriteNote}
             onLoseFocus={onLoseFocus}
           />

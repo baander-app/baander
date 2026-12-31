@@ -799,7 +799,8 @@ bar, on Android with the system's media controls. Every client uses the values b
   page turns.
 - Arrows, Page keys and Space first move within a page that is larger than the window, arrows by a quarter
   of the window and the others by 85 % of it, and turn at the edge of the page. They go ahead of the
-  global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Backspace and `F`.
+  global shortcuts while the reader is open. The help of shortcuts names the keys `B`, `O`, Enter,
+  Backspace and `F`.
 - A swipe follows the finger. It turns after a fifth of the width, or at once when it is quick.
 - A turn moves the sheets sideways in 120ms. A jump to another page has no movement, and with reduced
   motion a turn has none either.
@@ -831,10 +832,12 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   until the member scrolls it. A press on a page lets it follow again. A picture that is on its way or has
   failed keeps its place with the proportions of its page, and can be pressed. Only pictures in sight or near
   it are loaded.
-- **Bookmarks** lists the bookmarks of the issue in the order of its pages, each with the first two lines of its
-  note and a More button. The page Bookmarks in the navigation lists those of all issues with the same menu,
-  the last changed first. After a removed bookmark the focus is on the next one.
+- **Bookmarks** lists the bookmarks and highlights of the issue in the order of its pages, each with a More
+  button. A bookmark has the first two lines of its note. A highlight has the first two lines of its passage
+  beside a bar in its color, and its note below. The page Bookmarks in the navigation lists those of all issues
+  with the same menu, the last changed first. After a removed one the focus is on the next.
 - **Search** has the page number and one line of the text for each result, with the found words in bold.
+  Emptying the field ends the marks on the pages.
 
 #### Bookmarks
 
@@ -851,6 +854,47 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   open, notices stand above the lower bar and the buttons over it.
 - A note is written in a dialog, on a phone in a sheet from below, with the page's number as its title. A
   refused note stays in the field with the reason.
+
+#### Words and highlights
+
+- A mouse selects by dragging from a word on, and moves an enlarged page from anywhere else. Its pointer is a
+  text cursor over words, a finger over a highlight and a hand where the page can move. A finger selects the
+  word that it rests on for half a second and more while it moves on; it finds a word within 16px. After that
+  two handles change the ends of the selection.
+- With the keyboard, Enter puts a word cursor on the first word in sight. Arrows, Home and End move it through
+  the lines in reading order, and Shift with them selects, ahead of the global shortcuts. Enter goes to the bar.
+  Escape ends the selection and then the cursor. The word under the cursor is scrolled into sight, and the
+  controls go away for it, because the first word can lie under the upper bar.
+- A selection takes whole words of one page. It is drawn line by line, and it ends when its page leaves the
+  sight. A press elsewhere ends it and does nothing else.
+- The bar stands above the selection, or below it where there is no room, clear of the reader's bars. It has
+  Copy, the four colors and Note; for a highlight also its note and Remove. After a color it closes, nothing
+  stays selected, and no notice comes. Note opens the note first, and makes a yellow highlight when that is
+  saved.
+- A press on a highlight opens its bar, ahead of the controls and of a second tap. Of several the smallest
+  one opens.
+- A highlight shows at once. When the server refuses it, its words are selected again and a notice says why.
+- Copied text has its lines closed and divided words whole. A new paragraph begins on a new line.
+- A page without words says "This page has no text to select." only when somebody tries to select there.
+- The finds of a search are outlined on the shown pages: the words of a phrase with one line around them.
+  Screen readers get their number, such as "2 finds on page 40".
+
+What lies on a page is drawn after the paper. The colors are `reader.marks` in the same tokens: `inverted` for
+that paper, `light` for all others.
+
+| Mark | Drawn as |
+|---|---|
+| Highlight | `fill` over the words, with one opacity for all its lines together, and a 2px `line` below each, which shows on dark pages and photos. While its bar is open each line has an outline in `line` |
+| Selection | `selection`, also faded as one |
+| Find | a 2px outline in `find` with an edge in `edge`, and no fill |
+| Word cursor | the same in `cursor` |
+
+On printed, warm and dimmed paper the fill of a highlight is multiplied with the page, as ink is: a plain layer
+would make black words paler, 6.3:1 under yellow instead of 17.7:1. On inverted paper it is a plain layer, which
+light words keep their contrast on. Lines, outlines, the selection and the cursor are plain on every paper.
+
+The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and in the lists. Both show the
+`fill` without its opacity, edged with the `line`, since the line alone makes yellow look brown.
 
 #### The way back and the next issue
 
@@ -879,8 +923,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
 | Dimmed | multiplies the page with a grey |
 | Inverted | turns lightness round and keeps the hue, photos included |
 
-- A paper changes no layout and loads no picture again. Skeletons, the reason of a failed page and the sign of
-  a bookmark are not part of the picture and keep their colors.
+- A paper changes no layout and loads no picture again. Skeletons, the reason of a failed page, the sign of a
+  bookmark and what lies on the words are not part of the picture and keep their colors.
 
 ---
 

@@ -85,7 +85,7 @@ const LoadingIssue = styled(Skeleton)`
   border-radius: var(--radius-lg);
 `
 
-function FoundIssue({ issue, pages }: MatchingIssue) {
+function FoundIssue({ issue, pages, query }: MatchingIssue & { query: string }) {
   const { title } = issue.publication
   const { name, caption } = issueLabel(issue)
   const facts = [name === title ? null : name, caption].filter(fact => fact !== null)
@@ -103,7 +103,7 @@ function FoundIssue({ issue, pages }: MatchingIssue) {
         <Pages>
           {pages.map(({ page, line }) => (
             <li key={page}>
-              <PageLink to={issuePageRoute(issue.publicId, page)}>
+              <PageLink to={issuePageRoute(issue.publicId, { page, words: query })}>
                 <PageNumber>Page {page}</PageNumber>
                 <MatchLine line={line} />
               </PageLink>
@@ -135,7 +135,7 @@ export function PageSearchResults({ query }: { query: string }) {
   return (
     <Results>
       <PageMessage role="status">{foundPagesText(data.total, shown, data.issues.length)}</PageMessage>
-      {data.issues.map(found => <FoundIssue key={found.issue.publicId} {...found} />)}
+      {data.issues.map(found => <FoundIssue key={found.issue.publicId} query={query} {...found} />)}
     </Results>
   )
 }

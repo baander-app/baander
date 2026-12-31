@@ -103,6 +103,33 @@ test('the matrix of the inverted paper is what the CSS functions do: it swaps bl
   });
 });
 
+test('the marks over a page keep the words readable, and their lines show on white and on black pages', () => {
+  const { marks } = JSON.parse(readFileSync(join(root, 'tokens/reader.json'), 'utf8'));
+  const channel = (hex, index) => parseInt(hex.slice(index, index + 2), 16);
+  const over = (color, page) => {
+    const opacity = channel(color, 7) / 255;
+    const channels = [1, 3, 5].map(index => Math.round(channel(color, index) * opacity + channel(page, index) * (1 - opacity)));
+    return `#${channels.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+  };
+  for (const [paper, page, words] of [['light', '#ffffff', '#000000'], ['inverted', '#000000', '#ffffff']]) {
+    const { find, edge, selection, cursor, ...highlights } = marks[paper];
+    assert.deepEqual(Object.keys(highlights), ['yellow', 'green', 'blue', 'pink']);
+    const fills = Object.values(highlights).map(({ fill }) => fill);
+    for (const fill of [selection, ...fills]) {
+      assert.ok(contrast(over(fill, words), over(fill, page)) >= 4.5, `${paper} ${fill}`);
+    }
+    for (const line of [find, ...Object.values(highlights).map(mark => mark.line)]) {
+      for (const surface of [page, words]) assert.ok(contrast(line, surface) >= 2.95, `${paper} ${line} on ${surface}`);
+    }
+    // The cursor may lie on a picture of its own color, where the edge shows it.
+    assert.ok(contrast(cursor, edge) >= 3, paper);
+    assert.equal(new Set(fills.map(fill => fill.slice(7))).size, 1, 'one opacity for all fills');
+  }
+  assert.match(css, /--reader-marks-light-yellow-fill: #ffd000;/);
+  assert.match(css, /--reader-marks-light-fill-opacity: 0\.4;/);
+  assert.match(css, /--reader-marks-inverted-selection-opacity: 0\.45;/);
+});
+
 test('generation is reproducible and stale checking never writes output', () => {
   const directory = mkdtempSync(join(tmpdir(), 'baander-tokens-'));
   try {

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bringIntoSight,
   chooseFit,
   chooseLayout,
   goBack,
   goToPage,
   movePage,
   openReader,
+  pageAt,
+  placeBox,
   placeSign,
   placeSpread,
+  pointOnPage,
   pressKey,
   readPage,
   releaseSwipe,
@@ -15,6 +19,7 @@ import {
   returnPage,
   shiftPairs,
   showsTwoPages,
+  sightOf,
   spreadsAround,
   swipePage,
   turnPage,
@@ -25,7 +30,7 @@ import {
   type ReaderState,
 } from '../reader-state'
 import type { PageLayout } from '../page-spreads'
-import { SIGN_INSET, SIGN_WIDTH } from '../reader-thresholds'
+import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '../reader-thresholds'
 
 const PHONE = { width: 390, height: 700 }
 const DESKTOP = { width: 1400, height: 800 }
@@ -182,6 +187,36 @@ describe('the pages side by side', () => {
     const pair = goToPage(5)(reader(DESKTOP, 4))
     expect(shown(pair)).toEqual([4, 5])
     expect(shown(chooseLayout('one')(pair))).toEqual([5])
+  })
+})
+
+describe('the boxes on a page', () => {
+  it('lie on the stage as the picture does, and a point of the stage lies on one page', () => {
+    const pair = reader(DESKTOP, 4)
+    expect(placeBox(pair, 5, [5000, 2500, 10_000, 5000])).toEqual({ left: 1000, top: 200, width: 300, height: 200 })
+    expect(pointOnPage(pair, 5, { x: 1000, y: 200 })).toEqual({ x: 5000, y: 2500 })
+    expect([50, 400, 1000, 1350].map(x => pageAt(pair, { x, y: 200 }))).toEqual([null, 4, 5, null])
+  })
+
+  it('are in sight as far as the stage shows the page', () => {
+    expect(sightOf(reader(PHONE, 4), 4)).toEqual([0, 0, 10_000, 10_000])
+    const [left, top, right, bottom] = sightOf(after(reader(PHONE, 4), zoomBy(2, { x: 0, y: 350 })), 4)
+    expect([left, right]).toEqual([0, 5000])
+    expect(top).toBeGreaterThan(0)
+    expect(bottom).toBeLessThan(10_000)
+  })
+
+  it('come into sight clear of the edges, and nothing moves for one that is there', () => {
+    const wide = chooseFit('width')(reader(DESKTOP, 4))
+    const below = [1000, 9000, 3000, 9200] as [number, number, number, number]
+    const moved = bringIntoSight(4, below)(wide)
+    const { top, height } = placeBox(moved, 4, below)
+    expect(top + height).toBeCloseTo(DESKTOP.height - SIGHT_EDGE)
+    expect(bringIntoSight(4, below)(moved)).toBe(moved)
+
+    const above = [1000, 1000, 3000, 1200] as [number, number, number, number]
+    expect(placeBox(bringIntoSight(4, above)(moved), 4, above).top).toBeCloseTo(SIGHT_EDGE)
+    expect(bringIntoSight(9, above)(moved)).toBe(moved)
   })
 })
 
