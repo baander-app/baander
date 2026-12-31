@@ -105,7 +105,7 @@ final class ReadingConsole
             AdminCommandSupport::yesNo($copy['available']),
             $copy['publicId'],
         ], $data['copies']);
-        $io->table(['Copy', 'Size', 'Pages', 'Text', 'File is there', 'Public ID'], TerminalText::literalRows($copies));
+        $io->table(['Copy', 'Size', 'Pages', 'Text layer', 'File is there', 'Public ID'], TerminalText::literalRows($copies));
 
         return Command::SUCCESS;
     }

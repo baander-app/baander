@@ -13,6 +13,7 @@ use App\Media\Infrastructure\Messaging\MediaMessagePayloadCodec;
 use App\Metadata\Infrastructure\Messaging\MetadataMessagePayloadCodec;
 use App\Notification\Infrastructure\Messaging\NotificationMessagePayloadCodec;
 use App\Radio\Infrastructure\Messaging\RadioMessagePayloadCodec;
+use App\Reading\Infrastructure\Messaging\ReadingMessagePayloadCodec;
 use App\Recommendation\Infrastructure\Messaging\RecommendationMessagePayloadCodec;
 use App\Scheduler\Infrastructure\Messaging\SchedulerMessagePayloadCodec;
 use App\Shared\Application\Messaging\MessagePayloadCodecInterface;
@@ -59,6 +60,7 @@ final class MessageCodecFactory
             new MetadataMessagePayloadCodec(),
             new NotificationMessagePayloadCodec(),
             new RadioMessagePayloadCodec(),
+            new ReadingMessagePayloadCodec(),
             new RecommendationMessagePayloadCodec(),
             new SchedulerMessagePayloadCodec(),
             new OutboxMessagePayloadCodec(),

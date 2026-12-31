@@ -120,7 +120,7 @@ final readonly class IssuePageController
         responses: [
             new OA\Response(
                 response: '200',
-                description: 'The text, empty for a page without a text layer',
+                description: 'The text, empty for a page without words. Words of a page that is only a picture come once the server has recognized them',
                 content: new OA\MediaType\Json(
                     schema: new OA\Schema(
                         type: 'object',
@@ -167,7 +167,7 @@ final readonly class IssuePageController
         path: '/api/reading/issues/{publicId}/pages/{page}/words',
         operationId: 'readingIssuePageWords',
         summary: 'Get the words of a page with their places',
-        description: 'The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.',
+        description: 'The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.',
         parameters: [
             new OA\Parameter(name: 'publicId', in: 'path', description: 'Issue public ID', required: true, schema: new OA\Schema(type: 'string', pattern: PublicId::SCHEMA_PATTERN)),
             new OA\Parameter(name: 'page', in: 'path', description: 'Page number, from 1', required: true, schema: new OA\Schema(type: 'integer', minimum: 1)),

@@ -83,8 +83,10 @@ final readonly class IssuePages
     {
         $copy = $this->readable($issue, $scope, $page);
         try {
-            // A page whose text is empty needs no job.
-            $placed = $this->texts->of($copy->id, $page) === '' ? [] : $this->words->words($this->source($copy, $issue), $copy->pageCount, $page);
+            // Neither a page without words needs a job nor one whose words were recognized.
+            $placed = $this->texts->of($copy->id, $page) === ''
+                ? []
+                : $this->texts->recognized($copy->id, $page) ?? $this->words->words($this->source($copy, $issue), $copy->pageCount, $page);
         } catch (PagePictureBusyException) {
             throw new IssuePageNotReadyException();
         } catch (PagePictureFailedException $failure) {
@@ -97,7 +99,7 @@ final readonly class IssuePages
     }
 
     /**
-     * Empty for a page without a text layer.
+     * Empty for a page without words.
      *
      * @throws NotFoundException
      * @throws IssueNotReadableException

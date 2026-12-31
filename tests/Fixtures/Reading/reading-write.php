@@ -13,6 +13,7 @@ declare(strict_types=1);
  *   report <member's ID> <public ID of the issue> <page>, observed now
  *   mark-read <member's ID> <public ID of the title>
  *   undo-read <member's ID> <public ID of the title> <the time of the mark>, without places
+ *   keep-words <library's ID> <copy's ID> <path> <hash>, recognized on page 1
  *   take-path <library's ID> <hash of a known file> <its former path> <the path it took from another file>
  * Prints {"done": true}, for mark-read with its "issues" and "places" and for undo-read with the "count"
  * of issues, or {"failed": the database error}.
@@ -34,13 +35,16 @@ use App\Reading\Application\CommandHandler\MarkPublicationReadHandler;
 use App\Reading\Application\CommandHandler\ReportReadingPositionHandler;
 use App\Reading\Application\CommandHandler\SetBookmarkHandler;
 use App\Reading\Application\CommandHandler\UndoPublicationReadHandler;
+use App\Reading\Application\DTO\PageToRecognize;
 use App\Reading\Application\DTO\PreparedIssueFile;
 use App\Reading\Application\Query\PublicationRead;
 use App\Reading\Application\Service\IssueCoverStore;
 use App\Reading\Application\Service\IssueFiling;
+use App\Reading\Application\Service\PageRecognition;
 use App\Reading\Domain\Service\IssueNameParser;
 use App\Reading\Domain\Service\PublicationTitleKey;
 use App\Reading\Infrastructure\Doctrine\PageMarkStore;
+use App\Reading\Infrastructure\Doctrine\PageRecognitionStore;
 use App\Reading\Infrastructure\Doctrine\ReadingPositionStore;
 use App\Reading\Infrastructure\Doctrine\Repository\PublicationRepository;
 use App\Shared\Domain\Model\PublicId;
@@ -50,6 +54,7 @@ use App\Tests\Fixtures\Catalog\ArtistImportIdentityRace;
 use App\Tests\Fixtures\Party\PartyCreationRace;
 use App\Tests\Fixtures\Reading\ListedPublications;
 use App\Tests\Fixtures\Reading\ReadableIssueCopies;
+use App\Transcode\Infrastructure\Pdf\PopplerDocument;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Component\Clock\NativeClock;
 
@@ -95,6 +100,16 @@ $write = match ($command) {
         $publications->lockLibrary(Uuid::fromString($library));
         $filing->file(Uuid::fromString($library), new PreparedIssueFile(new DiscoveredFile($path, basename($path), 'pdf', 1000, 1_798_500_000, $hash), [$former]));
     }),
+    'keep-words' => static function () use ($manager, $publications, $files, $transaction, $arguments): void {
+        [$library, $copy, $path, $hash] = $arguments;
+        $page = new PageToRecognize(Uuid::fromString($copy), Uuid::fromString($library), $path, $hash, 1000, 1_798_500_000, page: 1);
+        $store = new PageRecognitionStore($manager->getConnection());
+        $recognition = new PageRecognition($store, $publications, $files, new ReflectionClass(PopplerDocument::class)->newInstanceWithoutConstructor(), $transaction);
+        // The words were read from the file that is being replaced.
+        new ReflectionMethod($recognition, 'change')->invoke($recognition, $page, static fn () => $store->keep($page, 'gammel', [
+            ['text' => 'gammel', 'box' => [1, 2, 3, 4], 'line' => 0, 'block' => 0],
+        ]));
+    },
     default => throw new InvalidArgumentException('Unknown command: ' . $command),
 };
 

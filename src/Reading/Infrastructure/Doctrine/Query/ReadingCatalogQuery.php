@@ -66,7 +66,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
     private const string ISSUE_COLUMNS = <<<'SQL'
         issue.id, issue.public_id, issue.publication_id, issue.issue_date, issue.date_precision, issue.week, issue.number, issue.year,
         publication.public_id AS publication_public_id, publication.title, library.public_id AS library_public_id,
-        best.available, best.condition, best.page_count, best.has_text, cover.public_id AS cover_public_id,
+        best.available, best.condition, best.page_count, best.has_text OR best.has_recognized_text AS has_text, cover.public_id AS cover_public_id,
         CASE WHEN reading.page > best.page_count AND best.page_count > 0 THEN best.page_count ELSE reading.page END AS page,
         reading.read_at, reading.observed_at
         SQL;
@@ -76,7 +76,7 @@ final readonly class ReadingCatalogQuery implements ReadingCatalogReadInterface
         JOIN publications publication ON publication.id = issue.publication_id
         JOIN libraries library ON library.id = issue.library_id
         CROSS JOIN LATERAL (
-            SELECT copy.condition, copy.page_count, copy.page_sizes, copy.has_text, copy.cover_image_id, file.id IS NOT NULL AS available
+            SELECT copy.condition, copy.page_count, copy.page_sizes, copy.has_text, copy.has_recognized_text, copy.cover_image_id, file.id IS NOT NULL AS available
         SQL
         . "\n" . IssueCopyResolver::COPIES_BEST_FIRST . "\n" . <<<'SQL'
             LIMIT 1

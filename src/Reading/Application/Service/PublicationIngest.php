@@ -13,12 +13,14 @@ use App\Reading\Application\DTO\FiledIssueFile;
 use App\Reading\Application\DTO\IssueFileOutcome;
 use App\Reading\Application\DTO\PreparedIssueFile;
 use App\Reading\Application\Exception\UnreadableIssueFileException;
+use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Reading\Domain\Model\IssueCopy;
 use App\Reading\Domain\Repository\PublicationRepositoryInterface;
 use App\Shared\Application\Port\TransactionPortInterface;
 use App\Shared\Domain\Model\Uuid;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use Symfony\Component\Messenger\MessageBusInterface;
 use Throwable;
 
 /**
@@ -35,6 +37,7 @@ final readonly class PublicationIngest implements LibraryFilesIngestInterface
         private IssueFiling $filing,
         private LibraryMediaFilesInterface $mediaFiles,
         private TransactionPortInterface $transaction,
+        private MessageBusInterface $bus,
         private LoggerInterface $logger,
     ) {
     }
@@ -81,8 +84,20 @@ final readonly class PublicationIngest implements LibraryFilesIngestInterface
                 $imported[] = $file->absolutePath;
             }
         }
+        if ($imported !== []) {
+            $this->startRecognition();
+        }
 
         return new LibraryFilesImport($imported, $failures);
+    }
+
+    private function startRecognition(): void
+    {
+        try {
+            $this->bus->dispatch(new RecognizePagesMessage(automatic: true));
+        } catch (Throwable $failure) {
+            $this->logger->warning('Could not start recognizing the words of scanned pages; the hourly job does.', ['exception' => $failure]);
+        }
     }
 
     private function prepare(Uuid $libraryId, DiscoveredFile $file): PreparedIssueFile

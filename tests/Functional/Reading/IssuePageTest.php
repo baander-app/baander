@@ -12,8 +12,11 @@ use App\Library\Domain\Repository\LibraryRepositoryInterface;
 use App\Library\Domain\ValueObject\LibraryPath;
 use App\Library\Domain\ValueObject\LibrarySlug;
 use App\Library\Domain\ValueObject\LibraryType;
+use App\Reading\Application\DTO\PageToRecognize;
+use App\Reading\Application\Port\PageRecognitionStoreInterface;
 use App\Reading\Domain\Model\Issue;
 use App\Reading\Domain\ValueObject\CopyCondition;
+use App\Shared\Domain\Model\Uuid;
 use App\Shared\Domain\ValueObject\FilesystemType;
 use App\Tests\Functional\Auth\SetsUpGuests;
 use App\Tests\Functional\TestCase;
@@ -193,6 +196,32 @@ final class IssuePageTest extends TestCase
     public function testAPageWithoutTextAnswersNoWordsAndQueuesNothing(): void
     {
         self::assertSame(['page' => 2, 'matches' => 0, 'words' => []], $this->read($this->path('/pages/2/words?q=energi'), $this->member));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM page_picture_batches'));
+    }
+
+    public function testARecognizedPageAnswersItsWordsWithoutAJobAndMakesTheIssueSearchable(): void
+    {
+        self::assertFalse($this->read($this->path(''), $this->member)['hasText']);
+        $copy = $this->connection()->fetchAssociative('SELECT id, library_id, path, hash FROM issue_copies WHERE issue_id = ?', [$this->issue->getId()->toString()]);
+        self::assertIsArray($copy);
+        self::getContainer()->get(PageRecognitionStoreInterface::class)->keep(
+            new PageToRecognize(Uuid::fromString($copy['id']), Uuid::fromString($copy['library_id']), $copy['path'], $copy['hash'], 4321, 1_798_600_000, page: 2),
+            'klimaforandring',
+            [
+                ['text' => 'klima-', 'box' => [1400, 2000, 2000, 2200], 'line' => 0, 'block' => 0],
+                ['text' => 'forandring', 'box' => [1000, 2300, 1900, 2500], 'line' => 1, 'block' => 0],
+            ],
+        );
+
+        self::assertTrue($this->read($this->path(''), $this->member)['hasText']);
+        self::assertSame('klimaforandring', $this->read($this->path('/pages/2/text'), $this->member)['text']);
+        $words = $this->read($this->path('/pages/2/words?q=klimaforandring'), $this->member);
+        self::assertSame(1, $words['matches']);
+        self::assertSame([
+            ['text' => 'klima', 'box' => [1400, 2000, 2000, 2200], 'line' => 0, 'block' => 0, 'continues' => true, 'match' => 1],
+            ['text' => 'forandring', 'box' => [1000, 2300, 1900, 2500], 'line' => 1, 'block' => 0, 'continues' => false, 'match' => 1],
+        ], $words['words']);
+        self::assertSame([2], array_column($this->read($this->path('/search?q=klimaforandring'), $this->member)['pages'], 'page'));
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM page_picture_batches'));
     }
 

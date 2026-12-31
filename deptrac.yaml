@@ -2249,6 +2249,7 @@ deptrac:
       - 'Library Media Files Contract'
       - 'Library Type Contract'
       - 'Media Image Contract'
+      - 'Scheduler Schedulable Contract'
       - 'Transcode PDF Contract'
       - 'Reading Domain'
       - 'Shared Domain'

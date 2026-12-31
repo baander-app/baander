@@ -35,6 +35,7 @@ use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Notification\Domain\ValueObject\NotificationCategory;
 use App\Radio\Application\Command\SyncCountryStationsCommand;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
+use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
 use App\Shared\Domain\Event\Outbox\RelayOutboxCommand;
@@ -71,6 +72,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new DeleteImageFilesCommand(['image.png']),
             new ExecuteRecommendationJobCommand($id),
             new MeasureSongSoundsMessage(true, $id->toString(), $id->toString(), 12, 2),
+            new RecognizePagesMessage(true, $id->toString(), $id->toString(), 2),
             new ExtractAlbumCoverCommand($id),
             new SendWebhookCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
             new SendPushCommand($id, NotificationCategory::Security, 'title', 'body', 'notification'),
@@ -94,7 +96,7 @@ final class MessagingCodecWiringTest extends KernelTestCase
             new ComputeOriginalChecksum($id),
         ];
 
-        self::assertCount(33, $messages);
+        self::assertCount(34, $messages);
         $catalog = self::getContainer()->get(AsyncWorkloadCatalog::class);
         self::assertInstanceOf(AsyncWorkloadCatalog::class, $catalog);
         $covered = array_fill_keys(array_map(static fn (object $message): string => $message::class, $messages), true);

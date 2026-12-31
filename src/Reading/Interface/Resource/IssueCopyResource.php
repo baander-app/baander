@@ -17,7 +17,7 @@ use OpenApi\Spec as OA;
         'path' => new OA\Schema(type: 'string', description: 'Below the folder of the library'),
         'size' => new OA\Schema(type: 'integer', format: 'int64', minimum: 0),
         'available' => new OA\Schema(type: 'boolean', description: 'Whether the last scan found the file'),
-        'hasText' => new OA\Schema(type: 'boolean'),
+        'hasText' => new OA\Schema(type: 'boolean', description: 'Whether the file has a text layer, words that the server recognized left aside'),
         'pageCount' => new OA\Schema(type: 'integer', nullable: true, minimum: 1),
     ],
     required: ['publicId', 'path', 'size', 'available', 'hasText', 'pageCount'],

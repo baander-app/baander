@@ -855,6 +855,13 @@ and has a text layer, gives the issue its pages.
 A page of an [issue](#issue) as a JPEG, drawn by the media worker when a reader first asks
 for it. Pages are drawn eight at a time and kept until the folder passes its limit.
 
+### Recognized page
+
+A page of an [issue copy](#issue-copy) that is only a picture in its file, and whose words
+the server has read from that picture with Tesseract. It can be searched and marked like a
+page with a text layer; some of its words are wrong or missing. A page with any words in
+the file is never recognized.
+
 ### Reading position
 
 The page a member last saw in an [issue](#issue), with the time of the report. Showing

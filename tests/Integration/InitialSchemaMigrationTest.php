@@ -142,10 +142,11 @@ final class InitialSchemaMigrationTest extends TestCase
                 'DoctrineMigrations\\Version20261230220000',
                 'DoctrineMigrations\\Version20261231000000',
                 'DoctrineMigrations\\Version20261231020000',
+                'DoctrineMigrations\\Version20261231110000',
             ],
             $this->connection->fetchFirstColumn('SELECT version FROM doctrine_migration_versions ORDER BY version'),
         );
-        self::assertSame(168, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
+        self::assertSame(169, (int) $this->connection->fetchOne("SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'doctrine_migration_versions'"));
         foreach ([
             'video_placements',
             'video_placement_episode',
@@ -267,6 +268,7 @@ final class InitialSchemaMigrationTest extends TestCase
             ['01a2a8b0-f1fd-76e0-9085-5aac45560934', '*/15 * * * *', 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand', [], null],
             ['01a2b2c8-ca1a-7ccc-8b48-78f70da56944', '0 5 * * *', 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand', [], '05:00:00'],
             ['01a2be9d-812d-7f2d-91f7-66e5385e0ce8', '15 * * * *', 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand', [], null],
+            ['01a2ce5c-6ad0-7c63-9b7e-3f0f5a9d2c41', '45 * * * *', 'App\\Reading\\Application\\Command\\RecognizePagesCommand', [], null],
         ];
         self::assertCount(count($expected), $jobs);
         foreach ($jobs as $index => $job) {
@@ -284,6 +286,7 @@ final class InitialSchemaMigrationTest extends TestCase
                 'App\\Radio\\Application\\Command\\SyncDueRadioCountriesCommand',
                 'App\\Auth\\Application\\Command\\AdministratorAction\\PurgeAdministratorActionsCommand',
                 'App\\Recommendation\\Application\\Command\\MeasureSongSoundsCommand',
+                'App\\Reading\\Application\\Command\\RecognizePagesCommand',
             ];
             if (!in_array($command, $ofALaterMigration, true)) {
                 self::assertSame($jobs[0]['created_at'], $job['created_at'], 'The jobs of the initial migration share one clock sample.');
@@ -299,6 +302,7 @@ final class InitialSchemaMigrationTest extends TestCase
                     '* * * * *' => [1, 0],
                     '0 * * * *' => [60, 0],
                     '15 * * * *' => [60, 15],
+                    '45 * * * *' => [60, 45],
                     '*/15 * * * *' => [15, 0],
                     default => [10, 0],
                 };
@@ -313,9 +317,9 @@ final class InitialSchemaMigrationTest extends TestCase
         self::assertSame(count($expected), array_column($jobs, 'public_id') |> array_unique(...) |> count(...));
         self::assertSame(count($expected), array_column($jobs, 'revision') |> array_unique(...) |> count(...));
         self::assertSame(
-            3,
+            4,
             (int) $this->connection->fetchOne("SELECT count(*) FROM query_change_inbox WHERE family = 'admin-jobs'"),
-            'The initial migration seeds its jobs before it creates the triggers; the jobs of the three later migrations are captured.',
+            'The initial migration seeds its jobs before it creates the triggers; the jobs of the four later migrations are captured.',
         );
         self::assertSame('O', $this->connection->fetchOne("SELECT tgenabled FROM pg_trigger WHERE tgrelid = 'scheduled_jobs'::regclass AND tgname = 'query_capture_insert'"));
     }

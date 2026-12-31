@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Fixtures\Pdf;
 
+use InvalidArgumentException;
+
 /**
  * Writes small PDF documents as strings, one text per page. The catalog stands last, so a reader
  * that rebuilds a broken cross-reference table cannot open the start of a file alone.
@@ -45,6 +47,20 @@ final class SamplePdf
         $content = array_map(static fn (array $word): string => vsprintf('%.3F %.3F %.3F rg ', $word[3]) . self::text($word[0], $word[1], $word[2], 20), $words);
 
         return self::write([implode("\n", $content)], $pageEntries, null);
+    }
+
+    /**
+     * Such pages that hold nothing but a picture each, as a scanner makes them.
+     *
+     * @param non-empty-list<string> $jpegs in color
+     */
+    public static function scanned(array $jpegs): string
+    {
+        return self::write(array_map(static function (string $jpeg): string {
+            [$width, $height] = getimagesizefromstring($jpeg) ?: throw new InvalidArgumentException('The picture is no JPEG.');
+
+            return "q 595 0 0 842 0 0 cm\nBI /W {$width} /H {$height} /CS /RGB /BPC 8 /F /DCT ID {$jpeg}\nEI Q";
+        }, $jpegs), '', null);
     }
 
     /**

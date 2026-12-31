@@ -141,6 +141,7 @@ Application console commands run inside `web`. The control and execution worker 
 | [app:reading:issue:separate](app-reading-issue-separate.md) | Make a file of an issue an issue of its own |
 | [app:reading:list](app-reading-list.md) | List publications, the issues of one, or the files of one issue |
 | [app:reading:publication:rename](app-reading-publication-rename.md) | Rename a publication for good |
+| [app:reading:recognize](app-reading-recognize.md) | Have the workers recognize the words of scanned pages, and show how many issues wait |
 | [app:reading:review](app-reading-review.md) | List PDF files that cannot be read, or whose name does not say which issue they hold |
 | [app:song:delete](app-song-delete.md) | Delete a song, optionally with its audio file |
 | [app:song:update](app-song-update.md) | Change a song's metadata, or lock and unlock its fields |

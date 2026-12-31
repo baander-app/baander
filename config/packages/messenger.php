@@ -26,6 +26,7 @@ use App\Notification\Application\DTO\SendPushCommand;
 use App\Notification\Application\DTO\SendPushToSubscriptionCommand;
 use App\Notification\Application\DTO\SendWebhookCommand;
 use App\Radio\Application\Command\SyncCountryStationsCommand;
+use App\Reading\Application\Message\RecognizePagesMessage;
 use App\Recommendation\Application\Command\ExecuteRecommendationJobCommand;
 use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Scheduler\Application\Command\ExecuteScheduledOccurrenceCommand;
@@ -170,6 +171,11 @@ return static function (ContainerConfigurator $container): void {
             'default' => true,
         ],
         MeasureSongSoundsMessage::class => [
+            'transport' => 'async',
+            'resource_class' => 'cpu',
+            'default' => true,
+        ],
+        RecognizePagesMessage::class => [
             'transport' => 'async',
             'resource_class' => 'cpu',
             'default' => true,

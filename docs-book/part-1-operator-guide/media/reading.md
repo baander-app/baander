@@ -78,7 +78,7 @@ A member can mark a passage in yellow, green, blue or pink, write a note to it, 
 
 A press on a highlight opens the same bar, to change its color or note or to remove it. A removed highlight can be brought back while the notice about it shows. Highlights stand among the bookmarks, beside the pages and on the page **Bookmarks**, which finds them by the words of the passage and of the note. What holds for bookmarks above holds for them too: they are the member's own, belong to the page and not to the file, and are never written into the PDF.
 
-A highlight has at most 4,000 characters, and a member at most 2,000 bookmarks and highlights in one issue. A page without a text layer has no words to select.
+A highlight has at most 4,000 characters, and a member at most 2,000 bookmarks and highlights in one issue. A page that is only a picture has words to select once the server has [recognized](#scanned-pages) them.
 
 Marks that another program has written into a PDF do not show in the reader. The downloaded original has them.
 
@@ -92,9 +92,22 @@ The field on the page **Reading** searches the pages themselves. It lists each p
 - **Phrases:** words in quotation marks are found only where they stand next to each other, so `"rød grød"` does not find a page that has the two words apart. Each of them has to match as a whole. The end of a line between them does not matter.
 - **Spellings:** `ø` counts as `oe`, `å` as `aa`, `ä` as `ae` and so on, as in titles.
 - **Long lists:** the best 50 pages are listed. Another word narrows the search.
-- **Issues without text:** a scanned PDF without a text layer holds only pictures of words, and its pages are never found. The reader says so for such an issue.
+- **Scanned pages:** a page that is only a picture is found once the server has [recognized](#scanned-pages) its words. Until then the reader says that no words of such an issue can be searched so far.
 
 Members find only issues of libraries they can open.
+
+## Scanned pages
+
+Some PDF files hold only a picture of each page, and some have single pages of that kind. Bånder reads the words of such pages with [Tesseract](https://github.com/tesseract-ocr/tesseract) and keeps them in its database, so that they can be searched, selected and highlighted like others. The file stays as it is. This needs no action: it starts after an import, looks for pages without text every hour, and works through the issues from the newest to the oldest.
+
+- **Languages:** Danish, English, German, Norwegian and Swedish.
+- **Accuracy:** on 47 magazine pages whose text is known, it found nine of ten words, and 96 percent of what it found was right. A search can therefore miss a word, or show a line with an odd one. Large letters over photos, and words that stand on their side or upside down, are read badly or not at all.
+- **Load:** the server reads one page at a time, on one processor core and at the lowest priority. On a desktop computer a page took five seconds on average, and up to 18. A hundred scanned issues of 100 pages take most of a day. An import or another background job waits for one page at most.
+- **Pages with text:** a page that has any words in the file keeps them and is not read again.
+
+A page that takes longer than two minutes, or more memory than Bånder allows, is tried on three days and then left as it is. A server that cannot open PDF files safely recognizes nothing; see [Files that cannot be read](#files-that-cannot-be-read).
+
+To switch it off, turn off **Recognize text on scanned pages** in the admin settings, or set `reading.recognize_text` with [app:settings:set](../commands/app-settings.md). Words that were recognized before stay. [app:reading:recognize](../commands/app-reading-recognize.md) shows how many issues wait, and starts a round also while the setting is off.
 
 ## Corrections
 

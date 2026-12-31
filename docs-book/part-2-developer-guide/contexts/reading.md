@@ -43,7 +43,7 @@ A file that is gone keeps its copy, issue, positions and marks; member reads lea
 
 ## The best copy
 
-[`IssueCopyResolver`](../../../src/Reading/Infrastructure/Doctrine/Query/IssueCopyResolver.php) picks the copy that gives an issue its pages: one whose file is there, then a readable one, then one with a text layer, then the larger file, then the older row. The lists, the page pictures and the original file all use its choice.
+[`IssueCopyResolver`](../../../src/Reading/Infrastructure/Doctrine/Query/IssueCopyResolver.php) picks the copy that gives an issue its pages: one whose file is there, then a readable one, then one with a text layer of its own, then the larger file, then the older row. The lists, the page pictures and the original file all use its choice.
 
 ## Search
 
@@ -79,7 +79,20 @@ On 5,980 generated pages of 700 words, a search took 2 to 17 ms, and 26 ms for a
 - A word that the end of a line divides stays two words with a box each. The first loses its hyphen and says that it continues. The hyphen stays between numbers and in names, where both sides differ in case, and nothing continues before a conjunction, as in *nord- og sydsjællandske*.
 - With `q`, the words that a search finds carry the number of their find. A phrase and a divided word are one find. When the page lacks a term, nothing on it is a find, because the search does not answer the page either.
 
-A page without stored text answers an empty list without a look at the file. In 55 magazines that was every seventh page.
+A page without stored text answers an empty list without a look at the file. In 55 magazines that was every seventh page before their words were recognized.
+
+### Recognized pages
+
+A page without text in its file gets the words that Transcode [recognizes](transcode.md#recognized-words) on its picture. They stand in the page's row of `issue_page_texts`: the `text`, which both searches read as they read any other, and the `words` with their boxes, which are null for a text from the file. `IssuePages::words()` answers from them without a job for the media worker. [`RecognizedText`](../../../src/Reading/Domain/ValueObject/RecognizedText.php) makes the text of the words as `PageWords` reads them, so that a search and the marks on the page agree about divided words.
+
+[`RecognizePagesTurnHandler`](../../../src/Reading/Application/MessageHandler/RecognizePagesTurnHandler.php) works through the waiting pages in a round of turns on the `async` transport, a page in each. The smallest deployments have one consumer, and other messages come between two turns. [`WorkRounds`](../../../src/Shared/Application/Service/WorkRounds.php) keeps one round at a time. An import that filed a file starts one, and so do the hourly job **Recognize scanned pages** and `app:reading:recognize`. While `reading.recognize_text` is off, only the last of them works.
+
+- **What waits:** [`PageRecognitionStore`](../../../src/Reading/Infrastructure/Doctrine/PageRecognitionStore.php) looks for the first page without a row in `issue_page_texts` behind the last page it looked at, in the best copy of the newest issue that has one. `issue_copy_recognitions` holds that page number for each copy. A turn looks into the issue of the turn before it first, because the newest issue is found by comparing all of them. A page of photos moves it on without leaving a text, so it is looked at once.
+- **Failures:** a damaged page counts as looked at. A page that runs out of time or memory, or on whose picture Tesseract fails, lets its copy wait a day and is passed over after three attempts, because the server may have been busy or broken. A fault of the server lets the copy wait a day too. Five of these in a row end the round. A file that is away or has changed waits a day and does not count, so that a folder that is not mounted holds up no other library. A server that cannot confine Tesseract ends it at once and records nothing.
+- **Changed files:** [`PageRecognition`](../../../src/Reading/Application/Service/PageRecognition.php) reads a page by the path of its file, where another file can stand by then. It compares size and modification time with the last scan before and after, and stores the words only while the file index and the copy still name the same contents for the path.
+- **The copy:** `has_text` speaks of the file alone, because a text layer has to win the choice of the [best copy](#the-best-copy). `has_recognized_text` is set with the first recognized word. The `hasText` of an issue is true for either, and as the column is captured for live updates, an open reader learns of it. Later pages send nothing; a client asks again for a page that had no words.
+
+The write takes the library's lock, the row of the file index and then the copy `FOR NO KEY UPDATE`, as an import does. `PublicationRepository::replaceText()` removes recognized words, the page number and the flag together with the text of the former contents. `PageRecognitionRaceTest` lets an import replace the file while words of it are about to be stored.
 
 ## Reading Positions
 

@@ -95,8 +95,8 @@ both paths, quality settings and execution capacity.
 Give a library a folder of PDF magazines. Bånder sorts the files into titles and issues
 by their names, and two copies of one issue appear as one. Read them page by page in the
 web app or the desktop app, on a wide window two pages side by side, and search the words
-on their pages. An issue opens at the page where you stopped, on whichever device you go
-on. The [reading guide](docs-book/part-1-operator-guide/media/reading.md) lists the file
+on their pages, scanned pages included. An issue opens at the page where you stopped, on
+whichever device you go on. The [reading guide](docs-book/part-1-operator-guide/media/reading.md) lists the file
 names it understands.
 
 ### Listen to audiobooks

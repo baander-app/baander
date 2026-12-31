@@ -61,6 +61,10 @@ class IssueCopyEntity
     #[ORM\Column(type: 'boolean')]
     private bool $hasText;
 
+    /** Whether words were recognized on a page without text. PageRecognitionStore sets it; `hasText` speaks of the file alone. */
+    #[ORM\Column(type: 'boolean', options: ['default' => false])]
+    private bool $hasRecognizedText = false;
+
     #[ORM\Column(type: 'boolean')]
     private bool $fullyRead;
 

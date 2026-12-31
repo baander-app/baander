@@ -8,13 +8,13 @@ use App\Recommendation\Application\Command\GenerateRecommendationsCommand;
 use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Recommendation\Application\Port\SongSoundStoreInterface;
 use App\Recommendation\Application\Service\SongSoundMeter;
-use App\Recommendation\Application\Service\SoundMeasuringRound;
 use App\Recommendation\Application\Settings\RecommendationSettingDefinitions;
 use App\Recommendation\Domain\Sound\SoundMeasure;
 use App\Shared\Application\Actor;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Application\Service\WorkRounds;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -29,6 +29,9 @@ use Throwable;
  */
 final readonly class MeasureSongSoundsTurnHandler
 {
+    /** Names the rounds; one runs at a time. */
+    public const string WORK = 'recommendation.sound_measuring';
+
     private const int TURN_SECONDS = 20;
     private const int SONGS_PER_PAGE = 20;
 
@@ -41,7 +44,7 @@ final readonly class MeasureSongSoundsTurnHandler
     public function __construct(
         private SongSoundStoreInterface $sounds,
         private SongSoundMeter $meter,
-        private SoundMeasuringRound $rounds,
+        private WorkRounds $rounds,
         private SystemSettingsPortInterface $settings,
         private JobCancellationCheckpointInterface $cancellation,
         private MessageBusInterface $bus,
@@ -53,12 +56,12 @@ final readonly class MeasureSongSoundsTurnHandler
     #[AsMessageHandler(fromTransport: 'async', sign: true)]
     public function __invoke(MeasureSongSoundsMessage $message): void
     {
-        $round = $message->round ?? $this->rounds->start();
-        if ($round === null || !$this->rounds->hold($round)) {
+        $round = $message->round ?? $this->rounds->start(self::WORK);
+        if ($round === null || !$this->rounds->hold(self::WORK, $round)) {
             return;
         }
         if ($message->automatic && $this->settings->get(RecommendationSettingDefinitions::AUTO_GENERATE) !== true) {
-            $this->rounds->end($round);
+            $this->rounds->end(self::WORK, $round);
 
             return;
         }
@@ -66,7 +69,7 @@ final readonly class MeasureSongSoundsTurnHandler
         try {
             $next = $this->turn(new MeasureSongSoundsMessage($message->automatic, $round, $message->after, $message->measured, $message->failures));
         } catch (JobCancelledException $cancelled) {
-            $this->rounds->end($round);
+            $this->rounds->end(self::WORK, $round);
 
             throw $cancelled;
         }
@@ -76,7 +79,7 @@ final readonly class MeasureSongSoundsTurnHandler
             return;
         }
 
-        $this->rounds->end($round);
+        $this->rounds->end(self::WORK, $round);
         if ($next->measured > 0) {
             $this->bus->dispatch(new GenerateRecommendationsCommand(
                 GenerateRecommendationsCommand::MODE_INCREMENTAL,

@@ -101,7 +101,7 @@ final readonly class ReadingSearchController
         path: '/api/reading/search',
         operationId: 'readingSearch',
         summary: 'Find words on the pages of all issues',
-        description: 'A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.',
+        description: 'A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.',
         parameters: [
             new OA\Parameter(name: 'q', in: 'query', description: 'The words', schema: new OA\Schema(type: 'string', maxLength: IssueTextSearch::MAX_QUERY_LENGTH)),
         ],

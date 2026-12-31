@@ -11,12 +11,12 @@ use App\Recommendation\Application\Message\MeasureSongSoundsMessage;
 use App\Recommendation\Application\MessageHandler\MeasureSongSoundsTurnHandler;
 use App\Recommendation\Application\Port\SongSoundStoreInterface;
 use App\Recommendation\Application\Service\SongSoundMeter;
-use App\Recommendation\Application\Service\SoundMeasuringRound;
 use App\Recommendation\Domain\Sound\SoundMeasure;
 use App\Shared\Application\Actor;
 use App\Shared\Application\JobCancelledException;
 use App\Shared\Application\Port\JobCancellationCheckpointInterface;
 use App\Shared\Application\Port\SystemSettingsPortInterface;
+use App\Shared\Application\Service\WorkRounds;
 use App\Shared\Domain\Model\Uuid;
 use App\Transcode\Application\Port\Sound\SoundPicture;
 use App\Transcode\Application\Port\Sound\SoundPictureException;
@@ -48,12 +48,12 @@ final class MeasureSongSoundsTurnHandlerTest extends TestCase
     private bool $automaticOn = true;
     private int $secondsPerSong = 1;
     private ?string $cancelledAt = null;
-    private SoundMeasuringRound $rounds;
+    private WorkRounds $rounds;
     private MockClock $clock;
 
     protected function setUp(): void
     {
-        $this->rounds = new SoundMeasuringRound(new ArrayAdapter());
+        $this->rounds = new WorkRounds(new ArrayAdapter());
         $this->clock = new MockClock();
     }
 
@@ -64,7 +64,7 @@ final class MeasureSongSoundsTurnHandlerTest extends TestCase
         self::assertSame(['a', 'b'], array_keys($this->kept));
         self::assertCount(SoundMeasure::COUNT, $this->kept['a'] ?? []);
         self::assertEquals([new GenerateRecommendationsCommand('incremental', automatic: true, actor: Actor::SYSTEM, startsMeasuring: false)], $this->sent);
-        self::assertNotNull($this->rounds->start());
+        self::assertNotNull($this->rounds->start(MeasureSongSoundsTurnHandler::WORK));
     }
 
     public function testARoundThatAnAdministratorStartedGoesOnWhileAutomaticRecommendationsAreOff(): void
@@ -148,7 +148,7 @@ final class MeasureSongSoundsTurnHandlerTest extends TestCase
 
     public function testASecondRoundDoesNotRunBesideTheFirst(): void
     {
-        $first = $this->rounds->start();
+        $first = $this->rounds->start(MeasureSongSoundsTurnHandler::WORK);
 
         $this->handler(['a'])(new MeasureSongSoundsMessage(automatic: true));
         self::assertSame([], $this->drawn);
@@ -159,7 +159,7 @@ final class MeasureSongSoundsTurnHandlerTest extends TestCase
 
     public function testATurnOfAReplacedRoundMeasuresNothing(): void
     {
-        $this->rounds->start();
+        $this->rounds->start(MeasureSongSoundsTurnHandler::WORK);
 
         $this->handler(['a'])(new MeasureSongSoundsMessage(automatic: true, round: Uuid::v7()->toString(), after: 'x'));
 
@@ -179,7 +179,7 @@ final class MeasureSongSoundsTurnHandlerTest extends TestCase
         }
 
         self::assertSame([], $this->sent);
-        self::assertNotNull($this->rounds->start());
+        self::assertNotNull($this->rounds->start(MeasureSongSoundsTurnHandler::WORK));
     }
 
     /** @param list<string> $songs in the order of their IDs */

@@ -9436,6 +9436,7 @@ export interface IssueCopyResource {
   size: number;
   /** Whether the last scan found the file */
   available: boolean;
+  /** Whether the file has a text layer, words that the server recognized left aside */
   hasText: boolean;
   /**
      * @minimum 1
@@ -9451,7 +9452,7 @@ export type IssueDetailResource = IssueSummaryResource & ({
      * @items.maxItems 2
      */
   pageSizes: number[][];
-  /** Whether any page has a text layer */
+  /** Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open */
   hasText: boolean;
   /** Whether the member may save the original file */
   canDownload: boolean;
@@ -53376,7 +53377,7 @@ export const getReadingIssuePageWordsUrl = (publicId: string,
 }
 
 /**
- * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.
  * @summary Get the words of a page with their places
  * @param publicId Issue public ID
  * @param page Page number, from 1
@@ -53433,7 +53434,7 @@ export type ReadingIssuePageWordsQueryError = ErrorType<ApiError>
 
 
 /**
- * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.
  * @summary Get the words of a page with their places
  * @param publicId Issue public ID
  * @param page Page number, from 1
@@ -53451,7 +53452,7 @@ export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readi
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
 /**
- * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.
  * @summary Get the words of a page with their places
  * @param publicId Issue public ID
  * @param page Page number, from 1
@@ -53469,7 +53470,7 @@ export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
 /**
- * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.
  * @summary Get the words of a page with their places
  * @param publicId Issue public ID
  * @param page Page number, from 1
@@ -53481,7 +53482,7 @@ export function useReadingIssuePageWords<TData = Awaited<ReturnType<typeof readi
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssuePageWords>>, TError> }
 /**
- * The first reader of a page waits while the server reads the words of the pages around it. A page without a text layer has none. When the page does not hold everything that is searched, nothing on it is a find.
+ * The first reader of a page waits while the server reads the words of the pages around it. A page that is only a picture has the words that the server recognized on it, and none before. When the page does not hold everything that is searched, nothing on it is a find.
  * @summary Get the words of a page with their places
  * @param publicId Issue public ID
  * @param page Page number, from 1
@@ -55744,7 +55745,7 @@ export const getReadingSearchUrl = (params?: ReadingSearchParams,) => {
 }
 
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.
  * @summary Find words on the pages of all issues
  */
 export const readingSearch = async (params?: ReadingSearchParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingSearch200> => {
@@ -55793,7 +55794,7 @@ export type ReadingSearchQueryError = ErrorType<ApiError>
 
 
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -55807,7 +55808,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -55821,7 +55822,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(
@@ -55829,7 +55830,7 @@ export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingSearch>>, TError> }
 /**
- * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. Issues without a text layer are never found.
+ * A page has to hold every word. A word of three or more letters also finds the longer words that begin with it, and `ø` counts as `oe`, `å` as `aa` and so on. Words in quotation marks are whole and found only where they stand next to each other as they are written. A page that is only a picture is found once the server has recognized its words.
  * @summary Find words on the pages of all issues
  */
 export function useReadingSearch<TData = Awaited<ReturnType<typeof readingSearch>>, TError = ErrorType<ApiError>>(

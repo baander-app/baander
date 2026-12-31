@@ -65,7 +65,7 @@ final class FixtureSchemaTest extends TestCase
         $before = $this->on(FixtureSchema::take('fixture_schema'))->fetchOne('SELECT clock_timestamp()');
         $after = $this->on(FixtureSchema::take('fixture_schema'));
 
-        self::assertSame([16, 0], $after->fetchNumeric('SELECT count(*), count(*) FILTER (WHERE created_at < ?) FROM scheduled_jobs', [$before]));
+        self::assertSame([17, 0], $after->fetchNumeric('SELECT count(*), count(*) FILTER (WHERE created_at < ?) FROM scheduled_jobs', [$before]));
     }
 
     /** @return iterable<string, array{string}> */

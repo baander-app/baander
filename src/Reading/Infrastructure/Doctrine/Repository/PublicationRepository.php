@@ -16,6 +16,7 @@ use App\Reading\Domain\ValueObject\CoverFingerprint;
 use App\Reading\Domain\ValueObject\IssueContents;
 use App\Reading\Domain\ValueObject\IssueDesignation;
 use App\Reading\Infrastructure\Doctrine\Entity\IssueCopyEntity;
+use App\Reading\Infrastructure\Doctrine\Entity\IssueCopyRecognitionEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\IssuePageTextEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\PublicationEntity;
 use App\Reading\Infrastructure\Doctrine\Entity\PublicationIssueEntity;
@@ -213,9 +214,13 @@ final readonly class PublicationRepository implements PublicationRepositoryInter
 
     public function replaceText(IssueCopy $copy, array $pages): void
     {
-        $this->entityManager->createQuery('DELETE FROM ' . IssuePageTextEntity::class . ' t WHERE t.copyId = :copy')
-            ->setParameter('copy', $copy->getId()->toString())
-            ->execute();
+        foreach ([
+            'DELETE FROM ' . IssuePageTextEntity::class . ' t WHERE t.copyId = :copy',
+            'DELETE FROM ' . IssueCopyRecognitionEntity::class . ' r WHERE r.copyId = :copy',
+            'UPDATE ' . IssueCopyEntity::class . ' c SET c.hasRecognizedText = false WHERE c.id = :copy AND c.hasRecognizedText = true',
+        ] as $former) {
+            $this->entityManager->createQuery($former)->setParameter('copy', $copy->getId()->toString())->execute();
+        }
         // SQL because the unit of work would insert the pages of an issue one statement each.
         $this->entityManager->getConnection()->executeStatement(
             <<<'SQL'

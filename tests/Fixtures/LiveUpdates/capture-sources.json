@@ -335,6 +335,13 @@
       "capture": "child-row-or-exempt"
     },
     {
+      "parent": "issue_copies",
+      "child": "issue_copy_recognitions",
+      "foreign_key": "copy_id",
+      "action": "CASCADE",
+      "capture": "child-row-or-exempt"
+    },
+    {
       "parent": "users",
       "child": "reading_positions",
       "foreign_key": "user_id",
@@ -3144,7 +3151,7 @@
       "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssueCopyEntity.php",
       "classification": "capture",
       "operations": ["INSERT", "UPDATE", "DELETE"],
-      "relevant_columns": ["id", "public_id", "issue_id", "library_id", "path", "relative_path", "hash", "size", "name_read", "condition", "page_count", "page_sizes", "has_text", "fully_read", "cover_fingerprint", "cover_image_id", "created_at"],
+      "relevant_columns": ["id", "public_id", "issue_id", "library_id", "path", "relative_path", "hash", "size", "name_read", "condition", "page_count", "page_sizes", "has_text", "fully_read", "cover_fingerprint", "cover_image_id", "created_at", "has_recognized_text"],
       "excluded_columns": ["updated_at"],
       "families": ["catalog"],
       "scope_routes": ["library"],
@@ -3155,7 +3162,13 @@
       "table": "issue_page_texts",
       "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssuePageTextEntity.php",
       "classification": "excluded",
-      "reason": "The text of a page changes only with its copy, whose row is captured."
+      "reason": "The text of a page changes with its copy, whose row is captured, or once when its words are recognized. The first words of a copy change its row; a client asks again for a page without words."
+    },
+    {
+      "table": "issue_copy_recognitions",
+      "mapping": "src/Reading/Infrastructure/Doctrine/Entity/IssueCopyRecognitionEntity.php",
+      "classification": "excluded",
+      "reason": "How far the recognition is, which no client reads."
     },
     {
       "table": "reading_positions",

@@ -19,7 +19,7 @@ use OpenApi\Spec as OA;
                     description: 'Width and height of each page in points; empty unless the issue is readable',
                     items: new OA\Schema(type: 'array', minItems: 2, maxItems: 2, items: new OA\Schema(type: 'number')),
                 ),
-                'hasText' => new OA\Schema(type: 'boolean', description: 'Whether any page has a text layer'),
+                'hasText' => new OA\Schema(type: 'boolean', description: 'Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open'),
                 'canDownload' => new OA\Schema(type: 'boolean', description: 'Whether the member may save the original file'),
                 'previous' => new OA\Schema(ref: IssueNeighbourResource::class, nullable: true, description: 'The older issue of the title; null for the oldest'),
                 'next' => new OA\Schema(ref: IssueNeighbourResource::class, nullable: true, description: 'The newer issue of the title; null for the newest'),
