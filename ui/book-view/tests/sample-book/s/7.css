@@ -1,0 +1,7 @@
+.chapter, h2 { break-before: page; break-before: column; }
+.chapter { border-top: 1px solid #999; padding-top: 1em; }
+.space { height: 4em; }
+.note { margin: 0.8em 10%; }
+.label { position: absolute; right: 84%; text-align: right; }
+.tall { display: inline-block; width: 90%; }
+td { padding: 0.5em; }

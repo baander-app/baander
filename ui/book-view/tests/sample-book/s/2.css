@@ -1,0 +1,3 @@
+html, body { height: 100%; margin: 0; padding: 0; }
+.plate { height: calc(100 * var(--book-height)); text-align: center; }
+.plate img { height: 100%; max-width: 100%; }

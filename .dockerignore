@@ -56,5 +56,6 @@ packages/baander-client-core/kotlin/build/
 # Keep local packages, patches, licenses and public web assets.
 ui/web/playwright-report/
 ui/web/test-results/
+ui/book-view/test-results/
 coverage/
 **/__pycache__/

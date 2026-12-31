@@ -1,0 +1,3 @@
+body { width: 600px; height: 800px; margin: 0; position: relative; overflow: hidden; background: #cfe3ee; }
+.scene { position: absolute; left: 0; top: 0; width: 600px; height: 800px; }
+.line { position: absolute; left: 60px; top: 620px; width: 480px; font-size: 1.75rem; line-height: 1.2; text-align: center; color: #14384a; }

@@ -971,6 +971,88 @@ A title has a direction. One that is read from right to left turns the reader ro
 - A paper changes no layout and loads no picture again. Skeletons, the reason of a failed page, the sign of a
   bookmark and what lies on the words are not part of the picture and keep their colors.
 
+#### Books
+
+A book opens in the same reader, in the design of its publisher. Its text flows into the room that the window gives,
+so a page has no number, and the number of pages changes with the size of the text. Everything above holds for a book
+as well, except where this section says something else.
+
+- **Page:** a plain sheet in the color of the publisher, white where the book sets none. A line of text is at most 38
+  times as wide as its type is high, and the sheet stands in the middle of a wider window. Two sheets stand side by
+  side from 900px on. A section begins on a new sheet, at the left one of two; the other stays empty where the last
+  one ends. A section that is one picture, such as the cover, has the whole sheet for it. Pages without words are
+  passed over. "The cover alone" and "Shift pairs" are not there.
+- **Where one is:** the lower bar shows the chapter, the share of the book that is read, and the minutes that are left
+  in the chapter: "The Road North", "38 %", "12 minutes left in this chapter". The share is that of the last word in
+  sight, so the last page shows 100 %.
+- **Slider:** it covers the whole book in shares. While it moves, a label at its thumb names the chapter and the share,
+  and the pages follow when it is let go. The page field is not there. Home and End lead to the first and the last page.
+- **Names of places:** a bookmark, a highlight, a find and the way back are named by chapter and share: "The Road
+  North, 38 %", "Back to The Road North, 38 %". A place before the first chapter has the share alone. A screen reader
+  gets the same name at a turn.
+- **Scrolling:** the third choice beside one page and two. The text runs on without pages, and the next section follows
+  below a space of two margins. Arrows move by a quarter of the window, and Page keys, Space and the turn buttons by
+  85 % of it. The place is the first line that is wholly in sight.
+- **Failure:** a section on its way is a blank sheet. One that fails says so in the middle of the reader, with Retry.
+
+The panel has the tabs Contents, Bookmarks and Search.
+
+- **Contents** lists the chapters, each level 16px further in, down to the fourth. The chapter in sight has the
+  `selected` fill, and the list opens with it in the middle. A heading that leads nowhere is muted and takes no press.
+- **Bookmarks** shows chapter and share above each note or passage. **Search** shows them above the line of a find,
+  and says how many finds the book has.
+
+Bookmarks stand at words and not at pages.
+
+- A new bookmark stands at the first character in sight. Its ribbon hangs on the page that shows this character,
+  whatever the size of the text, and is away when the character is out of sight.
+- The button and the key `B` say what they do: "Bookmark this page" sets one, and "Remove the bookmark" takes all
+  bookmarks in sight away. Undo brings all of them back.
+
+Words are selected as in a magazine, with these differences.
+
+- A passage lies in one section. It can go on over a page break and over both pages. The word cursor of the keyboard
+  turns the page at its end and takes the selection along.
+- Copied text has the words as the book has them, without the reading aids above Japanese characters.
+- In vertical text the line of a highlight stands at the right of the words, and the arrow keys move the cursor the
+  way they point.
+
+Links keep the look that the publisher gives them.
+
+- A press on a link goes ahead of a highlight below it. Enter on a link under the word cursor presses it.
+- A link inside of the book is a jump, with the way back.
+- A note opens in a panel on `card` beside its number, 12px away and at most 360px wide. It has the text in the role
+  `body` and the button "Go to the note". It is as high as its text, up to half of the reader, and scrolls beyond
+  that. Below 768px it is a sheet from below. Escape, a press elsewhere and a turn close it, and the focus returns to
+  where it was.
+- A link to the web asks first: "Open baander.app in the browser?", with the whole address below, and the buttons Open
+  and Cancel.
+
+The menu View has other choices for a book. They count for all books, for the account on that device.
+
+| Choice | Values |
+|---|---|
+| Pages | Two where they fit, One page, Two pages, Scroll |
+| Text size | 70, 80, 90, 100, 110, 125, 150, 175, 200, 250 and 300 %, also with the keys `+`, `-` and `0`. 100 % is 18px where the publisher keeps the browser's size |
+| Margins | Narrow, Normal, Wide |
+| Lines | As printed, Wide, Wider |
+| Simple text | off or on |
+| Paper | as for magazines |
+
+- A choice keeps the first word in sight in sight.
+- "Simple text" leaves out the fonts and colors of the publisher: Geist and the fonts that follow it, black on white,
+  with links underlined. Sizes, bold and italic words, pictures and tables stay.
+- The inverted paper turns the page and leaves pictures alone, on a white ground where they are transparent. A picture
+  that stands in a line of text, such as a letter or a sign, turns with the text. Warm and Dimmed take in the pictures.
+- There is no zoom.
+
+Books of right-to-left languages follow "Right to left". Vertical text shows one page at a time in every window and
+changes at once, without a movement.
+
+A book with a fixed layout shows whole pages, scaled to the window, in the pairs that it names. A page that names no
+side follows the rule for magazines: the first one alone, then two and two. The choices for text, margins and lines
+are away, and the inverted paper leaves the whole page as printed, because it is one picture.
+
 ---
 
 ## Phone, tablet and TV apps

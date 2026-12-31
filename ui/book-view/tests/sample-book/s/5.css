@@ -1,0 +1,4 @@
+html { writing-mode: vertical-rl; }
+body { font-family: serif; margin: 1em; }
+h1 { font-size: 1.5rem; margin: 0 1em 0 2em; }
+p { margin: 0; text-indent: 1em; line-height: 1.9; }

@@ -1,0 +1,18 @@
+@font-face { font-family: "Book Face"; src: url("../r/1.woff2") format("woff2"); font-weight: 100 900; }
+html { color: #1d1a16; }
+body { font-family: "Book Face", serif; margin: 5% 8%; background-color: #fffdf6; }
+h1 { font-size: 1.75rem; line-height: 1.25; text-align: center; color: #7a2e1d; margin: 3em 0 1.5em; }
+h2 { font-size: 1.25rem; text-align: center; margin: 2em 0 1em; }
+p { margin: 0; text-indent: 1.25em; text-align: justify; font-size: 0.9375rem; line-height: 1.5; }
+p.first { text-indent: 0; }
+p.first span.initial { float: left; font-size: 3.2em; line-height: 0.85; padding-right: 0.08em; color: #7a2e1d; }
+p.star { text-align: center; text-indent: 0; margin: 1em 0; }
+p.star img { height: 1em; }
+figure { margin: 1.5em 0; text-align: center; break-inside: avoid; }
+figure img { width: 80%; }
+figcaption { font-style: italic; font-size: 0.8125rem; }
+table { border-collapse: collapse; margin: 1.5em auto; }
+td, th { border: 1px solid #b9a98d; padding: 0.25rem 0.625rem; font-size: 0.875rem; }
+a { color: #2b5d8a; }
+sup { font-size: 0.7em; line-height: 0; }
+aside { border-top: 1px solid #b9a98d; margin-top: 2em; font-size: 0.8125rem; }

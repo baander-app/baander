@@ -106,9 +106,9 @@ php scripts/check-js-dependencies.php --advisories-only --format json
 
 Local mode is the default and makes no requests. The
 [JavaScript policy](../../../packages/baander-dev-dependencies/resources/javascript-dependencies.json)
-classifies nine manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
-`ui/shared`, `ui/design-tokens`, and `tests/e2e`): web, player, site and shared own
-independent Yarn locks; `tests/e2e` owns an npm lock. The DPoP and
+classifies ten manifests inside its `scopeDirectories` (`ui/web`, `ui/site`,
+`ui/shared`, `ui/book-view`, `ui/design-tokens`, and `tests/e2e`): web, player, site,
+shared and the book view own independent Yarn locks; `tests/e2e` owns an npm lock. The DPoP and
 BlurHash library manifests have no independent installs, and design tokens use Node
 builtins. `ui/site/tools/not-installed` is an empty stand-in for `@vercel/cli-support`,
 the form of the Vercel CLI for systems without its native binary. Linux, macOS and

@@ -4,6 +4,7 @@
         "ui/web",
         "ui/site",
         "ui/shared",
+        "ui/book-view",
         "ui/design-tokens",
         "tests/e2e"
     ],
@@ -32,6 +33,11 @@
             "manager": "yarn",
             "lock": "ui/shared/yarn.lock"
         },
+        "ui/book-view/package.json": {
+            "kind": "locked",
+            "manager": "yarn",
+            "lock": "ui/book-view/yarn.lock"
+        },
         "tests/e2e/package.json": {
             "kind": "locked",
             "manager": "npm",
@@ -55,6 +61,7 @@
             "projects": [
                 "ui/web/package.json",
                 "ui/shared/package.json",
+                "ui/book-view/package.json",
                 "ui/shared/dpop/package.json",
                 "ui/shared/blurhash/package.json"
             ],
@@ -67,7 +74,8 @@
         },
         {
             "projects": [
-                "ui/web/package.json"
+                "ui/web/package.json",
+                "ui/book-view/package.json"
             ],
             "package": "@types/node",
             "declared": [

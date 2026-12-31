@@ -626,11 +626,12 @@
                 "exclusions": ["ui/qt/**", "ui/android/**"]
             },
             {
-                "summary": "the web, shared and token checks, with the repository files their tests read",
+                "summary": "the web, shared, book view and token checks, with the repository files their tests read",
                 "jobs": ["frontend-quality"],
                 "claims": [
                     "ui/web/**",
                     "ui/shared/**",
+                    "ui/book-view/**",
                     "ui/design-tokens/**",
                     "openapi.json",
                     "public/**",
@@ -638,6 +639,7 @@
                     "scripts/build-wasm.ts",
                     "scripts/ci-package-store.php",
                     "src/Party/Application/Exception/PartyRefusal.php",
+                    "tests/Fixtures/Books/**",
                     "tests/Fixtures/Equalizer/**",
                     "tests/Fixtures/LiveUpdates/**",
                     "tests/browser/**"

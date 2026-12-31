@@ -7,6 +7,7 @@ codec. Use the focused guides for other browser checks:
 - [Web audio testing](web-audio-testing.md): audio graph, spectrum and Equalizer calibration.
 - [Authentication and typography harnesses](browser-harnesses.md): isolated transport and font checks.
 - [Web store debugging](web-store-debugging.md): store isolation, tracing and historical captures.
+- [The engine for books](../development/book-view.md#tests): places, turning, selection and layout of EPUB books.
 
 ## Frontend Testing
 

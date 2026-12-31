@@ -3218,6 +3218,14 @@ jobs:
                     yarn install --immutable
                     yarn typecheck
                     yarn test
+            -   name: Book view checks
+                working-directory: ui/book-view
+                run: |
+                    yarn install --immutable
+                    yarn typecheck
+                    yarn lint
+                    yarn test
+                    yarn build:check
             -   name: DSP regeneration script
                 run: node --test packages/dsp/tests/build-wasm.test.ts
             -   name: Embedded player checks
@@ -3249,6 +3257,12 @@ jobs:
             -   name: The magazine reader in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:reading
+            -   name: The pages and the reader of books in Chromium, Firefox and WebKit
+                working-directory: ui/web
+                run: yarn test:books
+            -   name: The book view in Chromium, Firefox and WebKit
+                working-directory: ui/book-view
+                run: yarn test:browser
             -   name: The audiobook and podcast pages in Chromium, Firefox and WebKit
                 working-directory: ui/web
                 run: yarn test:audiobooks

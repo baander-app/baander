@@ -489,7 +489,7 @@ otherwise the container reports "Permission denied".
 The application publisher in `.github/workflows/ci.yaml` requires backend quality,
 frontend quality, DSP qualification and every Registry qualification job (release
 and sanitize builds, containers, threads, fuzzing and static analysis). Frontend
-qualification runs the design-token checks, the `ui/shared` checks, the desktop and
+qualification runs the design-token checks, the `ui/shared` and `ui/book-view` checks, the desktop and
 embedded player checks, web checks that run the unit tests with coverage,
 `yarn test:browser-auth` (Chromium and WebKit), `yarn test:audio-graph` (Chromium,
 Firefox and WebKit), `yarn test:store-debug` (Chromium) and `yarn test:typography`
