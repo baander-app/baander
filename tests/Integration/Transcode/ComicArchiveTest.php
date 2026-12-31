@@ -202,7 +202,18 @@ final class ComicArchiveTest extends TestCase
         self::assertLessThanOrEqual(8_000_000, $cover[0] * $cover[1]);
         self::assertGreaterThan(7_900_000, $cover[0] * $cover[1]);
         self::assertSame(DocumentOutcome::Done, $outcome);
-        self::assertSame([1512, 26458], $drawn[1]['size']);
+        self::assertSame([1216, 21282], $drawn[1]['size']);
+    }
+
+    /** White paper below the page takes twice the memory. */
+    public function testATallStripWithTransparentPlacesIsDrawnSmaller(): void
+    {
+        SampleComic::zip($path = $this->folder . '/a.cbz', ['1.png' => $this->encoded('strip.png', 'png', '1600x28000', 'rgba'), '2.png' => $this->encoded('page.png', 'png', '2000x3000', 'rgba')]);
+
+        [$outcome, $drawn] = $this->draw($path, [1, 2], 1600);
+
+        self::assertSame(DocumentOutcome::Done, $outcome);
+        self::assertSame([[782, 13684], [1600, 2400]], array_column($drawn, 'size'));
     }
 
     public function testAPhotoOfAPageStandsUpright(): void
@@ -308,10 +319,10 @@ final class ComicArchiveTest extends TestCase
     }
 
     /** A red page in a format that PHP does not write. */
-    private function encoded(string $name, string $codec, string $size = '300x450'): string
+    private function encoded(string $name, string $codec, string $size = '300x450', ?string $pixels = null): string
     {
         $file = $this->folder . '/' . $name;
-        exec('ffmpeg -v error -f lavfi -i color=0xC80000:s=' . $size . ' -frames:v 1 -c:v ' . $codec . ' -f image2 -update 1 ' . escapeshellarg($file) . ' 2>&1', $output, $code);
+        exec('ffmpeg -v error -f lavfi -i color=0xC80000:s=' . $size . ' -frames:v 1 -c:v ' . $codec . ($pixels === null ? '' : ' -pix_fmt ' . $pixels) . ' -f image2 -update 1 ' . escapeshellarg($file) . ' 2>&1', $output, $code);
         self::assertSame(0, $code, implode("\n", $output));
 
         return (string) file_get_contents($file);

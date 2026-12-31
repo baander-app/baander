@@ -36,8 +36,14 @@ final readonly class ComicArchive implements ComicArchivePortInterface
     /** The caller stores a size for each. */
     private const int MAX_PAGES = 10_000;
 
-    /** FFmpeg's JPEG encoder draws a page of 40 million pixels within the launcher's memory limit, and none of 45. */
-    private const int PICTURE_PIXELS = 40_000_000;
+    /**
+     * What FFmpeg may need for a page. The launcher allows it 512 MiB, and a page that needs 498 on one machine
+     * went past that on another.
+     */
+    private const int DRAWING_BYTES = 440 * 1024 ** 2;
+
+    /** What it needs before the first pixel. This and the bytes for each pixel are measured, with pictures of 8 to 40 million. */
+    private const int PROGRAM_BYTES = 65 * 1024 ** 2;
 
     /** GD decodes a cover in the caller's heap at four bytes a pixel, beside what the import holds. */
     private const int COVER_PIXELS = 8_000_000;
@@ -115,7 +121,7 @@ final readonly class ComicArchive implements ComicArchivePortInterface
     #[\Override]
     public function draw(string $path, array $pages, int $width, string $directory, callable $follow): ?DocumentOutcome
     {
-        return $this->drawAll($path, $pages, $width, self::PICTURE_PIXELS, $directory, $follow);
+        return $this->drawAll($path, $pages, $width, PHP_INT_MAX, $directory, $follow);
     }
 
     /**
@@ -337,7 +343,7 @@ final readonly class ComicArchive implements ComicArchivePortInterface
             return false;
         }
         [$ownWidth, $ownHeight] = [$image->size->width, $image->size->height];
-        $scale = min(1.0, $width / $ownWidth, self::MAX_SIDE / $ownHeight, sqrt($pixels / ($ownWidth * $ownHeight)));
+        $scale = min(1.0, $width / $ownWidth, self::MAX_SIDE / $ownHeight, sqrt(min($pixels, self::affordablePixels($image)) / ($ownWidth * $ownHeight)));
         [$across, $down] = array_map(static fn(float $side): int => max(1, (int) round($side * $scale)), [$ownWidth, $ownHeight]);
         $scaled = ($image->turn === null ? '' : $image->turn . ',') . "scale={$across}:{$down}:flags=area";
         $result = ConfinedProgram::run($file, $scratch, [
@@ -356,6 +362,15 @@ final readonly class ComicArchive implements ComicArchivePortInterface
         }
 
         return $isDrawn;
+    }
+
+    /** How large a picture FFmpeg can draw beside the decoded page, and a turned copy of that. */
+    private static function affordablePixels(PageImage $image): float
+    {
+        [$decoded, $drawn] = $image->format->isOpaque() ? [3, 10] : [4, 20];
+        $source = $image->size->width * $image->size->height * $decoded * ($image->turn === null ? 1 : 2);
+
+        return max(1_000_000, (self::DRAWING_BYTES - self::PROGRAM_BYTES - $source) / $drawn);
     }
 
     /**
