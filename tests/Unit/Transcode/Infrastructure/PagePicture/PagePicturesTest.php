@@ -11,7 +11,7 @@ use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
 use App\Transcode\Infrastructure\PagePicture\PagePictures;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
@@ -214,9 +214,9 @@ final class PagePicturesTest extends TestCase
         return new PagePictures($this->files, $this->batches, $database, $waitSeconds, $lookSeconds);
     }
 
-    private static function source(): PagePictureSource
+    private static function source(): DocumentSource
     {
-        return new PagePictureSource('/media/a.pdf', self::KEY, 1000, 1_798_500_000);
+        return new DocumentSource('/media/a.pdf', self::KEY, 1000, 1_798_500_000);
     }
 
     private function page(int $page): string

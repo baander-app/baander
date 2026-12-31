@@ -17,7 +17,7 @@ use App\Tests\Fixtures\Transcode\PageReadersKernel;
 use App\Transcode\Application\DTO\MediaWorkerIdentity;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use Swoole\Coroutine;
@@ -42,7 +42,7 @@ $batches = $container->get('worker.media.page_batches');
 if (!$files instanceof PagePictureFiles || !$batches instanceof PagePictureBatchesInterface) {
     throw new LogicException('The kernel does not expose the services of the test.');
 }
-$batch = static fn (int $page): PagePictureBatch => PagePictureBatch::around(new PagePictureSource('/media/sample.pdf', $key, 1, 1), PAGES, $page, 1600);
+$batch = static fn (int $page): PagePictureBatch => PagePictureBatch::around(new DocumentSource('/media/sample.pdf', $key, 1, 1), PAGES, $page, 1600);
 
 Coroutine\run(static function () use ($requests, $files, $batches, $batch, $issue): void {
     $requests->warmUp('/api/auth/me', '/api/reading/issues/' . $issue . '/pages/' . (PAGES + 1));

@@ -23,7 +23,7 @@ use App\Tests\Functional\TestCase;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
 use App\Transcode\Application\Port\Document\PageWordsInterface;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
@@ -91,7 +91,7 @@ final class IssuePageTest extends TestCase
     {
         $sources = [];
         $pictures = $this->pagesOfTheWorker();
-        $pictures->method('page')->willReturnCallback(static function (PagePictureSource $source) use (&$sources): never {
+        $pictures->method('page')->willReturnCallback(static function (DocumentSource $source) use (&$sources): never {
             $sources[] = $source;
             throw new PagePictureBusyException();
         });
@@ -105,8 +105,8 @@ final class IssuePageTest extends TestCase
         $this->authenticatedRequest('GET', '/api/reading/issues/' . $sameHash->getPublicId()->toString() . '/pages/1', $this->member);
 
         self::assertEquals([
-            new PagePictureSource($this->folder . '/' . self::FILE, $keys[0], 4321, 1_798_600_000),
-            new PagePictureSource($this->folder . '-other/' . self::FILE, $keys[1], 4321, 1_798_600_000),
+            new DocumentSource($this->folder . '/' . self::FILE, $keys[0], 4321, 1_798_600_000),
+            new DocumentSource($this->folder . '-other/' . self::FILE, $keys[1], 4321, 1_798_600_000),
         ], $sources);
         self::assertNotSame($keys[0], $keys[1], 'A file of one library with the hash of a file in another has pictures of its own.');
     }
@@ -327,7 +327,7 @@ final class IssuePageTest extends TestCase
         $files = self::getContainer()->get(PagePictureFiles::class);
         $file = $files->scratch('test') . '/words';
         PageWordsFile::write($file, $words);
-        $files->publish(PagePictureBatch::around(new PagePictureSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, null), $page, $file);
+        $files->publish(PagePictureBatch::around(new DocumentSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, null), $page, $file);
     }
 
     private function draw(int $page, int $width, string $picture): void
@@ -335,7 +335,7 @@ final class IssuePageTest extends TestCase
         $files = self::getContainer()->get(PagePictureFiles::class);
         $file = $files->scratch('test') . '/picture.jpg';
         file_put_contents($file, $picture);
-        $files->publish(PagePictureBatch::around(new PagePictureSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, $width), $page, $file);
+        $files->publish(PagePictureBatch::around(new DocumentSource('/media/a.pdf', $this->key, 1000, 1_798_500_000), 12, $page, $width), $page, $file);
     }
 
     private function libraryWithFile(string $folder): Library

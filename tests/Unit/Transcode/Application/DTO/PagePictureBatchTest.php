@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Transcode\Application\DTO;
 
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -61,7 +61,7 @@ final class PagePictureBatchTest extends TestCase
         yield 'the words of pages' => [null, 'words', [[1, 50], [51, 100]]];
     }
 
-    /** @param array<string, PagePictureSource|int|null> $change */
+    /** @param array<string, DocumentSource|int|null> $change */
     #[DataProvider('impossible')]
     public function testABatchThatCannotBeDrawnIsRefused(array $change): void
     {
@@ -70,7 +70,7 @@ final class PagePictureBatchTest extends TestCase
         new PagePictureBatch(...[...['source' => self::source(), 'width' => 1600, 'firstPage' => 9, 'lastPage' => 16, 'requestedPage' => 9], ...$change]);
     }
 
-    /** @return iterable<string, array{array<string, PagePictureSource|int|null>}> */
+    /** @return iterable<string, array{array<string, DocumentSource|int|null>}> */
     public static function impossible(): iterable
     {
         yield 'a width that is not offered' => [['width' => 1601]];
@@ -83,8 +83,8 @@ final class PagePictureBatchTest extends TestCase
         yield 'a requested page outside' => [['requestedPage' => 17]];
     }
 
-    private static function source(string $path = '/media/a.pdf', string $key = self::KEY): PagePictureSource
+    private static function source(string $path = '/media/a.pdf', string $key = self::KEY): DocumentSource
     {
-        return new PagePictureSource($path, $key, 1000, 1_798_500_000);
+        return new DocumentSource($path, $key, 1000, 1_798_500_000);
     }
 }

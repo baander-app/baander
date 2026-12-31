@@ -10,7 +10,7 @@ use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PageWordsInterface;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\Doctrine\PooledDatabase;
@@ -39,13 +39,13 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
     }
 
     #[\Override]
-    public function page(PagePictureSource $source, int $pageCount, int $page, int $width): string
+    public function page(DocumentSource $source, int $pageCount, int $page, int $width): string
     {
         return $this->result($source, $pageCount, $page, $width);
     }
 
     #[\Override]
-    public function words(PagePictureSource $source, int $pageCount, int $page): array
+    public function words(DocumentSource $source, int $pageCount, int $page): array
     {
         $file = $this->result($source, $pageCount, $page, null);
 
@@ -53,7 +53,7 @@ final readonly class PagePictures implements PagePicturesInterface, PageWordsInt
         return PageWordsFile::read($file) ?? throw new PagePictureBusyException();
     }
 
-    private function result(PagePictureSource $source, int $pageCount, int $page, ?int $width): string
+    private function result(DocumentSource $source, int $pageCount, int $page, ?int $width): string
     {
         if ($page < 1 || $page > $pageCount) {
             throw new InvalidArgumentException('The file has no such page.');

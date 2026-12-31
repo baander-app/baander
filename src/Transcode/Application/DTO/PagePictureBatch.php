@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Transcode\Application\DTO;
 
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Attribute\Exclude;
 
@@ -32,7 +32,7 @@ final readonly class PagePictureBatch
      * @param int|null $requestedPage the page a reader waits for, done first; null while nobody waits
      */
     public function __construct(
-        public PagePictureSource $source,
+        public DocumentSource $source,
         public ?int $width,
         public int $firstPage,
         public int $lastPage,
@@ -50,7 +50,7 @@ final readonly class PagePictureBatch
     }
 
     /** The batch that holds a page which a reader waits for. */
-    public static function around(PagePictureSource $source, int $pageCount, int $page, ?int $width): self
+    public static function around(DocumentSource $source, int $pageCount, int $page, ?int $width): self
     {
         $first = $page - ($page - 1) % self::pagesAt($width);
 

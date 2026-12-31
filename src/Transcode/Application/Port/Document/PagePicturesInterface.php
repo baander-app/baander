@@ -24,5 +24,5 @@ interface PagePicturesInterface
      * @throws PagePictureFailedException when the page could not be drawn; the next call tries again
      * @throws PagePictureBusyException   when the page was not drawn in time; it stays in the queue
      */
-    public function page(PagePictureSource $source, int $pageCount, int $page, int $width): string;
+    public function page(DocumentSource $source, int $pageCount, int $page, int $width): string;
 }

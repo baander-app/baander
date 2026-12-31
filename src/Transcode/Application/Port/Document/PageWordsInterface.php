@@ -24,5 +24,5 @@ interface PageWordsInterface
      * @throws PagePictureFailedException when the words could not be read; the next call tries again
      * @throws PagePictureBusyException   when they were not read in time; the page stays in the queue
      */
-    public function words(PagePictureSource $source, int $pageCount, int $page): array;
+    public function words(DocumentSource $source, int $pageCount, int $page): array;
 }

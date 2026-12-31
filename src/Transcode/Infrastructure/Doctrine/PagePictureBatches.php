@@ -10,7 +10,7 @@ use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\Attribute\AsAlias;
@@ -199,7 +199,7 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     {
         return new PagePictureWork(
             new PagePictureBatch(
-                source: new PagePictureSource($row['source_path'], $row['source_key'], $row['source_size'], $row['source_modified_at']),
+                source: new DocumentSource($row['source_path'], $row['source_key'], $row['source_size'], $row['source_modified_at']),
                 width: $row['width'],
                 firstPage: $row['first_page'],
                 lastPage: $row['last_page'],

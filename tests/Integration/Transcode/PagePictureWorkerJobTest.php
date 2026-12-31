@@ -11,7 +11,7 @@ use App\Tests\Integration\MediaRuntimePersistenceHarness;
 use App\Tests\Support\NativeExecutionFixture;
 use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -137,12 +137,12 @@ final class PagePictureWorkerJobTest extends TestCase
         self::assertFalse($this->files->holds($batch, 1));
     }
 
-    private function pdf(string $document): PagePictureSource
+    private function pdf(string $document): DocumentSource
     {
         $path = $this->root . '/issue.pdf';
         file_put_contents($path, $document);
 
-        return new PagePictureSource($path, '0123456789abcdef', strlen($document), (int) filemtime($path));
+        return new DocumentSource($path, '0123456789abcdef', strlen($document), (int) filemtime($path));
     }
 
     /**

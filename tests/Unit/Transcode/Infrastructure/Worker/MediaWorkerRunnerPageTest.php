@@ -13,7 +13,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\TranscodeRuntimeSnapshot;
 use App\Transcode\Application\Port\AudioRenditionRuntimePort;
 use App\Transcode\Application\Port\DiscMenuSessionStoreInterface;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\TranscodeExecutionOwnershipPort;
 use App\Transcode\Domain\ValueObject\AudioProfile;
 use App\Transcode\Infrastructure\Worker\MediaWorkerAuthorityInterface;
@@ -121,9 +121,9 @@ final class MediaWorkerRunnerPageTest extends TestCase
         self::assertSame(1, $this->pages->cleanups);
     }
 
-    private static function source(): PagePictureSource
+    private static function source(): DocumentSource
     {
-        return new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000);
+        return new DocumentSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000);
     }
 
     /** @param list<TranscodeRuntimeSnapshot> $videos */

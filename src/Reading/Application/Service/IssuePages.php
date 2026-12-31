@@ -24,7 +24,7 @@ use App\Shared\Domain\Model\PublicId;
 use App\Shared\Domain\ValueObject\LibraryReadScope;
 use App\Transcode\Application\Port\Document\PagePictureBusyException;
 use App\Transcode\Application\Port\Document\PagePictureFailedException;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PagePicturesInterface;
 use App\Transcode\Application\Port\Document\PageWordsInterface;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
@@ -141,11 +141,11 @@ final readonly class IssuePages
      * give a file the hash of a file in another, and no library may show pictures of another one's file.
      * The number at the end goes up when pages are drawn differently, so that no stored picture is shown.
      */
-    private function source(ResolvedIssueCopy $copy, PublicId $issue): PagePictureSource
+    private function source(ResolvedIssueCopy $copy, PublicId $issue): DocumentSource
     {
         $key = substr(hash('sha256', $copy->libraryId->toString() . ':' . $copy->hash . ':2'), 0, 16);
 
-        return new PagePictureSource($this->path($copy, $issue), $key, $copy->size, $copy->modifiedAt);
+        return new DocumentSource($this->path($copy, $issue), $key, $copy->size, $copy->modifiedAt);
     }
 
     private function path(ResolvedIssueCopy $copy, PublicId $issue): string

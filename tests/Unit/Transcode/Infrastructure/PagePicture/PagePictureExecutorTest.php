@@ -11,7 +11,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\PagePicture\PagePictureExecutor;
 use App\Transcode\Infrastructure\PagePicture\PageWordsFile;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -298,12 +298,12 @@ final class PagePictureExecutorTest extends TestCase
 
     private static function batch(?int $requested, string $path = '/media/a.pdf'): PagePictureBatch
     {
-        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, 9, 16, $requested);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), 1600, 9, 16, $requested);
     }
 
     private static function words(?int $requested = null, string $path = '/media/a.pdf'): PagePictureBatch
     {
-        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), null, 1, 50, $requested);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', strlen('%PDF'), self::MODIFIED_AT), null, 1, 50, $requested);
     }
 
     private function writeScannedFile(): void

@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Transcode\Infrastructure\PagePicture;
 
 use App\Shared\Application\Port\SystemSettingsPortInterface;
 use App\Transcode\Application\DTO\PagePictureBatch;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Filesystem\Filesystem;
@@ -145,6 +145,6 @@ final class PagePictureFilesTest extends TestCase
 
     private static function batch(string $path = '/media/a.pdf', int $width = 1600): PagePictureBatch
     {
-        return new PagePictureBatch(new PagePictureSource($path, '0123456789abcdef', 1000, 1_798_500_000), $width, 9, 16, 9);
+        return new PagePictureBatch(new DocumentSource($path, '0123456789abcdef', 1000, 1_798_500_000), $width, 9, 16, 9);
     }
 }

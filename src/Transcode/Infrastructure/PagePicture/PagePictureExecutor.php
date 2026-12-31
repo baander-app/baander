@@ -10,7 +10,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\Port\Document\ComicArchivePortInterface;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Application\Port\Document\PdfDocumentPortInterface;
 use App\Transcode\Application\Port\PagePictureBatchesInterface;
 use App\Transcode\Infrastructure\Storage\PagePictureFiles;
@@ -134,7 +134,7 @@ final readonly class PagePictureExecutor
         return $this->comics->draw($batch->source->path, $missing, $batch->width, $this->files->scratch($batch->key()), $publish);
     }
 
-    private static function isComic(PagePictureSource $source): bool
+    private static function isComic(DocumentSource $source): bool
     {
         return DocumentFormat::ofHead((string) @file_get_contents($source->path, length: DocumentFormat::HEAD_BYTES)) === DocumentFormat::Archive;
     }
@@ -188,7 +188,7 @@ final readonly class PagePictureExecutor
     }
 
     /** The pictures get the name of the scanned content, so another content must not be drawn under it. */
-    private static function assertUnchanged(PagePictureSource $source): void
+    private static function assertUnchanged(DocumentSource $source): void
     {
         clearstatcache(true, $source->path);
         $file = @stat($source->path);

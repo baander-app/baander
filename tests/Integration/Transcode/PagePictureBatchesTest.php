@@ -9,7 +9,7 @@ use App\Transcode\Application\DTO\PagePictureBatch;
 use App\Transcode\Application\DTO\PagePictureClaim;
 use App\Transcode\Application\DTO\PagePictureWork;
 use App\Transcode\Application\Port\Document\DocumentOutcome;
-use App\Transcode\Application\Port\Document\PagePictureSource;
+use App\Transcode\Application\Port\Document\DocumentSource;
 use App\Transcode\Infrastructure\Doctrine\PagePictureBatches;
 use PHPUnit\Framework\TestCase;
 
@@ -74,11 +74,11 @@ final class PagePictureBatchesTest extends TestCase
 
     public function testAPageToReadIsClaimedBeforeTheOverviewThatWasAskedForEarlier(): void
     {
-        $overview = static fn (int $page): PagePictureBatch => PagePictureBatch::around(new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 200, $page, 240);
+        $overview = static fn (int $page): PagePictureBatch => PagePictureBatch::around(new DocumentSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 200, $page, 240);
         foreach ([1, 25, 49, 73] as $page) {
             $this->web->admit($overview($page));
         }
-        $words = PagePictureBatch::around(new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 200, 5, null);
+        $words = PagePictureBatch::around(new DocumentSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 200, 5, null);
         $this->web->admit(self::batch(9));
         $this->web->admit(self::batch(1, 5));
         $this->web->admit($words);
@@ -113,7 +113,7 @@ final class PagePictureBatchesTest extends TestCase
     public function testAQueuedBatchTakesOverTheFileAsTheLatestScanFoundIt(): void
     {
         $this->web->admit(self::batch(9, 12));
-        $moved = new PagePictureSource('/media/moved.pdf', '0123456789abcdef', 2000, 1_798_600_000);
+        $moved = new DocumentSource('/media/moved.pdf', '0123456789abcdef', 2000, 1_798_600_000);
 
         $this->web->admit(new PagePictureBatch($moved, 1600, 9, 16, null));
 
@@ -204,7 +204,7 @@ final class PagePictureBatchesTest extends TestCase
         $this->web->admit(self::batch(9, 14));
         self::assertTrue($this->web->watch($key)?->failed, 'An admission alone reopens nothing.');
 
-        $moved = new PagePictureBatch(new PagePictureSource('/media/moved.pdf', '0123456789abcdef', 2000, 1_798_600_000), 1600, 9, 16, 14);
+        $moved = new PagePictureBatch(new DocumentSource('/media/moved.pdf', '0123456789abcdef', 2000, 1_798_600_000), 1600, 9, 16, 14);
         $this->readerLeft(9, 3600);
         self::assertTrue($this->web->reopen($failed, $moved));
         $this->web->admit(self::batch(17, 17));
@@ -251,6 +251,6 @@ final class PagePictureBatchesTest extends TestCase
 
     private static function batch(int $first, ?int $requested = null): PagePictureBatch
     {
-        return new PagePictureBatch(new PagePictureSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 1600, $first, $first + 7, $requested);
+        return new PagePictureBatch(new DocumentSource('/media/a.pdf', '0123456789abcdef', 1000, 1_798_500_000), 1600, $first, $first + 7, $requested);
     }
 }
