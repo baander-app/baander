@@ -6,6 +6,27 @@
 
 namespace baander::desktop {
 
+namespace {
+
+/** A binding that Qt compiled ahead leaves an object inside of its value a script value, which QJsonValue does not read. */
+QVariant withoutScript(const QVariant &value)
+{
+    if (value.metaType() == QMetaType::fromType<QJSValue>()) return value.value<QJSValue>().toVariant();
+    if (value.metaType() == QMetaType::fromType<QVariantMap>()) {
+        QVariantMap members = value.toMap();
+        for (QVariant &member : members) member = withoutScript(member);
+        return members;
+    }
+    if (value.metaType() == QMetaType::fromType<QVariantList>()) {
+        QVariantList items = value.toList();
+        for (QVariant &item : items) item = withoutScript(item);
+        return items;
+    }
+    return value;
+}
+
+} // namespace
+
 QJSValue scriptOf(const QObject *object, const client::Json &json)
 {
     QJSEngine *engine = qmlEngine(object);
@@ -25,7 +46,7 @@ QString failureText(const client::Json &failure)
 
 client::Json parametersToCore(const QVariantMap &parameters)
 {
-    return core::mapToCore(parameters);
+    return core::mapToCore(withoutScript(parameters).toMap());
 }
 
 } // namespace baander::desktop
