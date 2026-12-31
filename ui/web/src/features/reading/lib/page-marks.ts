@@ -1,21 +1,6 @@
-import type { Highlight, HighlightColor, PageMark } from '../api/types'
+import { highlightName, type HighlightColor } from '@/features/reader/lib/marks'
+import type { Highlight, PageMark } from '../api/types'
 import type { Box } from '../components/reader/word-selection'
-
-/** The most characters that the server takes for a note. */
-export const MAX_NOTE_LENGTH = 2000
-
-export const HIGHLIGHT_COLORS: readonly HighlightColor[] = ['yellow', 'green', 'blue', 'pink']
-
-const HIGHLIGHT_NAMES: Record<HighlightColor, string> = {
-  yellow: 'Yellow highlight',
-  green: 'Green highlight',
-  blue: 'Blue highlight',
-  pink: 'Pink highlight',
-}
-
-export function highlightName(color: HighlightColor): string {
-  return HIGHLIGHT_NAMES[color]
-}
 
 /** Words of a page that a member marks. */
 export interface Passage {

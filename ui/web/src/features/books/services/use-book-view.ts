@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from 'react'
+import {
+  BookView,
+  type BookCommand,
+  type BookEvent,
+  type Look,
+  type Passage,
+  type Target,
+} from '../../../../../book-view/src/index.ts'
+import type { BookDetail, BookFind, BookMark } from '../api/types'
+import { isBookHighlight } from '../lib/book-marks'
+import { numberedSections } from '../lib/book-order'
+import type { BookLook } from '../stores/book-look-store'
+
+/** What 100 % is where the publisher keeps the browser's size, in CSS pixels. */
+const ORDINARY_SIZE = 18
+
+function engineLook({ pages, size, margins, lines, simple, paper }: Omit<BookLook, 'list'>, simpleFont: string): Look {
+  return {
+    flow: pages === 'scroll' ? 'scroll' : 'pages',
+    pages: pages === 'scroll' ? 'fitting' : pages,
+    size: ORDINARY_SIZE * size / 100,
+    margins,
+    lines,
+    paper,
+    simple,
+    simpleFont,
+  }
+}
+
+/** The fonts of the interface in the language of the element, which decides between the forms of Han characters. */
+function interfaceFonts(element: Element): string {
+  return getComputedStyle(element).getPropertyValue('--font-ui') || 'sans-serif'
+}
+
+function highlightsOf(marks: readonly BookMark[]) {
+  return marks.filter(isBookHighlight).map(({ publicId: id, section, start, end, color }) => ({ id, section, start, end, color }))
+}
+
+function passagesOf(finds: readonly BookFind[]): Passage[] {
+  return finds.flatMap(({ section, words }) => words.map(([start, end]) => ({ section, start, end })))
+}
+
+interface BookViewOptions {
+  /** The element that shows the book. */
+  stage: RefObject<HTMLElement | null>
+  book: BookDetail
+  /** The address of the prepared files. */
+  files: string
+  look: BookLook
+  marks: readonly BookMark[]
+  finds: readonly BookFind[]
+  /** The highlight whose bar is open. */
+  chosen: string | null
+  at: Target
+  onEvent: (event: BookEvent) => void
+}
+
+/** Shows the book with the engine for as long as the reader is open. A book with another text needs a new reader. */
+export function useBookView({ stage, book, files, look, marks, finds, chosen, at, onEvent }: BookViewOptions) {
+  const view = useRef<BookView | null>(null)
+  const send = useCallback((command: BookCommand) => view.current?.send(command), [])
+  const hear = useEffectEvent(onEvent)
+  const highlights = useMemo(() => highlightsOf(marks), [marks])
+  const open = useEffectEvent((element: HTMLElement) => {
+    const opened = new BookView(element, event => hear(event))
+    opened.send({
+      type: 'open',
+      files,
+      title: book.title,
+      language: book.language,
+      rightToLeft: book.rightToLeft,
+      sections: numberedSections(book),
+      chapters: book.chapters,
+      look: engineLook(look, interfaceFonts(element)),
+      marks: highlights,
+      at,
+    })
+
+    return opened
+  })
+
+  useEffect(() => {
+    if (!stage.current) return
+    const opened = open(stage.current)
+    view.current = opened
+
+    return () => {
+      opened.close()
+      view.current = null
+    }
+  }, [stage])
+
+  useEffect(() => send({ type: 'files', files }), [send, files])
+  // The list that the panel shows is a part of the choices, and no reason to lay the pages out again.
+  const { pages, size, margins, lines, simple, paper } = look
+  useEffect(() => {
+    if (!stage.current) return
+    const chosenLook = { pages, size, margins, lines, simple, paper }
+    send({ type: 'look', look: engineLook(chosenLook, interfaceFonts(stage.current)) })
+  }, [send, stage, pages, size, margins, lines, simple, paper])
+  useEffect(() => send({ type: 'marks', marks: highlights }), [send, highlights])
+  useEffect(() => send({ type: 'finds', finds: passagesOf(finds) }), [send, finds])
+  useEffect(() => send({ type: 'choose', mark: chosen }), [send, chosen])
+
+  return send
+}

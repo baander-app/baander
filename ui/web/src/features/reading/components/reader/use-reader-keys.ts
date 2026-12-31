@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
+import { isIn, isTaken, OPENS_OVER, TAKES_EVERY_KEY, TEXT_FIELD } from '@/features/reader/lib/key-owners'
 import { pressKey, READER_KEYS, type ReaderChange, type ReaderKey } from './reader-state'
 
 interface ReaderKeyActions {
@@ -14,29 +15,8 @@ interface ReaderKeyActions {
   onCopy: () => boolean
 }
 
-const TEXT_FIELD = 'input, textarea, select, [contenteditable="true"]'
-/** What fades out after it closed keeps the focus for a moment, but takes no key any more. */
-const OPENS_OVER = ['dialog', 'alertdialog', 'menu']
-  .map(role => `[role="${role}"]:not([data-state="closed"])`)
-  .join(', ')
-/** The sidebar and the context panel are asides; Escape closes them, not the issue. */
-const TAKES_EVERY_KEY = `aside, ${TEXT_FIELD}, ${OPENS_OVER}`
-const TAKES_ARROWS = '[role="toolbar"], [role="slider"], [role="tab"], [role="radio"], [role="combobox"], [role="listbox"], [role="option"]'
-
 function isReaderKey(key: string): key is ReaderKey {
   return (READER_KEYS as readonly string[]).includes(key)
-}
-
-function isIn(target: EventTarget | null, places: string): boolean {
-  return target instanceof Element && target.closest(places) !== null
-}
-
-/** Whether the focused control needs the key itself. */
-function isTaken(key: string, target: EventTarget | null): boolean {
-  if (isIn(target, TAKES_EVERY_KEY)) return true
-  if (key === ' ' || key === 'Enter') return isIn(target, 'button, a[href], summary, [role="switch"], [role="checkbox"]')
-
-  return /^(?:Arrow|Page|Home|End)/.test(key) && isIn(target, TAKES_ARROWS)
 }
 
 /**

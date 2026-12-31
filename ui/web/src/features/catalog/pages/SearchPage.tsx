@@ -64,14 +64,14 @@ const SCOPE_FIELDS: Record<string, string> = {
   movies: 'Search movies',
   podcasts: 'Search podcasts',
   audiobooks: 'Search audiobooks',
-  ebooks: 'Search titles and issues',
+  ebooks: 'Search titles, issues and books',
 }
 
 const SCOPE_INVITATIONS: Record<string, string> = {
   movies: 'Search movies, people, franchises, and your collections.',
   podcasts: 'Search podcast shows and episodes by title or author.',
   audiobooks: 'Search audiobooks by title, series, author or narrator.',
-  ebooks: 'Search magazines, newspapers and comics by title, and their issues by date, week, number or the name of a story.',
+  ebooks: 'Search magazines, newspapers and comics by title, their issues by date, week, number or the name of a story, and books by title, author or series.',
 }
 
 export function SearchPage() {

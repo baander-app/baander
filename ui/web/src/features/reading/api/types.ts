@@ -1,5 +1,5 @@
+import type { HighlightColor } from '@/features/reader/lib/marks'
 import type {
-  HighlightRequestColor,
   IssueCopyResource,
   IssueDesignationResource,
   IssueDetailResource,
@@ -26,7 +26,6 @@ export type Publication = PublicationResource
 export type ReadTogether = PublicationReadResource
 /** Another issue of the same title. */
 export type NeighbourIssue = IssueNeighbourResource
-export type HighlightColor = HighlightRequestColor
 /** The schema gives each box four numbers, which the generated type does not say. */
 export type PageMark = Omit<PageMarkResource, 'lines'> & { lines: Box[] | null }
 export type MarkInIssue = PageMark & Pick<MarkInIssueResource, 'issue'>

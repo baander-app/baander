@@ -1,0 +1,83 @@
+import { ReaderToolbar } from '@/features/reader/components/ReaderToolbar'
+import { ContentTextList } from '@/shared/typography'
+import { useDownloadBook } from '../../api/hooks'
+import type { BookDetail } from '../../api/types'
+import type { BookLook } from '../../stores/book-look-store'
+import type { BookTab } from './BookPanel'
+import { BookViewMenu } from './BookViewMenu'
+
+interface BookToolbarProps {
+  book: BookDetail
+  /** Whether a bookmark is on the pages in sight. */
+  bookmarked: boolean
+  look: BookLook
+  isFixed: boolean
+  full: boolean
+  panel: BookTab | null
+  /** Whether the download and full screen have to stand in the menu. */
+  short: boolean
+  onBack: () => void
+  onBookmark: () => void
+  onSwitchSearch: () => void
+  onSwitchLists: (byKey: boolean) => void
+  onChooseLook: (choice: Partial<BookLook>) => void
+  onSwitchFull: () => void
+  onFocusPages: () => void
+}
+
+export function BookToolbar({
+  book,
+  bookmarked,
+  look,
+  isFixed,
+  full,
+  panel,
+  short,
+  onBack,
+  onBookmark,
+  onSwitchSearch,
+  onSwitchLists,
+  onChooseLook,
+  onSwitchFull,
+  onFocusPages,
+}: BookToolbarProps) {
+  const download = useDownloadBook()
+  const { title, language, authors, canDownload } = book
+
+  return (
+    <ReaderToolbar
+      title={title}
+      language={language}
+      caption={authors.length > 0 && <ContentTextList names={authors} textRole="caption" />}
+      bookmark={{
+        label: bookmarked ? 'Remove the bookmark' : 'Bookmark this page',
+        on: bookmarked,
+        press: onBookmark,
+      }}
+      search={{ label: 'Search this book', on: panel === 'search', press: onSwitchSearch }}
+      lists={{
+        label: 'Contents and bookmarks',
+        on: panel === 'contents' || panel === 'bookmarks',
+        press: onSwitchLists,
+      }}
+      download={canDownload ? {
+        label: download.isPending ? 'Downloading the file…' : 'Download the file',
+        disabled: download.isPending,
+        run: () => download.mutate(book),
+      } : null}
+      full={full}
+      onSwitchFull={onSwitchFull}
+      onBack={onBack}
+      short={short}
+      renderMenu={entries => (
+        <BookViewMenu
+          look={look}
+          isFixed={isFixed}
+          entries={entries}
+          onChoose={onChooseLook}
+          onDone={onFocusPages}
+        />
+      )}
+    />
+  )
+}

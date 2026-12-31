@@ -2,15 +2,17 @@ import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { aBook } from '@/features/audiobooks/__tests__/fixtures'
+import { aBook as aPrintedBook } from '@/features/books/__tests__/fixtures'
 import { anEpisode, aShow } from '@/features/podcasts/__tests__/fixtures'
 import { aComic, anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { SpotlightOverlay } from '../SpotlightOverlay'
 
-const offered = vi.hoisted(() => ({ types: ['music', 'ebooks'] }))
+const offered = vi.hoisted(() => ({ types: ['music', 'ebooks'], reads: { issues: true, books: false } }))
 
 vi.mock('@/shared/api-client/axios-instance', () => ({ AXIOS_INSTANCE: { get: vi.fn() } }))
 vi.mock('../../hooks/use-offered-media-types', () => ({ useOfferedMediaTypes: () => offered.types }))
+vi.mock('@/features/reading/hooks/use-reading-kinds', () => ({ useReadingKinds: () => offered.reads }))
 vi.mock('@/shared/api-client/gen/endpoints', () => ({
   useGetAlbumIndex: () => ({ data: { data: [] } }),
   useGetArtistIndex: () => ({ data: { data: [] } }),
@@ -22,6 +24,7 @@ const get = vi.mocked(AXIOS_INSTANCE.get)
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   offered.types = ['music', 'ebooks']
+  offered.reads = { issues: true, books: false }
   get.mockImplementation(async url => ({
     data: pageOf<unknown>(url === '/api/reading/issues' ? [anIssueOf('2026-12-17')] : [aPublication()]),
   }))
@@ -64,6 +67,17 @@ it('shows the story of a comic that was found by it', async () => {
   await search('long night')
 
   expect(await screen.findByRole('option', { name: /^Sample Tales ?No\. 12, 2019 · The Long Night$/ })).toBeInTheDocument()
+})
+
+it('opens the page of a book, and asks for no issues of a member who has books alone', async () => {
+  offered.reads = { issues: false, books: true }
+  get.mockResolvedValue({ data: pageOf([aPrintedBook('lighthouse')]) })
+  const { router, search, user } = openSpotlight()
+  await search('fyr')
+  await user.click(await screen.findByRole('option', { name: /^Fyrmesteren ?Ghita Nørby$/ }))
+
+  expect(router.state.location.pathname).toBe('/reading/books/lighthouse')
+  expect(get.mock.calls.map(([url]) => url)).toEqual(['/api/books'])
 })
 
 it('opens a title from the keyboard', async () => {

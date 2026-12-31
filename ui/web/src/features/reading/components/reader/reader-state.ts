@@ -1,3 +1,5 @@
+import type { Area, Point, Size } from '@/features/reader/lib/geometry'
+import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '@/features/reader/lib/thresholds'
 import {
   FITTED,
   fittedSize,
@@ -8,10 +10,7 @@ import {
   zoomSheet,
   type PageFit,
   type PageView,
-  type Point,
-  type SheetPlace,
   type SheetRoom,
-  type Size,
 } from './page-geometry'
 import { pageAspect, pageShares, pageSpreads, type PageLayout, type PageSizes } from './page-spreads'
 import {
@@ -19,9 +18,6 @@ import {
   FLICK_SPEED,
   KEY_ZOOM,
   PAGE_STEP,
-  SIGHT_EDGE,
-  SIGN_INSET,
-  SIGN_WIDTH,
   TAP_ZOOM,
   TURN_SHARE,
   TWO_PAGES_FROM,
@@ -147,14 +143,14 @@ function seen(state: ReaderState, view: PageView): PageView {
  * Where a spread stands: the shown one, or with `step` the one before or after it. These two show the
  * edge next to the shown one, where a swipe goes on.
  */
-export function placeSpread(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1): SheetPlace {
+export function placeSpread(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1): Area {
   const view = step === 0 ? state.view : { ...state.view, across: fromLeft(state, step < 0 ? 1 : 0), down: 0 }
 
   return placeSheet(state.stage, fittedSpread(state, spread), view)
 }
 
 /** Where a page of a spread stands on the stage. */
-export function placePage(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1, page: number): SheetPlace {
+export function placePage(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1, page: number): Area {
   const sheet = placeSpread(state, spread, step)
   const shares = pageShares(state.pageSizes, spread)
   const index = spread.indexOf(page)
@@ -194,7 +190,7 @@ export function pageAt(state: ReaderState, point: Point): number | null {
 }
 
 /** Where a box on a shown page lies on the stage. */
-export function placeBox(state: ReaderState, page: number, [left, top, right, bottom]: Box): SheetPlace {
+export function placeBox(state: ReaderState, page: number, [left, top, right, bottom]: Box): Area {
   const place = placePage(state, spreadsAround(state).shown, 0, page)
 
   return {

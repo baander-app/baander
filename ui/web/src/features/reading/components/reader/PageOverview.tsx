@@ -2,11 +2,12 @@ import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } fr
 import { flushSync } from 'react-dom'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import styled from 'styled-components'
+import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
+import type { Size } from '@/features/reader/lib/geometry'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import type { SmallPictures } from '../../services/small-pictures'
 import { useSmallPicture, useSmallPictures } from '../../services/use-page-pictures'
-import { BookmarkSign } from './BookmarkSign'
 import {
   COLUMN_GAP,
   ENTRY_EDGE,
@@ -19,7 +20,6 @@ import {
   rowStart,
 } from './overview-grid'
 import { invertedPaper, PaperTint } from './page-paper'
-import type { Size } from './page-geometry'
 import type { PageSizes } from './page-spreads'
 import { sideOfNext } from './reader-state'
 

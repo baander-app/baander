@@ -1,0 +1,97 @@
+import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import {
+  onAccessTokenChange,
+  onPageDeparture,
+  prepareKeepaliveRequest,
+  sendKeepaliveRequest,
+  type PreparedKeepaliveRequest,
+} from '@/shared/api-client/keepalive-request'
+
+export const REPORT_AFTER_MS = 1000
+
+/** How long a signed report is kept before it is signed again: the server refuses a proof a minute old. */
+const RESIGN_AFTER_MS = 20_000
+
+type Report<Place> = Place & { observedAt: string }
+
+/**
+ * Reports the place a member stands at, once the pages rest. A report the server has not confirmed is
+ * sent again as the browser leaves, from a request signed ahead, because a proof cannot be signed while
+ * a page unloads. The server keeps the newest `observedAt`, so a report that arrives twice changes nothing.
+ */
+export class PositionReporter<Place extends object, Reading> {
+  private readonly path: string
+  private readonly onReported: (reading: Reading) => void
+  private pending: Report<Place> | null = null
+  private sending: Report<Place> | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private signed: { request: PreparedKeepaliveRequest; at: number } | null = null
+  private signing = 0
+  private readonly unsubscribe: () => void
+  private readonly unregister: () => void
+
+  /** @param path where the server takes the reports, which it answers with what it stored */
+  constructor(path: string, onReported: (reading: Reading) => void) {
+    this.path = path
+    this.onReported = onReported
+    this.unsubscribe = onAccessTokenChange(() => {
+      this.signed = null
+      if (this.pending) this.sign()
+    })
+    this.unregister = onPageDeparture(() => this.depart())
+  }
+
+  stand(place: Place): void {
+    this.pending = { ...place, observedAt: new Date().toISOString() }
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.report(), REPORT_AFTER_MS)
+    if (!this.signed || Date.now() - this.signed.at > RESIGN_AFTER_MS) this.sign()
+  }
+
+  /** Ends the reports. The application goes on, so the last one takes the usual way. */
+  close(): void {
+    clearTimeout(this.timer)
+    if (this.pending && this.pending !== this.sending) this.report()
+    this.unregister()
+    this.unsubscribe()
+    this.signing++
+  }
+
+  private report(): void {
+    const position = this.pending
+    if (!position) return
+    this.sending = position
+    AXIOS_INSTANCE.put<{ data: Reading }>(this.path, position)
+      .then(({ data: { data: reading } }) => {
+        if (this.pending !== position) return
+        this.pending = null
+        this.onReported(reading)
+      })
+      .catch((error: unknown) => {
+        // The next turn, or leaving, reports again.
+        console.warn('[Reader] The place could not be saved:', error instanceof Error ? error.message : error)
+      })
+      .finally(() => {
+        if (this.sending === position) this.sending = null
+      })
+  }
+
+  private depart(): void {
+    if (!this.pending || !this.signed) return
+    clearTimeout(this.timer)
+    sendKeepaliveRequest(this.signed.request, this.pending)
+    this.signed = null
+  }
+
+  private sign(): void {
+    const signing = ++this.signing
+    const at = Date.now()
+    prepareKeepaliveRequest('PUT', this.path)
+      .then(request => {
+        if (signing === this.signing) this.signed = request ? { request, at } : null
+      })
+      .catch((error: unknown) => {
+        console.warn('[Reader] The report on leaving could not be prepared:', error instanceof Error ? error.message : error)
+      })
+  }
+}

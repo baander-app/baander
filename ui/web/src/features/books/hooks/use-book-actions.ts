@@ -1,0 +1,48 @@
+import { useNavigate } from 'react-router-dom'
+import { useBookLove, useMarkBookRead } from '../api/hooks'
+import type { Book } from '../api/types'
+import { bookRoute, readBookRoute } from '../lib/book-routes'
+import { isBeingRead, isRead } from '../lib/book-state'
+
+export interface BookAction {
+  label: string
+  run: () => void
+  disabled?: boolean
+}
+
+export function readLabel({ reading }: Pick<Book, 'reading'>): string {
+  return isBeingRead(reading) ? 'Continue reading' : 'Start reading'
+}
+
+/** A book in progress can be marked both ways: as read, or as one that was not begun. */
+export function useReadMarkActions(book: Book): BookAction[] {
+  const mark = useMarkBookRead()
+  const read = isRead(book)
+  const action = (label: string, value: boolean): BookAction => ({
+    label,
+    disabled: mark.isPending,
+    run: () => mark.mutate({ bookId: book.publicId, read: value }),
+  })
+  if (book.state !== 'readable') return []
+
+  return [
+    ...(read ? [] : [action('Mark as read', true)]),
+    ...(read || book.reading.progress !== null ? [action('Mark as unread', false)] : []),
+  ]
+}
+
+/** The menu of a book. One that cannot be opened offers its page alone. */
+export function useBookActions(book: Book): BookAction[] {
+  const navigate = useNavigate()
+  const marks = useReadMarkActions(book)
+  const love = useBookLove(book)
+
+  return [
+    ...(book.state === 'readable'
+      ? [{ label: readLabel(book), run: () => navigate(readBookRoute(book.publicId)) }]
+      : []),
+    { label: 'About this book', run: () => navigate(bookRoute(book.publicId)) },
+    { label: love.label, run: love.toggle, disabled: love.disabled },
+    ...marks,
+  ]
+}

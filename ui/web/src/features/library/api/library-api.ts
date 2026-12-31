@@ -1,7 +1,7 @@
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { apiPath } from '@/shared/api-client/api-path'
 
-export const LIBRARY_TYPES = ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication'] as const
+export const LIBRARY_TYPES = ['music', 'podcast', 'audiobook', 'movie', 'tv_show', 'publication', 'book'] as const
 export type LibraryType = (typeof LIBRARY_TYPES)[number]
 
 export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
@@ -11,6 +11,7 @@ export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
   movie: 'Movie',
   tv_show: 'TV show',
   publication: 'Magazines, newspapers and comics',
+  book: 'Books',
 }
 
 export interface Library {

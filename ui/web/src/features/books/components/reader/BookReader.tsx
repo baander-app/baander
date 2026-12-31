@@ -1,0 +1,556 @@
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react'
+import { flushSync } from 'react-dom'
+import { toast } from 'sonner'
+import styled from 'styled-components'
+import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
+import { BackOffer } from '@/features/reader/components/BackOffer'
+import { HighlightBar } from '@/features/reader/components/HighlightBar'
+import { NoteDialog } from '@/features/reader/components/NoteDialog'
+import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
+import { ReaderControls } from '@/features/reader/components/ReaderControls'
+import { TurnButtons } from '@/features/reader/components/TurnButtons'
+import { WayRow } from '@/features/reader/components/way-on-styles'
+import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
+import { usePanel } from '@/features/reader/hooks/use-panel'
+import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
+import { useSize } from '@/features/reader/hooks/use-size'
+import { useSpoken } from '@/features/reader/hooks/use-spoken'
+import { copyText } from '@/features/reader/lib/copy-text'
+import type { Area } from '@/features/reader/lib/geometry'
+import {
+  BOOKMARKED_NOTICE,
+  COPY_NOTICE,
+  markRefusal,
+  NOT_HIGHLIGHTED,
+  noteLabel,
+} from '@/features/reader/lib/mark-notices'
+import type { HighlightColor } from '@/features/reader/lib/marks'
+import { COVERS_PAGES, TOOLBAR_ROOM } from '@/features/reader/lib/thresholds'
+import { Button } from '@/shared/components/ui/button'
+import { useMediaQuery } from '@/shared/hooks/use-media-query'
+import { textRole } from '@/shared/theme'
+import type { BookEvent, BookEventOf, Target } from '../../../../../../book-view/src/index.ts'
+import { useBookMarks } from '../../api/marks'
+import type { BookDetail, BookMark, BookPlace } from '../../api/types'
+import { useBookMarkActions } from '../../hooks/use-book-marks'
+import { isBookHighlight, placeName, type BookPassage, type NamedPlace } from '../../lib/book-marks'
+import { minutesLeft, namedPlace, orderOf } from '../../lib/book-order'
+import { outsideAddress, type OutsideAddress } from '../../lib/outside-address'
+import { holds, NOTHING_SEEN, readingState } from '../../lib/reading-state'
+import { useBookFinds } from '../../services/use-book-finds'
+import { useBookPosition } from '../../services/use-book-position'
+import { useBookView } from '../../services/use-book-view'
+import { DEFAULT_LOOK, nextSize, useBookLook, type BookLook } from '../../stores/book-look-store'
+import { BookPanel } from './BookPanel'
+import { BookPlaceBar } from './BookPlaceBar'
+import { BookRibbons } from './BookRibbons'
+import { BookToolbar } from './BookToolbar'
+import { NotePanel, type BookNote } from './NotePanel'
+import { OutsideLinkDialog } from './OutsideLinkDialog'
+import { useBookKeys } from './use-book-keys'
+import { useLostSections } from './use-lost-sections'
+
+/** The most characters of a highlight that the server takes. */
+const MAX_PASSAGE_LENGTH = 4000
+
+/** Below this width of the pages the lower bar has the slider above the words, in px. */
+const ONE_ROW_FROM = 720
+
+const BookFrame = styled(Reader)`
+  &[data-narrow] { --lower-bar: calc(4.25rem + 1px); }
+`
+
+/** The layers of the engine stay below the controls. */
+const Stage = styled.div`
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  outline: none;
+
+  /* While the bars are there the ring tells the pages from them. The rest of the time there is nothing else. */
+  &:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    outline: 2px solid var(--color-ring);
+    outline-offset: -2px;
+    pointer-events: none;
+  }
+
+  [data-rested] &::after { display: none; }
+`
+
+const Failure = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  pointer-events: none;
+
+  > * { pointer-events: auto; }
+`
+
+const Reason = styled.p`
+  ${textRole('body')}
+  margin: 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-card);
+  color: var(--color-destructive);
+`
+
+type Selected = NonNullable<BookEventOf<'selection'>['selected']>
+
+/** What the open note belongs to. For words that are not highlighted yet it makes the highlight. */
+type Noted =
+  | { kind: 'mark'; mark: BookMark }
+  | { kind: 'words'; passage: BookPassage; at: NamedPlace }
+
+/** What is marked now: selected words, or a highlight that was pressed. */
+interface Marked {
+  text: string
+  box: Area
+  mark: BookMark | null
+}
+
+interface BookReaderProps {
+  book: BookDetail
+  /** The address of the prepared files. */
+  files: string
+  /** Asks for the address again, for one that has run out. */
+  askForFiles: () => Promise<unknown>
+  /** Null to open where the member stopped. */
+  asked: BookPlace | null
+  /** Whether the list of the finds is open from the start. */
+  listsFinds: boolean
+  /** The words whose finds are marked on the pages. */
+  searched: string
+  onSearch: (words: string) => void
+  full: boolean
+  onSwitchFull: (full: boolean) => void
+  /** The member read on from where the book opened. */
+  onTurn: () => void
+  onLeave: () => void
+}
+
+export function BookReader({
+  book,
+  files,
+  askForFiles,
+  asked,
+  listsFinds,
+  searched,
+  onSearch,
+  full,
+  onSwitchFull,
+  onTurn,
+  onLeave,
+}: BookReaderProps) {
+  const { publicId: bookId, title, language, rightToLeft } = book
+  const stage = useRef<HTMLDivElement>(null)
+  const panelElement = useRef<HTMLElement>(null)
+  const barButtons = useRef<HTMLDivElement>(null)
+  const stageSize = useSize(stage)
+  const order = useMemo(() => orderOf(book), [book])
+  const { look, chooseLook } = useBookLook()
+  const [{ sight, jumps, hasTurned, stoodAt }, read] = useReducer(readingState, NOTHING_SEEN)
+  const { hidden, wake, hide, onControlFocus } = useRestingControls()
+  const [selected, setSelected] = useState<Selected | null>(null)
+  const [pressed, setPressed] = useState<{ markId: string; box: Area } | null>(null)
+  const [note, setNote] = useState<BookNote | null>(null)
+  const [outside, setOutside] = useState<OutsideAddress | null>(null)
+  const [noted, setNoted] = useState<Noted | null>(null)
+  const { spoken, speak } = useSpoken()
+  const coversPages = useMediaQuery(COVERS_PAGES)
+  const marks = useBookMarks(bookId)
+  const actions = useBookMarkActions(bookId)
+  const found = useBookFinds(bookId, searched)
+
+  const send = useBookView({
+    stage,
+    book,
+    files,
+    look,
+    marks: marks.marks,
+    finds: found.finds,
+    chosen: pressed?.markId ?? null,
+    at: asked ?? book.reading.place ?? 'start',
+    onEvent: event => hear(event),
+  })
+  const focusPages = useCallback(() => send({ type: 'focus' }), [send])
+  const go = (to: Target) => send({ type: 'go', to })
+  const lost = useLostSections(askForFiles, () => send({ type: 'retry' }))
+  const panel = usePanel<BookLook['list']>({
+    element: panelElement,
+    opensAt: listsFinds ? 'search' : null,
+    lastList: look.list,
+    keepList: list => chooseLook({ list }),
+    coversPages,
+    focusPages,
+  })
+
+  useBookPosition(bookId, stoodAt)
+  const turned = useEffectEvent(onTurn)
+  useEffect(() => { if (hasTurned) turned() }, [hasTurned])
+  const isAtEnd = sight?.share.end === 1
+  useEffect(() => { if (isAtEnd) wake() }, [isAtEnd, wake])
+  const isNarrow = stageSize.width < ONE_ROW_FROM
+  useNoticeRoom(isNarrow ? '8rem' : undefined)
+  // The notice offers a note, which only the open reader can take.
+  useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
+  useEffect(() => focusPages(), [focusPages])
+
+  const isShown = (place: BookPlace) => sight?.pages.some(page => holds(page, place)) ?? false
+  const inSight = marks.marks.filter(({ kind, section, start }) => (
+    kind === 'bookmark' && isShown({ section, character: start })
+  ))
+  const findsInSight = found.finds.filter(({ section, words }) => (
+    words.some(([character]) => isShown({ section, character }))
+  )).length
+  const shown = sight && namedPlace(order, sight.start)
+  /** The share is that of the last word in sight, as the lower bar has it. */
+  const shownName = sight && shown ? placeName({ ...shown, progress: sight.share.end }) : ''
+  const isFixed = book.sections.every(({ linear, size }) => !linear || size !== null)
+
+  function markedNow(): Marked | null {
+    if (selected) return selected.settled ? { text: selected.text, box: selected.box, mark: null } : null
+    const mark = marks.marks.find(({ publicId }) => publicId === pressed?.markId)
+
+    return pressed && mark && isBookHighlight(mark) ? { text: mark.text, box: pressed.box, mark } : null
+  }
+  const marked = markedNow()
+
+  function onLink({ to }: BookEventOf<'link'>) {
+    if (!('address' in to)) return go(to)
+    const address = outsideAddress(to.address)
+    if (address) setOutside(address)
+    else toast('This link leads to nothing that a browser opens.')
+  }
+
+  function onTap({ zone, hand }: BookEventOf<'tap'>) {
+    if (note) return setNote(null)
+    if (hand !== 'finger') return
+    if (zone === 'middle' || look.pages === 'scroll') {
+      if (hidden) wake()
+      else hide()
+      return
+    }
+    send({ type: 'turn', by: (zone === 'right') === rightToLeft ? -1 : 1 })
+  }
+
+  function hear(event: BookEvent) {
+    switch (event.type) {
+      case 'place':
+        read({ type: 'see', sight: event, opensWhereRead: asked === null })
+        setPressed(null)
+        setNote(null)
+        if (event.by !== 'layout') lost.forget()
+        return
+      case 'edge':
+        if (event.side === 'end') wake()
+        return
+      case 'tap': return onTap(event)
+      case 'selection':
+        setSelected(event.selected)
+        if (event.selected) {
+          setPressed(null)
+          setNote(null)
+        }
+        return
+      case 'cursor':
+        // The first words of a page can lie under the upper bar.
+        hide()
+        speak(event.selected === 0
+          ? event.word
+          : `${event.word}, ${event.selected} ${event.selected === 1 ? 'word' : 'words'} selected`)
+        return
+      case 'mark':
+        setNote(null)
+        flushSync(() => setPressed({ markId: event.mark, box: event.box }))
+        if (event.hand === 'keys') focusBar()
+        return
+      case 'note':
+        setPressed(null)
+        setNote(event)
+        return
+      case 'link':
+        setNote(null)
+        return onLink(event)
+      case 'section': return lost.hear(event)
+    }
+  }
+
+  function focusBar() {
+    barButtons.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus()
+  }
+  const asksForBar = selected?.settled === true && selected.asked
+  useEffect(() => { if (asksForBar) focusBar() }, [asksForBar])
+
+  /** A press on the pages comes from the engine, which knows what it meant. */
+  const leaveNote = ({ target }: PointerEvent) => {
+    const isElsewhere = target instanceof Element
+      && !stage.current?.contains(target)
+      && !target.closest('[data-note]')
+    if (note && isElsewhere) setNote(null)
+  }
+
+  const chooseInPanel = (place: BookPlace, byPointer: boolean) => {
+    go(place)
+    if (coversPages) panel.close()
+    else if (byPointer) focusPages()
+  }
+
+  const back = jumps.at(-1)
+  const goBack = () => {
+    if (!back) return
+    read({ type: 'goBack' })
+    go(back)
+  }
+  const toggleBookmark = () => {
+    if (inSight.length > 0) actions.remove(inSight)
+    else if (sight && shown) {
+      actions.addBookmark(sight.start, shown, mark => {
+        // The notices give their focus back when they lose it, which would take it out of the dialog again.
+        focusPages()
+        setNoted({ kind: 'mark', mark })
+      })
+    }
+  }
+
+  const closeBar = () => {
+    if (selected) send({ type: 'select', passage: null })
+    setPressed(null)
+    focusPages()
+  }
+  const copyWords = (text: string) => {
+    copyText(text)
+      .then(() => toast('Copied', { id: COPY_NOTICE }))
+      .catch(() => toast.error('The words could not be copied.', { id: COPY_NOTICE }))
+  }
+  const wordsOf = ({ section, start, end, text }: Selected) => ({
+    passage: { section, start, end, text },
+    at: namedPlace(order, { section, character: start }),
+  })
+  const pressColor = (color: HighlightColor) => {
+    closeBar()
+    if (marked?.mark) {
+      if (color !== marked.mark.color) actions.recolor(marked.mark.publicId, color)
+    } else if (selected) {
+      const { passage, at } = wordsOf(selected)
+      actions.highlight(passage, at, color)
+        .then(() => speak(`Highlighted in ${color}`))
+        .catch((error: unknown) => {
+          toast.error(markRefusal(error, NOT_HIGHLIGHTED))
+          send({ type: 'select', passage })
+        })
+    }
+  }
+  const saveNote = async (target: Noted, text: string) => {
+    if (target.kind === 'mark') await actions.saveNote(target.mark.publicId, text)
+    else {
+      await actions.highlight(target.passage, target.at, 'yellow', text)
+      send({ type: 'select', passage: null })
+    }
+  }
+
+  useBookKeys({
+    stage,
+    onPagesKey: (key, shift) => send({ type: 'key', key, shift }),
+    onEscape: () => {
+      if (note) {
+        setNote(null)
+        focusPages()
+      } else if (marked) closeBar()
+      else if (panel.tab) panel.close()
+      else if (full) onSwitchFull(false)
+      else onLeave()
+    },
+    onFullScreen: () => onSwitchFull(!full),
+    onBookmark: toggleBookmark,
+    onSwitchLists: () => panel.switchLists(true),
+    onGoBack: goBack,
+    onSize: step => {
+      if (!isFixed) chooseLook({ size: step === 0 ? DEFAULT_LOOK.size : nextSize(look.size, step) })
+    },
+    onCopy: () => {
+      if (marked) copyWords(marked.text)
+
+      return marked !== null
+    },
+  })
+
+  // A button that goes with its page takes the focus along without a word.
+  useEffect(() => {
+    if (document.activeElement !== document.body) return
+    onControlFocus(false)
+    focusPages()
+  }, [sight, onControlFocus, focusPages])
+
+  const ribbons = (sight?.pages ?? []).flatMap((page, _, pages) => (
+    inSight.some(({ section, start }) => holds(page, { section, character: start }))
+      ? { box: page.box, isLeft: pages.length > 1 && pages.every(({ box }) => page.box.left <= box.left) }
+      : []
+  ))
+
+  return (
+    <BookFrame
+      aria-label={title}
+      data-rested={hidden || undefined}
+      data-paper={look.paper}
+      data-narrow={isNarrow || undefined}
+      onPointerDown={leaveNote}
+      onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
+    >
+      <Pages inert={panel.tab !== null && coversPages}>
+        <Stage ref={stage} lang={language ?? undefined} />
+        <BookRibbons pages={ribbons} />
+        <Announcement text={shownName + (inSight.length > 0 ? ', bookmarked' : '')} />
+        <Announcement text={findsInSight === 0 ? '' : `${findsInSight} ${findsInSight === 1 ? 'find' : 'finds'} on these pages`} />
+        <SpokenText spoken={spoken} />
+        {lost.isLost && (
+          <Failure role="alert">
+            <Reason>This part of the book could not be loaded.</Reason>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                lost.tryAgain()
+                focusPages()
+              }}
+            >
+              Retry
+            </Button>
+          </Failure>
+        )}
+        <ReaderControls onWake={wake} onFocusChange={onControlFocus} onDone={focusPages}>
+          <TopBar>
+            <BookToolbar
+              book={book}
+              bookmarked={inSight.length > 0}
+              look={look}
+              isFixed={isFixed}
+              full={full}
+              panel={panel.tab}
+              short={coversPages || stageSize.width < TOOLBAR_ROOM}
+              onBack={onLeave}
+              onBookmark={toggleBookmark}
+              onSwitchSearch={panel.switchSearch}
+              onSwitchLists={panel.switchLists}
+              onChooseLook={chooseLook}
+              onSwitchFull={() => onSwitchFull(!full)}
+              onFocusPages={focusPages}
+            />
+          </TopBar>
+          <TurnButtons
+            rightToLeft={rightToLeft}
+            hasPrevious={sight !== null && sight.share.start > 0}
+            hasNext={sight !== null && !isAtEnd}
+            onTurn={by => send({ type: 'turn', by })}
+          />
+          <WayRow>
+            {back && <BackOffer onGoBack={goBack}>{`Back to ${placeName(namedPlace(order, back))}`}</BackOffer>}
+          </WayRow>
+          <BottomBar>
+            {sight && shown && (
+              <BookPlaceBar
+                sight={sight}
+                shown={shown}
+                language={language}
+                minutes={minutesLeft(book, order, sight.chapter, sight.share.end)}
+                rightToLeft={rightToLeft}
+                placeAt={share => namedPlace(order, order.placeAt(share))}
+                onGo={share => go({ share })}
+              />
+            )}
+          </BottomBar>
+        </ReaderControls>
+        {marked && (
+          <HighlightBar
+            ref={barButtons}
+            around={marked.box}
+            stage={stageSize}
+            color={marked.mark?.color ?? null}
+            note={marked.mark?.note ?? null}
+            noteLabel={marked.mark ? noteLabel(marked.mark) : 'Note'}
+            problem={[...marked.text].length > MAX_PASSAGE_LENGTH
+              ? 'A highlight has at most 4,000 characters. Select less.'
+              : null}
+            onCopy={() => copyWords(marked.text)}
+            onColor={pressColor}
+            onNote={() => {
+              if (marked.mark) setNoted({ kind: 'mark', mark: marked.mark })
+              else if (selected) setNoted({ kind: 'words', ...wordsOf(selected) })
+            }}
+            onRemove={marked.mark ? () => {
+              closeBar()
+              actions.remove([marked.mark!])
+            } : undefined}
+          />
+        )}
+        {note && (
+          <NotePanel
+            note={note}
+            language={language}
+            stage={stageSize}
+            onGo={() => {
+              setNote(null)
+              go(note.to)
+              focusPages()
+            }}
+            onClose={() => setNote(null)}
+            onDone={focusPages}
+          />
+        )}
+      </Pages>
+      {panel.tab && (
+        <BookPanel
+          ref={panelElement}
+          tab={panel.tab}
+          book={book}
+          chapter={sight?.chapter ?? null}
+          marks={marks}
+          query={searched}
+          found={found}
+          isShown={isShown}
+          onSwitchTab={panel.show}
+          onSearch={onSearch}
+          onChoose={chooseInPanel}
+          onWriteNote={mark => setNoted({ kind: 'mark', mark })}
+          onRemoveMark={mark => actions.remove([mark])}
+          onLoseFocus={panel.focus}
+          onClose={panel.close}
+        />
+      )}
+      {noted && (
+        <NoteDialog
+          title={placeName(noted.kind === 'mark' ? noted.mark : noted.at)}
+          note={noted.kind === 'mark' ? noted.mark.note ?? '' : ''}
+          unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
+          save={text => saveNote(noted, text)}
+          onClose={() => setNoted(null)}
+          restoreFocus={() => {
+            const markId = noted.kind === 'mark' ? noted.mark.publicId : null
+            const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markId}"]`)
+            if (entry) entry.focus()
+            else if (panel.tab) panel.focus()
+            else focusPages()
+          }}
+        />
+      )}
+      {outside && <OutsideLinkDialog address={outside} onClose={() => setOutside(null)} restoreFocus={focusPages} />}
+    </BookFrame>
+  )
+}

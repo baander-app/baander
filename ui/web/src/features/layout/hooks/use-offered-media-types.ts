@@ -4,11 +4,11 @@ import type { LibraryType } from '@/features/library/api/library-api'
 import { useLibraries } from '@/features/library/hooks/use-libraries'
 import { mediaAt, MEDIA_ROUTES, MEDIA_TYPES, useMediaModeStore, type MediaType } from '../stores/media-mode-store'
 
-/** The type of library that a media type needs. The others are offered to everybody. */
-const NEEDED_LIBRARIES: Partial<Record<MediaType, LibraryType>> = {
-  podcasts: 'podcast',
-  audiobooks: 'audiobook',
-  ebooks: 'publication',
+/** The types of library of which a media type needs one. The others are offered to everybody. */
+const NEEDED_LIBRARIES: Partial<Record<MediaType, readonly LibraryType[]>> = {
+  podcasts: ['podcast'],
+  audiobooks: ['audiobook'],
+  ebooks: ['publication', 'book'],
 }
 
 /** Whether the member can open a library for the media type, or undefined while the server has not answered. */
@@ -17,7 +17,7 @@ function useIsOffered(): (type: MediaType) => boolean | undefined {
 
   return (type) => {
     const needed = NEEDED_LIBRARIES[type]
-    return needed === undefined ? true : libraries?.some((library) => library.type === needed)
+    return needed === undefined ? true : libraries?.some((library) => needed.includes(library.type))
   }
 }
 

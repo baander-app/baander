@@ -53,6 +53,10 @@ import { BooksPage } from '../audiobooks/pages/BooksPage'
 import { BookPage } from '../audiobooks/pages/BookPage'
 import { AuthorsPage, BookSeriesPage } from '../audiobooks/pages/BookGroupsPage'
 import { AuthorPage, SeriesPage } from '../audiobooks/pages/BooksOfGroupPage'
+import { BookDetailPage } from '../books/pages/BookDetailPage'
+import { BookAuthorsPage, BookSeriesListPage } from '../books/pages/BookGroupsPage'
+import { BookShelvesPage } from '../books/pages/BookShelvesPage'
+import { BookAuthorPage, BooksOfSeriesPage } from '../books/pages/BooksOfGroupPage'
 import { ReadingHomePage } from '../reading/pages/ReadingHomePage'
 import { PublicationsPage } from '../reading/pages/PublicationsPage'
 import { PublicationPage } from '../reading/pages/PublicationPage'
@@ -96,6 +100,18 @@ async function issueReader() {
     return { Component: IssueReaderPage }
   } catch (cause) {
     logger.error('Loading the reader failed:', cause)
+    throw new PageCodeError(cause)
+  }
+}
+
+/** The same for the first book, with the engine that lays its text out. */
+async function bookReader() {
+  try {
+    const { BookReaderPage } = await import('../books/pages/BookReaderPage')
+
+    return { Component: BookReaderPage }
+  } catch (cause) {
+    logger.error('Loading the reader of books failed:', cause)
     throw new PageCodeError(cause)
   }
 }
@@ -180,11 +196,18 @@ export const protectedRoutes: RouteObject[] = [
           { path: '/reading/publications', element: <PublicationsPage /> },
           { path: '/reading/publications/:publicationId', element: <PublicationPage /> },
           { path: '/reading/bookmarks', element: <ReadingMarksPage /> },
+          { path: '/reading/books', element: <BookShelvesPage /> },
+          { path: '/reading/books/authors', element: <BookAuthorsPage /> },
+          { path: '/reading/books/authors/:name', element: <BookAuthorPage /> },
+          { path: '/reading/books/series', element: <BookSeriesListPage /> },
+          { path: '/reading/books/series/:name', element: <BooksOfSeriesPage /> },
+          { path: '/reading/books/:bookId', element: <BookDetailPage /> },
           {
             // The router shows an error element only on a route that has no code of its own to load.
             errorElement: <PageLoadError inShell />,
             children: [
               { path: '/reading/issues/:issueId', lazy: issueReader },
+              { path: '/reading/books/:bookId/read', lazy: bookReader },
             ],
           },
 

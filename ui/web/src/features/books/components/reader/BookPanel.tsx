@@ -1,0 +1,103 @@
+import type { Ref } from 'react'
+import styled from 'styled-components'
+import { MarkList } from '@/features/reader/components/MarkList'
+import { PanelFrame } from '@/features/reader/components/PanelFrame'
+import { PageMessage } from '@/shared/components/page-layout'
+import type { useBookMarks } from '../../api/marks'
+import type { BookDetail, BookMark, BookPlace } from '../../api/types'
+import { bookHighlightLabel, bookMarkName, isBookHighlight, NO_BOOK_MARKS_YET } from '../../lib/book-marks'
+import type { BookFinds } from '../../services/use-book-finds'
+import { BookContents } from '../BookContents'
+import { ChapterPlace } from '../ChapterPlace'
+import { BookSearch } from './BookSearch'
+
+export type BookTab = 'contents' | 'bookmarks' | 'search'
+
+const Edge = styled.div`
+  padding: var(--space-md);
+`
+
+interface BookPanelProps {
+  ref: Ref<HTMLElement>
+  tab: BookTab
+  book: BookDetail
+  /** The index of the chapter in sight. */
+  chapter: number | null
+  marks: ReturnType<typeof useBookMarks>
+  query: string
+  found: BookFinds
+  /** Whether a place is on the pages in sight. */
+  isShown: (place: BookPlace) => boolean
+  onSwitchTab: (tab: BookTab) => void
+  onSearch: (query: string) => void
+  /** @param byPointer whether a pointer chose the place, which leaves the focus to the pages */
+  onChoose: (place: BookPlace, byPointer: boolean) => void
+  onWriteNote: (mark: BookMark) => void
+  onRemoveMark: (mark: BookMark) => void
+  onLoseFocus: () => void
+  onClose: () => void
+}
+
+/** The lists that lead to a place in the book. */
+export function BookPanel({
+  ref,
+  tab,
+  book,
+  chapter,
+  marks,
+  query,
+  found,
+  isShown,
+  onSwitchTab,
+  onSearch,
+  onChoose,
+  onWriteNote,
+  onRemoveMark,
+  onLoseFocus,
+  onClose,
+}: BookPanelProps) {
+  const contents = book.chapters.length === 0
+    ? <Edge><PageMessage>This book has no list of its chapters.</PageMessage></Edge>
+    : (
+      <BookContents
+        book={book}
+        current={chapter}
+        onChoose={({ place }, byPointer) => { if (place) onChoose(place, byPointer) }}
+      />
+    )
+  const bookmarks = (
+    <MarkList
+      {...marks}
+      remove={onRemoveMark}
+      emptyText={NO_BOOK_MARKS_YET}
+      namesOf={mark => ({
+        place: <ChapterPlace at={mark} language={book.language} />,
+        name: bookMarkName(mark),
+        label: isBookHighlight(mark) ? bookHighlightLabel(mark) : undefined,
+      })}
+      isShown={({ section, start }) => isShown({ section, character: start })}
+      onChoose={({ section, start }, byPointer) => onChoose({ section, character: start }, byPointer)}
+      onWriteNote={onWriteNote}
+      onLoseFocus={onLoseFocus}
+    />
+  )
+  const search = (
+    <BookSearch query={query} found={found} language={book.language} isShown={isShown} onSearch={onSearch} onChoose={onChoose} />
+  )
+
+  return (
+    <PanelFrame<BookTab>
+      ref={ref}
+      label="Contents, bookmarks and search"
+      tabsLabel="Find a place"
+      tab={tab}
+      lists={[
+        { tab: 'contents', name: 'Contents', content: contents },
+        { tab: 'bookmarks', name: 'Bookmarks', content: bookmarks },
+        { tab: 'search', name: 'Search', content: search },
+      ]}
+      onSwitchTab={onSwitchTab}
+      onClose={onClose}
+    />
+  )
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Baander book fixture</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Chromium cancels every open request when a network of the host changes, as with each container that starts
+      // or stops. A page that loses one of its modules that way never starts, so it loads itself once more.
+      function startAgain() {
+        if (performance.getEntriesByType('navigation')[0].type !== 'reload') location.reload()
+      }
+    </script>
+    <script type="module" src="/fixture.tsx" onerror="startAgain()"></script>
+  </body>
+</html>

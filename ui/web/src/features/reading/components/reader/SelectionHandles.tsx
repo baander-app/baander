@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent } from 'react'
 import styled from 'styled-components'
-import type { Point, SheetPlace } from './page-geometry'
+import type { Area, Point } from '@/features/reader/lib/geometry'
 
 const KNOB = 14
 
@@ -41,8 +41,8 @@ export type HandleName = 'start' | 'end'
 
 interface SelectionHandlesProps {
   /** The first and the last line of the selection on the stage. */
-  first: SheetPlace
-  last: SheetPlace
+  first: Area
+  last: Area
   onTake: () => void
   /** @param point where the end of the selection goes, which is not under the finger but where the knob would touch the line */
   onDrag: (handle: HandleName, point: Point) => void

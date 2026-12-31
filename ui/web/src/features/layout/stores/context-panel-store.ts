@@ -16,6 +16,7 @@ export type SelectedItemType =
   | 'playlist'
   | 'issue'
   | 'audiobook'
+  | 'book'
   | 'podcast-show'
   | 'podcast-episode'
   | null

@@ -1,5 +1,7 @@
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadMark } from '@/features/reader/components/ReadMark'
 import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink, NamesLine } from '@/shared/components/media-cards'
 import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText } from '@/shared/typography'
@@ -8,10 +10,8 @@ import { useIssueActions } from '../hooks/use-issue-actions'
 import { issueFullName, issueLabel } from '../lib/issue-label'
 import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
 import { issueRoute } from '../lib/reading-routes'
-import { IssueCover } from './IssueCover'
 import { IssueLine, IssueLink } from './issue-line'
 import { IssueCaption, IssueName } from './IssueName'
-import { ReadMark } from './ReadMark'
 
 interface IssueCardProps {
   issue: IssueSummary
@@ -40,7 +40,7 @@ export function IssueCard({ issue, namesTitle = false }: IssueCardProps) {
           onClick={() => select(issue.publicId, 'issue')}
           onKeyDown={openByKey}
         >
-          <IssueCover source={issue.coverUrl} />
+          <PrintedCover source={issue.coverUrl} />
         </CoverButton>
         <CardText>
           {namesTitle && (
@@ -74,7 +74,7 @@ export function ContinueReadingCard({ issue }: { issue: IssueSummary }) {
     <VideoContextActions actions={actions}>
       <Card aria-label={issueFullName(issue)}>
         <CoverLink to={issueRoute(issue.publicId)} aria-label={`Continue ${issueFullName(issue)}`}>
-          <IssueCover source={issue.coverUrl} />
+          <PrintedCover source={issue.coverUrl} />
         </CoverLink>
         <CardText>
           <CardLink to={issueRoute(issue.publicId)}>

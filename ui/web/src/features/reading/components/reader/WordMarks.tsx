@@ -1,6 +1,6 @@
 import styled from 'styled-components'
+import { colorsOf } from '@/features/reader/components/highlight-colors'
 import type { Highlight } from '../../api/types'
-import { colorsOf } from '../highlight-colors'
 import type { Box, Find } from './word-selection'
 
 /** Over the paper, which does not color it, and out of the way of a hand. The reader says which colors fit in `data-paper`. */

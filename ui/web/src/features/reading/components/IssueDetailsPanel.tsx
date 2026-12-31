@@ -1,6 +1,8 @@
 import { useRef } from 'react'
 import { Link } from 'react-router-dom'
 import styled from 'styled-components'
+import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadMark } from '@/features/reader/components/ReadMark'
 import { isGone } from '@/shared/api-client/answers'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { PageMessage, TextLink } from '@/shared/components/page-layout'
@@ -17,9 +19,7 @@ import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
 import { issueRoute, publicationRoute } from '../lib/reading-routes'
 import { IssueCorrectionDialog } from './corrections/IssueCorrectionDialog'
 import { IssueCopies } from './IssueCopies'
-import { IssueCover } from './IssueCover'
 import { IssueCaption, IssueName } from './IssueName'
-import { ReadMark } from './ReadMark'
 
 const Panel = styled.div`
   display: grid;
@@ -28,7 +28,7 @@ const Panel = styled.div`
   padding-bottom: var(--space-md);
 `
 
-const Cover = styled(IssueCover)`
+const Cover = styled(PrintedCover)`
   height: 18rem;
   aspect-ratio: auto;
   border-radius: var(--radius-lg);

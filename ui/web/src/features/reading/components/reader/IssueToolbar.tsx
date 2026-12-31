@@ -1,0 +1,99 @@
+import { ReaderToolbar } from '@/features/reader/components/ReaderToolbar'
+import { useDownloadIssue } from '../../api/hooks'
+import type { IssueDetail } from '../../api/types'
+import { issueLabel } from '../../lib/issue-label'
+import type { ReaderView } from '../../stores/reader-view-store'
+import { IssueName } from '../IssueName'
+import type { PanelTab } from './IssuePanel'
+import { ViewMenu } from './ViewMenu'
+
+interface IssueToolbarProps {
+  issue: IssueDetail
+  /** The page that the bookmark concerns. */
+  page: number
+  bookmarked: boolean
+  view: ReaderView
+  rightToLeft: boolean
+  twoPages: boolean
+  shifted: boolean
+  full: boolean
+  panel: PanelTab | null
+  /** Whether the download and full screen have to stand in the menu. */
+  short: boolean
+  onBack: () => void
+  onBookmark: () => void
+  onSwitchSearch: () => void
+  onSwitchLists: (byKey: boolean) => void
+  onChooseView: (choice: Partial<ReaderView>) => void
+  onChooseDirection: (rightToLeft: boolean) => void
+  onShiftPairs: () => void
+  onSwitchFull: () => void
+  onFocusPages: () => void
+}
+
+export function IssueToolbar({
+  issue,
+  page,
+  bookmarked,
+  view,
+  rightToLeft,
+  twoPages,
+  shifted,
+  full,
+  panel,
+  short,
+  onBack,
+  onBookmark,
+  onSwitchSearch,
+  onSwitchLists,
+  onChooseView,
+  onChooseDirection,
+  onShiftPairs,
+  onSwitchFull,
+  onFocusPages,
+}: IssueToolbarProps) {
+  const download = useDownloadIssue()
+  const { title, rightToLeft: isRightToLeftTitle } = issue.publication
+  const { name } = issueLabel(issue)
+  const isComic = issue.kind === 'comic'
+
+  return (
+    <ReaderToolbar
+      title={title}
+      caption={name !== title && <IssueName issue={issue} textRole="caption" withStory />}
+      bookmark={{
+        label: bookmarked ? `Remove the bookmark of page ${page}` : `Bookmark page ${page}`,
+        on: bookmarked,
+        press: onBookmark,
+      }}
+      search={isComic ? null : { label: 'Search this issue', on: panel === 'search', press: onSwitchSearch }}
+      lists={{
+        label: 'Pages and bookmarks',
+        on: panel === 'pages' || panel === 'bookmarks',
+        press: onSwitchLists,
+      }}
+      download={issue.canDownload ? {
+        label: download.isPending ? 'Downloading the file…' : 'Download the file',
+        disabled: download.isPending,
+        run: () => download.mutate(issue),
+      } : null}
+      full={full}
+      onSwitchFull={onSwitchFull}
+      onBack={onBack}
+      short={short}
+      renderMenu={entries => (
+        <ViewMenu
+          view={view}
+          twoPages={twoPages}
+          shifted={shifted}
+          rightToLeft={isComic || isRightToLeftTitle || rightToLeft ? rightToLeft : null}
+          entries={entries}
+          onChoose={onChooseView}
+          onShiftPairs={onShiftPairs}
+          onChooseDirection={onChooseDirection}
+          onDone={onFocusPages}
+        />
+      )}
+    />
+  )
+}

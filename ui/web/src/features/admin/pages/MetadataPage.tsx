@@ -18,6 +18,7 @@ import { StatCard } from '@/shared/components/stat-card'
 import { MusicBrainzMatchDialog } from '@/features/catalog/components/metadata/MusicBrainzMatchDialog'
 import { MatchReviewTable } from '../components/matching/MatchReviewTable'
 import { AudiobookReviewTable } from '../components/matching/AudiobookReviewTable'
+import { BookReviewTable } from '../components/matching/BookReviewTable'
 import { PodcastReviewTable } from '../components/matching/PodcastReviewTable'
 import { ReadingReviewTable } from '../components/matching/ReadingReviewTable'
 import { VideoMatchReviewTable } from '../components/matching/VideoMatchReviewTable'
@@ -394,6 +395,7 @@ export function MetadataPage() {
         <AlbumReviews />
         <VideoMatchReviewTable />
         <ReadingReviewTable />
+        <BookReviewTable />
         <AudiobookReviewTable />
         <PodcastReviewTable />
       </ReviewsGrid>

@@ -1,34 +1,40 @@
-import { useEffect, useEffectEvent, useReducer, useRef, useState, type FocusEvent, type PointerEvent } from 'react'
-import { flushSync } from 'react-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { VisuallyHidden } from 'radix-ui'
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import styled from 'styled-components'
-import { Button } from '@/shared/components/ui/button'
-import { useMediaQuery } from '@/shared/hooks/use-media-query'
-import type { Highlight, HighlightColor, IssueDetail, PageMark } from '../../api/types'
+import { Announcement, SpokenText } from '@/features/reader/components/Announcement'
+import { HighlightBar } from '@/features/reader/components/HighlightBar'
+import { NoteDialog } from '@/features/reader/components/NoteDialog'
+import { BottomBar, Pages, Reader, TopBar } from '@/features/reader/components/reader-frame'
+import { ReaderControls } from '@/features/reader/components/ReaderControls'
+import { TurnButtons } from '@/features/reader/components/TurnButtons'
+import { useNoticeRoom } from '@/features/reader/hooks/use-notice-room'
+import { usePanel } from '@/features/reader/hooks/use-panel'
+import { useRestingControls } from '@/features/reader/hooks/use-resting-controls'
+import { useSpoken } from '@/features/reader/hooks/use-spoken'
+import { copyText } from '@/features/reader/lib/copy-text'
 import {
   BOOKMARKED_NOTICE,
+  COPY_NOTICE,
   markRefusal,
   NOT_HIGHLIGHTED,
   noteLabel,
-  usePageMarks,
-} from '../../hooks/use-page-marks'
-import { copyText } from '../../lib/copy-text'
+} from '@/features/reader/lib/mark-notices'
+import type { HighlightColor } from '@/features/reader/lib/marks'
+import { COVERS_PAGES, TOOLBAR_ROOM } from '@/features/reader/lib/thresholds'
+import { useMediaQuery } from '@/shared/hooks/use-media-query'
+import type { Highlight, IssueDetail, PageMark } from '../../api/types'
+import { usePageMarks } from '../../hooks/use-page-marks'
 import { issueFullName } from '../../lib/issue-label'
 import { bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
 import { PAGE_WIDTHS } from '../../services/reader-api'
+import { useIssuePosition } from '../../services/use-issue-position'
 import { usePagePictures } from '../../services/use-page-pictures'
-import { usePositionReports } from '../../services/use-position-reports'
 import { useHasText } from '../../services/use-reader-queries'
 import { useReaderView, useReadingDirection, type ReaderView } from '../../stores/reader-view-store'
-import { markColorsOfPaper } from '../highlight-colors'
-import { HighlightBar } from './HighlightBar'
-import { NoteDialog } from './NoteDialog'
-import { PageChooser } from './PageChooser'
+import { IssuePanel } from './IssuePanel'
+import { IssueToolbar } from './IssueToolbar'
 import { spreadName } from './page-spreads'
+import { PageChooser } from './PageChooser'
 import { PageStage } from './PageStage'
-import { ReaderPanel, type PanelTab } from './ReaderPanel'
 import {
   chooseDirection,
   chooseFit,
@@ -42,18 +48,13 @@ import {
   returnPage,
   shiftPairs,
   showsTwoPages,
-  sideOfNext,
   spreadsAround,
   turnPage,
   type ReaderChange,
   type ReaderState,
 } from './reader-state'
-import { COVERS_PAGES, TOOLBAR_ROOM } from './reader-thresholds'
-import { ReaderToolbar } from './ReaderToolbar'
 import { SelectionHandles } from './SelectionHandles'
-import { useNoticeRoom } from './use-notice-room'
 import { useReaderKeys } from './use-reader-keys'
-import { useRestingControls } from './use-resting-controls'
 import { useShownWords } from './use-shown-words'
 import { useSought, type AskedPlace } from './use-sought'
 import { useWordSelection } from './use-word-selection'
@@ -68,90 +69,6 @@ import {
   type Find,
   type WordSelection,
 } from './word-selection'
-
-const COPY_NOTICE = 'reading-copied'
-
-const Reader = styled.section`
-  ${markColorsOfPaper}
-  position: relative;
-  display: flex;
-  height: 100%;
-  overflow: hidden;
-  outline: none;
-  background-color: var(--color-background);
-  --upper-bar: calc(3rem + 1px);
-  --lower-bar: calc(3rem + 1px);
-
-  @media (pointer: coarse) {
-    --upper-bar: calc(3.25rem + 1px);
-    --lower-bar: calc(3.25rem + 1px);
-  }
-`
-
-/** The pages with their controls, which make room for the panel beside them. */
-const Pages = styled.div`
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-`
-
-/** Rested controls keep their place in the tab order, and come back with the focus. */
-const Controls = styled.div`
-  [data-rested] & > * {
-    opacity: 0;
-    pointer-events: none;
-  }
-`
-
-const Bar = styled.div`
-  position: absolute;
-  right: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 0 var(--space-md);
-  background-color: var(--color-card);
-  color: var(--color-card-foreground);
-  transition: opacity 120ms ease-out;
-
-  @media (max-width: 767px) { padding: 0 var(--space-sm); }
-`
-
-const TopBar = styled(Bar)`
-  top: 0;
-  height: var(--upper-bar);
-  border-bottom: 1px solid var(--color-border);
-
-  @media (max-width: 767px) { gap: 0; }
-`
-
-const BottomBar = styled(Bar)`
-  bottom: 0;
-  height: var(--lower-bar);
-  gap: var(--space-md);
-  border-top: 1px solid var(--color-border);
-`
-
-/** Fingers swipe, so on touch alone the buttons serve screen readers and keyboards. */
-const TurnButton = styled(Button)`
-  position: absolute;
-  top: calc(50% - 1.125rem);
-  border-color: var(--color-border);
-  background-color: var(--color-card);
-  transition: opacity 120ms ease-out;
-
-  &:hover { background-color: var(--color-hover); }
-  &:active:not(:has([aria-haspopup])) { transform: none; background-color: var(--color-pressed); }
-
-  @media not all and (any-hover: hover) and (any-pointer: fine) {
-    &:not(:focus-visible) {
-      opacity: 0;
-      pointer-events: none;
-    }
-  }
-`
 
 /** How many finds the shown pages have, which a screen reader gets as a number instead of one by one. */
 function findsText(finds: ReadonlyMap<number, readonly Find[]>): string {
@@ -180,6 +97,12 @@ type Noted =
   | { kind: 'bookmark'; page: number }
   | { kind: 'highlight'; mark: Highlight }
   | { kind: 'words'; passage: Passage }
+
+function pageOf(target: Noted): number {
+  if (target.kind === 'bookmark') return target.page
+
+  return target.kind === 'highlight' ? target.mark.page : target.passage.page
+}
 
 interface IssueReaderProps {
   issue: IssueDetail
@@ -226,11 +149,17 @@ export function IssueReader({
     rightToLeft: direction.rightToLeft,
   }))
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
-  const [panel, setPanel] = useState<PanelTab | null>(null)
   const [noted, setNoted] = useState<Noted | null>(null)
-  const [spoken, setSpoken] = useState({ count: 0, text: '' })
+  const { spoken, speak } = useSpoken()
   const coversPages = useMediaQuery(COVERS_PAGES)
   const focusPages = () => reader.current?.focus({ preventScroll: true })
+  const panel = usePanel<ReaderView['list']>({
+    element: panelElement,
+    lastList: view.list,
+    keepList: list => chooseView({ list }),
+    coversPages,
+    focusPages,
+  })
   const marks = usePageMarks(issue.publicId, page => {
     // The notices give their focus back when they lose it, which would take it out of the dialog again.
     focusPages()
@@ -249,7 +178,6 @@ export function IssueReader({
   const hasText = useHasText(issue)
   const words = useShownWords(issue, hasText, shown, pictures, searched)
   const finds = new Map([...words].map(([page, { text }]) => [page, text ? findsOf(text) : []]))
-  const speak = (text: string) => setSpoken(({ count }) => ({ count: count + 1, text }))
   const hands = useWordSelection({
     state,
     change,
@@ -267,7 +195,7 @@ export function IssueReader({
   const stoodAt = readPage(state)
   // A look at the last page is no reason to call the issue read. One that opens there has nowhere to turn.
   const opensAtEnd = asked === null && state.jumps.length === 0 && stoodAt === pageCount
-  usePositionReports(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
+  useIssuePosition(issue.publicId, state.turned || opensAtEnd ? stoodAt : null)
   const turned = useEffectEvent(onTurn)
   useEffect(() => { if (state.turned) turned() }, [state.turned])
 
@@ -277,32 +205,10 @@ export function IssueReader({
   // The notice offers a note, which only the open reader can take.
   useEffect(() => () => { toast.dismiss(BOOKMARKED_NOTICE) }, [])
 
-  const focusPanel = () => {
-    const list = panelElement.current
-    const target = list?.querySelector<HTMLElement>('[data-opens-here]')
-      ?? list?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
-    target?.focus()
-  }
-  const switchTab = (tab: PanelTab) => {
-    setPanel(tab)
-    if (tab !== 'search') chooseView({ list: tab })
-  }
-  const openPanel = (tab: PanelTab, takesFocus: boolean) => {
-    flushSync(() => switchTab(tab))
-    if (takesFocus || coversPages) focusPanel()
-  }
-  const closePanel = () => {
-    setPanel(null)
-    focusPages()
-  }
-  const switchLists = (byKey: boolean) => {
-    if (panel === null || panel === 'search') openPanel(view.list, byKey)
-    else closePanel()
-  }
   const chooseInPanel = (page: number, byPointer: boolean, markId: string | null = null) => {
     seek({ page, markId })
     change(goToPage(page))
-    if (coversPages) closePanel()
+    if (coversPages) panel.close()
     else if (byPointer) focusPages()
   }
   const choose = (choice: Partial<ReaderView>) => {
@@ -373,12 +279,12 @@ export function IssueReader({
     change,
     onFullScreen: () => onSwitchFull(!full),
     onEscape: () => {
-      if (panel) closePanel()
+      if (panel.tab) panel.close()
       else if (full) onSwitchFull(false)
       else onLeave()
     },
     onBookmark: () => marks.toggleBookmark(state.page),
-    onSwitchLists: () => switchLists(true),
+    onSwitchLists: () => panel.switchLists(true),
     onGoBack: () => change(goBack()),
     onWords: (key, isShifted) => {
       const isTaken = hands.onKey(key, isShifted)
@@ -402,16 +308,6 @@ export function IssueReader({
     reader.current?.focus({ preventScroll: true })
   }, [state.page, onControlFocus])
 
-  /** A pointer that used a control leaves the focus to the pages, so that Space reads on. */
-  const releaseControl = ({ currentTarget, target }: PointerEvent) => {
-    // The menu is outside of the controls in the document, and its button keeps the focus for it.
-    if (!(target instanceof Element) || !currentTarget.contains(target)) return
-    if (!target.closest('input, [aria-haspopup]')) focusPages()
-  }
-  const loseControlFocus = (event: FocusEvent) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) onControlFocus(false)
-  }
-
   return (
     <Reader
       ref={reader}
@@ -421,7 +317,7 @@ export function IssueReader({
       data-paper={view.paper}
       onPointerMove={event => { if (event.pointerType === 'mouse') wake() }}
     >
-      <Pages inert={panel !== null && coversPages}>
+      <Pages inert={panel.tab !== null && coversPages}>
         <PageStage
           issueId={issue.publicId}
           coverUrl={issue.coverUrl}
@@ -434,21 +330,12 @@ export function IssueReader({
           marksOn={marksOn}
           onTap={() => { if (hidden) wake(); else hide() }}
         />
-        <VisuallyHidden.Root role="status" aria-live="polite">{name}</VisuallyHidden.Root>
-        <VisuallyHidden.Root role="status" aria-live="polite">{findsText(finds)}</VisuallyHidden.Root>
-        {/* A space more makes another text of a word that comes twice, so that it is announced again. */}
-        <VisuallyHidden.Root role="status" aria-live="polite">
-          {spoken.text + (spoken.count % 2 === 0 ? '' : '\u00a0')}
-        </VisuallyHidden.Root>
-        <Controls
-          onPointerDown={wake}
-          onPointerMove={wake}
-          onPointerUp={releaseControl}
-          onFocus={() => onControlFocus(true)}
-          onBlur={loseControlFocus}
-        >
+        <Announcement text={name} />
+        <Announcement text={findsText(finds)} />
+        <SpokenText spoken={spoken} />
+        <ReaderControls onWake={wake} onFocusChange={onControlFocus} onDone={focusPages}>
           <TopBar>
-            <ReaderToolbar
+            <IssueToolbar
               issue={issue}
               page={state.page}
               bookmarked={marks.isBookmarked(state.page)}
@@ -457,12 +344,12 @@ export function IssueReader({
               twoPages={showsTwoPages(state)}
               shifted={state.shifted}
               full={full}
-              panel={panel}
+              panel={panel.tab}
               short={coversPages || state.stage.width < TOOLBAR_ROOM}
               onBack={onLeave}
               onBookmark={() => marks.toggleBookmark(state.page)}
-              onSwitchSearch={() => { if (panel === 'search') closePanel(); else openPanel('search', true) }}
-              onSwitchLists={switchLists}
+              onSwitchSearch={panel.switchSearch}
+              onSwitchLists={panel.switchLists}
               onChooseView={choose}
               onChooseDirection={turnRound}
               onShiftPairs={() => change(shiftPairs())}
@@ -470,23 +357,12 @@ export function IssueReader({
               onFocusPages={focusPages}
             />
           </TopBar>
-          {([[-1, 'Previous page', before], [1, 'Next page', after]] as const).map(([step, label, spread]) => {
-            const isAtLeft = step !== sideOfNext(state)
-
-            return (
-              <TurnButton
-                key={label}
-                variant="ghost"
-                size="icon-lg"
-                aria-label={label}
-                style={{ [isAtLeft ? 'left' : 'right']: 'var(--space-md)' }}
-                disabled={!spread}
-                onClick={() => change(turnPage(step))}
-              >
-                {isAtLeft ? <ChevronLeft /> : <ChevronRight />}
-              </TurnButton>
-            )
-          })}
+          <TurnButtons
+            rightToLeft={state.rightToLeft}
+            hasPrevious={before !== undefined}
+            hasNext={after !== undefined}
+            onTurn={step => change(turnPage(step))}
+          />
           <WayOn
             issue={issue}
             returnPage={returnPage(state)}
@@ -506,7 +382,7 @@ export function IssueReader({
               onDone={focusPages}
             />
           </BottomBar>
-        </Controls>
+        </ReaderControls>
         {marked && selection?.by === 'finger' && (
           <SelectionHandles
             first={placeBox(state, marked.page, marked.lines[0])}
@@ -535,10 +411,10 @@ export function IssueReader({
           />
         )}
       </Pages>
-      {panel && (
-        <ReaderPanel
+      {panel.tab && (
+        <IssuePanel
           ref={panelElement}
-          tab={panel}
+          tab={panel.tab}
           issue={issue}
           pageCount={pageCount}
           rightToLeft={state.rightToLeft}
@@ -546,20 +422,20 @@ export function IssueReader({
           marks={marks}
           query={searched}
           shown={shown}
-          onSwitchTab={switchTab}
+          onSwitchTab={panel.show}
           onSearch={onSearch}
           onChoose={chooseInPanel}
           onChooseMark={(mark, byPointer) => chooseInPanel(mark.page, byPointer, isHighlight(mark) ? mark.publicId : null)}
           onWriteNote={mark => setNoted(
             isHighlight(mark) ? { kind: 'highlight', mark } : { kind: 'bookmark', page: mark.page },
           )}
-          onLoseFocus={focusPanel}
-          onClose={closePanel}
+          onLoseFocus={panel.focus}
+          onClose={panel.close}
         />
       )}
       {noted && (
         <NoteDialog
-          page={noted.kind === 'bookmark' ? noted.page : noted.kind === 'highlight' ? noted.mark.page : noted.passage.page}
+          title={`Page ${pageOf(noted)}`}
           note={markOf(noted)?.note ?? ''}
           unexplained={noted.kind === 'words' ? NOT_HIGHLIGHTED : undefined}
           save={note => saveNote(noted, note)}
@@ -567,7 +443,7 @@ export function IssueReader({
           restoreFocus={() => {
             const entry = panelElement.current?.querySelector<HTMLElement>(`[data-mark="${markOf(noted)?.publicId}"]`)
             if (entry) entry.focus()
-            else if (panel) focusPanel()
+            else if (panel.tab) panel.focus()
             else focusPages()
           }}
         />

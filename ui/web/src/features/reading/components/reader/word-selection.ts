@@ -1,4 +1,4 @@
-import type { Point } from './page-geometry'
+import type { Point } from '@/features/reader/lib/geometry'
 
 /** Left, top, right and bottom in ten-thousandths of the page, which hold in every size and copy of it. */
 export type Box = [left: number, top: number, right: number, bottom: number]

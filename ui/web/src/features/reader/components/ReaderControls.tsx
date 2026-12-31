@@ -1,0 +1,36 @@
+import type { FocusEvent, PointerEvent, ReactNode } from 'react'
+import { Controls } from './reader-frame'
+
+interface ReaderControlsProps {
+  onWake: () => void
+  /** The focus came to a control, or has left them all. */
+  onFocusChange: (inside: boolean) => void
+  /** Gives the focus to the pages. */
+  onDone: () => void
+  children: ReactNode
+}
+
+/** What lies over the pages and goes away while nobody needs it. */
+export function ReaderControls({ onWake, onFocusChange, onDone, children }: ReaderControlsProps) {
+  /** A pointer that used a control leaves the focus to the pages, so that Space reads on. */
+  const release = ({ currentTarget, target }: PointerEvent) => {
+    // The menu is outside of the controls in the document, and its button keeps the focus for it.
+    if (!(target instanceof Element) || !currentTarget.contains(target)) return
+    if (!target.closest('input, [aria-haspopup]')) onDone()
+  }
+  const loseFocus = (event: FocusEvent) => {
+    if (!event.currentTarget.contains(event.relatedTarget)) onFocusChange(false)
+  }
+
+  return (
+    <Controls
+      onPointerDown={onWake}
+      onPointerMove={onWake}
+      onPointerUp={release}
+      onFocus={() => onFocusChange(true)}
+      onBlur={loseFocus}
+    >
+      {children}
+    </Controls>
+  )
+}

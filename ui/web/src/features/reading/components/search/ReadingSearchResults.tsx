@@ -1,16 +1,18 @@
+import { BookSearchResults } from '@/features/books/components/search/BookSearchResults'
 import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { PageHeader, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
 import { ContentText } from '@/shared/typography'
 import { useIssuesNamed, usePublications } from '../../api/hooks'
+import { useReadingKinds } from '../../hooks/use-reading-kinds'
 import { pageSearchRoute, publicationsNamedRoute } from '../../lib/reading-routes'
 import { IssueCard } from '../IssueCard'
 import { PublicationCard } from '../PublicationCard'
 
 const SHOWN = 12
 
-/** The titles and issues that the general search finds by name. */
-export function ReadingSearchResults({ query }: { query: string }) {
+/** The titles and issues that the search finds by name. */
+function IssueSearchResults({ query }: { query: string }) {
   const titles = usePublications({ q: query, limit: SHOWN })
   const issues = useIssuesNamed({ q: query, limit: SHOWN })
 
@@ -57,6 +59,18 @@ export function ReadingSearchResults({ query }: { query: string }) {
           {issues.data.data.map(issue => <IssueCard key={issue.publicId} issue={issue} namesTitle />)}
         </CardGrid>
       </Section>
+    </>
+  )
+}
+
+/** The titles, issues and books that the general search finds by name. */
+export function ReadingSearchResults({ query }: { query: string }) {
+  const { issues, books } = useReadingKinds()
+
+  return (
+    <>
+      {books && <BookSearchResults query={query} />}
+      {issues && <IssueSearchResults query={query} />}
     </>
   )
 }

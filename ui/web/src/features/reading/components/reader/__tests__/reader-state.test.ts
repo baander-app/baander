@@ -32,7 +32,7 @@ import {
   type ReaderState,
 } from '../reader-state'
 import type { PageLayout, PageSizes } from '../page-spreads'
-import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '../reader-thresholds'
+import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '@/features/reader/lib/thresholds'
 
 const PHONE = { width: 390, height: 700 }
 const DESKTOP = { width: 1400, height: 800 }

@@ -1,0 +1,224 @@
+import { expect, test } from '@playwright/test'
+import { openBook, pages, PHONE, press, reachFixture, reader, share, slider, wake, wordsInSight, wordsOutOfSight } from './book-page'
+import { READER_PATH, serveSampleBooks } from './sample-library'
+
+const HEADING = 'The Road North'
+
+test.beforeEach(reachFixture)
+
+test('turns by key and by button, and reports where the member reads', async ({ page }) => {
+  const server = await openBook(page, { place: { section: 2, character: 0 } })
+  await wordsInSight(page, HEADING)
+  await page.keyboard.press('ArrowRight')
+  await wordsOutOfSight(page, HEADING)
+  await expect.poll(() => server.reports).toHaveLength(1)
+  const [{ section, character, end }] = server.reports
+  expect(section).toBe(2)
+  expect(character).toBeGreaterThan(0)
+  expect(end.section).toBe(2)
+  expect(end.character).toBeGreaterThan(character)
+
+  await press(page, page.getByRole('button', { name: 'Previous page' }))
+  await wordsInSight(page, HEADING)
+  await expect.poll(() => server.reports.at(-1)?.character).toBe(0)
+})
+
+test('opens where the member stopped, also after a reload', async ({ page }) => {
+  const server = await openBook(page)
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => server.reports.length).toBeGreaterThan(0)
+  const read = await share(page).textContent()
+  await page.reload()
+
+  await expect(share(page)).toHaveText(read!)
+})
+
+test('counts as read on its last page, and not after a look there', async ({ page }) => {
+  const server = await openBook(page, { place: { section: 4, character: 0 } })
+  await page.keyboard.press('End')
+  await expect(share(page)).toHaveText(/100/)
+  await page.waitForTimeout(1300)
+  expect(server.reports).toEqual([])
+
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => server.reports.at(-1)?.end.section).toBe(4)
+  await page.goto('/reading/books')
+  await expect(page.getByRole('article', { name: /Fyrmesteren/ }).first()).toContainText('Read')
+})
+
+test('leads to a chapter from the contents, and back again', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await page.keyboard.press('o')
+  const chapter = page.getByRole('button', { name: /^The Road North/ })
+  await expect(chapter).toBeFocused()
+  await expect(chapter).toHaveAttribute('aria-current', 'location')
+  await expect(page.getByText('Part one')).toBeVisible()
+  await page.getByRole('button', { name: /^The Lamp/ }).click()
+  await wordsInSight(page, 'The Lamp')
+
+  await expect(page.getByRole('button', { name: /^Back to The Road North, 0/ })).toBeAttached()
+  await page.keyboard.press('Backspace')
+  await wordsInSight(page, 'The letter came on a Tuesday.')
+  await expect(page.getByRole('button', { name: /^Back to/ })).toHaveCount(0)
+})
+
+test('keeps the first words in sight when the text gets larger, and the choice after a reload', async ({ page }) => {
+  await openBook(page, { place: { section: 3, character: 2500 } })
+  const words = await page.evaluate(() => {
+    const frame = [...document.querySelectorAll('iframe')].find(one => getComputedStyle(one).visibility !== 'hidden')!
+    const text = frame.contentDocument!.body
+
+    return getComputedStyle(text).fontSize
+  })
+  const before = await share(page).textContent()
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  await expect.poll(() => share(page).textContent()).not.toBe(before)
+  const size = () => page.evaluate(() => {
+    const frame = [...document.querySelectorAll('iframe')].find(one => getComputedStyle(one).visibility !== 'hidden')
+
+    return frame?.contentDocument?.body ? getComputedStyle(frame.contentDocument.body).fontSize : null
+  })
+  await expect.poll(size).not.toBe(words)
+  const larger = await size()
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', /^The Harbour/)
+
+  await page.reload()
+  await expect.poll(size).toBe(larger)
+})
+
+test('scrolls through the text, and goes on into the next chapter', async ({ page }) => {
+  const server = await openBook(page, { place: { section: 2, character: 0 } })
+  await press(page, page.getByRole('button', { name: 'View', exact: true }))
+  await page.getByRole('menuitemradio', { name: 'Scroll' }).click()
+  await page.keyboard.press('Escape')
+  for (let step = 0; step < 12 && !(await share(page).textContent())!.includes('100'); step++) {
+    await page.keyboard.press('PageDown')
+    await page.waitForTimeout(160)
+  }
+
+  await expect(slider(page)).toHaveAttribute('aria-valuetext', /^The (?:Harbour|Lamp)/)
+  await expect.poll(() => server.reports.at(-1)?.section ?? 0).toBeGreaterThan(2)
+})
+
+test('names chapter and share while the slider is dragged, and goes there when it is let go', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await wake(page)
+  const thumb = slider(page)
+  const track = (await thumb.locator('xpath=../..').boundingBox())!
+  const grip = (await thumb.boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(track.x + track.width * 0.8, grip.y + grip.height / 2, { steps: 6 })
+  await expect(thumb).toHaveAttribute('aria-valuetext', /^The Lamp, (?:79|80)\s%$/)
+  await wordsInSight(page, 'The letter came on a Tuesday.')
+  await page.mouse.up()
+
+  await wordsOutOfSight(page, 'The letter came on a Tuesday.')
+  await expect(thumb).toHaveAttribute('aria-valuetext', /^The Lamp/)
+})
+
+test('goes through the whole book with the keys of the slider', async ({ page }) => {
+  await openBook(page, { place: { section: 4, character: 0 } })
+  await slider(page).focus()
+  let before = ''
+  for (let step = 0; step < 3; step++) {
+    const now = (await share(page).textContent())!
+    expect(now).not.toBe(before)
+    before = now
+    await page.keyboard.press('ArrowRight')
+    if (now.startsWith('100')) break
+    await expect(share(page)).not.toHaveText(now)
+  }
+})
+
+test('has the bars out of the way while a member reads, and leaves the book with Escape', async ({ page }) => {
+  await serveSampleBooks(page)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Open the book' }).click()
+  await expect(reader(page)).toHaveAttribute('data-rested', 'true', { timeout: 6000 })
+  await wake(page)
+  await expect(reader(page)).not.toHaveAttribute('data-rested')
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('link', { name: 'Open the book' })).toBeVisible()
+})
+
+test('pauses the music with its own button, and keeps the player bar away', async ({ page }) => {
+  await openBook(page)
+  await expect(page.getByRole('region', { name: 'Playback' })).toHaveCount(0)
+  await press(page, page.getByRole('button', { name: 'Pause Low Tide' }))
+
+  await expect(page.getByText('Music is paused')).toBeAttached()
+})
+
+test('waits with cover and title until the server has prepared the book', async ({ page }) => {
+  const server = await serveSampleBooks(page, { preparing: 1 })
+  await page.goto(READER_PATH)
+  await expect(page.getByText('Opening the book…')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Fyrmesteren' })).toBeVisible()
+
+  await expect(share(page)).toBeAttached()
+  expect(server.filesAsked).toBeGreaterThan(1)
+})
+
+for (const [answer, failsEmpty] of [['a reason', false], ['nothing', true]] as const) {
+  test(`asks for the address again when ${answer} comes in the place of the text, and offers another try`, async ({ page }) => {
+    const server = await openBook(page, { place: { section: 2, character: 0 } })
+    const asked = server.filesAsked
+    server.failsEmpty = failsEmpty
+    server.failing.add('4.xhtml')
+    await page.keyboard.press('End')
+    await expect(page.getByRole('alert')).toContainText('This part of the book could not be loaded.')
+    expect(server.filesAsked).toBeGreaterThan(asked)
+
+    server.failing.clear()
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await wordsInSight(page, 'Nobody but the glassblower')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+}
+
+test('has one page on a phone, and every control inside of the window', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await wake(page)
+  for (const button of await reader(page).getByRole('button').all()) {
+    const { x, width } = (await button.boundingBox())!
+    expect(x).toBeGreaterThanOrEqual(0)
+    expect(x + width).toBeLessThanOrEqual(PHONE.width)
+  }
+  const minutes = (await reader(page).getByText(/left in this chapter/).boundingBox())!
+  expect(minutes.x + minutes.width).toBeLessThanOrEqual(PHONE.width)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width)
+})
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: PHONE })
+
+  test('turns at the edges of the page, and shows the bars in its middle', async ({ page }) => {
+    await openBook(page, { place: { section: 2, character: 0 } })
+    await page.touchscreen.tap(370, 420)
+    await wordsOutOfSight(page, 'The letter came on a Tuesday.')
+    await page.touchscreen.tap(20, 420)
+    await wordsInSight(page, 'The letter came on a Tuesday.')
+
+    const rested = await reader(page).getAttribute('data-rested')
+    await page.touchscreen.tap(195, 500)
+    if (rested) await expect(reader(page)).not.toHaveAttribute('data-rested')
+    else await expect(reader(page)).toHaveAttribute('data-rested', 'true')
+  })
+})
+
+test('names the book for a screen reader, and says the place at a turn', async ({ page }) => {
+  await openBook(page, { place: { section: 2, character: 0 } })
+  await expect(pages(page)).toHaveAccessibleName('Fyrmesteren')
+  const announced = reader(page).getByRole('status').first()
+  await expect(announced).toHaveText(/^The Road North, \d+\s%$/)
+  const before = await announced.textContent()
+  await page.keyboard.press('ArrowRight')
+
+  await expect(announced).not.toHaveText(before!)
+})

@@ -34,6 +34,8 @@ vi.mock('@/features/reading/api/hooks', () => ({
   useIssuesNamed: () => ({ data: undefined }),
   usePublications: () => ({ data: undefined }),
 }))
+vi.mock('@/features/books/api/hooks', () => ({ useBooks: () => ({ data: undefined }) }))
+vi.mock('@/features/reading/hooks/use-reading-kinds', () => ({ useReadingKinds: () => ({ issues: true, books: false }) }))
 vi.mock('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getTotalSize: () => count * 32,

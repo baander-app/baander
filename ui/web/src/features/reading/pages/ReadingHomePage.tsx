@@ -1,43 +1,23 @@
 import { useSearchParams } from 'react-router-dom'
-import styled from 'styled-components'
-import { HorizontalScrollRow } from '@/shared/components/horizontal-scroll-row'
+import { useBooks } from '@/features/books/api/hooks'
+import { BookCard } from '@/features/books/components/BookCard'
+import { BookShelf } from '@/features/books/components/BookShelf'
+import { PassageSearchResults } from '@/features/books/components/search/PassageSearchResults'
+import { BOOKS_ROUTE } from '@/features/books/lib/book-routes'
+import { MAX_QUERY_LENGTH } from '@/features/reader/lib/search-words'
 import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
-import { Page, PageHeader, PageTitle, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
+import { Page, PageHeader, PageMessage, PageTitle, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
 import { SearchForm } from '@/shared/components/search-form'
-import { useContinueReading, useFreshPageSearch, usePublications } from '../api/hooks'
-import { ContinueReadingCard } from '../components/IssueCard'
+import { useFreshPageSearch, usePublications } from '../api/hooks'
+import { ContinueReading } from '../components/ContinueReading'
 import { PublicationCard } from '../components/PublicationCard'
 import { PageSearchResults } from '../components/search/PageSearchResults'
+import { useReadingKinds } from '../hooks/use-reading-kinds'
 import { PUBLICATIONS_ROUTE } from '../lib/reading-routes'
-import { MAX_QUERY_LENGTH } from '../lib/search-text'
 
-const UNFINISHED = { page: 1, limit: 50 }
 const TITLES = { page: 1, limit: 24, sort: 'loved_desc' } as const
-
-const RowItem = styled.div`
-  display: grid;
-  flex: 0 0 9.5rem;
-  min-width: 0;
-`
-
-function ContinueReading() {
-  const { data, isPending, isLoadingError, refetch } = useContinueReading(UNFINISHED)
-
-  if (isPending) return <LoadingCards label="Loading the issues you are reading" />
-  if (isLoadingError) return <RetryNotice message="The issues you are reading could not be loaded." retry={refetch} />
-  if (data.data.length === 0) return <PageMessage>Nothing to continue yet.</PageMessage>
-
-  return (
-    <HorizontalScrollRow>
-      {data.data.map(issue => (
-        <RowItem key={issue.publicId}>
-          <ContinueReadingCard issue={issue} />
-        </RowItem>
-      ))}
-    </HorizontalScrollRow>
-  )
-}
+const LAST_BOOKS = { page: 1, limit: 12, sort: 'added_desc' } as const
 
 function Titles() {
   const { data, isPending, isLoadingError, refetch } = usePublications(TITLES)
@@ -55,20 +35,53 @@ function Titles() {
   )
 }
 
+function LastBooks() {
+  const { data, isPending, isLoadingError, refetch } = useBooks(LAST_BOOKS)
+
+  if (isPending) return <LoadingCards label="Loading books" />
+  if (isLoadingError) return <RetryNotice message="Books could not be loaded." retry={refetch} />
+  if (data.data.length === 0) return <PageMessage>No books yet. They appear here after a library scan.</PageMessage>
+
+  return <CardGrid>{data.data.map(book => <BookCard key={book.publicId} book={book} />)}</CardGrid>
+}
+
 function Shelves() {
+  const { issues, books } = useReadingKinds()
+
   return (
     <>
       <Section aria-labelledby="continue-reading">
         <SectionTitle id="continue-reading">Continue Reading</SectionTitle>
         <ContinueReading />
       </Section>
-      <Section aria-labelledby="reading-titles">
-        <PageHeader>
-          <SectionTitle id="reading-titles">Titles</SectionTitle>
-          <TextLink to={PUBLICATIONS_ROUTE}>All titles</TextLink>
-        </PageHeader>
-        <Titles />
-      </Section>
+      {books && (
+        <BookShelf id="last-books" title="Recently added books" all={{ label: 'All books', route: BOOKS_ROUTE }}>
+          <LastBooks />
+        </BookShelf>
+      )}
+      {issues && (
+        <Section aria-labelledby="reading-titles">
+          <PageHeader>
+            <SectionTitle id="reading-titles">Titles</SectionTitle>
+            <TextLink to={PUBLICATIONS_ROUTE}>All titles</TextLink>
+          </PageHeader>
+          <Titles />
+        </Section>
+      )}
+    </>
+  )
+}
+
+/** What was found in the text of issues, and in that of books. With both, each has its heading. */
+function Found({ query }: { query: string }) {
+  const { issues, books } = useReadingKinds()
+  if (!books) return <PageSearchResults query={query} />
+  if (!issues) return <PassageSearchResults query={query} />
+
+  return (
+    <>
+      <BookShelf id="found-in-books" title="Books"><PassageSearchResults query={query} /></BookShelf>
+      <BookShelf id="found-in-issues" title="Issues"><PageSearchResults query={query} /></BookShelf>
     </>
   )
 }
@@ -76,6 +89,7 @@ function Shelves() {
 /** The words that are searched stand in the address, so that Back returns to them from the reader. */
 export function ReadingHomePage() {
   const [params, setParams] = useSearchParams()
+  const { books } = useReadingKinds()
   const query = params.get('q') ?? ''
   const askAfresh = useFreshPageSearch()
   const search = (words: string) => {
@@ -88,14 +102,14 @@ export function ReadingHomePage() {
       <PageHeader>
         <PageTitle>Reading</PageTitle>
         <SearchForm
-          label="Search the pages of all issues"
+          label={books ? 'Search the pages of all issues and books' : 'Search the pages of all issues'}
           field="Words on the pages"
           query={query}
           maxLength={MAX_QUERY_LENGTH}
           onSearch={search}
         />
       </PageHeader>
-      {query === '' ? <Shelves /> : <PageSearchResults query={query} />}
+      {query === '' ? <Shelves /> : <Found query={query} />}
     </Page>
   )
 }

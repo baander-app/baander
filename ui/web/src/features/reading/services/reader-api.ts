@@ -1,18 +1,14 @@
 import { isAxiosError } from 'axios'
+import { untilReady } from '@/features/reader/services/until-ready'
 import { apiPath } from '@/shared/api-client/api-path'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { readingIssuePageWords } from '@/shared/api-client/gen/endpoints'
-import type { IssueDetail, IssueSearch, IssueState, ReadingState } from '../api/types'
+import type { IssueDetail, IssueSearch, IssueState } from '../api/types'
 import type { PageWord } from '../components/reader/word-selection'
 
 export const PAGE_WIDTHS = { small: 240, usual: 1600, large: 2400 } as const
 
 export type PageWidth = (typeof PAGE_WIDTHS)[keyof typeof PAGE_WIDTHS]
-
-export interface PagePosition {
-  page: number
-  observedAt: string
-}
 
 /** The server refused a page because the issue cannot be opened any more. */
 export class IssueRefused extends Error {
@@ -48,22 +44,6 @@ export async function searchIssue(issueId: string, query: string, signal: AbortS
   return response.data.data
 }
 
-/** How long a page is asked for again while the server works on it or on the pages of other readers before it. */
-const ASKING_MS = 60_000
-
-/** @param wantedSince when the page was asked for or came into view, read again after each answer */
-async function untilReady<T>(ask: () => Promise<T>, signal: AbortSignal, wantedSince: () => number): Promise<T> {
-  for (;;) {
-    try {
-      return await ask()
-    } catch (error) {
-      const wait = millisecondsUntilReady(error)
-      if (wait === null || Date.now() + wait >= wantedSince() + ASKING_MS) throw error
-      await pause(wait, signal)
-    }
-  }
-}
-
 /** @param wantedSince as for `untilReady` */
 export function fetchPagePicture(
   issueId: string,
@@ -82,28 +62,6 @@ export async function fetchPageWords(issueId: string, page: number, query: strin
   const { data } = await untilReady(() => readingIssuePageWords(issueId, page, params, { signal }), signal, () => since)
 
   return data.words as unknown as PageWord[]
-}
-
-function pause(milliseconds: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer)
-      reject(signal.reason as Error)
-    }
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', stop)
-      resolve()
-    }, milliseconds)
-    signal.addEventListener('abort', stop, { once: true })
-  })
-}
-
-/** What the 503 for a page that is still in the queue asks to wait, or null for any other failure. */
-function millisecondsUntilReady(error: unknown): number | null {
-  if (!isAxiosError(error) || error.response?.status !== 503) return null
-  const seconds = Number(error.response.headers['retry-after'])
-
-  return seconds > 0 ? seconds * 1000 : null
 }
 
 async function requestPagePicture(
@@ -133,12 +91,4 @@ async function refusal(error: unknown): Promise<IssueRefused | null> {
   const reason = refused?.details?.reason
 
   return reason ? new IssueRefused(reason) : null
-}
-
-export const positionPath = (issueId: string) => apiPath`/api/reading/issues/${issueId}/position`
-
-export async function putPosition(issueId: string, position: PagePosition): Promise<ReadingState> {
-  const response = await AXIOS_INSTANCE.put<{ data: ReadingState }>(positionPath(issueId), position)
-
-  return response.data.data
 }

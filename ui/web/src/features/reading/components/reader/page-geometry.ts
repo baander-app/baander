@@ -1,14 +1,5 @@
+import type { Area, Point, Size } from '@/features/reader/lib/geometry'
 import { MAX_ZOOM } from './reader-thresholds'
-
-export interface Point {
-  x: number
-  y: number
-}
-
-export interface Size {
-  width: number
-  height: number
-}
 
 export type PageFit = 'page' | 'width'
 
@@ -20,11 +11,6 @@ export interface PageView {
   zoom: number
   across: number
   down: number
-}
-
-export interface SheetPlace extends Size {
-  left: number
-  top: number
 }
 
 export const FITTED: PageView = { zoom: 1, across: 0, down: 0 }
@@ -53,7 +39,7 @@ export function fittedSize(stage: Size, aspect: number, fit: PageFit): Size {
     : { width: stage.height * aspect, height: stage.height }
 }
 
-export function placeSheet(stage: Size, fitted: Size, view: PageView): SheetPlace {
+export function placeSheet(stage: Size, fitted: Size, view: PageView): Area {
   const width = fitted.width * view.zoom
   const height = fitted.height * view.zoom
 

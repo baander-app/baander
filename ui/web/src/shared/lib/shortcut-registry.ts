@@ -6,7 +6,7 @@ export const ShortcutCategory = {
   MediaType: 'Media Type',
   ViewMode: 'View Mode',
   Queue: 'Queue & Panel',
-  Reading: 'Open issue',
+  Reading: 'Open issue or book',
   General: 'General',
   ListNav: 'List Navigation',
 } as const

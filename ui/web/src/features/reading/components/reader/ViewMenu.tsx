@@ -1,19 +1,8 @@
-import { useRef } from 'react'
-import { Settings2 } from 'lucide-react'
-import styled from 'styled-components'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/components/ui/dropdown-menu'
-import type { PagePaper, ReaderView, ReadingDirection } from '../../stores/reader-view-store'
-import { IconControl } from './IconControl'
+import { Choices, ViewMenuFrame, type MenuEntry } from '@/features/reader/components/ViewMenuFrame'
+import { PAPERS } from '@/features/reader/lib/paper'
+import { staysOpen } from '@/features/reader/lib/stays-open'
+import { DropdownMenuCheckboxItem, DropdownMenuSeparator } from '@/shared/components/ui/dropdown-menu'
+import type { ReaderView, ReadingDirection } from '../../stores/reader-view-store'
 import type { PageFit } from './page-geometry'
 import type { PageLayout } from './page-spreads'
 
@@ -32,46 +21,6 @@ const DIRECTIONS: { value: ReadingDirection; name: string }[] = [
   { value: 'leftToRight', name: 'Left to right' },
   { value: 'rightToLeft', name: 'Right to left' },
 ]
-
-const PAPERS: { value: PagePaper; name: string }[] = [
-  { value: 'printed', name: 'As printed' },
-  { value: 'warm', name: 'Warm' },
-  { value: 'dimmed', name: 'Dimmed' },
-  { value: 'inverted', name: 'Inverted' },
-]
-
-const Menu = styled(DropdownMenuContent)`
-  width: 14rem;
-`
-
-/** Leaves the menu open, so that the pages show the choice before the next one. */
-const staysOpen = (event: Event) => event.preventDefault()
-
-interface ChoicesProps<T extends string> {
-  label: string
-  value: T
-  choices: readonly { value: T; name: string }[]
-  onChoose: (value: T) => void
-}
-
-function Choices<T extends string>({ label, value, choices, onChoose }: ChoicesProps<T>) {
-  return (
-    <DropdownMenuRadioGroup aria-label={label} value={value} onValueChange={chosen => onChoose(chosen as T)}>
-      <DropdownMenuLabel>{label}</DropdownMenuLabel>
-      {choices.map(choice => (
-        <DropdownMenuRadioItem key={choice.value} value={choice.value} onSelect={staysOpen}>
-          {choice.name}
-        </DropdownMenuRadioItem>
-      ))}
-    </DropdownMenuRadioGroup>
-  )
-}
-
-export interface MenuEntry {
-  label: string
-  disabled?: boolean
-  run: () => void
-}
 
 interface ViewMenuProps {
   view: Pick<ReaderView, 'layout' | 'fit' | 'paper'>
@@ -100,61 +49,32 @@ export function ViewMenu({
   onChooseDirection,
   onDone,
 }: ViewMenuProps) {
-  const byPointer = useRef(false)
-
   return (
-    <DropdownMenu>
-      <IconControl
-        label="View"
-        wrap={button => (
-          <DropdownMenuTrigger
-            asChild
-            onPointerDown={() => { byPointer.current = true }}
-            onKeyDown={() => { byPointer.current = false }}
-          >
-            {button}
-          </DropdownMenuTrigger>
-        )}
+    <ViewMenuFrame entries={entries} onDone={onDone}>
+      <Choices label="Pages" value={view.layout} choices={LAYOUTS} onChoose={layout => onChoose({ layout })} />
+      <DropdownMenuCheckboxItem
+        checked={shifted}
+        disabled={!twoPages}
+        onCheckedChange={onShiftPairs}
+        onSelect={staysOpen}
       >
-        <Settings2 />
-      </IconControl>
-      <Menu
-        align="end"
-        onCloseAutoFocus={event => {
-          if (!byPointer.current) return
-          event.preventDefault()
-          onDone()
-        }}
-      >
-        <Choices label="Pages" value={view.layout} choices={LAYOUTS} onChoose={layout => onChoose({ layout })} />
-        <DropdownMenuCheckboxItem
-          checked={shifted}
-          disabled={!twoPages}
-          onCheckedChange={onShiftPairs}
-          onSelect={staysOpen}
-        >
-          Shift pairs
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuSeparator />
-        {rightToLeft !== null && (
-          <>
-            <Choices
-              label="Reading direction of this title"
-              value={rightToLeft ? 'rightToLeft' : 'leftToRight'}
-              choices={DIRECTIONS}
-              onChoose={direction => onChooseDirection(direction === 'rightToLeft')}
-            />
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <Choices label="Size" value={view.fit} choices={FITS} onChoose={fit => onChoose({ fit })} />
-        <DropdownMenuSeparator />
-        <Choices label="Paper" value={view.paper} choices={PAPERS} onChoose={paper => onChoose({ paper })} />
-        {entries.length > 0 && <DropdownMenuSeparator />}
-        {entries.map(({ label, disabled, run }) => (
-          <DropdownMenuItem key={label} disabled={disabled} onSelect={run}>{label}</DropdownMenuItem>
-        ))}
-      </Menu>
-    </DropdownMenu>
+        Shift pairs
+      </DropdownMenuCheckboxItem>
+      <DropdownMenuSeparator />
+      {rightToLeft !== null && (
+        <>
+          <Choices
+            label="Reading direction of this title"
+            value={rightToLeft ? 'rightToLeft' : 'leftToRight'}
+            choices={DIRECTIONS}
+            onChoose={direction => onChooseDirection(direction === 'rightToLeft')}
+          />
+          <DropdownMenuSeparator />
+        </>
+      )}
+      <Choices label="Size" value={view.fit} choices={FITS} onChoose={fit => onChoose({ fit })} />
+      <DropdownMenuSeparator />
+      <Choices label="Paper" value={view.paper} choices={PAPERS} onChoose={paper => onChoose({ paper })} />
+    </ViewMenuFrame>
   )
 }

@@ -1,18 +1,21 @@
 import styled from 'styled-components'
 import { useState, useCallback, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
-import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
-import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
-import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
-import type { MediaType } from '@/features/layout/stores/media-mode-store'
 import { useAudiobooks } from '@/features/audiobooks/api/hooks'
-import { bookRoute } from '@/features/audiobooks/lib/audiobook-routes'
+import { bookRoute as audiobookRoute } from '@/features/audiobooks/lib/audiobook-routes'
+import { useBooks } from '@/features/books/api/hooks'
+import { bookRoute } from '@/features/books/lib/book-routes'
+import { useOfferedMediaTypes } from '@/features/layout/hooks/use-offered-media-types'
+import { useContextPanelStore } from '@/features/layout/stores/context-panel-store'
+import type { MediaType } from '@/features/layout/stores/media-mode-store'
+import { usePlayerStore, type Track } from '@/features/player/stores/player-store'
 import { useEpisodes, useShows } from '@/features/podcasts/api/hooks'
 import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
 import { useIssuesNamed, usePublications } from '@/features/reading/api/hooks'
 import { IssueName } from '@/features/reading/components/IssueName'
+import { useReadingKinds } from '@/features/reading/hooks/use-reading-kinds'
 import { issueRoute, openPublicationRoute } from '@/features/reading/lib/reading-routes'
+import { useGetAlbumIndex, useGetArtistIndex, useGetSongIndex } from '@/shared/api-client/gen/endpoints'
 import {
   Command,
   CommandDialog,
@@ -68,14 +71,15 @@ const ItemMeta = styled.span`
 `
 
 /** What the field promises to find, by the media types that the member has. */
-function searchInvitation(offered: readonly MediaType[]): string {
+function searchInvitation(offered: readonly MediaType[], reads: ReturnType<typeof useReadingKinds>): string {
   const things = [
     'albums',
     'artists',
     'songs',
     ...(offered.includes('podcasts') ? ['podcasts'] : []),
     ...(offered.includes('audiobooks') ? ['audiobooks'] : []),
-    ...(offered.includes('ebooks') ? ['magazines', 'comics'] : []),
+    ...(offered.includes('ebooks') && reads.issues ? ['magazines', 'comics'] : []),
+    ...(offered.includes('ebooks') && reads.books ? ['books'] : []),
   ]
 
   return `Search ${things.join(', ')}...`
@@ -91,6 +95,7 @@ export function SpotlightOverlay() {
   const playTrack = usePlayerStore((s) => s.playTrack)
   const setSelectedItem = useContextPanelStore((s) => s.setSelectedItem)
   const offered = useOfferedMediaTypes()
+  const reads = useReadingKinds()
   const navigate = useNavigate()
 
   // Listen for Cmd+K
@@ -122,10 +127,11 @@ export function SpotlightOverlay() {
   const searches = (type: MediaType) => offered.includes(type) && debouncedQuery !== ''
   const shows = useShows({ q: debouncedQuery, limit: 3 }, searches('podcasts')).data?.data ?? []
   const episodes = useEpisodes({ q: debouncedQuery, limit: 5 }, searches('podcasts')).data?.data ?? []
-  const books = useAudiobooks({ q: debouncedQuery, limit: 5 }, searches('audiobooks')).data?.data ?? []
-  const titles = usePublications({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
-  const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searches('ebooks')).data?.data ?? []
-  const hasResults = [albums, artists, songs, shows, episodes, books, titles, issues].some((results) => results.length > 0)
+  const audiobooks = useAudiobooks({ q: debouncedQuery, limit: 5 }, searches('audiobooks')).data?.data ?? []
+  const books = useBooks({ q: debouncedQuery, limit: 5 }, searches('ebooks') && reads.books).data?.data ?? []
+  const titles = usePublications({ q: debouncedQuery, limit: 5 }, searches('ebooks') && reads.issues).data?.data ?? []
+  const issues = useIssuesNamed({ q: debouncedQuery, limit: 5 }, searches('ebooks') && reads.issues).data?.data ?? []
+  const hasResults = [albums, artists, songs, shows, episodes, audiobooks, books, titles, issues].some((results) => results.length > 0)
 
   const openPage = (route: string) => {
     navigate(route)
@@ -159,7 +165,7 @@ export function SpotlightOverlay() {
     <CommandDialog open={open} onOpenChange={setOpen}>
       <Command>
       <CommandInput
-        placeholder={searchInvitation(offered)}
+        placeholder={searchInvitation(offered, reads)}
         value={query}
         onValueChange={setQuery}
       />
@@ -260,18 +266,37 @@ export function SpotlightOverlay() {
           </>
         )}
 
-        {books.length > 0 && (
+        {audiobooks.length > 0 && (
           <>
             <CommandSeparator />
             <CommandGroup heading="Audiobooks">
-              {books.map((book) => (
+              {audiobooks.map((book) => (
                 <CommandItem
                   key={book.publicId}
                   value={`audiobook-${book.publicId}`}
                   keywords={[query]}
-                  onSelect={() => openPage(bookRoute(book.publicId))}
+                  onSelect={() => openPage(audiobookRoute(book.publicId))}
                 >
                   <ItemLabel><ContentText textRole="body" text={book.title} /></ItemLabel>
+                  <ItemMeta><ContentTextList textRole="caption" names={book.authors} /></ItemMeta>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </>
+        )}
+
+        {books.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading="Books">
+              {books.map((book) => (
+                <CommandItem
+                  key={book.publicId}
+                  value={`book-${book.publicId}`}
+                  keywords={[query]}
+                  onSelect={() => openPage(bookRoute(book.publicId))}
+                >
+                  <ItemLabel><ContentText textRole="body" text={book.title} language={book.language} /></ItemLabel>
                   <ItemMeta><ContentTextList textRole="caption" names={book.authors} /></ItemMeta>
                 </CommandItem>
               ))}

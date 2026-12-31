@@ -1,6 +1,7 @@
 import { adminLiveDescriptors } from '@/features/admin/live-descriptors'
 import { audiobookLiveDescriptors } from '@/features/audiobooks/live-descriptors'
 import { authLiveDescriptors } from '@/features/auth/live-descriptors'
+import { bookLiveDescriptors } from '@/features/books/live-descriptors'
 import { catalogLiveDescriptors } from '@/features/catalog/live-descriptors'
 import { downloadsLiveDescriptors } from '@/features/downloads/live-descriptors'
 import { libraryLiveDescriptors } from '@/features/library/live-descriptors'
@@ -20,6 +21,7 @@ export const LIVE_QUERY_DESCRIPTORS: readonly LiveQueryDescriptor[] = [
   ...adminLiveDescriptors,
   ...audiobookLiveDescriptors,
   ...authLiveDescriptors,
+  ...bookLiveDescriptors,
   ...catalogLiveDescriptors,
   ...downloadsLiveDescriptors,
   ...libraryLiveDescriptors,

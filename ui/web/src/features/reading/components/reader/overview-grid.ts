@@ -1,4 +1,4 @@
-import type { Size } from './page-geometry'
+import type { Size } from '@/features/reader/lib/geometry'
 import { pageAspect, type PageSizes } from './page-spreads'
 
 const LEAST_COLUMNS = 2

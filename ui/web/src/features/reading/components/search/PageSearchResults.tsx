@@ -1,88 +1,32 @@
-import { Link } from 'react-router-dom'
 import styled from 'styled-components'
+import {
+  Found,
+  FoundCover,
+  FoundItem,
+  FoundItems,
+  FoundLink,
+  FoundList,
+  FoundNames,
+  LoadingFound,
+} from '@/features/reader/components/found-styles'
+import { MatchLine } from '@/features/reader/components/MatchLine'
+import { PlaceName } from '@/features/reader/components/place-entry'
 import { RetryNotice } from '@/shared/components/load-notices'
 import { CardLine, CardLink } from '@/shared/components/media-cards'
 import { PageMessage } from '@/shared/components/page-layout'
-import { Skeleton } from '@/shared/components/ui/skeleton'
-import { focusVisibleRing, textRole } from '@/shared/theme'
 import { ContentText } from '@/shared/typography'
 import { usePageSearch } from '../../api/hooks'
 import type { MatchingIssue } from '../../api/types'
 import { issueFullName, issueLabel } from '../../lib/issue-label'
 import { issuePageRoute, issueRoute } from '../../lib/reading-routes'
 import { foundPagesText } from '../../lib/search-text'
-import { IssueCover } from '../IssueCover'
-import { Line } from './line-style'
-import { MatchLine } from './MatchLine'
 
-const Results = styled.div`
-  display: grid;
-  gap: var(--space-md);
-  max-width: 60rem;
-`
-
-const Issue = styled.article`
-  display: grid;
-  grid-template-columns: 5rem minmax(0, 1fr);
-  gap: var(--space-md);
-  padding: var(--space-md);
-  border-radius: var(--radius-lg);
-  background-color: var(--color-card);
-
-  @media (max-width: 767px) { grid-template-columns: 3.5rem minmax(0, 1fr); }
-`
-
-const Cover = styled(IssueCover)`
-  border-radius: var(--radius-sm);
-`
-
-const Found = styled.div`
-  display: grid;
-  align-content: start;
-  gap: var(--space-sm);
-  min-width: 0;
-`
-
-const Names = styled.div`
-  display: grid;
-  gap: var(--space-xs);
-  min-width: 0;
-`
-
-const Pages = styled.ul`
-  display: grid;
-  gap: 2px;
-  margin: 0 calc(-1 * var(--space-sm));
-  padding: 0;
-  list-style: none;
-`
-
-const PageLink = styled(Link)`
-  display: grid;
-  grid-template-columns: 4.5rem minmax(0, 1fr);
-  gap: var(--space-sm);
-  align-items: baseline;
-  padding: var(--space-xs) var(--space-sm);
-  border-radius: var(--radius-md);
-  color: var(--color-foreground);
-  text-decoration: none;
-  ${focusVisibleRing}
-
-  &:hover { background-color: var(--color-hover); }
-  &:hover ${Line} { color: var(--color-state-muted-foreground); }
-
-  @media (max-width: 767px) { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  @media (pointer: coarse) { min-height: 2.75rem; align-content: center; }
-`
-
-const PageNumber = styled.span`
-  ${textRole('mono-sm')}
-`
-
-const LoadingIssue = styled(Skeleton)`
-  width: 100%;
-  height: 9rem;
-  border-radius: var(--radius-lg);
+const PageLink = styled(FoundLink)`
+  @media (min-width: 768px) {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: var(--space-sm);
+    align-items: baseline;
+  }
 `
 
 function FoundIssue({ issue, pages, query }: MatchingIssue & { query: string }) {
@@ -91,27 +35,27 @@ function FoundIssue({ issue, pages, query }: MatchingIssue & { query: string }) 
   const facts = [name === title ? null : name, caption].filter(fact => fact !== null)
 
   return (
-    <Issue aria-label={issueFullName(issue)}>
-      <Cover source={issue.coverUrl} />
+    <FoundItem aria-label={issueFullName(issue)}>
+      <FoundCover source={issue.coverUrl} />
       <Found>
-        <Names>
+        <FoundNames>
           <CardLink to={issueRoute(issue.publicId)}>
             <ContentText text={title} textRole="body" />
           </CardLink>
           {facts.length > 0 && <CardLine>{facts.join(' · ')}</CardLine>}
-        </Names>
-        <Pages>
+        </FoundNames>
+        <FoundList>
           {pages.map(({ page, line }) => (
             <li key={page}>
               <PageLink to={issuePageRoute(issue.publicId, { page, words: query })}>
-                <PageNumber>Page {page}</PageNumber>
+                <PlaceName>Page {page}</PlaceName>
                 <MatchLine line={line} />
               </PageLink>
             </li>
           ))}
-        </Pages>
+        </FoundList>
       </Found>
-    </Issue>
+    </FoundItem>
   )
 }
 
@@ -121,9 +65,9 @@ export function PageSearchResults({ query }: { query: string }) {
 
   if (isPending) {
     return (
-      <Results role="status" aria-label="Searching the pages">
-        {[0, 1, 2].map(index => <LoadingIssue key={index} />)}
-      </Results>
+      <FoundItems role="status" aria-label="Searching the pages">
+        {[0, 1, 2].map(index => <LoadingFound key={index} />)}
+      </FoundItems>
     )
   }
   if (isLoadingError) return <RetryNotice message="The pages could not be searched." retry={refetch} />
@@ -137,9 +81,9 @@ export function PageSearchResults({ query }: { query: string }) {
   const shown = data.issues.reduce((sum, { pages }) => sum + pages.length, 0)
 
   return (
-    <Results>
+    <FoundItems>
       <PageMessage role="status">{foundPagesText(data.total, shown, data.issues.length)}</PageMessage>
       {data.issues.map(found => <FoundIssue key={found.issue.publicId} query={query} {...found} />)}
-    </Results>
+    </FoundItems>
   )
 }

@@ -1,8 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { flushSync } from 'react-dom'
+import type { Point } from '@/features/reader/lib/geometry'
 import type { Highlight } from '../../api/types'
 import type { PageWords } from '../../services/use-reader-queries'
-import type { Point } from './page-geometry'
 import { pageAspect } from './page-spreads'
 import {
   bringIntoSight,

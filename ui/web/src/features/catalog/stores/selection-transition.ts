@@ -8,6 +8,7 @@ const ITEM_TYPES = [
   'movie',
   'issue',
   'audiobook',
+  'book',
   'podcast-show',
   'podcast-episode',
 ] as const

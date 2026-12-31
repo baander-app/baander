@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { holds, NOTHING_SEEN, readingState, type ReadingState, type Sight } from '../reading-state'
+
+function sightAt(section: number, from: number, to: number, by: Sight['by'], share = { start: 0.2, end: 0.3 }): Sight {
+  const [start, end] = [{ section, character: from }, { section, character: to }]
+
+  return {
+    by,
+    start,
+    end,
+    share,
+    chapter: 0,
+    pages: [{ start, end, text: '', box: { left: 0, top: 0, width: 800, height: 900 } }],
+    around: { before: '', after: '' },
+  }
+}
+
+const see = (state: ReadingState, sight: Sight, opensWhereRead = true) => readingState(state, { type: 'see', sight, opensWhereRead })
+const opened = (opensWhereRead = true) => see(NOTHING_SEEN, sightAt(2, 0, 500, 'open'), opensWhereRead)
+
+describe('what follows from the pages in sight', () => {
+  it('reports nothing for a book that opens, and the first and the last character in sight after a turn', () => {
+    expect(opened().stoodAt).toBeNull()
+
+    const { stoodAt, hasTurned } = see(opened(), sightAt(2, 500, 900, 'turn'))
+    expect(stoodAt).toEqual({ section: 2, character: 500, end: { section: 2, character: 900 } })
+    expect(hasTurned).toBe(true)
+  })
+
+  it('leaves the reported place at the last page read while somebody only looks elsewhere', () => {
+    const read = see(opened(), sightAt(2, 500, 900, 'turn'))
+    const looked = see(read, sightAt(4, 0, 300, 'jump', { start: 0.9, end: 1 }))
+    expect(looked.stoodAt).toBe(read.stoodAt)
+
+    expect(see(looked, sightAt(3, 5000, 5600, 'turn')).stoodAt).toMatchObject({ section: 3, character: 5000 })
+  })
+
+  it('counts a book as read that opens whole, but not one that a search result opened at its end', () => {
+    const whole = sightAt(1, 0, 300, 'open', { start: 0, end: 1 })
+
+    expect(see(NOTHING_SEEN, whole).stoodAt).toMatchObject({ end: { section: 1, character: 300 } })
+    expect(see(NOTHING_SEEN, whole, false).stoodAt).toBeNull()
+  })
+
+  it('leads back through several jumps, one after the other', () => {
+    const first = see(opened(), sightAt(3, 0, 400, 'jump'))
+    const second = see(first, sightAt(4, 0, 300, 'jump'))
+    expect(second.jumps).toEqual([{ section: 2, character: 0 }, { section: 3, character: 0 }])
+
+    const returning = readingState(second, { type: 'goBack' })
+    const returned = see(returning, sightAt(3, 0, 400, 'jump'))
+    expect(returned.jumps).toEqual([{ section: 2, character: 0 }])
+    expect(see(returned, sightAt(2, 0, 500, 'jump')).jumps).toHaveLength(2)
+  })
+
+  it('takes a jump to the pages in sight, a turn and another layout for no jump', () => {
+    const state = opened()
+
+    expect(see(state, sightAt(2, 0, 500, 'jump')).jumps).toEqual([])
+    expect(see(state, sightAt(2, 500, 900, 'turn')).jumps).toEqual([])
+    const relaid = see(state, sightAt(2, 0, 200, 'layout'))
+    expect(relaid.jumps).toEqual([])
+    expect(relaid.sight?.end.character).toBe(200)
+    expect(relaid.stoodAt).toBeNull()
+  })
+})
+
+describe('the page that holds a place', () => {
+  const page = { start: { section: 2, character: 500 }, end: { section: 3, character: 20 } }
+
+  it.each([
+    ['its first character', { section: 2, character: 500 }, true],
+    ['a character of the next section', { section: 3, character: 19 }, true],
+    ['the character behind it', { section: 3, character: 20 }, false],
+    ['the character before it', { section: 2, character: 499 }, false],
+  ])('knows %s', (_, place, isThere) => {
+    expect(holds(page, place)).toBe(isThere)
+  })
+
+  it('knows the place of an empty page', () => {
+    const empty = { section: 4, character: 0 }
+
+    expect(holds({ start: empty, end: empty }, empty)).toBe(true)
+  })
+})

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react'
 import styled from 'styled-components'
+import { BookmarkSign } from '@/features/reader/components/BookmarkSign'
+import type { Point } from '@/features/reader/lib/geometry'
 import { useMediaQuery } from '@/shared/hooks/use-media-query'
 import type { PagePictures } from '../../services/page-pictures'
-import { BookmarkSign } from './BookmarkSign'
 import { pageShares } from './page-spreads'
-import type { Point } from './page-geometry'
 import { PagePicture } from './PagePicture'
 import {
   canMove,

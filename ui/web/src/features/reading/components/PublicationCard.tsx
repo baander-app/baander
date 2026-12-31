@@ -2,6 +2,8 @@ import { useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
+import { PrintedCover } from '@/features/reader/components/PrintedCover'
+import { ReadMark } from '@/features/reader/components/ReadMark'
 import { Card, CardLine, CardLink, CardText, CoverButton } from '@/shared/components/media-cards'
 import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText } from '@/shared/typography'
@@ -11,9 +13,7 @@ import { useReadAll } from '../hooks/use-read-all'
 import { issueLabel } from '../lib/issue-label'
 import { openPublicationRoute } from '../lib/reading-routes'
 import { IssueLine } from './issue-line'
-import { IssueCover } from './IssueCover'
 import { IssueName } from './IssueName'
-import { ReadMark } from './ReadMark'
 
 /** A title with its newest issue, which a click previews; Enter and the name open the title. */
 export function PublicationCard({ publication }: { publication: Publication }) {
@@ -46,7 +46,7 @@ export function PublicationCard({ publication }: { publication: Publication }) {
             onClick={() => { if (latestIssue) select(latestIssue.publicId, 'issue') }}
             onKeyDown={openByKey}
           >
-            <IssueCover source={latestIssue?.coverUrl ?? null} />
+            <PrintedCover source={latestIssue?.coverUrl ?? null} />
           </CoverButton>
           <CardText>
             <CardLink to={route}>

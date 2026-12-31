@@ -338,14 +338,17 @@ function createMediaTypeEntries(offered?: readonly MediaType[]): ShortcutEntry[]
   }))
 }
 
-// ── Entries of the open issue (display-only) ──
+// ── Entries of the open issue or book (display-only) ──
 
 const READER_SHORTCUTS = [
   { id: 'reader.bookmark', keys: 'B', description: 'Bookmark the page, or remove its bookmark' },
   { id: 'reader.words', keys: 'Enter', description: 'Select words on the page' },
-  { id: 'reader.lists', keys: 'O', description: 'Pages and bookmarks' },
+  { id: 'reader.lists', keys: 'O', description: 'Pages or contents, and bookmarks' },
   { id: 'reader.go-back', keys: 'Backspace', description: 'Back to the page before a jump' },
   { id: 'reader.full-screen', keys: 'F', description: 'Full screen' },
+  { id: 'reader.larger', keys: 'Plus', description: 'Larger text in a book, or zoom in on a page' },
+  { id: 'reader.smaller', keys: 'Minus', description: 'Smaller text in a book, or zoom out' },
+  { id: 'reader.ordinary', keys: '0', description: 'Text or page at 100\u00a0%' },
 ]
 
 function createReaderEntries(offered?: readonly MediaType[]): ShortcutEntry[] {

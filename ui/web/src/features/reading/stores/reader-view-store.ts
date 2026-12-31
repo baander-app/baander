@@ -1,14 +1,13 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
+import type { PagePaper } from '@/features/reader/lib/paper'
 import { withStoreDebug } from '@/shared/stores/debug'
 import { createSelectiveJSONStorage } from '@/shared/stores/persistence'
 import { withNoopGuard } from '@/shared/stores/with-noop-guard'
+import type { Publication } from '../api/types'
 import type { PageFit } from '../components/reader/page-geometry'
 import type { PageLayout } from '../components/reader/page-spreads'
-import type { Publication } from '../api/types'
-
-export type PagePaper = 'printed' | 'warm' | 'dimmed' | 'inverted'
 
 /** How a member reads on this device, in every issue. */
 export interface ReaderView {

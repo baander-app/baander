@@ -212,6 +212,11 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
       })
     }
 
+    if (url.pathname === '/api/libraries') {
+      return route.fulfill({
+        json: { data: [{ publicId: 'sampleLibrary00000001', name: 'Newsstand', slug: 'newsstand', type: 'publication', sortOrder: 1 }] },
+      })
+    }
     if (url.pathname === '/api/reading/search') {
       return route.fulfill({ json: { data: { total: found.length, issues: [{ issue: summary(), pages: found }] } } })
     }

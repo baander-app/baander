@@ -163,7 +163,7 @@ describe('the search in all issues', () => {
 
     expect(await screen.findByText('3 pages in 2 issues')).toBeInTheDocument()
     expect(router.state.location.search).toBe('?q=harbour')
-    expect(get).toHaveBeenLastCalledWith('/api/reading/search', expect.objectContaining({ params: { q: 'harbour' } }))
+    expect(get).toHaveBeenCalledWith('/api/reading/search', expect.objectContaining({ params: { q: 'harbour' } }))
     expect(screen.queryByRole('region', { name: 'Continue Reading' })).toBeNull()
 
     const issue = within(screen.getByRole('article', { name: `Harbour Weekly, ${dayName('2026-12-17')}` }))

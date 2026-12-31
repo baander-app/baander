@@ -1,17 +1,6 @@
 /** Two pages stand side by side from this width of the reader, in px. */
 export const TWO_PAGES_FROM = 900
 
-/** Below this width of the window the panel covers the pages. */
-export const COVERS_PAGES = '(max-width: 767px)'
-
-/** Below this width of the pages the upper bar leaves the download and full screen to the menu, in px. */
-export const TOOLBAR_ROOM = 600
-
-/** The sign of a bookmark on a page, and its distance from the page's outer edge, in px. */
-export const SIGN_WIDTH = 20
-export const SIGN_HEIGHT = 32
-export const SIGN_INSET = 12
-
 /** The largest zoom, as a multiple of the fitted size. */
 export const MAX_ZOOM = 4
 
@@ -39,9 +28,6 @@ export const LONG_PRESS_MS = 500
 /** How far beside a word a finger finds it, in px. */
 export const FINGER_REACH = 16
 
-/** The distance from the edges of the stage at which a word counts as in sight, in px. It keeps clear of the bars. */
-export const SIGHT_EDGE = 64
-
 /** Two taps within this time, in ms, and this distance, in px, are a double tap. */
 export const DOUBLE_TAP_MS = 300
 export const DOUBLE_TAP_REACH = 32
@@ -59,5 +45,3 @@ export const PAGE_STEP = 0.85
 
 /** The gap between two sheets while a page turns, in px. */
 export const SHEET_GAP = 16
-
-export const HIDE_CONTROLS_AFTER_MS = 3000

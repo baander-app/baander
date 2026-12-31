@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import type { PageView, Point } from './page-geometry'
+import type { Point } from '@/features/reader/lib/geometry'
+import type { PageView } from './page-geometry'
 import {
   canMove,
   movePage,

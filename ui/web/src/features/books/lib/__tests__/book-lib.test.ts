@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { aBook, aBookmark, aHighlight } from '../../__tests__/fixtures'
+import { bookFieldProblems, bookFields, changedBookFields } from '../book-form'
+import { bookMarkName, placeName, restoring, withBookMarkChange } from '../book-marks'
+import { percent } from '../book-state'
+import { bookFileName } from '../book-text'
+import { outsideAddress } from '../outside-address'
+
+describe('a share in percent', () => {
+  it.each([[0, '0'], [0.29, '29'], [0.3899, '38'], [0.9999, '99'], [1, '100']])('writes %d as %s', (share, number) => {
+    expect(percent(share)).toBe(`${number}\u00a0%`)
+  })
+})
+
+describe('the names of marks', () => {
+  it('have the chapter and the share, and the share alone before the first chapter', () => {
+    expect(placeName(aBookmark(2, 0, { progress: 0.38 }))).toBe('The Road North, 38\u00a0%')
+    expect(bookMarkName(aBookmark(2, 0, { progress: 0.38 }))).toBe('bookmark in The Road North, 38\u00a0%')
+    expect(bookMarkName(aHighlight(1, 0, 4, { chapter: null, progress: 0 }))).toBe('highlight at 0\u00a0%')
+  })
+})
+
+describe('changes of the marks', () => {
+  const marks = [aBookmark(2, 100, { note: 'Ask Ove' }), aHighlight(3, 5, 30)]
+  const at = { chapter: 'The Road North', progress: 0.05 }
+
+  it('put a new bookmark in the order of the book', () => {
+    const changed = withBookMarkChange(marks, { action: 'bookmark', key: 'new', place: { section: 2, character: 7 }, at })
+
+    expect(changed.map(({ publicId }) => publicId)).toEqual(['new', 'bookmark-2-100', 'highlight-3-5'])
+    expect(changed[0]).toMatchObject({ ...at, note: null, end: null })
+  })
+
+  it('keep the note of a bookmark that is set again at its place', () => {
+    const changed = withBookMarkChange(marks, { action: 'bookmark', key: 'new', place: { section: 2, character: 100 }, at })
+
+    expect(changed).toHaveLength(2)
+    expect(changed[0]).toMatchObject({ publicId: 'bookmark-2-100', note: 'Ask Ove' })
+  })
+
+  it('bring a removed mark back with its words, color and note', () => {
+    const highlight = aHighlight(3, 5, 30, { color: 'pink', note: 'Twice' })
+    const [back] = withBookMarkChange([], restoring(highlight))
+
+    expect(back).toMatchObject({ section: 3, start: 5, end: 30, text: highlight.text, color: 'pink', note: 'Twice' })
+    expect(withBookMarkChange([], restoring(marks[0]))[0]).toMatchObject({ kind: 'bookmark', start: 100, note: 'Ask Ove' })
+  })
+})
+
+describe('a correction', () => {
+  const book = aBook('book', { series: 'Kysten', seriesNumber: '1' })
+
+  it('sends the changed fields alone, and an emptied one as empty', () => {
+    const fields = { ...bookFields(book), authors: 'Ghita Nørby\n Ove Sprogøe \n', seriesNumber: '' }
+
+    expect(changedBookFields(book, fields)).toEqual({ authors: ['Ghita Nørby', 'Ove Sprogøe'], seriesNumber: null })
+    expect(changedBookFields(book, bookFields(book))).toEqual({})
+  })
+
+  it('leaves the number to the server when its series goes', () => {
+    expect(changedBookFields(book, { ...bookFields(book), series: '' })).toEqual({ series: null })
+  })
+
+  it('needs a title, and a series for a number', () => {
+    expect(Object.keys(bookFieldProblems({ title: ' ', authors: '', series: '', seriesNumber: '2' }))).toEqual(['title', 'seriesNumber'])
+  })
+})
+
+describe('an address out of a book', () => {
+  it('is opened on the web and in mail', () => {
+    expect(outsideAddress('https://books.baander.app/fyr?side=2')).toEqual({
+      name: 'books.baander.app',
+      href: 'https://books.baander.app/fyr?side=2',
+    })
+    expect(outsideAddress('mailto:ghita@baander.app')?.name).toBe('ghita@baander.app')
+  })
+
+  it.each(['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'fyr.html', ''])('is refused as %j', address => {
+    expect(outsideAddress(address)).toBeNull()
+  })
+})
+
+describe('the name of the saved file', () => {
+  it('has the first author and the title, within what file systems take', () => {
+    expect(bookFileName(aBook('book'))).toBe('Ghita Nørby - Fyrmesteren.epub')
+    const name = bookFileName(aBook('book', { title: '本'.repeat(300), authors: [] }))
+    expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(205)
+    expect(name).toMatch(/^本+\.epub$/)
+  })
+})
