@@ -3,11 +3,14 @@ import { distanceTo, linesOf, middleOf, moved, scaled, type Point, type Size } f
 import { Fitting, put } from './fitting.ts'
 import { SectionLinks, type Link } from './links.ts'
 import { LINES_OF_A_SIGN, sectionStyle, type PageKind, type PageRoom } from './look.ts'
-import { freePages } from './publisher-rules.ts'
+import { freePages, reachInto } from './publisher-rules.ts'
 import { firstIndex, SectionText, type Leaf } from './section-text.ts'
 import { SectionWords, type Word } from './words.ts'
 
 const XHTML = 'http://www.w3.org/1999/xhtml'
+
+/** A name that no rule of a publisher means. */
+const TEXT_BOX = 'baander-text'
 
 /** The gaps between the words of a line and between lines belong to the words, in CSS pixels. */
 const GAP: Point = { x: 8, y: 5 }
@@ -65,6 +68,8 @@ export class SectionDocument {
   readonly words: SectionWords
   readonly links: SectionLinks
   readonly isVertical: boolean
+  /** Whether the next page lies at the left, as in every section of a book from right to left, whatever its language. */
+  readonly turnsLeft: boolean
   layout: Layout | null = null
   /** The number of pages, or 1 in one long page. */
   pages = 1
@@ -80,7 +85,7 @@ export class SectionDocument {
   private readonly writing: { mode: string; direction: string }
   private readonly fitting: Fitting
 
-  constructor(document: Document, section: BookSection, language: string | null) {
+  constructor(document: Document, section: BookSection, language: string | null, rightToLeft: boolean) {
     this.document = document
     this.section = section
     this.view = document.defaultView as Window
@@ -94,8 +99,10 @@ export class SectionDocument {
     const { writingMode, direction } = this.view.getComputedStyle(this.body)
     this.writing = { mode: writingMode, direction }
     this.isVertical = section.fixedSize === null && writingMode !== 'horizontal-tb'
+    this.turnsLeft = rightToLeft && !this.isVertical && section.fixedSize === null
     const traits = section.fixedSize ? { hasSolid: false, hasBreaks: false, placed: [] } : freePages(document)
-    this.fitting = new Fitting(document, this.text, traits, this.isVertical)
+    if (section.fixedSize === null && !this.isVertical && this.readsLeft !== this.turnsLeft) this.keepDirection()
+    this.fitting = new Fitting(document, this.body.querySelector(`:scope > ${TEXT_BOX}`) ?? this.body, this.text, traits, this.isVertical)
     if (section.fixedSize) {
       // A publisher who sets a margin sets it later in the document.
       this.style.textContent = 'body { margin: 0 }'
@@ -110,10 +117,22 @@ export class SectionDocument {
 
   // Layout
 
-  /** Lays the text out in pages. `turnsLeft` puts the next page at the left. */
-  layPages(room: PageRoom, look: Look, turnsLeft: boolean): void {
+  /**
+   * Puts the text into a box of its own, which keeps the direction of its lines. Browsers take the direction of the columns
+   * from the body, and there it has to be the one in which the book turns.
+   */
+  private keepDirection(): void {
+    const box = this.document.createElementNS(XHTML, TEXT_BOX) as HTMLElement
+    box.append(...this.body.childNodes)
+    this.body.append(box)
+    put(box, { 'all': 'unset', 'display': 'block', 'direction': this.writing.direction })
+    reachInto(this.document, TEXT_BOX)
+  }
+
+  layPages(room: PageRoom, look: Look): void {
+    const { turnsLeft } = this
     this.layout = { kind: 'pages', room }
-    this.dress(room, look, turnsLeft, `${room.page.height}px`)
+    this.dress(room, look, `${room.page.height}px`)
     put(this.reach, { top: '0', left: '0', right: 'auto' })
     const [size, page] = this.isVertical
       ? [this.root.scrollHeight, room.page.height]
@@ -125,14 +144,14 @@ export class SectionDocument {
   }
 
   /** Lays the text out as one long page and answers its height. Vertical text has its pages below one another. */
-  layStrip(room: PageRoom, look: Look, turnsLeft: boolean): number {
+  layStrip(room: PageRoom, look: Look): number {
     if (this.isVertical) {
-      this.layPages(room, look, turnsLeft)
+      this.layPages(room, look)
 
       return this.pages * room.page.height
     }
     this.layout = { kind: 'strip', room }
-    this.dress(room, look, turnsLeft, 'auto')
+    this.dress(room, look, 'auto')
     put(this.reach, { top: '0', left: '0', right: 'auto' })
     this.pages = 1
 
@@ -152,8 +171,9 @@ export class SectionDocument {
     })
   }
 
-  private dress(room: PageRoom, look: Look, turnsLeft: boolean, height: string): void {
+  private dress(room: PageRoom, look: Look, height: string): void {
     const { page, margin, shown } = room
+    const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? 'rtl' : 'ltr'
     const text = { width: page.width - 2 * margin.x, height: page.height - 2 * margin.y }
     const isPaged = height !== 'auto'
     const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : '')
@@ -186,7 +206,7 @@ export class SectionDocument {
       'font-size': `${look.size}px`,
       '-webkit-text-size-adjust': 'none',
       'writing-mode': this.writing.mode,
-      'direction': this.isVertical ? this.writing.direction : turnsLeft ? 'rtl' : 'ltr',
+      'direction': direction,
     })
     put(this.body, {
       'display': 'block',
@@ -206,7 +226,7 @@ export class SectionDocument {
       'box-sizing': 'border-box',
       'columns': 'auto',
       'overflow': 'visible',
-      'direction': this.writing.direction,
+      'direction': direction,
     })
     this.fitting.fit(text, isPaged ? page.width : null)
   }
@@ -264,11 +284,6 @@ export class SectionDocument {
   /** Whether the lines run from right to left. */
   get readsLeft(): boolean {
     return this.writing.direction === 'rtl'
-  }
-
-  /** Whether the next page lies at the left. */
-  get turnsLeft(): boolean {
-    return !this.isVertical && this.root.style.getPropertyValue('direction') === 'rtl'
   }
 
   /** The first character whose box `isThere`, when that is so for all behind it; null when there is none. */

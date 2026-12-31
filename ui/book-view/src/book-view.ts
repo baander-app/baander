@@ -233,7 +233,7 @@ export class BookView implements FlowHost {
     const known = this.open.get(section.number)
     if (known) return known
     const title = this.book.titleOf(section, this.title)
-    const sheet = new Sheet(section, this.files, title, this.language, {
+    const sheet = new Sheet(section, this.files, title, { language: this.language, rightToLeft: this.book.rightToLeft }, {
       onChange: changed => this.onSheet(changed),
       onPress: (pressed, link) => this.follow(pressed, link, 'keys'),
     })

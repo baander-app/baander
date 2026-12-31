@@ -107,6 +107,27 @@ function isPlaced({ position, top, bottom }: CSSStyleDeclaration): boolean {
   return position === 'absolute' && /^(?:auto)?$/.test(top) && /^(?:auto)?$/.test(bottom)
 }
 
+const CHILD_OF_BODY = /(^|[\s,(])(body(?:[.#:[][^\s>+~,]*)?)\s*>\s*/gi
+
+/** Lets rules for the children of the body reach the same elements in a box that the body holds instead. */
+export function reachInto(document: Document, box: string): void {
+  const change = (holder: CSSStyleSheet | CSSGroupingRule) => {
+    for (const rule of holder.cssRules) {
+      if (hasRules(rule)) change(rule)
+      if (!hasStyle(rule)) continue
+      const selector = rule.selectorText.replace(CHILD_OF_BODY, `$1$2 > :where(${box}) > `)
+      if (selector !== rule.selectorText) rule.selectorText = selector
+    }
+  }
+  for (const sheet of document.styleSheets) {
+    try {
+      change(sheet)
+    } catch {
+      // A sheet that did not load has no rules to read.
+    }
+  }
+}
+
 export function freePages(document: Document): Traits {
   const traits: Traits = { hasSolid: false, hasBreaks: false, placed: [] }
   for (const sheet of document.styleSheets) {

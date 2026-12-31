@@ -5,3 +5,4 @@
 .label { position: absolute; right: 84%; text-align: right; }
 .tall { display: inline-block; width: 90%; }
 td { padding: 0.5em; }
+body > .chapter > h2 { color: rgb(10, 20, 30); }

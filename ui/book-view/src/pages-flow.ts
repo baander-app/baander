@@ -59,7 +59,7 @@ export class PagesFlow implements Flow {
 
   /** Puts the sheets of a spread into the window and lays them out, unless that is done already. */
   private prepare(spread: Spread): Sheet[] {
-    const { look, size, book } = this.host
+    const { look, size } = this.host
     const sheets = this.sheetsOf(spread)
     const fixed = spread.flatMap(({ fixedSize }) => fixedSize ? [fixedSize] : [])
     const height = this.fixedHeight(fixed)
@@ -70,7 +70,7 @@ export class PagesFlow implements Flow {
       sheet.laidFor = layout
       const own = fixed[index]
       if (own) sheet.layFixed(own, height / own.height, look)
-      else sheet.layPages(this.roomOf(sheet), look, book.rightToLeft)
+      else sheet.layPages(this.roomOf(sheet), look)
       if (sheet.state === 'ready') this.host.onLaid(sheet)
     })
 

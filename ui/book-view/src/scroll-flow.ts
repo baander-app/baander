@@ -122,7 +122,7 @@ export class ScrollFlow implements Flow {
 
   /** Loads the sections near the sight, lays out those that are there, and lets go of all others. */
   private fill(): void {
-    const { look, size, book } = this.host
+    const { look, size } = this.host
     const { first, last } = this.near()
     const near = this.sections.slice(first, last + 1)
     this.host.keep(new Set(near.map(({ number }) => number)))
@@ -134,7 +134,7 @@ export class ScrollFlow implements Flow {
       if (sheet.laidFor !== layout) {
         sheet.laidFor = layout
         if (section.fixedSize) sheet.layFixed(section.fixedSize, this.scaleOf(section), look)
-        else sheet.layStrip(this.roomOf(sheet), look, book.rightToLeft)
+        else sheet.layStrip(this.roomOf(sheet), look)
         if (sheet.state === 'ready') {
           isLaid = true
           this.heights.set(section.number, sheet.size.height)

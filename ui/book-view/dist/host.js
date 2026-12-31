@@ -585,7 +585,7 @@
     }
     /** Puts the sheets of a spread into the window and lays them out, unless that is done already. */
     prepare(spread) {
-      const { look, size, book } = this.host;
+      const { look, size } = this.host;
       const sheets = this.sheetsOf(spread);
       const fixed = spread.flatMap(({ fixedSize }) => fixedSize ? [fixedSize] : []);
       const height = this.fixedHeight(fixed);
@@ -596,7 +596,7 @@
         sheet.laidFor = layout;
         const own = fixed[index];
         if (own) sheet.layFixed(own, height / own.height, look);
-        else sheet.layPages(this.roomOf(sheet), look, book.rightToLeft);
+        else sheet.layPages(this.roomOf(sheet), look);
         if (sheet.state === "ready") this.host.onLaid(sheet);
       });
       return sheets;
@@ -1328,7 +1328,7 @@
     }
     /** Loads the sections near the sight, lays out those that are there, and lets go of all others. */
     fill() {
-      const { look, size, book } = this.host;
+      const { look, size } = this.host;
       const { first, last } = this.near();
       const near = this.sections.slice(first, last + 1);
       this.host.keep(new Set(near.map(({ number }) => number)));
@@ -1340,7 +1340,7 @@
         if (sheet.laidFor !== layout) {
           sheet.laidFor = layout;
           if (section.fixedSize) sheet.layFixed(section.fixedSize, this.scaleOf(section), look);
-          else sheet.layStrip(this.roomOf(sheet), look, book.rightToLeft);
+          else sheet.layStrip(this.roomOf(sheet), look);
           if (sheet.state === "ready") {
             isLaid = true;
             this.heights.set(section.number, sheet.size.height);
@@ -1777,6 +1777,23 @@
   function isPlaced({ position, top, bottom }) {
     return position === "absolute" && /^(?:auto)?$/.test(top) && /^(?:auto)?$/.test(bottom);
   }
+  var CHILD_OF_BODY = /(^|[\s,(])(body(?:[.#:[][^\s>+~,]*)?)\s*>\s*/gi;
+  function reachInto(document2, box) {
+    const change2 = (holder) => {
+      for (const rule of holder.cssRules) {
+        if (hasRules(rule)) change2(rule);
+        if (!hasStyle(rule)) continue;
+        const selector = rule.selectorText.replace(CHILD_OF_BODY, `$1$2 > :where(${box}) > `);
+        if (selector !== rule.selectorText) rule.selectorText = selector;
+      }
+    };
+    for (const sheet of document2.styleSheets) {
+      try {
+        change2(sheet);
+      } catch {
+      }
+    }
+  }
   function freePages(document2) {
     const traits = { hasSolid: false, hasBreaks: false, placed: [] };
     for (const sheet of document2.styleSheets) {
@@ -1809,6 +1826,8 @@
     plate;
     view;
     body;
+    /** What holds the paragraphs: the body, or the box in it that keeps the direction of the text. */
+    box;
     images;
     tables;
     /** The boxes that a browser may not divide between two pages. */
@@ -1819,9 +1838,10 @@
     isVertical;
     /** The style attributes of the publisher that give way to a page, to be put back before the next layout. */
     former = /* @__PURE__ */ new Map();
-    constructor(document2, text, { hasSolid, hasBreaks, placed }, isVertical) {
+    constructor(document2, box, text, { hasSolid, hasBreaks, placed }, isVertical) {
       this.view = document2.defaultView;
       this.body = document2.body;
+      this.box = box;
       this.isVertical = isVertical;
       this.hasManyLeaves = text.leaves.length > MANY_LEAVES;
       this.images = [...document2.images];
@@ -1985,7 +2005,7 @@
       const ties = this.placed.flatMap((element2) => {
         let holder = element2.parentElement;
         while (holder && this.view.getComputedStyle(holder).display.startsWith("inline")) holder = holder.parentElement;
-        if (!holder || holder === this.body || element2.offsetParent !== this.body) return [];
+        if (!holder || holder === this.box || element2.offsetParent !== this.body) return [];
         const { position, left } = this.view.getComputedStyle(element2);
         const [box] = holder.getClientRects();
         const aside = parseFloat(left);
@@ -2126,6 +2146,7 @@
 
   // src/section-document.ts
   var XHTML2 = "http://www.w3.org/1999/xhtml";
+  var TEXT_BOX = "baander-text";
   var GAP = { x: 8, y: 5 };
   var PROBE = 6;
   function hundredths({ width, height }) {
@@ -2155,6 +2176,8 @@
     words;
     links;
     isVertical;
+    /** Whether the next page lies at the left, as in every section of a book from right to left, whatever its language. */
+    turnsLeft;
     layout = null;
     /** The number of pages, or 1 in one long page. */
     pages = 1;
@@ -2169,7 +2192,7 @@
     /** What the publisher sets for the text, before the engine sets it for the pages. */
     writing;
     fitting;
-    constructor(document2, section, language) {
+    constructor(document2, section, language, rightToLeft) {
       this.document = document2;
       this.section = section;
       this.view = document2.defaultView;
@@ -2183,8 +2206,10 @@
       const { writingMode, direction } = this.view.getComputedStyle(this.body);
       this.writing = { mode: writingMode, direction };
       this.isVertical = section.fixedSize === null && writingMode !== "horizontal-tb";
+      this.turnsLeft = rightToLeft && !this.isVertical && section.fixedSize === null;
       const traits = section.fixedSize ? { hasSolid: false, hasBreaks: false, placed: [] } : freePages(document2);
-      this.fitting = new Fitting(document2, this.text, traits, this.isVertical);
+      if (section.fixedSize === null && !this.isVertical && this.readsLeft !== this.turnsLeft) this.keepDirection();
+      this.fitting = new Fitting(document2, this.body.querySelector(`:scope > ${TEXT_BOX}`) ?? this.body, this.text, traits, this.isVertical);
       if (section.fixedSize) {
         this.style.textContent = "body { margin: 0 }";
         document2.head.prepend(this.style);
@@ -2196,10 +2221,21 @@
       this.root.append(this.reach);
     }
     // Layout
-    /** Lays the text out in pages. `turnsLeft` puts the next page at the left. */
-    layPages(room, look, turnsLeft) {
+    /**
+     * Puts the text into a box of its own, which keeps the direction of its lines. Browsers take the direction of the columns
+     * from the body, and there it has to be the one in which the book turns.
+     */
+    keepDirection() {
+      const box = this.document.createElementNS(XHTML2, TEXT_BOX);
+      box.append(...this.body.childNodes);
+      this.body.append(box);
+      put(box, { "all": "unset", "display": "block", "direction": this.writing.direction });
+      reachInto(this.document, TEXT_BOX);
+    }
+    layPages(room, look) {
+      const { turnsLeft } = this;
       this.layout = { kind: "pages", room };
-      this.dress(room, look, turnsLeft, `${room.page.height}px`);
+      this.dress(room, look, `${room.page.height}px`);
       put(this.reach, { top: "0", left: "0", right: "auto" });
       const [size, page] = this.isVertical ? [this.root.scrollHeight, room.page.height] : [this.root.scrollWidth, room.page.width];
       this.pages = Math.max(1, Math.min(Math.ceil((size - 1) / page), this.lastPage() + 1));
@@ -2208,13 +2244,13 @@
       put(this.reach, this.isVertical ? { top: far } : turnsLeft ? { left: "auto", right: far } : { left: far });
     }
     /** Lays the text out as one long page and answers its height. Vertical text has its pages below one another. */
-    layStrip(room, look, turnsLeft) {
+    layStrip(room, look) {
       if (this.isVertical) {
-        this.layPages(room, look, turnsLeft);
+        this.layPages(room, look);
         return this.pages * room.page.height;
       }
       this.layout = { kind: "strip", room };
-      this.dress(room, look, turnsLeft, "auto");
+      this.dress(room, look, "auto");
       put(this.reach, { top: "0", left: "0", right: "auto" });
       this.pages = 1;
       return Math.ceil(this.root.getBoundingClientRect().height);
@@ -2231,8 +2267,9 @@
         "scroll-behavior": "auto"
       });
     }
-    dress(room, look, turnsLeft, height) {
+    dress(room, look, height) {
       const { page, margin, shown } = room;
+      const direction = this.isVertical ? this.writing.direction : this.turnsLeft ? "rtl" : "ltr";
       const text = { width: page.width - 2 * margin.x, height: page.height - 2 * margin.y };
       const isPaged = height !== "auto";
       const style = sectionStyle(look) + (look.simple && look.simpleFont ? facesFor(look.simpleFont) : "");
@@ -2265,7 +2302,7 @@
         "font-size": `${look.size}px`,
         "-webkit-text-size-adjust": "none",
         "writing-mode": this.writing.mode,
-        "direction": this.isVertical ? this.writing.direction : turnsLeft ? "rtl" : "ltr"
+        "direction": direction
       });
       put(this.body, {
         "display": "block",
@@ -2285,7 +2322,7 @@
         "box-sizing": "border-box",
         "columns": "auto",
         "overflow": "visible",
-        "direction": this.writing.direction
+        "direction": direction
       });
       this.fitting.fit(text, isPaged ? page.width : null);
     }
@@ -2329,10 +2366,6 @@
     /** Whether the lines run from right to left. */
     get readsLeft() {
       return this.writing.direction === "rtl";
-    }
-    /** Whether the next page lies at the left. */
-    get turnsLeft() {
-      return !this.isVertical && this.root.style.getPropertyValue("direction") === "rtl";
     }
     /** The first character whose box `isThere`, when that is so for all behind it; null when there is none. */
     firstWhere(isThere) {
@@ -2542,16 +2575,18 @@
     ink = new Ink();
     events;
     language;
+    rightToLeft;
     begun = performance.now();
     looking;
     /** The pictures that have come so far, while others are still on their way. */
     pictures = 0;
     awaitsFonts = false;
     scrolled = { x: 0, y: 0 };
-    constructor(section, files, title, language, events) {
+    constructor(section, files, title, book, events) {
       this.section = section;
       this.events = events;
-      this.language = language;
+      this.language = book.language;
+      this.rightToLeft = book.rightToLeft;
       Object.assign(this.element.style, { position: "absolute", overflow: "hidden", isolation: "isolate" });
       this.element.dataset.section = String(section.number);
       this.element.append(this.frame, ...this.ink.layers);
@@ -2612,7 +2647,7 @@
       const { page } = this;
       if (!page) return this.fail();
       if (!this.content) {
-        this.content = new SectionDocument(page, this.section, this.language);
+        this.content = new SectionDocument(page, this.section, this.language, this.rightToLeft);
         if (_Sheet.hearsFrames(page)) this.content.listen((link) => this.events.onPress(this, link));
       }
       this.state = "ready";
@@ -2649,15 +2684,15 @@
       return _Sheet.hears;
     }
     // Layout
-    layPages(room, look, turnsLeft) {
+    layPages(room, look) {
       const size = { width: room.page.width * room.shown, height: room.page.height };
       this.resize(size);
-      this.content?.layPages(room, look, turnsLeft);
+      this.content?.layPages(room, look);
       this.finish(look);
     }
-    layStrip(room, look, turnsLeft) {
+    layStrip(room, look) {
       this.resize({ width: room.page.width, height: this.size.height || room.page.height });
-      const height = this.content?.layStrip(room, look, turnsLeft);
+      const height = this.content?.layStrip(room, look);
       if (height !== void 0) this.resize({ width: room.page.width, height });
       this.finish(look);
     }
@@ -2946,7 +2981,7 @@
       const known = this.open.get(section.number);
       if (known) return known;
       const title = this.book.titleOf(section, this.title);
-      const sheet = new Sheet(section, this.files, title, this.language, {
+      const sheet = new Sheet(section, this.files, title, { language: this.language, rightToLeft: this.book.rightToLeft }, {
         onChange: (changed) => this.onSheet(changed),
         onPress: (pressed, link) => this.follow(pressed, link, "keys")
       });

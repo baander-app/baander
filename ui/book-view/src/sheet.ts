@@ -12,6 +12,12 @@ const LOOK_AGAIN_MS = 250
 const NO_ANSWER_MS = 15_000
 const GIVE_UP_MS = 45_000
 
+/** What a section has from its book. */
+export interface SheetBook {
+  readonly language: string | null
+  readonly rightToLeft: boolean
+}
+
 export interface SheetEvents {
   /** The section can be laid out, again when its last pictures have come, or has failed. */
   readonly onChange: (sheet: Sheet) => void
@@ -34,6 +40,7 @@ export class Sheet {
   private readonly ink = new Ink()
   private readonly events: SheetEvents
   private readonly language: string | null
+  private readonly rightToLeft: boolean
   private readonly begun = performance.now()
   private looking: ReturnType<typeof setInterval> | undefined
   /** The pictures that have come so far, while others are still on their way. */
@@ -41,10 +48,11 @@ export class Sheet {
   private awaitsFonts = false
   private scrolled: Point = { x: 0, y: 0 }
 
-  constructor(section: BookSection, files: string, title: string, language: string | null, events: SheetEvents) {
+  constructor(section: BookSection, files: string, title: string, book: SheetBook, events: SheetEvents) {
     this.section = section
     this.events = events
-    this.language = language
+    this.language = book.language
+    this.rightToLeft = book.rightToLeft
     Object.assign(this.element.style, { position: 'absolute', overflow: 'hidden', isolation: 'isolate' })
     this.element.dataset.section = String(section.number)
     this.element.append(this.frame, ...this.ink.layers)
@@ -113,7 +121,7 @@ export class Sheet {
     const { page } = this
     if (!page) return this.fail()
     if (!this.content) {
-      this.content = new SectionDocument(page, this.section, this.language)
+      this.content = new SectionDocument(page, this.section, this.language, this.rightToLeft)
       if (Sheet.hearsFrames(page)) this.content.listen(link => this.events.onPress(this, link))
     }
     this.state = 'ready'
@@ -155,16 +163,16 @@ export class Sheet {
 
   // Layout
 
-  layPages(room: PageRoom, look: Look, turnsLeft: boolean): void {
+  layPages(room: PageRoom, look: Look): void {
     const size = { width: room.page.width * room.shown, height: room.page.height }
     this.resize(size)
-    this.content?.layPages(room, look, turnsLeft)
+    this.content?.layPages(room, look)
     this.finish(look)
   }
 
-  layStrip(room: PageRoom, look: Look, turnsLeft: boolean): void {
+  layStrip(room: PageRoom, look: Look): void {
     this.resize({ width: room.page.width, height: this.size.height || room.page.height })
-    const height = this.content?.layStrip(room, look, turnsLeft)
+    const height = this.content?.layStrip(room, look)
     if (height !== undefined) this.resize({ width: room.page.width, height })
     this.finish(look)
   }

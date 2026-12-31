@@ -25,6 +25,8 @@ export class Fitting {
   readonly plate: HTMLElement | null
   private readonly view: Window & typeof globalThis
   private readonly body: HTMLElement
+  /** What holds the paragraphs: the body, or the box in it that keeps the direction of the text. */
+  private readonly box: Element
   private readonly images: readonly HTMLImageElement[]
   private readonly tables: readonly HTMLElement[]
   /** The boxes that a browser may not divide between two pages. */
@@ -36,9 +38,10 @@ export class Fitting {
   /** The style attributes of the publisher that give way to a page, to be put back before the next layout. */
   private readonly former = new Map<HTMLElement, string | null>()
 
-  constructor(document: Document, text: SectionText, { hasSolid, hasBreaks, placed }: Traits, isVertical: boolean) {
+  constructor(document: Document, box: Element, text: SectionText, { hasSolid, hasBreaks, placed }: Traits, isVertical: boolean) {
     this.view = document.defaultView as Window & typeof globalThis
     this.body = document.body
+    this.box = box
     this.isVertical = isVertical
     this.hasManyLeaves = text.leaves.length > MANY_LEAVES
     this.images = [...document.images]
@@ -230,7 +233,7 @@ export class Fitting {
     const ties = this.placed.flatMap(element => {
       let holder = element.parentElement
       while (holder && this.view.getComputedStyle(holder).display.startsWith('inline')) holder = holder.parentElement
-      if (!holder || holder === this.body || element.offsetParent !== this.body) return []
+      if (!holder || holder === this.box || element.offsetParent !== this.body) return []
       const { position, left } = this.view.getComputedStyle(element)
       const [box] = holder.getClientRects()
       const aside = parseFloat(left)
