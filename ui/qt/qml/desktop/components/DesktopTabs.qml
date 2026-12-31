@@ -83,7 +83,7 @@ FocusScope {
                     visible: tabButton.open
                     x: root.padding
                     anchors.bottom: parent.bottom
-                    width: parent.width - 2 * root.padding
+                    width: tabButton.width - 2 * root.padding
                     height: 2
                     color: DesktopTheme.color.accentText
                 }

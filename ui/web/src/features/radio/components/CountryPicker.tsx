@@ -10,22 +10,11 @@ import { LoadFailure } from '@/shared/components/LoadFailure'
 import { toast } from 'sonner'
 import { textRole } from '@/shared/theme'
 
+/** The columns follow the room beside the panel, which the width of the window does not tell. */
 const CountryGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
   gap: 0.5rem;
-
-  @media (min-width: 640px) {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  @media (min-width: 768px) {
-    grid-template-columns: repeat(4, 1fr);
-  }
-
-  @media (min-width: 1024px) {
-    grid-template-columns: repeat(5, 1fr);
-  }
 `
 
 const Container = styled.div`
@@ -45,6 +34,8 @@ const CountryButton = styled.button<{ $subscribed: boolean }>`
   border-radius: var(--radius-md);
   border: 1px solid;
   padding: 0.75rem;
+  background-color: var(--color-card);
+  color: var(--color-card-foreground);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
@@ -74,6 +65,7 @@ const CountryInfo = styled.div`
 `
 
 const CountryName = styled.p`
+  margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -82,6 +74,7 @@ const CountryName = styled.p`
 `
 
 const StationCount = styled.p`
+  margin: 0;
   ${textRole('caption')}
   color: var(--color-muted-foreground);
 `
