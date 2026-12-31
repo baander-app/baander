@@ -384,7 +384,7 @@ final class PublicationImportTest extends KernelTestCase
     /** @return list<string> */
     private function pathsOf(Uuid|string $issue): array
     {
-        return $this->connection()->fetchFirstColumn('SELECT relative_path FROM issue_copies WHERE issue_id = :issue', ['issue' => (string) $issue]);
+        return $this->connection()->fetchFirstColumn('SELECT relative_path FROM issue_copies WHERE issue_id = :issue ORDER BY relative_path', ['issue' => (string) $issue]);
     }
 
     /** @param non-empty-list<string> $texts */

@@ -227,7 +227,7 @@ final class ComicImportTest extends KernelTestCase
         $this->comic('Smaple Tales v01.cbz', 'one', self::MANGA);
         $this->comic('Sample Tales v02.cbz', 'two');
         $this->scanAndImport();
-        self::assertSame(['Smaple Tales' => true, 'Sample Tales' => false], $this->directions());
+        self::assertSame(['Sample Tales' => false, 'Smaple Tales' => true], $this->directions());
 
         new Filesystem()->rename($this->root . '/Smaple Tales v01.cbz', $this->root . '/Sample Tales v01.cbz');
         $this->scanAndImport();
@@ -293,6 +293,6 @@ final class ComicImportTest extends KernelTestCase
     /** @return array<string, bool> by title */
     private function directions(): array
     {
-        return $this->connection()->fetchAllKeyValue('SELECT title, right_to_left FROM publications');
+        return $this->connection()->fetchAllKeyValue('SELECT title, right_to_left FROM publications ORDER BY title');
     }
 }
