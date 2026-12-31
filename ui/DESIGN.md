@@ -678,7 +678,7 @@ styled-components and their accessible interactions retain Radix primitives:
 - A row of tiles runs on to the edge of the screen, beyond the safe area. The focused tile stays inside it.
 
 ### Icons
-**The word is the label.** An icon stands alone where there is no room for a word and everybody knows the symbol, says a state or a kind that the words do not say, or takes the place of a missing picture. It never stands beside a word that says the same: not in tabs, buttons, navigation, menus, headings, facts, messages or empty states. In a menu a group has icons for all of its entries or for none, and none is the default. One icon has one meaning. [The icon guide](ICON-GUIDE.md) has the rules and the assignments.
+**The word is the label.** An icon stands alone where there is no room for a word and everybody knows the symbol, says a state or a kind that the words do not say, or takes the place of a missing picture. It never stands beside a word that says the same: not in tabs, buttons, navigation, menus, headings, facts, messages or empty states. In a menu a group has icons for all of its entries or for none, and none is the default. One icon has one meaning. The icon guide, `ui/ICON-GUIDE.md`, has the rules and the assignments.
 
 ### Tabs
 Words only. The open tab has its word in `foreground` and a 2 px line in the accent color below it, as wide as the word and clear of its descenders. Tabs that do not fit beside each other go on in a second row. They never scroll, are never cut and never shrink their type.

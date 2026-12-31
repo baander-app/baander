@@ -157,7 +157,6 @@ Each concept below has one icon. Use it where the rules above allow an icon at a
 | Back / navigate | `ArrowLeft` | Admin to app |
 | Device | `Monitor` | Device management |
 | Camera | `Camera` | Cover upload |
-| A cover that is missing | the icon of its kind of media | Cards, lists and the player |
 | Queue | `ListMusic` | Player bar |
 | Bookmark | `Bookmark` | Reader. Filled once the page has one |
 | Lyrics | `FileText` | Player bar |
