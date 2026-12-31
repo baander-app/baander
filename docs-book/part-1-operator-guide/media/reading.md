@@ -47,8 +47,8 @@ An issue opens at the page where the member stopped. Arrow keys, the space bar, 
 A panel beside the pages leads to any of them. On a narrow window and on a phone it covers the pages until one is chosen. It has three tabs:
 
 - **Pages** shows a small picture of every page, with a sign on those that are bookmarked.
-- **Bookmarks** lists the member's bookmarks in the issue.
-- **Search** looks for words in the issue.
+- **Bookmarks** lists the member's bookmarks and highlights in the issue.
+- **Search** looks for words in the issue. The pages outline what it found.
 
 After a jump to another page, **Back to page 12** leads to where the member was reading, and again to the place before that. Such a look at another page does not move the reading position until the member turns a page there. On the last page the reader offers the next issue of the title, and on the first page the issue before it.
 
@@ -72,6 +72,16 @@ The page **Bookmarks** under **Reading** lists the bookmarks of all issues, the 
 
 A bookmark belongs to a page number of the issue, not to a file, so it stays when the file gets another name or another copy takes over. When a file is replaced by one with other pages, the bookmarks keep their numbers. When an administrator joins two issues, the bookmarks of both stay; two on one page become one with both notes. Deleting an account deletes its bookmarks.
 
+## Highlights
+
+A member can mark a passage in yellow, green, blue or pink, write a note to it, or copy its text. Dragging the mouse over the words selects them; beside the words a drag moves an enlarged page as before. On a touch screen a long press selects a word, and two handles move the ends. With the keyboard, Enter puts a cursor on the first word in sight, the arrow keys move it, Shift with the arrow keys selects, and Enter leads to the bar with the colors.
+
+A press on a highlight opens the same bar, to change its color or note or to remove it. A removed highlight can be brought back while the notice about it shows. Highlights stand among the bookmarks, beside the pages and on the page **Bookmarks**, which finds them by the words of the passage and of the note. What holds for bookmarks above holds for them too: they are the member's own, belong to the page and not to the file, and are never written into the PDF.
+
+A highlight has at most 4,000 characters, and a member at most 2,000 bookmarks and highlights in one issue. A page without a text layer has no words to select.
+
+Marks that another program has written into a PDF do not show in the reader. The downloaded original has them.
+
 ## Search
 
 The search of the web app, the desktop app and the Android app finds titles and issues by name. A title is found by any words of it. An issue is found by its title together with its date, week or number, as in `sample weekly week 52`, `sample 17 december 2026` or `sample no. 3`. Months and the words for week and number are understood in the languages of the [file names](#file-names).
@@ -79,6 +89,7 @@ The search of the web app, the desktop app and the Android app finds titles and 
 The field on the page **Reading** searches the pages themselves. It lists each page that holds all of the words, under its issue and with a line of its text; the page opens from there. The reader has the same search for the open issue.
 
 - **Longer words:** a word of three or more letters also finds the words that begin with it, so `coffee` finds `coffeehouse`. Shorter words and numbers have to match as a whole.
+- **Phrases:** words in quotation marks are found only where they stand next to each other, so `"rød grød"` does not find a page that has the two words apart. Each of them has to match as a whole. The end of a line between them does not matter.
 - **Spellings:** `ø` counts as `oe`, `å` as `aa`, `ä` as `ae` and so on, as in titles.
 - **Long lists:** the best 50 pages are listed. Another word narrows the search.
 - **Issues without text:** a scanned PDF without a text layer holds only pictures of words, and its pages are never found. The reader says so for such an issue.
