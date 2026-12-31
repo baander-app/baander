@@ -284,19 +284,18 @@ final class ScheduledJobTest extends TestCase
     public function testUpdateRecalculatesNextRunWhenExpressionChanges(): void
     {
         $job = $this->createActiveJob();
-        $oldNextRun = $job->getNextRunAt();
 
         $job->update(
             name: $job->getName(),
-            expression: '0 0 1 1 *',
+            expression: '30 3 15 6 *',
             jobType: $job->getJobType(),
             command: $job->getCommand(),
             description: $job->getDescription(),
             parameters: $job->getParameters(),
         );
 
-        // Yearly cron should produce a different next-run than every-6-hours
-        $this->assertNotEquals($oldNextRun?->format('Y-m-d'), $job->getNextRunAt()?->format('Y-m-d'));
+        // The job runs at full hours before, on whatever day the test runs.
+        $this->assertSame('06-15 03:30', $job->getNextRunAt()?->format('m-d H:i'));
     }
 
     // ---------------------------------------------------------------
