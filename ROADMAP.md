@@ -985,10 +985,7 @@ plays music, radio, films and series online. Open:
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. The TV
-  modes leave Reading out. The [plan for marks and views in the
-  reader](docs/plans/2026-12-30-2130-feat-reader-marks-and-views-plan.md) has one open
-  unit: the order of a list, a filter for unread issues, and marking a whole title as
-  read and loving one. Pages without a text layer can be neither searched nor
+  modes leave Reading out. Pages without a text layer can be neither searched nor
   highlighted; in one library of 55 files that is one page in seven. Recognizing their
   words would need a program such as Tesseract. The search can find a page and mark
   nothing on it: the text that an import stores has words outside of the crop box too,
