@@ -130,7 +130,7 @@ export function PageSearchResults({ query }: { query: string }) {
   if (data.issues.length === 0) {
     return (
       <PageMessage role="status">
-        No page has these words. Pages that are only pictures are found once the server has read them.
+        No page has these words. Scanned pages are found once the server has read them, and comics are not searched.
       </PageMessage>
     )
   }

@@ -35,13 +35,14 @@ interface PageChooserProps {
   page: number
   pageCount: number
   shown: string
+  rightToLeft: boolean
   onChoose: (page: number) => void
   /** Gives the focus back to the pages, which also ends the typing. */
   onDone: () => void
 }
 
 /** The slider and the page field. While the slider is dragged both tell the page it would open. */
-export function PageChooser({ page, pageCount, shown, onChoose, onDone }: PageChooserProps) {
+export function PageChooser({ page, pageCount, shown, rightToLeft, onChoose, onDone }: PageChooserProps) {
   const [dragged, setDragged] = useState<number | null>(null)
   const [typed, setTyped] = useState<string | null>(null)
   const current = dragged ?? page
@@ -62,6 +63,7 @@ export function PageChooser({ page, pageCount, shown, onChoose, onDone }: PageCh
         <Track>
           <Slider
             aria-label="Page"
+            dir={rightToLeft ? 'rtl' : 'ltr'}
             aria-valuetext={dragged === null ? shown : `Page ${dragged} of ${pageCount}`}
             min={1}
             max={pageCount}

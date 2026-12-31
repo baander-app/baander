@@ -51,7 +51,7 @@ export function ReadingSearchResults({ query }: { query: string }) {
           {onPages}
         </PageHeader>
         {issues.data.data.length === 0 && (
-          <PageMessage>Add a date, a week or a number to find an issue.</PageMessage>
+          <PageMessage>Add a date, a week, a number or the name of a story to find an issue.</PageMessage>
         )}
         <CardGrid>
           {issues.data.data.map(issue => <IssueCard key={issue.publicId} issue={issue} namesTitle />)}

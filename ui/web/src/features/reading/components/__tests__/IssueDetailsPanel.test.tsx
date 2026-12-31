@@ -4,15 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { saveFile } from '@/shared/utils/save-file'
 import {
+  aComic,
   anIssueOf,
   aPublication,
   dayName,
   details,
+  known,
   pageOf,
   refusedWith,
   renderAt,
 } from '../../__tests__/fixtures'
-import type { IssueCopy, IssueDetail, IssueSummary, Publication } from '../../api/types'
+import type { IssueCopy, IssueDesignation, IssueDetail, IssueSummary, Publication } from '../../api/types'
 import { PublicationPage } from '../../pages/PublicationPage'
 import { IssueDetailsPanel } from '../IssueDetailsPanel'
 
@@ -37,13 +39,15 @@ const COPIES = [
 const server: {
   issue: IssueDetail
   issues: IssueSummary[]
+  /** How many pages the list of issues has. */
+  pages: number
   publications: Publication[]
-} = { issue: details(anIssueOf('2026-12-17')), issues: [], publications: [] }
+} = { issue: details(anIssueOf('2026-12-17')), issues: [], pages: 1, publications: [] }
 
 async function answer(url: string) {
   if (url === '/api/reading/publications') return pageOf(server.publications)
   if (url === '/api/reading/publications/harbour') return { data: aPublication() }
-  if (url === '/api/reading/publications/harbour/issues') return pageOf(server.issues)
+  if (/^\/api\/reading\/publications\/[^/]+\/issues$/.test(url)) return pageOf(server.issues, { last_page: server.pages })
   if (url === '/api/reading/issues/2026-12-17/file') return new Blob(['%PDF'])
   return { data: server.issue }
 }
@@ -64,7 +68,7 @@ async function renderPanel() {
   const user = userEvent.setup()
   renderAt('/reading/publications/harbour', PAGES)
   const panel = within(screen.getByRole('complementary', { name: 'Details' }))
-  await panel.findByRole('heading', { name: 'Harbour Weekly' })
+  await panel.findByRole('heading', { name: server.issue.publication.title })
 
   return { user, panel }
 }
@@ -82,6 +86,7 @@ beforeEach(() => {
   Object.assign(server, {
     issue: details(anIssueOf('2026-12-17'), { copies: COPIES }),
     issues: [anIssueOf('2026-12-17'), anIssueOf('2026-12-10')],
+    pages: 1,
     publications: [aPublication(), aPublication({ publicId: 'garden', title: 'Garden Almanac', issueCount: 9 })],
   })
   get.mockImplementation(async url => ({ data: await answer(url) }))
@@ -146,7 +151,7 @@ describe('correcting an issue', () => {
 
   it('sends an emptied field as null, and nothing that did not change', async () => {
     server.issue = details(anIssueOf('2026-12-17', {
-      designation: { date: '2026-12-17', week: 51, number: 12, year: 2026 },
+      designation: known({ date: '2026-12-17', week: 51, number: 12, year: 2026 }),
     }), { copies: COPIES })
     patch.mockResolvedValue({ data: { data: server.issue } })
     const { user, dialog } = await openCorrection('Correct issue')
@@ -170,7 +175,7 @@ describe('correcting an issue', () => {
 
   it('keeps the dialog and what was entered when the server refuses, and says why', async () => {
     patch.mockRejectedValue(refusedWith(422, 'Another title has this name.'))
-    const { user, dialog } = await openCorrection('Rename title')
+    const { user, dialog } = await openCorrection('Correct title')
     const title = dialog.getByRole('textbox', { name: 'Title' })
 
     await user.clear(title)
@@ -178,8 +183,91 @@ describe('correcting an issue', () => {
 
     expect(await dialog.findByRole('alert')).toHaveTextContent('Another title has this name.')
     expect(title).toHaveValue('Garden Almanac')
-    expect(dialog.getByRole('button', { name: 'Rename' })).toBeEnabled()
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(patch).toHaveBeenCalledWith('/api/admin/reading/publications/harbour', { title: 'Garden Almanac' })
+  })
+})
+
+describe('correcting a title', () => {
+  it('sends the direction alone when nothing else changed', async () => {
+    patch.mockResolvedValue({ data: null })
+    const { user, dialog } = await openCorrection('Correct title')
+    const direction = within(dialog.getByRole('group', { name: 'Reading direction' }))
+    const save = dialog.getByRole('button', { name: 'Save' })
+    expect(direction.getByRole('radio', { name: 'Left to right' })).toBeChecked()
+    expect(save).toBeDisabled()
+
+    await user.click(direction.getByRole('radio', { name: 'Right to left' }))
+    await user.click(save)
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/publications/harbour', { rightToLeft: true })
+  })
+
+  it('sends both when both changed, and nothing for a choice that was taken back', async () => {
+    const { publication } = server.issue
+    server.issue = details(anIssueOf('2026-12-17', { publication: { ...publication, rightToLeft: true } }), { copies: COPIES })
+    patch.mockResolvedValue({ data: null })
+    const { user, dialog } = await openCorrection('Correct title')
+    await user.click(dialog.getByRole('radio', { name: 'Left to right' }))
+    await user.click(dialog.getByRole('radio', { name: 'Right to left' }))
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+
+    await user.click(dialog.getByRole('radio', { name: 'Left to right' }))
+    await user.type(dialog.getByRole('textbox', { name: 'Title' }), ' Extra {Enter}')
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/publications/harbour', {
+      title: 'Harbour Weekly Extra',
+      rightToLeft: false,
+    })
+  })
+})
+
+describe('correcting a comic', () => {
+  const NIGHT = { number: 12, year: 2019, name: 'The Long Night' }
+  const show = (designation: Partial<IssueDesignation>) => {
+    server.issue = details(aComic('2026-12-17', designation), { copies: COPIES })
+    server.issues = [server.issue]
+  }
+
+  it('has its name, number, year and date, and no week', async () => {
+    show(NIGHT)
+    const { dialog } = await openCorrection('Correct issue')
+
+    expect(dialog.getAllByRole('textbox').map(field => (field as HTMLInputElement).labels?.[0].textContent))
+      .toEqual(['Name', 'Number', 'Year', 'Date'])
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue('The Long Night')
+  })
+
+  it('takes the spaces of a name and sends it without those around it', async () => {
+    show({ number: 12, year: 2019 })
+    patch.mockResolvedValue({ data: null })
+    const { user, dialog } = await openCorrection('Correct issue')
+
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), ' The Long Night ')
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(' The Long Night ')
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/issues/2026-12-17', { name: 'The Long Night' })
+  })
+
+  it('sends an emptied name as null', async () => {
+    show(NIGHT)
+    patch.mockResolvedValue({ data: null })
+    const { user, dialog } = await openCorrection('Correct issue')
+
+    await user.clear(dialog.getByRole('textbox', { name: 'Name' }))
+    await user.type(dialog.getByRole('textbox', { name: 'Name' }), '  ')
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+
+    expect(patch).toHaveBeenCalledWith('/api/admin/reading/issues/2026-12-17', { name: null })
+  })
+
+  it('shows the story with the facts, and the number as the name', async () => {
+    show(NIGHT)
+    const { panel } = await renderPanel()
+
+    expect(panel.getByText('No. 12, 2019')).toBeInTheDocument()
+    expect(panel.getByText('The Long Night').parentElement).toHaveTextContent('The Long Night · 24 pages')
   })
 })
 
@@ -221,6 +309,49 @@ describe('the copies of an issue', () => {
     await user.click(dialog.getByRole('button', { name: 'Join issues' }))
 
     expect(post).toHaveBeenCalledWith('/api/admin/reading/issues/2026-12-17/join', { issue: '2026-12-10' })
+  })
+
+  it('offers a comic no magazine to be joined with, and says why the list is empty', async () => {
+    server.issue = details(aComic('2026-12-17', { number: 12, year: 2019 }), { copies: COPIES })
+    server.issues = [server.issue, anIssueOf('2026-12-10')]
+    const { dialog } = await openCorrection('Join with another issue')
+
+    expect(await dialog.findByText(
+      'A comic and a magazine cannot be one issue, and this title has no other issue of the same kind.',
+    )).toBeInTheDocument()
+    expect(dialog.queryByRole('radio')).toBeNull()
+  })
+
+  it('speaks of the page alone while the title has more of them', async () => {
+    server.issue = details(aComic('2026-12-17', { number: 12, year: 2019 }), { copies: COPIES })
+    server.issues = [server.issue, anIssueOf('2026-12-10')]
+    server.pages = 2
+    const { dialog } = await openCorrection('Join with another issue')
+
+    expect(await dialog.findByText(
+      'A comic and a magazine cannot be one issue, and this page has no issue of the same kind.',
+    )).toBeInTheDocument()
+  })
+
+  it('says that a title has nothing to join when the issue is its only one', async () => {
+    server.issues = [server.issue]
+    const { dialog } = await openCorrection('Join with another issue')
+
+    expect(await dialog.findByText('This title has no other issue. Move the other issue to this title first.'))
+      .toBeInTheDocument()
+  })
+
+  it('shows the story of a comic beside its number, and the reason of a server that refuses the join', async () => {
+    server.issue = details(aComic('2026-12-17', { number: 12, year: 2019 }), { copies: COPIES })
+    server.issues = [server.issue, aComic('night', { number: 13, year: 2019, name: 'The Long Night' })]
+    post.mockRejectedValue(refusedWith(422, 'A comic and a magazine cannot be one issue.'))
+    const { user, dialog } = await openCorrection('Join with another issue')
+
+    const other = await dialog.findByRole('radio', { name: 'No. 13, 2019 · The Long Night' })
+    await user.click(other)
+    await user.click(dialog.getByRole('button', { name: 'Join issues' }))
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('A comic and a magazine cannot be one issue.')
   })
 
   it('separates a copy, and keeps the focus in the details when its button is gone', async () => {

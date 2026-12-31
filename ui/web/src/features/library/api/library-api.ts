@@ -10,7 +10,7 @@ export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
   audiobook: 'Audiobook',
   movie: 'Movie',
   tv_show: 'TV show',
-  publication: 'Magazines and newspapers',
+  publication: 'Magazines, newspapers and comics',
 }
 
 export interface Library {

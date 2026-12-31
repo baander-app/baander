@@ -18,9 +18,10 @@ const Page = styled.div`
   height: 100%;
 `
 
-/** A shared edge between two pixels would let the background through, so the left page goes on under the right one. */
-const underRightPage = css`
+/** A shared edge between two pixels would let the background through, so the first page goes on under the second one. */
+const underSecondPage = css`
   :not(:last-child) > & { width: calc(100% + 1px); }
+  [data-right-to-left] > :not(:last-child) > & { left: -1px; }
 `
 
 const Picture = styled.img`
@@ -31,12 +32,12 @@ const Picture = styled.img`
   height: 100%;
   pointer-events: none;
 
-  ${underRightPage}
+  ${underSecondPage}
   ${invertedPaper}
 `
 
 const Tint = styled(PaperTint)`
-  ${underRightPage}
+  ${underSecondPage}
 `
 
 const Blank = styled(Skeleton)`

@@ -45,7 +45,7 @@ function Titles() {
   if (isPending) return <LoadingCards label="Loading titles" />
   if (isLoadingError) return <RetryNotice message="Titles could not be loaded." retry={refetch} />
   if (data.data.length === 0) {
-    return <PageMessage>No magazines or newspapers yet. They appear here after a library scan.</PageMessage>
+    return <PageMessage>No magazines, newspapers or comics yet. They appear here after a library scan.</PageMessage>
   }
 
   return (

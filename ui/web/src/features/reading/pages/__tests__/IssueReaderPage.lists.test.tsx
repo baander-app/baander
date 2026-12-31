@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/features/auth/stores/auth-store'
-import { aBookmark } from '../../__tests__/fixtures'
+import { aBookmark, known } from '../../__tests__/fixtures'
 import { announced, isCovered, ISSUE, press, readerHarness } from '../../__tests__/reader-harness'
 import { useReaderViewStore } from '../../stores/reader-view-store'
 
@@ -340,9 +340,9 @@ describe('the way back after a jump', () => {
 
 describe('the issues beside this one', () => {
   const NEIGHBOURS = {
-    previous: { publicId: 'issue-0', designation: { date: null, week: 50, number: null, year: 2026 } },
-    next: { publicId: 'issue-2', designation: { date: null, week: 52, number: null, year: 2026 } },
-  }
+    previous: { publicId: 'issue-0', kind: 'magazine', designation: known({ week: 50, year: 2026 }) },
+    next: { publicId: 'issue-2', kind: 'magazine', designation: known({ week: 52, year: 2026 }) },
+  } as const
 
   it('are offered on the first and the last page, and keys still end there', async () => {
     await openIssue(NEIGHBOURS)
@@ -412,9 +412,9 @@ describe('the menu View', () => {
     reader.stage = { width: 390, height: 800 }
     await openIssue()
     expect(screen.queryByRole('button', { name: 'Full screen' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Download the PDF' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download the file' })).toBeNull()
     await userEvent.click(button('View'))
-    expect(screen.getByRole('menuitem', { name: 'Download the PDF' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Download the file' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('menuitem', { name: 'Full screen' }))
     await userEvent.click(button('View'))
     expect(screen.getByRole('menuitem', { name: 'Leave full screen' })).toBeInTheDocument()

@@ -37,6 +37,8 @@ interface LeftPage {
 export interface ReaderState {
   readonly pageCount: number
   readonly pageSizes: PageSizes
+  /** Whether the title is read from right to left. Pages, spreads and their names keep the order of reading. */
+  readonly rightToLeft: boolean
   readonly stage: Size
   /** The page the reader stands at. The spread that holds it is shown, so the page outlasts a new size of the stage. */
   readonly page: number
@@ -63,12 +65,21 @@ export interface OpenedIssue {
   page: number | null
   layout?: PageLayout
   fit?: PageFit
+  rightToLeft?: boolean
 }
 
-export function openReader({ pageCount, pageSizes, page, layout = 'fitting', fit = 'page' }: OpenedIssue): ReaderState {
-  return {
+export function openReader({
+  pageCount,
+  pageSizes,
+  page,
+  layout = 'fitting',
+  fit = 'page',
+  rightToLeft = false,
+}: OpenedIssue): ReaderState {
+  const state: ReaderState = {
     pageCount,
     pageSizes,
+    rightToLeft,
     stage: { width: 0, height: 0 },
     page: Math.min(pageCount, Math.max(1, page ?? 1)),
     layout,
@@ -81,6 +92,21 @@ export function openReader({ pageCount, pageSizes, page, layout = 'fitting', fit
     turned: false,
     jumps: [],
   }
+
+  return { ...state, view: seen(state, FITTED) }
+}
+
+/** A side of the shown pages: -1 is the left one and 1 the right one. */
+export type Side = -1 | 1
+
+/** The side from which the next page comes in. */
+export function sideOfNext({ rightToLeft }: Pick<ReaderState, 'rightToLeft'>): Side {
+  return rightToLeft ? -1 : 1
+}
+
+/** Turns a share of the width that is measured along the reading direction into one from the left, and back. */
+function fromLeft({ rightToLeft }: ReaderState, share: number): number {
+  return rightToLeft ? 1 - share : share
 }
 
 export function showsTwoPages({ layout, stage }: ReaderState): boolean {
@@ -109,22 +135,34 @@ function shownSize(state: ReaderState): Size {
   return fittedSpread(state, spreadsAround(state).shown)
 }
 
-/** Where a spread stands. The one before shows its right edge and the one after its left, where a swipe goes on. */
-export function placeSpread(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1): SheetPlace {
-  const view = side === 0 ? state.view : { ...state.view, across: side < 0 ? 1 : 0, down: 0 }
+/**
+ * `view` as the shown sheet takes it. One that has no room sideways stands at the edge where reading
+ * begins, so that this edge is in sight once a pair or a narrower stage gives it room.
+ */
+function seen(state: ReaderState, view: PageView): PageView {
+  return shownSize(state).width * view.zoom <= state.stage.width ? { ...view, across: fromLeft(state, 0) } : view
+}
+
+/**
+ * Where a spread stands: the shown one, or with `step` the one before or after it. These two show the
+ * edge next to the shown one, where a swipe goes on.
+ */
+export function placeSpread(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1): SheetPlace {
+  const view = step === 0 ? state.view : { ...state.view, across: fromLeft(state, step < 0 ? 1 : 0), down: 0 }
 
   return placeSheet(state.stage, fittedSpread(state, spread), view)
 }
 
 /** Where a page of a spread stands on the stage. */
-export function placePage(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1, page: number): SheetPlace {
-  const sheet = placeSpread(state, spread, side)
+export function placePage(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1, page: number): SheetPlace {
+  const sheet = placeSpread(state, spread, step)
   const shares = pageShares(state.pageSizes, spread)
   const index = spread.indexOf(page)
+  const atItsLeft = state.rightToLeft ? shares.slice(index + 1) : shares.slice(0, index)
 
   return {
     ...sheet,
-    left: sheet.left + sheet.width * shares.slice(0, index).reduce((sum, share) => sum + share, 0),
+    left: sheet.left + sheet.width * atItsLeft.reduce((sum, share) => sum + share, 0),
     width: sheet.width * shares[index],
   }
 }
@@ -202,12 +240,12 @@ export function bringIntoSight(page: number, box: Box): ReaderChange {
  * Where the sign of a bookmark stands on the stage: in the upper outer corner of what can be seen of
  * the page, or nowhere when that is too narrow for it.
  */
-export function placeSign(state: ReaderState, spread: readonly number[], side: -1 | 0 | 1, page: number): Point | null {
-  const place = placePage(state, spread, side, page)
+export function placeSign(state: ReaderState, spread: readonly number[], step: -1 | 0 | 1, page: number): Point | null {
+  const place = placePage(state, spread, step, page)
   const left = Math.max(0, place.left)
   const right = Math.min(state.stage.width, place.left + place.width)
   if (right - left < SIGN_WIDTH + 2 * SIGN_INSET) return null
-  const isLeftPage = page === spread[0] && spread.length > 1
+  const isLeftPage = spread.length > 1 && page === (state.rightToLeft ? spread.at(-1) : spread[0])
 
   return { x: isLeftPage ? left + SIGN_INSET : right - SIGN_INSET - SIGN_WIDTH, y: Math.max(0, place.top) }
 }
@@ -227,11 +265,17 @@ export function readPage(state: ReaderState): number {
   return shown.includes(state.pageCount) ? state.pageCount : shown[0]
 }
 
+/** A place on a sheet, with `across` measured along the reading direction. */
 type Landing = Omit<PageView, 'zoom'>
 
 const AT_START: Landing = { across: 0, down: 0 }
-const AT_RIGHT_EDGE: Landing = { across: 1, down: 0 }
+/** At the top of the last column. */
+const AT_FAR_EDGE: Landing = { across: 1, down: 0 }
 const AT_END: Landing = { across: 1, down: 1 }
+
+function landed(state: ReaderState, { across, down }: Landing): PageView {
+  return { ...state.view, across: fromLeft(state, across), down }
+}
 
 export function resizeStage(stage: Size): ReaderChange {
   return state => (
@@ -249,7 +293,7 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
     return {
       ...state,
       page: next[0],
-      view: { ...state.view, ...landing },
+      view: landed(state, landing),
       swipe: 0,
       settles: true,
       forward: step > 0,
@@ -258,12 +302,17 @@ export function turnPage(step: 1 | -1, landing = AT_START): ReaderChange {
   }
 }
 
+/** Turns to the page at one side of the shown one. An earlier one shows the edge at which it was left. */
+function turnToSide(side: Side): ReaderChange {
+  return state => side === sideOfNext(state) ? turnPage(1)(state) : turnPage(-1, AT_FAR_EDGE)(state)
+}
+
 /** Shows `page` without movement. Of two pages that are larger than the stage, the wanted one comes into view. */
 function openAt(state: ReaderState, page: number): ReaderState {
   const moved = { ...state, page, swipe: 0, settles: false, forward: page > state.page }
-  const isRightPage = spreadsAround(moved).shown.indexOf(page) > 0
+  const isSecondPage = spreadsAround(moved).shown.indexOf(page) > 0
 
-  return { ...moved, view: { ...state.view, ...(isRightPage ? AT_RIGHT_EDGE : AT_START) } }
+  return { ...moved, view: landed(state, isSecondPage ? AT_FAR_EDGE : AT_START) }
 }
 
 /** Jumps to a page, and remembers the one before when it goes out of sight. */
@@ -301,7 +350,7 @@ export function goBack(): ReaderChange {
 }
 
 export function chooseFit(fit: PageFit): ReaderChange {
-  return state => ({ ...state, fit, view: FITTED, settles: true })
+  return state => ({ ...state, fit, view: seen({ ...state, fit }, FITTED), settles: true })
 }
 
 export function chooseLayout(layout: PageLayout): ReaderChange {
@@ -312,11 +361,24 @@ export function shiftPairs(): ReaderChange {
   return state => ({ ...state, shifted: !state.shifted, settles: false })
 }
 
+/** The pages of a pair change places. The one in the middle of the stage stays where it is, as far as the pair reaches. */
+export function chooseDirection(rightToLeft: boolean): ReaderChange {
+  return state => {
+    if (rightToLeft === state.rightToLeft) return state
+    const { width, height } = state.stage
+    const page = pageAt(state, { x: width / 2, y: height / 2 })
+    const leftIn = (one: ReaderState) => page === null ? 0 : placePage(one, spreadsAround(one).shown, 0, page).left
+    const turned: ReaderState = { ...state, rightToLeft, swipe: 0, settles: false }
+
+    return movePage({ x: leftIn(state) - leftIn(turned), y: 0 })(turned)
+  }
+}
+
 /** Follows two fingers, or the wheel: `start` is the view that `zoom` and `from` were measured in. */
 export function zoomTo(zoom: number, from: Point, to: Point, start?: PageView): ReaderChange {
   return state => ({
     ...state,
-    view: zoomSheet(state.stage, shownSize(state), start ?? state.view, zoom, from, to),
+    view: seen(state, zoomSheet(state.stage, shownSize(state), start ?? state.view, zoom, from, to)),
     swipe: 0,
     settles: false,
   })
@@ -337,7 +399,7 @@ export function zoomInOrOut(at: Point): ReaderChange {
 /** A page that cannot move leaves the state as it is, so nothing is drawn again. */
 export function movePage(by: Point): ReaderChange {
   return state => {
-    const view = moveSheet(state.stage, shownSize(state), state.view, by)
+    const view = seen(state, moveSheet(state.stage, shownSize(state), state.view, by))
     const moved = view.across !== state.view.across || view.down !== state.view.down
 
     return moved ? { ...state, view, settles: false } : state
@@ -348,7 +410,7 @@ export function movePage(by: Point): ReaderChange {
 export function swipePage(by: number): ReaderChange {
   return state => {
     const { before, after } = spreadsAround(state)
-    const open = by < 0 ? after : before
+    const open = by * sideOfNext(state) < 0 ? after : before
 
     const swipe = open ? by : 0
 
@@ -365,7 +427,7 @@ export function releaseSwipe(speed: number): ReaderChange {
       : Math.abs(swipe) > stage.width * TURN_SHARE
     if (swipe === 0 || !turns) return { ...state, swipe: 0, settles: true }
 
-    return swipe < 0 ? turnPage(1)(state) : turnPage(-1, AT_RIGHT_EDGE)(state)
+    return turnToSide(swipe < 0 ? 1 : -1)(state)
   }
 }
 
@@ -383,17 +445,19 @@ export function pressKey(key: ReaderKey): ReaderChange {
     const room = roomToMove(state)
     const middle = { x: width / 2, y: height / 2 }
     const move = (x: number, y: number): ReaderState => ({ ...movePage({ x, y })(state), settles: true })
-    const nextColumn = (x: number, down: number): ReaderState => {
-      const moved = move(x, 0)
+    const onward = sideOfNext(state)
+    const hasColumn = (step: 1 | -1) => step === onward ? room.right : room.left
+    const goToColumn = (step: 1 | -1, down: number): ReaderState => {
+      const moved = move(-step * onward * width * PAGE_STEP, 0)
 
       return { ...moved, view: { ...moved.view, down } }
     }
 
     switch (key) {
       case 'ArrowRight':
-        return room.right ? move(-width * ARROW_STEP, 0) : turnPage(1)(state)
+        return room.right ? move(-width * ARROW_STEP, 0) : turnToSide(1)(state)
       case 'ArrowLeft':
-        return room.left ? move(width * ARROW_STEP, 0) : turnPage(-1, AT_RIGHT_EDGE)(state)
+        return room.left ? move(width * ARROW_STEP, 0) : turnToSide(-1)(state)
       case 'ArrowDown':
         return room.down ? move(0, -height * ARROW_STEP) : turnPage(1)(state)
       case 'ArrowUp':
@@ -401,10 +465,10 @@ export function pressKey(key: ReaderKey): ReaderChange {
       case 'PageDown':
       case ' ':
         if (room.down) return move(0, -height * PAGE_STEP)
-        return room.right ? nextColumn(-width * PAGE_STEP, 0) : turnPage(1)(state)
+        return hasColumn(1) ? goToColumn(1, 0) : turnPage(1)(state)
       case 'PageUp':
         if (room.up) return move(0, height * PAGE_STEP)
-        return room.left ? nextColumn(width * PAGE_STEP, 1) : turnPage(-1, AT_END)(state)
+        return hasColumn(-1) ? goToColumn(-1, 1) : turnPage(-1, AT_END)(state)
       case 'Home':
         return goToPage(1)(state)
       case 'End':
@@ -415,7 +479,7 @@ export function pressKey(key: ReaderKey): ReaderChange {
       case '-':
         return { ...zoomBy(1 / KEY_ZOOM, middle)(state), settles: true }
       case '0':
-        return { ...state, view: FITTED, settles: true }
+        return { ...state, view: seen(state, FITTED), settles: true }
     }
   }
 }

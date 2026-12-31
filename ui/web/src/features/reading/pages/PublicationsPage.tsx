@@ -32,7 +32,7 @@ export function PublicationsPage() {
       return (
         <PageMessage role="status">
           {query === ''
-            ? 'No magazines or newspapers yet. They appear here after a library scan.'
+            ? 'No magazines, newspapers or comics yet. They appear here after a library scan.'
             : 'No title has this name.'}
         </PageMessage>
       )

@@ -6,7 +6,7 @@ import { render } from '../../../../../tests/test-utils'
 import { aBook, aGroup } from '@/features/audiobooks/__tests__/fixtures'
 import { useMediaModeStore } from '@/features/layout/stores/media-mode-store'
 import { anEpisode, aShow } from '@/features/podcasts/__tests__/fixtures'
-import { anIssue, aPublication, pageOf } from '@/features/reading/__tests__/fixtures'
+import { aComic, anIssue, aPublication, known, pageOf } from '@/features/reading/__tests__/fixtures'
 import type { IssueSummary, Publication } from '@/features/reading/api/types'
 import { MoviesPeoplePage } from '@/features/movies/pages/MoviesPeoplePage'
 import { SearchPage } from '../SearchPage'
@@ -186,7 +186,7 @@ describe('SearchPage Podcasts scope', () => {
 })
 
 describe('SearchPage Reading scope', () => {
-  const issue = anIssue('week-52', { designation: { date: null, week: 52, number: null, year: 2026 } })
+  const issue = anIssue('week-52', { designation: known({ week: 52, year: 2026 }) })
 
   function answer(titles: Publication[], issues: IssueSummary[]) {
     request.mockImplementation(async (url: string) => ({
@@ -213,11 +213,20 @@ describe('SearchPage Reading scope', () => {
     }))
   })
 
+  it('finds a comic by its story, and shows it', async () => {
+    answer([], [aComic('night', { number: 12, year: 2019, name: 'The Long Night' })])
+    mount('/search?q=long%20night&scope=ebooks')
+
+    const card = within(await screen.findByRole('article', { name: 'Sample Tales, No. 12, 2019' }))
+    expect(card.getByText('No. 12, 2019')).toBeInTheDocument()
+    expect(card.getByText('The Long Night')).toBeInTheDocument()
+  })
+
   it('says what finds an issue when the words name a title alone', async () => {
     answer([aPublication()], [])
     mount('/search?q=harbour&scope=ebooks')
 
-    expect(await screen.findByText('Add a date, a week or a number to find an issue.')).toBeInTheDocument()
+    expect(await screen.findByText('Add a date, a week, a number or the name of a story to find an issue.')).toBeInTheDocument()
   })
 
   it('says when nothing has the name', async () => {

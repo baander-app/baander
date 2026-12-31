@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/components/ui/dropdown-menu'
-import type { PagePaper, ReaderView } from '../../stores/reader-view-store'
+import type { PagePaper, ReaderView, ReadingDirection } from '../../stores/reader-view-store'
 import { IconControl } from './IconControl'
 import type { PageFit } from './page-geometry'
 import type { PageLayout } from './page-spreads'
@@ -26,6 +26,11 @@ const LAYOUTS: { value: PageLayout; name: string }[] = [
 const FITS: { value: PageFit; name: string }[] = [
   { value: 'page', name: 'Fit page' },
   { value: 'width', name: 'Fit width' },
+]
+
+const DIRECTIONS: { value: ReadingDirection; name: string }[] = [
+  { value: 'leftToRight', name: 'Left to right' },
+  { value: 'rightToLeft', name: 'Right to left' },
 ]
 
 const PAPERS: { value: PagePaper; name: string }[] = [
@@ -72,16 +77,29 @@ interface ViewMenuProps {
   view: Pick<ReaderView, 'layout' | 'fit' | 'paper'>
   twoPages: boolean
   shifted: boolean
+  /** The direction that the open title is read in, or null where it is no choice. */
+  rightToLeft: boolean | null
   /** What the upper bar has no room for. */
   entries: readonly MenuEntry[]
   onChoose: (choice: Partial<ReaderView>) => void
   onShiftPairs: () => void
+  onChooseDirection: (rightToLeft: boolean) => void
   /** Gives the focus to the pages after a menu that a pointer opened. */
   onDone: () => void
 }
 
-/** How the pages stand, how large they are and on what paper. */
-export function ViewMenu({ view, twoPages, shifted, entries, onChoose, onShiftPairs, onDone }: ViewMenuProps) {
+/** How the pages stand, which way they go, how large they are and on what paper. */
+export function ViewMenu({
+  view,
+  twoPages,
+  shifted,
+  rightToLeft,
+  entries,
+  onChoose,
+  onShiftPairs,
+  onChooseDirection,
+  onDone,
+}: ViewMenuProps) {
   const byPointer = useRef(false)
 
   return (
@@ -118,6 +136,17 @@ export function ViewMenu({ view, twoPages, shifted, entries, onChoose, onShiftPa
           Shift pairs
         </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
+        {rightToLeft !== null && (
+          <>
+            <Choices
+              label="Reading direction of this title"
+              value={rightToLeft ? 'rightToLeft' : 'leftToRight'}
+              choices={DIRECTIONS}
+              onChoose={direction => onChooseDirection(direction === 'rightToLeft')}
+            />
+            <DropdownMenuSeparator />
+          </>
+        )}
         <Choices label="Size" value={view.fit} choices={FITS} onChoose={fit => onChoose({ fit })} />
         <DropdownMenuSeparator />
         <Choices label="Paper" value={view.paper} choices={PAPERS} onChoose={paper => onChoose({ paper })} />

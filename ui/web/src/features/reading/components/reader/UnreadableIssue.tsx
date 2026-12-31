@@ -66,7 +66,7 @@ export function UnreadableIssue({ issue, retrying, onRetry, onLeave }: Unreadabl
       )}
       {issue.canDownload && (
         <Button variant="secondary" disabled={download.isPending} onClick={() => download.mutate(issue)}>
-          {download.isPending ? 'Downloading…' : 'Download the PDF'}
+          {download.isPending ? 'Downloading…' : 'Download the file'}
         </Button>
       )}
       <Button variant="ghost" onClick={onLeave}>Back</Button>

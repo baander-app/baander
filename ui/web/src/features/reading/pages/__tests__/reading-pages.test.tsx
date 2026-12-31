@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import {
+  aComic,
   anIssue,
   anIssueOf,
   aPublication,
@@ -115,7 +116,7 @@ describe('the home of Reading', () => {
         title: 'Garden Almanac',
         issueCount: 1,
         unreadCount: 1,
-        latestIssue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac' } }),
+        latestIssue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false } }),
       }),
     ]
     const { router } = renderAt('/reading', PAGES)
@@ -260,6 +261,21 @@ describe('the page of a title', () => {
 
     await user.keyboard('{Enter}')
     expect(router.state.location.pathname).toBe('/reading/issues/2026-12-17')
+  })
+
+  it('shows the story of a comic below its number, and as its name without one', async () => {
+    server.issues = [
+      aComic('night', { number: 12, year: 2019, name: 'The Long Night' }),
+      aComic('tower', { year: 2019, name: 'The Tower at the End of the World' }),
+    ]
+    renderAt('/reading/publications/harbour', PAGES)
+
+    const night = within(await screen.findByRole('article', { name: 'No. 12, 2019' }))
+    expect(night.getByRole('link', { name: 'No. 12, 2019' })).toHaveAttribute('href', '/reading/issues/night')
+    expect(night.getByText('The Long Night')).toBeInTheDocument()
+    const tower = within(screen.getByRole('article', { name: 'The Tower at the End of the World' }))
+    // A content name has the language of its script, and the words of the app have none.
+    expect(tower.getByText('The Tower at the End of the World')).toHaveAttribute('lang')
   })
 
   it('says on the card of an issue that it was read, and offers the opposite mark', async () => {

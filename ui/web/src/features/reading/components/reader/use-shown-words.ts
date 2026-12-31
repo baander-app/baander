@@ -1,3 +1,4 @@
+import type { IssueDetail } from '../../api/types'
 import type { PagePictures } from '../../services/page-pictures'
 import { usePagePicture } from '../../services/use-page-pictures'
 import { usePageWords, type PageWords } from '../../services/use-reader-queries'
@@ -6,9 +7,15 @@ import { pageText } from './word-selection'
 /** The words of a page in an issue that has none, of which the server knows beforehand. */
 const NO_WORDS: PageWords = { text: pageText([]), failed: false, askAgain: () => undefined }
 
-/** The words of the shown pages, one or two. They are asked for once the picture of their page is there. */
+/** What is known of the pages of a comic, which are pictures and nothing else. */
+const NO_PAGES: ReadonlyMap<number, PageWords> = new Map()
+
+/**
+ * The words of the shown pages, one or two. They are asked for once the picture of their page is there.
+ * Those of a comic are missing: nothing can be selected there, and nothing is said about it.
+ */
 export function useShownWords(
-  issueId: string,
+  { publicId: issueId, kind }: Pick<IssueDetail, 'publicId' | 'kind'>,
   hasText: boolean,
   [first, second]: readonly number[],
   pictures: PagePictures,
@@ -18,6 +25,8 @@ export function useShownWords(
   const isSecondDrawn = usePagePicture(pictures, second ?? 0).src !== null
   const ofFirst = usePageWords(issueId, hasText && isFirstDrawn ? first : null, query)
   const ofSecond = usePageWords(issueId, hasText && second && isSecondDrawn ? second : null, query)
+
+  if (kind === 'comic') return NO_PAGES
 
   return new Map([
     [first, hasText ? ofFirst : NO_WORDS],

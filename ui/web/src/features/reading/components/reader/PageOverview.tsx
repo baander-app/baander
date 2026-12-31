@@ -21,6 +21,7 @@ import {
 import { invertedPaper, PaperTint } from './page-paper'
 import type { Size } from './page-geometry'
 import type { PageSizes } from './page-spreads'
+import { sideOfNext } from './reader-state'
 
 /** Rows drawn above and below those in sight, whose pictures are loaded too. */
 const ROWS_NEAR = 3
@@ -114,6 +115,8 @@ interface PageOverviewProps {
   issueId: string
   pageCount: number
   pageSizes: PageSizes
+  /** Whether each line of pages begins at its right end. */
+  rightToLeft: boolean
   /** The pages that the reader shows. */
   shown: readonly number[]
   isBookmarked: (page: number) => boolean
@@ -122,7 +125,15 @@ interface PageOverviewProps {
 }
 
 /** Small pictures of all pages. One page at a time is in the tab order, and the arrow keys lead to the others. */
-export function PageOverview({ issueId, pageCount, pageSizes, shown, isBookmarked, onChoose }: PageOverviewProps) {
+export function PageOverview({
+  issueId,
+  pageCount,
+  pageSizes,
+  rightToLeft,
+  shown,
+  isBookmarked,
+  onChoose,
+}: PageOverviewProps) {
   const scroller = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   /** The page that has the focus. Without one, the Tab key leads to the shown page. */
@@ -185,10 +196,11 @@ export function PageOverview({ issueId, pageCount, pageSizes, shown, isBookmarke
   const sight = rows.range && { first: rows.range.startIndex, last: rows.range.endIndex }
   const pictures = useSmallPictures(issueId, sight ? pagesInNeed(sight, ROWS_NEAR, grid, pageCount) : [])
 
+  const onward = sideOfNext({ rightToLeft })
   const onKeyDown = (event: KeyboardEvent) => {
     const steps: Partial<Record<string, number>> = {
-      ArrowRight: tabbable + 1,
-      ArrowLeft: tabbable - 1,
+      ArrowRight: tabbable + onward,
+      ArrowLeft: tabbable - onward,
       ArrowDown: tabbable + grid.columns,
       ArrowUp: tabbable - grid.columns,
       Home: 1,
@@ -211,8 +223,9 @@ export function PageOverview({ issueId, pageCount, pageSizes, shown, isBookmarke
       onBlur={({ currentTarget, relatedTarget }) => { if (!currentTarget.contains(relatedTarget)) setFocused(null) }}
     >
       <Rows aria-label="Pages" style={{ height: rows.getTotalSize() }}>
-        {drawn.flatMap(({ index: row, start, size: height }) => pagesOfRow(row, grid, pageCount).map((page, column) => {
+        {drawn.flatMap(({ index: row, start, size: height }) => pagesOfRow(row, grid, pageCount).map((page, index) => {
           const bookmarked = isBookmarked(page)
+          const column = rightToLeft ? grid.columns - 1 - index : index
 
           return (
             <Cell

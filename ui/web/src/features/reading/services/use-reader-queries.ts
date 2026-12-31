@@ -22,12 +22,13 @@ export function useOpenedIssue(issueId: string) {
 
 /**
  * Whether the open issue has words. The first one that the server recognizes can come while it is open,
- * so an issue without any is watched until then, for this alone.
+ * so an issue without any is watched until then, for this alone. A comic never gets any.
  */
-export function useHasText({ publicId, hasText }: IssueDetail): boolean {
-  const [isKnown, setKnown] = useState(hasText)
-  const { data } = useIssue(publicId, !isKnown)
-  if (!isKnown && data?.data.hasText) setKnown(true)
+export function useHasText({ publicId, kind, hasText }: IssueDetail): boolean {
+  const canHaveWords = kind !== 'comic'
+  const [isKnown, setKnown] = useState(canHaveWords && hasText)
+  const { data } = useIssue(publicId, canHaveWords && !isKnown)
+  if (canHaveWords && !isKnown && data?.data.hasText) setKnown(true)
 
   return isKnown
 }

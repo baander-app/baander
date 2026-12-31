@@ -18,6 +18,7 @@ import { issueRoute, publicationRoute } from '../lib/reading-routes'
 import { IssueCorrectionDialog } from './corrections/IssueCorrectionDialog'
 import { IssueCopies } from './IssueCopies'
 import { IssueCover } from './IssueCover'
+import { IssueCaption, IssueName } from './IssueName'
 import { ReadMark } from './ReadMark'
 
 const Panel = styled.div`
@@ -44,7 +45,7 @@ const Names = styled.div`
   }
 `
 
-const IssueName = styled.p`
+const Name = styled.p`
   ${textRole('subtitle')}
 `
 
@@ -86,15 +87,21 @@ function IssueDetails({ issue }: { issue: IssueDetail }) {
   const { name, caption } = issueLabel(issue)
   const progress = readingProgress(issue)
   const problem = issueProblem(issue.state)
-  const facts = [caption, pageCount === null ? null : `${pageCount} pages`, progress].filter(fact => fact !== null)
+  const facts = [pageCount === null ? null : `${pageCount} pages`, progress].filter(fact => fact !== null)
 
   return (
     <Panel>
       <Cover source={issue.coverUrl} />
       <Names>
         <ContentText text={publication.title} textRole="title" element="h2" />
-        {name !== publication.title && <IssueName>{name}</IssueName>}
-        {facts.length > 0 && <Facts>{facts.join(' · ')}</Facts>}
+        {name !== publication.title && <Name><IssueName issue={issue} textRole="subtitle" /></Name>}
+        {(caption !== null || facts.length > 0) && (
+          <Facts>
+            <IssueCaption issue={issue} textRole="caption" />
+            {caption !== null && facts.length > 0 && ' · '}
+            {facts.join(' · ')}
+          </Facts>
+        )}
         {problem && <Facts>{problem}</Facts>}
         {isRead(issue) && <ReadMark />}
       </Names>

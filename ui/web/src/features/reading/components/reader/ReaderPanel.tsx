@@ -2,21 +2,26 @@ import type { Ref } from 'react'
 import { X } from 'lucide-react'
 import styled from 'styled-components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/components/ui/tabs'
-import type { PageMark } from '../../api/types'
+import type { IssueDetail, PageMark } from '../../api/types'
 import type { PageMarks } from '../../hooks/use-page-marks'
+import { NO_BOOKMARKS_YET, NO_PAGES_BOOKMARKED_YET } from '../../lib/page-marks'
 import { IconControl } from './IconControl'
 import { IssueSearch } from './IssueSearch'
 import { MarkList } from './MarkList'
 import { PageOverview } from './PageOverview'
-import type { PageSizes } from './page-spreads'
 
 export type PanelTab = 'pages' | 'bookmarks' | 'search'
 
-const TABS: { tab: PanelTab; name: string }[] = [
+interface TabName {
+  tab: PanelTab
+  name: string
+}
+
+const LISTS: readonly TabName[] = [
   { tab: 'pages', name: 'Pages' },
   { tab: 'bookmarks', name: 'Bookmarks' },
-  { tab: 'search', name: 'Search' },
 ]
+const SEARCH: TabName = { tab: 'search', name: 'Search' }
 
 /** Covers the pages below the width of the window that `COVERS_PAGES` names. */
 const Panel = styled.aside`
@@ -65,9 +70,9 @@ const List = styled(TabsContent)`
 interface ReaderPanelProps {
   ref: Ref<HTMLElement>
   tab: PanelTab
-  issueId: string
+  issue: IssueDetail
   pageCount: number
-  pageSizes: PageSizes
+  rightToLeft: boolean
   hasText: boolean
   marks: PageMarks
   query: string
@@ -87,9 +92,9 @@ interface ReaderPanelProps {
 export function ReaderPanel({
   ref,
   tab,
-  issueId,
+  issue: { publicId: issueId, kind, pageSizes },
   pageCount,
-  pageSizes,
+  rightToLeft,
   hasText,
   marks,
   query,
@@ -102,10 +107,12 @@ export function ReaderPanel({
   onLoseFocus,
   onClose,
 }: ReaderPanelProps) {
+  const isComic = kind === 'comic'
+
   return (
     <Panel
       ref={ref}
-      aria-label="Pages, bookmarks and search"
+      aria-label={isComic ? 'Pages and bookmarks' : 'Pages, bookmarks and search'}
       onKeyDown={event => {
         // A menu of the panel is outside of it in the document, and closes itself.
         if (event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return
@@ -116,7 +123,7 @@ export function ReaderPanel({
       <Lists value={tab} onValueChange={value => onSwitchTab(value as PanelTab)}>
         <Head>
           <TabsList variant="line" aria-label="Find a page">
-            {TABS.map(({ tab: value, name }) => <TabsTrigger key={value} value={value}>{name}</TabsTrigger>)}
+            {(isComic ? LISTS : [...LISTS, SEARCH]).map(({ tab: value, name }) => <TabsTrigger key={value} value={value}>{name}</TabsTrigger>)}
           </TabsList>
           <IconControl label="Close the panel" onClick={onClose}><X /></IconControl>
         </Head>
@@ -125,6 +132,7 @@ export function ReaderPanel({
             issueId={issueId}
             pageCount={pageCount}
             pageSizes={pageSizes}
+            rightToLeft={rightToLeft}
             shown={shown}
             isBookmarked={marks.isBookmarked}
             onChoose={onChoose}
@@ -133,22 +141,25 @@ export function ReaderPanel({
         <List value="bookmarks" tabIndex={-1}>
           <MarkList
             marks={marks}
+            emptyText={isComic ? NO_PAGES_BOOKMARKED_YET : NO_BOOKMARKS_YET}
             shown={shown}
             onChoose={onChooseMark}
             onWriteNote={onWriteNote}
             onLoseFocus={onLoseFocus}
           />
         </List>
-        <List value="search" tabIndex={-1}>
-          <IssueSearch
-            issueId={issueId}
-            hasText={hasText}
-            query={query}
-            shown={shown}
-            onSearch={onSearch}
-            onChoose={onChoose}
-          />
-        </List>
+        {!isComic && (
+          <List value="search" tabIndex={-1}>
+            <IssueSearch
+              issueId={issueId}
+              hasText={hasText}
+              query={query}
+              shown={shown}
+              onSearch={onSearch}
+              onChoose={onChoose}
+            />
+          </List>
+        )}
       </Lists>
     </Panel>
   )

@@ -392,7 +392,7 @@ describe('keys and controls', () => {
 
   it('offers the original file only to a member who may save it', async () => {
     await openIssue({ canDownload: false })
-    expect(screen.queryByRole('button', { name: 'Download the PDF' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download the file' })).not.toBeInTheDocument()
   })
 })
 
@@ -419,14 +419,14 @@ describe('an issue that cannot be opened', () => {
   ] as const)('says that it is %s and offers the file, without Retry', async (state, reason) => {
     expect(await openUnreadable({ state, pageCount: null, pageSizes: [] })).toHaveTextContent(reason)
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Download the PDF' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Download the file' })).toBeEnabled()
     expect(askedPages()).toEqual([])
   })
 
   it('looks for a file that is not available again', async () => {
     const notice = await openUnreadable({ state: 'unavailable', canDownload: false })
     expect(notice).toHaveTextContent('File not available')
-    expect(screen.queryByRole('button', { name: 'Download the PDF' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download the file' })).not.toBeInTheDocument()
 
     reader.api.onGet(ISSUE_PATH).reply(200, { data: ISSUE })
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))

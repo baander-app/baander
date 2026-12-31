@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bringIntoSight,
+  chooseDirection,
   chooseFit,
   chooseLayout,
   goBack,
@@ -9,6 +10,7 @@ import {
   openReader,
   pageAt,
   placeBox,
+  placePage,
   placeSign,
   placeSpread,
   pointOnPage,
@@ -29,21 +31,49 @@ import {
   type ReaderKey,
   type ReaderState,
 } from '../reader-state'
-import type { PageLayout } from '../page-spreads'
+import type { PageLayout, PageSizes } from '../page-spreads'
 import { SIGHT_EDGE, SIGN_INSET, SIGN_WIDTH } from '../reader-thresholds'
 
 const PHONE = { width: 390, height: 700 }
 const DESKTOP = { width: 1400, height: 800 }
 
-function reader(stage: { width: number; height: number }, page = 1, pageCount = 12): ReaderState {
+interface OpenedAs {
+  page?: number
+  pageCount?: number
+  rightToLeft?: boolean
+}
+
+function open(stage: { width: number; height: number }, { page = 1, pageCount = 12, rightToLeft }: OpenedAs): ReaderState {
   const pageSizes = Array.from({ length: pageCount }, () => [600, 800] as const)
 
-  return resizeStage(stage)(openReader({ pageCount, pageSizes, page }))
+  return resizeStage(stage)(openReader({ pageCount, pageSizes, page, rightToLeft }))
 }
+
+const reader = (stage: { width: number; height: number }, page?: number, pageCount?: number) => open(stage, { page, pageCount })
 
 const after = (state: ReaderState, ...changes: ReaderChange[]) => changes.reduce((last, change) => change(last), state)
 const shown = (state: ReaderState) => spreadsAround(state).shown
 const place = (state: ReaderState) => placeSpread(state, shown(state), 0)
+
+/**
+ * What a test needs to run in both directions. The expectations of the tests are those from left to
+ * right; from right to left everything lies on the other side of the stage.
+ */
+function direction(rightToLeft: boolean) {
+  const side = rightToLeft ? -1 : 1
+
+  return {
+    reader: (stage: { width: number; height: number }, page?: number) => open(stage, { page, rightToLeft }),
+    onwardKey: rightToLeft ? 'ArrowLeft' : 'ArrowRight',
+    backKey: rightToLeft ? 'ArrowRight' : 'ArrowLeft',
+    /** A share of the way across a sheet, or a place on a stage of `whole` px where something `long` px wide begins. */
+    across: (from: number, whole = 1, long = 0) => rightToLeft ? whole - from - long : from,
+    /** How far a hand goes sideways. */
+    by: (distance: number) => side * distance,
+  } as const
+}
+
+const DIRECTIONS = [['left to right', direction(false)], ['right to left', direction(true)]] as const
 
 /** Presses a key until another page is shown, and tells where the view stood before each press. */
 function readWith(key: ReaderKey, start: ReaderState) {
@@ -198,6 +228,13 @@ describe('the boxes on a page', () => {
     expect([50, 400, 1000, 1350].map(x => pageAt(pair, { x, y: 200 }))).toEqual([null, 4, 5, null])
   })
 
+  it('lie on the page that has changed its place, from right to left', () => {
+    const pair = open(DESKTOP, { page: 4, rightToLeft: true })
+    expect(placeBox(pair, 5, [5000, 2500, 10_000, 5000])).toEqual({ left: 400, top: 200, width: 300, height: 200 })
+    expect(pointOnPage(pair, 5, { x: 400, y: 200 })).toEqual({ x: 5000, y: 2500 })
+    expect([50, 400, 1000, 1350].map(x => pageAt(pair, { x, y: 200 }))).toEqual([null, 5, 4, null])
+  })
+
   it('are in sight as far as the stage shows the page', () => {
     expect(sightOf(reader(PHONE, 4), 4)).toEqual([0, 0, 10_000, 10_000])
     const [left, top, right, bottom] = sightOf(after(reader(PHONE, 4), zoomBy(2, { x: 0, y: 350 })), 4)
@@ -220,24 +257,27 @@ describe('the boxes on a page', () => {
   })
 })
 
-describe('the sign of a bookmark', () => {
+describe.each(DIRECTIONS)('the sign of a bookmark, %s', (_, { reader: opened, across }) => {
+  const atLeft = (edge: number) => edge + SIGN_INSET
+  const atRight = (edge: number) => edge - SIGN_INSET - SIGN_WIDTH
+
   it('stands in the upper outer corner of each page of a pair, and at the right of a page alone', () => {
     // Both pages are 600 px wide and as high as the stage, so 100 px are free on both sides.
-    const pair = reader(DESKTOP, 4)
-    expect(placeSign(pair, [4, 5], 0, 4)).toEqual({ x: 100 + SIGN_INSET, y: 0 })
-    expect(placeSign(pair, [4, 5], 0, 5)).toEqual({ x: 1300 - SIGN_INSET - SIGN_WIDTH, y: 0 })
+    const pair = opened(DESKTOP, 4)
+    expect(placeSign(pair, [4, 5], 0, 4)).toEqual({ x: across(atLeft(100), 1400, SIGN_WIDTH), y: 0 })
+    expect(placeSign(pair, [4, 5], 0, 5)).toEqual({ x: across(atRight(1300), 1400, SIGN_WIDTH), y: 0 })
 
     // A phone leaves 90 px free above and below the page.
-    expect(placeSign(reader(PHONE, 4), [4], 0, 4)).toEqual({ x: 390 - SIGN_INSET - SIGN_WIDTH, y: 90 })
+    expect(placeSign(opened(PHONE, 4), [4], 0, 4)).toEqual({ x: atRight(390), y: 90 })
   })
 
   it('stays inside the part of a larger page that can be seen, and goes with a page out of sight', () => {
-    const zoomed = after(reader(PHONE, 4), zoomBy(3, { x: 0, y: 350 }))
-    expect(placeSign(zoomed, [4], 0, 4)).toEqual({ x: 390 - SIGN_INSET - SIGN_WIDTH, y: 0 })
+    const zoomed = after(opened(PHONE, 4), zoomBy(3, { x: 0, y: 350 }))
+    expect(placeSign(zoomed, [4], 0, 4)).toEqual({ x: atRight(390), y: 0 })
 
-    const atLeftPage = after(reader(DESKTOP, 4), zoomBy(4, { x: 100, y: 0 }))
-    expect(placeSign(atLeftPage, [4, 5], 0, 4)).not.toBeNull()
-    expect(placeSign(atLeftPage, [4, 5], 0, 5)).toBeNull()
+    const atFirstPage = after(opened(DESKTOP, 4), zoomBy(4, { x: across(100, 1400), y: 0 }))
+    expect(placeSign(atFirstPage, [4, 5], 0, 4)).not.toBeNull()
+    expect(placeSign(atFirstPage, [4, 5], 0, 5)).toBeNull()
   })
 })
 
@@ -282,48 +322,81 @@ describe('fitting and zooming', () => {
     expect(place(movePage({ x: 5000, y: 5000 })(zoomed))).toMatchObject({ left: -0, top: -0 })
   })
 
-  it('keeps the zoom on the next page and starts at its top left', () => {
-    const zoomed = after(reader(PHONE, 3), zoomInOrOut({ x: 300, y: 600 }), turnPage(1))
-    expect(zoomed.view).toEqual({ zoom: 2.5, across: 0, down: 0 })
+})
+
+describe.each(DIRECTIONS)('a larger page, %s', (_, { reader: opened, across }) => {
+  it('keeps the zoom on the next page and starts where that is read from', () => {
+    const zoomed = after(opened(PHONE, 3), zoomInOrOut({ x: 300, y: 600 }), turnPage(1))
+    expect(zoomed.view).toEqual({ zoom: 2.5, across: across(0), down: 0 })
+  })
+
+  it('shows the wanted one of two pages after a jump', () => {
+    const zoomed = after(opened(DESKTOP, 2), zoomInOrOut({ x: 700, y: 400 }))
+    const inSight = (state: ReaderState) => pageAt(state, { x: 700, y: 400 })
+    expect(inSight(goToPage(8)(zoomed))).toBe(8)
+    expect(inSight(goToPage(9)(zoomed))).toBe(9)
+    expect(inSight(after(zoomed, goToPage(9), goToPage(8)))).toBe(8)
+  })
+
+  it('is pulled in from the side that it is read from', () => {
+    const zoomed = after(opened(PHONE, 5), zoomInOrOut({ x: 195, y: 350 }))
+    const { width } = place(zoomed)
+    // A page that has not come yet shows its first column, and one that is left its last.
+    expect(placeSpread(zoomed, [6], 1).left).toBeCloseTo(across(0, 390, width))
+    expect(placeSpread(zoomed, [4], -1).left).toBeCloseTo(across(390 - width, 390, width))
   })
 })
 
-describe('keys', () => {
-  it.each(['ArrowRight', 'ArrowDown', 'PageDown', ' '] as const)('%j turns a page that fits', key => {
-    expect(shown(pressKey(key)(reader(DESKTOP)))).toEqual([2, 3])
+describe.each(DIRECTIONS)('keys, %s', (_, { reader: opened, onwardKey, backKey, across }) => {
+  it.each([onwardKey, 'ArrowDown', 'PageDown', ' '] as const)('%j turns a page that fits', key => {
+    expect(shown(pressKey(key)(opened(DESKTOP)))).toEqual([2, 3])
   })
 
-  it.each(['ArrowLeft', 'ArrowUp', 'PageUp'] as const)('%j turns a page that fits back', key => {
-    expect(shown(pressKey(key)(reader(DESKTOP, 4)))).toEqual([2, 3])
+  it.each([backKey, 'ArrowUp', 'PageUp'] as const)('%j turns a page that fits back', key => {
+    expect(shown(pressKey(key)(opened(DESKTOP, 4)))).toEqual([2, 3])
   })
 
   it('goes to both ends of the issue', () => {
-    expect(pressKey('End')(reader(PHONE, 5)).page).toBe(12)
-    expect(pressKey('Home')(reader(PHONE, 5)).page).toBe(1)
+    expect(pressKey('End')(opened(PHONE, 5)).page).toBe(12)
+    expect(pressKey('Home')(opened(PHONE, 5)).page).toBe(1)
   })
 
   it('shows all of a zoomed page with Space alone before it turns', () => {
-    const zoomed = after(reader(PHONE, 3), zoomInOrOut({ x: 0, y: 0 }))
+    const zoomed = after(opened(PHONE, 3), zoomInOrOut({ x: across(0, 390), y: 0 }))
     const { visited, next } = readWith(' ', zoomed)
-    const corners = visited.map(({ view }) => `${Math.round(view.across)},${Math.round(view.down)}`)
+    const corners = visited.map(({ view }) => `${Math.round(across(view.across))},${Math.round(view.down)}`)
 
     expect(corners).toEqual(expect.arrayContaining(['0,0', '0,1', '1,0', '1,1']))
-    expect(next).toMatchObject({ page: 4, view: { zoom: 2.5, across: 0, down: 0 } })
+    const columns = visited.map(({ view }) => across(view.across))
+    expect(columns.toSorted((one, other) => one - other)).toEqual(columns)
+    expect(next).toMatchObject({ page: 4, view: { zoom: 2.5, across: across(0), down: 0 } })
     // No strip of the page is skipped: each step is shorter than the stage.
-    const tops = visited.filter(({ view }) => view.across === 0).map(state => -place(state).top)
+    const tops = visited.filter(({ view }) => view.across === across(0)).map(state => -place(state).top)
     expect(Math.max(...tops.slice(1).map((top, index) => top - tops[index]))).toBeLessThan(PHONE.height)
   })
 
   it('goes back the way it came with Page Up', () => {
-    const start = after(reader(PHONE, 3), zoomInOrOut({ x: 0, y: 0 }))
-    expect(pressKey('PageUp')(start)).toMatchObject({ page: 2, view: { zoom: 2.5, across: 1, down: 1 } })
+    const start = after(opened(PHONE, 3), zoomInOrOut({ x: across(0, 390), y: 0 }))
+    const back = pressKey('PageUp')(start)
+    expect(back).toMatchObject({ page: 2, view: { zoom: 2.5, across: across(1), down: 1 } })
+    const { visited, next } = readWith('PageUp', back)
+    expect(visited.map(({ view }) => Math.round(across(view.across)))).toContain(0)
+    expect(next.page).toBe(1)
   })
 
-  it('moves down a page that is as wide as the stage, and turns it at once to the right', () => {
-    const wide = after(reader(DESKTOP, 4), chooseFit('width'))
+  it('moves within a larger page before the arrows turn it, and back at the edge where it was left', () => {
+    const zoomed = after(opened(PHONE, 3), zoomInOrOut({ x: across(0, 390), y: 0 }))
+    const { visited, next } = readWith(onwardKey, zoomed)
+    expect(visited.length).toBeGreaterThan(3)
+    expect(next).toMatchObject({ page: 4, view: { across: across(0), down: 0 } })
+    expect(pressKey(backKey)(next)).toMatchObject({ page: 3, view: { across: across(1), down: 0 } })
+  })
+
+  it('moves down a page that is as wide as the stage, and turns it at once sideways', () => {
+    const wide = after(opened(DESKTOP, 4), chooseFit('width'))
     expect(pressKey('ArrowDown')(wide)).toMatchObject({ page: 4 })
     expect(pressKey('ArrowDown')(wide).view.down).toBeGreaterThan(0)
-    expect(pressKey('ArrowRight')(wide).page).toBe(6)
+    expect(pressKey(onwardKey)(wide).page).toBe(6)
   })
 
   it('zooms by steps and returns to the fit', () => {
@@ -334,22 +407,121 @@ describe('keys', () => {
   })
 })
 
-describe('swiping', () => {
+describe.each(DIRECTIONS)('swiping, %s', (_, { reader: opened, across, by }) => {
   it('turns after a fifth of the width, or at once when it is quick', () => {
-    const page = reader(PHONE, 5)
-    expect(after(page, swipePage(-90), releaseSwipe(0)).page).toBe(6)
-    expect(after(page, swipePage(90), releaseSwipe(0)).page).toBe(4)
-    expect(after(page, swipePage(-20), releaseSwipe(-0.8)).page).toBe(6)
+    const page = opened(PHONE, 5)
+    expect(after(page, swipePage(by(-90)), releaseSwipe(0)).page).toBe(6)
+    expect(after(page, swipePage(by(90)), releaseSwipe(0)).page).toBe(4)
+    expect(after(page, swipePage(by(-20)), releaseSwipe(by(-0.8))).page).toBe(6)
   })
 
   it('stays after a short slow swipe, and after one that was thrown back', () => {
-    const page = reader(PHONE, 5)
-    expect(after(page, swipePage(-60), releaseSwipe(-0.1))).toMatchObject({ page: 5, swipe: 0 })
-    expect(after(page, swipePage(-200), releaseSwipe(0.8))).toMatchObject({ page: 5, swipe: 0 })
+    const page = opened(PHONE, 5)
+    expect(after(page, swipePage(by(-60)), releaseSwipe(by(-0.1)))).toMatchObject({ page: 5, swipe: 0 })
+    expect(after(page, swipePage(by(-200)), releaseSwipe(by(0.8)))).toMatchObject({ page: 5, swipe: 0 })
   })
 
-  it('does not follow a finger past the ends of the issue', () => {
-    expect(swipePage(120)(reader(PHONE, 1)).swipe).toBe(0)
-    expect(swipePage(-120)(reader(PHONE, 12)).swipe).toBe(0)
+  it('follows the finger itself, and not past the ends of the issue', () => {
+    expect(swipePage(by(-120))(opened(PHONE, 5)).swipe).toBe(by(-120))
+    expect(swipePage(by(120))(opened(PHONE, 1)).swipe).toBe(0)
+    expect(swipePage(by(-120))(opened(PHONE, 12)).swipe).toBe(0)
+  })
+
+  it('opens a larger page at the edge that comes in', () => {
+    const zoomed = after(opened(PHONE, 5), zoomInOrOut({ x: 195, y: 350 }))
+    expect(after(zoomed, swipePage(by(-90)), releaseSwipe(0)).view.across).toBe(across(0))
+    expect(after(zoomed, swipePage(by(90)), releaseSwipe(0)).view.across).toBe(across(1))
+  })
+})
+
+describe('another direction', () => {
+  it('stands at once, keeps the page, and is no turn', () => {
+    const turned = chooseDirection(true)({ ...reader(DESKTOP, 4), settles: true })
+    expect(turned).toMatchObject({ page: 4, settles: false, turned: false, rightToLeft: true })
+    expect(placeBox(turned, 4, [0, 0, 10_000, 10_000]).left).toBe(700)
+    expect(chooseDirection(true)(turned)).toBe(turned)
+  })
+
+  // Each page covers the stage, so that no edge of the pair stops it.
+  it.each([
+    ['the first page of a pair', DESKTOP, { x: 400, y: 300 }, 4],
+    ['the second page of a pair', DESKTOP, { x: 1000, y: 300 }, 5],
+    ['a page alone', PHONE, { x: 200, y: 300 }, 4],
+  ])('leaves %s where it stands when that is enlarged and in the middle', (_, stage, at, page) => {
+    const enlarged = after(reader(stage, 4), zoomBy(4, at))
+    expect(pageAt(enlarged, { x: stage.width / 2, y: stage.height / 2 })).toBe(page)
+    const placeOf = (state: ReaderState) => placePage(state, shown(state), 0, page)
+    const [before, turned] = [placeOf(enlarged), placeOf(chooseDirection(true)(enlarged))]
+    expect(turned.left).toBeCloseTo(before.left)
+    expect(turned.top).toBeCloseTo(before.top)
+  })
+})
+
+/** Numbers that look random and are the same in every run. */
+function numbersFrom(seed: number) {
+  let last = seed
+
+  return (below: number) => {
+    last = (last * 1_103_515_245 + 12_345) % 2 ** 31
+    return Math.floor(last / 2 ** 8) % below
+  }
+}
+
+describe('from right to left', () => {
+  const NARROW = { width: 400, height: 800 }
+  const WIDE = { width: 1200, height: 800 }
+  const [UPRIGHT, SQUARE, LYING] = [[400, 800], [780, 800], [1600, 800]] as const
+  const SIZES: PageSizes = [UPRIGHT, UPRIGHT, SQUARE, UPRIGHT, LYING, UPRIGHT, UPRIGHT, SQUARE, SQUARE, UPRIGHT]
+  const opened = (rightToLeft: boolean) => (
+    resizeStage(NARROW)(openReader({ pageCount: SIZES.length, pageSizes: SIZES, page: 1, rightToLeft }))
+  )
+
+  it('begins at the right when a page that fits becomes a pair that does not', () => {
+    const page = after(open(DESKTOP, { page: 4, rightToLeft: true }), chooseLayout('one'), zoomBy(2, { x: 700, y: 400 }))
+    const pair = chooseLayout('two')(page)
+    expect(placePage(pair, [4, 5], 0, 4)).toMatchObject({ left: 200, width: 1200 })
+    const { visited } = readWith('PageDown', pair)
+    expect(visited.map(state => pageAt(state, { x: 700, y: 400 }))).toContain(5)
+  })
+
+  it('everything is the mirror image of an issue from left to right, whatever is done', () => {
+    const below = numbersFrom(7)
+    let stage = NARROW
+    let [usual, mirrored] = [opened(false), opened(true)]
+    for (let step = 0; step < 4000; step++) {
+      const [x, y, by, page, kind] = [below(stage.width), below(stage.height), below(600) - 300, below(10) + 1, below(18)]
+      if (kind === 0) stage = stage === WIDE ? NARROW : WIDE
+      const changeOn = (side: 1 | -1): ReaderChange => {
+        const at = { x: side > 0 ? x : stage.width - x, y }
+        const changes: ReaderChange[] = [
+          resizeStage(stage),
+          pressKey(side > 0 ? 'ArrowRight' : 'ArrowLeft'),
+          pressKey(side > 0 ? 'ArrowLeft' : 'ArrowRight'),
+          ...(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', '+', '-', '0'] as const).map(pressKey),
+          zoomInOrOut(at),
+          movePage({ x: by * side, y: by }),
+          state => after(state, swipePage(by * side), releaseSwipe(0)),
+          goToPage(page),
+          chooseFit(by > 0 ? 'width' : 'page'),
+          chooseLayout((['one', 'two', 'fitting'] as const)[page % 3]),
+          shiftPairs(),
+          goBack(),
+        ]
+
+        return changes[kind]
+      }
+      ;[usual, mirrored] = [changeOn(1)(usual), changeOn(-1)(mirrored)]
+
+      const { before, shown: here, after: next } = spreadsAround(usual)
+      expect({ ...spreadsAround(mirrored), page: mirrored.page, settles: mirrored.settles }, `step ${step}, change ${kind}`)
+        .toEqual({ before, shown: here, after: next, page: usual.page, settles: usual.settles })
+      for (const [spread, side] of [[before, -1], [here, 0], [next, 1]] as const) {
+        for (const one of spread ?? []) {
+          const [place, there] = [placePage(usual, spread!, side, one), placePage(mirrored, spread!, side, one)]
+          expect(there.left, `page ${one} after step ${step}, change ${kind}`).toBeCloseTo(stage.width - place.left - place.width, 5)
+          expect(there.top).toBeCloseTo(place.top, 5)
+        }
+      }
+    }
   })
 })

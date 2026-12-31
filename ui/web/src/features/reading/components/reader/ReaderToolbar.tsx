@@ -7,6 +7,7 @@ import { useDownloadIssue } from '../../api/hooks'
 import type { IssueDetail } from '../../api/types'
 import { issueLabel } from '../../lib/issue-label'
 import type { ReaderView } from '../../stores/reader-view-store'
+import { IssueName } from '../IssueName'
 import { IconControl } from './IconControl'
 import { PlaybackControl } from './PlaybackControl'
 import type { PanelTab } from './ReaderPanel'
@@ -40,6 +41,7 @@ interface ReaderToolbarProps {
   page: number
   bookmarked: boolean
   view: ReaderView
+  rightToLeft: boolean
   twoPages: boolean
   shifted: boolean
   full: boolean
@@ -51,6 +53,7 @@ interface ReaderToolbarProps {
   onSwitchSearch: () => void
   onSwitchLists: (byKey: boolean) => void
   onChooseView: (choice: Partial<ReaderView>) => void
+  onChooseDirection: (rightToLeft: boolean) => void
   onShiftPairs: () => void
   onSwitchFull: () => void
   onFocusPages: () => void
@@ -61,6 +64,7 @@ export function ReaderToolbar({
   page,
   bookmarked,
   view,
+  rightToLeft,
   twoPages,
   shifted,
   full,
@@ -71,15 +75,17 @@ export function ReaderToolbar({
   onSwitchSearch,
   onSwitchLists,
   onChooseView,
+  onChooseDirection,
   onShiftPairs,
   onSwitchFull,
   onFocusPages,
 }: ReaderToolbarProps) {
   const download = useDownloadIssue()
-  const { title } = issue.publication
+  const { title, rightToLeft: isRightToLeftTitle } = issue.publication
   const { name } = issueLabel(issue)
+  const isComic = issue.kind === 'comic'
   const downloading = {
-    label: download.isPending ? 'Downloading the PDF…' : 'Download the PDF',
+    label: download.isPending ? 'Downloading the file…' : 'Download the file',
     disabled: download.isPending,
     run: () => download.mutate(issue),
   }
@@ -93,7 +99,7 @@ export function ReaderToolbar({
       </IconControl>
       <Names>
         <Title element="h1" textRole="body" text={title} />
-        {name !== title && <Issue>{name}</Issue>}
+        {name !== title && <Issue><IssueName issue={issue} textRole="caption" withStory /></Issue>}
       </Names>
       <PlaybackControl />
       <IconControl
@@ -103,14 +109,16 @@ export function ReaderToolbar({
       >
         <Bookmark fill={bookmarked ? 'currentColor' : 'none'} />
       </IconControl>
-      <IconControl
-        label="Search this issue"
-        on={panel === 'search'}
-        aria-expanded={panel === 'search'}
-        onClick={onSwitchSearch}
-      >
-        <Search />
-      </IconControl>
+      {!isComic && (
+        <IconControl
+          label="Search this issue"
+          on={panel === 'search'}
+          aria-expanded={panel === 'search'}
+          onClick={onSwitchSearch}
+        >
+          <Search />
+        </IconControl>
+      )}
       <IconControl
         label="Pages and bookmarks"
         on={showsLists}
@@ -123,9 +131,11 @@ export function ReaderToolbar({
         view={view}
         twoPages={twoPages}
         shifted={shifted}
+        rightToLeft={isComic || isRightToLeftTitle || rightToLeft ? rightToLeft : null}
         entries={short ? [...(issue.canDownload ? [downloading] : []), fullScreen] : []}
         onChoose={onChooseView}
         onShiftPairs={onShiftPairs}
+        onChooseDirection={onChooseDirection}
         onDone={onFocusPages}
       />
       {!short && issue.canDownload && (

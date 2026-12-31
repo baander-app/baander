@@ -19,7 +19,7 @@ export async function reachFixture({ context, baseURL }: FixtureContext, testInf
   })
 }
 
-export const reader = (page: Page) => page.getByRole('region', { name: /Sample Weekly/ })
+export const reader = (page: Page) => page.getByRole('region', { name: /Sample (?:Weekly|Tales)/ })
 export const announced = (page: Page) => reader(page).getByRole('status').first()
 export const picture = (page: Page, number: number) => page.getByRole('img', { name: `Page ${number}`, exact: true })
 

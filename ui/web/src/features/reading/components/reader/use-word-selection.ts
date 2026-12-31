@@ -41,7 +41,7 @@ function isCursorKey(key: string): key is CursorKey {
 interface WordSelectionOptions {
   state: ReaderState
   change: (change: ReaderChange) => void
-  /** The words of the shown pages. */
+  /** The words of the shown pages; empty for an issue that never has any. */
   words: ReadonlyMap<number, PageWords>
   highlights: readonly Highlight[]
   /** Shows why nothing can be selected. */
@@ -79,6 +79,7 @@ export function useWordSelection({
   if (opened !== null && !highlight) setOpened(null)
   if (awaited !== null && awaited !== state.page) setAwaited(null)
 
+  const canSelect = words.size > 0
   const textOf = (page: number) => words.get(page)?.text ?? null
   const select = (next: WordSelection | null) => {
     setOpened(null)
@@ -169,6 +170,8 @@ export function useWordSelection({
   }
 
   return {
+    /** Whether the pages can have words at all. */
+    canSelect,
     selection,
     /** The highlight whose bar is open. */
     highlight,
@@ -236,7 +239,7 @@ export function useWordSelection({
       if (key === 'Escape') {
         if (!selection && !highlight) return false
         close()
-      } else if (key === 'Enter') {
+      } else if (key === 'Enter' && canSelect) {
         if (highlight) onAskBar()
         else if (selection) askBar(selection)
         else beginWithKeys()

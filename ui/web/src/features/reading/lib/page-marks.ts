@@ -113,3 +113,5 @@ export function removes(change: MarkChange, mark: PageMark): boolean {
 }
 
 export const NO_BOOKMARKS_YET = 'No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.'
+/** For an issue without words. */
+export const NO_PAGES_BOOKMARKED_YET = 'No bookmarks yet. Press Bookmark while you read a page.'

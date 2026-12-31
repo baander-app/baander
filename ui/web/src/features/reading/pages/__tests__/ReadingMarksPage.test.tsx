@@ -11,7 +11,16 @@ import {
   readingMarkRemove,
 } from '@/shared/api-client/gen/endpoints'
 import { noticesGone } from '../../../../../tests/notices'
-import { aBookmark, aHighlight, anIssueOf, dayName, pageOf, refusedWith, renderAt } from '../../__tests__/fixtures'
+import {
+  aBookmark,
+  aComic,
+  aHighlight,
+  anIssueOf,
+  dayName,
+  pageOf,
+  refusedWith,
+  renderAt,
+} from '../../__tests__/fixtures'
 import type { MarkInIssue } from '../../api/types'
 import { ReadingMarksPage } from '../ReadingMarksPage'
 
@@ -59,6 +68,19 @@ describe('the bookmarks of all issues', () => {
 
     await userEvent.click(first)
     expect(router.state.location).toMatchObject({ pathname: '/reading/issues/2026-12-17', search: '?page=40' })
+  })
+
+  it('names a comic by its number, and by its story only where it has none', async () => {
+    const night = aComic('night', { number: 12, year: 2019, name: 'The Long Night' })
+    const tower = aComic('tower', { name: 'The Tower at the End of the World' })
+    read.mockResolvedValue(pageOf([night, tower].map((issue, index) => (
+      { ...aBookmark(5 + index), publicId: issue.publicId, issue }
+    ))))
+    openPage()
+
+    const [first, second] = await screen.findAllByRole('link')
+    expect(first).toHaveTextContent('Sample TalesNo. 12, 2019, page 5')
+    expect(second).toHaveTextContent('Sample TalesThe Tower at the End of the World, page 6')
   })
 
   it('says how to make a bookmark when there is none', async () => {

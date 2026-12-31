@@ -1,4 +1,5 @@
 import type { BrowserContext, Page, Route } from '@playwright/test'
+import { sampleComicPage } from './sample-comic'
 import { samplePage, sampleWords, type PageSize } from './sample-page'
 
 export const ISSUE_ID = 'sampleIssue0000000001'
@@ -7,6 +8,9 @@ export const ISSUE_PATH = `/reading/issues/${ISSUE_ID}`
 
 export const A4: PageSize = [595, 842]
 const WIDE: PageSize = [1190, 842]
+/** The pages of a comic are measured in pixels. */
+const COMIC_PAGE: PageSize = [1200, 1800]
+const WIDE_COMIC_PAGE: PageSize = [2400, 1800]
 
 export interface PositionReport {
   page: number
@@ -50,6 +54,9 @@ export interface SampleIssue {
   readPage?: number | null
   hasText?: boolean
   marks?: SampleMark[]
+  /** A comic with a number and a story, in the place of the weekly. */
+  comic?: boolean
+  rightToLeft?: boolean
 }
 
 /** The width of the pictures in the overview. */
@@ -67,8 +74,11 @@ const FOUND_LINE = [
 
 /** Answers the reading routes for one invented issue. Nothing leaves the browser. */
 export async function serveSampleIssue(target: Page | BrowserContext, issue: SampleIssue = {}): Promise<SampleServer> {
-  const { pageCount = 12, widePages = [], state = 'readable', hasText = true } = issue
-  const sizes = Array.from({ length: pageCount }, (_, index) => widePages.includes(index + 1) ? WIDE : A4)
+  const { pageCount = 12, widePages = [], state = 'readable', comic = false, rightToLeft = false } = issue
+  const { hasText = !comic } = issue
+  const kind = comic ? 'comic' : 'magazine'
+  const [upright, wide] = comic ? [COMIC_PAGE, WIDE_COMIC_PAGE] : [A4, WIDE]
+  const sizes = Array.from({ length: pageCount }, (_, index) => widePages.includes(index + 1) ? wide : upright)
   const server: SampleServer = {
     reports: [],
     pictures: [],
@@ -83,17 +93,24 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
   let readPage = issue.readPage ?? null
   const summary = () => ({
     publicId: ISSUE_ID,
-    publication: { publicId: 'samplePublication0001', title: 'Sample Weekly' },
-    designation: { date: '2026-12-17', week: 51, number: null, year: 2026 },
+    publication: { publicId: 'samplePublication0001', title: comic ? 'Sample Tales' : 'Sample Weekly', rightToLeft },
+    kind,
+    designation: comic
+      ? { date: null, week: null, number: 12, year: 2019, name: 'The Long Night at the End of the Harbour' }
+      : { date: '2026-12-17', week: 51, number: null, year: 2026, name: null },
     pageCount,
     coverUrl: null,
     state,
     reading: { page: readPage, readAt: null, updatedAt: null },
     libraryPublicId: 'sampleLibrary00000001',
   })
-  const neighbour = (publicId: string, week: number) => ({
+  /** @param step how many issues it stands behind this one */
+  const neighbour = (publicId: string, step: number) => ({
     publicId,
-    designation: { date: null, week, number: null, year: 2026 },
+    kind,
+    designation: comic
+      ? { date: null, week: null, number: 12 + step, year: 2019, name: null }
+      : { date: null, week: 51 + step, number: null, year: 2026, name: null },
   })
   let highlights = 0
   const mark = ({ id, page, note, text = undefined, color = undefined, lines = undefined }: SampleMark) => ({
@@ -153,7 +170,9 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
       if (width === SMALL) smallOnTheirWay--
       if (server.failing.has(number)) return route.fulfill({ status: 500, json: {} })
 
-      return route.fulfill({ contentType: 'image/svg+xml', body: samplePage(number, sizes[number - 1]) })
+      const drawPage = comic ? sampleComicPage : samplePage
+
+      return route.fulfill({ contentType: 'image/svg+xml', body: drawPage(number, sizes[number - 1], rightToLeft) })
     }
     const words = /\/pages\/(\d+)\/words$/.exec(url.pathname)
     if (words) {
@@ -207,12 +226,13 @@ export async function serveSampleIssue(target: Page | BrowserContext, issue: Sam
       json: {
         data: {
           ...summary(),
-          ...(isNext ? neighbour(NEXT_ISSUE_ID, 52) : {}),
+          ...(isNext ? neighbour(NEXT_ISSUE_ID, 1) : {}),
           pageSizes: sizes,
           hasText,
+          fileType: comic ? 'cbz' : 'pdf',
           canDownload: true,
-          previous: isNext ? neighbour(ISSUE_ID, 51) : neighbour('sampleIssue0000000000', 50),
-          next: isNext ? null : neighbour(NEXT_ISSUE_ID, 52),
+          previous: isNext ? neighbour(ISSUE_ID, 0) : neighbour('sampleIssue0000000000', -1),
+          next: isNext ? null : neighbour(NEXT_ISSUE_ID, 1),
         },
       },
     })

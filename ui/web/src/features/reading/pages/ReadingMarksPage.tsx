@@ -14,6 +14,7 @@ import { ContentText } from '@/shared/typography'
 import { useReadingMarks } from '../api/marks'
 import type { MarkInIssue } from '../api/types'
 import { IssueCover } from '../components/IssueCover'
+import { IssueName } from '../components/IssueName'
 import { MarkLines } from '../components/MarkLines'
 import { NoteDialog } from '../components/reader/NoteDialog'
 import { Line } from '../components/search/line-style'
@@ -69,6 +70,20 @@ const Title = styled(ContentText)`
   white-space: nowrap;
 `
 
+/** Only the story is cut where the line is too short, and not the page behind it. */
+const PlaceInStory = styled(NamesLine)`
+  display: flex;
+  gap: 0;
+
+  > :last-child { flex: none; }
+`
+
+const Story = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`
+
 const Results = styled.div`
   display: grid;
   gap: var(--space-lg);
@@ -90,7 +105,7 @@ function MarkRow({ mark, onWriteNote }: MarkRowProps) {
   const { remove } = useMarkActions(issue.publicId)
   const fullName = issueFullName(issue)
   const { title } = issue.publication
-  const { name } = issueLabel(issue)
+  const { name, story } = issueLabel(issue)
   const place = name === title ? `Page ${page}` : `${name}, page ${page}`
 
   return (
@@ -105,7 +120,14 @@ function MarkRow({ mark, onWriteNote }: MarkRowProps) {
         <Cover source={issue.coverUrl} />
         <Names>
           <Title text={title} textRole="body" />
-          <NamesLine>{place}</NamesLine>
+          {story === 'name' && name !== title
+            ? (
+              <PlaceInStory>
+                <Story><IssueName issue={issue} textRole="caption" /></Story>
+                <span>{`,\u00a0page ${page}`}</span>
+              </PlaceInStory>
+            )
+            : <NamesLine>{place}</NamesLine>}
           <MarkLines mark={mark} />
         </Names>
       </MarkLink>

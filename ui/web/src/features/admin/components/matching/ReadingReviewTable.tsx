@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useReadingReviews, type ReadingReview, type ReviewReason } from '@/features/reading/api/hooks'
 import { IssueCorrectionDialog } from '@/features/reading/components/corrections/IssueCorrectionDialog'
+import { IssueName } from '@/features/reading/components/IssueName'
 import { useIssueCorrections } from '@/features/reading/hooks/use-issue-corrections'
 import { ISSUE_CORRECTIONS, type IssueCorrectionKind } from '@/features/reading/lib/issue-corrections'
 import { issueLabel } from '@/features/reading/lib/issue-label'
@@ -21,8 +22,8 @@ const REVIEW_REASONS: Record<ReviewReason, string> = {
   no_issue_in_name: 'No issue in the file name',
   damaged: 'File is damaged or too large',
   encrypted: 'File is protected by a password',
-  unsupported: 'This server cannot open PDF files',
-  incomplete: 'Cover or text could not be read',
+  unsupported: 'This server cannot open files of this kind',
+  incomplete: 'Some of the file could not be read',
 }
 
 interface CorrectMenuProps {
@@ -59,7 +60,7 @@ function ReviewRow({ review: { issue, copy, reason }, onCorrect }: ReviewRowProp
     <tr>
       <td>
         <ContentText textRole="body-sm" text={title} element="div" />
-        {name !== title && <div>{name}</div>}
+        {name !== title && <div><IssueName issue={issue} textRole="body-sm" withStory /></div>}
         <Path>{copy.path}</Path>
       </td>
       <td>{REVIEW_REASONS[reason]}</td>
@@ -92,7 +93,7 @@ export function ReadingReviewTable() {
         </Failure>
       )
     }
-    if (rows.length === 0) return <Status>No magazine or newspaper needs review.</Status>
+    if (rows.length === 0) return <Status>No magazine, newspaper or comic needs review.</Status>
 
     return (
       <Scroll>

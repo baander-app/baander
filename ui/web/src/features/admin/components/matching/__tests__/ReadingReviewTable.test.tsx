@@ -1,7 +1,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { anIssue, pageOf, refusedWith, renderAt } from '@/features/reading/__tests__/fixtures'
+import { aComic, anIssue, known, pageOf, refusedWith, renderAt } from '@/features/reading/__tests__/fixtures'
 import type { ReadingReview } from '@/features/reading/api/hooks'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { ReadingReviewTable } from '../ReadingReviewTable'
@@ -14,12 +14,12 @@ const get = vi.mocked(AXIOS_INSTANCE.get)
 const patch = vi.mocked(AXIOS_INSTANCE.patch)
 
 const unnamed: ReadingReview = {
-  issue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac' } }),
+  issue: anIssue('almanac', { publication: { publicId: 'garden', title: 'Garden Almanac', rightToLeft: false } }),
   copy: { publicId: 'almanac-file', path: 'Garden Almanac.pdf' },
   reason: 'no_issue_in_name',
 }
 const protectedFile: ReadingReview = {
-  issue: anIssue('week-52', { designation: { date: null, week: 52, number: null, year: 2026 }, state: 'encrypted' }),
+  issue: anIssue('week-52', { designation: known({ week: 52, year: 2026 }), state: 'encrypted' }),
   copy: { publicId: 'week-52-file', path: 'Harbour Weekly/week 52.pdf' },
   reason: 'encrypted',
 }
@@ -48,6 +48,24 @@ describe('the review of reading libraries', () => {
       .toEqual(['Garden AlmanacGarden Almanac.pdf', 'No issue in the file name', 'Correct'])
     expect(within(second).getAllByRole('cell').map(cell => cell.textContent))
       .toEqual(['Harbour WeeklyWeek 52, 2026Harbour Weekly/week 52.pdf', 'File is protected by a password', 'Correct'])
+  })
+
+  it('names a comic by its number and its story', async () => {
+    get.mockResolvedValue({
+      data: pageOf([{
+        issue: aComic('night', { number: 12, year: 2019, name: 'The Long Night' }, { state: 'unsupported' }),
+        copy: { publicId: 'night-file', path: 'Sample Tales/Sample Tales 012 (2019).cbr' },
+        reason: 'unsupported',
+      }] satisfies ReadingReview[]),
+    })
+    mount()
+
+    const table = await screen.findByRole('table', { name: 'Reading reviews' })
+    expect(within(table).getAllByRole('cell').map(cell => cell.textContent)).toEqual([
+      'Sample TalesNo. 12, 2019 · The Long NightSample Tales/Sample Tales 012 (2019).cbr',
+      'This server cannot open files of this kind',
+      'Correct',
+    ])
   })
 
   it('corrects an issue by keyboard, and keeps the focus when its row is gone', async () => {
@@ -97,8 +115,8 @@ describe('the review of reading libraries', () => {
     const user = mount()
     const correct = await screen.findByRole('button', { name: 'Correct Garden Almanac.pdf' })
     await user.click(correct)
-    await user.click(await screen.findByRole('menuitem', { name: 'Rename title' }))
-    await screen.findByRole('dialog', { name: 'Rename title' })
+    await user.click(await screen.findByRole('menuitem', { name: 'Correct title' }))
+    await screen.findByRole('dialog', { name: 'Correct title' })
 
     await user.keyboard('{Escape}')
 
@@ -113,6 +131,6 @@ describe('the review of reading libraries', () => {
 
     await user.click(screen.getByRole('button', { name: 'Retry reading reviews' }))
 
-    expect(await screen.findByText('No magazine or newspaper needs review.')).toBeInTheDocument()
+    expect(await screen.findByText('No magazine, newspaper or comic needs review.')).toBeInTheDocument()
   })
 })

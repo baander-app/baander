@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AxiosRequestConfig } from 'axios'
 import { Toaster } from 'sonner'
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { noticesGone } from '../../../../../tests/notices'
 import {
+  aComic,
   anIssue,
   anIssueOf,
   aPublication,
@@ -17,6 +18,7 @@ import {
   renderAt,
 } from '../../__tests__/fixtures'
 import type { IssueSummary, Publication, ReadTogether } from '../../api/types'
+import { readingKeys } from '../../query-keys'
 import { PublicationPage } from '../PublicationPage'
 import { PublicationsPage } from '../PublicationsPage'
 import { ReadingHomePage } from '../ReadingHomePage'
@@ -47,6 +49,7 @@ function title(): Publication {
     unreadCount: unread().length,
     startedCount: started().length,
     loved: server.loved,
+    latestIssue: server.issues[0],
   })
 }
 
@@ -139,6 +142,54 @@ describe('the order of the issues', () => {
 
     await button('Newest first')
     expect(router.state.location.search).toBe('')
+  })
+})
+
+describe('the order of the comics', () => {
+  const COMICS = [3, 2, 1].map(number => aComic(`comic-${number}`, { number, year: 2019 }))
+  const lastAsked = () => get.mock.calls.filter(([url]) => url.endsWith('/issues')).at(-1)?.[1]?.params as object
+  const firstIs = (number: number) => waitFor(() => expect(cards()[0]).toBe(`No. ${number}, 2019`))
+
+  beforeEach(() => { server.issues = COMICS })
+
+  it('begins with the first one, which needs no word in the address', async () => {
+    const { router } = open()
+    await firstIs(1)
+    expect(router.state.location.search).toBe('')
+    expect(await button('Oldest first')).toBeVisible()
+
+    await userEvent.click(await button('Oldest first'))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Newest first' }))
+    await firstIs(3)
+    expect(router.state.location.search).toBe('?sort=date_desc')
+
+    await userEvent.click(await button('Newest first'))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Oldest first' }))
+    await firstIs(1)
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('is what the address says, also after a reload', async () => {
+    open(`${TITLE}?sort=date_desc`)
+    await firstIs(3)
+    expect(await button('Newest first')).toBeVisible()
+    expect(lastAsked()).not.toHaveProperty('sort')
+  })
+
+  it('never shows them in the order of a magazine while the title is on its way', async () => {
+    let give = () => {}
+    const gate = new Promise<void>(resolve => { give = resolve })
+    get.mockImplementation(async (url, config) => {
+      if (url === '/api/reading/publications/harbour') await gate
+      return { data: await answer(url, config) }
+    })
+    const { client } = open()
+    await waitFor(() => expect(client.getQueryState(readingKeys.issues('harbour', { page: 1, limit: 50 }))?.status).toBe('success'))
+    await act(() => new Promise(resolve => { setTimeout(resolve, 20) }))
+    expect(screen.queryAllByRole('article')).toEqual([])
+    expect(screen.getByRole('status', { name: 'Loading issues' })).toBeInTheDocument()
+    give()
+    await firstIs(1)
   })
 })
 

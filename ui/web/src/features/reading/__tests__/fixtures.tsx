@@ -1,4 +1,12 @@
-import type { Highlight, IssueDetail, IssueSummary, PageMark, Publication, ReadingState } from '../api/types'
+import type {
+  Highlight,
+  IssueDesignation,
+  IssueDetail,
+  IssueSummary,
+  PageMark,
+  Publication,
+  ReadingState,
+} from '../api/types'
 
 export { pageOf, refusedWith, renderAt } from '../../../../tests/pages'
 
@@ -9,11 +17,17 @@ export function begun(page: number): ReadingState {
   return { page, readAt: null, updatedAt: '2026-12-20T10:00:00Z' }
 }
 
+/** What is known of an issue, and null for all else. */
+export function known(designation: Partial<IssueDesignation> = {}): IssueDesignation {
+  return { date: null, week: null, number: null, year: null, name: null, ...designation }
+}
+
 export function anIssue(publicId: string, changes: Partial<IssueSummary> = {}): IssueSummary {
   return {
     publicId,
-    publication: { publicId: 'harbour', title: 'Harbour Weekly' },
-    designation: { date: null, week: null, number: null, year: null },
+    publication: { publicId: 'harbour', title: 'Harbour Weekly', rightToLeft: false },
+    kind: 'magazine',
+    designation: known(),
     pageCount: 64,
     coverUrl: null,
     state: 'readable',
@@ -25,19 +39,39 @@ export function anIssue(publicId: string, changes: Partial<IssueSummary> = {}): 
 
 export function anIssueOf(date: string, changes: Partial<IssueSummary> = {}): IssueSummary {
   return anIssue(date, {
-    designation: { date, week: null, number: null, year: Number(date.slice(0, 4)) },
+    designation: known({ date, year: Number(date.slice(0, 4)) }),
+    ...changes,
+  })
+}
+
+export function aComic(publicId: string, designation: Partial<IssueDesignation>, changes: Partial<IssueSummary> = {}): IssueSummary {
+  return anIssue(publicId, {
+    publication: { publicId: 'tales', title: 'Sample Tales', rightToLeft: false },
+    kind: 'comic',
+    designation: known(designation),
+    pageCount: 24,
     ...changes,
   })
 }
 
 export function details(issue: IssueSummary, changes: Partial<IssueDetail> = {}): IssueDetail {
-  return { ...issue, pageSizes: [], hasText: false, canDownload: false, previous: null, next: null, ...changes }
+  return {
+    ...issue,
+    pageSizes: [],
+    hasText: false,
+    fileType: issue.kind === 'comic' ? 'cbz' : 'pdf',
+    canDownload: false,
+    previous: null,
+    next: null,
+    ...changes,
+  }
 }
 
 export function aPublication(changes: Partial<Publication> = {}): Publication {
   return {
     publicId: 'harbour',
     title: 'Harbour Weekly',
+    rightToLeft: false,
     libraryPublicId: 'newsstand',
     issueCount: 2,
     unreadCount: 2,

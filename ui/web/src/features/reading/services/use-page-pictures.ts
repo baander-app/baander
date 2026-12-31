@@ -4,6 +4,11 @@ import { PagePictures, type PagePicture, type ShownPages } from './page-pictures
 import type { PictureLine } from './picture-line'
 import { SmallPictures } from './small-pictures'
 
+/** The pages of a joined list, which an effect compares by value. */
+function pagesIn(joined: string): number[] {
+  return joined === '' ? [] : joined.split(',').map(Number)
+}
+
 /** The pictures of an issue, which go with the component and when the member's access changes. */
 function useOwnPictures<T extends PictureLine>(Pictures: new (issueId: string) => T, issueId: string): T {
   const { generation } = useSyncExternalStore(subscribeOwnership, captureOwnership)
@@ -18,10 +23,11 @@ function useOwnPictures<T extends PictureLine>(Pictures: new (issueId: string) =
 export function usePagePictures(issueId: string, { pages, pageCount, forward, large }: ShownPages): PagePictures {
   const pictures = useOwnPictures(PagePictures, issueId)
   const shown = pages.join()
+  const sharpened = large.join()
 
   useEffect(() => {
-    pictures.show({ pages: shown.split(',').map(Number), pageCount, forward, large })
-  }, [pictures, shown, pageCount, forward, large])
+    pictures.show({ pages: pagesIn(shown), pageCount, forward, large: pagesIn(sharpened) })
+  }, [pictures, shown, pageCount, forward, sharpened])
 
   return pictures
 }
@@ -42,7 +48,7 @@ export function useSmallPictures(issueId: string, pages: readonly number[]): Sma
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      pictures.show(wanted === '' ? [] : wanted.split(',').map(Number))
+      pictures.show(pagesIn(wanted))
     })
 
     return () => cancelAnimationFrame(frame)

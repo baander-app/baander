@@ -11,6 +11,7 @@ import {
   placeSign,
   placeSpread,
   resizeStage,
+  sideOfNext,
   spreadsAround,
   type ReaderChange,
   type ReaderState,
@@ -43,11 +44,13 @@ const Slot = styled.div`
   [data-settles] > & { transition: transform 120ms ease-out; }
 `
 
+/** From right to left the first page stands at the right, and stays the first one for screen readers. */
 const Sheet = styled.div`
   position: absolute;
   top: 0;
   left: 0;
   display: flex;
+  &[data-right-to-left] { flex-direction: row-reverse; }
   outline: 1px solid var(--color-border);
   [data-settles] > * > & { transition: transform 120ms ease-out, width 120ms ease-out, height 120ms ease-out; }
 `
@@ -120,17 +123,18 @@ export function PageStage({
       data-settles={(state.settles && !reducedMotion) || undefined}
       {...gestures}
     >
-      {state.stage.width > 0 && slots.map(([spread = [], side]) => {
-        const place = placeSpread(state, spread, side)
+      {state.stage.width > 0 && slots.map(([spread = [], step]) => {
+        const place = placeSpread(state, spread, step)
         const shares = pageShares(state.pageSizes, spread)
 
         return (
           <Slot
             key={spread.join('-')}
-            inert={side !== 0}
-            style={{ transform: `translateX(${side * (state.stage.width + SHEET_GAP) + swipe}px)` }}
+            inert={step !== 0}
+            style={{ transform: `translateX(${step * sideOfNext(state) * (state.stage.width + SHEET_GAP) + swipe}px)` }}
           >
             <Sheet
+              data-right-to-left={state.rightToLeft || undefined}
               style={{
                 width: place.width,
                 height: place.height,
@@ -145,14 +149,14 @@ export function PageStage({
                   page={page}
                   width={`${100 * shares[index]}%`}
                   pictures={pictures}
-                  readsText={hasText && side === 0}
+                  readsText={hasText && step === 0}
                 >
                   <WordMarks {...marksOn(page)} />
                 </PagePicture>
               ))}
             </Sheet>
             {spread.filter(isBookmarked).map(page => {
-              const sign = placeSign(state, spread, side, page)
+              const sign = placeSign(state, spread, step, page)
 
               return sign && (
                 <Sign key={page} data-sign={page} style={signPlace(sign)}>

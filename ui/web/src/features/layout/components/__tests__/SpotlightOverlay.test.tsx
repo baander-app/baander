@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { aBook } from '@/features/audiobooks/__tests__/fixtures'
 import { anEpisode, aShow } from '@/features/podcasts/__tests__/fixtures'
-import { anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
+import { aComic, anIssueOf, aPublication, dayName, pageOf, renderAt } from '@/features/reading/__tests__/fixtures'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { SpotlightOverlay } from '../SpotlightOverlay'
 
@@ -52,6 +52,18 @@ it('opens an issue that the server found under another language and spelling', a
   expect(get).toHaveBeenLastCalledWith('/api/reading/issues', expect.objectContaining({
     params: { q: 'harbour 17. dezember', limit: 5 },
   }))
+})
+
+it('shows the story of a comic that was found by it', async () => {
+  get.mockImplementation(async url => ({
+    data: pageOf<unknown>(url === '/api/reading/issues'
+      ? [aComic('night', { number: 12, year: 2019, name: 'The Long Night' })]
+      : []),
+  }))
+  const { search } = openSpotlight()
+  await search('long night')
+
+  expect(await screen.findByRole('option', { name: /^Sample Tales ?No\. 12, 2019 · The Long Night$/ })).toBeInTheDocument()
 })
 
 it('opens a title from the keyboard', async () => {

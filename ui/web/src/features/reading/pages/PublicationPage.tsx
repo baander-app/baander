@@ -141,13 +141,15 @@ function IssueList({ issues, unreadOnly, onShowAll }: IssueListProps) {
 
 interface IssuesProps {
   publicationId: string
+  /** Undefined until the title is known. */
+  kind: IssueSummary['kind'] | undefined
   /** Gets the focus from the button that ends the filter, and goes with it. */
   filter: RefObject<HTMLButtonElement | null>
 }
 
-function Issues({ publicationId, filter }: IssuesProps) {
+function Issues({ publicationId, kind, filter }: IssuesProps) {
   const { page, changePage, beyond } = usePageParam()
-  const { order, unreadOnly, asked, showUnreadOnly } = useIssueChoice()
+  const { order, unreadOnly, asked, showUnreadOnly } = useIssueChoice(kind)
   const issues = usePublicationIssues(publicationId, { page, limit: ISSUES_PER_PAGE, ...asked })
 
   function showAll() {
@@ -155,7 +157,8 @@ function Issues({ publicationId, filter }: IssuesProps) {
     filter.current?.focus()
   }
 
-  if (issues.isPending) return <LoadingCards label="Loading issues" />
+  // Those of a comic would come in the order of a magazine first.
+  if (issues.isPending || kind === undefined) return <LoadingCards label="Loading issues" />
   if (issues.isLoadingError) return <RetryNotice message="Issues could not be loaded." retry={issues.refetch} />
   const outside = beyond(issues.data.meta)
   if (outside) return <Navigate to={outside} replace />
@@ -176,9 +179,10 @@ function Issues({ publicationId, filter }: IssuesProps) {
 export function PublicationPage() {
   const { publicationId = '' } = useParams<{ publicationId: string }>()
   const publication = usePublication(publicationId)
-  const { order, unreadOnly, chooseOrder, showUnreadOnly } = useIssueChoice()
-  const filter = useRef<HTMLButtonElement>(null)
   const title = publication.data?.data
+  const kind = title && (title.latestIssue?.kind ?? 'magazine')
+  const { order, unreadOnly, chooseOrder, showUnreadOnly } = useIssueChoice(kind)
+  const filter = useRef<HTMLButtonElement>(null)
 
   if (isGone(publication.error)) {
     return (
@@ -225,7 +229,7 @@ export function PublicationPage() {
               </Button>
               {title && <ReadAllButton key={publicationId} publication={title} />}
             </Tools>
-            <Issues key={publicationId} publicationId={publicationId} filter={filter} />
+            <Issues key={publicationId} publicationId={publicationId} kind={kind} filter={filter} />
           </>
         )}
     </Page>

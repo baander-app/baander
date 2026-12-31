@@ -18,8 +18,8 @@ export interface ShownPages {
   pageCount: number
   /** The direction of the last turn, which the requests ahead follow. */
   forward: boolean
-  /** Whether the shown pages are wider than the usual picture can fill. */
-  large: boolean
+  /** Those of the shown pages that need a sharper picture than the usual one. */
+  large: readonly number[]
 }
 
 const NOTHING_YET: PagePicture = { src: null, largeSrc: null, failure: null }
@@ -55,7 +55,7 @@ export class PagePictures extends PictureLine {
     const cameIntoView = pages.filter(page => !this.shown.includes(page))
     this.shown = pages
 
-    const sharpened = pages.filter(page => large || this.find(page, PAGE_WIDTHS.large))
+    const sharpened = pages.filter(page => large.includes(page) || this.find(page, PAGE_WIDTHS.large))
     const wanted = [
       ...pages.map(page => this.slot(page, PAGE_WIDTHS.usual)),
       ...sharpened.map(page => this.slot(page, PAGE_WIDTHS.large)),

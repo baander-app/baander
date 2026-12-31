@@ -10,7 +10,9 @@ import type { Publication } from '../api/types'
 import { useReadAll } from '../hooks/use-read-all'
 import { issueLabel } from '../lib/issue-label'
 import { openPublicationRoute } from '../lib/reading-routes'
+import { IssueLine } from './issue-line'
 import { IssueCover } from './IssueCover'
+import { IssueName } from './IssueName'
 import { ReadMark } from './ReadMark'
 
 /** A title with its newest issue, which a click previews; Enter and the name open the title. */
@@ -25,7 +27,6 @@ export function PublicationCard({ publication }: { publication: Publication }) {
   const openByKey = useOpenByKey(route)
   const love = usePublicationLove(publication)
   const readAll = useReadAll(publication, () => cover.current?.focus())
-  const newest = latestIssue && issueLabel(latestIssue).name
   const actions = [
     { label: 'Open', run: () => navigate(route) },
     { label: love.label, run: love.toggle, disabled: love.disabled },
@@ -51,7 +52,9 @@ export function PublicationCard({ publication }: { publication: Publication }) {
             <CardLink to={route}>
               <ContentText text={title} textRole="body-sm" />
             </CardLink>
-            {newest && newest !== title && <CardLine>{newest}</CardLine>}
+            {latestIssue && issueLabel(latestIssue).name !== title && (
+              <IssueLine><IssueName issue={latestIssue} textRole="caption" /></IssueLine>
+            )}
             {latestIssue && unreadCount === 0 && <ReadMark />}
             {issueCount > 1 && unreadCount > 0 && <CardLine>{unreadCount} unread</CardLine>}
           </CardText>

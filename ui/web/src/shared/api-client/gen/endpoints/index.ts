@@ -2214,13 +2214,18 @@ export interface UndoPublicationReadRequest {
   places: UndoPublicationReadRequestPlacesItem[];
 }
 
+/**
+ * A field left out stays as it is; one of the two is needed.
+ */
 export interface RenamePublicationRequest {
   /** @minLength 1 */
-  title: string;
+  title?: string;
+  /** Whether the title is read from right to left */
+  rightToLeft?: boolean;
 }
 
 /**
- * A field left out stays as it is, and null empties a date, week, number or year. An empty object confirms the designation as it is, so that an issue without one leaves the review list.
+ * A field left out stays as it is, and null empties a date, week, number, year or name. An empty object confirms the designation as it is, so that an issue without one leaves the review list.
  */
 export interface CorrectIssueRequest {
   /**
@@ -2248,6 +2253,13 @@ export interface CorrectIssueRequest {
      * @nullable
      */
   year?: number | null;
+  /**
+     * The name of the story that the issue tells
+     * @minLength 1
+     * @maxLength 500
+     * @nullable
+     */
+  name?: string | null;
   /**
      * The title of the same library to move the issue to
      * @pattern ^[0-9a-zA-Z_-]{21}$
@@ -9252,7 +9264,17 @@ export type MarkInIssueResourceIssuePublication = {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   title: string;
+  /** Whether the title is read from right to left */
+  rightToLeft: boolean;
 };
+
+export type MarkInIssueResourceIssueKind = typeof MarkInIssueResourceIssueKind[keyof typeof MarkInIssueResourceIssueKind];
+
+
+export const MarkInIssueResourceIssueKind = {
+  magazine: 'magazine',
+  comic: 'comic',
+} as const;
 
 /**
  * What names an issue within its title; all null for a publication without issues
@@ -9281,12 +9303,18 @@ export interface IssueDesignationResource {
      * @nullable
      */
   year: number | null;
+  /**
+     * The name of the story that the issue tells
+     * @nullable
+     */
+  name: string | null;
 }
 
 export type MarkInIssueResourceIssue = {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   publication: MarkInIssueResourceIssuePublication;
+  kind: MarkInIssueResourceIssueKind;
   designation: IssueDesignationResource;
   /**
      * Null unless the issue is readable
@@ -9328,7 +9356,18 @@ export interface PublicationReadResource {
 }
 
 /**
- * Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there
+ * A comic has pictures for pages and no words: nothing of it can be searched or selected
+ */
+export type IssueSummaryResourceKind = typeof IssueSummaryResourceKind[keyof typeof IssueSummaryResourceKind];
+
+
+export const IssueSummaryResourceKind = {
+  magazine: 'magazine',
+  comic: 'comic',
+} as const;
+
+/**
+ * Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there
  */
 export type IssueSummaryResourceState = typeof IssueSummaryResourceState[keyof typeof IssueSummaryResourceState];
 
@@ -9367,12 +9406,16 @@ export type IssueSummaryResourcePublication = {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   title: string;
+  /** Whether the title is read from right to left */
+  rightToLeft: boolean;
 };
 
 export interface IssueSummaryResource {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   publication: IssueSummaryResourcePublication;
+  /** A comic has pictures for pages and no words: nothing of it can be searched or selected */
+  kind: IssueSummaryResourceKind;
   designation: IssueDesignationResource;
   /**
      * Null unless the issue is readable
@@ -9385,7 +9428,7 @@ export interface IssueSummaryResource {
      * @nullable
      */
   coverUrl: string | null;
-  /** Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open PDF files safely, and `unavailable`, which only administrators see, that no file is there */
+  /** Why the pages can or cannot be shown: `damaged` files cannot be read, `encrypted` ones need a password, `unsupported` means that this server cannot open such files safely, and `unavailable`, which only administrators see, that no file is there */
   state: IssueSummaryResourceState;
   reading: ReadingStateResource;
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
@@ -9393,12 +9436,14 @@ export interface IssueSummaryResource {
 }
 
 /**
- * A magazine, a newspaper or another title with its issues
+ * A magazine, a newspaper, a comic or another title with its issues
  */
 export interface PublicationResource {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
   title: string;
+  /** Whether the title is read from right to left */
+  rightToLeft: boolean;
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   libraryPublicId: string;
   /** @minimum 0 */
@@ -9416,11 +9461,34 @@ export interface PublicationResource {
 }
 
 /**
+ * The kind of the original file and the extension of its name
+ */
+export type IssueDetailResourceFileType = typeof IssueDetailResourceFileType[keyof typeof IssueDetailResourceFileType];
+
+
+export const IssueDetailResourceFileType = {
+  pdf: 'pdf',
+  cbz: 'cbz',
+  cbr: 'cbr',
+  cb7: 'cb7',
+  cbt: 'cbt',
+} as const;
+
+export type IssueNeighbourResourceKind = typeof IssueNeighbourResourceKind[keyof typeof IssueNeighbourResourceKind];
+
+
+export const IssueNeighbourResourceKind = {
+  magazine: 'magazine',
+  comic: 'comic',
+} as const;
+
+/**
  * An issue beside another one of its title
  */
 export interface IssueNeighbourResource {
   /** @pattern ^[0-9a-zA-Z_-]{21}$ */
   publicId: string;
+  kind: IssueNeighbourResourceKind;
   designation: IssueDesignationResource;
 }
 
@@ -9447,13 +9515,15 @@ export interface IssueCopyResource {
 
 export type IssueDetailResource = IssueSummaryResource & ({
   /**
-     * Width and height of each page in points; empty unless the issue is readable
+     * Width and height of each page, in points or in the pixels of a comic; empty unless the issue is readable. The picture of a page is no wider than its pixels
      * @items.minItems 2
      * @items.maxItems 2
      */
   pageSizes: number[][];
-  /** Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open */
+  /** Whether any page has words to search: the file has them, or the server recognized them on the picture of a page. Words can come while the issue is open, except in a comic */
   hasText: boolean;
+  /** The kind of the original file and the extension of its name */
+  fileType: IssueDetailResourceFileType;
   /** Whether the member may save the original file */
   canDownload: boolean;
   /** The older issue of the title; null for the oldest */
@@ -15910,7 +15980,7 @@ export type PostRadioStarredStar201 = {
 };
 
 export type ReadingIssuePageParams = {
-  /** Width of the picture in pixels; 240 is for an overview of all pages */
+  /** Width of the picture in pixels; 240 is for an overview of all pages. The page of a comic is never made wider than it is */
   width?: ReadingIssuePageWidth;
 };
 
@@ -52972,8 +53042,8 @@ export const getReadingIssueFileUrl = (publicId: string,) => {
 }
 
 /**
- * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
- * @summary Save the original PDF of an issue
+ * Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original file of an issue
  * @param publicId Issue public ID
  */
 export const readingIssueFile = async (publicId: string, options?: Parameters<typeof customInstance>[1]): Promise<Blob | void> => {
@@ -53022,8 +53092,8 @@ export type ReadingIssueFileQueryError = ErrorType<ApiError>
 
 
 /**
- * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
- * @summary Save the original PDF of an issue
+ * Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original file of an issue
  * @param publicId Issue public ID
  */
 export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
@@ -53037,8 +53107,8 @@ export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIss
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueFile>>, TError> }
 /**
- * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
- * @summary Save the original PDF of an issue
+ * Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original file of an issue
  * @param publicId Issue public ID
  */
 export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
@@ -53052,8 +53122,8 @@ export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIss
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueFile>>, TError> }
 /**
- * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
- * @summary Save the original PDF of an issue
+ * Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original file of an issue
  * @param publicId Issue public ID
  */
 export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
@@ -53061,8 +53131,8 @@ export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIss
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueFile>>, TError> }
 /**
- * Supports byte ranges. The attachment names no file; `canDownload` of the issue says whether the member may save it.
- * @summary Save the original PDF of an issue
+ * Supports byte ranges. The attachment names no file; `fileType` of the issue is the extension for its name, and `canDownload` of the issue says whether the member may save it.
+ * @summary Save the original file of an issue
  * @param publicId Issue public ID
  */
 export function useReadingIssueFile<TData = Awaited<ReturnType<typeof readingIssueFile>>, TError = ErrorType<ApiError>>(
@@ -54457,8 +54527,8 @@ export const getAdminReadingPublicationRenameUrl = (publicId: string,) => {
 }
 
 /**
- * The name survives a rescan, and files that carry the old name still belong to the publication.
- * @summary Rename a publication
+ * Both survive a rescan, and files that carry the old name still belong to the publication.
+ * @summary Rename a publication, or set the direction it is read in
  * @param publicId Publication public ID
  */
 export const adminReadingPublicationRename = async (publicId: string,
@@ -54514,8 +54584,8 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 publicId: string;data: BodyType<RenamePublicationRequest>}
 
     /**
- * The name survives a rescan, and files that carry the old name still belong to the publication.
- * @summary Rename a publication
+ * Both survive a rescan, and files that carry the old name still belong to the publication.
+ * @summary Rename a publication, or set the direction it is read in
  */
 export const useAdminReadingPublicationRename = <TError = ErrorType<ApiError | ValidationError>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminReadingPublicationRename>>, TError,AdminReadingPublicationRenameMutationVariables, TContext>, request?: SecondParameter<typeof customInstance>}
@@ -55623,8 +55693,8 @@ export const getReadingIssueIndexUrl = (params?: ReadingIssueIndexParams,) => {
 }
 
 /**
- * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
- * @summary Find issues by title and date, week or number, newest first
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week, number or story, newest first
  */
 export const readingIssueIndex = async (params?: ReadingIssueIndexParams, options?: Parameters<typeof customInstance>[1]): Promise<ReadingIssueIndex200> => {
 
@@ -55672,8 +55742,8 @@ export type ReadingIssueIndexQueryError = ErrorType<ApiError>
 
 
 /**
- * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
- * @summary Find issues by title and date, week or number, newest first
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week, number or story, newest first
  */
 export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
  params: undefined |  ReadingIssueIndexParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>> & Pick<
@@ -55686,8 +55756,8 @@ export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIs
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueIndex>>, TError> }
 /**
- * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
- * @summary Find issues by title and date, week or number, newest first
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week, number or story, newest first
  */
 export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
  params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>> & Pick<
@@ -55700,16 +55770,16 @@ export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIs
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueIndex>>, TError> }
 /**
- * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
- * @summary Find issues by title and date, week or number, newest first
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week, number or story, newest first
  */
 export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
  params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, Awaited<ReturnType<typeof readingIssueIndex>>, TError> }
 /**
- * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week or a number, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
- * @summary Find issues by title and date, week or number, newest first
+ * Every word has to be part of the title or name the issue, and at least one has to name the issue: a year, a day, a month in Danish, English, German, Norwegian or Swedish, a week, a number, or a word of the story of a comic that the title does not have, as in `sample weekly week 52` or `sample 17 december 2026`. A title alone finds no issue; search `/api/reading/publications` for it.
+ * @summary Find issues by title and date, week, number or story, newest first
  */
 export function useReadingIssueIndex<TData = Awaited<ReturnType<typeof readingIssueIndex>>, TError = ErrorType<ApiError>>(
  params?: ReadingIssueIndexParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof readingIssueIndex>>, TError, TData>>, request?: SecondParameter<typeof customInstance>}

@@ -919,13 +919,52 @@ The colors are called Yellow, Green, Blue and Pink highlight, on the buttons and
   the issue. The controls come into view on the last page. Keys and swipes still end there. The new issue
   takes the place of the old one in the history and keeps full screen.
 
+#### Comics
+
+A comic opens in the same reader. It is an issue of the kind `comic`.
+
+- What needs words is not there: no search button, no tab Search, no selecting with the mouse, a finger or Enter,
+  and no sentence about words. A finger that rests on a page still swipes or moves it afterwards. The empty list
+  of bookmarks says nothing about highlights.
+- The label of a comic is its number with the year, such as "No. 12, 2019", with the story as the caption. Without
+  a number the story is the label, then the date, then the title. The caption is one line that ends with an
+  ellipsis; a story that is the label takes two lines on a card. The upper bar of the reader shows the number and
+  the story. The offers of the previous and next issue, the bookmarks of all issues and the names of files have
+  the label alone.
+- The issues of a comic title stand with the first one on top. The order that a member chooses there counts for
+  comics alone.
+
+#### Right to left
+
+A title has a direction. One that is read from right to left turns the reader round:
+
+- The next pages come in from the left, and of two pages the first stands at the right. A swipe to the right, the
+  left arrow key and a tap at the left edge turn on. The offset of the pages still follows the finger.
+- The turn buttons keep their places and their chevrons and change what they do: the one at the left is named
+  "Next page". In the web app the chevrons in the offers of the next and previous issue point the way that the
+  pages go.
+- Page Down, Space and their opposites keep their meaning. On an enlarged page they go through the columns from
+  right to left, and a page opens at its upper right corner.
+- The slider begins at the right and fills to the left. The overview and the small pictures run from right to
+  left, line by line; arrows move the focus the way they point, and Home and End lead to the first and the last
+  page.
+- The ribbon of a bookmark stays at the outer corner of its page.
+- The offers of other issues, "Back to page 12", the panel and the bars keep their places, and the names of pages
+  keep the order of reading: "Pages 2 and 3 of 64".
+- The menu View has the group "Reading direction of this title" with "Left to right" and "Right to left", after
+  Shift pairs. It is there for comics and for any title that is read from right to left. The choice counts for
+  that title, for the account on that device. A change moves nothing across the window; the pages stand turned at
+  once.
+- An administrator sets the direction for everybody in the dialog "Correct title", beside the title.
+
 #### View and paper
 
-- The menu View holds the pages, Shift pairs, the size and the paper. It stays open after a choice, so that the
+- The menu View holds the pages, Shift pairs, the direction where a title has the choice, the size and the paper. It stays open after a choice, so that the
   pages show it. Where the upper bar has no room, it also has the download and full screen; on Android it has
   neither, because the reader has the whole window there and the app saves no originals. The upper bar keeps
   one row at 390px.
-- The choices count for all issues, for the account on that device. Shift pairs belongs to the open issue.
+- The choices count for all issues, for the account on that device; the direction counts for its title. Shift
+  pairs belongs to the open issue.
 - The paper is one color operation on the picture of a page, in the small pictures too. The tokens are
   `reader.paper` in `ui/design-tokens/tokens/reader.json`:
 

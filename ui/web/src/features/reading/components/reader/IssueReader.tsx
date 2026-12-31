@@ -21,7 +21,7 @@ import { PAGE_WIDTHS } from '../../services/reader-api'
 import { usePagePictures } from '../../services/use-page-pictures'
 import { usePositionReports } from '../../services/use-position-reports'
 import { useHasText } from '../../services/use-reader-queries'
-import { useReaderView, type ReaderView } from '../../stores/reader-view-store'
+import { useReaderView, useReadingDirection, type ReaderView } from '../../stores/reader-view-store'
 import { markColorsOfPaper } from '../highlight-colors'
 import { HighlightBar } from './HighlightBar'
 import { NoteDialog } from './NoteDialog'
@@ -30,6 +30,7 @@ import { spreadName } from './page-spreads'
 import { PageStage } from './PageStage'
 import { ReaderPanel, type PanelTab } from './ReaderPanel'
 import {
+  chooseDirection,
   chooseFit,
   chooseLayout,
   goBack,
@@ -41,6 +42,7 @@ import {
   returnPage,
   shiftPairs,
   showsTwoPages,
+  sideOfNext,
   spreadsAround,
   turnPage,
   type ReaderChange,
@@ -163,11 +165,14 @@ function applyChange(state: ReaderState, change: ReaderChange): ReaderState {
   return change(state)
 }
 
-/** Whether the shown pages have more device pixels to fill than the usual picture holds. */
-function needsLargePictures(state: ReaderState, shown: readonly number[]): boolean {
+/** The shown pages that have more device pixels to fill than the usual picture holds, and can fill them. */
+function pagesToSharpen(state: ReaderState, shown: readonly number[], kind: IssueDetail['kind']): readonly number[] {
   const { width } = placeSpread(state, shown, 0)
+  if (width / shown.length * window.devicePixelRatio <= PAGE_WIDTHS.usual) return []
+  if (kind !== 'comic') return shown
 
-  return width / shown.length * window.devicePixelRatio > PAGE_WIDTHS.usual
+  // The sizes of a comic are pixels, and the server makes no picture wider than its page.
+  return shown.filter(page => (state.pageSizes[page - 1]?.[0] ?? 0) > PAGE_WIDTHS.usual)
 }
 
 /** What the open note belongs to. For words that are not highlighted yet it makes the highlight. */
@@ -211,12 +216,14 @@ export function IssueReader({
   /** The selection as a finger found it when it took one of its handles. */
   const taken = useRef<WordSelection | null>(null)
   const { view, chooseView } = useReaderView()
+  const direction = useReadingDirection(issue.publication)
   const [state, change] = useReducer(applyChange, null, () => openReader({
     pageCount,
     pageSizes: issue.pageSizes,
     page: asked?.page ?? issue.reading.page,
     layout: view.layout,
     fit: view.fit,
+    rightToLeft: direction.rightToLeft,
   }))
   const { hidden, wake, hide, onControlFocus } = useRestingControls()
   const [panel, setPanel] = useState<PanelTab | null>(null)
@@ -237,10 +244,10 @@ export function IssueReader({
     pages: shown,
     pageCount,
     forward: state.forward,
-    large: needsLargePictures(state, shown),
+    large: pagesToSharpen(state, shown, issue.kind),
   })
   const hasText = useHasText(issue)
-  const words = useShownWords(issue.publicId, hasText, shown, pictures, searched)
+  const words = useShownWords(issue, hasText, shown, pictures, searched)
   const finds = new Map([...words].map(([page, { text }]) => [page, text ? findsOf(text) : []]))
   const speak = (text: string) => setSpoken(({ count }) => ({ count: count + 1, text }))
   const hands = useWordSelection({
@@ -302,6 +309,11 @@ export function IssueReader({
     chooseView(choice)
     if (choice.fit) change(chooseFit(choice.fit))
     if (choice.layout) change(chooseLayout(choice.layout))
+  }
+
+  const turnRound = (rightToLeft: boolean) => {
+    direction.chooseDirection(rightToLeft)
+    change(chooseDirection(rightToLeft))
   }
 
   const { selection, highlight } = hands
@@ -441,6 +453,7 @@ export function IssueReader({
               page={state.page}
               bookmarked={marks.isBookmarked(state.page)}
               view={view}
+              rightToLeft={state.rightToLeft}
               twoPages={showsTwoPages(state)}
               shifted={state.shifted}
               full={full}
@@ -451,36 +464,35 @@ export function IssueReader({
               onSwitchSearch={() => { if (panel === 'search') closePanel(); else openPanel('search', true) }}
               onSwitchLists={switchLists}
               onChooseView={choose}
+              onChooseDirection={turnRound}
               onShiftPairs={() => change(shiftPairs())}
               onSwitchFull={() => onSwitchFull(!full)}
               onFocusPages={focusPages}
             />
           </TopBar>
-          <TurnButton
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Previous page"
-            style={{ left: 'var(--space-md)' }}
-            disabled={!before}
-            onClick={() => change(turnPage(-1))}
-          >
-            <ChevronLeft />
-          </TurnButton>
-          <TurnButton
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Next page"
-            style={{ right: 'var(--space-md)' }}
-            disabled={!after}
-            onClick={() => change(turnPage(1))}
-          >
-            <ChevronRight />
-          </TurnButton>
+          {([[-1, 'Previous page', before], [1, 'Next page', after]] as const).map(([step, label, spread]) => {
+            const isAtLeft = step !== sideOfNext(state)
+
+            return (
+              <TurnButton
+                key={label}
+                variant="ghost"
+                size="icon-lg"
+                aria-label={label}
+                style={{ [isAtLeft ? 'left' : 'right']: 'var(--space-md)' }}
+                disabled={!spread}
+                onClick={() => change(turnPage(step))}
+              >
+                {isAtLeft ? <ChevronLeft /> : <ChevronRight />}
+              </TurnButton>
+            )
+          })}
           <WayOn
             issue={issue}
             returnPage={returnPage(state)}
             previous={shown.includes(1) ? issue.previous : null}
             next={showsEnd ? issue.next : null}
+            rightToLeft={state.rightToLeft}
             onGoBack={() => change(goBack())}
             onOpenIssue={onOpenIssue}
           />
@@ -489,6 +501,7 @@ export function IssueReader({
               page={state.page}
               pageCount={pageCount}
               shown={name}
+              rightToLeft={state.rightToLeft}
               onChoose={page => change(goToPage(page))}
               onDone={focusPages}
             />
@@ -526,9 +539,9 @@ export function IssueReader({
         <ReaderPanel
           ref={panelElement}
           tab={panel}
-          issueId={issue.publicId}
+          issue={issue}
           pageCount={pageCount}
-          pageSizes={issue.pageSizes}
+          rightToLeft={state.rightToLeft}
           hasText={hasText}
           marks={marks}
           query={searched}

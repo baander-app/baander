@@ -81,8 +81,9 @@ export async function serveSampleTitles(target: Page): Promise<SampleShelf> {
 
   const issue = ({ publicId, title, date, reading }: SampleEdition) => ({
     publicId,
-    publication: { publicId: title, title: shelf.titles.find(other => other.publicId === title)!.title },
-    designation: { date, week: null, number: null, year: date && Number(date.slice(0, 4)) },
+    publication: { publicId: title, title: shelf.titles.find(other => other.publicId === title)!.title, rightToLeft: false },
+    kind: 'magazine',
+    designation: { date, week: null, number: null, year: date && Number(date.slice(0, 4)), name: null },
     pageCount: 100,
     coverUrl: `/api/covers/${shelf.editions.findIndex(edition => edition.publicId === publicId) + 1}`,
     state: 'readable',
@@ -96,6 +97,7 @@ export async function serveSampleTitles(target: Page): Promise<SampleShelf> {
     return {
       publicId,
       title,
+      rightToLeft: false,
       loved,
       libraryPublicId: 'sampleLibrary00000001',
       issueCount: issues.length,

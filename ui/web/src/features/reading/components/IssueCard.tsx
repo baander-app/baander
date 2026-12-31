@@ -1,7 +1,6 @@
-import styled from 'styled-components'
 import { VideoContextActions } from '@/features/catalog/components/VideoActionMenu'
 import { useSelectionStore } from '@/features/catalog/stores/selection-store'
-import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink } from '@/shared/components/media-cards'
+import { Card, CardLine, CardLink, CardText, CoverButton, CoverLink, NamesLine } from '@/shared/components/media-cards'
 import { useOpenByKey } from '@/shared/hooks/use-open-by-key'
 import { ContentText } from '@/shared/typography'
 import type { IssueSummary } from '../api/types'
@@ -10,12 +9,9 @@ import { issueFullName, issueLabel } from '../lib/issue-label'
 import { isRead, issueProblem, readingProgress } from '../lib/issue-state'
 import { issueRoute } from '../lib/reading-routes'
 import { IssueCover } from './IssueCover'
+import { IssueLine, IssueLink } from './issue-line'
+import { IssueCaption, IssueName } from './IssueName'
 import { ReadMark } from './ReadMark'
-
-/** The name of an issue, whose year would be the part that an ellipsis cuts off. */
-const IssueLink = styled(CardLink)`
-  white-space: normal;
-`
 
 interface IssueCardProps {
   issue: IssueSummary
@@ -52,9 +48,13 @@ export function IssueCard({ issue, namesTitle = false }: IssueCardProps) {
               <ContentText text={title} textRole="body-sm" />
             </CardLink>
           )}
-          {namesTitle && name !== title && <CardLine>{name}</CardLine>}
-          {!namesTitle && <IssueLink to={issueRoute(issue.publicId)}>{name}</IssueLink>}
-          {caption && <CardLine>{caption}</CardLine>}
+          {namesTitle && name !== title && (
+            <IssueLine><IssueName issue={issue} textRole="caption" /></IssueLine>
+          )}
+          {!namesTitle && (
+            <IssueLink to={issueRoute(issue.publicId)}><IssueName issue={issue} textRole="body-sm" /></IssueLink>
+          )}
+          {caption && <NamesLine><IssueCaption issue={issue} textRole="caption" /></NamesLine>}
           {problem && <CardLine>{problem}</CardLine>}
           {isRead(issue) && <ReadMark />}
           {progress && <CardLine>{progress}</CardLine>}
@@ -80,7 +80,7 @@ export function ContinueReadingCard({ issue }: { issue: IssueSummary }) {
           <CardLink to={issueRoute(issue.publicId)}>
             <ContentText text={title} textRole="body-sm" />
           </CardLink>
-          {name !== title && <CardLine>{name}</CardLine>}
+          {name !== title && <IssueLine><IssueName issue={issue} textRole="caption" /></IssueLine>}
           <CardLine>{readingProgress(issue)}</CardLine>
         </CardText>
       </Card>

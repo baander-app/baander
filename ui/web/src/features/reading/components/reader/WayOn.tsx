@@ -3,7 +3,7 @@ import styled from 'styled-components'
 import { Button } from '@/shared/components/ui/button'
 import { textRole } from '@/shared/theme'
 import type { IssueDetail, NeighbourIssue } from '../../api/types'
-import { issueLabel } from '../../lib/issue-label'
+import { IssueName } from '../IssueName'
 
 const Row = styled.div`
   position: absolute;
@@ -54,7 +54,7 @@ const Names = styled.span`
   text-align: start;
 `
 
-const IssueName = styled.span`
+const Name = styled.span`
   ${textRole('caption')}
   overflow: hidden;
   color: var(--color-muted-foreground);
@@ -71,13 +71,17 @@ interface WayOnProps {
   previous: NeighbourIssue | null
   /** The next newer issue, offered on the last page. */
   next: NeighbourIssue | null
+  rightToLeft: boolean
   onGoBack: () => void
   onOpenIssue: (issueId: string) => void
 }
 
-/** The ways out of the shown page that turning does not have. */
-export function WayOn({ issue, returnPage, previous, next, onGoBack, onOpenIssue }: WayOnProps) {
-  const nameOf = ({ designation }: NeighbourIssue) => issueLabel({ publication: issue.publication, designation }).name
+/** The ways out of the shown page that turning does not have. The chevrons point the way that the pages go. */
+export function WayOn({ issue, returnPage, previous, next, rightToLeft, onGoBack, onOpenIssue }: WayOnProps) {
+  const offers = [
+    { label: 'Previous issue', neighbour: previous, isToTheLeft: !rightToLeft },
+    { label: 'Next issue', neighbour: next, isToTheLeft: rightToLeft },
+  ]
 
   return (
     <Row>
@@ -88,24 +92,18 @@ export function WayOn({ issue, returnPage, previous, next, onGoBack, onOpenIssue
         </Offer>
       )}
       <AtEnd>
-        {previous && (
-          <Offer variant="ghost" onClick={() => onOpenIssue(previous.publicId)}>
-            <ChevronLeft />
+        {offers.map(({ label, neighbour, isToTheLeft }) => neighbour && (
+          <Offer key={label} variant="ghost" onClick={() => onOpenIssue(neighbour.publicId)}>
+            {isToTheLeft && <ChevronLeft />}
             <Names>
-              Previous issue{' '}
-              <IssueName>{nameOf(previous)}</IssueName>
+              {label}{' '}
+              <Name>
+                <IssueName issue={{ ...neighbour, publication: issue.publication }} textRole="caption" />
+              </Name>
             </Names>
+            {!isToTheLeft && <ChevronRight />}
           </Offer>
-        )}
-        {next && (
-          <Offer variant="ghost" onClick={() => onOpenIssue(next.publicId)}>
-            <Names>
-              Next issue{' '}
-              <IssueName>{nameOf(next)}</IssueName>
-            </Names>
-            <ChevronRight />
-          </Offer>
-        )}
+        ))}
       </AtEnd>
     </Row>
   )

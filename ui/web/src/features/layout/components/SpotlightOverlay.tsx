@@ -12,7 +12,7 @@ import { bookRoute } from '@/features/audiobooks/lib/audiobook-routes'
 import { useEpisodes, useShows } from '@/features/podcasts/api/hooks'
 import { episodeRoute, showRoute } from '@/features/podcasts/lib/podcast-routes'
 import { useIssuesNamed, usePublications } from '@/features/reading/api/hooks'
-import { issueLabel } from '@/features/reading/lib/issue-label'
+import { IssueName } from '@/features/reading/components/IssueName'
 import { issueRoute, openPublicationRoute } from '@/features/reading/lib/reading-routes'
 import {
   Command,
@@ -93,7 +93,7 @@ function searchInvitation(offered: readonly MediaType[]): string {
     'songs',
     ...(offered.includes('podcasts') ? ['podcasts'] : []),
     ...(offered.includes('audiobooks') ? ['audiobooks'] : []),
-    ...(offered.includes('ebooks') ? ['magazines'] : []),
+    ...(offered.includes('ebooks') ? ['magazines', 'comics'] : []),
   ]
 
   return `Search ${things.join(', ')}...`
@@ -335,7 +335,7 @@ export function SpotlightOverlay() {
                 >
                   <ReadingIcon />
                   <ItemLabel><ContentText textRole="body" text={issue.publication.title} /></ItemLabel>
-                  <ItemMeta>{issueLabel(issue).name}</ItemMeta>
+                  <ItemMeta><IssueName issue={issue} textRole="caption" withStory /></ItemMeta>
                 </CommandItem>
               ))}
             </CommandGroup>

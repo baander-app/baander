@@ -41,7 +41,7 @@ interface PageGestures {
   stage: RefObject<HTMLDivElement | null>
   state: ReaderState
   change: (change: ReaderChange) => void
-  words: Pick<WordHands, 'under' | 'begin' | 'extend' | 'finish' | 'press'>
+  words: Pick<WordHands, 'canSelect' | 'under' | 'begin' | 'extend' | 'finish' | 'press'>
   onTap: () => void
 }
 
@@ -149,7 +149,7 @@ export function usePageGestures({ stage, state, change, words, onTap }: PageGest
     if (fingers.current.size === 1) {
       const byMouse = event.pointerType === 'mouse'
       gesture.current = { kind: 'press', start: first, byMouse }
-      if (!byMouse) setRestsAt(first)
+      if (!byMouse && words.canSelect) setRestsAt(first)
     } else if (fingers.current.size === 2) {
       gesture.current = {
         kind: 'pinch',

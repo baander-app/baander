@@ -72,7 +72,7 @@ const SCOPE_INVITATIONS: Record<string, string> = {
   movies: 'Search movies, people, franchises, and your collections.',
   podcasts: 'Search podcast shows and episodes by title or author.',
   audiobooks: 'Search audiobooks by title, series, author or narrator.',
-  ebooks: 'Search magazines and newspapers by title, and their issues by date, week or number.',
+  ebooks: 'Search magazines, newspapers and comics by title, and their issues by date, week, number or the name of a story.',
 }
 
 export function SearchPage() {

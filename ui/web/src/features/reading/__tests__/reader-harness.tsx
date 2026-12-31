@@ -14,7 +14,7 @@ import type { IssueDetail, PageMark } from '../api/types'
 import type { PageWord } from '../components/reader/word-selection'
 import { IssueReaderPage } from '../pages/IssueReaderPage'
 import { useReaderViewStore } from '../stores/reader-view-store'
-import { aBookmark, aHighlight } from './fixtures'
+import { aBookmark, aHighlight, known } from './fixtures'
 import { Address, KeyboardShortcuts } from './ReaderSurroundings'
 
 export const ISSUE_PATH = '/api/reading/issues/issue-1'
@@ -28,8 +28,9 @@ const BOOKMARK_PATH = /^\/api\/reading\/issues\/issue-1\/bookmarks\/(\d+)$/
 
 export const ISSUE: IssueDetail = {
   publicId: 'issue-1',
-  publication: { publicId: 'publication-1', title: 'Sample Weekly' },
-  designation: { date: '2026-12-17', week: 51, number: null, year: 2026 },
+  publication: { publicId: 'publication-1', title: 'Sample Weekly', rightToLeft: false },
+  kind: 'magazine',
+  designation: known({ date: '2026-12-17', week: 51, year: 2026 }),
   pageCount: 12,
   coverUrl: null,
   state: 'readable',
@@ -37,9 +38,23 @@ export const ISSUE: IssueDetail = {
   libraryPublicId: 'library-1',
   pageSizes: Array.from({ length: 12 }, (): [number, number] => [600, 800]),
   hasText: true,
+  fileType: 'pdf',
   canDownload: true,
   previous: null,
   next: null,
+}
+
+/** What makes the issue one of a title that is read from right to left. */
+export const RIGHT_TO_LEFT: Partial<IssueDetail> = {
+  publication: { ...ISSUE.publication, rightToLeft: true },
+}
+
+/** What makes the issue a comic. */
+export const COMIC: Partial<IssueDetail> = {
+  kind: 'comic',
+  designation: known({ number: 12, year: 2019, name: 'The Long Night' }),
+  hasText: false,
+  fileType: 'cbz',
 }
 
 /**

@@ -24,7 +24,7 @@ let pictures: PagePictures
 const settled = () => new Promise<void>(resolve => { setTimeout(resolve, 0) })
 const asked = () => requests.map(({ page, width }) => width === 1600 ? page : `${page} large`)
 const show = (pages: number[], more: Partial<ShownPages> = {}) => (
-  pictures.show({ pages, pageCount: 106, forward: true, large: false, ...more })
+  pictures.show({ pages, pageCount: 106, forward: true, large: [], ...more })
 )
 /** Answers every request, those that follow included. */
 async function answerAll() {
@@ -107,7 +107,7 @@ describe('the pictures of an open issue', () => {
   })
 
   it('lays a large picture over the usual one, and lets go of it when the page turns', async () => {
-    show([12], { large: true })
+    show([12], { large: [12] })
     await answerAll()
     expect(asked()).toEqual([12, '12 large', 13, 14, 15, 16, 11, 10])
     expect(pictures.picture(12)).toMatchObject({ src: expect.any(String), largeSrc: expect.any(String) })
@@ -125,7 +125,7 @@ describe('the pictures of an open issue', () => {
     show([12])
     await requests[0].fail()
     expect(pictures.picture(12)).toEqual({ src: null, largeSrc: null, failure: 'failed' })
-    show([12], { large: true })
+    show([12], { large: [12] })
     expect(pictures.picture(12).failure).toBe('failed')
 
     pictures.retry(12)
@@ -150,7 +150,7 @@ describe('the pictures of an open issue', () => {
     clock.mockReturnValue(51_000)
     show([13])
     clock.mockReturnValue(52_000)
-    show([13], { large: true })
+    show([13], { large: [13] })
     expect(requests.slice(0, 2).map(({ page, wantedSince }) => [page, wantedSince()])).toEqual([[12, 1_000], [13, 51_000]])
   })
 

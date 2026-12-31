@@ -8,7 +8,7 @@ import { Skeleton } from '@/shared/components/ui/skeleton'
 import type { PageMark } from '../../api/types'
 import { markMenu, type PageMarks } from '../../hooks/use-page-marks'
 import { useFocusAfterRemoval } from '../../hooks/use-focus-after-removal'
-import { isHighlight, markLabel, markName, NO_BOOKMARKS_YET } from '../../lib/page-marks'
+import { isHighlight, markLabel, markName } from '../../lib/page-marks'
 import { MarkLines } from '../MarkLines'
 import { PageButton, PageNumber } from './page-entry'
 
@@ -59,6 +59,8 @@ const LoadingMark = styled(Skeleton)`
 
 interface MarkListProps {
   marks: PageMarks
+  /** Stands in the place of the list while it is empty. */
+  emptyText: string
   /** The pages that the reader shows. */
   shown: readonly number[]
   onChoose: (mark: PageMark, byPointer: boolean) => void
@@ -73,7 +75,7 @@ function heightOf(mark: PageMark): number {
 }
 
 /** The member's bookmarks and highlights in the open issue, in the order of its pages. */
-export function MarkList({ marks: listed, shown, onChoose, onWriteNote, onLoseFocus }: MarkListProps) {
+export function MarkList({ marks: listed, emptyText, shown, onChoose, onWriteNote, onLoseFocus }: MarkListProps) {
   const { marks, isPending, isLoadingError, refetch, remove } = listed
   const scroller = useRef<HTMLDivElement>(null)
   const rows = useVirtualizer({
@@ -94,7 +96,7 @@ export function MarkList({ marks: listed, shown, onChoose, onWriteNote, onLoseFo
       <Edge>
         {isPending && <div role="status" aria-label="Loading the bookmarks"><LoadingMark /></div>}
         {isLoadingError && <RetryNotice message="The bookmarks could not be loaded." retry={refetch} />}
-        {!isPending && !isLoadingError && <PageMessage role="status">{NO_BOOKMARKS_YET}</PageMessage>}
+        {!isPending && !isLoadingError && <PageMessage role="status">{emptyText}</PageMessage>}
       </Edge>
     )
   }
