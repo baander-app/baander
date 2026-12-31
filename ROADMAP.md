@@ -983,7 +983,7 @@ plays music, radio, films and series online. Open:
   The analyser on the
   Equalizer page stands still while a book plays. The media controls of macOS and Windows
   were changed without a build.
-- **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
+- **Magazines, newspapers and comics.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. The TV
   modes leave Reading out. The words of scanned pages are recognized in five languages; a
@@ -991,8 +991,11 @@ plays music, radio, films and series online. Open:
   layer is nonsense are open. Nothing in the apps shows how far the recognition is. The search can find a page and mark
   nothing on it: the text that an import stores has words outside of the crop box too,
   and joins what the end of a line divides, so "2025-" and "2026" are found as neither.
-  Repairing that needs another import of all files. EPUB books and comics are the next
-  step.
+  Repairing that needs another import of all files. libarchive does not read RAR archives
+  in several parts, nor some old compression methods; such comics are listed as damaged.
+- **EPUB books.** The next kind of the reading library, with a plan of its own. The owner
+  decided on 2026-12-31 that a book keeps its publisher's design: each app shows it in a
+  browser view, which the desktop app has to bring along.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

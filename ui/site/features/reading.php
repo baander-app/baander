@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 return [
-    'name' => 'Magazines and newspapers',
-    'summary' => 'Read your PDF magazines page by page, and go on where you stopped on another device.',
-    'menu' => 'Read your PDF magazines on any screen',
-    'description' => "Read PDF magazines and newspapers in Bånder: issues in order, search inside the pages, bookmarks with notes, and your page on every device.",
+    'name' => 'Magazines and comics',
+    'summary' => 'Read your magazines, newspapers and comics page by page, and go on where you stopped on another device.',
+    'menu' => 'Read magazines and comics on any screen',
+    'description' => "Read PDF magazines and CBZ or CBR comics in Bånder: issues in order, search inside magazines, bookmarks with notes, and your page on every device.",
     'headline' => 'The whole pile.<br>In order.',
     'lead' => [
-        'Magazines pile up, on the table and in a folder. Point Bånder at the folder, and it sorts the PDF files into titles and issues, newest first. Open one in the browser, stop halfway, and read on from the same page on another device.',
+        'Magazines pile up, on the table and in a folder. Point Bånder at the folder, and it sorts the PDF files and comics into titles and issues. Open one in the browser, stop halfway, and read on from the same page on another device.',
     ],
     'hero' => [
         'picture' => 'reading-window',
@@ -22,6 +22,7 @@ return [
             'heading' => 'Titles, then issues.',
             'text' => [
                 'The title and the issue come from the file name: a date, a month, a week or a number, in Danish, English, German, Norwegian or Swedish. Two files of one issue become one entry, and the better copy opens.',
+                'Comics in CBZ, CBR, CB7 and CBT files stand beside them, with series, number and the name of the story.',
                 'What you have begun stands under <strong>Continue Reading</strong>. The last page marks an issue as read, and you can mark it yourself.',
             ],
             'figure' => [
@@ -61,6 +62,7 @@ return [
             'heading' => 'Paper to suit the light.',
             'text' => [
                 'Show one page or two, fit the page or its width, and zoom in up to four times that size. For the evening, the paper can be warm, dimmed or inverted. Each device keeps its own choice.',
+                'Manga turns from right to left, and so do the arrow keys, swipes and the overview. Some files say so themselves, and for the others you set it once for the series.',
             ],
             'figure' => [
                 'picture' => 'reading-paper',
@@ -70,20 +72,21 @@ return [
         ],
     ],
     'guide' => [
-        'needs' => 'a Bånder server, an administrator account, and a folder of PDF files that the server can open.',
+        'needs' => 'a Bånder server, an administrator account, and a folder of PDF files or comics that the server can open.',
         'steps' => [
-            ['title' => 'Add a library', 'text' => 'In the administration, choose <strong>Libraries</strong> and create one of the type <strong>Magazines and newspapers</strong> for your folder.'],
-            ['title' => 'Scan it', 'text' => 'Start a scan. The issues appear one batch after another, because each file is opened for its cover and its text.'],
+            ['title' => 'Add a library', 'text' => 'In the administration, choose <strong>Libraries</strong> and create one of the type <strong>Magazines, newspapers and comics</strong> for your folder.'],
+            ['title' => 'Scan it', 'text' => 'Start a scan. The issues appear one batch after another, because each file is opened for its cover, and a PDF for its text.'],
             ['title' => 'Give people access', 'text' => 'Choose which accounts see the library. They find it in the apps under <strong>Reading</strong>.'],
             ['title' => 'Read', 'text' => 'Open a title and an issue. Turn pages with the arrow keys, the space bar, a swipe or the buttons at the sides.'],
             ['title' => 'Correct a name', 'text' => 'When a file name says too little, set the date or the number of its issue in Bånder. The file keeps its name.'],
         ],
     ],
     'limits' => [
-        'Bånder reads PDF files here. EPUB books and comics do not work yet.',
-        'On scanned pages about one word in ten is missed, and words that stand on their side are not read.',
+        'EPUB books do not work yet.',
+        'The words in comics are not searched.',
+        'On the scanned pages of a magazine about one word in ten is missed, and words that stand on their side are not read.',
         'The TV mode of the desktop app has no reader, and neither has the Android app on a TV.',
-        'A server whose kernel cannot confine the programs that open PDF files does not open them.',
+        'A server whose kernel cannot confine the programs that open PDF files and comics does not open them.',
     ],
     'manual' => [
         ['label' => 'Operator manual: reading', 'href' => '/docs/operator-guide/media/reading/'],
