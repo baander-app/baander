@@ -128,7 +128,11 @@ export function PageSearchResults({ query }: { query: string }) {
   }
   if (isLoadingError) return <RetryNotice message="The pages could not be searched." retry={refetch} />
   if (data.issues.length === 0) {
-    return <PageMessage role="status">No page has these words. Issues without searchable text are never found.</PageMessage>
+    return (
+      <PageMessage role="status">
+        No page has these words. Pages that are only pictures are found once the server has read them.
+      </PageMessage>
+    )
   }
   const shown = data.issues.reduce((sum, { pages }) => sum + pages.length, 0)
 

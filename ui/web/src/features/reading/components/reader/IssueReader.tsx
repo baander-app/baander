@@ -20,6 +20,7 @@ import { bookmarkOf, isHighlight, type Passage } from '../../lib/page-marks'
 import { PAGE_WIDTHS } from '../../services/reader-api'
 import { usePagePictures } from '../../services/use-page-pictures'
 import { usePositionReports } from '../../services/use-position-reports'
+import { useHasText } from '../../services/use-reader-queries'
 import { useReaderView, type ReaderView } from '../../stores/reader-view-store'
 import { markColorsOfPaper } from '../highlight-colors'
 import { HighlightBar } from './HighlightBar'
@@ -238,7 +239,8 @@ export function IssueReader({
     forward: state.forward,
     large: needsLargePictures(state, shown),
   })
-  const words = useShownWords(issue, shown, pictures, searched)
+  const hasText = useHasText(issue)
+  const words = useShownWords(issue.publicId, hasText, shown, pictures, searched)
   const finds = new Map([...words].map(([page, { text }]) => [page, text ? findsOf(text) : []]))
   const speak = (text: string) => setSpoken(({ count }) => ({ count: count + 1, text }))
   const hands = useWordSelection({
@@ -414,7 +416,7 @@ export function IssueReader({
           state={state}
           change={change}
           pictures={pictures}
-          hasText={issue.hasText}
+          hasText={hasText}
           isBookmarked={marks.isBookmarked}
           hands={hands}
           marksOn={marksOn}
@@ -527,7 +529,7 @@ export function IssueReader({
           issueId={issue.publicId}
           pageCount={pageCount}
           pageSizes={issue.pageSizes}
-          hasText={issue.hasText}
+          hasText={hasText}
           marks={marks}
           query={searched}
           shown={shown}

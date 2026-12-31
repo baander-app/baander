@@ -31,7 +31,7 @@ import {
   type WordSelection,
 } from './word-selection'
 
-const NO_TEXT = 'This page has no text to select.'
+const NO_WORDS = 'No words on this page can be selected so far.'
 const NOT_READ = 'The words of this page could not be read. Try again.'
 
 function isCursorKey(key: string): key is CursorKey {
@@ -92,14 +92,15 @@ export function useWordSelection({
     highlightAt(highlights.filter(mark => mark.page === page), point)
   )
 
-  /** Says why nothing can be selected on a page, and asks again for words that could not be read. */
-  const refuse = (page: number) => {
+  /** Why nothing can be selected on a page, or null while its words are there or on their way. */
+  const refusalOn = (page: number) => {
     const known = words.get(page)
-    if (known?.failed) {
-      known.retry()
-      onRefuse(NOT_READ)
-    } else if (known?.text?.words.length === 0) onRefuse(NO_TEXT)
+    if (known?.failed) return NOT_READ
+
+    return known?.text?.words.length === 0 ? NO_WORDS : null
   }
+  /** Asks again for what the next try needs. The server may have recognized the words of the page since. */
+  const askAgain = (page: number) => { if (refusalOn(page)) words.get(page)?.askAgain() }
 
   const wordUnder = (point: Point, reach: number) => {
     const page = pageAt(state, point)
@@ -135,8 +136,10 @@ export function useWordSelection({
       const text = textOf(page)
       const word = text && firstWordIn(text, sightOf(state, page))
       if (word !== null) return lead(putCursor(page, word))
+      askAgain(page)
     }
-    refuse(state.page)
+    const refusal = refusalOn(state.page)
+    if (refusal) onRefuse(refusal)
   }
 
   const areAwaitedThere = awaited !== null && (words.get(awaited)?.text !== null || words.get(awaited)?.failed)
@@ -186,9 +189,12 @@ export function useWordSelection({
       if (under) {
         select(selectFrom(under.page, under.word, by))
         setMoving(true)
-      } else if (by === 'finger') {
+      } else {
         const page = pageAt(state, point)
-        if (page !== null) refuse(page)
+        const refusal = page === null ? null : refusalOn(page)
+        if (page !== null) askAgain(page)
+        // A mouse moves the page from here instead, which needs no explanation.
+        if (refusal && by === 'finger') onRefuse(refusal)
       }
 
       return under !== null

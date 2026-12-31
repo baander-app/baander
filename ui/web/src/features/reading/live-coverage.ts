@@ -49,7 +49,12 @@ export const readingLiveCoverage = [
       "src/features/reading/api/hooks.ts#AXIOS_INSTANCE.get:'/api/user/continue-reading'",
     ],
     coverageVerification: ['tests/live-updates/coverage.test.ts'],
-    behaviorVerification: { unitProofs: ['tests/live-updates/reading-consumers.test.tsx'] },
+    behaviorVerification: {
+      unitProofs: [
+        'tests/live-updates/reading-consumers.test.tsx',
+        'src/features/reading/pages/__tests__/IssueReaderPage.words.test.tsx',
+      ],
+    },
   },
   {
     id: 'reading.marks',
@@ -101,7 +106,7 @@ export const readingLiveCoverage = [
     family: 'catalog',
     policy: {
       kind: 'demand',
-      reason: 'The reader reads the issue once when it opens and each page as it is shown; a refresh would turn an open page. The words of a shown page are read with it. The member searches its pages and saves the original file on request.',
+      reason: 'The reader reads the issue once when it opens and each page as it is shown; a refresh would turn an open page. That the issue has got its first words since comes from the live-covered issue of reading.titles-and-issues, and nothing else of it. The words of a shown page are read with it. Those that the server recognizes later arrive with no update, so a page without words is read again when it is shown again and when the member tries to select on it. The member searches its pages and saves the original file on request.',
     },
     audiences: ['library'],
     sourceTables: ['publication_issues', 'issue_copies'],
@@ -138,6 +143,7 @@ export const readingLiveCoverage = [
     behaviorVerification: {
       unitProofs: [
         'src/features/reading/pages/__tests__/IssueReaderPage.test.tsx',
+        'src/features/reading/pages/__tests__/IssueReaderPage.words.test.tsx',
         'src/features/reading/components/__tests__/IssueDetailsPanel.test.tsx',
       ],
     },

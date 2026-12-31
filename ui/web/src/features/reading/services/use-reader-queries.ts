@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { retryOnce } from '@/shared/api-client/query-time-limit'
+import { useIssue } from '../api/hooks'
+import type { IssueDetail } from '../api/types'
 import { pageText, type PageText, type PageWord } from '../components/reader/word-selection'
 import { fetchIssue, fetchPageText, fetchPageWords, searchIssue } from './reader-api'
 
@@ -17,11 +20,40 @@ export function useOpenedIssue(issueId: string) {
   })
 }
 
+/**
+ * Whether the open issue has words. The first one that the server recognizes can come while it is open,
+ * so an issue without any is watched until then, for this alone.
+ */
+export function useHasText({ publicId, hasText }: IssueDetail): boolean {
+  const [isKnown, setKnown] = useState(hasText)
+  const { data } = useIssue(publicId, !isKnown)
+  if (!isKnown && data?.data.hasText) setKnown(true)
+
+  return isKnown
+}
+
+interface PageAnswer {
+  state: { data?: { length: number } }
+}
+
+const isEmpty = ({ state }: PageAnswer) => state.data?.length === 0
+
+/**
+ * The words of a page stay as they are, but a page without any may be a picture that the server has not
+ * read so far, and no update tells when it has. So an empty answer is asked for again when its page is
+ * shown again, and not by itself.
+ */
+const UNTIL_THERE_ARE_WORDS = {
+  staleTime: (answer: PageAnswer) => isEmpty(answer) ? 0 : Infinity,
+  refetchOnWindowFocus: (answer: PageAnswer) => !isEmpty(answer),
+  refetchOnReconnect: (answer: PageAnswer) => !isEmpty(answer),
+}
+
 export function usePageText(issueId: string, page: number) {
   return useQuery({
     queryKey: ['reading-page-text', issueId, page],
     queryFn: ({ signal }) => fetchPageText(issueId, page, signal),
-    staleTime: Infinity,
+    ...UNTIL_THERE_ARE_WORDS,
   })
 }
 
@@ -30,7 +62,8 @@ export interface PageWords {
   /** Null while the words are on their way, and when they could not be read. */
   text: PageText | null
   failed: boolean
-  retry: () => void
+  /** Asks for the words again, and for the text of the page if it was empty too. */
+  askAgain: () => void
 }
 
 function isRefused(error: unknown): boolean {
@@ -51,16 +84,23 @@ export function usePageWords(issueId: string, page: number | null, query: string
     queryKey: ['reading-page-words', issueId, page, query],
     queryFn: ({ signal }) => fetchPageWords(issueId, page!, query, signal),
     enabled: page !== null,
-    staleTime: Infinity,
+    ...UNTIL_THERE_ARE_WORDS,
     placeholderData: () => client
       .getQueriesData<PageWord[]>({ queryKey: ['reading-page-words', issueId, page] })
-      .find(([, words]) => words !== undefined)?.[1]
+      .find(([, words]) => words?.length)?.[1]
       ?.map(word => ({ ...word, match: null })),
     select: pageText,
     retry: (count, error) => !isRefused(error) && retryOnce(count, error),
   })
 
-  return { text: data ?? null, failed: isError, retry: () => { refetch().catch(() => undefined) } }
+  const askAgain = () => {
+    const text = { queryKey: ['reading-page-text', issueId, page], type: 'active', stale: true } as const
+    // An answer that is on its way is as good as another one.
+    const options = { cancelRefetch: false }
+    Promise.all([refetch(options), client.refetchQueries(text, options)]).catch(() => undefined)
+  }
+
+  return { text: data ?? null, failed: isError, askAgain }
 }
 
 export function useIssueSearch(issueId: string, query: string) {
@@ -70,4 +110,22 @@ export function useIssueSearch(issueId: string, query: string) {
     enabled: query !== '',
     staleTime: Infinity,
   })
+}
+
+/**
+ * Forgets what the server found for words that are searched again, so that it is asked again: pages may
+ * have got their words since. A page that had none is asked for its finds again too.
+ */
+export function useFreshSearch(issueId: string) {
+  const client = useQueryClient()
+
+  return (query: string) => {
+    Promise.all([
+      client.resetQueries({ queryKey: ['reading-issue-search', issueId, query] }),
+      client.resetQueries({
+        queryKey: ['reading-page-words', issueId],
+        predicate: words => words.queryKey[3] === query && isEmpty(words as PageAnswer),
+      }),
+    ]).catch(() => undefined)
+  }
 }

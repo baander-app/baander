@@ -1,8 +1,19 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { aBookmark, aHighlight } from '../../__tests__/fixtures'
-import { announced, isCovered, press, readerHarness, SAMPLE_WORDS, WORDS_PATH } from '../../__tests__/reader-harness'
+import {
+  announced,
+  isCovered,
+  ISSUE,
+  ISSUE_PATH,
+  press,
+  readerHarness,
+  SAMPLE_WORDS,
+  TEXT_PATH,
+  WORDS_PATH,
+} from '../../__tests__/reader-harness'
+import { startLiveClient } from '../../../../../tests/live-updates/live-client'
 
 const reader = readerHarness()
 const { openIssue } = reader
@@ -13,7 +24,7 @@ const THE = [100, 420]
 const HARBOUR = [220, 420]
 const OPENS = [220, 500]
 const BESIDE = [30, 200]
-const NOTHING = 'This page has no text to select.'
+const NOTHING = 'No words on this page can be selected so far.'
 
 const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve())
 const copied = () => writeText.mock.lastCall?.[0]
@@ -165,7 +176,7 @@ describe('selecting with a finger', () => {
     expect(screen.queryByRole('toolbar')).toBeNull()
   })
 
-  it('says that a page has no text when it is tried, and not while the page is read', async () => {
+  it('says that a page has no words when it is tried, and not while the page is read', async () => {
     await openIssue({ ...PAGE_4, hasText: false })
     await screen.findByRole('img', { name: 'Page 4' })
     drag(THE, OPENS)
@@ -286,7 +297,7 @@ describe('selecting with the keyboard', () => {
     expect(selected()).toHaveLength(1)
   })
 
-  it('says that a page has no text when it is asked', async () => {
+  it('says that a page has no words when it is asked', async () => {
     reader.words.set(4, [])
     await openWords()
     expect(screen.queryByText(NOTHING)).toBeNull()
@@ -294,6 +305,150 @@ describe('selecting with the keyboard', () => {
       press('Enter')
       expect(screen.getByText(NOTHING)).toBeVisible()
     })
+  })
+})
+
+describe('words that the server recognizes while the issue is open', () => {
+  const cursor = () => document.querySelector('[data-word-cursor]')
+  const asked = (path: RegExp, page: number) => reader.api.history.get
+    .filter(({ url }) => path.exec(url ?? '')?.[1] === String(page))
+    .length
+  /** How often the words and the text of page 4 were asked for. */
+  const askedForPage4 = () => [asked(WORDS_PATH, 4), asked(TEXT_PATH, 4)]
+  const answered = () => act(async () => { await new Promise(resolve => { setTimeout(resolve, 20) }) })
+
+  /** Page 4 is only a picture, which the server has not read. */
+  function holdBack() {
+    reader.words.set(4, [])
+    reader.api.onGet(TEXT_PATH).reply(({ url }) => {
+      const page = Number(TEXT_PATH.exec(url!)![1])
+      const text = reader.words.get(page)?.length === 0 ? '' : `Words of page ${page}`
+
+      return [200, { data: { page, text } }]
+    })
+  }
+
+  async function openEmptyPage(changes: Parameters<typeof openIssue>[0] = {}, search = '') {
+    holdBack()
+    await openWords(changes, search)
+    await answered()
+    expect(askedForPage4()).toEqual([1, 1])
+  }
+
+  it('make an issue without any searchable, and nothing else of it moves', async () => {
+    const live = startLiveClient(['catalog', 'activity'])
+    onTestFinished(live.release)
+    reader.client.dispose()
+    reader.client = live.client
+    await openIssue({ ...PAGE_4, hasText: false })
+    await screen.findByRole('img', { name: 'Page 4' })
+    press('+')
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    const sheet = () => document.querySelector<HTMLElement>('[data-page="4"]')!.parentElement!.style
+    const { width, transform } = sheet()
+    expect(Number.parseFloat(width)).toBeGreaterThan(600)
+    expect(screen.queryByRole('textbox', { name: 'Words on the pages' })).toBeNull()
+    expect(askedForPage4()).toEqual([0, 0])
+
+    // Another device has turned to page 9 since, which must not turn this one.
+    reader.api.onGet(ISSUE_PATH).reply(200, {
+      data: { ...ISSUE, hasText: true, reading: { page: 9, readAt: null, updatedAt: null } },
+    })
+    act(() => live.coordinator.hint(['catalog']))
+
+    expect(await screen.findByRole('textbox', { name: 'Words on the pages' }, { timeout: 3000 })).toBeVisible()
+    expect(await screen.findByText('Words of page 4')).toBeInTheDocument()
+    expect(askedForPage4()).toEqual([1, 1])
+    expect(announced()).toHaveTextContent('Page 4 of 12')
+    expect([sheet().width, sheet().transform]).toEqual([width, transform])
+    expect(screen.getByRole('tab', { name: 'Search' })).toHaveAttribute('aria-selected', 'true')
+
+    const reads = () => reader.api.history.get.filter(({ url }) => url === ISSUE_PATH).length
+    const before = reads()
+    act(() => live.coordinator.hint(['catalog']))
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 800) }) })
+    expect(reads()).toBe(before)
+  })
+
+  it('are asked for again when their page is shown again, and those of a page that has some are not', async () => {
+    await openEmptyPage()
+    press('ArrowRight')
+    await waitFor(() => expect([asked(WORDS_PATH, 5), asked(TEXT_PATH, 5)]).toEqual([1, 1]))
+    reader.words.delete(4)
+    press('ArrowLeft')
+    expect(await screen.findByText('Words of page 4')).toBeInTheDocument()
+    await answered()
+    drag(THE, HARBOUR)
+    expect(selected()).toHaveLength(1)
+
+    press('Escape')
+    press('ArrowRight')
+    press('ArrowLeft')
+    await answered()
+    expect(askedForPage4()).toEqual([2, 2])
+    expect([asked(WORDS_PATH, 5), asked(TEXT_PATH, 5)]).toEqual([1, 1])
+  })
+
+  it('are asked for again by Enter, which finds them the next time', async () => {
+    await openEmptyPage()
+    reader.words.delete(4)
+    press('Enter')
+    expect(await screen.findByText(NOTHING)).toBeVisible()
+    expect(await screen.findByText('Words of page 4')).toBeInTheDocument()
+    await answered()
+    press('Enter')
+    expect(cursor()).not.toBeNull()
+    expect(askedForPage4()).toEqual([2, 2])
+  })
+
+  it('are asked for again by a finger that rests on the page, once for each try', async () => {
+    await openEmptyPage()
+    for (const tries of [1, 2]) {
+      point('pointerDown', THE, 'touch')
+      expect(await screen.findByText(NOTHING)).toBeVisible()
+      await waitFor(() => expect(askedForPage4()).toEqual([1 + tries, 1 + tries]))
+      point('pointerUp', THE, 'touch')
+      await answered()
+      expect(askedForPage4()).toEqual([1 + tries, 1 + tries])
+      expect(selected()).toHaveLength(0)
+    }
+  })
+
+  it('are asked for again by a mouse that drags, without a word about it', async () => {
+    await openEmptyPage()
+    reader.words.delete(4)
+    drag(THE, HARBOUR)
+    expect(await screen.findByText('Words of page 4')).toBeInTheDocument()
+    expect(askedForPage4()).toEqual([2, 2])
+    expect(screen.queryByText(NOTHING)).toBeNull()
+    await answered()
+    drag(THE, HARBOUR)
+    expect(selected()).toHaveLength(1)
+  })
+
+  it('are not asked for by themselves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => { vi.useRealTimers() })
+    await openEmptyPage()
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000))
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+    })
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(askedForPage4()).toEqual([1, 1])
+  })
+
+  it('get the finds of a search that is made again', async () => {
+    reader.api.onGet(`${ISSUE_PATH}/search`).reply(200, { data: { total: 0, pages: [] } })
+    await openEmptyPage({}, '?page=4&q=harbour')
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    reader.words.delete(4)
+    await userEvent.keyboard('{Enter}')
+
+    expect(await screen.findByText('1 find on page 4')).toBeInTheDocument()
+    expect(asked(WORDS_PATH, 4)).toBe(2)
   })
 })
 

@@ -6,7 +6,7 @@ import { PageMessage } from '@/shared/components/page-layout'
 import { Input } from '@/shared/components/ui/input'
 import { Skeleton } from '@/shared/components/ui/skeleton'
 import { foundPagesText, MAX_QUERY_LENGTH } from '../../lib/search-text'
-import { useIssueSearch } from '../../services/use-reader-queries'
+import { useFreshSearch, useIssueSearch } from '../../services/use-reader-queries'
 import { MatchLine } from '../search/MatchLine'
 import { IconControl } from './IconControl'
 import { PageButton, PageNumber } from './page-entry'
@@ -61,7 +61,7 @@ function FoundPages({ issueId, query, shown, onChoose }: FoundPagesProps) {
     return <div role="status" aria-label="Searching the pages"><LoadingPage /></div>
   }
   if (isLoadingError) return <RetryNotice message="The pages could not be searched." retry={refetch} />
-  if (data.pages.length === 0) return <PageMessage role="status">No page has these words.</PageMessage>
+  if (data.pages.length === 0) return <PageMessage role="status">No page has these words so far.</PageMessage>
 
   return (
     <>
@@ -91,9 +91,12 @@ interface IssueSearchProps extends FoundPagesProps {
 
 /** Finds words on the pages of the open issue. */
 export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
+  const askAfresh = useFreshSearch(found.issueId)
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    onSearch(String(new FormData(event.currentTarget).get('q') ?? '').trim())
+    const words = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+    if (words !== '') askAfresh(words)
+    onSearch(words)
   }
 
   return (
@@ -115,8 +118,8 @@ export function IssueSearch({ hasText, onSearch, ...found }: IssueSearchProps) {
         </Form>
       )}
       <Results>
-        {!hasText && <PageMessage>This issue has no searchable text.</PageMessage>}
-        {found.query !== '' && <FoundPages {...found} />}
+        {!hasText && <PageMessage>No words of this issue can be searched so far.</PageMessage>}
+        {hasText && found.query !== '' && <FoundPages {...found} />}
       </Results>
     </Panel>
   )

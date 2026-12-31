@@ -191,6 +191,26 @@ describe('the search in all issues', () => {
     expect(await screen.findByText('The best 1 of 312 pages. Add a word to find fewer.')).toBeInTheDocument()
   })
 
+  it('asks the server again when the same words are searched again', async () => {
+    const user = userEvent.setup()
+    const searches = () => get.mock.calls.filter(([url]) => url === '/api/reading/search').length
+    renderAt('/reading?q=harbour', PAGES)
+    expect(await screen.findByText(/^No page has these words\./)).toBeInTheDocument()
+
+    server.found = { total: 1, issues: [{ issue: anIssueOf('2026-12-17'), pages: [{ page: 12, line }] }] }
+    await user.type(screen.getByRole('textbox', { name: 'Words on the pages' }), '{Enter}')
+    expect(await screen.findByRole('link', { name: /^Page 12/ })).toBeInTheDocument()
+    expect(searches()).toBe(2)
+
+    // Also after the shelves, where the former answer is still at hand.
+    await user.clear(screen.getByRole('textbox', { name: 'Words on the pages' }))
+    await user.keyboard('{Enter}')
+    await screen.findByRole('region', { name: 'Continue Reading' })
+    await user.type(screen.getByRole('textbox', { name: 'Words on the pages' }), 'harbour{Enter}')
+    expect(await screen.findByRole('link', { name: /^Page 12/ })).toBeInTheDocument()
+    expect(searches()).toBe(3)
+  })
+
   it('says so when no page has the words, and returns to the shelves without any', async () => {
     const user = userEvent.setup()
     renderAt('/reading?q=harbour', PAGES)

@@ -887,7 +887,8 @@ One panel at the right leads to the pages. It has the tabs Pages, Bookmarks and 
   one opens.
 - A highlight shows at once. When the server refuses it, its words are selected again and a notice says why.
 - Copied text has its lines closed and divided words whole. A new paragraph begins on a new line.
-- A page without words says "This page has no text to select." only when somebody tries to select there.
+- A page without words says "No words on this page can be selected so far." only when somebody tries to select
+  there, and asks the server again, which may have recognized them since.
 - The finds of a search are outlined on the shown pages: the words of a phrase with one line around them.
   Screen readers get their number, such as "2 finds on page 40".
 

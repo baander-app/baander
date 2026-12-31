@@ -91,13 +91,26 @@ export function usePageSearch(query: string) {
   })
 }
 
-export function useIssue(issueId: string) {
+/**
+ * Forgets what was found for words that are searched again, so that the server is asked again: pages that
+ * it has read since arrive with no live update.
+ */
+export function useFreshPageSearch() {
+  const client = useQueryClient()
+
+  return (query: string) => {
+    client.resetQueries({ queryKey: readingKeys.pageSearch(query) }).catch(() => undefined)
+  }
+}
+
+export function useIssue(issueId: string, enabled = true) {
   return useQuery({
     queryKey: readingKeys.issue(issueId),
     queryFn: async ({ signal }) => {
       const response = await AXIOS_INSTANCE.get<ItemResponse<IssueDetail>>(apiPath`/api/reading/issues/${issueId}`, { signal })
       return response.data
     },
+    enabled,
     retry: retryRead,
   })
 }

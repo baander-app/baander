@@ -5,7 +5,7 @@ import { LoadingCards, RetryNotice } from '@/shared/components/load-notices'
 import { CardGrid } from '@/shared/components/media-cards'
 import { Page, PageHeader, PageTitle, PageMessage, Section, SectionTitle, TextLink } from '@/shared/components/page-layout'
 import { SearchForm } from '@/shared/components/search-form'
-import { useContinueReading, usePublications } from '../api/hooks'
+import { useContinueReading, useFreshPageSearch, usePublications } from '../api/hooks'
 import { ContinueReadingCard } from '../components/IssueCard'
 import { PublicationCard } from '../components/PublicationCard'
 import { PageSearchResults } from '../components/search/PageSearchResults'
@@ -77,6 +77,11 @@ function Shelves() {
 export function ReadingHomePage() {
   const [params, setParams] = useSearchParams()
   const query = params.get('q') ?? ''
+  const askAfresh = useFreshPageSearch()
+  const search = (words: string) => {
+    if (words !== '') askAfresh(words)
+    setParams(words === '' ? {} : { q: words })
+  }
 
   return (
     <Page>
@@ -87,7 +92,7 @@ export function ReadingHomePage() {
           field="Words on the pages"
           query={query}
           maxLength={MAX_QUERY_LENGTH}
-          onSearch={words => setParams(words === '' ? {} : { q: words })}
+          onSearch={search}
         />
       </PageHeader>
       {query === '' ? <Shelves /> : <PageSearchResults query={query} />}

@@ -177,11 +177,41 @@ describe('the search in the open issue', () => {
     expect(announced()).toHaveTextContent('Pages 4 and 5 of 12')
   })
 
-  it('says when the issue has no text', async () => {
-    await openIssue({ hasText: false })
+  it('asks the server each time, also for words that it has searched before', async () => {
+    let total = 0
+    const searches = () => reader.api.history.get.filter(({ url }) => url === SEARCH_PATH).map(({ params }) => params?.q)
+    reader.api.onGet(SEARCH_PATH).reply(() => {
+      total++
+      const pages = Array.from({ length: total }, (_, index) => ({ page: index + 1, line: [{ text: 'harbour', match: true }] }))
+
+      return [200, { data: { total, pages } }]
+    })
+    await openIssue()
+    await search('harbour')
+    expect(await panel().findByText('1 page')).toBeInTheDocument()
+
+    await userEvent.keyboard('{Enter}')
+    expect(await panel().findByText('2 pages')).toBeInTheDocument()
+    await userEvent.clear(panel().getByRole('textbox'))
+    await userEvent.keyboard('ferry{Enter}')
+    expect(await panel().findByText('3 pages')).toBeInTheDocument()
+    await userEvent.clear(panel().getByRole('textbox'))
+    await userEvent.keyboard('harbour{Enter}')
+    expect(await panel().findByText('4 pages')).toBeInTheDocument()
+
+    // The panel that opens again shows what was found.
+    press('Escape')
+    await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
+    expect(panel().getByText('4 pages')).toBeInTheDocument()
+    expect(searches()).toEqual(['harbour', 'harbour', 'ferry', 'harbour'])
+  })
+
+  it('says when the issue has no words, and does not search it', async () => {
+    await openIssue({ hasText: false }, '?q=harbour')
     await userEvent.click(screen.getByRole('button', { name: 'Search this issue' }))
 
-    expect(panel().getByText('This issue has no searchable text.')).toBeInTheDocument()
+    expect(panel().getByText('No words of this issue can be searched so far.')).toBeInTheDocument()
+    expect(reader.api.history.get.some(({ url }) => url === SEARCH_PATH)).toBe(false)
     expect(panel().queryByRole('textbox')).toBeNull()
     expect(panel().getByRole('tab', { name: 'Search' })).toHaveFocus()
   })
@@ -193,7 +223,7 @@ describe('the search in the open issue', () => {
     await search('ferry')
 
     await userEvent.click(await panel().findByRole('button', { name: 'Retry' }))
-    expect(await panel().findByText('No page has these words.')).toBeInTheDocument()
+    expect(await panel().findByText('No page has these words so far.')).toBeInTheDocument()
   })
 })
 
