@@ -50,7 +50,7 @@ void describeFoundIssues(Json &found, const DateWords &words)
         shown += static_cast<std::int64_t>(one["pages"].size());
     }
     const auto issues = static_cast<std::int64_t>(found["issues"].size());
-    found.set("message", issues == 0 ? "No page has these words. Pages that are only pictures are found once the server has read them."
+    found.set("message", issues == 0 ? "No page has these words. Scanned pages are found once the server has read them, and comics are not searched."
                                      : foundPagesText(found["total"].integer(), shown, issues));
 }
 

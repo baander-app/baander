@@ -40,6 +40,7 @@ TEST_CASE("an issue says where its member stopped and what can be marked")
     CHECK(begun["progressText"] == Json("Page 12 of 64"));
     CHECK(begun["factsLine"] == Json("No. 53 · 64 pages · Page 12 of 64"));
     CHECK(begun["designationLine"] == Json("31 December 2026 · No. 53"));
+    CHECK(begun["storyLine"] == Json("31 December 2026"));
     CHECK(begun["openText"] == Json("Continue"));
     CHECK(marks(begun) == Json::array({"Mark as read", "Mark as unread"}));
 
@@ -165,18 +166,18 @@ TEST_CASE("the issues stand under their years, those without one at the end, or 
 TEST_CASE("the form of a designation sends what was changed, and null for what was emptied")
 {
     const Json stored = designation(R"({"date": "2026-12-17", "week": null, "number": 51, "year": 2026})");
-    Json form = designationForm(stored, Json());
+    Json form = designationForm(IssueKind::Magazine, stored, Json());
     CHECK(form["fields"] == json(R"({"date": "2026-12-17", "week": "", "number": "51", "year": "2026"})"));
     CHECK(form["ready"] == Json(false));
 
-    form = designationForm(stored, json(R"({"date": " 2026-12 ", "number": "", "week": "50"})"));
+    form = designationForm(IssueKind::Magazine, stored, json(R"({"date": " 2026-12 ", "number": "", "week": "50"})"));
     CHECK(form["changes"] == json(R"({"date": "2026-12", "number": null, "week": 50})"));
     CHECK(form["ready"] == Json(true));
 }
 
 TEST_CASE("the form says what is wrong with each field")
 {
-    const auto problems = [](const char *entered) { return designationForm(Json(), json(entered))["problems"]; };
+    const auto problems = [](const char *entered) { return designationForm(IssueKind::Magazine, Json(), json(entered))["problems"]; };
     CHECK(problems(R"({"date": "17.12.2026"})") == json(R"({"date": "Write the day as 2026-12-17, or the month as 2026-12."})"));
     CHECK(problems(R"({"date": "2026-13"})").size() == 1);
     CHECK(problems(R"({"date": "2026-12-32"})").size() == 1);
@@ -186,9 +187,57 @@ TEST_CASE("the form says what is wrong with each field")
     CHECK(problems(R"({"year": "26"})") == json(R"({"year": "Write the year in four digits."})"));
     CHECK(problems(R"({"date": "2026-12-31", "week": "53", "number": "0", "year": "2026"})").empty());
 
-    const auto refused = designationChanges(Json(), json(R"({"year": "26"})"));
+    const auto refused = designationChanges(IssueKind::Magazine, Json(), json(R"({"year": "26"})"));
     REQUIRE_FALSE(refused);
     CHECK(refused.error().message == "Write the year in four digits.");
+}
+
+TEST_CASE("the form of a magazine asks for the date first, and the one of a comic for the story and for no week")
+{
+    const auto inputs = [](IssueKind kind) {
+        std::string names;
+        const Json form = designationForm(kind, Json(), Json());
+        for (const Json &input : form["inputs"].items()) names += input["name"].string() + ' ';
+        return names;
+    };
+    CHECK(inputs(IssueKind::Magazine) == "date week number year ");
+    CHECK(inputs(IssueKind::Comic) == "name number year date ");
+    CHECK(designationForm(IssueKind::Comic, Json(), Json())["inputs"].at(3) == json(R"({"name": "date", "label": "Date", "example": "2026-12-17"})"));
+}
+
+TEST_CASE("the story of a comic stays a text, without the white space around it")
+{
+    const Json stored = designation(R"({"date": null, "week": null, "number": 12, "year": 2019, "name": "The Lighthouse"})");
+    CHECK(designationForm(IssueKind::Comic, stored, Json())["fields"] == json(R"({"name": "The Lighthouse", "number": "12", "year": "2019", "date": ""})"));
+    CHECK(designationForm(IssueKind::Comic, stored, json(R"({"name": " The Lighthouse  "})"))["ready"] == Json(false));
+
+    const auto changes = [&stored](const char *entered) { return *designationChanges(IssueKind::Comic, stored, json(entered)); };
+    CHECK(changes(R"({"name": " The Lighthouse keeper "})") == json(R"({"name": "The Lighthouse keeper"})"));
+    CHECK(changes(R"({"name": "1984"})") == json(R"({"name": "1984"})"));
+    CHECK(changes(R"({"name": "  ", "number": "13"})") == json(R"({"name": null, "number": 13})"));
+
+    const auto refused = designationChanges(IssueKind::Comic, stored, Json::object({{"name", std::string(501, 'a')}}));
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error().message == "A name has at most 500 characters.");
+    CHECK(designationChanges(IssueKind::Comic, stored, Json::object({{"name", std::string(500, 'a')}})));
+}
+
+TEST_CASE("the form of a title sends its name, its direction or both, whichever was changed")
+{
+    const Json stored = json(R"({"publicId": "tales", "title": "Sample Tales", "rightToLeft": true})");
+    Json form = titleForm(stored, Json());
+    CHECK(form["fields"] == json(R"({"title": "Sample Tales", "direction": "rightToLeft"})"));
+    CHECK(form["directionChoices"].at(0) == json(R"({"value": "leftToRight", "label": "Left to right"})"));
+    CHECK(form["ready"] == Json(false));
+
+    const auto changes = [&stored](const char *entered) { return *titleChanges(stored, json(entered)); };
+    CHECK(changes(R"({"title": " Tales "})") == json(R"({"title": "Tales"})"));
+    CHECK(changes(R"({"title": "Sample Tales", "direction": "leftToRight"})") == json(R"({"rightToLeft": false})"));
+    CHECK(changes(R"({"title": "Tales", "direction": "leftToRight"})") == json(R"({"title": "Tales", "rightToLeft": false})"));
+
+    CHECK(titleForm(stored, json(R"({"title": " ", "direction": "leftToRight"})"))["ready"] == Json(false));
+    CHECK(titleChanges(stored, json(R"({"title": " ", "direction": "leftToRight"})")).error().message == "Enter a title.");
+    CHECK(titleChanges(stored, json(R"({"title": "Sample Tales"})")).error().message == "Nothing was changed.");
 }
 
 TEST_CASE("a file to review has its reason in words")
@@ -197,4 +246,37 @@ TEST_CASE("a file to review has its reason in words")
     describeReadingReview(review, {});
     CHECK(review["reasonText"] == Json("No issue in the file name"));
     CHECK(review["issue"]["issueLine"] == Json("January 2027"));
+
+    const auto reason = [](const char *code) {
+        Json one = Json::object({{"reason", code}});
+        describeReadingReview(one, {});
+        return one["reasonText"].string();
+    };
+    CHECK(reason("unsupported") == "This server cannot open files of this kind");
+    CHECK(reason("incomplete") == "Some of the file could not be read");
+}
+
+TEST_CASE("a comic has its number and its story where a magazine has its date")
+{
+    Json row = json(R"({
+        "publication": {"publicId": "tales", "title": "Sample Tales", "rightToLeft": false}, "kind": "comic", "fileType": "cbz",
+        "designation": {"date": "2019-03-06", "week": null, "number": 12, "year": 2019, "name": "The Lighthouse"},
+        "state": "readable", "pageCount": 24, "reading": {"page": 3, "readAt": null}
+    })");
+    describeIssue(row, {});
+    CHECK(row["name"] == Json("No. 12, 2019"));
+    CHECK(row["caption"] == Json("The Lighthouse"));
+    CHECK(row["designationLine"] == Json("No. 12, 2019 · The Lighthouse"));
+    CHECK(row["storyLine"] == Json("No. 12, 2019 · The Lighthouse"));
+    CHECK(row["factsLine"] == Json("The Lighthouse · 24 pages · Page 3 of 24"));
+    CHECK(row["fullName"] == Json("Sample Tales, No. 12, 2019"));
+    CHECK(row["fileName"] == Json("Sample Tales, No. 12, 2019.cbz"));
+
+    Json title = Json::object({{"title", "Sample Tales"}, {"issueCount", 3}, {"unreadCount", 3}, {"latestIssue", row}});
+    describePublication(title, {});
+    CHECK(title["kind"] == Json("comic"));
+    CHECK(title["newestLine"] == Json("No. 12, 2019"));
+    title.set("latestIssue", Json());
+    describePublication(title, {});
+    CHECK(title["kind"] == Json("magazine"));
 }

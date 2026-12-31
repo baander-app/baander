@@ -14,13 +14,15 @@ QtObject {
     property var running: []
     /** The issue that the open dialog asks for. */
     property var asked: null
+    /** The kind of its file, such as `pdf` or `cbz`. */
+    readonly property string fileType: root.asked ? root.asked.fileType : ""
 
     readonly property FileDialog dialog: FileDialog {
-        title: "Download the PDF"
+        title: "Download the file"
         fileMode: FileDialog.SaveFile
         currentFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
-        nameFilters: ["PDF (*.pdf)"]
-        defaultSuffix: "pdf"
+        nameFilters: [root.fileType.toUpperCase() + " (*." + root.fileType + ")"]
+        defaultSuffix: root.fileType
         onAccepted: root.save(root.asked, selectedFile)
     }
     /** The client of the account in the shell. */
@@ -31,9 +33,7 @@ QtObject {
 
     function ask(issue) {
         root.asked = issue;
-        // A slash would lead into another folder, and the other signs are refused by some systems.
-        const name = issue.fullName.replace(/[\\/:*?"<>|]/g, "-") + ".pdf";
-        root.dialog.selectedFile = root.dialog.currentFolder + "/" + encodeURIComponent(name);
+        root.dialog.selectedFile = root.dialog.currentFolder + "/" + encodeURIComponent(issue.fileName);
         root.dialog.open();
     }
 

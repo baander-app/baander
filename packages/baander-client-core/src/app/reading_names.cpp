@@ -191,6 +191,17 @@ std::function<Json::Array(const Json::Array &)> without(std::string publicId)
     };
 }
 
+/** Without the issues of the other kind, which cannot be joined with this one. */
+std::function<Json::Array(const Json::Array &)> onlyOf(std::function<Json::Array(const Json::Array &)> others, std::string kind)
+{
+    if (kind.empty()) return others;
+    return [others = std::move(others), kind = std::move(kind)](const Json::Array &rows) {
+        Json::Array kept = others ? others(rows) : rows;
+        std::erase_if(kept, [&kind](const Json &row) { return row["kind"].string() != kind; });
+        return kept;
+    };
+}
+
 /** The member's own positions and corrections change what these reads show, and the server tells other devices only. */
 ReadRules rulesFor(const Shared &reading, const char *gone = nullptr)
 {
@@ -276,7 +287,7 @@ void addReads(NamedRoutes &routes, const Shared &reading)
     }, rulesForTitles(reading, "This title is no longer in your libraries."));
     routes.read("reading.issues", [ofTitle](Json &parameters) {
         ResourceRequest request = ofTitle(parameters);
-        request.arrange = without(parameters.take("except").string());
+        request.arrange = onlyOf(without(parameters.take("except").string()), parameters.take("kind").string());
         return request;
     }, rulesForIssues(reading));
     routes.read("reading.issuesByYear", [ofTitle](Json &parameters) {
@@ -347,13 +358,11 @@ void addCorrections(Registry &names, const Shared &reading)
             reading->changes.send(std::move(*request), "The correction could not be saved. Try again.", report);
         });
     };
-    add("reading.renamePublication", {"publicationId", "title"}, "PATCH", "/api/admin/reading/publications/{publicationId}", [](const Json &given) -> std::expected<Json, Failure> {
-        const std::string title(trimmed(given["title"].string()));
-        if (title.empty()) return refused("title_missing", "Enter a title.");
-        return Json::object({{"title", title}});
+    add("reading.renamePublication", {"publicationId"}, "PATCH", "/api/admin/reading/publications/{publicationId}", [](const Json &given) {
+        return titleChanges(given["publication"], given);
     });
     add("reading.correctIssue", {"issueId", "fields"}, "PATCH", "/api/admin/reading/issues/{issueId}", [](const Json &given) {
-        return designationChanges(given["designation"], given["fields"]);
+        return designationChanges(issueKindOf(given["kind"].string()), given["designation"], given["fields"]);
     });
     add("reading.moveIssue", {"issueId"}, "PATCH", "/api/admin/reading/issues/{issueId}", [](const Json &given) -> std::expected<Json, Failure> {
         if (const auto publication = given["publication"].maybeString()) return Json::object({{"publication", *publication}});
@@ -368,7 +377,11 @@ void addCorrections(Registry &names, const Shared &reading)
         return Json::object({{"copy", given["copy"]}});
     });
     names.addAction("reading.designationForm", [](const NamedCall &call) {
-        return NamedReply{.value = designationForm(call.parameters["designation"], call.parameters["fields"])};
+        const Json &given = call.parameters;
+        return NamedReply{.value = designationForm(issueKindOf(given["kind"].string()), given["designation"], given["fields"])};
+    });
+    names.addAction("reading.titleForm", [](const NamedCall &call) {
+        return NamedReply{.value = titleForm(call.parameters["publication"], call.parameters)};
     });
 }
 
@@ -420,7 +433,9 @@ void addReadAll(Registry &names, const Shared &reading)
 
 void addIssueView(Registry &names, const Shared &reading, Loop &loop)
 {
-    names.addState("reading.issueView", loop, [reading] { return describedIssueView(reading->views.chosenIssues()); }, reading->views.changed);
+    names.addState("reading.issueView", loop, [reading](const NamedCall &call) -> std::function<Json()> {
+        return [reading, kind = issueKindOf(call.parameters["kind"].string())] { return describedIssueView(reading->views.chosenIssues(), kind); };
+    }, reading->views.changed);
     names.addAction("reading.setIssueView", [reading](const NamedCall &call) -> NamedOutcome {
         if (!reading->views.chooseIssues(call.parameters)) return refused("invalid_view", "The list has no such view.");
         return NamedReply{};
@@ -449,7 +464,8 @@ void addMarks(Registry &names, const Shared &reading, Loop &loop)
         }
         return [watch, reading, issueId] {
             const auto reader = reading->readerOf(issueId);
-            return reader ? watch->marks->state(reader->shownPages(), reader->pageCount()) : watch->marks->state({}, 0);
+            return reader ? watch->marks->state(reader->shownPages(), reader->pageCount(), reader->noMarksText())
+                          : watch->marks->state({}, 0, noMarksText(IssueKind::Magazine));
         };
     }, reading->overviewChanged);
     addChange(names, "reading.setBookmark", {"issueId", "page"}, [reading](const Json &given, const OwnChanges::Report &report) {
@@ -478,7 +494,7 @@ void addOverview(Registry &names, const Shared &reading, Loop &loop)
         });
         return [watch = std::move(watch), reading, issueId] {
             if (const auto reader = reading->readerOf(issueId)) return reader->overview();
-            return Json::object({{"loading", true}, {"current", 0}, {"pages", Json::array()}});
+            return Json::object({{"loading", true}, {"current", 0}, {"rightToLeft", false}, {"pages", Json::array()}});
         };
     }, reading->overviewChanged);
 }
@@ -581,6 +597,14 @@ void addReader(Registry &names, const Shared &reading, Loop &loop, ApiClient &ap
     });
     names.addAction("reading.switchFit", [reading](const NamedCall &) {
         reading->views.choose(Json::object({{"fit", reading->views.chosen().fit == PageFit::Page ? "width" : "page"}}));
+        return NamedReply{};
+    });
+    names.addAction("reading.setDirection", [reading](const NamedCall &call) -> NamedOutcome {
+        const auto reader = reading->reader.lock();
+        if (!reader || !reader->isOpen()) return refused("not_possible", "No issue is open.");
+        const auto direction = readingDirectionOf(call.parameters["direction"].string());
+        if (!direction) return refused("invalid_view", "The reader has no such view.");
+        reader->chooseDirection(*direction);
         return NamedReply{};
     });
     act("reading.shiftPairs", [](IssueReader &reader, const Json &) { reader.change([](ReaderPages &pages) { pages.shiftPairs(); }); });

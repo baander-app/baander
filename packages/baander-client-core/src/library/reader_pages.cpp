@@ -73,14 +73,32 @@ StageSize ReaderPages::fitted(const Spread &spread) const
 
 SheetPlace ReaderPages::place(const Spread &spread, int side) const
 {
-    // The spread before shows its right edge and the one after its left, where a swipe goes on.
-    const PageView beside{.zoom = view_.zoom, .across = side < 0 ? 1.0 : 0.0, .down = 0};
+    // The spread before shows its end and the one after its start, where a swipe goes on.
+    const PageView beside{.zoom = view_.zoom, .across = across(side < 0 ? Edge::End : Edge::Start), .down = 0};
     return placeSheet(stage_, fitted(spread), side == 0 ? view_ : beside);
+}
+
+double ReaderPages::offsetOf(int side) const
+{
+    return (rightToLeft_ ? -side : side) * (stage_.width + kSheetGap) + swipe_;
 }
 
 double ReaderPages::shareOf(const Spread &spread, int page) const
 {
     return pageAspect(pageSizes_, page) / aspectOf(spread);
+}
+
+double ReaderPages::leftOf(const Spread &spread, int page) const
+{
+    return std::accumulate(spread.begin(), spread.end(), 0.0, [&](double sum, int one) {
+        return (rightToLeft_ ? one > page : one < page) ? sum + shareOf(spread, one) : sum;
+    });
+}
+
+double ReaderPages::widthOf(int page) const
+{
+    const auto index = static_cast<std::size_t>(page - 1);
+    return index < pageSizes_.size() ? pageSizes_[index].width : 0;
 }
 
 SheetRoom ReaderPages::room() const
@@ -91,14 +109,10 @@ SheetRoom ReaderPages::room() const
 SheetPlace ReaderPages::placeOf(int page) const
 {
     const Spread shown = around().shown;
-    SheetPlace sheet = place(shown, 0);
-    const double whole = sheet.width;
-    for (const int one : shown) {
-        sheet.width = whole * shareOf(shown, one);
-        if (one == page) break;
-        sheet.left += sheet.width;
-    }
-    return sheet;
+    const SheetPlace sheet = place(shown, 0);
+    return {
+        .left = sheet.left + sheet.width * leftOf(shown, page), .top = sheet.top, .width = sheet.width * shareOf(shown, page), .height = sheet.height,
+    };
 }
 
 SheetPlace ReaderPages::placeOf(int page, const PageBox &box) const
@@ -160,25 +174,31 @@ void ReaderPages::resize(const StageSize &stage)
     settles_ = false;
 }
 
-void ReaderPages::turnTo(const Spread &spread, bool forward, double across, double down)
+void ReaderPages::look(PageView view)
+{
+    if (shownSize().width * view.zoom <= stage_.width) view.across = across(Edge::Start);
+    view_ = view;
+}
+
+void ReaderPages::turnTo(const Spread &spread, bool forward, Edge edge, double down)
 {
     swipe_ = 0;
     settles_ = true;
     if (spread.empty()) return;
     page_ = spread.front();
-    view_ = {.zoom = view_.zoom, .across = across, .down = down};
+    view_ = {.zoom = view_.zoom, .across = across(edge), .down = down};
     forward_ = forward;
     turned_ = true;
 }
 
 void ReaderPages::turn(int step)
 {
-    turnTo(step > 0 ? around().after : around().before, step > 0, 0, 0);
+    turnTo(step > 0 ? around().after : around().before, step > 0, Edge::Start, 0);
 }
 
 void ReaderPages::turnBackTo(double down)
 {
-    turnTo(around().before, false, 1, down);
+    turnTo(around().before, false, Edge::End, down);
 }
 
 void ReaderPages::openAt(int page)
@@ -188,7 +208,7 @@ void ReaderPages::openAt(int page)
     forward_ = wanted > page_;
     page_ = wanted;
     // Of an enlarged pair the edge of the wanted page comes into view.
-    view_ = {.zoom = view_.zoom, .across = around().shown.front() == page_ ? 0.0 : 1.0};
+    view_ = {.zoom = view_.zoom, .across = across(around().shown.front() == page_ ? Edge::Start : Edge::End)};
     swipe_ = 0;
     settles_ = false;
 }
@@ -230,7 +250,7 @@ void ReaderPages::setFit(PageFit fit)
 {
     if (fit_ == fit) return;
     fit_ = fit;
-    view_ = {};
+    look({});
     settles_ = true;
 }
 
@@ -240,9 +260,19 @@ void ReaderPages::shiftPairs()
     settles_ = false;
 }
 
+void ReaderPages::setRightToLeft(bool rightToLeft)
+{
+    if (rightToLeft_ == rightToLeft) return;
+    // The pages of a pair change places. Of an enlarged one the page in the middle stays in sight.
+    const int page = pageAt({.x = stage_.width / 2, .y = stage_.height / 2});
+    const double before = page > 0 ? placeOf(page).left : 0;
+    rightToLeft_ = rightToLeft;
+    move({.x = page > 0 ? before - placeOf(page).left : 0});
+}
+
 void ReaderPages::zoomTo(double zoom, const StagePoint &from, const StagePoint &to, const PageView &start)
 {
-    view_ = zoomSheet(stage_, shownSize(), start, zoom, from, to);
+    look(zoomSheet(stage_, shownSize(), start, zoom, from, to));
     swipe_ = 0;
     settles_ = false;
 }
@@ -260,14 +290,14 @@ void ReaderPages::zoomInOrOut(const StagePoint &at)
 
 void ReaderPages::move(const StagePoint &by)
 {
-    view_ = moveSheet(stage_, shownSize(), view_, by);
+    look(moveSheet(stage_, shownSize(), view_, by));
     settles_ = false;
 }
 
 void ReaderPages::swipeBy(double distance)
 {
     const Around spreads = around();
-    swipe_ = (distance < 0 ? spreads.after : spreads.before).empty() ? 0 : distance;
+    swipe_ = ((distance < 0) != rightToLeft_ ? spreads.after : spreads.before).empty() ? 0 : distance;
     settles_ = false;
 }
 
@@ -277,7 +307,7 @@ void ReaderPages::releaseSwipe(double speed)
     settles_ = true;
     const bool turns = std::abs(speed) > kFlickSpeed ? (speed < 0) == (swiped < 0) : std::abs(swiped) > stage_.width * kTurnShare;
     if (swiped == 0 || !turns) return;
-    if (swiped < 0) turn(1);
+    if ((swiped < 0) != rightToLeft_) turn(1);
     else turnBackTo(0);
 }
 
@@ -287,10 +317,14 @@ void ReaderPages::stepBy(double x, double y)
     settles_ = true;
 }
 
-void ReaderPages::nextColumn(double x, double down)
+bool ReaderPages::changeColumn(int step)
 {
-    stepBy(x, 0);
-    view_.down = down;
+    const bool toRight = (step > 0) != rightToLeft_;
+    const SheetRoom free = room();
+    if (!(toRight ? free.right : free.left)) return false;
+    stepBy(stage_.width * (toRight ? -kPageStep : kPageStep), 0);
+    view_.down = step > 0 ? 0 : 1;
+    return true;
 }
 
 void ReaderPages::press(ReaderKey key)
@@ -302,22 +336,28 @@ void ReaderPages::press(ReaderKey key)
         settles_ = true;
     };
     switch (key) {
-    case ReaderKey::Right: return free.right ? stepBy(-width * kArrowStep, 0) : turn(1);
-    case ReaderKey::Left: return free.left ? stepBy(width * kArrowStep, 0) : turnBackTo(0);
+    case ReaderKey::Right:
+        if (free.right) return stepBy(-width * kArrowStep, 0);
+        return rightToLeft_ ? turnBackTo(0) : turn(1);
+    case ReaderKey::Left:
+        if (free.left) return stepBy(width * kArrowStep, 0);
+        return rightToLeft_ ? turn(1) : turnBackTo(0);
     case ReaderKey::Down: return free.down ? stepBy(0, -height * kArrowStep) : turn(1);
     case ReaderKey::Up: return free.up ? stepBy(0, height * kArrowStep) : turnBackTo(1);
     case ReaderKey::PageDown:
         if (free.down) return stepBy(0, -height * kPageStep);
-        return free.right ? nextColumn(-width * kPageStep, 0) : turn(1);
+        if (!changeColumn(1)) turn(1);
+        return;
     case ReaderKey::PageUp:
         if (free.up) return stepBy(0, height * kPageStep);
-        return free.left ? nextColumn(width * kPageStep, 1) : turnBackTo(1);
+        if (!changeColumn(-1)) turnBackTo(1);
+        return;
     case ReaderKey::Home: return jumpTo(1);
     case ReaderKey::End: return jumpTo(pageCount_);
     case ReaderKey::ZoomIn: return zoom(kKeyZoom);
     case ReaderKey::ZoomOut: return zoom(1 / kKeyZoom);
     case ReaderKey::ZoomReset:
-        view_ = {};
+        look({});
         settles_ = true;
     }
 }

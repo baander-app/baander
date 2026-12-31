@@ -86,7 +86,7 @@ std::string readingSearchMessage(const ResourceState &state, const Json &paramet
 {
     const std::string words = searchedWords(parameters["q"].string());
     if (words.empty() || state.loading || state.failure || !state.value["issues"].empty()) return {};
-    return state.value["titles"].empty() ? "No titles or issues for “" + words + "”." : "Add a date, a week or a number to find an issue.";
+    return state.value["titles"].empty() ? "No titles or issues for “" + words + "”." : "Add a date, a week, a number or the name of a story to find an issue.";
 }
 
 std::vector<SearchedList> audiobookSearch(const Json &parameters)

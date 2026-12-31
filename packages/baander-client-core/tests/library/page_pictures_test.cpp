@@ -12,9 +12,9 @@ namespace {
 
 struct Fixture : test::LiveFixture
 {
-    void show(std::vector<int> shown, bool forward = true, bool large = false, int pageCount = 64)
+    void show(const std::vector<int> &shown, bool forward = true, bool large = false, int pageCount = 64)
     {
-        pictures.show({.pages = std::move(shown), .pageCount = pageCount, .forward = forward, .large = large});
+        pictures.show({.pages = shown, .pageCount = pageCount, .forward = forward, .large = large ? shown : std::vector<int>()});
         clock.settle();
     }
     /** The pages whose requests are on their way, in the order they were asked for, with their width when it is not the usual one. */
@@ -132,6 +132,12 @@ TEST_CASE_FIXTURE(Fixture, "a page that is shown larger gets a sharper picture b
     show({5}, false, false, 6);
     CHECK_FALSE(pictures.state(6).large);
     CHECK(pictures.state(6).usual);
+}
+
+TEST_CASE_FIXTURE(Fixture, "of two pages only the one that has more to show gets a sharper picture")
+{
+    pictures.show({.pages = {4, 5}, .pageCount = 5, .large = {5}});
+    CHECK(asking() == Pages{"4", "5", "5?width=2400"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "a page that the server refuses has the state of the issue as its reason, and asks again when it is told to")

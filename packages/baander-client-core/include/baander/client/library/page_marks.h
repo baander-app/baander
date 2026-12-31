@@ -58,6 +58,8 @@ struct ShownHighlight
 void describeListedMark(Json &mark, const DateWords &words);
 /** What to say in the place of the marks of all issues when there are none, for the words of the filter. */
 std::string noMarksText(std::string_view words);
+/** The same for an issue of this kind. A comic has no words to highlight. */
+std::string noMarksText(IssueKind kind);
 
 /**
  * The bookmarks and highlights that the member has made in one issue. A change shows at once, and goes back when the
@@ -109,8 +111,8 @@ public:
     const std::vector<ShownHighlight> &highlights(int page) const;
     const ShownHighlight *highlight(std::string_view which) const;
 
-    /** The marks as a state that is read from the server; the package's README describes the rows. */
-    Json state(const Spread &shown, int pageCount) const;
+    /** The marks as a state that is read from the server; the package's README describes the rows. `none` stands in the place of rows. */
+    Json state(const Spread &shown, int pageCount, const std::string &none) const;
     Signal<> changed;
 
 private:

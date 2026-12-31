@@ -124,6 +124,7 @@ FocusScope {
         bottomMargin: 8
         cellWidth: Math.max(1, Math.floor(grid.width / grid.columns))
         cellHeight: grid.pictureHeight + grid.numberHeight + 16
+        layoutDirection: root.overview.rightToLeft === true ? Qt.RightToLeft : Qt.LeftToRight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         Accessible.role: Accessible.List

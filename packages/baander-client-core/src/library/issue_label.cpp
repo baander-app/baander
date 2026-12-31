@@ -11,6 +11,8 @@ namespace baander::client {
 namespace {
 
 constexpr std::size_t kMonths = 12;
+/** Without its ending. File systems take 255 bytes. */
+constexpr std::size_t kLongestFileName = 200;
 
 std::vector<std::string> englishMonths()
 {
@@ -99,6 +101,20 @@ std::string written(std::string_view pattern, const KnownDate &date, const DateW
     return text;
 }
 
+/** The month of the date, with its day where that is known. */
+std::string dateText(const KnownDate &date, const DateWords &words)
+{
+    return written(date.day ? words.day : words.month, date, words);
+}
+
+IssueLabel comicLabel(std::string_view title, const std::string &number, const IssueDesignation &designation, const DateWords &words)
+{
+    if (!number.empty()) return {.name = number, .caption = designation.name};
+    if (!designation.name.empty()) return {.name = designation.name, .caption = {}};
+    const auto date = readDate(designation.date);
+    return {.name = date ? dateText(*date, words) : std::string(title), .caption = {}};
+}
+
 } // namespace
 
 DateWords::DateWords() : months(englishMonths()), monthsAlone(englishMonths()), shortMonths(shortEnglishMonths()) {}
@@ -130,6 +146,16 @@ std::string shortDayText(std::string_view day, const DateWords &words)
     return dayText(day, shorter);
 }
 
+const char *nameOf(IssueKind kind)
+{
+    return kind == IssueKind::Comic ? "comic" : "magazine";
+}
+
+IssueKind issueKindOf(std::string_view name)
+{
+    return name == nameOf(IssueKind::Comic) ? IssueKind::Comic : IssueKind::Magazine;
+}
+
 IssueDesignation readDesignation(const Json &json)
 {
     return {
@@ -137,10 +163,11 @@ IssueDesignation readDesignation(const Json &json)
         .week = json["week"].maybeInteger(),
         .number = json["number"].maybeInteger(),
         .year = json["year"].maybeInteger(),
+        .name = json["name"].string(),
     };
 }
 
-IssueLabel issueLabel(std::string_view title, const IssueDesignation &designation, const DateWords &words)
+IssueLabel issueLabel(std::string_view title, IssueKind kind, const IssueDesignation &designation, const DateWords &words)
 {
     const auto part = [](const char *word, const std::optional<std::int64_t> &value) {
         return value ? word + std::to_string(*value) : std::string();
@@ -150,10 +177,11 @@ IssueLabel issueLabel(std::string_view title, const IssueDesignation &designatio
     };
     const std::string week = part("Week ", designation.week);
     const std::string number = part("No. ", designation.number);
+    if (kind == IssueKind::Comic) return comicLabel(title, number.empty() ? number : ofYear(number), designation, words);
     const auto date = readDate(designation.date);
-    if (date && date->day) return {.name = written(words.day, *date, words), .caption = number.empty() ? week : number};
+    if (date && date->day) return {.name = dateText(*date, words), .caption = number.empty() ? week : number};
     if (!week.empty()) return {.name = ofYear(week), .caption = number};
-    if (date) return {.name = written(words.month, *date, words), .caption = number};
+    if (date) return {.name = dateText(*date, words), .caption = number};
     if (!number.empty()) return {.name = ofYear(number), .caption = {}};
     return {.name = std::string(title), .caption = {}};
 }
@@ -161,6 +189,15 @@ IssueLabel issueLabel(std::string_view title, const IssueDesignation &designatio
 std::string issueFullName(std::string_view title, const IssueLabel &label)
 {
     return label.name == title ? label.name : std::string(title) + ", " + label.name;
+}
+
+std::string issueFileName(std::string_view fullName, std::string_view type)
+{
+    std::string name(fullName);
+    // A slash would lead into another folder, and the other signs are refused by some systems.
+    constexpr std::string_view kRefused = R"(\/:*?"<>|)";
+    std::ranges::replace_if(name, [kRefused](char sign) { return kRefused.contains(sign) || (sign >= 0 && sign < ' '); }, '-');
+    return std::string(trimmed(beginning(name, kLongestFileName))) + '.' + std::string(type);
 }
 
 } // namespace baander::client

@@ -1157,7 +1157,7 @@ chords in the shell's `Shortcut` items (`Ctrl+K`, `Ctrl+F`, `Ctrl+B`, `Ctrl+J`, 
 `DesktopShortcuts.groups`. `F6` and `Shift+F6` go round the page, the panel, the player bar, the toasts and the
 sidebar, and each gives the focus back to the control that had it last. The side buttons of a mouse go back and
 forward. `Ctrl+K` opens `DesktopSpotlight`, the quick search over artists, albums and songs, and over podcasts, audiobooks,
-magazines and newspapers for a member who has some: it reads `search.music`, `search.podcasts`, `search.audiobooks` and `search.reading`
+magazines, newspapers and comics for a member who has some: it reads `search.music`, `search.podcasts`, `search.audiobooks` and `search.reading`
 200 ms after the last keystroke. An artist or album opens in the Details tab, a song plays with the other results as the
 queue, and all else opens its page.
 
@@ -1249,7 +1249,7 @@ separate popup surface over the fullscreen shell.
 | `DesktopTextField`, `DesktopTextArea` | `text`, `placeholderText`, `label`, `errorText`, `readOnly`, `echoMode`, `input`/`area`, `focusInput()`, signal `accepted()` (text field) |
 | `DesktopComboBox` | `options` (strings or `{label, value, disabled}`), `value`, `optionSelected(value)`, `open()`/`close()`, `selectIndex()`; typed letters find an option |
 | `DesktopCheckBox`, `DesktopSwitch` | `checked`, `text`, `toggled(checked)`, `toggle()` |
-| `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `pressed`, `moved(value)`, `committed(value)`, `control` |
+| `DesktopSlider` | `accessibleName`, `valueText`, `from`, `to`, `value`, `stepSize`, `orientation`, `mirrored` for one that begins at the right, `pressed`, `moved(value)`, `committed(value)`, `control` |
 | `DesktopTabs` | `model` of `{key, label, icon}`, `currentKey`, `tabSelected(key)`, `select(key)`, `compact` |
 | `DesktopMenu` | `model` entries `{id, label, icon, shortcut, enabled, danger, separator}`; `triggered(id)`, `showAt(x, y)`, `triggerIndex()` |
 | `DesktopPopup` | Qt's `Popup` with `accessibleName`, `accessibleRole` and `firstControl()`, which gets the focus when it opens |
@@ -1260,7 +1260,7 @@ separate popup surface over the fullscreen shell.
 | `InputMode` | singleton whose `keyboard` is true when the last input was a key |
 | `FocusReveal`, `TabFence` | scrolls `view` to the control that Tab reaches; keeps Tab inside `scope` while `active` |
 | `ArrowPass` | lets the arrow keys, Home and End pass a Qt control that would take them, such as the `ScrollView` of `DesktopScrollArea` |
-| `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid` |
+| `ArrowGroup` | makes the controls in the item around it one Tab stop with the arrow keys inside; `page` for a `DesktopCardGrid`. In a view or a positioner that runs from right to left, Home goes to the right |
 | `DesktopDialog` | `title`, `message`, `confirmText`, `cancelText`, `showCancel`, `danger`, `contentComponent`, `holdsInput`, `returnAccepts`; `accepted()`/`rejected()`, `accept()`/`reject()` |
 | `DesktopCard`, `DesktopPanel` | padded card/panel with optional `title`, `subtitle` and default content children |
 | `DesktopBadge` | `text`, `variant` (`default`, `primary`, `success`, `warning`, `danger`, `info`, `outline`) |
@@ -1592,20 +1592,21 @@ Audiobooks, podcasts and Reading share the parts in `screens/media`: `PreviewCar
 
 `SettingsSpeechSpeed` in the audio settings sets the speed of the books and shows that have none of their own.
 
-### Magazines and newspapers
+### Magazines, newspapers and comics
 
 The media type `ebooks` is called Reading and has the pages below `/reading`: the start page with Continue Reading, all
 titles, the issues of a title under their years, and the reader. The names of the client core that begin with
 `reading.` read and change everything there. `SystemDates` gives them the date patterns and month names of the
 system's language. A click on a cover shows the issue in the Details tab, where the member marks it as read or saves
-its PDF, and an administrator corrects it. `IssueCorrections` holds the dialog for the corrections, which the list
-"Reading reviews" in the Metadata tab of the admin library uses too.
+its file, and an administrator corrects it. `IssueCorrections` holds the dialog for the corrections, which the list
+"Reading reviews" in the Metadata tab of the admin library uses too. The core says which fields the form of an issue has.
 
 The page of a title has the order of its issues and the filter for unread ones. Both count for all titles and are kept for
-the account on this device (`reading.issueView`). `PublicationMenu` is the menu of a title, on its page and its card. Its
-operations are in `ReadingTitles`, which belongs to the shell: `DesktopShell` holds the question before all issues are
-marked as read (`ReadAllDialog`), and Undo in the notice still works on another page. Favorite titles stand first on the
-start page and have a star on their cover.
+the account on this device (`reading.issueView`), but comics have an order of their own. The page asks for the issues in
+the order of magazines at once, and again when the title turns out to be a comic. `PublicationMenu` is the menu of a
+title, on its page and its card. Its operations are in `ReadingTitles`, which belongs to the shell: `DesktopShell` holds
+the question before all issues are marked as read (`ReadAllDialog`), and Undo in the notice still works on another page.
+Favorite titles stand first on the start page and have a star on their cover.
 
 `IssueReaderPage` draws the state `reading.reader`. The core decides which pages stand side by side, where they are and
 what a key, the wheel, a mouse or a finger does; `ReaderStage` places the pages and passes the input on. The core also
@@ -1619,8 +1620,16 @@ core keeps them for the account on this device. A paper is a colour matrix from 
 address of a picture (`PagePaper`). The provider colours the decoded picture with it on its own threads, so the
 paper also shows with the software renderer, and the page before stays until the new one is made.
 
-`ReaderPanel` stands at the right with three tabs, or over the pages where the reader is less than 768 px wide. The width
-of the reader decides, because the window is never narrower than 800 px.
+A title can be read from right to left. The core then places the pages from the right, says in `leftTurn` and `rightTurn`
+what the button at each side does, and in `ribbonAtLeft` which corner of a page has the ribbon. The app adds two things: the
+slider has `mirrored`, and the overview has its `layoutDirection`. `ArrowGroup` knows such a grid, so Home goes to the first
+page at the upper right. For comics, and for magazines from right to left, the menu "View" has the direction too, which the
+core keeps for that title (`reading.setDirection`).
+
+A comic has no words. `offersSearch` is false for it, so the reader has neither the search button nor the tab "Search".
+
+`ReaderPanel` stands at the right with three tabs, for a comic with two, or over the pages where the reader is less than
+768 px wide. The width of the reader decides, because the window is never narrower than 800 px.
 
 - `PageOverview` has a small picture of every page (`reading.overview`). It tells the core which pages are in sight, and
   the core loads those and a few around them. It opens at the shown page and follows a turn until the member scrolls it.
@@ -1655,16 +1664,17 @@ would end otherwise.
 sidebar, the panel and the player bar and makes the window full screen. Escape, F11 or another page takes that back. The
 shell offers the reader every key first, through its function `takesKey`, unless a text field has the focus. While the
 panel of the shell has it, the reader takes only `B` for a bookmark, `O` for its own panel and Backspace, which undoes a
-jump. `IssueDownloads` belongs to the shell and not to the page, so that a large PDF goes on arriving after the reader has closed.
+jump. `IssueDownloads` belongs to the shell and not to the page, so that a large file goes on arriving after the reader has closed. The core gives the name of the file
+(`fileName`) and its kind (`fileType`).
 
-Three places search magazines and newspapers. They draw what the client core finds and the sentences it gives:
+Three places search magazines, newspapers and comics. They draw what the client core finds and the sentences it gives:
 
 - The search page and the quick search find titles and issues by name (`search.reading`), for a member who has a library
   of them.
-- The field on the start page of Reading finds words on the pages of all issues (`reading.search`). The words are in the
-  route, `/reading?q=`, so Back returns to the results from the reader. A result opens `/reading/issues/{id}?page=12`.
-  When the member turns to another page, the reader takes the page out of its route, and Forward opens the issue where
-  they stopped.
+- The field on the start page of Reading finds words on the pages of all issues but comics (`reading.search`). The words
+  are in the route, `/reading?q=`, so Back returns to the results from the reader. A result opens
+  `/reading/issues/{id}?page=12`. When the member turns to another page, the reader takes the page out of its route, and
+  Forward opens the issue where they stopped.
 - The tab "Search" of the reader's panel finds words in the open issue.
 
 `MatchLine` sets the found words of a line in bold. The line comes from the file of an issue, so `MatchLine` escapes

@@ -134,8 +134,9 @@ struct Fixture : test::LiveDataFixture
         auto reader = watch("reading.reader", parameters);
         CHECK(reader->value()["status"] == Json("opening"));
         REQUIRE(call("reading.resize", stage));
-        answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly"},
-            "designation": {"date": "2026-12-31"}, "state": "readable", "hasText": )" + std::string(hasText) + R"(, "pageSizes": [], "canDownload": true,
+        answer("GET /api/reading/issues/winter", (R"({"publicId": "winter", "publication": {"publicId": "harbour", "title": "Harbour Weekly", "rightToLeft": )" + std::string(rightToLeft)
+            + R"(}, "kind": ")" + kind + R"(", "designation": )" + designation + R"(, "state": "readable", "hasText": )" + std::string(hasText)
+            + R"(, "pageSizes": )" + pageSizes + R"(, "canDownload": true,
             "previous": )" + std::string(previous) + R"(, "next": )" + std::string(next) + R"(,
             "reading": {"page": )" + std::string(page) + R"(, "readAt": null}, "pageCount": )" + std::to_string(pageCount) + "}").c_str());
         answer(kMarks, marks);
@@ -214,6 +215,10 @@ struct Fixture : test::LiveDataFixture
 
     /** Of the issue that open() opens. */
     const char *hasText = "false";
+    const char *kind = "magazine";
+    const char *designation = R"({"date": "2026-12-31"})";
+    const char *rightToLeft = "false";
+    const char *pageSizes = "[]";
     const char *marks = "[]";
     const char *previous = "null";
     const char *next = "null";
@@ -263,6 +268,15 @@ TEST_CASE_FIXTURE(Fixture, "a choice leaves out the title or the issue that it i
     const auto issues = watch("reading.issues", R"({"publicationId": "harbour", "except": "winter"})");
     answer("GET /api/reading/publications/harbour/issues?limit=50&page=1", (std::string("[") + kIssue + "]").c_str());
     CHECK(issues->value()["rows"].empty());
+}
+
+TEST_CASE_FIXTURE(Fixture, "an issue is joined with others of its kind only")
+{
+    const auto issues = watch("reading.issues", R"({"publicationId": "tales", "except": "one", "kind": "comic"})");
+    answer("GET /api/reading/publications/tales/issues?limit=50&page=1",
+           R"([{"publicId": "one", "kind": "comic"}, {"publicId": "two", "kind": "comic"}, {"publicId": "paper", "kind": "magazine"}])");
+    REQUIRE(issues->value()["rows"].size() == 1);
+    CHECK(issues->row(0)["publicId"] == Json("two"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a title or an issue that is gone says so")
@@ -329,6 +343,11 @@ TEST_CASE_FIXTURE(Fixture, "each correction goes to its route")
 {
     call("reading.renamePublication", R"({"publicationId": "harbour", "title": " Harbour News "})");
     CHECK(asked("PATCH /api/admin/reading/publications/harbour").json() == *Json::parse(R"({"title": "Harbour News"})"));
+    call("reading.renamePublication", R"({"publicationId": "tales", "publication": {"title": "Sample Tales", "rightToLeft": false},
+        "title": "Sample Tales", "direction": "rightToLeft"})");
+    CHECK(asked("PATCH /api/admin/reading/publications/tales").json() == *Json::parse(R"({"rightToLeft": true})"));
+    call("reading.correctIssue", R"({"issueId": "tale", "kind": "comic", "designation": {"number": 12, "year": 2019, "name": null}, "fields": {"name": " The Lighthouse "}})");
+    CHECK(asked("PATCH /api/admin/reading/issues/tale").json() == *Json::parse(R"({"name": "The Lighthouse"})"));
     call("reading.moveIssue", R"({"issueId": "winter", "newPublicationTitle": " Hall Notes "})");
     CHECK(asked("PATCH /api/admin/reading/issues/winter").json() == *Json::parse(R"({"newPublicationTitle": "Hall Notes"})"));
     call("reading.separateCopy", R"({"issueId": "winter", "copy": "second"})");
@@ -634,7 +653,7 @@ TEST_CASE_FIXTURE(Fixture, "the words of a search are found on the pages of all 
     change("catalog");
     pass(1s);
     answer("GET /api/reading/search?q=the%20harbour", R"({"total": 0, "issues": []})");
-    CHECK(found->value()["value"]["message"] == Json("No page has these words. Pages that are only pictures are found once the server has read them."));
+    CHECK(found->value()["value"]["message"] == Json("No page has these words. Scanned pages are found once the server has read them, and comics are not searched."));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a search that failed says so")
@@ -658,7 +677,7 @@ TEST_CASE_FIXTURE(Fixture, "titles and issues are found by name together")
     {
         answer(issues, "[]");
         CHECK(found->value()["value"]["titles"].at(0)["countsText"] == Json("2 issues, 1 unread"));
-        CHECK(message() == "Add a date, a week or a number to find an issue.");
+        CHECK(message() == "Add a date, a week, a number or the name of a story to find an issue.");
     }
     SUBCASE("with an issue")
     {
@@ -1125,6 +1144,16 @@ TEST_CASE_FIXTURE(Fixture, "the marks of all issues have their issue in words, a
     CHECK(found->value()["value"]["message"] == Json("No bookmark or highlight has these words."));
 }
 
+TEST_CASE_FIXTURE(Fixture, "a bookmark in a comic has the number of the comic, without its story")
+{
+    const auto list = watch("reading.allMarks");
+    answer("GET /api/user/reading-marks?limit=50&page=1", R"([{"publicId": "m3", "kind": "bookmark", "page": 3, "note": null, "issue": {
+        "publicId": "tale", "publication": {"publicId": "tales", "title": "Sample Tales", "rightToLeft": false}, "kind": "comic",
+        "designation": {"date": "2019-03-06", "number": 12, "year": 2019, "name": "The Lighthouse"}, "coverUrl": null, "pageCount": 24}}])");
+    CHECK(list->row(0)["issueName"] == Json("Sample Tales, No. 12, 2019"));
+    CHECK(list->row(0)["label"] == Json("Sample Tales, No. 12, 2019, page 3"));
+}
+
 TEST_CASE_FIXTURE(Fixture, "a bookmark of an issue that is not open is removed and brought back with the note that the app knows")
 {
     const std::string put = "PUT /api/reading/issues/winter/bookmarks/12";
@@ -1242,7 +1271,7 @@ TEST_CASE_FIXTURE(Fixture, "a new issue takes over from the open one, whose end 
 
     const auto reader = watch("reading.reader", R"({"issueId": "spring"})");
     const auto overview = watch("reading.overview", R"({"issueId": "spring"})");
-    CHECK(overview->value() == *Json::parse(R"({"loading": true, "current": 0, "pages": []})"));
+    CHECK(overview->value() == *Json::parse(R"({"loading": true, "current": 0, "rightToLeft": false, "pages": []})"));
     REQUIRE(call("reading.resize", kNarrow));
     answer("GET /api/reading/issues/spring", R"({"state": "readable", "pageCount": 2, "reading": {"page": null}})");
     answer("GET /api/reading/issues/spring/marks", "[]");
@@ -1304,7 +1333,7 @@ TEST_CASE_FIXTURE(Fixture, "the view of the reader holds for all issues, and sur
     CHECK(reader->value()["panel"] == Json("pages"));
     CHECK(reader->value()["viewChoices"]["layout"].at(0) == *Json::parse(R"({"value": "automatic", "label": "Two where they fit"})"));
     CHECK(reader->value()["viewChoices"]["paper"].size() == 4);
-    CHECK(reader->value()["viewHeadings"] == *Json::parse(R"({"layout": "Pages", "fit": "Size", "paper": "Paper"})"));
+    CHECK(reader->value()["viewHeadings"] == *Json::parse(R"({"layout": "Pages", "direction": "Reading direction of this title", "fit": "Size", "paper": "Paper"})"));
 
     REQUIRE(call("reading.setView", R"({"layout": "one", "paper": "warm"})"));
     CHECK(reader->value()["twoPages"] == Json(false));
@@ -1331,6 +1360,193 @@ TEST_CASE_FIXTURE(Fixture, "the view of the reader holds for all issues, and sur
     CHECK(watch("reading.reader", R"({"issueId": "winter"})")->value()["paper"] == Json("printed"));
     member.become("user_anna");
     CHECK(watch("reading.reader", R"({"issueId": "winter"})")->value()["paper"] == Json("warm"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the pages of a title from right to left stand turned, and the app hears what is at each side")
+{
+    rightToLeft = "true";
+    kind = "comic";
+    const auto reader = open(64, "12", kWide);
+    const auto overview = watch("reading.overview", R"({"issueId": "winter"})");
+    const auto &state = [&reader]() -> const Json & { return reader->value(); };
+    CHECK(state()["direction"] == Json("rightToLeft"));
+    CHECK(state()["rightToLeft"] == Json(true));
+    CHECK(overview->value()["rightToLeft"] == Json(true));
+    CHECK(state()["shownText"] == Json("Pages 12 and 13 of 64"));
+    CHECK(state()["leftTurn"] == *Json::parse(R"({"step": 1, "label": "Next page", "possible": true})"));
+    CHECK(state()["rightTurn"] == *Json::parse(R"({"step": -1, "label": "Previous page", "possible": true})"));
+
+    // The sheets and the pages keep the order of reading, and only their places turn.
+    REQUIRE(state()["sheets"].size() == 3);
+    const Json before = state()["sheets"].at(0);
+    CHECK(before["key"] == Json("10-11"));
+    CHECK(before["offset"] == Json(1216));
+    const Json shown = state()["sheets"].at(1);
+    CHECK(shown["key"] == Json("12-13"));
+    CHECK(shown["pages"].at(0)["page"] == Json(12));
+    CHECK(shown["pages"].at(0)["left"].number() == doctest::Approx(shown["width"].number() / 2));
+    CHECK(shown["pages"].at(0)["ribbonAtLeft"] == Json(false));
+    CHECK(shown["pages"].at(1)["left"] == Json(0));
+    CHECK(shown["pages"].at(1)["ribbonAtLeft"] == Json(true));
+    CHECK(state()["sheets"].at(2)["offset"] == Json(-1216));
+
+    call("reading.press", R"({"key": "left"})");
+    CHECK(state()["shownText"] == Json("Pages 14 and 15 of 64"));
+    CHECK(state()["settles"] == Json(true));
+    call("reading.goTo", R"({"page": 64})");
+    CHECK(state()["leftTurn"]["possible"] == Json(false));
+    CHECK(state()["rightTurn"]["possible"] == Json(true));
+
+    // A page that stands alone has its ribbon at the right in both directions.
+    call("reading.resize", kNarrow);
+    CHECK(drawn(*reader, "ribbonAtLeft") == Json(false));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the member reads a title in another direction, on this device and for this title alone")
+{
+    kind = "comic";
+    auto reader = open(64, "12", kWide);
+    const auto overview = watch("reading.overview", R"({"issueId": "winter"})");
+    CHECK(reader->value()["direction"] == Json("leftToRight"));
+    CHECK(reader->value()["viewChoices"]["direction"]
+          == *Json::parse(R"([{"value": "leftToRight", "label": "Left to right"}, {"value": "rightToLeft", "label": "Right to left"}])"));
+    call("reading.turn", R"({"step": 1})");
+    REQUIRE(call("reading.setDirection", R"({"direction": "rightToLeft"})"));
+    CHECK(reader->value()["direction"] == Json("rightToLeft"));
+    CHECK(reader->value()["settles"] == Json(false));
+    CHECK(reader->value()["shownText"] == Json("Pages 14 and 15 of 64"));
+    CHECK(overview->value()["rightToLeft"] == Json(true));
+    CHECK(call("reading.setDirection", R"({"direction": "upwards"})").error().code == "invalid_view");
+
+    SUBCASE("it survives a new start")
+    {
+        REQUIRE(call("reading.setView", R"({"paper": "warm"})"));
+        reader.reset();
+        names = {};
+        addAll();
+        reader = open(64, "12");
+        CHECK(reader->value()["direction"] == Json("rightToLeft"));
+        CHECK(reader->value()["paper"] == Json("warm"));
+        // It stays right when an administrator turns the title.
+        reader.reset();
+        rightToLeft = "true";
+        reader = open(64, "12");
+        CHECK(reader->value()["direction"] == Json("rightToLeft"));
+    }
+    SUBCASE("another account has its own choice")
+    {
+        reader.reset();
+        member.become("user_bo");
+        CHECK(open(64, "12")->value()["direction"] == Json("leftToRight"));
+    }
+    SUBCASE("the title's own direction is no choice, and follows a correction")
+    {
+        REQUIRE(call("reading.setDirection", R"({"direction": "leftToRight"})"));
+        reader.reset();
+        rightToLeft = "true";
+        CHECK(open(64, "12")->value()["direction"] == Json("rightToLeft"));
+    }
+    SUBCASE("another title keeps its own")
+    {
+        reader.reset();
+        reader = watch("reading.reader", R"({"issueId": "spring"})");
+        answer("GET /api/reading/issues/spring", R"({"publication": {"publicId": "tales"}, "kind": "comic", "state": "readable", "pageCount": 3, "reading": {}})");
+        CHECK(reader->value()["direction"] == Json("leftToRight"));
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "a magazine offers a direction only where it is read from right to left")
+{
+    CHECK(open(64, "12")->value()["viewChoices"]["direction"].isNull());
+    rightToLeft = "true";
+    auto reader = open(64, "12");
+    CHECK(reader->value()["viewChoices"]["direction"].size() == 2);
+    // The way back stays in the menu, also when the title itself is turned later.
+    REQUIRE(call("reading.setDirection", R"({"direction": "leftToRight"})"));
+    CHECK(reader->value()["viewChoices"]["direction"].size() == 2);
+    REQUIRE(call("reading.setDirection", R"({"direction": "rightToLeft"})"));
+    CHECK(call("reading.setDirection", R"({"direction": "rightToLeft"})"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a comic has nothing of words: no search, no selection, no sentence, and it is not read again")
+{
+    kind = "comic";
+    const auto reader = open(64, "12", kNarrow, R"({"issueId": "winter", "q": "harbour"})");
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    const auto search = watch("reading.readerSearch");
+    givePicture(12);
+    CHECK(reader->value()["offersSearch"] == Json(false));
+    CHECK(search->value()["searchable"] == Json(false));
+    CHECK(search->value()["message"] == Json(""));
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page."));
+
+    const auto isSilent = [&reader] {
+        return reader->value()["notice"]["count"] == Json(0) && reader->value()["spoken"]["count"] == Json(0) && reader->value()["selection"].isNull()
+            && reader->value()["wordCursor"] == Json(false);
+    };
+    CHECK(call("reading.press", R"({"key": "enter"})")->value["taken"] == Json(false));
+    CHECK(call("reading.press", R"({"key": "escape"})")->value["taken"] == Json(false));
+    CHECK(isSilent());
+    // A finger that has rested turns the page afterwards.
+    hand("down", R"("x": 500, "y": 400)", false);
+    clock.advance(1s);
+    CHECK(isSilent());
+    hand("move", R"("x": 300, "y": 400)", false, 1000);
+    hand("move", R"("x": 200, "y": 400)", false, 1400);
+    hand("up", R"("x": 200, "y": 400)", false, 1400);
+    CHECK(reader->value()["page"] == Json(13));
+    selectByMouse();
+    CHECK(isSilent());
+    call("reading.find", R"({"q": "harbour"})");
+
+    // Neither a scan nor the way back into sight asks for words.
+    change("catalog");
+    pass(1s);
+    (*reader->commands)(WatchCommand::Hide);
+    (*reader->commands)(WatchCommand::Show);
+    for (const std::string &request : asking()) {
+        INFO(request);
+        CHECK(request.find("/words") == std::string::npos);
+        CHECK(request.find("/text") == std::string::npos);
+        CHECK(request.find("/search") == std::string::npos);
+        CHECK(request != kIssueRead);
+    }
+}
+
+TEST_CASE_FIXTURE(Fixture, "an issue that may get words is not told that it has none while it opens")
+{
+    const auto reader = watch("reading.reader", R"({"issueId": "winter"})");
+    const auto list = watch("reading.marks", R"({"issueId": "winter"})");
+    answer(kMarks, "[]");
+    CHECK(list->value()["value"]["message"] == Json(""));
+    answer(kIssueRead, R"({"kind": "magazine", "state": "readable", "pageCount": 3, "reading": {}})");
+    CHECK(list->value()["value"]["message"] == Json("No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them."));
+    CHECK(reader->value()["offersSearch"] == Json(true));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a comic is asked for in the larger width only where its page is wider than the usual one")
+{
+    kind = "comic";
+    pageSizes = "[[1600, 2400], [2000, 3000]]";
+    const auto reader = open(2, "null");
+    call("reading.resize", R"({"width": 600, "height": 800, "pixelRatio": 2})");
+    call("reading.zoom", R"({"factor": 2, "x": 300, "y": 400})");
+    const std::string larger = "GET /api/reading/issues/winter/pages/";
+    CHECK_FALSE(std::ranges::contains(asking(), larger + "1?width=2400"));
+    call("reading.turn", R"({"step": 1})");
+    CHECK(std::ranges::contains(asking(), larger + "2?width=2400"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the issues beside a comic have its kind of name")
+{
+    kind = "comic";
+    designation = R"({"date": "2019-03-06", "number": 12, "year": 2019, "name": "The Lighthouse"})";
+    next = R"({"publicId": "spring", "kind": "comic", "designation": {"date": "2019-04-03", "number": 13, "year": 2019, "name": "The Ferry"}})";
+    previous = R"({"publicId": "autumn", "kind": "comic", "designation": {"date": "2019-02-06", "year": 2019, "name": "The Quay"}})";
+    const auto reader = open(1, "null");
+    CHECK(reader->value()["issue"]["designationLine"] == Json("No. 12, 2019 · The Lighthouse"));
+    CHECK(reader->value()["nextIssue"]["label"] == Json("Next issue: No. 13, 2019"));
+    CHECK(reader->value()["previousIssue"]["label"] == Json("Previous issue: The Quay"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "a view that cannot be read or kept is told to the log, and the reader goes on")
@@ -2045,6 +2261,26 @@ TEST_CASE_FIXTURE(Fixture, "the order and the filter of the issues are kept for 
     CHECK(open(64, "12")->value()["paper"] == Json("warm"));
     member.become("user_bo");
     CHECK(watch("reading.issueView")->value()["order"] == Json("newest"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "the titles of comics begin with their first issue, and have an order of their own")
+{
+    const auto comics = watch("reading.issueView", R"({"kind": "comic"})");
+    const auto magazines = watch("reading.issueView", R"({"kind": "magazine"})");
+    CHECK(comics->value()["order"] == Json("oldest"));
+    CHECK(magazines->value()["order"] == Json("newest"));
+    REQUIRE(call("reading.setIssueView", R"({"kind": "comic", "order": "newest"})"));
+    REQUIRE(call("reading.setIssueView", R"({"kind": "magazine", "order": "oldest"})"));
+    CHECK(comics->value()["order"] == Json("newest"));
+    CHECK(magazines->value()["order"] == Json("oldest"));
+    // The filter holds for both.
+    REQUIRE(call("reading.setIssueView", R"({"kind": "comic", "unread": true})"));
+    CHECK(magazines->value()["unread"] == Json(true));
+
+    names = {};
+    addAll();
+    CHECK(watch("reading.issueView", R"({"kind": "comic"})")->value()["order"] == Json("newest"));
+    CHECK(watch("reading.issueView")->value()["order"] == Json("oldest"));
 }
 
 TEST_CASE_FIXTURE(Fixture, "the issues of a title come in the order and with the filter that are given")

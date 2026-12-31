@@ -27,12 +27,20 @@ void describeReadingReview(Json &review, const DateWords &words);
 Json::Array issuesByYear(const Json::Array &issues, bool oldestFirst = false);
 
 /**
- * The form that corrects the designation of an issue. `entered` has the fields `date`, `week`, `number` and `year` as text;
- * one that is missing is as stored. The answer has the texts as `fields`, a sentence for each wrong one in `problems`, in
- * `changes` what differs from what is stored, null for a field that was emptied, and whether it is `ready` to be saved.
+ * The form that corrects the designation of an issue of this kind. `entered` has its fields as text; one that is missing is
+ * as stored. The answer has the `inputs` in their order, each with `name`, `label` and `example`, the texts as `fields`, a
+ * sentence for each wrong one in `problems`, in `changes` what differs from what is stored, null for a field that was
+ * emptied, and whether it is `ready` to be saved.
  */
-Json designationForm(const Json &stored, const Json &entered);
+Json designationForm(IssueKind kind, const Json &stored, const Json &entered);
 /** What a correction sends of that form, or what is wrong with it. */
-std::expected<Json, Failure> designationChanges(const Json &stored, const Json &entered);
+std::expected<Json, Failure> designationChanges(IssueKind kind, const Json &stored, const Json &entered);
+
+/**
+ * The form that corrects a title. `entered` has its `title` as text and its `direction`; what is missing is as stored. The
+ * answer has both as `fields`, the `directionChoices`, in `changes` what differs, and whether it is `ready` to be saved.
+ */
+Json titleForm(const Json &stored, const Json &entered);
+std::expected<Json, Failure> titleChanges(const Json &stored, const Json &entered);
 
 } // namespace baander::client

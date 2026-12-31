@@ -111,7 +111,7 @@ FocusScope {
                 loading: titlesRead.loading
                 errorMessage: titlesRead.errorMessage
                 empty: titlesRead.empty
-                emptyTitle: root.queryText.length > 0 ? "No title has this name" : "No magazines or newspapers yet"
+                emptyTitle: root.queryText.length > 0 ? "No title has this name" : "No magazines, newspapers or comics yet"
                 emptyDescription: root.queryText.length > 0 ? "" : "They appear here after a library scan."
                 loadingText: "Loading titles…"
                 onRetryRequested: titlesRead.retry()

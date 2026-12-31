@@ -2,7 +2,7 @@ import QtQuick
 import Baander.DesktopTheme
 import Baander.Desktop.Components
 
-/** The issues of one title under their years, in the order that the member has chosen for all titles, or the unread ones alone. */
+/** The issues of one title under their years, in the order that the member has chosen for all titles of its kind, or the unread ones alone. */
 FocusScope {
     id: root
     property var controller: typeof appController !== "undefined" ? appController : null
@@ -16,7 +16,9 @@ FocusScope {
     readonly property string publicationId: String(root.params.publicId || "")
     readonly property var publication: titleRead.value
     readonly property string title: root.publication ? root.publication.title : "Title"
-    /** How the account looks at the issues of every title on this device, or null for a moment at the start. */
+    /** `magazine` or `comic`, each with an order of its own. Most titles are the first, whose issues are asked for beside the title. */
+    readonly property string kind: root.publication ? root.publication.kind : "magazine"
+    /** How the account looks at the issues of such titles on this device, or null for a moment at the start. */
     readonly property var view: viewWatch.state || null
     /** A single issue has no order, but one that is left out has to come back. */
     readonly property bool offersView: root.view !== null && root.publication !== null && (root.publication.issueCount > 1 || root.view.unread)
@@ -56,7 +58,7 @@ FocusScope {
 
     /** Changes the order or the filter, which begin at the first page. */
     function look(view) {
-        actions.call("reading.setIssueView", view);
+        actions.call("reading.setIssueView", Object.assign({ kind: root.kind }, view));
         root.show(1);
     }
 
@@ -66,6 +68,7 @@ FocusScope {
         id: viewWatch
         client: root.client
         name: "reading.issueView"
+        parameters: ({ kind: root.kind })
     }
 
     ClientActions {

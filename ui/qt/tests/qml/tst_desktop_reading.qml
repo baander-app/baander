@@ -7,7 +7,7 @@ import Baander.Desktop.Screens
 import Baander.Desktop.Shell
 import Baander.Test
 
-/** The pages of magazines and newspapers, the reader and the corrections, over the client core and a server of the test. */
+/** The pages of magazines, newspapers and comics, the reader and the corrections, over the client core and a server of the test. */
 TestCase {
     id: testCase
     name: "DesktopReading"
@@ -65,21 +65,30 @@ TestCase {
 
     // ---- What the server says ----
 
-    readonly property var harbour: ({ publicId: "harbour", title: "Harbour Weekly" })
+    readonly property var harbour: ({ publicId: "harbour", title: "Harbour Weekly", rightToLeft: false })
 
     function issue(id, over) {
         return Object.assign({
-            publicId: id, publication: testCase.harbour, designation: { date: "2026-12-31", week: null, number: 53, year: 2026 },
+            publicId: id, publication: testCase.harbour, kind: "magazine",
+            designation: { date: "2026-12-31", week: null, number: 53, year: 2026, name: null },
             pageCount: 7, coverUrl: null, state: "readable", reading: { page: null, readAt: null, updatedAt: null }, libraryPublicId: "press"
         }, over || {});
     }
 
     function detail(id, over) {
-        return Object.assign(issue(id), { pageSizes: [], hasText: false, canDownload: true, previous: null, next: null }, over || {});
+        return Object.assign(issue(id), { pageSizes: [], hasText: false, fileType: "pdf", canDownload: true, previous: null, next: null }, over || {});
     }
 
-    function paged(rows) {
-        return { ok: true, status: 200, data: { data: rows, meta: { current_page: 1, last_page: 1, per_page: 50, total: rows.length } }, error: "" };
+    readonly property var tales: ({ publicId: "tales", title: "Sample Tales", rightToLeft: false })
+    /** What makes the issue of a detail or of a row a comic. */
+    readonly property var comic: ({
+        publication: testCase.tales, kind: "comic", fileType: "cbz", designation: { date: "2019-03-06", week: null, number: 12, year: 2019, name: "The Lighthouse" }
+    })
+
+    /** `over` replaces parts of what is said about the pages. */
+    function paged(rows, over) {
+        const meta = Object.assign({ current_page: 1, last_page: 1, per_page: 50, total: rows.length }, over || {});
+        return { ok: true, status: 200, data: { data: rows, meta: meta }, error: "" };
     }
 
     function picture() { return { ok: true, status: 200, file: Qt.resolvedUrl("cover.png") }; }
@@ -199,7 +208,7 @@ TestCase {
         const f = connect({ "GET /api/user/continue-reading": paged([]), "GET /api/reading/publications": paged([]) });
         const page = create(homeComponent, { client: f.client, router: at("/reading") });
         tryCompare(page.titlesState.emptyState, "visible", true);
-        compare(page.titlesState.emptyTitle, "No magazines or newspapers yet");
+        compare(page.titlesState.emptyTitle, "No magazines, newspapers or comics yet");
         verify(page.nothingBegun.visible);
     }
 
@@ -571,7 +580,7 @@ TestCase {
         compare(f.view.copiesRepeater.itemAt(1).copy.factsText, "87.1 MB, not available");
         const labels = [];
         for (let i = 0; i < f.view.correctionRepeater.count; ++i) labels.push(f.view.correctionRepeater.itemAt(i).text);
-        compare(labels, ["Correct issue", "Rename title", "Move to another title", "Join with another issue"]);
+        compare(labels, ["Correct issue", "Correct title", "Move to another title", "Join with another issue"]);
     }
 
     function test_a_corrected_date_moves_the_issue_to_its_place() {
@@ -671,10 +680,10 @@ TestCase {
             tryCompare(corrections.dialog, "visible", false);
         };
 
-        corrections.start("rename", f.view.issue);
+        corrections.start("title", f.view.issue);
         tryCompare(corrections.dialog, "opened", true);
         verify(!corrections.saveButton.enabled);
-        corrections.form.text = "Harbour News";
+        corrections.form.titleField.text = "Harbour News";
         send();
         compare(f.server.last("PATCH", "/api/admin/reading/publications/harbour").body, { title: "Harbour News" });
 
@@ -712,7 +721,7 @@ TestCase {
         f.server.routes = { "GET /api/admin/reading/review": paged([]) };
         f.client.change(["catalog"]);
         tryCompare(section.rows, "count", 0);
-        compare(findChild(section, "readingReviewMessage").text, "No magazine or newspaper needs review.");
+        compare(findChild(section, "readingReviewMessage").text, "No magazine, newspaper or comic needs review.");
     }
 
     // ---- The reader ----
@@ -870,7 +879,7 @@ TestCase {
         const page = openReader().page;
         const named = [
             [page.backButton, "Back"], [page.bookmarkButton, "Bookmark page 1"], [page.searchButton, "Search this issue"], [page.panelButton, "Pages and bookmarks"],
-            [page.viewMenu.button, "View"], [page.downloadButton, "Download the PDF"],
+            [page.viewMenu.button, "View"], [page.downloadButton, "Download the file"],
             [page.fullButton, "Full screen"], [page.previousButton.button, "Previous page"], [page.nextButton.button, "Next page"],
             [page.chooser.slider.control, "Page"], [page.chooser.field.input, "Page number"]
         ];
@@ -1015,7 +1024,7 @@ TestCase {
         page.searchField.focusInput();
         type("ferry");
         keyClick(Qt.Key_Return);
-        tryCompare(page.results.message, "text", "No page has these words. Pages that are only pictures are found once the server has read them.");
+        tryCompare(page.results.message, "text", "No page has these words. Scanned pages are found once the server has read them, and comics are not searched.");
         page.searchField.text = "";
         page.search();
         compare(router.route, "/reading");
@@ -1617,7 +1626,7 @@ TestCase {
             verify(areas[areas.length - 1].right <= width);
             // What the toolbar has no room for is in the menu.
             compare(viewEntry(page, "Full screen") !== undefined, width < 768);
-            compare(viewEntry(page, "Download the PDF") !== undefined, width < 768);
+            compare(viewEntry(page, "Download the file") !== undefined, width < 768);
         }
     }
 
@@ -2539,7 +2548,7 @@ TestCase {
         const results = f.page.readingResults;
         tryCompare(results.titleCards, "count", 1);
         compare(results.issueCards.count, 0);
-        compare(results.message.text, "Add a date, a week or a number to find an issue.");
+        compare(results.message.text, "Add a date, a week, a number or the name of a story to find an issue.");
         findChild(results, "searchAllTitlesLink").activate();
         compare(f.router.route, "/reading/publications?q=harbour");
         f.router.back();
@@ -2593,6 +2602,335 @@ TestCase {
         keyClick(Qt.Key_Return);
         compare(f.shell.router.route, "/reading/issues/winter");
         tryCompare(spotlight, "visible", false);
+    }
+
+    // ---- Comics, and titles from right to left ----
+
+    /** The reader with a comic of seven pages, from right to left if it is asked for. */
+    function openComic(rightToLeft, marks, size, over, page) {
+        const publication = Object.assign({}, testCase.tales, { rightToLeft: rightToLeft === true });
+        return openMarked(marks || {}, size, { "GET /api/reading/issues/winter": detail("winter", Object.assign({}, testCase.comic, { publication: publication }, over || {})) }, page);
+    }
+
+    /** The item below `item` that draws these words. */
+    function textIn(item, words) {
+        for (const child of item.children) {
+            const found = child.text === words && child.truncated !== undefined ? child : textIn(child, words);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function test_from_right_to_left_the_buttons_keep_their_places_and_change_what_they_do() {
+        const page = openComic(true).page;
+        compare(page.nextButton, page.leftButton);
+        verify(page.leftButton.x < page.rightButton.x);
+        compare(page.leftButton.button.iconName, "chevron-left");
+        compare(screenReader.read(page.leftButton.button).name, "Next page");
+        compare(screenReader.read(page.rightButton.button).name, "Previous page");
+        verify(page.leftButton.enabled && !page.rightButton.enabled);
+        click(page.leftButton.button);
+        compare(page.reader.shownText, "Pages 2 and 3 of 7");
+        click(page.rightButton.button);
+        compare(page.reader.shownText, "Page 1 of 7");
+
+        const usual = openComic(false).page;
+        compare(screenReader.read(usual.leftButton.button).name, "Previous page");
+        verify(!usual.leftButton.enabled && usual.rightButton.enabled);
+    }
+
+    function test_from_right_to_left_the_first_page_of_a_pair_stands_at_the_right() {
+        const page = openComic(true, { 2: "", 3: "" }).page;
+        keyClick(Qt.Key_Left);
+        compare(page.reader.page, 2);
+        tryCompare(sheet(page, "2-3"), "x", 0);
+        const second = findChild(sheet(page, "2-3"), "readerPage-2"), third = findChild(sheet(page, "2-3"), "readerPage-3");
+        compare(third.x, 0);
+        compare(third.x + third.width, second.x);
+        verify(sheet(page, "4-5").x < 0, "the next pages wait at the left");
+        verify(sheet(page, "1").x > 0);
+        // Each ribbon at the outer corner of its page.
+        const paper = findChild(sheet(page, "2-3"), "readerPaper");
+        tryVerify(() => sign(page, 2) !== null && sign(page, 2).visible && sign(page, 3) !== null);
+        compare(sign(page, 3).x, paper.x + 12);
+        compare(sign(page, 2).x + sign(page, 2).width, paper.x + paper.width - 12);
+
+        keyClick(Qt.Key_Space);
+        compare(page.reader.shownText, "Pages 4 and 5 of 7");
+        // Those of the pages beside the shown ones are not drawn.
+        tryCompare(sign(page, 2), "visible", false);
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 2);
+        keyClick(Qt.Key_End);
+        compare(page.reader.shownText, "Pages 6 and 7 of 7");
+        keyClick(Qt.Key_Home);
+        compare(page.reader.shownText, "Page 1 of 7");
+    }
+
+    function test_from_right_to_left_a_finger_pulls_the_next_page_in_from_the_left() {
+        const page = openComic(true, {}, { width: 700, height: 800 }).page;
+        const touch = touchEvent(page.stage);
+        touch.press(0, page.stage, 200, 400).commit();
+        for (const x of [250, 320, 400, 450]) touch.move(0, page.stage, x, 400).commit();
+        tryCompare(sheet(page, "1"), "x", 250);
+        touch.release(0, page.stage, 450, 400).commit();
+        compare(page.reader.page, 2);
+    }
+
+    function test_from_right_to_left_the_slider_begins_at_the_right() {
+        const page = openComic(true).page, control = page.chooser.slider.control;
+        compare(control.visualPosition, 1);
+        control.forceActiveFocus();
+        keyClick(Qt.Key_Left);
+        compare(page.reader.page, 2);
+        keyClick(Qt.Key_Right);
+        compare(page.reader.page, 1);
+        compare(screenReader.read(control).description, "Page 1 of 7");
+        mouseClick(control, 12, control.height / 2);
+        compare(page.reader.shownText, "Pages 6 and 7 of 7");
+        mouseClick(control, control.width - 4, control.height / 2);
+        compare(page.reader.page, 1);
+    }
+
+    function test_from_right_to_left_the_overview_runs_from_the_right() {
+        const page = openComic(true).page;
+        keyClick(Qt.Key_O);
+        const grid = page.panel.content.grid;
+        tryVerify(() => grid.shownCell !== null && grid.shownCell.activeFocus);
+        compare(grid.columns, 2);
+        const placeOf = number => grid.itemAtIndex(number - 1).mapToItem(grid, 0, 0);
+        verify(placeOf(1).x > placeOf(2).x && placeOf(1).y === placeOf(2).y);
+        verify(placeOf(3).x === placeOf(1).x && placeOf(3).y > placeOf(1).y);
+        verify(placeOf(7).x === placeOf(1).x, "the last row begins at the right too");
+        const focused = () => page.panel.content.grid.contentItem.children.find(cell => cell.activeFocus)?.row.page;
+        // The arrows go the way that they point.
+        keyClick(Qt.Key_Left);
+        compare(focused(), 2);
+        keyClick(Qt.Key_Down);
+        compare(focused(), 4);
+        keyClick(Qt.Key_Right);
+        compare(focused(), 3);
+        keyClick(Qt.Key_End);
+        compare(focused(), 7);
+        keyClick(Qt.Key_Home);
+        compare(focused(), 1);
+    }
+
+    function test_a_comic_offers_its_direction_in_the_view_for_its_title_alone() {
+        const f = openComic(false), page = f.page;
+        compare(page.viewMenu.menu.model.filter(entry => entry.heading).map(entry => entry.label), ["Pages", "Reading direction of this title", "Size", "Paper"]);
+        const labels = page.viewMenu.menu.model.map(entry => entry.label);
+        compare(labels.indexOf("Reading direction of this title"), labels.indexOf("Shift pairs") + 1);
+        verify(viewEntry(page, "Left to right").checked);
+        keyClick(Qt.Key_Right);
+        tryCompare(sheet(page, "2-3"), "x", 0);
+        chooseView(page, "Right to left");
+        compare(page.reader.shownText, "Pages 2 and 3 of 7");
+        // The pages stand turned at once.
+        const standsTurned = turned => {
+            compare(sheet(page, "2-3").x, 0);
+            compare(sheet(page, "4-5").x, turned ? -1216 : 1216);
+            compare(findChild(sheet(page, "2-3"), turned ? "readerPage-3" : "readerPage-2").x, 0);
+        };
+        standsTurned(true);
+        click(page.viewMenu.button);
+        tryCompare(page.viewMenu.menu, "opened", true);
+        const heading = page.viewMenu.menu.listView.itemAtIndex(labels.indexOf("Reading direction of this title"));
+        verify(!textIn(heading, "Reading direction of this title").truncated);
+        keyClick(Qt.Key_Escape);
+        tryCompare(page.viewMenu.menu, "visible", false);
+        page.act("setDirection", { direction: "leftToRight" });
+        standsTurned(false);
+        page.act("setDirection", { direction: "rightToLeft" });
+        standsTurned(true);
+        verify(viewEntry(page, "Right to left").checked && !viewEntry(page, "Left to right").checked);
+        keyClick(Qt.Key_Left);
+        compare(page.reader.shownText, "Pages 4 and 5 of 7");
+
+        // A magazine has no such choice, and what was chosen does not reach it.
+        f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/issues/spring": detail("spring"), "GET /api/reading/issues/spring/marks": [] });
+        const other = createTemporaryObject(readerComponent, create(hostComponent, { width: 1200, height: 800 }),
+                                            { client: f.client, router: f.router, params: { publicId: "spring" } });
+        tryCompare(other, "reading", true);
+        compare(viewEntry(other, "Right to left"), undefined);
+        compare(other.reader.rightToLeft, false);
+    }
+
+    function test_a_comic_has_nothing_of_words() {
+        const said = [];
+        const f = openComic(false, {}, { width: 700, height: 800 }), page = f.page;
+        DesktopToasts.host = { notify: (text, kind) => said.push(text) };
+        verify(!page.searchButton.visible);
+        // Neither Return nor a finger that rests asks for words, and the finger still turns the page.
+        keyClick(Qt.Key_Return);
+        const touch = touchEvent(page.stage);
+        touch.press(0, page.stage, 500, 400).commit();
+        wait(700);
+        for (const x of [450, 380, 300, 250]) touch.move(0, page.stage, x, 400).commit();
+        touch.release(0, page.stage, 250, 400).commit();
+        compare(page.reader.page, 2);
+        mousePress(page.stage, 350, 400);
+        mouseMove(page.stage, 400, 420);
+        mouseRelease(page.stage, 400, 420);
+        verify(page.reader.selection === null && page.reader.wordCursor === false);
+        DesktopToasts.host = null;
+        compare(said, []);
+
+        page.parent.width = 1200;
+        click(page.panelButton);
+        compare(page.panel.tabs.count, 2);
+        compare(screenReader.read(page.panel).name, "Pages and bookmarks");
+        click(page.panel.tabs.itemAt(1));
+        tryCompare(page.panel.content.message, "text", "No bookmarks yet. Press Bookmark while you read a page.");
+        compare(f.server.requests.filter(request => /words|text|search/.test(request.path)).length, 0);
+    }
+
+    function test_the_bar_of_a_comic_has_its_number_and_its_story() {
+        const newer = { publicId: "spring", kind: "comic", designation: { date: "2019-04-03", week: null, number: 13, year: 2019, name: "The Ferry" } };
+        const f = openComic(false, {}, null, { next: newer }), page = f.page;
+        compare(findChild(page, "readerTitle").text, "Sample Tales");
+        compare(findChild(page, "readerIssue").text, "No. 12, 2019 · The Lighthouse");
+        compare(page.title, "Sample Tales, No. 12, 2019");
+        keyClick(Qt.Key_End);
+        compare(page.nextIssueButton.text, "Next issue: No. 13, 2019");
+    }
+
+    function test_the_original_file_is_saved_under_its_own_kind() {
+        const f = openComic(false);
+        for (const [issue, name, filter] of [[f.page.issue, "Sample Tales, No. 12, 2019.cbz", "CBZ (*.cbz)"],
+                                             [Object.assign({}, f.page.issue, { fileType: "pdf", fileName: "Harbour.pdf" }), "Harbour.pdf", "PDF (*.pdf)"]]) {
+            IssueDownloads.ask(issue);
+            compare(IssueDownloads.dialog.title, "Download the file");
+            compare(IssueDownloads.dialog.nameFilters, [filter]);
+            compare(IssueDownloads.dialog.defaultSuffix, issue.fileType);
+            compare(decodeURIComponent(String(IssueDownloads.dialog.selectedFile)).split("/").pop(), name);
+            IssueDownloads.dialog.close();
+        }
+    }
+
+    /** Two chapters of a comic, the first one read. */
+    function chapters() {
+        const chapter = (id, number, reading) => issue(id, {
+            publication: testCase.tales, kind: "comic", reading: reading, designation: { date: null, week: null, number: number, year: 2019, name: "Chapter " + number }
+        });
+        return [chapter("two", 2, { page: null, readAt: null }), chapter("one", 1, { page: null, readAt: "2026-10-02T00:00:00Z" })];
+    }
+
+    function test_the_issues_of_a_comic_begin_with_the_first_and_have_an_order_of_their_own() {
+        const kept = twoTitles();
+        kept.issues.garden = chapters();
+        const f = connect(titleRoutes(kept)), page = openTitle(f, "garden");
+        tryVerify(() => shownIssues(page) === "one,two");
+        compare(page.orderBox.currentLabel, "Oldest first");
+        const card = page.years.itemAt(0).cards.itemAt(0);
+        compare([card.name, card.shownLines.join()], ["No. 1, 2019", "Chapter 1"]);
+        page.orderBox.selectIndex(0);
+        tryVerify(() => shownIssues(page) === "two,one");
+
+        const magazine = openTitle(f, "harbour");
+        compare(magazine.orderBox.currentLabel, "Newest first");
+        magazine.orderBox.selectIndex(1);
+        tryVerify(() => shownIssues(magazine) === "autumn,winter,new");
+        compare(page.orderBox.currentLabel, "Newest first");
+    }
+
+    function test_the_number_and_the_story_of_a_comic_are_corrected() {
+        const f = openDetails(Object.assign({ copies: testCase.copies }, testCase.comic), { "PATCH /api/admin/reading/issues/winter": issue("winter", testCase.comic) });
+        compare(findChild(f.view, "issueDetailsIssue").text, "No. 12, 2019");
+        const corrections = f.view.corrections;
+        corrections.start("correct", f.view.issue);
+        tryCompare(corrections.dialog, "opened", true);
+        const fields = corrections.form.fields, labels = [];
+        for (let index = 0; index < fields.count; ++index) labels.push(fields.itemAt(index).label);
+        compare(labels, ["Name", "Number", "Year", "Date"]);
+        const name = fields.itemAt(0), number = fields.itemAt(1), year = fields.itemAt(2);
+        waitForPolish(testCase.Window.window);
+        compare(name.width, corrections.form.width);
+        verify(number.y > name.y && number.y === year.y && year.x > number.x);
+        compare([name.text, number.text], ["The Lighthouse", "12"]);
+
+        name.focusInput();
+        type("The old Lighthouse ");
+        compare(name.text, "The old Lighthouse ", "a space is not taken away while somebody types");
+        compare(fields.itemAt(0), name);
+        verify(name.input.activeFocus);
+        number.focusInput();
+        type("13");
+        corrections.saveButton.activate();
+        tryCompare(corrections.dialog, "visible", false);
+        compare(f.server.last("PATCH", "/api/admin/reading/issues/winter").body, { name: "The old Lighthouse", number: 13 });
+    }
+
+    function test_an_administrator_turns_a_title() {
+        const f = openDetails(Object.assign({ copies: testCase.copies }, testCase.comic), { "PATCH /api/admin/reading/publications/tales": {} });
+        const corrections = f.view.corrections;
+        corrections.start("title", f.view.issue);
+        tryCompare(corrections.dialog, "opened", true);
+        const direction = value => findChild(corrections.form, "issueCorrectionDirection-" + value);
+        tryVerify(() => direction("rightToLeft") !== null);
+        verify(direction("leftToRight").selected && !corrections.saveButton.enabled);
+        const right = screenReader.read(direction("rightToLeft"));
+        compare([right.name, right.description], ["Right to left", "Reading direction"]);
+        click(direction("rightToLeft"));
+        verify(direction("rightToLeft").selected && !direction("leftToRight").selected);
+        corrections.form.titleField.text = "";
+        verify(!corrections.saveButton.enabled, "a title has a name");
+        corrections.form.titleField.text = "Sample Tales";
+        verify(corrections.saveButton.enabled);
+        corrections.saveButton.activate();
+        tryCompare(corrections.dialog, "visible", false);
+        compare(f.server.last("PATCH", "/api/admin/reading/publications/tales").body, { rightToLeft: true });
+
+        corrections.start("title", f.view.issue);
+        tryCompare(corrections.dialog, "opened", true);
+        verify(direction("leftToRight").selected, "what was not saved is forgotten");
+        corrections.form.titleField.text = "Tales";
+        click(direction("rightToLeft"));
+        corrections.saveButton.activate();
+        tryCompare(corrections.dialog, "visible", false);
+        compare(f.server.last("PATCH", "/api/admin/reading/publications/tales").body, { title: "Tales", rightToLeft: true });
+    }
+
+    function test_a_comic_is_joined_with_comics_only() {
+        const rows = [issue("winter", testCase.comic)].concat(chapters(), [issue("paper", { publication: testCase.tales })]);
+        const f = openDetails(Object.assign({ copies: testCase.copies }, testCase.comic), { "GET /api/reading/publications/tales/issues": paged(rows) });
+        const corrections = f.view.corrections;
+        corrections.start("join", f.view.issue);
+        tryVerify(() => corrections.form && findChild(corrections.form, "issueCorrectionChoice-two") !== null);
+        compare(screenReader.read(findChild(corrections.form, "issueCorrectionChoice-two")).name, "No. 2, 2019, Chapter 2");
+        compare(findChild(corrections.form, "issueCorrectionChoice-paper"), null);
+        corrections.dialog.close();
+        tryCompare(corrections.dialog, "visible", false);
+
+        f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/publications/tales/issues": paged([rows[0], rows[3]]) });
+        corrections.start("join", f.view.issue);
+        const message = "A comic and a magazine cannot be one issue, and this title has no other issue of the same kind.";
+        tryVerify(() => corrections.form !== null && findChild(corrections.form, "issueCorrectionMessage")?.text === message);
+        corrections.dialog.close();
+        tryCompare(corrections.dialog, "visible", false);
+
+        f.server.routes = Object.assign({}, f.server.routes, { "GET /api/reading/publications/tales/issues": paged([rows[0], rows[3]], { last_page: 2, total: 70 }) });
+        corrections.start("join", f.view.issue);
+        tryVerify(() => corrections.form !== null && findChild(corrections.form, "issueCorrectionMessage")?.text
+            === "A comic and a magazine cannot be one issue, and this page has no issue of the same kind.");
+    }
+
+    function test_the_quick_search_and_the_review_show_the_story_of_a_comic() {
+        const f = openShell(["publication"], "", { "GET /api/reading/issues": paged([issue("winter", testCase.comic)]),
+            "GET /api/admin/reading/review": paged([{ issue: issue("winter", testCase.comic), copy: { publicId: "c1", path: "Sample Tales 012.cbz" }, reason: "incomplete" }]) });
+        const spotlight = f.shell.spotlight;
+        tryCompare(spotlight, "offersReading", true);
+        keyClick(Qt.Key_K, Qt.ControlModifier);
+        tryCompare(spotlight.input.input, "activeFocus", true);
+        compare(spotlight.input.placeholderText, "Search albums, artists, songs, magazines, comics…");
+        type("lighthouse");
+        tryVerify(() => spotlight.rows.length > 0);
+        compare(spotlight.rows[1].meta, "No. 12, 2019 · The Lighthouse");
+
+        const section = create(reviewComponent, { client: f.client });
+        tryCompare(section.rows, "count", 1);
+        compare(section.entries[0].lines, ["Sample Tales", "No. 12, 2019 · The Lighthouse"]);
+        compare(section.entries[0].reasonText, "Some of the file could not be read");
     }
 
     // ---- The shell ----

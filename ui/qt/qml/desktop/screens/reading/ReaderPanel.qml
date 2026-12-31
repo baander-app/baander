@@ -17,6 +17,8 @@ FocusScope {
     /** The paper that the pages are shown on. */
     property string paper: ""
     property real pixelRatio: 1
+    /** Whether the issue has a search. A comic has no words. */
+    property bool offersSearch: true
     /** Whether it lies over the pages instead of beside them. */
     property bool covers: false
 
@@ -31,7 +33,7 @@ FocusScope {
     signal closeRequested()
 
     Accessible.role: Accessible.Pane
-    Accessible.name: "Pages, bookmarks and search"
+    Accessible.name: root.offersSearch ? "Pages, bookmarks and search" : "Pages and bookmarks"
 
     /** Gives the keys to the open tab. */
     function takeFocus() {
@@ -66,7 +68,8 @@ FocusScope {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             Accessible.name: "What the panel shows"
-            model: [{ key: "pages", label: "Pages" }, { key: "bookmarks", label: "Bookmarks" }, { key: "search", label: "Search" }]
+            model: [{ key: "pages", label: "Pages" }, { key: "bookmarks", label: "Bookmarks" }]
+                .concat(root.offersSearch ? [{ key: "search", label: "Search" }] : [])
             Component.onCompleted: tabs.currentKey = root.tab
             onTabSelected: key => root.tabChosen(key)
         }

@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-/** The routes of magazines and newspapers. */
+/** The routes of magazines, newspapers and comics. */
 QtObject {
     id: root
     readonly property string home: "/reading"

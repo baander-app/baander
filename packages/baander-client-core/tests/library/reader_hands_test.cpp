@@ -87,6 +87,23 @@ TEST_CASE_FIXTURE(Fixture, "a finger turns a page that fits, and a mouse does no
     CHECK(pages.page() == 3);
 }
 
+TEST_CASE_FIXTURE(Fixture, "a finger pulls the next page in from the left where the issue is read from right to left")
+{
+    pages.setRightToLeft(true);
+    drag({.x = 100, .y = 400}, {.x = 400, .y = 410}, 60);
+    CHECK(pages.page() == 4);
+    drag({.x = 160, .y = 400}, {.x = 100, .y = 400}, 4);
+    CHECK(pages.page() == 3);
+    // An enlarged page moves first, and turns at its left edge.
+    pages.zoomBy(2, {.x = 300, .y = 400});
+    drag({.x = 100, .y = 400}, {.x = 300, .y = 400}, 20);
+    CHECK(pages.page() == 3);
+    CHECK_FALSE(pages.room().left);
+    drag({.x = 100, .y = 400}, {.x = 300, .y = 400}, 20);
+    CHECK(pages.page() == 4);
+    CHECK_FALSE(pages.room().right);
+}
+
 TEST_CASE_FIXTURE(Fixture, "a finger moves a page that is larger than the stage, and turns it at its edge")
 {
     pages.zoomBy(2, {.x = 300, .y = 400});

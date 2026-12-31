@@ -9,6 +9,7 @@ Row {
     property int pageCount: 1
     /** What is shown, in words. */
     property string shownText: ""
+    property bool rightToLeft: false
     /** The page under the slider while it is dragged, 0 otherwise. */
     property int dragged: 0
     /** What was typed into the field, until it is taken or given up. */
@@ -36,6 +37,7 @@ Row {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.max(0, root.width - numbers.width - root.spacing)
         visible: root.pageCount > 1
+        mirrored: root.rightToLeft
         accessibleName: "Page"
         valueText: root.dragged > 0 ? "Page " + root.dragged + " of " + root.pageCount : root.shownText
         from: 1

@@ -54,6 +54,8 @@ FocusScope {
         const page = sheet ? sheet.pages.find(page => page.page === root.selection.page) : undefined;
         return page ? Qt.rect(sheet.offset + sheet.left + page.left, sheet.top, page.width, sheet.height) : Qt.rect(0, 0, 0, 0);
     }
+    /** Whether the issue has a search. While the next one opens, it stays as it was. */
+    property bool offersSearch: true
     /** The tab of the open panel, `pages`, `bookmarks` or `search`, or empty while it is closed. */
     property string panelTab: ""
     /** The sheet that a screen reader has heard of last, and what it hears of the shown one. */
@@ -79,8 +81,11 @@ FocusScope {
     readonly property alias viewMenu: viewMenu
     readonly property alias downloadButton: downloadButton
     readonly property alias fullButton: fullButton
-    readonly property alias previousButton: previousButton
-    readonly property alias nextButton: nextButton
+    readonly property alias leftButton: leftButton
+    readonly property alias rightButton: rightButton
+    /** In the order of reading. */
+    readonly property Item previousButton: root.reader.rightToLeft === true ? rightButton : leftButton
+    readonly property Item nextButton: root.reader.rightToLeft === true ? leftButton : rightButton
     readonly property alias highlightBar: highlightBar
     readonly property alias startHandle: startHandle
     readonly property alias endHandle: endHandle
@@ -209,6 +214,7 @@ FocusScope {
         const opened = root.reader.status !== "reading" && state.status === "reading";
         const reachedEnd = state.after === false && root.reader.after !== false;
         root.reader = state;
+        if (state.issue) root.offersSearch = state.offersSearch !== false;
         if (state.status === "opening") {
             // The words belonged to the reader before.
             if (root.panelTab === "search") root.closePanel();
@@ -408,14 +414,16 @@ FocusScope {
         color: DesktopTheme.color.border
     }
 
+    /** The button at one side of the pages. */
     component TurnButton: Rectangle {
         id: turnButton
         property alias iconName: turnIcon.iconName
-        property string label: ""
+        /** What it does, as the client core says: `step`, `label` and whether it is `possible`. */
+        property var turn: null
         property alias button: turnIcon
-        signal turned()
 
         anchors.verticalCenter: parent.verticalCenter
+        enabled: turnButton.turn !== null && turnButton.turn.possible
         width: turnIcon.width
         height: turnIcon.height
         radius: DesktopTheme.radius.md
@@ -426,9 +434,12 @@ FocusScope {
         DesktopIconButton {
             id: turnIcon
             size: "iconLg"
-            tooltip: turnButton.label
+            tooltip: turnButton.turn !== null ? turnButton.turn.label : ""
             variant: "ghost"
-            onClicked: turnButton.turned()
+            onClicked: {
+                root.act("turn", { step: turnButton.turn.step });
+                root.giveKeysBack();
+            }
         }
     }
 
@@ -555,7 +566,7 @@ FocusScope {
                         objectName: "readerIssue"
                         width: parent.width
                         visible: text.length > 0
-                        text: root.issue ? root.issue.issueLine : ""
+                        text: root.issue ? root.issue.storyLine : ""
                         typeRole: DesktopTheme.text.caption
                         color: DesktopTheme.color.mutedForeground
                     }
@@ -611,6 +622,7 @@ FocusScope {
                         id: searchButton
                         objectName: "readerSearch"
                         anchors.verticalCenter: parent.verticalCenter
+                        visible: root.offersSearch
                         iconName: "search"
                         tooltip: "Search this issue"
                         variant: "ghost"
@@ -644,6 +656,7 @@ FocusScope {
                         downloading: IssueDownloads.isRunning(root.issue)
                         fillsWindow: root.fillsWindow
                         onViewChosen: view => root.act("setView", view)
+                        onDirectionChosen: direction => root.act("setDirection", { direction: direction })
                         onShiftRequested: root.act("shiftPairs")
                         onDownloadRequested: IssueDownloads.ask(root.issue)
                         onFullScreenRequested: root.fillsWindow = !root.fillsWindow
@@ -660,7 +673,7 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !root.narrow && root.issue !== null && root.issue.canDownload === true
                         iconName: "download"
-                        tooltip: downloadButton.busy ? "Downloading the PDF…" : "Download the PDF"
+                        tooltip: downloadButton.busy ? "Downloading the file…" : "Download the file"
                         variant: "ghost"
                         enabled: !downloadButton.busy
                         onClicked: {
@@ -687,31 +700,21 @@ FocusScope {
             }
 
             TurnButton {
-                id: previousButton
-                objectName: "readerPrevious"
+                id: leftButton
+                objectName: "readerLeft"
                 anchors.left: parent.left
                 anchors.leftMargin: 16
                 iconName: "chevron-left"
-                label: "Previous page"
-                enabled: root.reader.before === true
-                onTurned: {
-                    root.act("turn", { step: -1 });
-                    root.giveKeysBack();
-                }
+                turn: root.reader.leftTurn || null
             }
 
             TurnButton {
-                id: nextButton
-                objectName: "readerNext"
+                id: rightButton
+                objectName: "readerRight"
                 anchors.right: parent.right
                 anchors.rightMargin: 16
                 iconName: "chevron-right"
-                label: "Next page"
-                enabled: root.reader.after === true
-                onTurned: {
-                    root.act("turn", { step: 1 });
-                    root.giveKeysBack();
-                }
+                turn: root.reader.rightTurn || null
             }
 
             LabelledButton {
@@ -780,6 +783,7 @@ FocusScope {
                     page: root.reader.page || 1
                     pageCount: root.reader.pageCount || 1
                     shownText: root.reader.shownText || ""
+                    rightToLeft: root.reader.rightToLeft === true
                     onPageChosen: page => {
                         root.act("goTo", { page: page });
                         root.giveKeysBack();
@@ -896,7 +900,7 @@ FocusScope {
                 DesktopButton {
                     objectName: "readerNoticeDownload"
                     visible: root.issue !== null && root.issue.canDownload === true
-                    text: IssueDownloads.isRunning(root.issue) ? "Downloading…" : "Download the PDF"
+                    text: IssueDownloads.isRunning(root.issue) ? "Downloading…" : "Download the file"
                     enabled: !IssueDownloads.isRunning(root.issue)
                     onClicked: IssueDownloads.ask(root.issue)
                 }
@@ -922,6 +926,7 @@ FocusScope {
             issueId: root.issueId
             tab: root.panelTab
             search: root.search
+            offersSearch: root.offersSearch
             paper: root.reader.paper || ""
             pixelRatio: stage.pixelRatio
             covers: root.narrow

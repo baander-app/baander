@@ -16,6 +16,8 @@ Item {
     property real stepSize: 1
     property int orientation: Qt.Horizontal
     property bool live: false
+    /** Begins at the right and fills to the left. The keys left and right then go the way they point, too. */
+    property bool mirrored: false
     /** Says what the slider sets, since no label belongs to it. */
     property string accessibleName: ""
     /** The value in words where the number alone says too little, such as a time. */
@@ -46,6 +48,7 @@ Item {
     Slider {
         id: control
         anchors.fill: parent
+        LayoutMirroring.enabled: root.mirrored
         from: root.from
         to: root.to
         stepSize: root.stepSize
@@ -94,8 +97,9 @@ Item {
             color: DesktopTheme.color.input
 
             Rectangle {
+                x: control.mirrored ? parent.width - width : 0
                 width: control.orientation === Qt.Horizontal
-                    ? control.visualPosition * parent.width
+                    ? control.position * parent.width
                     : parent.width
                 height: control.orientation === Qt.Horizontal
                     ? parent.height

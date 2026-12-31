@@ -90,7 +90,7 @@ void PagePictures::show(const Shown &shown)
     Slots kept;
     for (const int page : shown.pages) take(kept, page, kUsualPageWidth);
     for (const int page : shown.pages) {
-        if (shown.large || find(slots_, page, kLargePageWidth) != slots_.end()) take(kept, page, kLargePageWidth);
+        if (std::ranges::contains(shown.large, page) || find(slots_, page, kLargePageWidth) != slots_.end()) take(kept, page, kLargePageWidth);
     }
     for (const int page : pagesAround(shown)) take(kept, page, kUsualPageWidth);
     cancel(slots_);

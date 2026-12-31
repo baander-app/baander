@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 import "../ops"
 
-/** Metadata tab: sync status, provider switches, and the albums, videos, audiobooks, podcasts and magazines that need a review. */
+/** Metadata tab: sync status, provider switches, and the albums, videos, audiobooks, podcasts, magazines and comics that need a review. */
 FocusScope {
     id: root
     /** For the dialogs and the section that match albums and videos. */

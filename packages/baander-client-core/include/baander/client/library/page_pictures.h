@@ -51,8 +51,8 @@ public:
         int pageCount = 0;
         /** The direction of the last turn, which the requests ahead follow. */
         bool forward = true;
-        /** Whether the shown pages are wider than the usual picture can fill. */
-        bool large = false;
+        /** Those of the shown pages that are wider than the usual picture can fill. */
+        std::vector<int> large{};
 
         friend bool operator==(const Shown &, const Shown &) = default;
     };

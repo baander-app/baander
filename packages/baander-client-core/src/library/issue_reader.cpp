@@ -47,7 +47,7 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     , opening_(std::move(opening))
     , pictures_(loop, api, issueId_)
     , words_(loop, api, issueId_)
-    , hands_(loop, [this]() -> ReaderPages & { return *pages_; }, [this]() -> HandsOnWords * { return selection_ ? &*selection_ : nullptr; })
+    , hands_(loop, [this]() -> ReaderPages & { return *pages_; }, [this]() -> HandsOnWords * { return selection_ && isForWords() ? &*selection_ : nullptr; })
     , search_(loop, api, issueId_)
     , schedule_(loop, live, [this] { lookForText(); })
 {
@@ -71,6 +71,7 @@ IssueReader::IssueReader(Loop &loop, ApiClient &api, LiveUpdates &live, ReadingP
     scope_.connect(views_.changed, [this] {
         followView();
         show();
+        overviewChanged();
     });
     scope_.connect(search_.changed, [this] {
         readWords();
@@ -140,7 +141,7 @@ void IssueReader::opened(const ApiAnswer &answer)
 
 void IssueReader::followText()
 {
-    schedule_.setShown(inSight_ && pages_ && !hasText());
+    schedule_.setShown(inSight_ && pages_ && !hasText() && isForWords());
 }
 
 void IssueReader::lookForText()
@@ -171,6 +172,26 @@ void IssueReader::followView()
     const ReaderView &view = views_.chosen();
     pages_->setLayout(view.layout);
     pages_->setFit(view.fit);
+    pages_->setRightToLeft(direction() == ReadingDirection::RightToLeft);
+}
+
+ReadingDirection IssueReader::direction() const
+{
+    const Json &title = issue_["publication"];
+    return views_.directionIn(title["publicId"].string(), directionOf(title));
+}
+
+bool IssueReader::offersDirection() const
+{
+    // Also where another direction was chosen before an administrator corrected the title.
+    return !issue_.isNull() && (kind() == IssueKind::Comic || directionOf(issue_["publication"]) == ReadingDirection::RightToLeft
+                                || direction() == ReadingDirection::RightToLeft);
+}
+
+void IssueReader::chooseDirection(ReadingDirection direction)
+{
+    const Json &title = issue_["publication"];
+    if (const auto id = title["publicId"].maybeString()) views_.chooseDirection(*id, directionOf(title), direction);
 }
 
 void IssueReader::setShown(bool shown)
@@ -217,7 +238,7 @@ void IssueReader::select(const std::function<void(ReaderSelection &selection)> &
 bool IssueReader::press(std::string_view key, bool selects)
 {
     if (!selection_) return false;
-    const auto forWords = wordKeyOf(key);
+    const auto forWords = isForWords() ? wordKeyOf(key) : std::nullopt;
     const auto forPages = readerKeyOf(key);
     const bool isTaken = forWords && selection_->press(*forWords, selects);
     // A key that selects never turns a page.
@@ -233,18 +254,26 @@ void IssueReader::retryPage(int page)
 
 void IssueReader::find(std::string_view words)
 {
+    if (!isForWords()) return;
     search_.find(words);
     if (selection_ && !search_.words().empty()) selection_->askAgain();
 }
 
 Json IssueReader::searchState() const
 {
-    return pages_ ? search_.state(hasText(), shown_.pages) : Json::object();
+    if (!pages_) return Json::object();
+    Json state = search_.state(hasText(), shown_.pages);
+    if (!isForWords()) state.set("message", "");
+    return state;
 }
 
-bool IssueReader::needsLargePictures(const Spread &shown) const
+std::vector<int> IssueReader::pagesToSharpen(const Spread &shown) const
 {
-    return pages_->place(shown, 0).width / static_cast<double>(shown.size()) * pixelRatio_ > kUsualPageWidth;
+    std::vector<int> pages;
+    if (pages_->place(shown, 0).width / static_cast<double>(shown.size()) * pixelRatio_ > kUsualPageWidth) pages = shown;
+    // A page of a comic is a picture already, and the server draws it no wider than it is.
+    if (kind() == IssueKind::Comic) std::erase_if(pages, [this](int page) { return pages_->widthOf(page) <= kUsualPageWidth; });
+    return pages;
 }
 
 void IssueReader::show()
@@ -254,7 +283,7 @@ void IssueReader::show()
     if (stage_.width > 0 && stage_.height > 0) {
         const Spread shown = pages_->around().shown;
         PagePictures::Shown wanted{
-            .pages = shown, .pageCount = pages_->pageCount(), .forward = pages_->isForward(), .large = needsLargePictures(shown)};
+            .pages = shown, .pageCount = pages_->pageCount(), .forward = pages_->isForward(), .large = pagesToSharpen(shown)};
         if (wanted != shown_) {
             shown_ = std::move(wanted);
             pictures_.show(shown_);
@@ -310,17 +339,17 @@ Json IssueReader::sheet(const Spread &spread, int side) const
     const SheetPlace place = pages_->place(spread, side);
     Json pages = Json::array();
     std::string key;
-    double left = 0;
     for (const int page : spread) {
         const PagePicture picture = pictures_.state(page);
-        const double width = place.width * pages_->shareOf(spread, page);
+        const double left = place.width * pages_->leftOf(spread, page);
         const auto text = texts_.find(page);
         Json drawn = Json::object({
             {"page", page},
             {"bookmarked", marks_->isBookmarked(page)},
             {"label", pageLabel(page, marks_->isBookmarked(page))},
             {"left", left},
-            {"width", width},
+            {"width", place.width * pages_->shareOf(spread, page)},
+            {"ribbonAtLeft", spread.size() > 1 && left == 0},
             {"picture", picture.usual ? kUsualPageWidth : 0},
             {"sharpPicture", picture.large ? kLargePageWidth : 0},
             {"problemText", pageProblem(picture.failure)},
@@ -330,18 +359,32 @@ Json IssueReader::sheet(const Spread &spread, int side) const
         selection_->describePage(drawn, side == 0);
         pages.append(std::move(drawn));
         key += (key.empty() ? "" : "-") + std::to_string(page);
-        left += width;
     }
     return Json::object({
         {"key", key},
         {"side", side},
-        {"offset", side * (stage_.width + kSheetGap) + pages_->swipe()},
+        {"offset", pages_->offsetOf(side)},
         {"left", place.left},
         {"top", place.top},
         {"width", place.width},
         {"height", place.height},
         {"pages", std::move(pages)},
     });
+}
+
+Json IssueReader::turnState(bool atRight, const ReaderPages::Around &around) const
+{
+    const bool goesOn = atRight != pages_->isRightToLeft();
+    return Json::object({
+        {"step", goesOn ? 1 : -1},
+        {"label", goesOn ? "Next page" : "Previous page"},
+        {"possible", !(goesOn ? around.after : around.before).empty()},
+    });
+}
+
+std::string IssueReader::noMarksText() const
+{
+    return pages_ ? baander::client::noMarksText(kind()) : std::string();
 }
 
 std::string IssueReader::shownText(const Spread &shown) const
@@ -371,7 +414,8 @@ Json IssueReader::neighbour(const char *which, const char *words) const
 {
     const Json &issue = issue_[which];
     if (issue.isNull()) return {};
-    const std::string name = issueLabel(issue_["publication"]["title"].string(), readDesignation(issue["designation"]), opening_.words).name;
+    const std::string name = issueLabel(issue_["publication"]["title"].string(), issueKindOf(issue["kind"].string()),
+                                        readDesignation(issue["designation"]), opening_.words).name;
     return Json::object({{"issueId", issue["publicId"]}, {"name", name}, {"label", std::string(words) + ": " + name}});
 }
 
@@ -392,7 +436,12 @@ Json IssueReader::overview() const
             {"failed", pictures_.hasFailedSmall(page)},
         }));
     }
-    return Json::object({{"loading", !pages_}, {"current", pages_ ? pages_->page() : 0}, {"pages", std::move(pages)}});
+    return Json::object({
+        {"loading", !pages_},
+        {"current", pages_ ? pages_->page() : 0},
+        {"rightToLeft", pages_ && pages_->isRightToLeft()},
+        {"pages", std::move(pages)},
+    });
 }
 
 Json IssueReader::state() const
@@ -409,6 +458,10 @@ Json IssueReader::state() const
     state = merged(std::move(state), toJson(views_.chosen()));
     state.set("viewChoices", readerViewChoices());
     state.set("viewHeadings", readerViewHeadings());
+    if (offersDirection()) state.member("viewChoices").set("direction", directionChoices());
+    state.set("direction", nameOf(direction()));
+    state.set("rightToLeft", direction() == ReadingDirection::RightToLeft);
+    state.set("offersSearch", isForWords());
     state.set("noteLimit", kLongestNote);
     state.set("highlightColors", highlightColors());
     if (!failure_ && !issue_.isNull() && !pages_) state.set("message", issue_["problemText"].maybeString().value_or("This issue has no pages."));
@@ -431,6 +484,8 @@ Json IssueReader::state() const
     state.set("previousIssue", around.before.empty() ? neighbour("previous", "Previous issue") : Json());
     state.set("before", !around.before.empty());
     state.set("after", !around.after.empty());
+    state.set("leftTurn", turnState(false, around));
+    state.set("rightTurn", turnState(true, around));
     state.set("turned", pages_->hasTurned());
     state.set("fitsWidth", pages_->fit() == PageFit::Width);
     state.set("shifted", pages_->isShifted());

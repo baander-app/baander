@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <random>
 #include <string>
 
 using namespace baander::client;
@@ -380,6 +381,178 @@ TEST_CASE("a jump to the right page of an enlarged pair brings that page into vi
     CHECK_FALSE(pages.room().right);
     pages.jumpTo(40);
     CHECK_FALSE(pages.room().left);
+}
+
+TEST_CASE("from right to left the next pages stand at the left, and the first page of a pair at the right")
+{
+    ReaderPages pages = opened(kWide, 7, 2);
+    pages.setRightToLeft(true);
+    CHECK(pages.around().shown == Spread{2, 3});
+    CHECK(pages.around().after == Spread{4, 5});
+    CHECK(pages.leftOf({2, 3}, 2) == doctest::Approx(0.5));
+    CHECK(pages.leftOf({2, 3}, 3) == 0);
+    CHECK(pages.pageAt({.x = 700, .y = 400}) == 2);
+    CHECK(pages.pageAt({.x = 500, .y = 400}) == 3);
+    CHECK(pages.offsetOf(1) == doctest::Approx(-1216));
+    CHECK(pages.offsetOf(-1) == doctest::Approx(1216));
+    CHECK(pages.offsetOf(0) == 0);
+    // The offset follows the finger, whichever way the pages go.
+    pages.swipeBy(80);
+    CHECK(pages.offsetOf(0) == doctest::Approx(80));
+    CHECK(pages.offsetOf(1) == doctest::Approx(-1136));
+
+    ReaderPages usual = opened(kWide, 7, 2);
+    CHECK(usual.leftOf({2, 3}, 2) == 0);
+    CHECK(usual.leftOf({2, 3}, 3) == doctest::Approx(0.5));
+    CHECK(usual.offsetOf(1) == doctest::Approx(1216));
+}
+
+TEST_CASE("from right to left the left arrow and a swipe to the right turn on")
+{
+    ReaderPages pages = opened(kNarrow, 7, 3);
+    pages.setRightToLeft(true);
+    pages.press(ReaderKey::Left);
+    CHECK(pages.page() == 4);
+    CHECK(pages.isForward());
+    pages.press(ReaderKey::Right);
+    CHECK(pages.page() == 3);
+    pages.press(ReaderKey::PageDown);
+    CHECK(pages.page() == 4);
+    pages.swipeBy(130);
+    pages.releaseSwipe(0);
+    CHECK(pages.page() == 5);
+    pages.swipeBy(-20);
+    pages.releaseSwipe(-0.5);
+    CHECK(pages.page() == 4);
+    pages.press(ReaderKey::Home);
+    CHECK(pages.page() == 1);
+    // Nothing comes before the first page.
+    pages.swipeBy(-80);
+    CHECK(pages.swipe() == 0);
+    pages.press(ReaderKey::End);
+    CHECK(pages.page() == 7);
+}
+
+TEST_CASE("from right to left an enlarged page opens at its upper right corner, and Page Down goes through its columns to the left")
+{
+    ReaderPages pages = opened(kNarrow);
+    pages.setRightToLeft(true);
+    // 1000 points wide and 2000 high.
+    pages.zoomBy(2.5, {});
+    pages.turn(1);
+    CHECK_FALSE(pages.room().right);
+    CHECK_FALSE(pages.room().up);
+    pages.press(ReaderKey::PageDown);
+    pages.press(ReaderKey::PageDown);
+    CHECK_FALSE(pages.room().down);
+    pages.press(ReaderKey::PageDown);
+    CHECK(pages.page() == 2);
+    CHECK_FALSE(pages.room().left);
+    CHECK(pages.view().down == 0);
+    pages.press(ReaderKey::PageDown);
+    pages.press(ReaderKey::PageDown);
+    pages.press(ReaderKey::PageDown);
+    CHECK(pages.page() == 3);
+    CHECK_FALSE(pages.room().right);
+    // Back at the end of the page before, which is its lower left corner.
+    pages.press(ReaderKey::PageUp);
+    CHECK(pages.page() == 2);
+    CHECK_FALSE(pages.room().left);
+    CHECK_FALSE(pages.room().down);
+}
+
+TEST_CASE("another direction moves nothing across the window, and keeps the page in the middle of an enlarged pair")
+{
+    ReaderPages pages = opened(kWide, 7, 2);
+    pages.turn(1);
+    CHECK(pages.settles());
+    pages.setRightToLeft(true);
+    CHECK_FALSE(pages.settles());
+    CHECK(pages.page() == 4);
+    pages.setRightToLeft(false);
+
+    // The middle of the left page, 4, in the middle of the stage.
+    pages.zoomBy(3, {.x = 400, .y = 400});
+    pages.move({.x = 200, .y = 0});
+    const StagePoint before = pages.onPage(4, middleOf(kWide));
+    pages.setRightToLeft(true);
+    CHECK(pages.pageAt(middleOf(kWide)) == 4);
+    CHECK(pages.onPage(4, middleOf(kWide)).x == doctest::Approx(before.x));
+
+    ReaderPages one = opened(kNarrow, 7, 2);
+    one.zoomBy(3, {.x = 200, .y = 300});
+    const SheetPlace place = one.place({2}, 0);
+    one.setRightToLeft(true);
+    CHECK(one.place({2}, 0).left == doctest::Approx(place.left));
+    CHECK(one.place({2}, 0).top == doctest::Approx(place.top));
+}
+
+TEST_CASE("from right to left everything is the mirror image of an issue from left to right")
+{
+    const PageSize wide{.width = 1600, .height = 800};
+    const PageSize upright{.width = 400, .height = 800};
+    const PageSize square{.width = 780, .height = 800};
+    const std::vector<PageSize> sizes{upright, upright, square, upright, wide, upright, upright, square, square, upright};
+    ReaderPages usual(10, sizes, 1);
+    ReaderPages mirrored(10, sizes, 1);
+    mirrored.setRightToLeft(true);
+    StageSize stage = kNarrow;
+    const auto both = [&](auto &&change) {
+        change(usual, 1.0);
+        change(mirrored, -1.0);
+    };
+    const auto across = [&stage](double x, double side) { return side > 0 ? x : stage.width - x; };
+    both([&](ReaderPages &pages, double) { pages.resize(stage); });
+
+    std::mt19937 random(7);
+    const auto below = [&random](unsigned most) { return static_cast<int>(random() % most); };
+    for (int step = 0; step < 2000; ++step) {
+        const double x = below(static_cast<unsigned>(stage.width));
+        const double y = below(static_cast<unsigned>(stage.height));
+        const double by = below(600) - 300;
+        const int page = below(10) + 1;
+        const int kind = below(16);
+        both([&](ReaderPages &pages, double side) {
+            const bool isUsual = side > 0;
+            switch (kind) {
+            case 0: return pages.press(isUsual ? ReaderKey::Right : ReaderKey::Left);
+            case 1: return pages.press(isUsual ? ReaderKey::Left : ReaderKey::Right);
+            case 2: return pages.press(ReaderKey::Down);
+            case 3: return pages.press(ReaderKey::Up);
+            case 4: return pages.press(ReaderKey::PageDown);
+            case 5: return pages.press(ReaderKey::PageUp);
+            case 6: return pages.press(ReaderKey::ZoomIn);
+            case 7: return pages.press(ReaderKey::ZoomOut);
+            case 8: return pages.zoomInOrOut({.x = across(x, side), .y = y});
+            case 9: return pages.move({.x = by * side, .y = by});
+            case 10:
+                pages.swipeBy(by * side);
+                return pages.releaseSwipe(0);
+            case 11: return pages.turn(by > 0 ? 1 : -1);
+            case 12: return pages.jumpTo(page);
+            case 13: return pages.resize(stage = step % 2 == 0 ? kNarrow : kWide);
+            case 14: return pages.setFit(by > 0 ? PageFit::Width : PageFit::Page);
+            default: return pages.shiftPairs();
+            }
+        });
+        INFO("step " << step << ", change " << kind);
+        REQUIRE(mirrored.page() == usual.page());
+        REQUIRE(mirrored.around().shown == usual.around().shown);
+        REQUIRE(mirrored.settles() == usual.settles());
+        REQUIRE(mirrored.offsetOf(1) == doctest::Approx(-usual.offsetOf(1)));
+        for (const int side : {-1, 0, 1}) {
+            const ReaderPages::Around around = usual.around();
+            const Spread &spread = side < 0 ? around.before : side > 0 ? around.after : around.shown;
+            if (spread.empty()) continue;
+            const SheetPlace here = usual.place(spread, side);
+            const SheetPlace there = mirrored.place(spread, side);
+            REQUIRE(there.left == doctest::Approx(stage.width - here.left - here.width));
+            REQUIRE(there.top == doctest::Approx(here.top));
+            for (const int one : spread) {
+                REQUIRE(mirrored.leftOf(spread, one) == doctest::Approx(1 - usual.leftOf(spread, one) - usual.shareOf(spread, one)));
+            }
+        }
+    }
 }
 
 TEST_CASE("the keys have names")

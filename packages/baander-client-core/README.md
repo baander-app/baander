@@ -143,7 +143,7 @@ layout and the theme, so those names fail there with its answer.
 | `search.movies` | `movies`, `people`, `franchises` and `collections` for the words `q` |
 | `search.audiobooks` | `books`, `authors` and `series` for the words `q`, at most as many as the parameters of these names say, or 12. It is loading until all three lists are there. An app has this in its general search when `library.mediaTypes` has `audiobooks` |
 | `search.podcasts` | `shows` and `episodes` for the words `q`, at most as many as the parameters of these names say, or 12 and 50. It is loading until both lists are there. `message` is the sentence to show below the episodes when there are more, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `podcasts` |
-| `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week or number. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
+| `search.reading` | `titles` and `issues` whose names match the words `q`, at most as many as the parameters of these names say, or 12. Words find an issue only when they name its date, week, number or story. It is loading until both lists are there. `message` is the sentence to show in place of missing issues, and otherwise empty. An app has this in its general search when `library.mediaTypes` has `ebooks` |
 | `search.kinds` | The kinds of items that a search asks for one by one, in the order of their rows, for an app that is operated from across the room: those that the account can see a library of, and the radio stations. When the libraries could not be read, it is all of them. A row has its `id`, a `title`, the `kind` of its items (`album`, `artist`, `song`, `movie`, `series`, `show`, `episode`, `book`, `author`, `bookSeries` or `station`) and the `shape` of its pictures: `square`, `poster`, or `station` for a card with the name beside a small one |
 | `search.found` | At most 20 items for the words `q`, of the kind with the `id` that the parameter `kind` gives. Each kind is a watch of its own, so that none waits for another, and one that fails is tried again alone. An album, artist, song, movie or series is a tile: `kind`, `publicId`, `title`, `subtitle` and `artworkUrl`, which is empty where there is no picture; a song also has the members that `music.tracks` takes. All others are the rows of their own lists, such as `radio.stations` |
 | `library.libraries` | A list without parts: the libraries that the account can see |
@@ -188,10 +188,10 @@ layout and the theme, so those names fail there with its answer.
 | `podcasts.administeredShow`, `podcasts.administeredEpisode` | The same `showId` with its `folder`, and the same `episodeId` with its file, for an administrator |
 | `podcasts.review` | A list of the episodes that do not play or have an uncertain date, each with its `episode`, `reasonText`, and `isCorrectable`, whether a correction can settle it |
 | `reading.continueReading` | A list of the issues that the member has begun, the last read first |
-| `reading.publications` | A list of the magazines and newspapers by title, with `q` and `library`. `lovedFirst` puts those first that the member loves. `except` leaves one out, for the choice of another |
+| `reading.publications` | A list of the magazines, newspapers and comics by title, with `q` and `library`. `lovedFirst` puts those first that the member loves. `except` leaves one out, for the choice of another |
 | `reading.publication` | The title `publicationId` |
-| `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first, or the oldest with `order` `oldest`; with `unread` those that are not marked as read. The first is a list, from which `except` leaves one out, and the second the same as rows with `year`, `label` and `issues`. The issues without a year come last, and first where the oldest do. `value.message` is the sentence in the place of rows when there are none |
-| `reading.issueView` | How the account looks at these lists on this device: `order` (`newest` or `oldest`) and `unread`, which an app gives on to them, with `orderChoices` and `unreadLabel` for the controls |
+| `reading.issues`, `reading.issuesByYear` | The issues of `publicationId`, the newest first, or the oldest with `order` `oldest`; with `unread` those that are not marked as read. The first is a list, from which `except` leaves one out and `kind` those of the other kind, and the second the same as rows with `year`, `label` and `issues`. The issues without a year come last, and first where the oldest do. `value.message` is the sentence in the place of rows when there are none |
+| `reading.issueView` | How the account looks at these lists on this device, for the `kind` of the title: `order` (`newest` or `oldest`) and `unread`, which an app gives on to them, with `orderChoices` and `unreadLabel` for the controls. Comics have an order of their own and begin with the oldest, and the filter holds for all titles |
 | `reading.issue` | The issue `issueId`, for administrators with its `copies` |
 | `reading.review` | A list of the files that an administrator should look at, each with its `issue`, its `copy` and `reasonText` |
 | `reading.search` | The pages of all issues that have the words `q`. Without words it finds nothing, and only their first 200 characters count. See below |
@@ -302,16 +302,16 @@ The reads of audiobooks and podcasts add these members. A length reads `9 h 42 m
 While the player has the book or the episode open, `playback` tells its chapter and whether it plays, and a page shows that
 instead of where the member stopped.
 
-The reads of episodes, and of magazines and newspapers, take `dates`, how the device writes a date: `day` and `month`,
+The reads of episodes, and of magazines, newspapers and comics, take `dates`, how the device writes a date: `day` and `month`,
 patterns of Unicode's locale data such as `d MMMM y` and `LLLL y`, and `months`, `monthsAlone` and `shortMonths`, the names
 that `MMMM`, `LLLL` and `MMM` stand for, January first. What is missing is English, except that a device without
 `shortMonths` has its `months` in the short dates too. The reads of issues and titles add these members:
 
 | Row | Members |
 |---|---|
-| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `fullName` with title and name; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read` |
+| An issue | `name`, its day, week, month or number, or its title when none is known; `caption`, what else is known. An issue of the `kind` `comic` has its number with the year as `name` and its story as `caption`, and without a number the story, the date or the title as `name`; `issueLine`, the name unless it is the title; `designationLine`, that line and the caption; `storyLine`, for a place that has one line: the line of a magazine, and that of a comic with its story; `fullName` with title and name; `progressText`, `factsLine`, `openText` for the button that opens it, `isRead`, `problemText`, why it cannot be read, and `readMarks`, each with `label` and `read`. An issue with a `fileType` has a `fileName` for its original file |
 | An issue for administrators | `copiesTitle`, and in each of its `copies` `factsText` and `separable` |
-| A title | `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
+| A title | `kind`, `magazine` or `comic`, that of its issues; `issueCountText`, `countsText`, `unreadText`, `newestLine`, `isRead`, and `opensIssueId`, its only issue or an empty text; `favorite`; and `readAll`, null when all issues are read, otherwise the words of the choice that marks them: `label`, and `title`, `message` and `confirm` of the question that comes first. `message` says how many places are lost, or is empty |
 
 `reading.reader` reads the issue when the watch begins, and reports the page where the member stands one second
 after the last turn, at the end of the watch and when its screen is hidden. A page that the server has not taken is sent
@@ -325,20 +325,23 @@ operations. The command `retry` reads an issue again that could not be opened.
 | `message`, `mayRetry` | why there are no pages, and whether asking again makes sense |
 | `page`, `pageCount`, `shownText` | the page that the reader stands at, how many there are, and `Pages 2 and 3 of 64`, which also says what is bookmarked |
 | `before`, `after` | whether there is something to turn to |
+| `direction`, `rightToLeft` | `leftToRight` or `rightToLeft`, as the member reads the title, and whether it is the second |
+| `leftTurn`, `rightTurn` | what the button at the left and at the right does, and a tap at that edge: the `step` for `reading.turn`, its `label`, `Next page` or `Previous page`, and whether it is `possible` |
+| `offersSearch` | whether the issue has words or may get them. It is false for a comic, and an app then has no button, no tab and no keys for the search |
 | `turned` | whether the member turned to the shown page. It is false when the issue opens and after a jump. From the first turn on an app no longer asks for the `page` of a search result when it opens the issue again, for example from its history |
 | `returnPage`, `returnLabel` | the page that `reading.goBack` leads to, 0 for none, and `Back to page 12` |
 | `nextIssue`, `previousIssue` | on the last page the next newer issue of the title, on the first page the one before: `issueId`, `name` and `label`, such as `Next issue: 24 December 2026`. Otherwise null |
 | `bookmark` | about the `page` that the reader stands at, also when two are shown: whether it is `set`, its `note`, the `label` of the button, and whether the change is `pending` at the server |
 | `layout`, `fit`, `paper`, `panel` | the view that the member chose with `reading.setView`. They are there in every status |
-| `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each |
+| `viewChoices`, `viewHeadings` | the entries for `layout`, `fit` and `paper`, each with `value` and `label`, and the word above each. Where the member can choose the `direction` of the title, its entries are there too, for `reading.setDirection` |
 | `noteLimit` | how many characters a note may have |
 | `selection`, `wordCursor`, `barAsked` | what is selected on the pages, whether the word cursor of the keyboard is there, and how many presses of Enter have asked for the bar over the selection, see below |
 | `highlightColors` | the colors of a highlight in the order of the bar, each with `value` and `label` |
 | `spoken`, `notice` | the last sentence for a screen reader, and the last one to show to everybody. `count` grows with each |
 | `twoPages`, `shifted`, `fitsWidth`, `zoom` | whether two pages stand side by side where they can, whether the pairs begin with the cover, whether the page fits the width instead of the whole area, and the zoom over that |
 | `movable`, `settles` | whether a page is larger than the area; whether the last change moves there, in 120 ms, or is there at once |
-| `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1), `offset`, where its area begins, `left`, `top`, `width` and `height` in that area, and `pages` |
-| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
+| `sheets` | the pages of the spread before, the shown one and the one after, each with `key`, `side` (-1, 0 or 1) in the order of reading, `offset`, where its area begins, which is at the left of the shown one for the next pages of an issue from right to left, `left`, `top`, `width` and `height` in that area, and `pages` |
+| `sheets[].pages` | `page`, whether it is `bookmarked`, its `label` for a screen reader, its `left` and `width` in the sheet, `ribbonAtLeft`, whether the ribbon of a bookmark stands at its left corner instead of the right one, `picture` and `sharpPicture`, the widths to ask `reading.picture` for or 0, `problemText`, `mayRetry`, for a shown page its `text` for a screen reader, and what is drawn over it: `highlights`, `finds`, `selected` and `cursor`, see below |
 | `taps` | how many single taps there were, each of which shows or hides the controls |
 | `controlsRest` | after how many milliseconds without input the controls go away |
 
@@ -354,11 +357,24 @@ member turns a page. The way back restores the place of a member who had turned 
 the jump. A turn is no jump and keeps the way back, and so does the other page of a shown pair, which only becomes the
 page that the reader stands at.
 
+An issue is read from left to right or from right to left. Pages, spreads, `step`, `before`, `after`, `page` and `shownText` keep
+the order of reading. From right to left the next pages stand at the left, the first page of a pair at the right, and an enlarged
+page opens at its upper right corner. The keys `right` and `left` and a finger mean the side, `pageDown` and `pageUp` the
+reading. An app mirrors its slider and its overview when `rightToLeft` is true, and works out no place itself.
+
+The title has a direction, which an administrator can change. A member can choose the other one with `reading.setDirection`, for
+the account on this device and that title alone. The choice is the direction itself, so it stays right after a correction, and
+choosing the title's own direction takes it back. It is offered for comics, and for any title that is read from right to left.
+
+A comic has no words. The core then selects nothing, asks for no words, does not wait for any, and takes neither `enter` nor
+`escape`. It asks for the picture of a page in 2400 pixels only when the page itself is wider than 1600.
+
 The view belongs to the account on this device and holds for all issues. `layout` is `automatic`, which shows two pages from
 900 points of width on, `one` or `two`. `fit` is `page` or `width`. `paper` is `printed`, `warm`, `dimmed` or `inverted`, and
 the app colours the pages. `panel` is the tab that the panel of an app showed last, `pages` or `bookmarks`.
 
-`reading.overview` has `loading`, `current`, the page that the reader stands at, and `pages`, one row for each page at once:
+`reading.overview` has `loading`, `current`, the page that the reader stands at, `rightToLeft`, as the reader has it, and
+`pages`, one row for each page at once:
 
 | Member | Value |
 |---|---|
@@ -372,7 +388,7 @@ more on each side, four at a time, while no page of the reader waits. It gives u
 nobody watches the overview any more it loads none. What is there stays until the issue closes, and a picture that failed is
 asked for again when its page comes back into sight.
 
-The server recognizes the words of scanned pages after the import, one page after the other. While an issue without any
+The server recognizes the words of scanned pages after the import, one page after the other. While a magazine without any
 words is open and in sight, a live update of the family `catalog` makes the core read it again. It takes over `hasText`
 and nothing else, and stops once that is true. The words of later pages come without a live update, so an empty page is
 asked for again when it or the reader comes back into sight, when the member tries to select on it, and when a search is
@@ -441,7 +457,7 @@ closes, so an app can close and open its list. It is an empty object before the 
 
 | Member | Value |
 |---|---|
-| `searchable` | whether any words of the issue can be searched, which can change while it is open. Without them there is no field, and `message` says so |
+| `searchable` | whether any words of the issue can be searched, which can change while it is open. Without them there is no field, and `message` says so, except for a comic |
 | `words` | what `reading.find` was given last, for the field, or an empty text |
 | `loading`, `failed` | whether the answer is on its way, and whether it did not come. `reading.find` with the same words asks again, also after an answer |
 | `message` | how many pages were found, that there are none, or what went wrong; empty without words and while it loads |
@@ -694,19 +710,21 @@ again after a failure.
 | `reading.setRead` | `issueId`, `read` | the member's position and mark. Without a mark the issue has no position either |
 | `reading.markAllRead` | `publicationId` | `message`, and `restore` for the way back, null when there was nothing to mark. A later call has no way back to an earlier one |
 | `reading.undoAllRead` | that `restore` | `message`. Issues that the member has opened or marked since stay as they are |
-| `reading.setIssueView` | `order`, `unread` or both | nothing: `reading.issueView` shows what follows |
-| `reading.designationForm` | `designation` as a state has it; `fields` with the entered `date`, `week`, `number` and `year` | `fields` for the form, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
-| `reading.correctIssue` | `issueId`, `designation`, `fields` | the server's, as for the next four rows |
-| `reading.renamePublication` | `publicationId`, `title` | |
+| `reading.setIssueView` | `order` for the `kind` of the title, `unread` or both | nothing: `reading.issueView` shows what follows |
+| `reading.designationForm` | `kind` and `designation` as a state has them; `fields` with what was entered as text | `inputs`, the fields of the form in their order, each with `name`, `label` and `example`: `date`, `week`, `number` and `year`, and for a comic `name`, `number`, `year` and `date`. `fields` with their texts, `problems` with a sentence for each wrong field, `changes`, and whether it is `ready`, without asking the server |
+| `reading.correctIssue` | `issueId`, `kind`, `designation`, `fields` | the server's |
+| `reading.titleForm` | `publication` as an issue has it; the entered `title` and `direction` | `fields` with both, `directionChoices`, `changes`, and whether it is `ready`, without asking the server |
+| `reading.renamePublication` | `publicationId`, `publication`, and the entered `title`, `direction` or both. It sends what differs from `publication` | the server's, as for the next three rows |
 | `reading.moveIssue` | `issueId`, and `publication`, the id of a title in the same library, or `newPublicationTitle` | |
 | `reading.joinIssue` | `issueId`, and `issue`, whose files and positions move into it | |
 | `reading.separateCopy` | `issueId`, `copy` | |
-| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next nine rows without another answer |
+| `reading.resize` | `width` and `height` of the area for the pages, and `pixelRatio`, the pixels of the screen for each point | nothing: `reading.reader` shows what follows, as for the next ten rows without another answer |
 | `reading.turn` | `step`, 1 or -1 | |
 | `reading.goTo` | `page`, and `jump`: with false it goes there as a turn does, for an app that opens an issue again after the system has ended it | |
 | `reading.goBack` | | |
 | `reading.press` | `key`: `right`, `left`, `down`, `up`, `pageDown`, `pageUp`, `home`, `end`, `zoomIn`, `zoomOut` or `zoomReset`, which move within a page that is larger than the area and turn at its edge; `enter` and `escape` for the words of the pages, and `extends`, as with Shift, to select | whether the key was `taken` |
 | `reading.shiftPairs` | | |
+| `reading.setDirection` | `direction` by the values in `reading.reader`, for the title of the open issue | It fails with `invalid_view` for a value that is no choice |
 | `reading.zoom` | `factor`, and the point `x`, `y` that stays where it is | |
 | `reading.touch` | A finger or the left button of a mouse: `phase` (`down`, `move`, `up` or `cancel`), its `id`, `x`, `y`, the `time` of the event in milliseconds, and `mouse` | |
 | `reading.wheel` | `x`, `y`, how far the wheel went `right` and `down`, and whether it `zooms`, as with Ctrl | |

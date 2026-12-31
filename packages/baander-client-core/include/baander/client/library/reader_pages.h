@@ -26,6 +26,9 @@ inline constexpr double kSheetGap = 16;
  * The pages of an open issue: which of them are shown, how large and where, and what a turn, a key or a hand
  * changes. It keeps the page that the reader stands at and shows the spread that holds it, so the page outlasts
  * a new size of the stage.
+ *
+ * Pages and spreads keep the order of reading. In an issue that is read from right to left the next one stands at the
+ * left, the first page of a pair at the right, and a page begins at its right edge.
  */
 class ReaderPages
 {
@@ -48,6 +51,7 @@ public:
     const PageView &view() const { return view_; }
     PageFit fit() const { return fit_; }
     bool isShifted() const { return shifted_; }
+    bool isRightToLeft() const { return rightToLeft_; }
     bool showsTwoPages() const { return layout_ == PageLayout::Automatic ? stage_.width >= kTwoPagesFrom : layout_ == PageLayout::Two; }
     /** How far a swipe that may turn the page has gone. */
     double swipe() const { return swipe_; }
@@ -64,12 +68,18 @@ public:
     int returnPage() const { return jumps_.empty() ? 0 : jumps_.back().page; }
 
     Around around() const;
-    /** Where a spread stands beside the shown one: -1 before it, 1 after it. */
+    /** A spread on the stage that it has beside the shown one: -1 before it, 1 after it. */
     SheetPlace place(const Spread &spread, int side) const;
+    /** How far that stage lies to the right of the shown one, whose own follows a swipe. */
+    double offsetOf(int side) const;
     /** Its width divided by its height. */
     double aspectOf(int page) const { return pageAspect(pageSizes_, page); }
     /** The share of its sheet's width that a page of the spread has. */
     double shareOf(const Spread &spread, int page) const;
+    /** The share of its sheet's width that lies at the left of it. */
+    double leftOf(const Spread &spread, int page) const;
+    /** As the server gave it, 0 for one that nobody knows. */
+    double widthOf(int page) const;
     SheetRoom room() const;
     /** The shown page at a point of the stage, or 0. */
     int pageAt(const StagePoint &at) const;
@@ -96,6 +106,7 @@ public:
     void setLayout(PageLayout layout);
     void setFit(PageFit fit);
     void shiftPairs();
+    void setRightToLeft(bool rightToLeft);
     /** Moves within a page that is larger than the stage first, and turns at its edge. */
     void press(ReaderKey key);
 
@@ -111,17 +122,24 @@ public:
     void releaseSwipe(double speed);
 
 private:
+    /** Where the reading of a page begins and where it ends. */
+    enum class Edge { Start, End };
+
     std::vector<Spread> spreads() const;
     double aspectOf(const Spread &spread) const;
     StageSize fitted(const Spread &spread) const;
     StageSize shownSize() const { return fitted(around().shown); }
-    void turnTo(const Spread &spread, bool forward, double across, double down);
+    double across(Edge edge) const { return (edge == Edge::End) != rightToLeft_ ? 1 : 0; }
+    /** A sheet that is no wider than the stage waits at its start, for the time when it is. */
+    void look(PageView view);
+    void turnTo(const Spread &spread, bool forward, Edge edge, double down);
     void openAt(int page);
     /** Where a shown page lies on the stage. */
     SheetPlace placeOf(int page) const;
     void turnBackTo(double down);
     void stepBy(double x, double y);
-    void nextColumn(double x, double down);
+    /** Moves a page that goes on in the column after this one, or before it, and tells whether it does. */
+    bool changeColumn(int step);
 
     int pageCount_ = 0;
     std::vector<PageSize> pageSizes_;
@@ -130,6 +148,7 @@ private:
     PageLayout layout_ = PageLayout::Automatic;
     PageFit fit_ = PageFit::Page;
     bool shifted_ = false;
+    bool rightToLeft_ = false;
     PageView view_;
     double swipe_ = 0;
     bool settles_ = false;

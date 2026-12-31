@@ -159,14 +159,15 @@ Item {
                 delegate: BookmarkSign {
                     readonly property var page: JSON.parse(model.json)
                     readonly property int inset: 12
-                    readonly property bool atLeft: slot.sheet.pages.length > 1 && page.left === 0
+                    readonly property bool atLeft: page.ribbonAtLeft === true
                     readonly property real from: Math.max(0, leaf.x + leaf.width * page.left / slot.sheet.width)
                     readonly property real to: Math.min(slot.width, leaf.x + leaf.width * (page.left + page.width) / slot.sheet.width)
 
                     objectName: "readerBookmark-" + page.page
                     x: atLeft ? from + inset : to - inset - width
                     y: Math.max(leaf.y, root.covered)
-                    visible: to - from >= width + 2 * inset
+                    // The software renderer draws a shape that is wholly clipped away.
+                    visible: to - from >= width + 2 * inset && Math.abs(slot.x) < root.width
                 }
             }
         }

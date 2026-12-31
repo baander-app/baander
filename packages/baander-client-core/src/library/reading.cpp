@@ -3,10 +3,12 @@
 #include "baander/client/admin/figures.h"
 #include "baander/client/base/text.h"
 #include "baander/client/library/media_facts.h"
+#include "baander/client/library/reader_view.h"
 
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -27,8 +29,8 @@ constexpr auto kReviewReasons = std::to_array<Sentences>({
     {"no_issue_in_name", "No issue in the file name"},
     {"damaged", "File is damaged or too large"},
     {"encrypted", "File is protected by a password"},
-    {"unsupported", "This server cannot open PDF files"},
-    {"incomplete", "Cover or text could not be read"},
+    {"unsupported", "This server cannot open files of this kind"},
+    {"incomplete", "Some of the file could not be read"},
 });
 
 template<std::size_t Count>
@@ -107,23 +109,51 @@ bool isDate(const std::string &text)
 struct DesignationField
 {
     const char *name;
+    const char *label;
+    /** How a value is written, where the label does not say it. */
+    const char *example = "";
     /** Whether a text that is not empty is a value of the field. */
     bool (*takes)(const std::string &text);
     const char *problem;
+    bool isNumber = false;
 };
 
-constexpr auto kFields = std::to_array<DesignationField>({
-    {"date", isDate, "Write the day as 2026-12-17, or the month as 2026-12."},
-    {"week", [](const std::string &text) { return wholeNumber(text).value_or(0) >= 1 && wholeNumber(text).value_or(0) <= 53; },
-     "A week is a number from 1 to 53."},
-    {"number", [](const std::string &text) { return wholeNumber(text).has_value(); }, "Write the number in digits."},
-    {"year", [](const std::string &text) { return text.size() == 4 && wholeNumber(text); }, "Write the year in four digits."},
-});
+constexpr DesignationField kDate{
+    .name = "date", .label = "Date", .example = "2026-12-17", .takes = isDate, .problem = "Write the day as 2026-12-17, or the month as 2026-12.",
+};
+constexpr DesignationField kWeek{
+    .name = "week", .label = "Week",
+    .takes = [](const std::string &text) { return wholeNumber(text).value_or(0) >= 1 && wholeNumber(text).value_or(0) <= 53; },
+    .problem = "A week is a number from 1 to 53.", .isNumber = true,
+};
+constexpr DesignationField kNumber{
+    .name = "number", .label = "Number", .takes = [](const std::string &text) { return wholeNumber(text).has_value(); },
+    .problem = "Write the number in digits.", .isNumber = true,
+};
+constexpr DesignationField kYear{
+    .name = "year", .label = "Year", .takes = [](const std::string &text) { return text.size() == 4 && wholeNumber(text); },
+    .problem = "Write the year in four digits.", .isNumber = true,
+};
+/** The server refuses a longer one. */
+constexpr std::size_t kLongestName = 500;
+constexpr DesignationField kName{
+    .name = "name", .label = "Name", .takes = [](const std::string &text) { return characterCount(text) <= kLongestName; },
+    .problem = "A name has at most 500 characters.",
+};
+
+constexpr auto kMagazineFields = std::to_array({kDate, kWeek, kNumber, kYear});
+constexpr auto kComicFields = std::to_array({kName, kNumber, kYear, kDate});
+
+/** In the order of the form. */
+std::span<const DesignationField> fieldsOf(IssueKind kind)
+{
+    return kind == IssueKind::Comic ? std::span(kComicFields) : std::span(kMagazineFields);
+}
 
 Json valueOf(const DesignationField &field, const std::string &text)
 {
     if (text.empty()) return {};
-    return std::string_view(field.name) == "date" ? Json(text) : Json(wholeNumber(text));
+    return field.isNumber ? Json(wholeNumber(text)) : Json(text);
 }
 
 } // namespace
@@ -141,7 +171,8 @@ bool mayComeBack(std::string_view state)
 void describeIssue(Json &issue, const DateWords &words)
 {
     const std::string title = issue["publication"]["title"].string();
-    const IssueLabel label = issueLabel(title, readDesignation(issue["designation"]), words);
+    const IssueKind kind = issueKindOf(issue["kind"].string());
+    const IssueLabel label = issueLabel(title, kind, readDesignation(issue["designation"]), words);
     const Json &reading = issue["reading"];
     const bool isRead = !reading["readAt"].isNull();
     const std::string progress = progressText(reading, issue["pageCount"]);
@@ -153,12 +184,14 @@ void describeIssue(Json &issue, const DateWords &words)
     const std::string line = label.name == title ? std::string() : label.name;
     issue.set("issueLine", line);
     issue.set("designationLine", dotted({line, label.caption}));
+    issue.set("storyLine", kind == IssueKind::Comic ? issue["designationLine"] : Json(line));
     issue.set("problemText", issueProblem(issue["state"].string()));
     issue.set("isRead", isRead);
     issue.set("progressText", progress);
     issue.set("openText", progress.empty() ? "Open" : "Continue");
     issue.set("factsLine", dotted({label.caption, pagesText(issue["pageCount"]), progress}));
     issue.set("readMarks", std::move(marks));
+    if (const auto type = issue["fileType"].maybeString()) issue.set("fileName", issueFileName(issue["fullName"].string(), *type));
     describeCopies(issue);
 }
 
@@ -175,6 +208,7 @@ void describePublication(Json &publication, const DateWords &words)
     publication.set("unreadText", issues > 1 && unread > 0 ? unreadText : std::string());
     publication.set("isRead", !latest.isNull() && unread == 0);
     publication.set("newestLine", latest["issueLine"].string());
+    publication.set("kind", nameOf(issueKindOf(latest["kind"].string())));
     publication.set("readAll", readAll(unread, publication["startedCount"].integer()));
     // A love that was changed here comes as `favorite` alone, as for a song or a movie.
     const bool isLoved = publication["favorite"].boolean(publication["loved"].boolean());
@@ -210,12 +244,14 @@ Json::Array issuesByYear(const Json::Array &issues, bool oldestFirst)
     return years;
 }
 
-Json designationForm(const Json &stored, const Json &entered)
+Json designationForm(IssueKind kind, const Json &stored, const Json &entered)
 {
+    Json inputs = Json::array();
     Json fields = Json::object();
     Json problems = Json::object();
     Json changes = Json::object();
-    for (const DesignationField &field : kFields) {
+    for (const DesignationField &field : fieldsOf(kind)) {
+        inputs.append(Json::object({{"name", field.name}, {"label", field.label}, {"example", field.example}}));
         const std::string before = asText(stored[field.name]);
         const std::string text = entered.contains(field.name) ? std::string(trimmed(entered[field.name].string())) : before;
         fields.set(field.name, text);
@@ -223,15 +259,40 @@ Json designationForm(const Json &stored, const Json &entered)
         else if (text != before) changes.set(field.name, valueOf(field, text));
     }
     const bool ready = problems.empty() && !changes.empty();
-    return Json::object({{"fields", std::move(fields)}, {"problems", std::move(problems)}, {"changes", std::move(changes)}, {"ready", ready}});
+    return Json::object({
+        {"inputs", std::move(inputs)}, {"fields", std::move(fields)}, {"problems", std::move(problems)}, {"changes", std::move(changes)}, {"ready", ready}});
 }
 
-std::expected<Json, Failure> designationChanges(const Json &stored, const Json &entered)
+std::expected<Json, Failure> designationChanges(IssueKind kind, const Json &stored, const Json &entered)
 {
-    const Json form = designationForm(stored, entered);
-    for (const DesignationField &field : kFields) {
+    const Json form = designationForm(kind, stored, entered);
+    for (const DesignationField &field : fieldsOf(kind)) {
         if (const auto problem = form["problems"][field.name].maybeString()) return refused("invalid_designation", *problem);
     }
+    return form["changes"];
+}
+
+Json titleForm(const Json &stored, const Json &entered)
+{
+    const std::string title = entered.contains("title") ? std::string(trimmed(entered["title"].string())) : stored["title"].string();
+    const ReadingDirection direction = readingDirectionOf(entered["direction"].string()).value_or(directionOf(stored));
+    Json changes = Json::object();
+    if (title != stored["title"].string()) changes.set("title", title);
+    if (direction != directionOf(stored)) changes.set("rightToLeft", direction == ReadingDirection::RightToLeft);
+    const bool ready = !title.empty() && !changes.empty();
+    return Json::object({
+        {"fields", Json::object({{"title", title}, {"direction", nameOf(direction)}})},
+        {"directionChoices", directionChoices()},
+        {"changes", std::move(changes)},
+        {"ready", ready},
+    });
+}
+
+std::expected<Json, Failure> titleChanges(const Json &stored, const Json &entered)
+{
+    const Json form = titleForm(stored, entered);
+    if (form["fields"]["title"].string().empty()) return refused("title_missing", "Enter a title.");
+    if (form["changes"].empty()) return refused("nothing_changed", "Nothing was changed.");
     return form["changes"];
 }
 

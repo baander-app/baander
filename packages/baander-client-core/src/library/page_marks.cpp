@@ -16,6 +16,7 @@ namespace baander::client {
 namespace {
 
 constexpr const char *kNoMarks = "No bookmarks yet. Press Bookmark while you read a page, or select words to highlight them.";
+constexpr const char *kNoBookmarks = "No bookmarks yet. Press Bookmark while you read a page.";
 constexpr const char *kLongNote = "A note has at most 2,000 characters.";
 constexpr const char *kNoteNotSaved = "The note could not be saved. Try again.";
 constexpr const char *kNotHighlighted = "The passage could not be highlighted. Try again.";
@@ -112,6 +113,11 @@ void describeListedMark(Json &mark, const DateWords &words)
 std::string noMarksText(std::string_view words)
 {
     return trimmed(words).empty() ? kNoMarks : "No bookmark or highlight has these words.";
+}
+
+std::string noMarksText(IssueKind kind)
+{
+    return kind == IssueKind::Comic ? kNoBookmarks : kNoMarks;
 }
 
 PageMarks::PageMarks(Loop &loop, ApiClient &api, LiveUpdates &live, OwnChanges &changes, std::string issueId)
@@ -467,7 +473,7 @@ const ShownHighlight *PageMarks::highlight(std::string_view which) const
     return shown == onPage.end() ? nullptr : &*shown;
 }
 
-Json PageMarks::state(const Spread &shown, int pageCount) const
+Json PageMarks::state(const Spread &shown, int pageCount, const std::string &none) const
 {
     ResourceState state;
     state.loading = !loaded_ && !failure_;
@@ -478,7 +484,7 @@ Json PageMarks::state(const Spread &shown, int pageCount) const
         row.set("shown", std::ranges::contains(shown, intOf(row["openPage"])));
     }
     state.total = static_cast<std::int64_t>(state.rows.size());
-    state.value = Json::object({{"message", loaded_ && state.rows.empty() ? kNoMarks : ""}});
+    state.value = Json::object({{"message", loaded_ && state.rows.empty() ? none : std::string()}});
     return toJson(state);
 }
 

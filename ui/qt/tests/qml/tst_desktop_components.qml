@@ -286,6 +286,26 @@ TestCase {
         compare(slider.control.value, 70)
     }
 
+    function test_a_mirrored_slider_begins_at_the_right() {
+        const slider = create(sliderComponent, { from: 1, to: 11, value: 3, mirrored: true })
+        const control = slider.control, fill = control.background.children[0]
+        compare(fill.width, control.background.width * 0.2)
+        compare(fill.x + fill.width, control.background.width)
+        verify(control.handle.x > control.width / 2)
+        slider.committed.connect(value => slider.value = value)
+        control.forceActiveFocus()
+        pressKey(Qt.Key_Left)
+        compare(slider.value, 4)
+        pressKey(Qt.Key_Right)
+        compare(slider.value, 3)
+        mouseClick(control, 2, control.height / 2)
+        compare(slider.value, 11)
+        verify(control.handle.x < control.width / 2)
+
+        const usual = create(sliderComponent, { from: 1, to: 11, value: 3 })
+        compare(usual.control.background.children[0].x, 0)
+    }
+
     function test_tabs_select_and_emit() {
         const tabs = create(tabsComponent, {
             model: [

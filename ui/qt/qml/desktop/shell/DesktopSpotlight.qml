@@ -5,8 +5,8 @@ import Baander.Desktop.Components
 import Baander.Desktop.Screens
 
 /**
- * Quick search over artists, albums and songs, and over podcasts, audiobooks, magazines and newspapers for a member who has
- * some. An artist or album opens in the context panel; a song plays with the other playable results as the queue; all else
+ * Quick search over artists, albums and songs, and over podcasts, audiobooks, magazines, newspapers and comics for a member who
+ * has some. An artist or album opens in the context panel; a song plays with the other playable results as the queue; all else
  * opens its page.
  */
 DesktopPopup {
@@ -14,7 +14,7 @@ DesktopPopup {
     accessibleName: "Search"
     property var client: null
     property var controller: null
-    /** Whether the member has a library of magazines or newspapers. */
+    /** Whether the member has a library of magazines, newspapers or comics. */
     property bool offersReading: false
     /** Whether the member has a library of podcasts. */
     property bool offersPodcasts: false
@@ -105,7 +105,7 @@ DesktopPopup {
     }
 
     function metaOf(kind, item) {
-        if (kind === "issue") return item.issueLine;
+        if (kind === "issue") return item.storyLine;
         if (kind === "book") return item.authorsText;
         if (kind === "show") return "Show";
         if (kind === "episode") return item.show.title;
@@ -221,7 +221,7 @@ DesktopPopup {
                 objectName: "desktopSpotlightInput"
                 width: parent.width
                 leadingIconName: "search"
-                placeholderText: ["Search albums", "artists", "songs"].concat(root.offersPodcasts ? ["podcasts"] : [], root.offersAudiobooks ? ["audiobooks"] : [], root.offersReading ? ["magazines"] : []).join(", ") + "…"
+                placeholderText: ["Search albums", "artists", "songs"].concat(root.offersPodcasts ? ["podcasts"] : [], root.offersAudiobooks ? ["audiobooks"] : [], root.offersReading ? ["magazines", "comics"] : []).join(", ") + "…"
                 onAccepted: root.choose(list.currentIndex)
             }
 

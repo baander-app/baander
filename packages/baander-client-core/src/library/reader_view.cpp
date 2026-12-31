@@ -40,6 +40,10 @@ constexpr auto kOrders = std::to_array<Choice<bool>>({
     {false, "newest", "Newest first"},
     {true, "oldest", "Oldest first"},
 });
+constexpr auto kDirections = std::to_array<Choice<ReadingDirection>>({
+    {ReadingDirection::LeftToRight, "leftToRight", "Left to right"},
+    {ReadingDirection::RightToLeft, "rightToLeft", "Right to left"},
+});
 constexpr auto kTabs = std::to_array<Choice<ReaderTab>>({
     {ReaderTab::Pages, "pages", "Pages"},
     {ReaderTab::Bookmarks, "bookmarks", "Bookmarks"},
@@ -74,12 +78,22 @@ std::optional<IssueView> withChanges(IssueView view, const Json &given)
 {
     if (!given["unread"].isNull() && !given["unread"].isBool()) return std::nullopt;
     view.onlyUnread = given["unread"].boolean(view.onlyUnread);
-    return take(view.oldestFirst, kOrders, given["order"]) ? std::optional(view) : std::nullopt;
+    bool &order = issueKindOf(given["kind"].string()) == IssueKind::Comic ? view.oldestComicsFirst : view.oldestFirst;
+    return take(order, kOrders, given["order"]) ? std::optional(view) : std::nullopt;
 }
 
+/** What is stored of it. */
 Json toJson(const IssueView &view)
 {
-    return Json::object({{"order", nameOf(kOrders, view.oldestFirst)}, {"unread", view.onlyUnread}});
+    return Json::object({
+        {"order", nameOf(kOrders, view.oldestFirst)}, {"comicOrder", nameOf(kOrders, view.oldestComicsFirst)}, {"unread", view.onlyUnread}});
+}
+
+IssueView storedIssueView(const Json &kept)
+{
+    const Json comics = Json::object({{"kind", nameOf(IssueKind::Comic)}, {"order", kept["comicOrder"]}});
+    const IssueView view = withChanges(IssueView(), kept).value_or(IssueView());
+    return withChanges(view, comics).value_or(view);
 }
 
 Json entries(const auto &choices)
@@ -114,14 +128,41 @@ const Json &readerViewChoices()
 
 const Json &readerViewHeadings()
 {
-    static const Json headings = Json::object({{"layout", "Pages"}, {"fit", "Size"}, {"paper", "Paper"}});
+    static const Json headings = Json::object({{"layout", "Pages"}, {"direction", "Reading direction of this title"}, {"fit", "Size"}, {"paper", "Paper"}});
     return headings;
 }
 
-Json describedIssueView(const IssueView &view)
+const char *nameOf(ReadingDirection direction)
+{
+    return nameOf(kDirections, direction);
+}
+
+std::optional<ReadingDirection> readingDirectionOf(std::string_view name)
+{
+    const auto choice = std::ranges::find_if(kDirections, [name](const Choice<ReadingDirection> &one) { return one.name == name; });
+    return choice == kDirections.end() ? std::nullopt : std::optional(choice->value);
+}
+
+ReadingDirection directionOf(const Json &publication)
+{
+    return publication["rightToLeft"].boolean() ? ReadingDirection::RightToLeft : ReadingDirection::LeftToRight;
+}
+
+const Json &directionChoices()
+{
+    static const Json choices = entries(kDirections);
+    return choices;
+}
+
+Json describedIssueView(const IssueView &view, IssueKind kind)
 {
     static const Json choices = entries(kOrders);
-    return toJson(view).set("orderChoices", choices).set("unreadLabel", "Unread only");
+    return Json::object({
+        {"order", nameOf(kOrders, kind == IssueKind::Comic ? view.oldestComicsFirst : view.oldestFirst)},
+        {"unread", view.onlyUnread},
+        {"orderChoices", choices},
+        {"unreadLabel", "Unread only"},
+    });
 }
 
 void ReaderViews::follow()
@@ -132,18 +173,24 @@ void ReaderViews::follow()
     owner_ = std::move(present);
     view_ = {};
     issues_ = {};
+    directions_.clear();
     if (owner_->empty()) return;
     const auto stored = storage_.read(entryOf(*owner_));
     if (!stored) return log_.warning("The view of the reader could not be read: " + stored.error());
     const Json kept = *stored ? Json::parse(**stored).value_or(Json()) : Json();
     view_ = withChanges(view_, kept).value_or(view_);
-    issues_ = withChanges(issues_, kept["issues"]).value_or(issues_);
+    issues_ = storedIssueView(kept["issues"]);
+    for (const auto &[title, name] : kept["directions"].members()) {
+        if (const auto direction = readingDirectionOf(name.string())) directions_.insert_or_assign(title, *direction);
+    }
 }
 
 void ReaderViews::store()
 {
     if (!owner_->empty()) {
-        const Json kept = toJson(view_).set("issues", toJson(issues_));
+        Json directions = Json::object();
+        for (const auto &[title, direction] : directions_) directions.set(title, nameOf(direction));
+        const Json kept = toJson(view_).set("issues", toJson(issues_)).set("directions", std::move(directions));
         if (const auto written = storage_.write(entryOf(*owner_), kept.dump()); !written) {
             log_.warning("The view of the reader could not be saved: " + written.error());
         }
@@ -177,6 +224,22 @@ bool ReaderViews::chooseIssues(const Json &given)
     if (!view) return false;
     if (std::exchange(issues_, *view) != *view) store();
     return true;
+}
+
+ReadingDirection ReaderViews::directionIn(const std::string &publicationId, ReadingDirection own)
+{
+    follow();
+    const auto chosen = directions_.find(publicationId);
+    return chosen == directions_.end() ? own : chosen->second;
+}
+
+void ReaderViews::chooseDirection(const std::string &publicationId, ReadingDirection own, ReadingDirection chosen)
+{
+    follow();
+    std::map<std::string, ReadingDirection> directions = directions_;
+    if (chosen == own) directions.erase(publicationId);
+    else directions.insert_or_assign(publicationId, chosen);
+    if (std::exchange(directions_, directions) != directions) store();
 }
 
 } // namespace baander::client

@@ -4,8 +4,8 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The movies, people, franchises, collections, music, podcasts, audiobooks, magazines and newspapers that match some
- * words. A song result plays with the other song results queued behind it.
+ * The movies, people, franchises, collections, music, podcasts, audiobooks, magazines, newspapers and comics that
+ * match some words. A song result plays with the other song results queued behind it.
  */
 FocusScope {
     id: root
@@ -61,7 +61,7 @@ FocusScope {
         movies: "Search movies, people, franchises, and your collections.",
         podcasts: "Search podcast shows and episodes by title or author.",
         audiobooks: "Search audiobooks by title, series, author or narrator.",
-        ebooks: "Search magazines and newspapers by title, and their issues by date, week or number."
+        ebooks: "Search magazines, newspapers and comics by title, and their issues by date, week, number or the name of a story."
     })[root.scope] || "Search your library."
     readonly property string fieldPlaceholder: ({ movies: "Search movies", podcasts: "Search podcasts", audiobooks: "Search audiobooks", ebooks: "Search titles and issues" })[root.scope] || "Search library"
 

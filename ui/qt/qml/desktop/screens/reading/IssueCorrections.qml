@@ -13,12 +13,12 @@ Item {
     /** Those of an issue, as a menu or a row of buttons offers them. */
     readonly property var choices: [
         { id: "correct", label: "Correct issue" },
-        { id: "rename", label: "Rename title" },
+        { id: "title", label: "Correct title" },
         { id: "move", label: "Move to another title" },
         { id: "join", label: "Join with another issue" }
     ]
 
-    /** `correct`, `rename`, `move`, `join` or `separate`. */
+    /** `correct`, `title`, `move`, `join` or `separate`. */
     property string kind: "correct"
     /** The issue as it was when the dialog opened. */
     property var issue: null
@@ -30,6 +30,7 @@ Item {
     /** What was entered, by the kind of correction. */
     property var designation: ({})
     property string titleText: ""
+    property string direction: ""
     property string searchText: ""
     /** The chosen title or issue, or `new` for a title that does not exist yet. */
     property string chosen: ""
@@ -41,16 +42,17 @@ Item {
     readonly property Item form: dialog.formItem
 
     /** The designation as the client core has checked it. */
-    readonly property var designationForm: {
-        let answer = null;
-        if (root.issue !== null && root.kind === "correct" && actions.client) {
-            checks.call("reading.designationForm", { designation: root.issue.designation, fields: root.designation }, reply => { answer = reply.value; });
-        }
-        return answer || { fields: {}, problems: {}, ready: false };
-    }
+    readonly property var designationForm: (root.issue !== null && root.kind === "correct" ? root.checked("reading.designationForm", {
+        kind: root.issue.kind, designation: root.issue.designation, fields: root.designation
+    }) : null) || { inputs: [], fields: {}, problems: {}, ready: false }
+    /** As text, because another model would make the fields anew while somebody types in one. */
+    readonly property string inputs: JSON.stringify(root.designationForm.inputs)
+    /** The same for the title. */
+    readonly property var titleForm: (root.issue !== null && root.kind === "title" ? root.checked("reading.titleForm", {
+        publication: root.issue.publication, title: root.titleText, direction: root.direction
+    }) : null) || { fields: {}, directionChoices: [], ready: false }
 
     readonly property string fullName: root.issue ? root.issue.fullName : ""
-    readonly property string oldTitle: root.issue ? root.issue.publication.title : ""
     readonly property string newTitle: root.searchText.trim()
 
     /** What the dialog says and does for each kind. */
@@ -59,10 +61,9 @@ Item {
             title: "Correct issue", save: "Save", ready: root.designationForm.ready,
             text: root.fullName + ". The issue is named and sorted by what you enter here."
         },
-        rename: {
-            title: "Rename title", save: "Rename",
-            ready: root.titleText.trim().length > 0 && root.titleText.trim() !== root.oldTitle,
-            text: "All issues of this title take the new name. The files keep theirs, and a scan does not change it back."
+        title: {
+            title: "Correct title", save: "Save", ready: root.titleForm.ready,
+            text: "The title and the direction count for all its issues. The files keep their names, and a scan does not change this back."
         },
         move: {
             title: "Move to another title", save: "Move issue",
@@ -80,11 +81,19 @@ Item {
     })
     readonly property var shownWords: root.words[root.kind]
 
+    /** What the client core says to an entered form, which it does at once. */
+    function checked(name, parameters) {
+        let answer = null;
+        if (checks.client) checks.call(name, parameters, reply => { answer = reply.value; });
+        return answer;
+    }
+
     function start(kind, issue, copy) {
         root.issue = issue;
         root.copy = copy || null;
         root.designation = {};
         root.titleText = issue.publication.title;
+        root.direction = "";
         root.searchText = "";
         root.chosen = "";
         root.refusal = "";
@@ -95,8 +104,10 @@ Item {
     function save() {
         const issueId = root.issue.publicId;
         const requests = {
-            correct: ["reading.correctIssue", { issueId: issueId, designation: root.issue.designation, fields: root.designation }],
-            rename: ["reading.renamePublication", { publicationId: root.issue.publication.publicId, title: root.titleText }],
+            correct: ["reading.correctIssue", { issueId: issueId, kind: root.issue.kind, designation: root.issue.designation, fields: root.designation }],
+            title: ["reading.renamePublication", {
+                publicationId: root.issue.publication.publicId, publication: root.issue.publication, title: root.titleText, direction: root.direction
+            }],
             move: ["reading.moveIssue", root.chosen === "new" ? { issueId: issueId, newPublicationTitle: root.newTitle }
                 : { issueId: issueId, publication: root.chosen }],
             join: ["reading.joinIssue", { issueId: issueId, issue: root.chosen }],
@@ -125,7 +136,7 @@ Item {
         ready: root.shownWords.ready
         saving: root.saving
         refusal: root.refusal
-        form: ({ correct: designationFields, rename: titleField, move: titleChoice, join: issueChoice, separate: copyPath })[root.kind]
+        form: ({ correct: designationFields, title: titleFields, move: titleChoice, join: issueChoice, separate: copyPath })[root.kind]
         onSaveRequested: root.save()
         onCancelRequested: dialog.close()
     }
@@ -138,26 +149,21 @@ Item {
             readonly property alias fields: fields
             spacing: 16
 
-            Grid {
+            Flow {
                 width: parent.width
-                columns: 2
                 spacing: 16
 
                 Repeater {
                     id: fields
-                    model: [
-                        { name: "date", label: "Date", placeholder: "2026-12-17" },
-                        { name: "week", label: "Week", placeholder: "" },
-                        { name: "number", label: "Number", placeholder: "" },
-                        { name: "year", label: "Year", placeholder: "" }
-                    ]
+                    model: JSON.parse(root.inputs)
                     delegate: DesktopTextField {
                         id: designationField
                         required property var modelData
                         objectName: "issueDesignation-" + modelData.name
-                        width: (designationColumn.width - 16) / 2
+                        // The name of a story is longer than a number.
+                        width: modelData.name === "name" ? designationColumn.width : (designationColumn.width - 16) / 2
                         label: modelData.label
-                        placeholderText: modelData.placeholder
+                        placeholderText: modelData.example
                         errorText: root.designationForm.problems[modelData.name] || ""
                         enabled: !root.saving
 
@@ -184,14 +190,59 @@ Item {
     }
 
     Component {
-        id: titleField
+        id: titleFields
 
-        DesktopTextField {
-            objectName: "issueCorrectionTitle"
-            label: "Title"
-            enabled: !root.saving
-            Component.onCompleted: text = root.titleText
-            onTextChanged: root.titleText = text
+        Column {
+            id: titleFieldsColumn
+            readonly property alias titleField: titleField
+            readonly property alias directions: directions
+            spacing: 16
+
+            DesktopTextField {
+                id: titleField
+                objectName: "issueCorrectionTitle"
+                width: parent.width
+                label: "Title"
+                enabled: !root.saving
+                Component.onCompleted: text = root.titleText
+                onTextChanged: root.titleText = text
+            }
+
+            Column {
+                width: parent.width
+                spacing: 4
+
+                DesktopText {
+                    text: "Reading direction"
+                    typeRole: DesktopTheme.text.label
+                    color: DesktopTheme.color.mutedForeground
+                }
+
+                Column {
+                    width: parent.width
+                    spacing: 2
+
+                    ArrowGroup {}
+
+                    Repeater {
+                        id: directions
+                        model: DesktopRowModel {
+                            items: root.titleForm.directionChoices
+                            keyField: "value"
+                        }
+                        delegate: CorrectionChoice {
+                            readonly property var direction: JSON.parse(model.json)
+                            objectName: "issueCorrectionDirection-" + direction.value
+                            width: titleFieldsColumn.width
+                            group: "Reading direction"
+                            title: direction.label
+                            selected: root.titleForm.fields.direction === direction.value
+                            enabled: !root.saving
+                            onClicked: root.direction = direction.value
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -300,7 +351,7 @@ Item {
                 id: othersRead
                 client: root.client
                 name: "reading.issues"
-                parameters: ({ publicationId: root.issue.publication.publicId, except: root.issue.publicId, dates: SystemDates.words })
+                parameters: ({ publicationId: root.issue.publication.publicId, except: root.issue.publicId, kind: root.issue.kind, dates: SystemDates.words })
             }
 
             DesktopScrollArea {
@@ -332,10 +383,14 @@ Item {
             }
 
             DesktopErrorText {
+                objectName: "issueCorrectionMessage"
                 width: parent.width
                 failed: othersRead.errorMessage.length > 0
                 text: othersRead.loading ? "Loading issues…" : othersRead.errorMessage
-                    || (othersRead.rows.length === 0 ? "This title has no other issue. Move the other issue to this title first." : "")
+                    || (othersRead.rows.length > 0 ? "" : othersRead.total <= 1
+                        ? "This title has no other issue. Move the other issue to this title first."
+                        : "A comic and a magazine cannot be one issue, and " + (othersRead.pages > 1 ? "this page" : "this title")
+                            + " has no " + (othersRead.pages > 1 ? "" : "other ") + "issue of the same kind.")
             }
 
             DesktopButton {

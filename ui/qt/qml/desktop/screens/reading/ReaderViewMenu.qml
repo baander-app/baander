@@ -1,9 +1,10 @@
 import QtQuick
+import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The button "View" with its menu: how the pages stand, how large they are and on which paper. The client core has the
- * choices with their words. In a narrow window the menu also has what the toolbar has no room for.
+ * The button "View" with its menu: how the pages stand, how large they are and on which paper, and for some titles the
+ * direction that they are read in. The client core has the choices with their words. In a narrow window the menu also has what the toolbar has no room for.
  */
 Item {
     id: root
@@ -21,6 +22,7 @@ Item {
     readonly property var headings: root.reader.viewHeadings || ({ layout: "", fit: "", paper: "" })
 
     signal viewChosen(var view)
+    signal directionChosen(string direction)
     signal shiftRequested()
     signal downloadRequested()
     signal fullScreenRequested()
@@ -33,9 +35,9 @@ Item {
     /** As text, because the reader reports more than the menu shows, and another model would begin the open menu anew. */
     readonly property string entries: JSON.stringify(root.group("layout")
         .concat([{ id: "shift", label: "Shift pairs", group: root.headings.layout, checked: root.reader.shifted === true, enabled: root.reader.twoPages === true }])
-        .concat(root.group("fit"), root.group("paper"))
+        .concat(root.choices.direction ? root.group("direction") : [], root.group("fit"), root.group("paper"))
         .concat(root.narrow ? [{ separator: true }] : [])
-        .concat(root.narrow && root.canDownload ? [{ id: "download", label: root.downloading ? "Downloading the PDF…" : "Download the PDF", enabled: !root.downloading }] : [])
+        .concat(root.narrow && root.canDownload ? [{ id: "download", label: root.downloading ? "Downloading the file…" : "Download the file", enabled: !root.downloading }] : [])
         .concat(root.narrow ? [{ id: "fullScreen", label: root.fillsWindow ? "Leave full screen" : "Full screen", shortcut: "F" }] : []))
 
     /** The entries of a choice below its heading. */
@@ -63,10 +65,13 @@ Item {
         id: menu
         objectName: "readerViewMenu"
         accessibleName: "View"
+        // The heading over the direction is longer than those of the other menus.
+        baseWidth: DesktopTheme.scaled(root.choices.direction ? 300 : 220)
         model: JSON.parse(root.entries)
         onTriggered: id => {
             const [kind, value] = id.split(":");
-            if (value !== undefined) root.viewChosen({ [kind]: value });
+            if (kind === "direction") root.directionChosen(value);
+            else if (value !== undefined) root.viewChosen({ [kind]: value });
             else if (kind === "shift") root.shiftRequested();
             else if (kind === "download") root.downloadRequested();
             else root.fullScreenRequested();

@@ -4,7 +4,7 @@ import Baander.DesktopTheme
 import Baander.Desktop.Components
 
 /**
- * The start page of magazines and newspapers: the issues that the member has begun, and the titles. With words in the
+ * The start page of magazines, newspapers and comics: the issues that the member has begun, and the titles. With words in the
  * route it shows the pages that have them instead, so that Back returns to them from the reader.
  */
 FocusScope {
@@ -196,7 +196,7 @@ FocusScope {
                     loading: titlesRead.loading
                     errorMessage: titlesRead.errorMessage
                     empty: titlesRead.empty
-                    emptyTitle: "No magazines or newspapers yet"
+                    emptyTitle: "No magazines, newspapers or comics yet"
                     emptyDescription: "They appear here after a library scan."
                     loadingText: "Loading titles…"
                     onRetryRequested: titlesRead.retry()

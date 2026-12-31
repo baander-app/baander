@@ -1,7 +1,7 @@
 import QtQuick
 import Baander.Desktop.Components
 
-/** The files of magazines and newspapers that an administrator should look at, with the corrections of their issues. */
+/** The files of magazines, newspapers and comics that an administrator should look at, with the corrections of their issues. */
 ReviewSection {
     id: root
     property var client: null
@@ -12,11 +12,11 @@ ReviewSection {
     read: reviewsRead
     subject: "reading"
     title: "Reading reviews"
-    emptyText: "No magazine or newspaper needs review."
+    emptyText: "No magazine, newspaper or comic needs review."
     entries: reviewsRead.rows.map(review => ({
         // A copy can have two reasons, and its issue several copies.
         key: review.copy.publicId + ":" + review.reason,
-        lines: [review.issue.publication.title, review.issue.issueLine],
+        lines: [review.issue.publication.title, review.issue.storyLine],
         path: review.copy.path, reasonText: review.reasonText, choices: corrections.choices, review: review
     }))
     onCorrectionRequested: (id, review) => corrections.start(id, review.issue)

@@ -533,7 +533,7 @@ FocusScope {
                         { label: "Audiobook", value: "audiobook" },
                         { label: "Movie", value: "movie" },
                         { label: "TV Show", value: "tv_show" },
-                        { label: "Magazines and Newspapers", value: "publication" }
+                        { label: "Magazines, newspapers and comics", value: "publication" }
                     ]
                     value: root.createType
                     onOptionSelected: function(optionValue) { root.createType = optionValue }

@@ -78,14 +78,18 @@ bool sameRow(const QRectF &a, const QRectF &b)
     return a.top() < b.bottom() && b.top() < a.bottom();
 }
 
-/** The first or the last stop of `scope` by its place, leaving out a stop in another, as a button in a row. */
+/**
+ * The first or the last stop of `scope` by its place, leaving out a stop in another, as a button in a row. The first one of
+ * a view or a positioner that runs from right to left stands at the right.
+ */
 QQuickItem *edgeOf(const QQuickItem *scope, const QList<QQuickItem *> &stops, bool last)
 {
+    const bool mirrored = scope->property("effectiveLayoutDirection").value<Qt::LayoutDirection>() == Qt::RightToLeft;
     QQuickItem *edge = nullptr;
     QPointF place;
     for (QQuickItem *stop : stops) {
         const QPointF here = stop->mapToItem(scope, QPointF());
-        const bool before = here.y() < place.y() || (here.y() == place.y() && here.x() < place.x());
+        const bool before = here.y() < place.y() || (here.y() == place.y() && (mirrored ? here.x() > place.x() : here.x() < place.x()));
         if (edge && (edge->isAncestorOf(stop) || before == last)) continue;
         edge = stop;
         place = here;
