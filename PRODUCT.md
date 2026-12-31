@@ -84,9 +84,11 @@ found; catalog work may still be running.
 - **Pre-release.** The developer uses Bånder daily on their own instance. There are no
   production deployments.
 - **Music and movies** are the main workflows. TV and disc backups are newer and less
-  complete. EPUB books and concerts do not work yet.
+  complete. Concerts do not work yet.
 - **Magazines and newspapers** in PDF files and **comics** in CBZ, CBR, CB7 and CBT files are
   read in the web app, the desktop app and the Android app on phones and tablets.
+- **EPUB books** without copy protection are read in the web app, in the design of their
+  publisher. The desktop app and the Android app do not show them yet.
 - **Audiobooks** play in the web app, the desktop app and the Android app on phones and
   tablets, with chapters, speed and a sleep timer.
 - **Podcasts** play from episodes on the disk, in the same apps. Bånder does not subscribe

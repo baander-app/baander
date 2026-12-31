@@ -100,6 +100,16 @@ the pages of magazines, scanned pages included. An issue opens at the page where
 stopped, on whichever device you go on. The [reading guide](docs-book/part-1-operator-guide/media/reading.md) lists the file
 names it understands.
 
+### Read books
+
+Give a library a folder of EPUB books without copy protection. The web app shows them in
+the design of their publisher, page by page or scrolling, with the text as large as you
+like. Your place, bookmarks, highlights and notes stay at their words when the size
+changes, and follow you to the next browser. Scripts in a book never run, and a book
+loads nothing from the internet. The desktop app and the Android app do not show books
+yet. The [guide to books](docs-book/part-1-operator-guide/media/books.md) explains where
+titles, authors and series come from.
+
 ### Listen to audiobooks
 
 Give a library a folder of audiobooks, one file each or many. Bånder finds out which files

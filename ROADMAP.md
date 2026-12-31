@@ -993,9 +993,9 @@ plays music, radio, films and series online. Open:
   and joins what the end of a line divides, so "2025-" and "2026" are found as neither.
   Repairing that needs another import of all files. libarchive does not read RAR archives
   in several parts, nor some old compression methods; such comics are listed as damaged.
-- **EPUB books.** The next kind of the reading library, with a plan of its own. The owner
-  decided on 2026-12-31 that a book keeps its publisher's design: each app shows it in a
-  browser view, which the desktop app has to bring along.
+- **EPUB books.** The web app reads them, in the design of their publisher. Open: the desktop
+  app and the Android app ([plan](docs/plans/2026-12-31-1655-feat-epub-books-plan.md), U5 and
+  U6), and a trial with a real phone, Safari and a screen reader.
 - **Website.** No picture shows the web app on a phone, and the page about the command
   line has code blocks only. The equalizer has no operator page. The menus, the search
   and the manual's navigation are unchecked in Safari, on a real phone and with a screen

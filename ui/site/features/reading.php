@@ -82,7 +82,7 @@ return [
         ],
     ],
     'limits' => [
-        'EPUB books do not work yet.',
+        'EPUB books open in the web app alone. The desktop app and the Android app do not show them yet.',
         'The words in comics are not searched.',
         'On the scanned pages of a magazine about one word in ten is missed, and words that stand on their side are not read.',
         'The TV mode of the desktop app has no reader, and neither has the Android app on a TV.',
