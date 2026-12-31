@@ -36,7 +36,8 @@ final class ReloadStreamCutSubscriberTest extends TestCase
 
         $timers = iterator_to_array(Timer::list());
         self::assertCount(1, $timers);
-        self::assertSame(4500, Timer::info($timers[0])['exec_msec'] ?? null, 'Swoole ends the worker after five to six seconds.');
+        // The time counts from the start of the timers, which can lie a moment back.
+        self::assertEqualsWithDelta(4500, Timer::info($timers[0])['exec_msec'] ?? null, 100, 'Swoole ends the worker after five to six seconds.');
         self::assertSame(0, $this->cuts);
         self::assertGreaterThan(0, $server->port);
     }
