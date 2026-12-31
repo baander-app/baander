@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { toast } from 'sonner'
 import type { GetSongIndexParams } from '@/shared/api-client/gen/endpoints'
 import { Toaster } from '@/shared/components/ui/sonner'
+import { noticesGone } from '../../../../../../tests/notices'
 
 // Mock shortcut display hook
 vi.mock('@/shared/hooks/use-shortcut-display', () => ({
@@ -91,17 +91,7 @@ describe('ArtistContextMenu', () => {
     love.getArtistLoveState.mockResolvedValue({ data: { 'artist-1': false } })
   })
 
-  afterEach(async () => {
-    // Sonner unmounts a dismissed toast from a 200 ms timer it never cancels; one still pending when
-    // jsdom releases window throws from React. The toast leaves the DOM only when that timer fires,
-    // and waitFor lets React render the dismissal that starts it, which act would hold back. A toast
-    // already leaving, as after a click on its action, goes first: dismissing it again while it is
-    // still mounted would start a second timer.
-    const gone = (selector: string) => waitFor(() => expect(document.querySelector(selector)).toBeNull())
-    await gone('[data-sonner-toast][data-removed="true"]')
-    toast.dismiss()
-    await gone('[data-sonner-toast]')
-  })
+  afterEach(noticesGone)
 
   const artist = {
     publicId: 'artist-1',

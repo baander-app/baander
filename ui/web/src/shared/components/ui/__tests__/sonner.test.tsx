@@ -1,10 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, expect, it } from 'vitest'
+import { noticesGone } from '../../../../../tests/notices'
 import { Toaster } from '../sonner'
 
-afterEach(() => {
-  toast.dismiss()
+afterEach(async () => {
+  await noticesGone()
   cleanup()
 })
 

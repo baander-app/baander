@@ -3,11 +3,12 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import MockAdapter from 'axios-mock-adapter'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { toast, Toaster } from 'sonner'
+import { Toaster } from 'sonner'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { usePlayerStore } from '@/features/player/stores/player-store'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import { OwnedQueryClient } from '@/shared/live/query-client'
+import { noticesGone } from '../../../../tests/notices'
 import { render } from '../../../../tests/test-utils'
 import type { IssueDetail, PageMark } from '../api/types'
 import type { PageWord } from '../components/reader/word-selection'
@@ -215,9 +216,8 @@ export function readerHarness() {
     usePlayerStore.setState({ isPlaying: true, setIsPlaying: harness.setIsPlaying })
   })
 
-  afterEach(() => {
-    // The notices outlive the page that they are shown on.
-    toast.dismiss()
+  afterEach(async () => {
+    await noticesGone()
     cleanup()
     harness.api.restore()
     harness.client.dispose()

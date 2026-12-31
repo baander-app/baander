@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { toast } from 'sonner'
 import { registerPlaybackIntentHandler, type PlaybackIntent } from '@/features/session/services/playback-execution'
 import { Toaster } from '@/shared/components/ui/sonner'
 import { useKeyboardShortcuts } from '@/shared/hooks/use-keyboard-shortcuts'
+import { noticesGone } from '../../../../../tests/notices'
 import { usePlayerStore, type Track } from '../../stores/player-store'
 import { useClearedQueueOffer } from '../use-cleared-queue-offer'
 
@@ -38,8 +38,8 @@ describe('clearing the queue', () => {
     render(<MemoryRouter><Page /></MemoryRouter>)
   })
 
-  afterEach(() => {
-    toast.dismiss()
+  afterEach(async () => {
+    await noticesGone()
     cleanup()
     unregister()
   })

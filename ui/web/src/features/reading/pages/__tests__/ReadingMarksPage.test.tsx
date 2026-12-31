@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { toast, Toaster } from 'sonner'
+import { Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
 import {
@@ -10,6 +10,7 @@ import {
   readingIssueHighlightAdd,
   readingMarkRemove,
 } from '@/shared/api-client/gen/endpoints'
+import { noticesGone } from '../../../../../tests/notices'
 import { aBookmark, aHighlight, anIssueOf, dayName, pageOf, refusedWith, renderAt } from '../../__tests__/fixtures'
 import type { MarkInIssue } from '../../api/types'
 import { ReadingMarksPage } from '../ReadingMarksPage'
@@ -30,8 +31,7 @@ function aMarkIn(date: string, page: number, note: string | null = null): MarkIn
   return { ...aBookmark(page, note), publicId: `${date}-${page}`, issue: anIssueOf(date) }
 }
 
-// The notices outlive the page that they are shown on.
-afterEach(() => { toast.dismiss() })
+afterEach(noticesGone)
 
 const openPage = (address = '/reading/bookmarks') => renderAt(address, [
   { path: '/reading/bookmarks', element: <><ReadingMarksPage /><Toaster /></> },

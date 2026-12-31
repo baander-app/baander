@@ -1,9 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { AxiosRequestConfig } from 'axios'
-import { toast, Toaster } from 'sonner'
+import { Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AXIOS_INSTANCE } from '@/shared/api-client/axios-instance'
+import { noticesGone } from '../../../../../tests/notices'
 import {
   anIssue,
   anIssueOf,
@@ -115,8 +116,7 @@ beforeEach(() => {
   HTMLElement.prototype.setPointerCapture = () => undefined
 })
 
-// The notices outlive the page that they are shown on.
-afterEach(() => { toast.dismiss() })
+afterEach(noticesGone)
 
 describe('the order of the issues', () => {
   it('turns round with the years, and begins at the first page', async () => {

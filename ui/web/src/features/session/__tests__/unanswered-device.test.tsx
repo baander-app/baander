@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { noticesGone } from '../../../../tests/notices'
 import { UnansweredDevice } from '../components/UnansweredDevice'
 import { Toaster } from '@/shared/components/ui/sonner'
 import { PLAYBACK_CONNECTION_KEY, PLAYBACK_SESSION_KEY, registerPlaybackCoordinator, type PlaybackConnection, type PlaybackSessionCoordinator } from '../services/playback-session-coordinator'
@@ -16,7 +17,11 @@ interface Case {
 }
 
 let unregister: (() => void) | undefined
-afterEach(() => { unregister?.(); unregister = undefined })
+afterEach(async () => {
+  await noticesGone()
+  unregister?.()
+  unregister = undefined
+})
 
 function show({ kitchen = {}, active = 'kitchen-tab', transfer = null, connection = {} }: Case = {}, override = vi.fn(async () => {})) {
   unregister = registerPlaybackCoordinator({ override } as unknown as PlaybackSessionCoordinator)
