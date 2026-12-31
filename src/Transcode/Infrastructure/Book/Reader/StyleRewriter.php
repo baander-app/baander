@@ -397,6 +397,11 @@ final class StyleRewriter
         $value = $name === 'src' ? $this->sources($first, $to) : $this->value($first, $to, $name, $size, $subject);
         $value = $value === null ? null : trim($value, ' ');
 
+        if ($value !== null && ($name === 'break-before' || $name === 'break-after') && preg_match('/^column\b/i', $value) === 1) {
+            // Firefox drops `column` here and keeps `page`, which the engine of the clients then carries out itself.
+            return $name . ':page' . substr($value, strlen('column')) . ';' . $name . ':' . $value . ';';
+        }
+
         // A custom property can be empty.
         return $value === null || ($value === '' && !$isCustom) ? '' : new StyleToken(StyleTokenKind::Ident, $name)->css() . ':' . $value . ';';
     }

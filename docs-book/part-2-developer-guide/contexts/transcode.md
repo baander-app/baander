@@ -316,7 +316,7 @@ A prepared book is a folder with `<number>.xhtml` for each section, `s/<number>.
 | `font-size` and `line-height` in `px`, `pt` and other absolute units, and named sizes | `rem`, with 16 pixels to one |
 | The font size of `html` or `:root` | Left out, because the client sets it; `rem` and what `body` measures against the root are multiplied by it |
 | `vw`, `vh`, `vmin`, `vmax` and their variants | Multiples of `--book-width` and `--book-height`, one percent of the page's width and height, which the client sets |
-| Page breaks | Column breaks |
+| Page breaks | Column breaks. A forced one is written twice, `page` and then `column`: Firefox does not know `column` for `break-before` and `break-after` and keeps `page`, which the engine of the clients carries out itself, while other browsers take the last value |
 | Properties with the prefix `-epub-` | Their standard names |
 
 Styles of drawings keep their lengths, since a drawing grows as a whole.

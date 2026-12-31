@@ -96,9 +96,13 @@ final class StyleRewriterTest extends TestCase
             'p{width:50vw;height:calc(100vh - 2em);margin:1vmin 2dvw}',
             'p{width:calc(50 * var(--book-width));height:calc(calc(100 * var(--book-height)) - 2em);margin:calc(1 * min(var(--book-width), var(--book-height))) calc(2 * var(--book-width));}',
         ];
-        yield 'breaks' => [
-            'p{page-break-before:always;page-break-after:avoid;page-break-inside:avoid;break-before:recto!important;break-after:avoid-page}',
-            'p{break-before:column;break-after:avoid;break-inside:avoid;break-before:column!important;break-after:avoid-column;}',
+        yield 'forced breaks, twice because Firefox knows only the first value' => [
+            'p{page-break-before:always;break-after:page;break-before:recto!important;break-after:column}',
+            'p{break-before:page;break-before:column;break-after:page;break-after:column;break-before:page!important;break-before:column!important;break-after:page;break-after:column;}',
+        ];
+        yield 'breaks to avoid' => [
+            'p{page-break-after:avoid;page-break-inside:avoid;break-after:avoid-page;break-before:auto}',
+            'p{break-after:avoid;break-inside:avoid;break-after:avoid-column;break-before:auto;}',
         ];
         yield 'names of EPUB' => [
             'p{-epub-hyphens:auto;-epub-writing-mode:vertical-rl;-epub-text-combine:horizontal;-epub-text-orientation:sideways-right;-epub-text-transform:-epub-fullwidth;-epub-text-emphasis-style:dot}',
