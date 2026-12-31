@@ -27,6 +27,9 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     /** A running batch whose lease ran out belongs to a worker that died. */
     private const string CLAIMABLE = "(state = 'pending' OR (state = 'running' AND lease_expires_at <= clock_timestamp()))";
 
+    /** The claims that may be lost in a row. Each lost one stops the media worker, and with it whatever others play. */
+    private const int MAX_LOST_CLAIMS = 3;
+
     private const string OWNED = 'batch_key = :key AND claim_token = :token AND lease_expires_at > clock_timestamp()';
 
     /**
@@ -117,11 +120,14 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     #[\Override]
     public function claim(string $key, MediaWorkerIdentity $worker): ?PagePictureClaim
     {
+        if ($this->giveUp($key)) {
+            return null;
+        }
         $token = bin2hex(random_bytes(32));
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
                 UPDATE page_picture_batches
-                SET state = 'running', generation = generation + 1, claim_token = :claim_token,
+                SET state = 'running', generation = generation + 1, lost_claims = lost_claims + (state = 'running')::integer, claim_token = :claim_token,
                     lease_expires_at = clock_timestamp() + :lease * interval '1 second', updated_at = clock_timestamp(),
                     worker_namespace = :worker_namespace, worker_boot_id = :worker_boot_id, worker_id = :worker_id,
                     worker_launch_generation = :worker_launch_generation, worker_lease_epoch = :worker_lease_epoch
@@ -151,13 +157,13 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
     #[\Override]
     public function defer(PagePictureClaim $claim): bool
     {
-        return $this->change($claim, "state = 'pending', " . $this->clearOwnerSql());
+        return $this->change($claim, "state = 'pending', lost_claims = 0, " . $this->clearOwnerSql());
     }
 
     #[\Override]
     public function fail(PagePictureClaim $claim, ?DocumentOutcome $outcome): bool
     {
-        return $this->change($claim, "state = 'failed', outcome = :outcome, " . $this->clearOwnerSql(), ['outcome' => $outcome?->value]);
+        return $this->change($claim, "state = 'failed', lost_claims = 0, outcome = :outcome, " . $this->clearOwnerSql(), ['outcome' => $outcome?->value]);
     }
 
     #[\Override]
@@ -168,14 +174,25 @@ final readonly class PagePictureBatches implements PagePictureBatchesInterface
                 UPDATE page_picture_batches
                 SET state = 'pending', outcome = NULL, source_path = :path, source_size = :size, source_modified_at = :modified_at,
                     requested_page = :requested, requested_at = clock_timestamp(), updated_at = clock_timestamp()
-                WHERE batch_key = :key AND state = 'failed' AND generation = :generation
+                WHERE batch_key = :key AND state = 'failed' AND generation = :generation AND lost_claims < :most
                 SQL,
             [
+                'most' => self::MAX_LOST_CLAIMS,
                 ...self::file($batch),
                 'requested' => $batch->requestedPage,
                 'key' => $batch->key(),
                 'generation' => $failed->generation,
             ],
+        ) === 1;
+    }
+
+    /** Fails a batch whose last worker died as the ones before it did. */
+    private function giveUp(string $key): bool
+    {
+        return $this->connection->executeStatement(
+            "UPDATE page_picture_batches SET state = 'failed', lost_claims = lost_claims + 1, updated_at = clock_timestamp(), " . $this->clearOwnerSql()
+                . " WHERE batch_key = :key AND state = 'running' AND lease_expires_at <= clock_timestamp() AND lost_claims >= :most - 1",
+            ['key' => $key, 'most' => self::MAX_LOST_CLAIMS],
         ) === 1;
     }
 

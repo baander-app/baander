@@ -25,10 +25,14 @@ final class Files
     /** @var array<string, string> the name by its form without capitals */
     private array $folded = [];
 
+    /** @var array<int, int> the bytes that the archive gives a file, by its number; -1 where it does not say them */
+    private array $sizes = [];
+
     public function __construct(private readonly string $directory)
     {
         foreach (explode("\n", (string) file_get_contents($directory . '/' . self::LIST), -1) as $line) {
-            [$number, , $name] = explode(' ', $line, 3);
+            [$number, $size, $name] = explode(' ', $line, 3);
+            $this->sizes[(int) $number] = (int) $size;
             $name = mb_scrub((string) hex2bin($name), 'UTF-8');
             $name = ltrim(str_replace('\\', '/', $name), '/');
             $this->numbers[$name] ??= (int) $number;
@@ -85,6 +89,15 @@ final class Files
         $file = $this->directory . '/' . self::TEXTS . '/' . $this->numbers[$name];
 
         return is_file($file) && filesize($file) <= self::TEXT_BYTES;
+    }
+
+    /** Whether a document was unpacked to its end, or to where every document is cut. */
+    public function isWhole(string $name): bool
+    {
+        $number = $this->numbers[$name];
+        $file = $this->directory . '/' . self::TEXTS . '/' . $number;
+
+        return is_file($file) && filesize($file) >= min($this->sizes[$number], self::TEXT_BYTES + 1);
     }
 
     /** The first bytes of a file, whether it holds text or not. */

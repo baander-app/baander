@@ -53,6 +53,7 @@ final class NativeMediaCommandTest extends TestCase
 
         self::assertSame(array_replace($command, [array_search('php', $command, true) => '/usr/local/bin/php']), NativeMediaCommand::admit($command));
         self::assertTrue(NativeMediaCommand::readsDocument($command));
+        self::assertFalse(NativeMediaCommand::readsDocument(['/usr/local/bin/php', '-r', 'echo 1;']), 'A local helper is no program for a document.');
         $reads = array_filter($command, static fn(int $index): bool => $index > 0 && $command[$index - 1] === '--read', ARRAY_FILTER_USE_KEY);
         $names = array_map(basename(...), $reads);
         self::assertSame(['book-reader.php', 'Book'], array_values($names));
@@ -71,6 +72,9 @@ final class NativeMediaCommandTest extends TestCase
     public static function otherUsesOfPhp(): iterable
     {
         yield 'unconfined' => [static fn(array $command): array => array_slice($command, (int) array_search('php', $command, true))];
+        yield 'unconfined by its path' => [static fn(array $command): array => ['/usr/local/bin/php', ...array_slice($command, (int) array_search('php', $command, true) + 1)]];
+        yield 'another script' => [static fn(array $command): array => ['/usr/local/bin/php', '-r', 'echo 1;']];
+        yield 'under the rules for documents' => [static fn(array $command): array => [$command[0], 'confine', '--document', ...array_slice($command, 2)]];
         yield 'other code' => [static fn(array $command): array => [...array_slice($command, 0, -3), '-r', 'x', '/scratch/book']];
         yield 'another option' => [static fn(array $command): array => array_map(static fn(string $argument): string => $argument === '-n' ? '-a' : $argument, $command)];
         yield 'another folder to read' => [static fn(array $command): array => array_replace($command, [3 => '/etc'])];

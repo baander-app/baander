@@ -15,6 +15,7 @@ final readonly class PackageMetadata
     private const int MAX_TEXT = 1_000;
     private const int MAX_DESCRIPTION = 20_000;
     private const int MAX_AUTHORS = 100;
+    private const int MAX_NAME = 300;
 
     /** Elements after which a description goes on in a new line. */
     private const string BLOCK_END = '~<br\b[^>]*>|</(?:p|div|li|h[1-6]|blockquote|tr)\s*>~i';
@@ -109,10 +110,11 @@ final readonly class PackageMetadata
             $id = $creator->getAttribute('id');
             $refinements = $id === null ? [] : $refined[$id] ?? [];
             $role = strtolower($refinements['role'] ?? self::attribute($creator, 'role') ?? '');
-            $name = self::cut(self::text($creator));
+            $name = self::cut(self::text($creator), self::MAX_NAME);
             if ($name !== null && ($role === '' || preg_match('/(?:^|\W)(?:aut|author)(?:$| )/D', $role) === 1)) {
                 $order = (int) ($refinements['display-seq'] ?? 0);
-                $authors[] = [$order === 0 ? PHP_INT_MAX : $order, $index, ['name' => $name, 'sort' => self::cut($refinements['file-as'] ?? self::attribute($creator, 'file-as'))]];
+                $sort = self::cut($refinements['file-as'] ?? self::attribute($creator, 'file-as'), self::MAX_NAME);
+                $authors[] = [$order === 0 ? PHP_INT_MAX : $order, $index, ['name' => $name, 'sort' => $sort]];
             }
         }
         sort($authors);

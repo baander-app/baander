@@ -53,6 +53,10 @@ final class PagePictureBatchEntity
     #[ORM\Column(name: 'generation', type: 'integer')]
     private int $generation;
 
+    /** The claims in a row whose workers died. */
+    #[ORM\Column(name: 'lost_claims', type: 'integer', options: ['default' => 0])]
+    private int $lostClaims;
+
     #[ORM\Column(name: 'worker_namespace', type: 'text', nullable: true)]
     private ?string $workerNamespace;
 

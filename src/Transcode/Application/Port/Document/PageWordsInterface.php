@@ -21,7 +21,8 @@ interface PageWordsInterface
      *         ten-thousandths of the page as PagePicturesInterface draws it; line and paragraph counted over the page
      *
      * @throws InvalidArgumentException   when the file has no such page
-     * @throws PagePictureFailedException when the words could not be read; the next call tries again
+     * @throws PagePictureFailedException when the words could not be read; the next call tries again, unless
+     *                                    it ended its worker three times, which stands for a day
      * @throws PagePictureBusyException   when they were not read in time; the page stays in the queue
      */
     public function words(DocumentSource $source, int $pageCount, int $page): array;

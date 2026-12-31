@@ -142,9 +142,9 @@ final class BookReaderTest extends TestCase
         $viewport = static fn(string $content): string => SampleBook::section('<p>x</p>', '<meta name="viewport" content="' . $content . '"/>');
         $book = $this->read([
             'OEBPS/book.opf' => SampleBook::package(
-                ['a.xhtml' => self::XHTML, 'b.xhtml' => self::XHTML, 'c.svg' => 'image/svg+xml', 'd.xhtml' => self::XHTML, 'e.jpg' => 'image/jpeg', 'f.xml' => 'application/x-special fallback="i' . bin2hex('a.xhtml') . '"', 'gone.xhtml' => self::XHTML, 'g.json' => 'application/json'],
+                ['a.xhtml' => self::XHTML, 'b.xhtml' => self::XHTML, 'c.svg' => 'image/svg+xml', 'd.xhtml' => self::XHTML, 'e.jpg' => 'image/jpeg', 'f.xml' => 'application/x-special fallback="i' . bin2hex('a.xhtml') . '"', 'g.json' => 'application/json'],
                 [
-                    'a.xhtml properties="page-spread-left"', 'b.xhtml properties="rendition:page-spread-center" linear="no"', 'c.svg properties="page-spread-right"', 'gone.xhtml',
+                    'a.xhtml properties="page-spread-left"', 'b.xhtml properties="rendition:page-spread-center" linear="no"', 'c.svg properties="page-spread-right"',
                     'd.xhtml properties="rendition:layout-reflowable page-spread-left"', 'e.jpg', 'f.xml', 'g.json',
                 ],
                 '<meta property="rendition:layout">pre-paginated</meta>',
@@ -167,7 +167,7 @@ final class BookReaderTest extends TestCase
             new BookSection('x', [0], true),
             new BookSection("\u{FFFC}", [0], true),
             new BookSection('x', [0], true, new PageSize(1200, 1600.5)),
-        ], $book->sections, 'What has no file or no form that a browser shows is no section.');
+        ], $book->sections, 'What has no form that a browser shows is no section.');
     }
 
     public function testNamesAreFoundThoughTheyAreWrittenInAnotherWay(): void
@@ -205,12 +205,37 @@ final class BookReaderTest extends TestCase
         yield 'a wrong UTF-16' => [$page('<?xml version="1.0" encoding="UTF-16"?>'), 'Rødgrød'];
         yield 'the characters of Windows under another name' => [mb_convert_encoding($page('<?xml version="1.0" encoding="ISO-8859-1"?>', '“Rødgrød”'), 'Windows-1252', 'UTF-8'), '“Rødgrød”'];
         yield 'an encoding that nobody knows' => [$page('<?xml version="1.0" encoding="x-unknown"?>'), 'Rødgrød'];
-        yield 'bytes that are none' => [$page('', "R\xF8dt"), 'R?dt'];
+        yield 'bytes that are none' => [$page('', "R\xF8dt"), "R\u{FFFD}dt"];
         yield 'names for characters' => [$page('', 'A&nbsp;&mdash;&aring;&amp;&unknown;&#146;'), "A\u{A0}—å&&unknown;’"];
         yield 'entities of the document' => ['<!DOCTYPE html [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;">]>' . $page('', 'x&b;'), 'x&b;'];
         yield 'a file on the server' => ['<!DOCTYPE html [<!ENTITY a SYSTEM "file:///etc/passwd">]>' . $page('', 'x&a;'), 'x&a;'];
         yield 'no namespace' => ['<html><body><p>Hav</p></body></html>', 'Hav'];
         yield 'HTML' => ['<html><head><title/><script/></head><body><a id="x"/><p>Hav<br>Fyr & <![CDATA[<vind>]]><p>Vand</body>', 'HavFyr & <vind>Vand'];
+    }
+
+    /** Browsers read the old names as the larger sets that grew out of them, and so do books that carry them. */
+    #[DataProvider('oldEncodings')]
+    public function testAnOldEncodingLosesNoCharacter(string $name, string $written, string $text): void
+    {
+        $files = $this->sections(['']);
+        $files['OEBPS/1.xhtml'] = '<?xml version="1.0" encoding="' . $name . '"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body><p>' . $written . '</p></body></html>';
+
+        self::assertSame($text, $this->read($files)->sections[0]->text);
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function oldEncodings(): iterable
+    {
+        $write = static fn(string $text, string $encoding): string => (string) mb_convert_encoding($text, $encoding, 'UTF-8');
+        yield 'Chinese beyond the old set' => ['gb2312', $write('朱镕基总理说', 'GB18030'), '朱镕基总理说'];
+        yield 'Japanese with a mark of Windows' => ['Shift_JIS', $write('第①章 日本語', 'CP932'), '第①章 日本語'];
+        yield 'Japanese under a private name' => ['x-sjis', $write('日本語', 'CP932'), '日本語'];
+        yield 'Korean beyond the old set' => ['euc-kr', $write('똠방각하', 'UHC'), '똠방각하'];
+        yield 'Turkish' => ['iso-8859-9', $write('ışığ “a”', 'Windows-1254'), 'ışığ “a”'];
+        yield 'Thai, which mbstring does not know' => ['tis-620', "\xA1\xD2", 'กา'];
+        yield 'a byte that means nothing leaves the others' => ['windows-1252', "Gr\xFC\xDFe \x81 \xE9t\xE9", "Grüße \u{81} été"];
+        yield 'such a byte in an encoding of iconv' => ['tis-620', "\xA1\xFF\xD2", "ก\u{FFFD}า"];
+        yield 'numbers of Windows, in tens and in sixteens' => ['utf-8', 'it&#146;s it&#x92;s &#0147;x&#x0094;', 'it’s it’s “x”'];
     }
 
     public function testSmartTagsOfAWordProcessorLeaveTheirWords(): void
@@ -225,7 +250,7 @@ final class BookReaderTest extends TestCase
         $files = $this->sections(['<p>x</p>']) + ['META-INF/encryption.xml' => self::encryption('OEBPS/1.xhtml', 'http://www.w3.org/2001/04/xmlenc#aes128-cbc')];
 
         self::assertSame(ReaderOutcome::Protected, $this->outcome($files));
-        self::assertStringContainsString(SampleBook::TITLE, (string) file_get_contents($this->book?->folder . '/book.json'));
+        self::assertStringContainsString(SampleBook::TITLE, (string) file_get_contents($this->book->folder . '/book.json'));
     }
 
     public function testAProtectedPictureIsMissingAndProtectsNothing(): void
@@ -252,11 +277,66 @@ final class BookReaderTest extends TestCase
         yield 'no package' => [['a.txt' => 'x'], ReaderOutcome::Damaged];
         yield 'an empty package' => [['OEBPS/book.opf' => ''], ReaderOutcome::Damaged];
         yield 'a package without documents' => [['OEBPS/book.opf' => SampleBook::package([], [])], ReaderOutcome::Damaged];
+        yield 'more entries in the reading order than a book has' => [
+            [
+                'OEBPS/book.opf' => SampleBook::package(['a.xhtml' => self::XHTML], array_fill(0, 10_001, 'a.xhtml')),
+                'OEBPS/a.xhtml' => SampleBook::section('x'),
+            ],
+            ReaderOutcome::LimitReached,
+        ];
         yield 'documents that are gone' => [['OEBPS/book.opf' => SampleBook::package(['a.xhtml' => self::XHTML], ['a.xhtml'])], ReaderOutcome::Damaged];
         yield 'a document that is too long' => [
             ['OEBPS/book.opf' => SampleBook::package(['a.xhtml' => self::XHTML], ['a.xhtml']), 'OEBPS/a.xhtml' => str_repeat('x', 4 * 1024 ** 2 + 1)],
             ReaderOutcome::LimitReached,
         ];
+    }
+
+    public function testAPageThatThePublisherForgotIsLeftOutAndTakesNoNumber(): void
+    {
+        $files = $this->sections(['<h1>One</h1>', '<h1>Two</h1>', '<h1>Three</h1>']);
+        unset($files['OEBPS/2.xhtml']);
+
+        $book = $this->read($files);
+
+        self::assertSame(['One', 'Three'], array_column($book->sections, 'text'));
+        self::assertEquals([new BookPlace(1, 0), new BookPlace(2, 0)], array_column($book->chapters, 'place'));
+    }
+
+    #[DataProvider('shortFiles')]
+    public function testAPartOfTheTextThatWasNotUnpackedWholeIsDamage(string $file, ReaderOutcome $outcome): void
+    {
+        $this->book = new UnpackedBook($this->sections(['<p>One</p>', '<p>Two</p>']) + ['OEBPS/style.css' => 'p{}']);
+        $list = $this->book->folder . '/entries';
+        $entries = (string) file_get_contents($list);
+        file_put_contents($list, preg_replace('/^(\d+) \d+ (' . bin2hex('OEBPS/' . $file) . ')$/m', '$1 5000 $2', $entries));
+
+        self::assertSame($outcome, $this->outcomeOf($this->book));
+    }
+
+    /** @return iterable<string, array{string, ReaderOutcome}> */
+    public static function shortFiles(): iterable
+    {
+        yield 'a document' => ['2.xhtml', ReaderOutcome::Damaged];
+        yield 'the package' => ['book.opf', ReaderOutcome::Damaged];
+        yield 'a style' => ['style.css', ReaderOutcome::Done];
+    }
+
+    public function testBackMatterThatOnlyLinksReachIsNotTheEndOfTheText(): void
+    {
+        $nav = SampleBook::section(
+            '<nav epub:type="toc"><ol><li><a href="one.xhtml">Fyr</a></li></ol></nav><nav epub:type="landmarks"><ol><li><a epub:type="endnotes" href="notes.xhtml">Noter</a></li></ol></nav>',
+        );
+        $book = $this->read([
+            'OEBPS/book.opf' => SampleBook::package(
+                ['nav.xhtml' => self::XHTML . ' properties="nav"', 'one.xhtml' => self::XHTML, 'notes.xhtml' => self::XHTML],
+                ['one.xhtml', 'notes.xhtml linear="no"'],
+            ),
+            'OEBPS/nav.xhtml' => $nav,
+            'OEBPS/one.xhtml' => SampleBook::section('<p>En fortælling om et fyr</p>'),
+            'OEBPS/notes.xhtml' => SampleBook::section('<p>Noter</p>'),
+        ]);
+
+        self::assertNull($book->backMatter);
     }
 
     private function statement(string $metadata): BookStatement
@@ -300,8 +380,15 @@ final class BookReaderTest extends TestCase
     /** @param array<string, string> $files */
     private function outcome(array $files): ReaderOutcome
     {
+        $this->book = new UnpackedBook($files);
+
+        return $this->outcomeOf($this->book);
+    }
+
+    private function outcomeOf(UnpackedBook $book): ReaderOutcome
+    {
         try {
-            $this->read($files);
+            $book->read();
         } catch (UnreadableBookException $end) {
             return $end->outcome;
         }

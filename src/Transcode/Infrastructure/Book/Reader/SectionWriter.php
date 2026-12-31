@@ -17,7 +17,6 @@ final class SectionWriter
 
     private const string XHTML_ROOT = '<html xmlns="' . CharacterCount::XHTML . '" xmlns:epub="' . AllowedNodes::EPUB . '"';
 
-    private const string NOT_XML = '/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u';
 
     /** The sizes that a browser gives `<font size>`, from 1 to 7. */
     private const array FONT_SIZES = [1 => '0.625rem', '0.8125rem', '1rem', '1.125rem', '1.5rem', '2rem', '3rem'];
@@ -35,6 +34,9 @@ final class SectionWriter
     private array $headings = [];
 
     private int $depth = 0;
+
+    /** The parts of the drawings in the document at hand; null where nothing is written. */
+    private ?DrawingParts $parts = null;
 
     /**
      * @param array<string, int> $sections the numbers of the sections by the names of their files
@@ -66,11 +68,13 @@ final class SectionWriter
     public function drawing(string $name, string $text): ?string
     {
         // It is met in the middle of a section.
-        $outer = [$this->base, $this->toRoot, $this->count, $this->depth];
+        $document = Markup::document($text);
+        $outer = [$this->base, $this->toRoot, $this->count, $this->depth, $this->parts];
         [$this->base, $this->toRoot, $this->count, $this->depth] = [$name, '../', new CharacterCount(), 0];
-        $svg = self::rootOf(Markup::document($text));
+        $this->parts = $this->partsOf($document, $this->sheets($document, $text));
+        $svg = self::rootOf($document);
         $drawing = $svg === null ? null : $this->element($svg, null, false, $this->sheetsBefore($text));
-        [$this->base, $this->toRoot, $this->count, $this->depth] = $outer;
+        [$this->base, $this->toRoot, $this->count, $this->depth, $this->parts] = $outer;
 
         return $drawing;
     }
@@ -84,6 +88,7 @@ final class SectionWriter
         $size = $item->isFixed ? self::viewport($document) : null;
         $sheets = $this->isCounting ? [] : $this->sheets($document, $text);
         $this->root = $this->rootSize($sheets, $root);
+        $this->parts = $this->partsOf($document, $sheets);
         $head = $this->head(Contents::label($document->getElementsByTagNameNS('*', 'title')->item(0)), $sheets);
         $contents = $body === null ? '' : $this->children($body, CharacterCount::XHTML, true);
 
@@ -99,8 +104,10 @@ final class SectionWriter
     private function drawingSection(SpineItem $item): WrittenSection
     {
         $text = (string) $this->files->text($item->name);
-        $svg = self::rootOf(Markup::document($text));
+        $document = Markup::document($text);
+        $svg = self::rootOf($document);
         $this->root = 1.0;
+        $this->parts = $this->partsOf($document, $this->isCounting ? [] : $this->sheets($document, $text));
         $head = $this->head(Contents::label($svg?->getElementsByTagNameNS('*', 'title')->item(0)), []);
         $drawing = $svg === null ? '' : $this->element($svg, CharacterCount::XHTML, true, $this->sheetsBefore($text));
         $size = $item->isFixed && $svg !== null ? self::sizeOf($svg) : null;
@@ -187,10 +194,28 @@ final class SectionWriter
         return round($size ?? 1.0, 4);
     }
 
+    /** @param list<array{file: ?string, css: string, media: string}> $sheets that stand before the drawings */
+    private function partsOf(Document $document, array $sheets): ?DrawingParts
+    {
+        if ($this->isCounting) {
+            return null;
+        }
+        $styled = [];
+        foreach ($sheets as $sheet) {
+            $parts = $sheet['file'] === null ? $this->styles->embedded($sheet['css'], $this->base, new StyleLengths())->parts : $this->styles->parts($sheet['file']);
+            $styled = [...$styled, ...$parts];
+        }
+        foreach ($document->getElementsByTagNameNS(CharacterCount::SVG, 'style') as $style) {
+            $styled = [...$styled, ...$this->styles->embedded($style->textContent ?? '', $this->base, new StyleLengths())->parts];
+        }
+
+        return new DrawingParts($document, $styled);
+    }
+
     /** @param list<array{file: ?string, css: string, media: string}> $sheets */
     private function head(string $title, array $sheets): string
     {
-        $head = '<title>' . self::escaped($title) . '</title>';
+        $head = '<title>' . self::escaped(Markup::clean($title)) . '</title>';
         if ($this->root !== 1.0) {
             // It stands before all others, so that every rule of the book for the body wins.
             $head .= '<style>:where(body){font-size:' . StyleLengths::number($this->root) . 'em}</style>';
@@ -204,7 +229,7 @@ final class SectionWriter
             }
             $style = $this->styles->embedded($sheet['css'], $this->base, new StyleLengths($this->root));
             $css = implode('', $style->namespaces) . $style->css;
-            $head .= $css === '' ? '' : '<style' . $media . '>' . self::escaped($css) . '</style>';
+            $head .= $css === '' ? '' : '<style' . $media . '>' . self::escaped(Markup::clean($css)) . '</style>';
         }
 
         return '<head>' . $head . '</head>';
@@ -225,10 +250,10 @@ final class SectionWriter
     {
         $css = '';
         foreach ($this->isCounting ? [] : Markup::styleSheets($text) as $address) {
-            $css .= $this->styles->embedded('@import ' . StyleToken::string(self::clean($address)) . ';', $this->base, new StyleLengths(isDrawing: true), $this->toRoot)->css;
+            $css .= $this->styles->embedded('@import ' . StyleToken::string(Markup::clean($address)) . ';', $this->base, new StyleLengths(isDrawing: true), $this->toRoot)->css;
         }
 
-        return $css === '' ? '' : '<style>' . self::escaped($css) . '</style>';
+        return $css === '' ? '' : '<style>' . self::escaped(Markup::clean($css)) . '</style>';
     }
 
     private function languageOf(?Element $root): string
@@ -244,7 +269,7 @@ final class SectionWriter
         $written = '';
         for ($node = $parent->firstChild; $node !== null; $node = $node->nextSibling) {
             if ($node instanceof Text) {
-                $text = self::clean($node->data);
+                $text = Markup::clean($node->data);
                 $written .= self::escaped($text);
                 if ($isCounted) {
                     $this->count->text($text);
@@ -326,13 +351,14 @@ final class SectionWriter
         }
     }
 
-    private static function idOf(Element $element): string
+    /** The id that an element gets when it is written. */
+    public static function idOf(Element $element): string
     {
         $id = $element->getAttribute('id') ?? $element->getAttributeNS(AllowedNodes::XML, 'id') ?? '';
         // The way in which HTML named the target of a link before it had ids.
         $id = $id === '' && $element->localName === 'a' ? $element->getAttribute('name') ?? '' : $id;
 
-        return self::trimmed(self::clean($id));
+        return self::trimmed(Markup::clean($id));
     }
 
     /** An element that does not stay can still be the target of a link. */
@@ -372,13 +398,18 @@ final class SectionWriter
         $name = $this->resources->name($object->getAttribute($object->localName === 'object' ? 'data' : 'src') ?? '', $this->base);
 
         return '<img' . $this->attributes($object, 'img', StyleSubject::Other)
-            . self::quoted('alt', self::clean(Contents::label($object)))
+            . self::quoted('alt', Markup::clean(Contents::label($object)))
             . ($name === null ? '' : self::quoted('src', $this->toRoot . $name)) . '/>';
     }
 
     private function styleOf(Element $style): string
     {
-        return $this->isCounting ? '' : self::escaped($this->styles->embedded($style->textContent ?? '', $this->base, new StyleLengths(isDrawing: true), $this->toRoot)->css);
+        if ($this->isCounting) {
+            return '';
+        }
+        $css = $this->styles->embedded($style->textContent ?? '', $this->base, new StyleLengths(isDrawing: true), $this->toRoot)->css;
+
+        return self::escaped(Markup::clean($css));
     }
 
     private function attributes(Element $element, string $name, StyleSubject $subject): string
@@ -394,7 +425,7 @@ final class SectionWriter
             }
         }
         $id = self::idOf($element);
-        $written = $id === '' ? $written : ['id' => $id] + $written;
+        $written = $id === '' || $this->parts?->isRefused($id) === true ? $written : ['id' => $id] + $written;
         if ($name === 'font' && isset($written['size'])) {
             $written['style'] = self::fontSize($written['size']) . ($written['style'] ?? '');
             unset($written['size']);
@@ -417,7 +448,7 @@ final class SectionWriter
             AllowedNodes::EPUB => 'epub:' . $attribute->localName,
             default => '',
         };
-        $value = self::clean($attribute->value);
+        $value = Markup::clean($attribute->value);
 
         return match (true) {
             $name === 'id', $name === '' => [],
@@ -473,7 +504,7 @@ final class SectionWriter
         }
         $target = Address::of($address, $this->base);
         $file = $target->web === null ? $this->files->find($target) : null;
-        $fragment = $target->fragment === null ? '' : '#' . str_replace('%', '%25', self::clean($target->fragment));
+        $fragment = $target->fragment === null ? '' : '#' . str_replace('%', '%25', Markup::clean($target->fragment));
         $isLink = $element === 'a' || $element === 'area';
         if ($file === $this->base) {
             // A drawing names its own parts, such as the gradient that another one begins with.
@@ -545,10 +576,6 @@ final class SectionWriter
         return is_numeric($width) && is_numeric($height) && $width > 0 && $height > 0 && $width <= 100_000 && $height <= 100_000 ? [(float) $width, (float) $height] : null;
     }
 
-    private static function clean(string $text): string
-    {
-        return preg_match(self::NOT_XML, $text) === 1 ? (string) preg_replace(self::NOT_XML, '', str_replace("\f", ' ', $text)) : $text;
-    }
 
     private static function trimmed(string $text): string
     {
@@ -563,6 +590,6 @@ final class SectionWriter
     /** White space in a value would become a space when it is read back. */
     private static function quoted(string $name, string $value): string
     {
-        return ' ' . $name . '="' . str_replace(["\t", "\n", "\r"], ['&#9;', '&#10;', '&#13;'], htmlspecialchars($value, ENT_COMPAT | ENT_XML1, 'UTF-8')) . '"';
+        return ' ' . $name . '="' . str_replace(["\t", "\n", "\r"], ['&#9;', '&#10;', '&#13;'], htmlspecialchars(Markup::clean($value), ENT_COMPAT | ENT_XML1, 'UTF-8')) . '"';
     }
 }

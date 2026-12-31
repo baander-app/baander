@@ -16,7 +16,7 @@ final class Places
     /** @var array<string, array{number: int, places: array<string, int>}> by the name of the file */
     private array $sections = [];
 
-    /** @var array<int, int> the characters before each section, without those that only links reach */
+    /** @var array<int, int> the characters before each section, but for those that only links reach */
     private array $offsets = [];
 
     private int $length = 0;
@@ -35,10 +35,10 @@ final class Places
             $places[$id] = $section->count->place($id) ?? 0;
         }
         $this->sections[$item->name] ??= ['number' => $number, 'places' => $places];
-        $this->offsets[$number] = $this->length;
         if (!$item->isLinear) {
             return;
         }
+        $this->offsets[$number] = $this->length;
         $this->length += $section->count->length();
         if ($section->isBackMatter) {
             $this->backMatter[] = [$number, 0];
@@ -79,7 +79,7 @@ final class Places
 
     /**
      * The first part behind the text. One in the first half of the book is none, such as a glossary that a book
-     * begins with.
+     * begins with, and nobody who turns the pages comes to one that only links reach.
      *
      * @param list<array{type: string, file: ?string, fragment: ?string}> $marks
      *
@@ -88,7 +88,7 @@ final class Places
     public function backMatter(array $marks): ?array
     {
         $places = [...$this->backMatter, ...array_map(fn(array $mark): ?array => $this->of($mark['file'], $mark['fragment']), $marks)];
-        $behind = array_filter($places, fn(?array $place): bool => $place !== null && $this->offsets[$place[0]] + $place[1] > $this->length / 2);
+        $behind = array_filter($places, fn(?array $place): bool => isset($this->offsets[$place[0] ?? 0]) && $this->offsets[$place[0]] + $place[1] > $this->length / 2);
         sort($behind);
 
         return $behind[0] ?? null;

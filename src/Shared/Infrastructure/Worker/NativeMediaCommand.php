@@ -37,11 +37,11 @@ final class NativeMediaCommand
      */
     public const array ENVIRONMENT = ['PATH' => '/usr/bin:/bin', 'LANG' => 'C', 'LC_ALL' => 'C', 'OMP_THREAD_LIMIT' => '1'];
 
-    /**
-     * Tesseract is one of them: it reads the picture of a page, which the document decides. PHP runs the
-     * reader of books and nothing else.
-     */
-    private const array DOCUMENT_PROGRAMS = ['pdfinfo', 'pdftotext', 'pdftoppm', 'tesseract', 'baander-comic', 'php'];
+    /** Tesseract is one of them: it reads the picture of a page, which the document decides. */
+    private const array DOCUMENT_PROGRAMS = ['pdfinfo', 'pdftotext', 'pdftoppm', 'tesseract', 'baander-comic'];
+
+    /** Under the launcher PHP runs the reader of books and nothing else. The daemon runs no other PHP. */
+    private const string PHP = '/usr/local/bin/php';
 
     /** The script that reads what was unpacked of a book, and the folder with its classes. PHP can read these and the scratch folder alone. */
     private const string BOOK_READER = __DIR__ . '/../../../../bin/book-reader.php';
@@ -108,6 +108,8 @@ final class NativeMediaCommand
 
     /**
      * Whether a command reads a document: by its program, bare or under the launcher, or by the launcher's mode.
+     * PHP does so under the launcher alone; a bare one is some other script, which admit() refuses as every
+     * program that it does not know.
      *
      * @param non-empty-list<string> $argv
      */
@@ -116,7 +118,7 @@ final class NativeMediaCommand
         $isConfined = $argv[0] === self::CONFINEMENT_LAUNCHER;
         $program = $isConfined ? self::confinedProgram($argv) : $argv[0];
 
-        return ($isConfined && ($argv[2] ?? null) === self::DOCUMENT_MODE) || in_array(basename($program), self::DOCUMENT_PROGRAMS, true);
+        return ($isConfined && (($argv[2] ?? null) === self::DOCUMENT_MODE || basename($program) === 'php')) || in_array(basename($program), self::DOCUMENT_PROGRAMS, true);
     }
 
     /**
@@ -180,7 +182,7 @@ final class NativeMediaCommand
         if ($argv !== $command || !str_starts_with($scratch, '/')) {
             throw new NativeExecutionException('PHP is admitted only to read a book.', false);
         }
-        $command[(int) array_search('php', $command, true)] = self::program('php');
+        $command[(int) array_search('php', $command, true)] = self::PHP;
 
         return $command;
     }
@@ -195,7 +197,7 @@ final class NativeMediaCommand
             'pdftoppm', '/usr/bin/pdftoppm' => '/usr/bin/pdftoppm',
             'tesseract', '/usr/bin/tesseract' => '/usr/bin/tesseract',
             'baander-comic', '/usr/bin/baander-comic' => '/usr/bin/baander-comic',
-            'php' => '/usr/local/bin/php',
+
             default => throw new NativeExecutionException('Native executable is not allowed.', false),
         };
     }

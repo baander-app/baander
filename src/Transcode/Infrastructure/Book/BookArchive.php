@@ -30,6 +30,15 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
     private const string SCRATCH = 'baander-book-';
 
     private const string ZIP = "PK\x03\x04";
+    private const string ZIP_DIRECTORY = "PK\x01\x02";
+    private const string ZIP_END = "PK\x05\x06";
+    private const string ZIP64_END = "PK\x06\x07";
+
+    /** The record at the end of a ZIP with the longest comment behind it. */
+    private const int ZIP_END_BYTES = 22 + 65_535;
+
+    /** Where the record has this number, a larger one stands in the record of ZIP64. */
+    private const int ZIP64_ELSEWHERE = 0xFFFFFFFF;
 
     private const int MAX_ENTRIES = 10_000;
 
@@ -45,6 +54,13 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
 
     /** What PHP writes when its own limit or that of the launcher ends it. */
     private const string NO_MEMORY = '/\bAllowed memory size of |^Out of memory/m';
+
+    /** The longest lines in which the reader asks for a picture. */
+    private const int COVER_BYTES = 64;
+    private const int RESOURCE_BYTES = 512;
+
+    /** The digest or the UUID that scrambled a font. */
+    private const string KEY = '/^(?:[0-9a-f]{32}|[0-9a-f]{40})$/D';
 
     private const string RESOURCE = '~^' . Resources::FOLDER . '/[1-9]\d{0,5}\.[a-z0-9]{3,5}$~D';
 
@@ -73,7 +89,8 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
             }
             $outcome = $this->runReader(BookReader::FACTS, $path, $scratch, $this->readSeconds) ?? DocumentOutcome::LimitReached;
 
-            return BookFacts::read($outcome, $scratch . '/' . BookReader::BOOK, $scratch . '/' . BookReader::SECTIONS);
+            // What is left of a cut book can still say which one it is.
+            return BookFacts::read($outcome === DocumentOutcome::Done && self::isCut($path) ? DocumentOutcome::Damaged : $outcome, $scratch);
         });
     }
 
@@ -86,7 +103,7 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
             if ($outcome !== DocumentOutcome::Done) {
                 return new DocumentCover($outcome ?? DocumentOutcome::LimitReached);
             }
-            foreach (self::answer($scratch . '/' . BookReader::COVERS) as $picture) {
+            foreach (Answers::lines($scratch . '/' . BookReader::COVERS, BookReader::MAX_COVERS, self::COVER_BYTES) as $picture) {
                 if (is_int($picture)) {
                     ArchiveProgram::extract($path, $scratch, $scratch, self::FILE_BYTES, [$picture], $this->unpackSeconds);
                 } elseif ($picture !== BookReader::EMBEDDED) {
@@ -116,6 +133,7 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
         [$scratch, $prepared] = [$directory . '/scratch', $directory . '/' . self::PREPARED];
         self::createFolder($scratch);
         [$outcome, $entries] = $this->unpackTexts($path, $scratch, $deadline, $continue);
+        $outcome = $outcome === DocumentOutcome::Done && self::isCut($path) ? DocumentOutcome::Damaged : $outcome;
         if ($outcome !== DocumentOutcome::Done) {
             return $outcome;
         }
@@ -136,7 +154,7 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
         if ($outcome !== DocumentOutcome::Done) {
             return $outcome;
         }
-        $wanted = self::wanted($scratch . '/' . BookReader::RESOURCES);
+        $wanted = self::wanted($scratch . '/' . BookReader::RESOURCES, $entries);
         if (!@rename($scratch . '/' . BookReader::PREPARED, $prepared)) {
             throw new RuntimeException('A prepared book could not be moved.');
         }
@@ -173,21 +191,19 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
         self::createFolder($texts);
         $outcome = ArchiveProgram::extract($path, $scratch, $texts, Files::TEXT_BYTES + 1, $entries->texts, self::secondsUntil($deadline, $this->unpackSeconds), $continue);
 
-        // What a damaged entry gave before its fault is read as far as it goes.
+        // The reader looks whether the documents are whole. A style that is not is read as far as it goes.
         return [self::endsWork($outcome) ? $outcome : DocumentOutcome::Done, $entries];
     }
 
     /**
      * Unpacks the pictures and fonts that the sections and styles name, in parts that fit into the scratch folder.
      *
-     * @param list<array{entry: int, name: string, key: ?string, scrambled: int}> $wanted
-     * @param array<int, int|null>                                                $sizes
-     * @param callable(): bool                                                    $continue
+     * @param array<int, array{entry: int, name: string, key: ?string, scrambled: int}> $wanted   by the number of the entry
+     * @param array<int, int|null>                                                      $sizes
+     * @param callable(): bool                                                          $continue
      */
     private function unpackResources(string $path, string $scratch, string $prepared, array $wanted, array $sizes, int $deadline, callable $continue): ?DocumentOutcome
     {
-        $wanted = array_column($wanted, null, 'entry');
-        ksort($wanted);
         $bytes = 0;
         foreach (self::parts($wanted, $sizes) as $part) {
             $outcome = ArchiveProgram::extract($path, $scratch, $scratch, self::FILE_BYTES, array_keys($part), self::secondsUntil($deadline, $this->unpackSeconds), $continue);
@@ -282,9 +298,33 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
             $code === ReaderOutcome::Done => DocumentOutcome::Done,
             $code === ReaderOutcome::Protected => DocumentOutcome::Encrypted,
             $code === ReaderOutcome::LimitReached, preg_match(self::NO_MEMORY, $result['error']) === 1 => DocumentOutcome::LimitReached,
+            $code === ReaderOutcome::NoSpace => throw new RuntimeException('The reader of books could not write: ' . trim($result['error'])),
             $code !== null, ConfinedProgram::isCrash($result['code']) => DocumentOutcome::Damaged,
             default => throw new RuntimeException('The reader of books could not run: ' . trim($result['error'])),
         };
+    }
+
+    /**
+     * A ZIP ends with its directory and a record of where that is. One that was cut has lost them: the archive
+     * reader goes through it from the start then, and nothing in it says what is missing.
+     */
+    private static function isCut(string $path): bool
+    {
+        $from = max(0, (int) filesize($path) - self::ZIP_END_BYTES);
+        $tail = (string) file_get_contents($path, offset: $from);
+        $at = strrpos($tail, self::ZIP_END);
+        $record = $at === false ? false : @unpack('Vbytes/Voffset', $tail, $at + 12);
+        if ($record === false) {
+            return true;
+        }
+        if (max($record) === self::ZIP64_ELSEWHERE) {
+            return !str_contains($tail, self::ZIP64_END);
+        }
+        $end = $from + (int) $at;
+        $isDirectory = static fn(int $offset): bool => $offset > 0 && file_get_contents($path, offset: $offset, length: strlen(self::ZIP_DIRECTORY)) === self::ZIP_DIRECTORY;
+
+        // An archive in the archive has such a record, too, but its numbers mean nothing here.
+        return $record['offset'] + $record['bytes'] > $end || !($isDirectory($record['offset']) || $isDirectory($end - $record['bytes']));
     }
 
     /** Whether nothing more can come of the archive. A damaged entry leaves the others. */
@@ -294,27 +334,28 @@ final readonly class BookArchive implements BookDocumentPortInterface, BookPrepa
     }
 
     /**
-     * The pictures and fonts that the reader asks for. A book that had taken the reader over could name another
-     * place than its own.
+     * The pictures and fonts that the reader asks for, in the order of the archive. A book that had taken the
+     * reader over could name another place than its own, or a font without an end.
      *
-     * @return list<array{entry: int, name: string, key: ?string, scrambled: int}>
+     * @return array<int, array{entry: int, name: string, key: ?string, scrambled: int}> by the number of the entry
      */
-    private static function wanted(string $file): array
+    private static function wanted(string $file, BookEntries $entries): array
     {
-        $wanted = self::answer($file);
-        foreach ($wanted as $resource) {
-            if (!is_int($resource['entry']) || $resource['entry'] < 0 || preg_match(self::RESOURCE, (string) $resource['name']) !== 1) {
-                throw new RuntimeException('The reader of books asked for a file that no book can have.');
+        $wanted = [];
+        foreach (Answers::lines($file, self::MAX_ENTRIES, self::RESOURCE_BYTES) as $resource) {
+            [$entry, $name, $key, $scrambled] = [$resource['entry'] ?? null, $resource['name'] ?? null, $resource['key'] ?? null, $resource['scrambled'] ?? null];
+            $isPossible = is_int($entry) && array_key_exists($entry, $entries->sizes)
+                && is_string($name) && preg_match(self::RESOURCE, $name) === 1
+                && ($key === null || (is_string($key) && preg_match(self::KEY, $key) === 1))
+                && is_int($scrambled) && $scrambled >= 0 && $scrambled <= Protection::MAX_SCRAMBLED_BYTES;
+            if (!$isPossible) {
+                throw Answers::refusal();
             }
+            $wanted[$entry] = ['entry' => $entry, 'name' => $name, 'key' => $key, 'scrambled' => $scrambled];
         }
+        ksort($wanted);
 
         return $wanted;
-    }
-
-    /** @return list<mixed> */
-    private static function answer(string $file): array
-    {
-        return json_decode((string) file_get_contents($file), true, flags: JSON_THROW_ON_ERROR);
     }
 
     private static function createFolder(string $folder, int $mode = 0700): void

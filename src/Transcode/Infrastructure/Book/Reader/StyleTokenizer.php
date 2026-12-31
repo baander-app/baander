@@ -39,6 +39,25 @@ final class StyleTokenizer
         return $tokens;
     }
 
+    /**
+     * The ids that addresses among the tokens name, such as `mask` in `url(#mask)`. A string is taken for an address, too.
+     *
+     * @param list<StyleToken> $tokens
+     *
+     * @return list<string>
+     */
+    public static function parts(array $tokens): array
+    {
+        $ids = [];
+        foreach ($tokens as $token) {
+            if (($token->kind === StyleTokenKind::Url || $token->kind === StyleTokenKind::String) && str_starts_with($token->value, '#')) {
+                $ids[] = substr($token->value, 1);
+            }
+        }
+
+        return $ids;
+    }
+
     /** @return array{StyleToken, int} the token and the bytes that it takes */
     private static function next(string $css, int $at): array
     {

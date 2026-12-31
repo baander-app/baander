@@ -43,9 +43,10 @@ final readonly class StyleToken
         };
     }
 
+    /** An escape can name characters that XML does not allow, so these stay escapes. */
     public static function string(string $value): string
     {
-        return '"' . preg_replace_callback('/["\\\\\x00-\x1F\x7F]/', self::escapeMatch(...), $value) . '"';
+        return '"' . preg_replace_callback('/["\\\\\x00-\x1F\x7F\x{FFFE}\x{FFFF}]/u', self::escapeMatch(...), $value) . '"';
     }
 
     private static function name(string $value): string

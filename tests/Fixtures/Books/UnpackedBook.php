@@ -41,7 +41,7 @@ final class UnpackedBook
     {
         BookReader::run(BookReader::FACTS, $this->folder);
 
-        return BookFacts::read(DocumentOutcome::Done, $this->folder . '/' . BookReader::BOOK, $this->folder . '/' . BookReader::SECTIONS);
+        return BookFacts::read(DocumentOutcome::Done, $this->folder);
     }
 
     /** @return array<string, string> the prepared files by their names */
@@ -61,6 +61,9 @@ final class UnpackedBook
     /** @return list<array{entry: int, name: string, key: ?string, scrambled: int}> what is still to be unpacked, after prepare() */
     public function resources(): array
     {
-        return json_decode((string) file_get_contents($this->folder . '/' . BookReader::RESOURCES), true, flags: JSON_THROW_ON_ERROR);
+        return array_map(
+            static fn(string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+            file($this->folder . '/' . BookReader::RESOURCES, FILE_IGNORE_NEW_LINES) ?: [],
+        );
     }
 }

@@ -73,6 +73,9 @@ final class StyleRewriter
     /** @var array<string, string> the `@namespace` rules, which have to stand before all others */
     public private(set) array $namespaces = [];
 
+    /** @var list<array{selectors: list<string>, ids: list<string>}> the parts of drawings that the rules name, and for which elements */
+    public private(set) array $parts = [];
+
     /** @var list<StyleToken> */
     private array $tokens = [];
 
@@ -86,6 +89,8 @@ final class StyleRewriter
     private array $closing = [];
 
     private int $depth = 0;
+
+    private bool $isInKeyframes = false;
 
     private bool $isAddressMissing = false;
 
@@ -158,8 +163,12 @@ final class StyleRewriter
         }
     }
 
-    /** The rules and declarations of a sheet or a block. */
-    private function contents(int $from, int $to, StyleSubject $subject, bool $isSheet = false, bool $isConditional = false): string
+    /**
+     * The rules and declarations of a sheet or a block.
+     *
+     * @param bool $isInRule whether a rule with selectors holds the block, however far above
+     */
+    private function contents(int $from, int $to, StyleSubject $subject, bool $isSheet = false, bool $isConditional = false, bool $isInRule = false): string
     {
         if (++$this->depth > self::MAX_DEPTH) {
             --$this->depth;
@@ -179,10 +188,10 @@ final class StyleRewriter
             [$end, $block] = $this->construct($at, $to);
             if ($token->kind === StyleTokenKind::AtKeyword) {
                 $name = strtolower($token->value);
-                $css .= $this->atRule($name, $at + 1, $block ?? $end, $block, $subject, $mayImport, $isConditional);
+                $css .= $this->atRule($name, $at + 1, $block ?? $end, $block, $subject, $mayImport, $isConditional, $isInRule);
                 $mayImport = $mayImport && ($name === 'import' || $name === 'charset' || ($name === 'layer' && $block === null));
             } elseif ($block !== null) {
-                $css .= $this->rule($at, $block, $isConditional);
+                $css .= $this->rule($at, $block, $isConditional, $isInRule);
                 $mayImport = false;
             } elseif (!$isSheet) {
                 $css .= $this->declaration($at, $end, $subject, $isConditional);
@@ -216,7 +225,7 @@ final class StyleRewriter
         return [$to, null];
     }
 
-    private function atRule(string $name, int $from, int $to, ?int $block, StyleSubject $subject, bool $mayImport, bool $isConditional): string
+    private function atRule(string $name, int $from, int $to, ?int $block, StyleSubject $subject, bool $mayImport, bool $isConditional, bool $isInRule): string
     {
         if ($name === 'import') {
             return $mayImport && $block === null ? $this->imported($from, $to) : '';
@@ -234,7 +243,14 @@ final class StyleRewriter
         if ($block === null) {
             return $name === 'layer' && $prelude !== '' ? $head . ';' : '';
         }
-        $contents = $this->contents($block + 1, $this->ends[$block], $subject, isConditional: $isConditional || $name !== 'layer');
+        if ($name === 'property' && StyleTokenizer::parts(array_slice($this->tokens, $block, $this->ends[$block] - $block)) !== []) {
+            // Every element would have the part that it names.
+            return '';
+        }
+        $outer = $this->isInKeyframes;
+        $this->isInKeyframes = $outer || str_ends_with($name, 'keyframes');
+        $contents = $this->contents($block + 1, $this->ends[$block], $subject, isConditional: $isConditional || $name !== 'layer', isInRule: $isInRule);
+        $this->isInKeyframes = $outer;
 
         return $contents === '' && $name !== 'layer' ? '' : $head . '{' . $contents . '}';
     }
@@ -269,6 +285,7 @@ final class StyleRewriter
             $wrappers[] = '@media ' . $media;
         }
         $this->namespaces = $sheet->namespaces + $this->namespaces;
+        $this->parts = [...$this->parts, ...$sheet->parts];
         if ($wrappers === []) {
             $this->rootSize = $sheet->rootSize ?? $this->rootSize;
         }
@@ -342,7 +359,8 @@ final class StyleRewriter
         return trim($css, ' ');
     }
 
-    private function rule(int $from, int $block, bool $isConditional): string
+    /** Splits the selectors by their subjects, whose sizes are written in different ways, but not in a rule in a rule: the work would grow with each level. */
+    private function rule(int $from, int $block, bool $isConditional, bool $isInRule): string
     {
         $selectors = [];
         for ($at = $from; $at <= $block; $at = $end + 1) {
@@ -355,18 +373,35 @@ final class StyleRewriter
             }
             $selectors[StyleSubject::of($selector)->name][] = $selector;
         }
+        $this->nameParts(array_merge(...array_values($selectors)), array_slice($this->tokens, $block, $this->ends[$block] - $block), $isInRule);
         $hasRoot = isset($selectors[StyleSubject::Root->name]);
-        if (!$hasRoot && $this->lengths->root === 1.0) {
+        if ($isInRule || (!$hasRoot && $this->lengths->root === 1.0)) {
             $selectors = [StyleSubject::Other->name => array_merge(...array_values($selectors))];
         }
         $css = '';
         foreach (StyleSubject::cases() as $subject) {
             $styled = $selectors[$subject->name] ?? [];
-            $contents = $styled === [] ? '' : $this->contents($block + 1, $this->ends[$block], $subject, isConditional: $isConditional);
+            $contents = $styled === [] ? '' : $this->contents($block + 1, $this->ends[$block], $subject, isConditional: $isConditional, isInRule: true);
             $css .= $contents === '' ? '' : implode(',', $styled) . '{' . $contents . '}';
         }
 
         return $css;
+    }
+
+    /**
+     * @param list<string>     $selectors
+     * @param list<StyleToken> $block
+     */
+    private function nameParts(array $selectors, array $block, bool $isInRule): void
+    {
+        $ids = StyleTokenizer::parts($block);
+        if ($ids === []) {
+            return;
+        }
+        // A movement, a rule in a rule and a property of the book's own reach elements that the selectors do not name.
+        $isForAll = $isInRule || $this->isInKeyframes
+            || array_any($block, static fn(StyleToken $token): bool => $token->kind === StyleTokenKind::Ident && str_starts_with($token->value, '--'));
+        $this->parts[] = ['selectors' => $isForAll ? ['*'] : $selectors, 'ids' => $ids];
     }
 
     private function declaration(int $from, int $to, StyleSubject $subject, bool $isConditional): string
@@ -541,7 +576,8 @@ final class StyleRewriter
         }
         $inner = $this->value($from, $to, $property, $subject === StyleSubject::Body ? self::EVERYWHERE : null, $subject);
 
-        return $inner === null ? null : $function->css() . $inner . ')';
+        // Chromium crashes on a shape of light-dark() that has no picture, which an address outside of the book would leave.
+        return $inner === null || ($name === 'light-dark' && preg_match('/\bnone\b/i', $inner) === 1) ? null : $function->css() . $inner . ')';
     }
 
     /** `attr()` can also read an address from an attribute, when a type follows the name. */

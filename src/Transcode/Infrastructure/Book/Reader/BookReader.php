@@ -19,9 +19,14 @@ final class BookReader
     public const string COVER = 'cover';
     public const string PREPARE = 'prepare';
 
-    /** The answers: what the package says, a line for each section, the covers to try, and what is still to be unpacked. */
+    /**
+     * The answers, as lines of JSON that the caller can read one by one: what the package says; where the back
+     * matter begins, and a line for each chapter; the covers to try; and what is still to be unpacked. A section is
+     * a line, the bytes of its text, and the places of its blocks as little-endian numbers of 32 bits.
+     */
     public const string BOOK = 'book.json';
-    public const string SECTIONS = 'sections.json';
+    public const string CHAPTERS = 'chapters.json';
+    public const string SECTIONS = 'sections';
     public const string COVERS = 'covers.json';
     public const string RESOURCES = 'resources.json';
 
@@ -31,11 +36,12 @@ final class BookReader
     /** A picture that a cover holds in itself, written beside the answers. */
     public const string EMBEDDED = 'embedded-cover';
 
-    private const int MAX_COVERS = 5;
+    public const int MAX_COVERS = 5;
 
-    /** The import holds the text of a whole book, in a process with 128 MiB for everything. */
-    private const int MAX_TEXT_BYTES = 32 * 1024 ** 2;
-    private const int MAX_BLOCKS = 500_000;
+    /** The import holds the text and the contents of a whole book, in a process with 128 MiB for everything. */
+    public const int MAX_TEXT_BYTES = 32 * 1024 ** 2;
+    public const int MAX_BLOCKS = 500_000;
+    public const int MAX_CHAPTER_BYTES = 8 * 1024 ** 2;
 
     /** A first page with more characters than this is no cover, even if a picture is on it. */
     private const int COVER_CHARACTERS = 200;
@@ -99,8 +105,8 @@ final class BookReader
             'identifier' => $metadata->identifiers[0] ?? null,
             'rightToLeft' => $this->package->isRightToLeft,
         ];
-        // A protected book is listed with what it says of itself.
-        $this->answer(self::BOOK, ['statement' => $book, 'chapters' => [], 'backMatter' => null]);
+        // A protected or damaged book is listed with what it says of itself.
+        $this->answer(self::BOOK, [$book]);
         $this->assertReadable();
 
         $contents = Contents::read($this->files, $this->package);
@@ -109,10 +115,7 @@ final class BookReader
             $wanted[$entry['file'] ?? ''][] = $entry['fragment'] ?? '';
         }
         $places = new Places();
-        $sections = fopen($this->directory . '/' . self::SECTIONS, 'xb');
-        if ($sections === false) {
-            throw new UnreadableBookException(ReaderOutcome::Fault, 'the sections could not be written');
-        }
+        $sections = new Output($this->directory . '/' . self::SECTIONS);
         [, $writer] = $this->writer(null);
         [$bytes, $blocks] = [0, 0];
         foreach ($this->sections($writer) as $number => [$item, $section]) {
@@ -124,21 +127,21 @@ final class BookReader
             }
             $starts = array_slice($section->count->blocks(), 0, self::MAX_BLOCKS - $blocks);
             $blocks += count($starts);
-            fwrite($sections, self::json([
-                'text' => $text,
-                'blocks' => $starts,
+            $sections->append(self::json([
+                'text' => strlen($text),
+                'blocks' => count($starts),
                 'linear' => $item->isLinear,
                 'size' => $section->size,
                 'side' => $item->isFixed ? $item->side : null,
-            ]) . "\n");
+            ]) . "\n" . $text . pack('V*', ...$starts));
         }
-        fclose($sections);
+        $sections->close();
         $chapters = $contents->entries === [] ? $places->headings() : array_map(static fn(array $entry): array => [
             'title' => $entry['title'],
             'depth' => $entry['depth'],
             'place' => $places->of($entry['file'], $entry['fragment']),
         ], $contents->entries);
-        $this->answer(self::BOOK, ['statement' => $book, 'chapters' => $chapters, 'backMatter' => $places->backMatter($contents->backMatter())]);
+        $this->answer(self::CHAPTERS, [$places->backMatter($contents->backMatter()), ...$chapters], self::MAX_CHAPTER_BYTES);
     }
 
     private function prepare(): void
@@ -147,9 +150,7 @@ final class BookReader
         $prepared = $this->directory . '/' . self::PREPARED;
         [$resources, $writer] = $this->writer($prepared);
         foreach ($this->sections($writer) as $number => [, $section]) {
-            if (file_put_contents($prepared . '/' . $number . '.xhtml', $section->xhtml) !== strlen($section->xhtml)) {
-                throw new UnreadableBookException(ReaderOutcome::Fault, 'a section could not be written');
-            }
+            Output::write($prepared . '/' . $number . '.xhtml', $section->xhtml);
         }
         $this->answer(self::RESOURCES, $resources->wanted);
     }
@@ -194,9 +195,9 @@ final class BookReader
         if ($isProtected) {
             throw new UnreadableBookException(ReaderOutcome::Protected, 'the book is protected');
         }
-        $isText = fn(SpineItem $item): bool => $item->kind === 'picture' || $this->files->text($item->name) !== null;
-        if (!array_any($this->package->spine, $isText)) {
-            throw new UnreadableBookException(ReaderOutcome::Damaged, 'the book has no document');
+        $isWhole = fn(SpineItem $item): bool => $item->kind === 'picture' || $this->files->isWhole($item->name);
+        if ($this->package->spine === [] || !$this->files->isWhole($this->package->name) || !array_all($this->package->spine, $isWhole)) {
+            throw new UnreadableBookException(ReaderOutcome::Damaged, 'a part of the text is missing');
         }
     }
 
@@ -227,7 +228,11 @@ final class BookReader
             $picture = $document->getElementsByTagNameNS('*', $name)->item(0);
             $address = $picture?->getAttribute($attribute) ?? $picture?->getAttributeNS(AllowedNodes::XLINK, $attribute) ?? $picture?->getAttribute('xlink:' . $attribute);
             $data = $address === null ? null : Resources::data($address);
-            if ($data !== null && file_put_contents($this->directory . '/' . self::EMBEDDED, $data[1]) !== false) {
+            if ($data !== null) {
+                // Two items can name the same page.
+                @unlink($this->directory . '/' . self::EMBEDDED);
+                Output::write($this->directory . '/' . self::EMBEDDED, $data[1]);
+
                 return self::EMBEDDED;
             }
             $file = $address === null ? null : $this->files->find(Address::of($address, $item->name));
@@ -239,14 +244,25 @@ final class BookReader
         return null;
     }
 
-    /** @param array<array-key, mixed> $answer */
-    private function answer(string $name, array $answer): void
+    /**
+     * @param list<mixed> $answer a value for each line
+     * @param int         $bytes  what the lines may take together; the rest is left out
+     */
+    private function answer(string $name, array $answer, int $bytes = PHP_INT_MAX): void
     {
-        file_put_contents($this->directory . '/' . $name, self::json($answer));
+        $output = new Output($this->directory . '/' . $name);
+        foreach ($answer as $value) {
+            $line = self::json($value) . "\n";
+            $bytes -= strlen($line);
+            if ($bytes < 0) {
+                break;
+            }
+            $output->append($line);
+        }
+        $output->close();
     }
 
-    /** @param array<array-key, mixed> $value */
-    private static function json(array $value): string
+    private static function json(mixed $value): string
     {
         return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     }

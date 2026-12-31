@@ -48,6 +48,12 @@ final class Styles
         return $this->read($file, new StyleLengths())?->rootSize;
     }
 
+    /** @return list<array{selectors: list<string>, ids: list<string>}> what the sheet names of the drawings in a document */
+    public function parts(string $file): array
+    {
+        return $this->read($file, new StyleLengths())->parts ?? [];
+    }
+
     /** The name of the rewritten sheet in the prepared form; null for one that is gone. */
     public function name(string $file, float $root): ?string
     {
@@ -64,7 +70,7 @@ final class Styles
                 throw new UnreadableBookException(ReaderOutcome::LimitReached, 'the styles are too large');
             }
             if ($this->directory !== null) {
-                file_put_contents($this->directory . '/' . $this->names[$key], $css);
+                Output::write($this->directory . '/' . $this->names[$key], $css);
             }
         }
 

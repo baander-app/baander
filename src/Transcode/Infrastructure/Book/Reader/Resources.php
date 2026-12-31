@@ -170,8 +170,6 @@ final class Resources
 
     private function write(string $name, string $contents): void
     {
-        if (file_put_contents($this->directory . '/' . $name, $contents) !== strlen($contents)) {
-            throw new UnreadableBookException(ReaderOutcome::Fault, 'a file could not be written');
-        }
+        Output::write($this->directory . '/' . $name, $contents);
     }
 }

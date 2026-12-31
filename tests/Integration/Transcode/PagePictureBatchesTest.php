@@ -177,7 +177,7 @@ final class PagePictureBatchesTest extends TestCase
     {
         $this->web->admit(self::batch(9, 12));
         $dead = $this->claim(self::batch(9)->key());
-        $this->first->executeStatement("UPDATE page_picture_batches SET lease_expires_at = clock_timestamp() - interval '1 second'");
+        $this->loseLease();
 
         self::assertCount(1, $this->media->pending(10));
         $next = $this->media->claim(self::batch(9)->key(), $this->worker('b'));
@@ -189,6 +189,48 @@ final class PagePictureBatchesTest extends TestCase
         self::assertFalse($this->media->defer($dead));
         self::assertFalse($this->media->fail($dead, DocumentOutcome::Damaged));
         self::assertTrue($this->media->renew($next));
+    }
+
+    public function testABatchThatEndsItsWorkerThreeTimesFailsAndNoReaderReopensIt(): void
+    {
+        $key = self::batch(9)->key();
+        $this->web->admit(self::batch(9, 12));
+        foreach (['a', 'b', 'c'] as $worker) {
+            self::assertNotNull($this->media->claim($key, $this->worker($worker)));
+            $this->loseLease();
+        }
+
+        self::assertNull($this->media->claim($key, $this->worker('d')));
+
+        $failed = $this->web->watch($key);
+        self::assertSame([true, null], [$failed?->failed, $failed?->outcome]);
+        self::assertSame([], $this->media->pending(10));
+        self::assertNotNull($failed);
+        self::assertFalse($this->web->reopen($failed, self::batch(9, 12)), 'It would end the next worker, and the playback of everybody with it.');
+        $this->age(9, 'updated_at', 25 * 3600);
+        $this->media->removeAbandoned();
+        self::assertNull($this->web->watch($key), 'After a day it can be tried again.');
+    }
+
+    public function testAnOrderlyEndForgetsTheWorkersThatDied(): void
+    {
+        $key = self::batch(9)->key();
+        $this->web->admit(self::batch(9, 12));
+        foreach (['a', 'b'] as $worker) {
+            self::assertNotNull($this->media->claim($key, $this->worker($worker)));
+            $this->loseLease();
+        }
+        self::assertTrue($this->media->defer($this->claim($key)));
+
+        foreach (['a', 'b', 'c'] as $worker) {
+            self::assertNotNull($this->media->claim($key, $this->worker($worker)));
+            $this->loseLease();
+        }
+    }
+
+    private function loseLease(): void
+    {
+        $this->first->executeStatement("UPDATE page_picture_batches SET lease_expires_at = clock_timestamp() - interval '1 second'");
     }
 
     public function testAStoppedBatchIsQueuedAgain(): void

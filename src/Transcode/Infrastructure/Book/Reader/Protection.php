@@ -14,8 +14,10 @@ final readonly class Protection
     private const string IDPF = 'http://www.idpf.org/2008/embedding';
     private const string ADOBE = 'http://ns.adobe.com/pdf/enc#RC';
 
+    public const int MAX_SCRAMBLED_BYTES = 1040;
+
     /** How many bytes at the start of a font each method scrambles. */
-    private const array SCRAMBLED_BYTES = [self::IDPF => 1040, self::ADOBE => 1024];
+    private const array SCRAMBLED_BYTES = [self::IDPF => self::MAX_SCRAMBLED_BYTES, self::ADOBE => 1024];
 
     /** @param array<string, string> $methods by the name of the file */
     private function __construct(private array $methods)

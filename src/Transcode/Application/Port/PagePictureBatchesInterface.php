@@ -33,7 +33,10 @@ interface PagePictureBatchesInterface
     /** Removes the batches that have waited an hour without a reader, and failures older than a day. */
     public function removeAbandoned(): void;
 
-    /** Null when another claim holds the batch, and when it is drawn or failed. */
+    /**
+     * Null when another claim holds the batch, and when it is drawn or failed. A batch whose workers died three
+     * times in a row fails here, without a reason.
+     */
     public function claim(string $key, MediaWorkerIdentity $worker): ?PagePictureClaim;
 
     /** False once the claim has lapsed; this holds for the three methods below as well. */
@@ -49,7 +52,8 @@ interface PagePictureBatchesInterface
 
     /**
      * Queues a failed batch again, with the file and the requested page of the given one. Of several
-     * readers who found one failure only the first reopens it, and a later failure stays.
+     * readers who found one failure only the first reopens it, and a later failure stays. So does a batch that
+     * three workers died with, until removeAbandoned() takes it away after a day.
      */
     public function reopen(PagePictureWork $failed, PagePictureBatch $batch): bool;
 }

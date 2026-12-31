@@ -13,4 +13,6 @@ enum ReaderOutcome: int
     case LimitReached = 12;
     /** Something that the reader does not expect, which it names on standard error. */
     case Fault = 13;
+    /** A file took not all that was written to it, which says nothing about the book. */
+    case NoSpace = 14;
 }

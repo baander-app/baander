@@ -16,7 +16,8 @@ interface PreparedBooksInterface
     /**
      * Waits while the book is prepared.
      *
-     * @throws BookFailedException when it could not be prepared; the next call tries again
+     * @throws BookFailedException when it could not be prepared; the next call tries again, unless
+     *                             it ended its worker three times, which stands for a day
      * @throws BookBusyException   when it was not prepared in time; it stays in the queue
      */
     public function open(DocumentSource $source): void;

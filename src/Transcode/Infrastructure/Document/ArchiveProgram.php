@@ -10,14 +10,21 @@ use RuntimeException;
 /** Runs `baander-comic`, which lists and unpacks the archives that comics and books are, by the numbers of their entries. */
 final class ArchiveProgram
 {
+    /** Callers hold the list in memory. 10,000 names of the 1,024 bytes that the program prints at most take 21 MiB. */
+    private const int LIST_BYTES = 24 * 1024 ** 2;
+
     /**
+     * Writes a line for each file into `$file`. A list that is too long to be read is a limit that the archive reached.
+     *
      * @param null|callable(): bool $continue
      *
      * @return DocumentOutcome|null null when `$continue` stopped the program
      */
     public static function list(string $path, string $scratch, string $file, int $seconds, ?callable $continue = null): ?DocumentOutcome
     {
-        return self::run($path, $scratch, ['list', $path, $file], $seconds, $continue);
+        $outcome = self::run($path, $scratch, ['list', $path, $file], $seconds, $continue);
+        clearstatcache(true, $file);
+        return $outcome === DocumentOutcome::Done && filesize($file) > self::LIST_BYTES ? DocumentOutcome::LimitReached : $outcome;
     }
 
     /**

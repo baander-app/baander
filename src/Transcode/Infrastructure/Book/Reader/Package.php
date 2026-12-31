@@ -14,6 +14,8 @@ final readonly class Package
     private const string CONTAINER = 'META-INF/container.xml';
     private const string APPLE_OPTIONS = 'META-INF/com.apple.ibooks.display-options.xml';
 
+    private const int MAX_SECTIONS = 10_000;
+
     /** @var array<string, PackageItem> by id */
     public array $items;
 
@@ -136,7 +138,11 @@ final readonly class Package
     {
         $isFixed = $this->metadata->isFixed || $this->isFixedForApple();
         $spine = [];
-        foreach ($this->elements('spine itemref') as $element) {
+        $order = $this->elements('spine itemref');
+        if (count($order) > self::MAX_SECTIONS) {
+            throw new UnreadableBookException(ReaderOutcome::LimitReached, 'the reading order is too long');
+        }
+        foreach ($order as $element) {
             $item = $this->shown($element->getAttribute('idref') ?? '');
             $kind = $item?->kind();
             if ($item === null || $kind === null) {

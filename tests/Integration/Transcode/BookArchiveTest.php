@@ -129,16 +129,19 @@ final class BookArchiveTest extends TestCase
 
     public function testNamesThatLeadOutOfTheArchiveLeadNowhere(): void
     {
-        SampleBook::write($this->path, [
-            'OEBPS/book.opf' => SampleBook::package(['../../../../../../etc/passwd' => self::XHTML, 'a.xhtml' => self::XHTML], ['../../../../../../etc/passwd', 'a.xhtml']),
-            'OEBPS/a.xhtml' => SampleBook::section('<p>x</p><img src="../../../../../../etc/hostname"/>'),
+        $write = fn(string ...$spine) => SampleBook::write($this->path, [
+            'OEBPS/book.opf' => SampleBook::package(['../../../../../../etc/passwd' => self::XHTML, 'a.xhtml' => self::XHTML], $spine),
+            'OEBPS/a.xhtml' => SampleBook::section('<p>x</p><img src="../../../../../../etc/hostname"/>', '<link rel="stylesheet" href="../../../../../../etc/passwd"/>'),
             '../../../escaped.xhtml' => 'x',
             '/etc/absolute.xhtml' => 'x',
         ]);
 
+        $write('a.xhtml');
         self::assertSame(["x\u{FFFC}"], array_column($this->books()->read($this->path)->sections, 'text'));
         self::assertSame(DocumentOutcome::Done, $this->books()->prepare($this->path, $this->folder . '/run', static fn(): bool => true));
         self::assertSame(['1.xhtml'], self::files($this->folder . '/run/prepared'));
+        $write('../../../../../../etc/passwd', 'a.xhtml');
+        self::assertSame(["x\u{FFFC}"], array_column($this->books()->read($this->path)->sections, 'text'), 'What is not in the archive is left out.');
     }
 
     /** @param callable(): string $document */
@@ -222,12 +225,98 @@ final class BookArchiveTest extends TestCase
         self::assertSame(DocumentOutcome::Damaged, $this->books()->prepare($this->path, $this->folder . '/run', static fn(): bool => true));
     }
 
-    public function testACutArchiveIsReadAsFarAsItGoesOrIsDamaged(): void
+    /** Its directory stands at the end, so what is left of it is read from the start, and lists only what is there. */
+    #[DataProvider('cuts')]
+    public function testACutArchiveIsDamagedAndSaysWhatBookItIs(float $share): void
     {
-        $this->write(['a.xhtml' => random_bytes(20_000) |> bin2hex(...) |> SampleBook::section(...)]);
-        file_put_contents($this->path, substr((string) file_get_contents($this->path), 0, 12_000));
+        $page = static fn(): string => random_bytes(20_000) |> bin2hex(...) |> SampleBook::section(...);
+        $this->write(['a.xhtml' => $page(), 'b.xhtml' => $page(), 'c.xhtml' => $page()]);
+        $archive = (string) file_get_contents($this->path);
+        file_put_contents($this->path, substr($archive, 0, (int) (strlen($archive) * $share)));
 
-        self::assertContains($this->books()->read($this->path)->outcome, [DocumentOutcome::Done, DocumentOutcome::Damaged]);
+        $contents = $this->books()->read($this->path);
+
+        self::assertSame([DocumentOutcome::Damaged, SampleBook::TITLE, []], [$contents->outcome, $contents->statement->title, $contents->sections]);
+        self::assertSame(DocumentOutcome::Damaged, $this->books()->prepare($this->path, $this->folder . '/run', static fn(): bool => true));
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function cuts(): iterable
+    {
+        yield 'in the first document' => [0.2];
+        yield 'in the last document' => [0.9];
+        yield 'in the directory' => [0.995];
+    }
+
+    /** All documents are there, but nobody can say what else was. */
+    #[DataProvider('lostEnds')]
+    public function testAnArchiveThatLostItsDirectoryIsDamagedThoughItsDocumentsAreWhole(string $last): void
+    {
+        $this->write(['a.xhtml' => SampleBook::section('x')]);
+        $archive = new ZipArchive();
+        $archive->open($this->path);
+        $archive->addFromString('last.bin', $last);
+        $archive->setCompressionName('last.bin', ZipArchive::CM_STORE);
+        $archive->close();
+        $whole = (string) file_get_contents($this->path);
+        self::assertSame(DocumentOutcome::Done, $this->books()->read($this->path)->outcome);
+
+        file_put_contents($this->path, substr($whole, 0, (int) strpos($whole, $last) + strlen($last)));
+
+        self::assertSame(DocumentOutcome::Damaged, $this->books()->read($this->path)->outcome);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function lostEnds(): iterable
+    {
+        yield 'behind any file' => ['the last file of the archive'];
+        SampleBook::write($path = sys_get_temp_dir() . '/baander-inner-' . bin2hex(random_bytes(8)) . '.epub', ['a.txt' => 'x']);
+        yield 'behind an archive in the archive, which has an end of its own' => [(string) file_get_contents($path)];
+        unlink($path);
+    }
+
+    public function testAnArchiveWithALongCommentIsWhole(): void
+    {
+        $this->write(['a.xhtml' => SampleBook::section('x')]);
+        $archive = new ZipArchive();
+        $archive->open($this->path);
+        $archive->setArchiveComment(str_repeat('x', 65_535));
+        $archive->close();
+
+        self::assertSame(DocumentOutcome::Done, $this->books()->read($this->path)->outcome);
+    }
+
+    public function testADocumentWhoseDataIsBrokenDamagesTheBookAndAPictureDoesNot(): void
+    {
+        $text = SampleBook::section('<img src="a.png"/><p>' . str_repeat('Vinden tog til. ', 5_000) . '</p>');
+        $this->write(['a.xhtml' => $text, 'a.png' => SampleComic::transparentPage(300, 400)]);
+        $archive = (string) file_get_contents($this->path);
+        $break = static function (string $name) use ($archive): string {
+            $data = (int) strpos($archive, $name) + strlen($name) + 20;
+
+            return substr_replace($archive, "\xFF\xFF\xFF\xFF", $data, 4);
+        };
+
+        file_put_contents($this->path, $break('OEBPS/a.png'));
+        self::assertSame(DocumentOutcome::Done, $this->books()->read($this->path)->outcome);
+        file_put_contents($this->path, $break('OEBPS/a.xhtml'));
+        self::assertSame(DocumentOutcome::Damaged, $this->books()->read($this->path)->outcome);
+    }
+
+    public function testAListOfNamesWithoutEndIsNotRead(): void
+    {
+        $archive = new ZipArchive();
+        $archive->open($this->path, ZipArchive::CREATE);
+        for ($number = 0; $number < 13_000; ++$number) {
+            $archive->addFromString(str_pad((string) $number, 1_024, 'n'), '');
+        }
+        $archive->close();
+        unset($archive);
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        self::assertSame(DocumentOutcome::LimitReached, $this->books()->read($this->path)->outcome);
+        self::assertLessThan(10 * 1024 ** 2, memory_get_peak_usage() - $before);
     }
 
     public function testAProtectedBookSaysWhatItIsAndIsNotPrepared(): void

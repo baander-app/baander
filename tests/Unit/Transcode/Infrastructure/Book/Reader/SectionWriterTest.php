@@ -119,6 +119,111 @@ final class SectionWriterTest extends TestCase
         self::assertSame([['entry' => 3, 'name' => 'r/1.png', 'key' => null, 'scrambled' => 0]], $this->book->resources());
     }
 
+    /** HTML lets a reference and CSS an escape name characters that XML does not allow. */
+    #[DataProvider('forbiddenCharacters')]
+    public function testNoCharacterMakesASectionUnreadable(string $document): void
+    {
+        $this->book = new UnpackedBook([
+            'OEBPS/book.opf' => SampleBook::package(['1.xhtml' => self::XHTML], ['1.xhtml']),
+            'OEBPS/1.xhtml' => $document,
+        ]);
+
+        $files = $this->book->prepare();
+
+        self::assertStringStartsWith('x', self::textOf($files['1.xhtml']));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function forbiddenCharacters(): iterable
+    {
+        $html = static fn(string $head, string $body = ''): string => '<html><head>' . $head . '</head><body><p>x<br></p>' . $body . '</body></html>';
+        yield 'in a title' => [$html('<title>One&#1;Two&#xFFFF;</title>')];
+        yield 'in a condition' => [$html('<style media="&#1;">p{color:red}</style>')];
+        yield 'in a style of a drawing' => [$html('', '<svg><style>&#1;p{}&#xFFFF;</style><text font-family="&#1;">x</text></svg>')];
+        yield 'as an escape in a string' => [SampleBook::section('<p>x</p>', '<style>p::before{content:"\FFFF \1 "}p[title="\FFFE "]{color:red}</style>')];
+        yield 'as an escape in a name' => [SampleBook::section('<p style="font-family:a\FFFF b">x</p>', '<style>p{font-family:a\FFFF b}</style>')];
+    }
+
+    /**
+     * Each level shows the one below it ten times: nine such lines hang a browser.
+     *
+     * @param string $open  the start of a part, in which %d is its level
+     * @param string $child what names the level below, %d
+     * @param string $style rules of a sheet for the level below, %1$d, in the elements of this one, %2$d
+     */
+    #[DataProvider('repetitions')]
+    public function testAPartOfADrawingThatIsRepeatedWithoutEndLosesItsName(string $open, string $child, string $style = ''): void
+    {
+        $element = (string) preg_replace('/^<(\w+).*$/', '$1', $open);
+        $part = static fn(int $level, string $contents): string => sprintf($open, $level, max(0, $level - 1)) . $contents . '</' . $element . '>';
+        $parts = $part(0, '<rect width="1"/>');
+        $css = '';
+        foreach (range(1, 8) as $level) {
+            $named = str_replace(['%d', '%s'], [(string) ($level - 1), 'l' . $level], $child);
+            $parts .= $part($level, str_repeat($named, 10));
+            $css .= sprintf($style, $level - 1, $level);
+        }
+        $drawing = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><style>' . $css . '</style><defs>' . $parts . '</defs></svg>';
+
+        $files = $this->prepare('<p>x</p>' . $drawing . '<img src="b.svg" alt=""/>', extra: ['OEBPS/b.svg' => $drawing]);
+
+        foreach ([$files['1.xhtml'], $files['r/1.svg']] as $written) {
+            self::assertStringNotContainsString(' id="a5"', $written);
+            self::assertStringNotContainsString(' id="a7"', $written);
+        }
+    }
+
+    /** @return iterable<string, array{0: string, 1: string, 2?: string}> */
+    public static function repetitions(): iterable
+    {
+        yield 'use' => ['<g id="a%d">', '<use xlink:href="#a%d"/>'];
+        yield 'use of a symbol' => ['<symbol id="a%d">', '<use href="#a%d"/>'];
+        yield 'masks' => ['<mask id="a%d">', '<rect mask="url(#a%d)"/>'];
+        yield 'clip paths' => ['<clipPath id="a%d">', '<rect clip-path="url(#a%d)"/>'];
+        yield 'patterns' => ['<pattern id="a%d">', '<rect fill="url(\'#a%d\')"/>'];
+        yield 'markers' => ['<marker id="a%d">', '<path d="M0 0L1 1" marker-end="url(#a%d)"/>'];
+        yield 'an escaped address' => ['<mask id="a%d">', '<rect mask="\75 rl(#a%d)"/>'];
+        yield 'styles at the elements' => ['<mask id="a%d">', '<rect style="mask:url(#a%d)"/>'];
+        yield 'own properties at the elements' => ['<mask id="a%d" style="--m:url(#a%d)">', '<rect class="%s" mask="var(--m)"/>'];
+        yield 'rules of a sheet' => ['<mask id="a%d">', '<rect class="%s"/>', '.l%2$d{mask:url(#a%1$d)}'];
+        yield 'rules in rules' => ['<mask id="a%d">', '<rect class="%s"/>', 'svg{.l%2$d{mask:url(#a%1$d)}}'];
+        yield 'rules in a condition' => ['<mask id="a%d">', '<rect class="%s"/>', '@media all{.l%2$d{mask:url(#a%1$d)}}'];
+        yield 'own properties of a sheet' => ['<mask id="a%d">', '<rect class="%s" mask="var(--m)"/>', '.l%2$d{--m:url(#a%1$d)}'];
+        yield 'movements' => ['<mask id="a%d">', '<rect class="%s"/>', '@keyframes k%2$d{from{mask:url(#a%1$d)}}.l%2$d{animation:k%2$d 9s}'];
+        yield 'selectors that are not understood' => ['<mask id="a%d">', '<rect class="%s"/>', '.l%2$d:-x-new(1){color:red}.l%2$d::part(x){mask:url(#a%1$d)}'];
+    }
+
+    public function testAFewLevelsStay(): void
+    {
+        $part = static fn(int $level): string => '<g id="a' . $level . '">' . str_repeat('<use href="#a' . ($level - 1) . '"/>', 10) . '</g>';
+        $drawing = '<svg xmlns="http://www.w3.org/2000/svg"><g id="a0"><rect/></g>' . implode('', array_map($part, [1, 2, 3])) . '<use href="#a3"/></svg>';
+
+        self::assertStringContainsString(' id="a3"', $this->prepare('<p>x</p>' . $drawing)['1.xhtml']);
+    }
+
+    public function testAnOrdinaryDrawingKeepsItsNames(): void
+    {
+        $drawing = '<svg xmlns="http://www.w3.org/2000/svg"><style>.cls-1{fill:none}.cls-2{clip-path:url(#clip)}.cls-3{fill:url(#paint)}</style><defs><clipPath id="clip"><rect class="cls-1"/></clipPath>'
+            . '<linearGradient id="paint">' . str_repeat('<stop/>', 200) . '</linearGradient><symbol id="glyph"><path d="M0 0"/></symbol><marker id="arrow"><path d="M0 0"/></marker></defs>'
+            . '<g class="cls-2">' . str_repeat('<use href="#glyph"/><rect class="cls-3"/>', 5_000) . '<path d="' . str_repeat('L1 1', 2_000) . '" marker-mid="url(#arrow)"/></g><g id="ring"><use href="#ring"/></g></svg>';
+
+        $written = $this->prepare('<p>x</p>' . $drawing)['1.xhtml'];
+
+        foreach (['clip', 'paint', 'glyph', 'arrow'] as $id) {
+            self::assertStringContainsString(' id="' . $id . '"', $written);
+        }
+        self::assertStringNotContainsString('id="ring"', $written, 'A circle.');
+    }
+
+    public function testManyModestRepetitionsAddUpToOneLimit(): void
+    {
+        $files = $this->prepare('<p>x</p><svg xmlns="http://www.w3.org/2000/svg"><g id="large">' . str_repeat('<rect/>', 5_000) . '</g><g id="small"><rect/></g>'
+            . str_repeat('<use href="#large"/><use href="#small"/>', 1_000) . '</svg>');
+
+        self::assertStringNotContainsString('id="large"', $files['1.xhtml'], 'Five million rectangles.');
+        self::assertStringContainsString('id="small"', $files['1.xhtml']);
+    }
+
     public function testAnImportStandsInItsSheetAndACircleEnds(): void
     {
         $files = $this->prepare('<p>x</p>', '<style>@import "sub/a.css";</style><link rel="stylesheet" href="sub/a.css"/>', [

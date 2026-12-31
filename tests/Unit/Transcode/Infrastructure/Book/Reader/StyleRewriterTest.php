@@ -38,6 +38,8 @@ final class StyleRewriterTest extends TestCase
         yield 'src()' => ["p{background:src(\"{$outside}\");color:red}", 'p{color:red;}'];
         yield 'a function that nobody knows' => ["p{background:later(\"{$outside}\");color:red}", 'p{color:red;}'];
         yield 'an attribute that is read as an address' => ['p{background:attr(title type(<url>));background:attr(title url);content:attr(title);margin:attr(x,1px)}', 'p{content:attr(title);margin:attr(x,1px);}'];
+        yield 'a picture for light and one for dark, of which one is gone' => ["p{shape-outside:light-dark(url({$outside}),url({$outside}));color:light-dark(red,blue)}", 'p{color:light-dark(red,blue);}'];
+        yield 'a choice between nothing and nothing' => ['p{shape-outside:light-dark(none,/**/NONE);color:red}', 'p{color:red;}'];
         yield 'nested rules' => ["@layer a{@supports (display:block){p{&:hover{background:url({$outside})}}}}", '@layer a{@supports (display:block){p{&:hover{background:none;}}}}'];
         yield 'a condition' => ["@supports (background:url({$outside})){p{color:red}}q{color:red}", 'q{color:red;}'];
         yield 'code of old browsers' => ['p{behavior:url(a.htc);-moz-binding:url(a.png);width:expression(alert(1));color:red}', 'p{color:red;}'];
@@ -167,6 +169,23 @@ final class StyleRewriterTest extends TestCase
         $css = 'text{font-size:12px;width:5vw;margin:1rem;}';
 
         self::assertSame($css, self::rewrite($css, new StyleLengths(1.25, isDrawing: true)));
+    }
+
+    public function testNestedSelectorsAreReadOnceAtEachLevel(): void
+    {
+        $css = str_repeat('html,body,p{', 20) . 'color:red' . str_repeat('}', 20);
+
+        $start = hrtime(true);
+        $rewritten = self::rewrite($css, new StyleLengths(1.25));
+
+        self::assertLessThan(2.0, (hrtime(true) - $start) / 1e9);
+        self::assertSame(3, substr_count($rewritten, 'color:red'), 'Once for the root, once for the body and once for the rest.');
+        self::assertSame(
+            '@media print{body{font-size:125%;}p{font-size:100%;}}',
+            self::rewrite('@media print{html,body,p{font-size:100%}}', new StyleLengths(1.25)),
+            'A rule in a condition is one at the top.',
+        );
+        self::assertSame('div{html,body{font-size:100%;}}', self::rewrite('div{html,body{font-size:100%}}', new StyleLengths(1.25)));
     }
 
     public function testNoDepthEndsTheReader(): void

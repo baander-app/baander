@@ -21,7 +21,8 @@ interface PagePicturesInterface
      * @return string the absolute path of a complete picture, which can leave the cache at any time
      *
      * @throws InvalidArgumentException   when the width is not offered or the file has no such page
-     * @throws PagePictureFailedException when the page could not be drawn; the next call tries again
+     * @throws PagePictureFailedException when the page could not be drawn; the next call tries again, unless
+     *                                    it ended its worker three times, which stands for a day
      * @throws PagePictureBusyException   when the page was not drawn in time; it stays in the queue
      */
     public function page(DocumentSource $source, int $pageCount, int $page, int $width): string;

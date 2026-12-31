@@ -147,6 +147,18 @@ final class ComicArchiveTest extends TestCase
         self::assertSame([240, 300], $drawn[24]['size']);
     }
 
+    public function testAListOfNamesWithoutEndIsNotRead(): void
+    {
+        $names = array_map(static fn(int $number): string => str_pad((string) $number, 1_020, 'n') . '.jpg', range(1, 13_000));
+        SampleComic::zip($path = $this->folder . '/a.cbz', array_fill_keys($names, ''));
+        unset($names);
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+
+        self::assertSame(DocumentOutcome::LimitReached, new ComicArchive()->read($path)->outcome);
+        self::assertLessThan(10 * 1024 ** 2, memory_get_peak_usage() - $before);
+    }
+
     public function testAnEntryThatExpandsWithoutEndIsCutAndNotDrawn(): void
     {
         $archive = new \ZipArchive();
