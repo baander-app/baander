@@ -30,10 +30,11 @@ import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, firefox } from '@playwright/test';
 import {
-  SCALE, THEMES, WINDOW, chooseTheme, cropAround, leave, openFromSidebar, openWindow, playerCoverMissing, readCatalog, readFilms, readNotifications, signIn, smallestText,
+  SCALE, THEMES, WINDOW, chooseTheme, cropAround, leave, openFromSidebar, openWindow, playerCoverMissing, readBooks, readCatalog, readFilms, readNotifications, signIn, smallestText,
 } from './application.mjs';
 import {
-  DISC_ACCOUNTS, NotReady, READING_ACCOUNTS, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, coverFailures,
+  BOOKS_ACCOUNTS, BOOKS_LIBRARY, DISC_ACCOUNTS, NotReady, READING_ACCOUNTS, SAMPLE_ACCOUNTS, SETTINGS_KEPT_OFF, accountProblems, bookProblems,
+  catalogProblems, coverFailures,
   discAccountProblems, discCatalogProblems, discLibraryProblems, filmProblems, libraryProblems, narrowViews, pendingWorkProblems,
   readingLibraryProblems,
   settingProblems, settingValue, textProblems,
@@ -42,6 +43,7 @@ import { BIG_BUCK_BUNNY, buildFilmManifest } from './film-manifest.mjs';
 import { buildManifest } from './library-manifest.mjs';
 import { ROOT, SCRATCH, destination, newestCommit, requireEncoder, writePictures } from './pictures.mjs';
 import administration from './scenes/administration.mjs';
+import books from './scenes/books.mjs';
 import destinations from './scenes/destinations.mjs';
 import discMenus, { MOVIE, readMovies } from './scenes/disc-menus.mjs';
 import equalizer from './scenes/equalizer.mjs';
@@ -53,12 +55,13 @@ import player from './scenes/player.mjs';
 import playlists from './scenes/playlists.mjs';
 import reading from './scenes/reading.mjs';
 
-const SCENES = [library, movies, parties, equalizer, player, playlists, destinations, libraries, administration, discMenus, reading];
+const SCENES = [library, movies, parties, equalizer, player, playlists, destinations, libraries, administration, discMenus, reading, books];
 
 // What each kind of preview must hold. A scene names its kind as `preview`; the sample library is
 // the default, and a run without --scene takes the sample library's scenes. A disc scene runs only
 // when it is named, against a preview whose only library is one movie's disc backups. The reading
-// scene runs only when named too: its preview has a library of magazines beside the sample libraries.
+// scene and the books scene run only when named too: their previews have a library of magazines and
+// one of free books beside the sample libraries.
 const PREVIEWS = {
   sample: {
     accounts: SAMPLE_ACCOUNTS,
@@ -73,9 +76,15 @@ const PREVIEWS = {
   },
   reading: {
     accounts: READING_ACCOUNTS,
-    libraryProblems: readingLibraryProblems,
+    libraryProblems: libraries => readingLibraryProblems(libraries),
     accountProblems,
     catalogProblems: () => [],
+  },
+  books: {
+    accounts: BOOKS_ACCOUNTS,
+    libraryProblems: libraries => readingLibraryProblems(libraries, BOOKS_LIBRARY),
+    accountProblems,
+    catalogProblems: async page => bookProblems(await readBooks(page)),
   },
   disc: {
     accounts: DISC_ACCOUNTS,

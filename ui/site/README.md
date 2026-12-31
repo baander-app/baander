@@ -358,6 +358,19 @@ worktree preview. To retake the pictures from an empty preview:
 7. Look at every picture in `var/site-capture/contact-sheet.html`, then run `make website-build` and
    the browser suite.
 
+The scenes `reading` and `books` run only when named, against a preview that has one more library
+beside the sample libraries: one of magazines with the slug `magazines`, and one of books with the
+slug `free-books`. Get the thirteen files that `FREE_BOOKS` in `checks.mjs` names, put them into a
+folder, and add it to `dev.local.json` with the type `book`. The books are shown to the second
+listener alone, so another library of books may be there as long as that account has no access to it.
+Then run:
+
+```bash
+make preview-up
+make exec cmd="php bin/console app:library:scan free-books"
+node ui/site/scripts/capture/capture.mjs --base-url "$(make preview-url)" --scene books
+```
+
 Before the first picture the script checks the preview and stops when anything
 differs:
 

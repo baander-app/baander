@@ -70,6 +70,106 @@
       "administration-scheduler-tablet-light.webp": "76148674e7e1ee52da709be84a1cff23a6f6ddcde565eabd4cefc86fb104d5b9"
     }
   },
+  "books-marks": {
+    "scene": "books",
+    "commit": "cd08c1762831d0d6caedf43cd59ad803e4777a73",
+    "date": "2026-12-31",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "books-marks.webp": "6214b74ef34247227adaec0ce6db692506f88f8ca043ea8eb45675ed89b3973a",
+      "books-marks-half.webp": "276ccf285e3113486818ade11b5a613fd7a4c1410af356b46e05afef482354d4",
+      "books-marks-light.webp": "2352d1b76fc7e1c53163b7beadd8f192165c99c71697723a541ac9f4278b4008",
+      "books-marks-light-half.webp": "5e7b95bbae9a0af6b1375750477d92f1fd7bd58b8c36281f274480a5d311ea5c",
+      "books-marks-phone.webp": "d0eb8a38996f512d2d1ebb04e343d8bbf84cdedbb8639569a1f4cfceb3ce03fd",
+      "books-marks-phone-light.webp": "baa9c2971b26531245a7a65b31e6ecae2de70a40f566d4cec95865e05e131537",
+      "books-marks-tablet.webp": "c51b2b5fa4c6aa9ef07f90c9d5ebdbb72438799f190923aa7a274dcc02fd9f1e",
+      "books-marks-tablet-light.webp": "c4592128538701f1c1dd0a96e7d8ba22787c609e08768460cbc604db3eb3ec3b"
+    }
+  },
+  "books-shelf": {
+    "scene": "books",
+    "commit": "cd08c1762831d0d6caedf43cd59ad803e4777a73",
+    "date": "2026-12-31",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "books-shelf.webp": "efadaf3863906626c9d35701809fcc709f57c272f2bfd7609fd048470440bbf0",
+      "books-shelf-half.webp": "1e4407eb4a33110ff8bb7ef32cfc94b1120f7bcba95517e3453b46bd3ae04791",
+      "books-shelf-light.webp": "2cbe05dfd3525c3675157f5095f6e052855c899166b687e390881a659849253d",
+      "books-shelf-light-half.webp": "f652321726a51cda386d239902243d99158ee7557a61cb3d801ccfb7be4d67a2",
+      "books-shelf-phone.webp": "59bb693eb0db9104d854b250d5fa2ab5b7b84f505da051b09971a43bc582327c",
+      "books-shelf-phone-light.webp": "e8201e5b25212d7d64ebf7d8e8fe27b632f20b39599ea20e061aeb119b6888d1",
+      "books-shelf-tablet.webp": "00c5f3b5da07b061e8fe4787f4d5bacfe9e5e3a2919c9e0d459c0e9259604fe1",
+      "books-shelf-tablet-light.webp": "58ef798ae3bed465b8ad66b7a48f9c3613664368fe9ef8320d0a492419d16354"
+    }
+  },
+  "books-vertical": {
+    "scene": "books",
+    "commit": "cd08c1762831d0d6caedf43cd59ad803e4777a73",
+    "date": "2026-12-31",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "books-vertical.webp": "562cd7e14c6fc1fc5f3ed2988e7433e5478cc7c30ba2a9ca2b88ecc270600849",
+      "books-vertical-half.webp": "00b3c9a63d8016ce6fe629b237a4e9afad88d6d071a0bb5668bdf63024403001",
+      "books-vertical-light.webp": "51e10654c448e2a58c69af80b5f4758253d089d2cce0f5babf1c8801aaa19cd4",
+      "books-vertical-light-half.webp": "43ca2d870b07129a9b86d76c546fd7518fa3f9c184c51f045378f51fe4754614",
+      "books-vertical-phone.webp": "6182703b9c8cc37ed3cb3af883a0830db96c79f3212d1792658c978ffdf7ff11",
+      "books-vertical-phone-light.webp": "afd5269021bd2c3f0f45a4173d757ff123877d2fbadb4512d6b968987ced77f3",
+      "books-vertical-tablet.webp": "dbed039113c7b32c152686b935ca5063331fdda480baff884327f8e6d571c6e2",
+      "books-vertical-tablet-light.webp": "ffdc083f2a9ac80da7a4f09432124bd2b4a90997a0401dafd8bf1ada6a422e3c"
+    }
+  },
+  "books-view": {
+    "scene": "books",
+    "commit": "cd08c1762831d0d6caedf43cd59ad803e4777a73",
+    "date": "2026-12-31",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "books-view.webp": "462c1bcb17c0aa3cab4db886c025c0bfdc7a0e4a522e5effde031d461e41ed36",
+      "books-view-half.webp": "6fa5063da4f65079cdfe4b6da414c0f46cad9678f91144eb5f0adaaa665b7b7e",
+      "books-view-light.webp": "38ecca9cdeb16c63a802d99b257a3f4b8a0f52675cf6a3bf2b95eea3911a1aff",
+      "books-view-light-half.webp": "f517eb8e1603d2424b0506d528a3fbfa7efc52a051da3464c708b3cab850c74b",
+      "books-view-phone.webp": "a45eef05568c9def36ba4d572ab15f5d82a381b45674debce345b5f6fe26219e",
+      "books-view-phone-light.webp": "165cc7bc8b1755a500117dd1f63bbeca332417be4ca1244147e2ddd9b95daf36",
+      "books-view-tablet.webp": "a8b889335dc698907705544c31b10a09d8138629d47455eb53e14e0822c72e84",
+      "books-view-tablet-light.webp": "c89bec8406a105d0868fe9d1f81523d1c573a6959b4f1f688638fbf1e70ba9b5"
+    }
+  },
+  "books-window": {
+    "scene": "books",
+    "commit": "cd08c1762831d0d6caedf43cd59ad803e4777a73",
+    "date": "2026-12-31",
+    "text": {
+      "full": 12,
+      "phone": 12,
+      "tablet": 12
+    },
+    "files": {
+      "books-window.webp": "c093accce09fd01803aba6b5cde2b450c5f82312ef5378332fdd6dca5604dc0d",
+      "books-window-half.webp": "7accdb261a461b11eb1b2f4cd4bc184722f1d1e0c3b170866eaefa80e47a4d97",
+      "books-window-light.webp": "453f40633e3e42836e344f384145a75b397669c6b5eda8652c483ce576a7740f",
+      "books-window-light-half.webp": "d3aaca3dc19c206d9d3ed6271b5820ecc95a690fcf7e96eb207641ca8f94c669",
+      "books-window-phone.webp": "f6fcb6610f1fcd0888d13b5710eed1abb02b3094ea35f3010a77a9cf8b075427",
+      "books-window-phone-light.webp": "ffb5e47d855e6afc52336f24086073affd40407a3b7b78c02147f653f13def91",
+      "books-window-tablet.webp": "a7543c34e61ef890470779074addc6db9963cf45681ed3bec333d9e87079fa11",
+      "books-window-tablet-light.webp": "98a070e925c127f8a60e05b5c7e08f38221b06e3bea7719d753e917b9421c451"
+    }
+  },
   "desktop-app": {
     "scene": "desktop",
     "commit": "00d7354b582c6435a63f8d5eaf793b3fb5585249",

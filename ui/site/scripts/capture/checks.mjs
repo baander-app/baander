@@ -121,11 +121,47 @@ export function filmProblems(films, listed) {
 export const READING_LIBRARY = 'magazines';
 export const READING_ACCOUNTS = SAMPLE_ACCOUNTS.map((account, index) => (index === 0 ? { ...account, libraries: [...account.libraries, READING_LIBRARY] } : account));
 
-/** How the libraries differ from the sample libraries and the one of magazines. */
-export function readingLibraryProblems(libraries) {
+// The library of free books that the books scene shows, to the second listener alone.
+export const BOOKS_LIBRARY = 'free-books';
+export const BOOKS_ACCOUNTS = SAMPLE_ACCOUNTS.map(account => (account.email === SECOND_LISTENER ? { ...account, libraries: [...account.libraries, BOOKS_LIBRARY] } : account));
+
+// The books of that library, each with the address it came from. Their texts are in the public domain.
+// The edition of the last one has the license CC BY-SA 3.0, so its picture needs a credit.
+export const FREE_BOOKS = [
+  { title: 'Flatland', source: 'https://standardebooks.org/ebooks/edwin-a-abbott/flatland' },
+  { title: 'The Adventures of Sherlock Holmes', source: 'https://standardebooks.org/ebooks/arthur-conan-doyle/the-adventures-of-sherlock-holmes' },
+  { title: 'War and Peace', source: 'https://standardebooks.org/ebooks/leo-tolstoy/war-and-peace/louise-maude_aylmer-maude' },
+  { title: 'Frankenstein; or, The modern Prometheus', source: 'https://www.gutenberg.org/ebooks/84' },
+  { title: "Le Fantôme de l'Opéra", source: 'https://www.gutenberg.org/ebooks/62215' },
+  { title: 'Pride and Prejudice', source: 'https://www.gutenberg.org/ebooks/1342' },
+  { title: 'Samlede Værker, Andet Bind', source: 'https://www.gutenberg.org/ebooks/24747' },
+  { title: 'Skizzen einer Fußreise durch Oesterreich, Steiermark, Kärnthen, Salzburg, Berchtesgaden, Tirol und Baiern nach Wien,', source: 'https://www.gutenberg.org/ebooks/78026' },
+  { title: 'The Gold Horns', source: 'https://www.gutenberg.org/ebooks/29124' },
+  { title: 'To verdener', source: 'https://www.gutenberg.org/ebooks/41045' },
+  { title: 'Ved Vejen', source: 'https://www.gutenberg.org/ebooks/13175' },
+  { title: '羅生門', source: 'https://www.gutenberg.org/ebooks/1982' },
+  { title: '草枕', source: 'https://github.com/IDPF/epub3-samples/tree/main/30/kusamakura-japanese-vertical-writing' },
+];
+
+/**
+ * How the libraries differ from the sample libraries and the one for reading that a scene shows.
+ * Other libraries for reading may be there too.
+ */
+export function readingLibraryProblems(libraries, shown = READING_LIBRARY) {
   return [
-    ...libraryProblems(libraries.filter(library => library.slug !== READING_LIBRARY)),
-    ...(libraries.some(library => library.slug === READING_LIBRARY) ? [] : [`The library "${READING_LIBRARY}" is missing.`]),
+    ...libraryProblems(libraries.filter(({ type }) => type !== 'publication' && type !== 'book')),
+    ...(libraries.some(({ slug }) => slug === shown) ? [] : [`The library "${shown}" is missing.`]),
+  ];
+}
+
+/** How the books that the listener sees differ from the free books, one sentence per difference. */
+export function bookProblems({ titles, total }) {
+  const free = new Set(FREE_BOOKS.map(({ title }) => title));
+  const present = new Set(titles);
+  return [
+    ...(total > titles.length ? [`The listener sees ${total} books and the application listed only ${titles.length} of them.`] : []),
+    ...present.difference(free).values().map(title => `The listener sees a book that is not one of the free books: "${title}".`),
+    ...free.difference(present).values().map(title => `The free book "${title}" is missing.`),
   ];
 }
 

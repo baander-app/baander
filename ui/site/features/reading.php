@@ -22,7 +22,7 @@ return [
             'heading' => 'Titles, then issues.',
             'text' => [
                 'The title and the issue come from the file name: a date, a month, a week or a number, in Danish, English, German, Norwegian or Swedish. Two files of one issue become one entry, and the better copy opens.',
-                'Comics in CBZ, CBR, CB7 and CBT files stand beside them, with series, number and the name of the story.',
+                'Comics in CBZ, CBR, CB7 and CBT files stand beside them, with series, number and the name of the story. EPUB books have <a href="/features/books/">a library of their own</a>.',
                 'What you have begun stands under <strong>Continue Reading</strong>. The last page marks an issue as read, and you can mark it yourself.',
             ],
             'figure' => [
@@ -82,7 +82,6 @@ return [
         ],
     ],
     'limits' => [
-        'EPUB books with copy protection do not open.',
         'The words in comics are not searched.',
         'On the scanned pages of a magazine about one word in ten is missed, and words that stand on their side are not read.',
         'The TV mode of the desktop app has no reader, and neither has the Android app on a TV.',

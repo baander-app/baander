@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'description' => 'What Bånder does with your music, films and magazines: playing, disc menus, watch parties, an app for desktop and TV, and running the server.',
+    'description' => 'What Bånder does with your music, films, magazines and books: playing, disc menus, watch parties, an app for desktop and TV, and running the server.',
     'opening' => [
         'headline' => 'Play what you own.',
         'lead' => [
@@ -47,13 +47,13 @@ return [
         [
             'id' => 'watching',
             'title' => 'Watching and reading',
-            'lead' => 'Play your films, your series and your disc backups, with the menus the discs came with. Read your magazines page by page.',
+            'lead' => 'Play your films, your series and your disc backups, with the menus the discs came with. Read your magazines, comics and books.',
             'picture' => [
                 'picture' => 'movies',
                 'alt' => 'The film library in Bånder: Big Buck Bunny featured with a wide picture, and a row of films to go on with below it.',
                 'caption' => 'The film library, here with invented sample films. Big Buck Bunny: Blender Foundation | www.blender.org, CC BY 3.0',
             ],
-            'pages' => ['movies', 'disc-menus', 'reading'],
+            'pages' => ['movies', 'disc-menus', 'reading', 'books'],
             'more' => [
                 [
                     'name' => 'TV series',

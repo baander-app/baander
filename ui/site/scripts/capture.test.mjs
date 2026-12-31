@@ -3,9 +3,10 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { awaitedLater } from './capture/application.mjs';
 import {
-  DISC_ACCOUNTS, NotReady, SAMPLE_ACCOUNTS, SAMPLE_LIBRARIES, SETTINGS_KEPT_OFF, accountProblems, catalogProblems, contactSheet,
-  coverFailures, discAccountProblems, discCatalogProblems, discLibraryProblems, fileName, filmProblems, libraryProblems, mergeRecords,
-  pendingWorkProblems, recordEntry, settingProblems, settingValue, textProblems,
+  BOOKS_ACCOUNTS, BOOKS_LIBRARY, DISC_ACCOUNTS, FREE_BOOKS, NotReady, SAMPLE_ACCOUNTS, SAMPLE_LIBRARIES, SECOND_LISTENER, SETTINGS_KEPT_OFF,
+  accountProblems, bookProblems, catalogProblems, contactSheet, coverFailures, discAccountProblems, discCatalogProblems, discLibraryProblems,
+  fileName, filmProblems, libraryProblems, mergeRecords, pendingWorkProblems, readingLibraryProblems, recordEntry, settingProblems,
+  settingValue, textProblems,
 } from './capture/checks.mjs';
 import { BIG_BUCK_BUNNY, buildFilmManifest } from './capture/film-manifest.mjs';
 import { buildManifest } from './capture/library-manifest.mjs';
@@ -90,6 +91,30 @@ test('the sample libraries alone may exist, and each of them must', () => {
   ]);
   assert.deepEqual(libraryProblems(sampleLibraries().filter(({ slug }) => slug !== 'series')), ['The sample library "series" is missing.']);
   assert.deepEqual(libraryProblems([]), SAMPLE_LIBRARIES.map(slug => `The sample library "${slug}" is missing.`));
+});
+
+test('a scene about reading needs its library beside the sample libraries, and lets others for reading be there', () => {
+  const libraries = [...sampleLibraries(), { name: 'Books', slug: 'books', type: 'book' }];
+
+  assert.deepEqual(readingLibraryProblems(libraries, BOOKS_LIBRARY), ['The library "free-books" is missing.']);
+  assert.deepEqual(readingLibraryProblems([...libraries, { name: 'Free books', slug: BOOKS_LIBRARY, type: 'book' }], BOOKS_LIBRARY), []);
+  assert.deepEqual(readingLibraryProblems([...sampleLibraries(), { name: 'Magazines', slug: 'magazines', type: 'publication' }]), []);
+  assert.deepEqual(
+    readingLibraryProblems([...sampleLibraries(), { name: 'Magazines', slug: 'magazines', type: 'publication' }, { name: 'Radio plays', slug: 'plays', type: 'audiobook' }]),
+    ['A library other than the sample libraries exists: "Radio plays" (plays).'],
+  );
+});
+
+test('the free books are shown to the second listener alone, and a book too many, a missing one and a longer list are named', () => {
+  assert.deepEqual(BOOKS_ACCOUNTS.filter(({ libraries }) => libraries?.includes(BOOKS_LIBRARY)).map(({ email }) => email), [SECOND_LISTENER]);
+
+  const titles = FREE_BOOKS.map(({ title }) => title);
+  assert.deepEqual(bookProblems({ titles, total: titles.length }), []);
+  assert.deepEqual(bookProblems({ titles: [...titles.filter(title => title !== 'Flatland'), 'Fyrmesteren'], total: titles.length + 1 }), [
+    `The listener sees ${titles.length + 1} books and the application listed only ${titles.length} of them.`,
+    'The listener sees a book that is not one of the free books: "Fyrmesteren".',
+    'The free book "Flatland" is missing.',
+  ]);
 });
 
 test('a film the generator did not make, one the catalog lacks and a longer catalog are named', () => {

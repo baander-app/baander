@@ -217,6 +217,14 @@ export async function readFilms(page) {
   return { titles: data.map(movie => movie.title), total: meta?.total ?? data.length, movies: data };
 }
 
+/** Lists the books that the account sees, by reading the answer that the page Books receives when it opens. */
+export async function readBooks(page) {
+  const listing = answerTo(page, 'GET', /^\/api\/books$/);
+  await page.goto('/reading/books');
+  const { data, meta } = await (await listing).json();
+  return { titles: data.map(book => book.title), total: meta.total };
+}
+
 /** Opens a movie's page from the Browse page by its title. */
 export async function openMovie(page, title) {
   if (new URL(page.url()).pathname !== '/movies/browse') await page.goto('/movies/browse');
