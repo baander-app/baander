@@ -47,7 +47,8 @@ return [
             'id' => 'search',
             'heading' => 'Search what is printed.',
             'text' => [
-                'Type a word on the page <strong>Reading</strong>, and Bånder looks for it on the pages of every issue that has a text layer. Each result shows its line, and a press opens the page.',
+                'Type a word on the page <strong>Reading</strong>, and Bånder looks for it on the pages of every issue. Each result shows its line, and a press opens the page.',
+                'Scanned pages are included: Bånder reads the words off the picture, in Danish, English, German, Norwegian and Swedish. It works in the background, one page after another.',
             ],
             'figure' => [
                 'picture' => 'reading-search',
@@ -80,7 +81,7 @@ return [
     ],
     'limits' => [
         'Bånder reads PDF files here. EPUB books and comics do not work yet.',
-        'A scanned PDF without a text layer opens, but its words cannot be found.',
+        'On scanned pages about one word in ten is missed, and words that stand on their side are not read.',
         'The TV mode of the desktop app has no reader, and neither has the Android app on a TV.',
         'A server whose kernel cannot confine the programs that open PDF files does not open them.',
     ],

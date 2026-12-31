@@ -985,9 +985,9 @@ plays music, radio, films and series online. Open:
 - **Magazines and newspapers.** The reader has not run on a real phone or tablet, on a touch
   screen, or with a screen reader. Saving an original holds the whole file in the browser's
   memory. The desktop app forgets a page that it could not report before it quit. The TV
-  modes leave Reading out. Pages without a text layer can be neither searched nor
-  highlighted; in one library of 55 files that is one page in seven. Recognizing their
-  words would need a program such as Tesseract. The search can find a page and mark
+  modes leave Reading out. The words of scanned pages are recognized in five languages; a
+  choice of others, words that stand on their side or upside down, and pages whose text
+  layer is nonsense are open. Nothing in the apps shows how far the recognition is. The search can find a page and mark
   nothing on it: the text that an import stores has words outside of the crop box too,
   and joins what the end of a line divides, so "2025-" and "2026" are found as neither.
   Repairing that needs another import of all files. EPUB books and comics are the next
