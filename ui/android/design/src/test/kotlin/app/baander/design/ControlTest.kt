@@ -30,6 +30,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -188,6 +190,20 @@ class ControlTest {
 
         current = 0
         compose.onNodeWithText("Home").assertIsDisplayed()
+    }
+
+    @Test
+    fun tabsThatWrapAreAllInView() {
+        val parts = listOf("Contents", "Bookmarks", "Search")
+        show { Box(Modifier.width(200.dp)) { Tabs(parts, 0, {}, wraps = true) } }
+        for (part in parts) compose.onNodeWithText(part).assertIsDisplayed()
+        assertTrue(compose.onNodeWithText("Search").getUnclippedBoundsInRoot().top > compose.onNodeWithText("Contents").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    fun aRowThatLeadsNowhereTakesNoPress() {
+        show { ListRow("Part One", {}, enabled = false) }
+        compose.onNodeWithText("Part One").assertHasNoClickAction()
     }
 
     @Test

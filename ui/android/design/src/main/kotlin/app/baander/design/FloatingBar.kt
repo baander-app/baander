@@ -1,14 +1,18 @@
 package app.baander.design
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,7 +23,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -40,6 +46,27 @@ fun FloatingBar(modifier: Modifier = Modifier, problem: String = "", buttons: @C
     if (problem.isNotEmpty()) {
         val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         Text(problem, TextRole.BodySm, spoken.padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 8.dp), BaanderTheme.colors.popoverForeground)
+    }
+}
+
+/** Something to read about a place on a page, over the page and beside that place. What it has no room for scrolls, but for its [action]. */
+@Composable
+fun FloatingCard(title: String, action: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val colors = BaanderTheme.colors
+    val shape = RoundedCornerShape(Radius.Lg)
+    Column(
+        modifier
+            .semantics {
+                paneTitle = title
+                isTraversalGroup = true
+            }
+            .pointerInput(Unit) { detectTapGestures {} }
+            .overlaySurface(shape, colors.card)
+            .padding(16.dp),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), content = content)
+        action()
     }
 }
 

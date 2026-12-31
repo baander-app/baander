@@ -38,12 +38,13 @@ import app.baander.library.Section
 import app.baander.start.Logo
 
 /**
- * The places of an account along the side of a tablet: search, its [kinds] with the sections of the open one, and the
+ * The places of an account along the side of a tablet: search, its [kinds] with the [sections][sectionsOf] of the open one, and the
  * settings. [onKind] opens a kind where it was left.
  */
 @Composable
 fun Sidebar(
     kinds: List<Kind>,
+    sectionsOf: (Kind) -> List<Section>,
     place: Place,
     isInSettings: Boolean,
     onKind: (Kind) -> Unit,
@@ -81,12 +82,13 @@ fun Sidebar(
                 val isOpen = kind == open
                 SidebarEntry(stringResource(kind.title), { onKind(kind) }, level = if (isOpen) SidebarLevel.OpenKind else SidebarLevel.Kind)
                 if (!isOpen) continue
-                for (section in kind.sections) {
+                val sections = sectionsOf(kind)
+                for (section in sections) {
                     SidebarEntry(
                         stringResource(section.title),
                         { onSection(kind, section) },
                         level = SidebarLevel.Section,
-                        isCurrent = section == place.sectionOf(kind) && !isInSettings,
+                        isCurrent = section == place.sectionAmong(sections, kind) && !isInSettings,
                     )
                 }
             }

@@ -653,7 +653,7 @@
             {
                 "summary": "the Android client's build and Gradle checks, with the design tokens and the native cores that it is built from",
                 "jobs": ["android-client-quality"],
-                "claims": ["ui/android/**", "ui/design-tokens/**", "packages/baander-client-core/**", "packages/baander-audio-core/**"]
+                "claims": ["ui/android/**", "ui/book-view/**", "ui/design-tokens/**", "packages/baander-client-core/**", "packages/baander-audio-core/**"]
             },
             {
                 "summary": "the DSP analysis modules and the shipped copies of their artifacts",

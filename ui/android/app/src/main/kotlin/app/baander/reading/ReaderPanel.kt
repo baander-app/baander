@@ -37,24 +37,31 @@ import app.baander.design.IconButton
 import app.baander.design.Lucide
 import app.baander.design.Tabs
 
-/** The parts of the panel, of which a comic has no [Search]. The client core keeps by its [key] which of the first two was open last. */
+/**
+ * The parts of a panel. An issue has [Pages] and a book has [Contents], and a comic has no [Search]. The client core keeps
+ * by its [key] which of the others was open last.
+ */
 internal enum class PanelTab(@param:StringRes val title: Int, val key: String?) {
     Pages(R.string.reader_pages, "pages"),
+    Contents(R.string.book_contents, "contents"),
     Bookmarks(R.string.section_bookmarks, "bookmarks"),
     Search(R.string.kind_search, null),
     ;
 
     companion object {
-        fun lastShown(key: String) = if (key == Bookmarks.key) Bookmarks else Pages
-        fun of(reader: Reader) = if (reader.offersSearch) entries else entries - Search
+        val OfBook = listOf(Contents, Bookmarks, Search)
+        fun of(reader: Reader) = listOfNotNull(Pages, Bookmarks, Search.takeIf { reader.offersSearch })
     }
 }
+
+/** The one that was open last, by its [key], or the first. */
+internal fun List<PanelTab>.lastShown(key: String) = firstOrNull { it.key == key } ?: first()
 
 /** The frames in which the content of a tab comes. */
 private const val PATIENCE = 10
 
 /**
- * One [tab] of the [tabs] beside the pages of the open issue, or in a narrow window over them, which [isOver] says. While it
+ * One [tab] of the [tabs] beside the pages of an open reader, or in a narrow window over them, which [isOver] says. While it
  * [takesFocus], what its [content] gives the requester to gets the focus, or otherwise the button that closes the panel. A
  * finger has no use for that, unless somebody [wants to type][isTyped].
  */

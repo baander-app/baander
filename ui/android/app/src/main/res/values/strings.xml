@@ -37,6 +37,7 @@
     <string name="section_artists">Artists</string>
     <string name="section_authors">Authors</string>
     <string name="section_bookmarks">Bookmarks</string>
+    <string name="section_books">Books</string>
     <string name="section_favorites">Favorites</string>
     <string name="section_genres">Genres</string>
     <string name="section_home">Home</string>
@@ -52,6 +53,7 @@
     <string name="shelf_continue_listening">Continue listening</string>
     <string name="shelf_continue_reading">Continue reading</string>
     <string name="shelf_issues">Issues</string>
+    <string name="shelf_new_books">Recently added books</string>
     <string name="shelf_newest_episodes">Newest episodes</string>
     <string name="shelf_not_played">Not played in a while</string>
     <string name="shelf_recently_added">Recently added</string>
@@ -201,6 +203,29 @@
     <string name="note_page">Page %1$d</string>
     <string name="note_save">Save</string>
 
+    <!-- EPUB books. -->
+    <string name="books_hint">Search books</string>
+    <string name="book_no_chapters">This book has no list of its chapters.</string>
+    <string name="book_not_readable">This book cannot be opened.</string>
+    <!-- The open book: the button that opens its panel, the first part of that, and the button that opens the search in it. -->
+    <string name="book_panel">Contents and bookmarks</string>
+    <string name="book_contents">Contents</string>
+    <string name="book_search">Search this book</string>
+    <string name="book_searching">Searching the book…</string>
+    <string name="book_opening">Opening the book…</string>
+    <!-- The slider at the lower edge, for a screen reader. -->
+    <string name="book_place">Place in the book</string>
+    <!-- The browser view of Android has ended several times one after the other. -->
+    <string name="book_engine_lost">The pages of this book closed unexpectedly.</string>
+    <!-- Books are shown with the browser view of the device, an app that the app store updates. -->
+    <string name="browser_old_title">Books need an update</string>
+    <!-- This device shows books with Android System WebView, whose version 120 is too old. -->
+    <string name="browser_old_text">This device shows books with %1$s, whose version %2$s is too old. Books need version %3$d or later. Update it in the app store and come back.</string>
+    <string name="browser_missing_title">Something is missing for books</string>
+    <string name="browser_missing_text">This device shows books with Android System WebView, which is not installed or is switched off. Install it from the app store, or switch it on in the settings of Android, and come back.</string>
+    <string name="browser_store">Open the app store</string>
+    <string name="browser_no_store">This device has no app store.</string>
+
     <!-- The film or the episode that plays. -->
     <string name="film_backward">Back 10 seconds</string>
     <string name="film_forward">Forward 10 seconds</string>
@@ -254,6 +279,9 @@
 
     <!-- Search. -->
     <!-- Leads from titles and issues that were found by name to the pages that have the words. -->
+    <string name="search_book_authors">Authors of books</string>
+    <string name="search_book_series">Series of books</string>
+    <string name="search_passages">Search inside the books</string>
     <string name="search_pages">Search inside the issues</string>
     <string name="search_episodes">Podcast episodes</string>
     <string name="search_hint">Search your library</string>
@@ -396,7 +424,7 @@
 
     <!-- An account that can see no library. -->
     <string name="no_library_title">Nothing to play yet</string>
-    <string name="no_library_text">Your account can see no music, films, series, podcasts, audiobooks, magazines or comics on this server. Ask the person who runs it to give you a library.</string>
+    <string name="no_library_text">Your account can see no music, films, series, podcasts, audiobooks, magazines, comics or books on this server. Ask the person who runs it to give you a library.</string>
     <!-- A TV offers only these. -->
     <string name="no_library_tv_text">Your account can see no music, films or series on this server. Ask the person who runs it to give you a library.</string>
     <string name="no_library_check">Check again</string>

@@ -54,6 +54,7 @@ enum class Sample(val form: Form, val content: @Composable () -> Unit) {
     Reading(Form.Phone, { WithoutAndWithFocus { ReadingSample() } }),
     Marks(Form.Phone, { WithoutAndWithFocus { MarksSample() } }),
     Bar(Form.Phone, { WithoutAndWithFocus { FloatingBarSample() } }),
+    Books(Form.Phone, { WithoutAndWithFocus { BookSample() } }),
     Listening(Form.Phone, { WithoutAndWithFocus { ListeningSample() } }),
     Menu(Form.Phone, { WithoutAndWithFocus { MenuSample() } }),
     Messages(Form.Phone, { WithoutAndWithFocus { MessageSample() } }),
@@ -333,6 +334,32 @@ private fun FloatingBarSample() = Stack {
                 NotFocused { IconButton(Lucide.Pencil, "Note", {}, enabled = false) }
             }
         }
+    }
+}
+
+/** What an open book adds: tabs in more than one row, chapters, a place without a number, the slider over all of it, and a note. */
+@Composable
+private fun BookSample() = Stack {
+    Box(Modifier.width(240.dp)) { Tabs(listOf("Contents", "Bookmarks", "Search"), 0, {}, wraps = true) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        NotFocused { ListRow("Part One", {}, wraps = true, enabled = false) }
+        ListRow("What the Ferryman Said about the Lamp on the Outer Mole", {}, Modifier.padding(start = 16.dp), time = "38 %", isSelected = true, wraps = true)
+        PassageRow("The Road North, 38 %", listOf(PassagePiece("…the lamp had burned all night", isMatch = false)), {}, role = TextRole.BodySm)
+    }
+    ShareSlider(rememberShareChoice(0.38f, {}, {}), "Place", "The Road North, 38 %", "")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OptionButton("Narrow", false, {})
+        OptionButton("Normal", true, {})
+        OptionButton("Warm", false, {}, swatch = ReaderPaper.Warm)
+    }
+    FloatingCard("Note 1", { Button("Go to the note", {}) }) {
+        SetText(
+            listOf(
+                SetPiece("Printed in "), SetPiece("The Harbour Almanac", isItalic = true), SetPiece(" of the 4"), SetPiece("th", isRaised = true),
+                SetPiece(" of March, "), SetPiece("not", isBold = true), SetPiece(" <b>April</b>."),
+            ),
+            TextRole.Body,
+        )
     }
 }
 

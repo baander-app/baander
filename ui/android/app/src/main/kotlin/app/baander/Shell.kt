@@ -93,7 +93,7 @@ fun Shell(
         }
     }
     // These pages have the whole window, and say themselves what is told. That of a film is dark in every look.
-    val isAlone = pages.lastOrNull().let { it == Page.Film || it is Page.Reader }
+    val isAlone = pages.lastOrNull().let { it == Page.Film || it is Page && it.isReader }
     val showsKinds = kinds != null && !isAlone && !isTablet
     val hasPlayer = playing.isAnything && !isAlone && (isTablet || !WindowInsets.isImeVisible)
     // The page of a phone with what plays.
@@ -125,6 +125,7 @@ fun Shell(
                     if (hasSidebar) {
                         Sidebar(
                             kinds.orEmpty(),
+                            personal.library::sectionsOf,
                             place,
                             isInSettings = Page.Settings in pages,
                             onKind,
@@ -182,7 +183,7 @@ fun Shell(
             }
         }
         PlaylistSheet(personal.picker, personal.news)
-        NoteSheet(personal.reading.marks)
+        NoteSheet(personal.notes)
         MarkAllReadQuestion(personal.reading)
         playing.start?.let { DevicesSheet(playing, { playing.start = null }, it) }
     }

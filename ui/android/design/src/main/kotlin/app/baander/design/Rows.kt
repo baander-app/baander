@@ -54,7 +54,7 @@ enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize)
     Poster(2f / 3f, DpSize(36.dp, 54.dp)),
     Wide(16f / 9f, DpSize(96.dp, 54.dp)),
 
-    /** Its masthead runs to the edge of the page, so the place shows all of the page, and the surface of a card beside it. */
+    /** Its masthead runs to the edge of the page, so the place shows all of the page, and the surface of a card beside it. The same goes for a printed book. */
     FrontPage(2f / 3f, DpSize(36.dp, 54.dp)),
 
     /** It can be square or as tall as a printed book. The place shows all of it, and is as wide for each. */
@@ -69,7 +69,8 @@ enum class ArtworkShape(internal val ratio: Float, internal val rowSize: DpSize)
 /**
  * A song, an episode or another item in a list. [number] is its place on an album and [time] its length. The [subtitle]
  * makes room for the [subtitleEnd], which is never cut. Below them have a marked [passage], with the [swatch] of its color
- * beside the subtitle, and the [note] that somebody has written two lines each. A title whose end matters [wraps]. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
+ * beside the subtitle, and the [note] that somebody has written two lines each. A title whose end matters [wraps]. One that is not [enabled]
+ * leads nowhere. Holding the row, or the Menu key, opens [menu]. Controls of the row itself stand at its [start]
  * and its [end].
  */
 @Composable
@@ -89,6 +90,7 @@ fun ListRow(
     menu: (@Composable () -> List<MenuItem>)? = null,
     shape: ArtworkShape = ArtworkShape.Square,
     wraps: Boolean = false,
+    enabled: Boolean = true,
     start: @Composable RowScope.() -> Unit = {},
     end: @Composable RowScope.() -> Unit = {},
     artwork: (@Composable BoxScope.() -> Unit)? = null,
@@ -104,7 +106,7 @@ fun ListRow(
         modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = if (BaanderTheme.form == Form.Tv) 44.dp else 56.dp)
-            .item(interactions, onClick, itemMenu)
+            .then(if (enabled) Modifier.item(interactions, onClick, itemMenu) else Modifier)
             .semantics {
                 if (isPlaying) stateDescription = playing
                 if (isSelected) selected = true
@@ -125,7 +127,7 @@ fun ListRow(
             Box(Modifier.size(shape.rowSize).clip(form).background(shape.ground), content = artwork)
         }
         Column(Modifier.weight(1f)) {
-            Text(title, TextRole.Body, color = if (isPlaying) accent else colors.foreground, cut = !wraps)
+            Text(title, TextRole.Body, color = if (isPlaying) accent else if (enabled) colors.foreground else quiet, cut = !wraps)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!subtitle.isNullOrEmpty()) Text(subtitle, TextRole.BodySm, Modifier.weight(1f, fill = false), quiet, cut = true)
                 if (!subtitleEnd.isNullOrEmpty()) Text(subtitleEnd, TextRole.BodySm, color = quiet, cut = true)

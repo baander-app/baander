@@ -22,7 +22,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** The magazines, newspapers and comics of an account. Each list is read when its page opens, and stays for the way back. */
 @Stable
-class ReadingModel(private val core: ClientCore, private val news: News) {
+class ReadingModel(private val core: ClientCore, private val news: News, notes: Notes) {
     private val dates by lazy { dateWords() }
 
     val begun by lazy { core.shown("reading.continueReading", "limit" to SHELF, "dates" to dates) }
@@ -40,7 +40,7 @@ class ReadingModel(private val core: ClientCore, private val news: News) {
         core.shown("search.reading", "q" to words, "titles" to most, "issues" to most, "dates" to dates)
 
     /** What the member does with bookmarks, and those in all issues, the newest first. */
-    val marks = Marks(core, news)
+    val marks = Marks(core, news, notes)
     val bookmarks by lazy { Browsed(core, "reading.allMarks", dates = dates) }
 
     fun reader(id: String, page: Int, words: String, scope: CoroutineScope, left: LeftPage?) =

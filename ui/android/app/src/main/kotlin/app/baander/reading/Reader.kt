@@ -40,9 +40,8 @@ data class Reader(
     val shownText: String = "",
     /** Pages, sheets and their names keep the order of reading, also in an issue that is read from right to left. */
     val rightToLeft: Boolean = false,
-    /** What the buttons and a tap at the edges do. */
-    val leftTurn: Turn = Turn(),
-    val rightTurn: Turn = Turn(),
+    override val leftTurn: Turn = Turn(),
+    override val rightTurn: Turn = Turn(),
     /** Whether there is a page to go on to. */
     val after: Boolean = false,
     /** The issue has words or may get them, as a comic never does. */
@@ -73,18 +72,15 @@ data class Reader(
     /** The last change moves to its place, and is not there at once. */
     val settles: Boolean = false,
     val sheets: List<Sheet> = emptyList(),
-    val taps: Int = 0,
-    val controlsRest: Long = 3_000,
-    val selection: Selection? = null,
-    /** The keys move a cursor among the words of the page. */
-    val wordCursor: Boolean = false,
-    /** Counts how often a key has asked for the bar over the [selection]. */
-    val barAsked: Int = 0,
-    /** What a screen reader says, and what a notice tells, each time that it counts on. */
-    val spoken: Told = Told(),
-    val notice: Told = Told(),
-    val highlightColors: List<ViewChoice> = emptyList(),
-) {
+    override val taps: Int = 0,
+    override val controlsRest: Long = 3_000,
+    override val selection: Selection? = null,
+    override val wordCursor: Boolean = false,
+    override val barAsked: Int = 0,
+    override val spoken: Told = Told(),
+    override val notice: Told = Told(),
+    override val highlightColors: List<ViewChoice> = emptyList(),
+) : OpenPages {
     val isReading get() = status == "reading"
 
     /** The way to the page at one side, for [ReaderModel.turn]. */
@@ -141,24 +137,22 @@ data class Reader(
     data class Selection(
         val kind: String,
         val page: Int,
-        /** A finger is changing it, and nothing should lie over the words. */
-        val moving: Boolean = false,
+        override val moving: Boolean = false,
         val box: Box,
         /** Fingers have made it, and move its ends by handles. */
-        val handles: Boolean = false,
+        override val handles: Boolean = false,
         val start: End? = null,
         val end: End? = null,
         /** Those of a highlight. */
         val markId: String = "",
         val issueId: String = "",
-        val color: String = "",
+        override val color: String = "",
         val note: String = "",
-        val noteLabel: String = "",
-        val removable: Boolean = false,
-        /** Why these words cannot be highlighted. */
-        val problemText: String = "",
-    ) {
-        val isHighlight get() = kind == "highlight"
+        override val noteLabel: String = "",
+        override val removable: Boolean = false,
+        override val problemText: String = "",
+    ) : Marked {
+        override val isHighlight get() = kind == "highlight"
     }
 
     /** An end of the selected words: the edge of a word, as a [Box] without a width. */
@@ -239,7 +233,7 @@ class ReaderModel(
     dates: JsonObject,
     private var left: LeftPage?,
     private val marks: Marks,
-) : AutoCloseable {
+) : PagesModel, AutoCloseable {
     // Whoever has read on from the named page does not come back to it.
     private val watched = core.watch<Reader>(
         "reading.reader",
@@ -252,6 +246,7 @@ class ReaderModel(
 
     var reader by mutableStateOf(Reader())
         private set
+    override val pages get() = reader
 
     /** The search in this issue, which the core keeps until the issue is closed. */
     var search by mutableStateOf(ReaderSearch())
@@ -309,24 +304,23 @@ class ReaderModel(
         window = parametersOf("width" to width, "height" to height, "pixelRatio" to pixels).also { act("resize", it) }
     }
 
-    fun turn(step: Int) = act("turn", "step" to step)
+    override fun turn(step: Int) = act("turn", "step" to step)
     fun goTo(page: Int) = act("goTo", "page" to page)
 
-    /** What a key means, as the core names it. With Shift it [extends] the selected words. */
-    fun press(key: String, extends: Boolean = false) = act("press", "key" to key, "extends" to true.takeIf { extends })
+    override fun press(key: String, extends: Boolean) = act("press", "key" to key, "extends" to true.takeIf { extends })
     fun shiftPairs() = act("shiftPairs")
 
-    /** Back to the page before the last jump. */
-    fun goBack() = act("goBack")
+    override fun goBack() = act("goBack")
 
-    /** Chooses how the pages look, or which part of the panel comes first. The core keeps it for this device. */
+    /** Chooses how the pages look. The core keeps it for this device. */
     fun setView(name: String, value: String) = act("setView", name to value)
+    override fun keepTab(key: String) = setView("panel", key)
 
     /** Chooses how the title of this issue is read. */
     fun setDirection(direction: String) = act("setDirection", "direction" to direction)
 
     /** Sets the bookmark of the page in the page field, or removes it. */
-    fun toggleBookmark() {
+    override fun toggleBookmark() {
         val bookmark = reader.bookmark ?: return
         if (bookmark.set) marks.remove(id, bookmark.page, bookmark.note) else marks.set(id, bookmark.page)
     }
@@ -345,26 +339,23 @@ class ReaderModel(
     /** Opens the bar over a highlight that is in sight. */
     fun openHighlight(key: String) = act("openHighlight", "key" to key)
 
-    /** The words that are selected or highlighted, with the sentence about their copy. Null when they are gone. */
-    suspend fun selectedText(): Item? = try {
+    override suspend fun selectedText(): Item? = try {
         core.call<Item>("reading.selectedText")
     } catch (_: ClientFailure) {
         null
     }
 
-    /** Highlights the selected words, or gives the highlight that is open another color. */
-    fun highlight(color: String) {
+    override fun highlight(color: String) {
         val selection = reader.selection ?: return
         if (selection.isHighlight) marks.recolor(selection.issueId, selection.markId, color) else marks.highlight(color)
     }
 
-    /** Has a note written for the selected words, which highlights them, or for the highlight that is open. */
-    fun writeNote() {
+    override fun writeNote() {
         val selection = reader.selection ?: return
         if (selection.isHighlight) marks.write(selection.issueId, selection.page, selection.markId, selection.note) else marks.writeForSelected(selection.page)
     }
 
-    fun removeHighlight() {
+    override fun removeHighlight() {
         val selection = reader.selection ?: return
         marks.removeHighlight(selection.issueId, selection.markId)
     }

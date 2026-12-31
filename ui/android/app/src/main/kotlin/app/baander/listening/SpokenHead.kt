@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.baander.R
 import app.baander.core.Following
@@ -87,7 +88,7 @@ private val HeadWidth = 512.dp
 
 /**
  * The head of a page: the way back, unless that stands above it, a small [cover], the [title] with its [lines], and the
- * buttons. Where the page is narrow, Details and [play] have a line of their own.
+ * buttons. Where the page is narrow, Details and [play] have a line of their own. The cover has a place of this [size][coverSize].
  */
 @Composable
 internal fun SpokenHead(
@@ -96,6 +97,7 @@ internal fun SpokenHead(
     onBack: (() -> Unit)?,
     onDetails: () -> Unit,
     play: (@Composable (Modifier) -> Unit)? = null,
+    coverSize: DpSize = DpSize(40.dp, 40.dp),
     lines: @Composable ColumnScope.() -> Unit,
 ) = BoxWithConstraints(Modifier.padding(bottom = 8.dp)) {
     val isBeside = !BaanderTheme.hasLargeText && (play == null || maxWidth >= HeadWidth)
@@ -103,7 +105,7 @@ internal fun SpokenHead(
     val line = Modifier.padding(end = BaanderTheme.pageMargin - 8.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HeadLine(onBack, line) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.Sm)).background(BaanderTheme.colors.muted), content = cover)
+            Box(Modifier.size(coverSize).clip(RoundedCornerShape(Radius.Sm)).background(BaanderTheme.colors.muted), content = cover)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Text(title, TextRole.Subtitle, heading = true)
                 lines()
@@ -166,10 +168,11 @@ internal fun SpokenDetails(
     cover: @Composable BoxScope.() -> Unit,
     onClose: () -> Unit,
     lines: @Composable ColumnScope.() -> Unit,
+    coverSize: DpSize = DpSize(96.dp, 96.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) = Sheet(stringResource(R.string.menu_details), onClose) {
     Row(Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp), Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(96.dp).clip(RoundedCornerShape(Radius.Md)).background(BaanderTheme.colors.muted), content = cover)
+        Box(Modifier.size(coverSize).clip(RoundedCornerShape(Radius.Md)).background(BaanderTheme.colors.muted), content = cover)
         Column(Modifier.weight(1f)) {
             Text(title, TextRole.Body, weight = 600)
             lines()

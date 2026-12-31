@@ -3,6 +3,7 @@ package app.baander
 import android.view.KeyEvent
 import android.view.View
 import androidx.lifecycle.ViewModel
+import app.baander.books.BooksModel
 import app.baander.core.ClientCore
 import app.baander.core.LongList
 import app.baander.core.News
@@ -16,10 +17,12 @@ import app.baander.library.PlaylistModel
 import app.baander.library.PlaylistPicker
 import app.baander.library.SeriesModel
 import app.baander.library.Viewing
-import app.baander.playing.Playing
 import app.baander.listening.ListeningModel
+import app.baander.playing.Playing
 import app.baander.reading.LeftPage
+import app.baander.reading.Notes
 import app.baander.reading.ReadingModel
+import app.baander.reading.WordSearch
 import app.baander.search.SearchModel
 import app.baander.settings.SettingsModel
 import app.baander.start.VerifyEmailModel
@@ -42,12 +45,14 @@ class Personal(
     val music = MusicActions(core, news, account)
     val viewing = Viewing(core, news)
     val film = FilmModel(core, news)
-    val reading = ReadingModel(core, news)
+    val notes = Notes(news)
+    val reading = ReadingModel(core, news, notes)
+    val books = BooksModel(core, news, notes)
     val listening = ListeningModel(core, news, playing)
     val picker = PlaylistPicker(core, music, account)
     val verifyEmail = VerifyEmailModel(core, scope)
     val library = LibraryModel(core, account, isShared)
-    val search = SearchModel(core, library, reading, listening, isShared)
+    val search = SearchModel(core, library, reading, books, listening, isShared)
     val settings = SettingsModel(core, scope)
 
     private val details = mutableMapOf<Page, Any>()
@@ -69,12 +74,22 @@ class Personal(
     fun podcastShow(page: Page.PodcastShow) = detail(page) { listening.show(page.id) }
     fun podcastEpisode(page: Page.PodcastEpisode) = detail(page) { listening.episode(page.id) }
 
-    fun pageSearch(page: Page.PageSearch) = detail(page) { reading.pagesWith(page.words) }
+    fun pageSearch(page: Page.PageSearch) = detail(page) { WordSearch(reading, books, page.words) }
+
+    fun book(page: Page.Book) = detail(page) { books.book(page.id) }
+    fun booksOfAuthor(page: Page.BookAuthor) = detail(page) { books.booksBy(page.name) }
+    fun booksOfSeries(page: Page.SeriesOfBooks) = detail(page) { books.booksOf(page.name) }
 
     /** Android has kept which page of the issue somebody has [left], unless it is still open. */
     fun reader(page: Page.Reader, left: LeftPage?) = detail(page) { reading.reader(page.id, page.page, page.words, scope, left) }
 
-    /** The pages of an issue lie over everything else. */
+    /**
+     * A book that is open for as long as its page is there. Android has kept whether somebody [has read on][hasReadOn] in it, and
+     * [textSize] is that of the device in percent.
+     */
+    fun bookReader(page: Page.BookReader, hasReadOn: Boolean, textSize: Int) = detail(page) { books.reader(page, scope, hasReadOn, textSize) }
+
+    /** The pages of an issue or of a book lie over everything else. */
     var isReading = false
         private set
 
@@ -84,7 +99,7 @@ class Personal(
     /** Keeps what the pages have shown that Back leads to, and nothing of the others. */
     fun keepOnly(pages: List<Any>) {
         for (page in details.keys - pages.toSet()) (details.remove(page) as? AutoCloseable)?.close()
-        isReading = pages.lastOrNull() is Page.Reader
+        isReading = (pages.lastOrNull() as? Page)?.isReader == true
     }
 }
 

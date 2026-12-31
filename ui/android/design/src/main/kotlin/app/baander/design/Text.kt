@@ -19,8 +19,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -80,6 +82,30 @@ internal fun PassageText(pieces: List<PassagePiece>, color: Color, modifier: Mod
     }
     val rules = remember(text) { scriptRules(text.text) }
     BasicText(text, modifier, role.style(rules).copy(color = color), overflow = TextOverflow.Ellipsis, maxLines = lines)
+}
+
+/** A part of a paragraph with what the hand or the printer has given it. One that is [isRaised] is small and stands higher, as the number of a note does. */
+@Immutable
+data class SetPiece(val text: String, val isBold: Boolean = false, val isItalic: Boolean = false, val isRaised: Boolean = false)
+
+/** A paragraph in pieces that differ in their type. They are shown as they come, whatever looks like markup in them. */
+@Composable
+fun SetText(pieces: List<SetPiece>, role: TextRole, modifier: Modifier = Modifier, color: Color = BaanderTheme.colors.foreground) {
+    val text = remember(pieces) {
+        buildAnnotatedString {
+            for (piece in pieces) {
+                val style = SpanStyle(
+                    fontWeight = if (piece.isBold) FontWeight.Bold else null,
+                    fontStyle = if (piece.isItalic) FontStyle.Italic else null,
+                    fontSize = if (piece.isRaised) 0.75.em else TextUnit.Unspecified,
+                    baselineShift = if (piece.isRaised) BaselineShift.Superscript else null,
+                )
+                withStyle(style) { append(piece.text) }
+            }
+        }
+    }
+    val rules = remember(text) { scriptRules(text.text) }
+    BasicText(text, modifier, role.style(rules).copy(color = color))
 }
 
 /** A part of a text. One with an [address] is a link that leads there. */

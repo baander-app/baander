@@ -20,6 +20,7 @@ enum class Section(@param:StringRes val title: Int) {
     Playlists(R.string.section_playlists),
     AllMovies(R.string.section_all_movies),
     AllTitles(R.string.section_all_titles),
+    Books(R.string.section_books),
     Bookmarks(R.string.section_bookmarks),
     AllAudiobooks(R.string.section_all_audiobooks),
     Authors(R.string.section_authors),
@@ -47,8 +48,8 @@ enum class Kind(@param:StringRes val title: Int, val key: String?, vararg val se
     Podcasts(R.string.kind_podcasts, "podcasts", Section.Home, Section.AllShows),
     Audiobooks(R.string.kind_audiobooks, "audiobooks", Section.Home, Section.AllAudiobooks, Section.Authors, Section.BookSeries),
 
-    /** Magazines, newspapers and comics. The core calls them by the name of a library for books. */
-    Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles, Section.Bookmarks),
+    /** Magazines, newspapers and comics, and EPUB books. The core has one name for all of them. */
+    Reading(R.string.kind_reading, "ebooks", Section.Home, Section.AllTitles, Section.Books, Section.Bookmarks),
     Search(R.string.kind_search, null),
     ;
 
@@ -67,6 +68,9 @@ class Place private constructor(kind: Kind?, sections: Map<Kind, Section>) {
     fun kindAmong(kinds: List<Kind>): Kind? = chosen?.takeIf { it in kinds } ?: kinds.firstOrNull { it.key != null }
 
     fun sectionOf(kind: Kind): Section? = sections[kind] ?: kind.sections.firstOrNull()
+
+    /** The open one of the [sections] that the account has of this kind. */
+    fun sectionAmong(sections: List<Section>, kind: Kind): Section? = sectionOf(kind).takeIf { it in sections } ?: sections.firstOrNull()
 
     fun open(kind: Kind, section: Section? = null) {
         chosen = kind

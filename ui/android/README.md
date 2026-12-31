@@ -2,9 +2,9 @@
 
 One native Kotlin app for phones, tablets and Android TV, drawn with Jetpack Compose. It is in development: on a phone
 or tablet it finds a server, signs in, shows the library, searches it, plays music, radio, films, audiobooks and
-podcasts, opens magazines, newspapers and comics, controls the person's other devices and has its settings. On a TV it
-does the same, but for what is read, the audiobooks and the podcasts, for the members of a household, whose phones can
-send films and music to it.
+podcasts, opens magazines, newspapers, comics and EPUB books, controls the person's other devices and has its settings.
+On a TV it does the same, but for what is read, the audiobooks and the podcasts, for the members of a household, whose
+phones can send films and music to it.
 
 The rules of playback, sign-in, members and downloads are in the
 [client core](../../packages/baander-client-core/README.md), a C++ library that the native clients share. This project
@@ -14,7 +14,7 @@ draws, navigates and supplies what Android offers.
 
 | Module | Scope |
 |---|---|
-| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `reading`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
+| `app` | `MainActivity`, the manifest, the launcher icon and the TV banner; in `platform` what Android offers to the client core; in `core` how the pages reach it; in `shell` what stands around the pages of a tablet; the pages of a phone or tablet in `start`, `library`, `reading`, `books`, `search`, `playing`, `viewing` and `settings`, and those of a TV in `tv` |
 | `design` | theme, text, icons and controls in Bånder's design language, for touch and for a remote |
 | `playback` | `Media3Player`, which plays music and radio with ExoPlayer as the client core orders, and what the device can decode; in `video` the same for films, and `FilmPicture`, which shows one on a page; in `service` what keeps music playing outside the app |
 | `client` | the Kotlin layer of the client core with its native library; it lives beside the core, in `packages/baander-client-core/kotlin` |
@@ -437,9 +437,54 @@ are in `app/src/main/kotlin/app/baander/reading`.
   `Page.PageSearch`, so Back leads from an issue to the results and from there to the start page.
 - **A found page.** `Page.Reader` names it, and the core then reports no position until the member turns to another
   page. From then on `LeftPage` is there, and after a restart the found page counts no more.
+- **Shared with books.** `ReaderFrame` has everything around the pages that an issue and a book have in common: the bars and
+  buttons that rest, the panel, the keys, the bar over selected words and the notices. It knows a reader by two interfaces:
+  `OpenPages`, what the core tells of it, and `PagesModel`, what somebody does with it. `Notes` has the sheet for a note.
 - **Search in the open issue.** `ReaderSearchList` is a tab of the panel. The core keeps the words until the issue is
   closed. The page keeps them too, to look for them again after a restart.
 - **Text of a page.** It comes from a file and is untrusted. `PassageText` joins its pieces and reads no markup.
+
+## Books
+
+EPUB books are a section of `Kind.Reading`. It is there while the account can see a library of them, and never on a TV. Its
+pages and the reader are in `app/src/main/kotlin/app/baander/books`. An account without a library of magazines or comics has
+no sections for those: `LibraryModel.sectionsOf` says which ones it has.
+
+- **Engine.** The [engine for books](../book-view/README.md) lays the pages out in the browser view of the device. The browser
+  view loads one page, `host.html` with `host.js`. The build takes both from `ui/book-view/dist` as assets, so this project
+  holds no copy of them.
+- **Messages.** The engine says what happens on the pages, and `BrowserView` hands that to `BookReaderModel.hear`. The client
+  core decides what follows, and `books.takeCommands` returns its commands for the engine in their order. The app carries
+  both and looks at two events itself: `ready`, which begins an engine, and `place`, which shows that it works. The bridge is
+  `WebViewCompat.addWebMessageListener`, for the main frame of this one address.
+- **One engine for each opening.** An engine says `ready` once, and each watch of `books.reader` waits for one. Another book, or
+  another place in the same one, is a page of its own in the stack and so gets a browser view of its own.
+- **Files.** `BookFiles` answers every request of the browser view: the engine from the assets, and a file of the book from
+  `books.fileHead` and `books.file`, with the headers that the core names. It refuses anything else. The address ends in
+  `.invalid`, a name that nobody can register, so a request that got past `BookFiles` would reach nothing. A thread of the
+  browser view waits for the head of a file, for ten seconds at most. The bytes follow while they are read, for up to a minute.
+- **What the browser view cannot do.** It opens no other page, window or download, reads no file of the device, gets no
+  permission, keeps no cookies and no storage, and looks up no address with Google. The scripts of the engine run in the page
+  around a book. The book stands in a frame where no script runs, because the headers of its files and the engine's sandbox
+  both forbid it.
+- **Focus and keys.** The browser view takes neither. The page around it has the focus, as with an issue, and sends the keys
+  with `books.press`. A new key belongs in `ReaderFrame`.
+- **Screen readers.** The browser view is hidden from them. `WordsOfPage` lays the text of each page in sight over it, in the
+  language of the book.
+- **Boxes.** The core gives them in dp from the corner of the browser view, which keeps clear of the camera. `inStage` turns
+  them into pixels of the window.
+- **Text size.** Android would have the browser view enlarge text by the person's own size, on top of what the engine does, so
+  `textZoom` is 100. The core gets the person's size as `systemTextSize` instead. It counts until they choose a size for books.
+- **Old browser views.** The engine needs Chromium 133 or later. `browserProblem` compares the version before a book opens. If
+  it is too old, a page names the app that needs an update and leads to the app store. Whoever comes back finds the book.
+- **Engines that end.** Android can end the process of a browser view to get memory. `BookReaderModel.lost` counts that, a new
+  engine takes its place, and the core tells it where the member was. After three in a row without a turn between them the
+  page stops and offers "Try again", because the book itself may be what ends them.
+- **After a restart.** The page keeps whether the member has read on. If not, the book opens again at the place that a bookmark
+  or a find has named, and otherwise where the server says.
+- **Tests.** `LocalBookDrawing` is what draws the pages. Robolectric has no browser view, so `SampleBooks` draws them in the
+  tests on this computer. `BookOnDeviceTest` has the real engine, and tries the walls around it with scripts and addresses
+  that the server never lets through.
 
 ## Audiobooks and podcasts
 
@@ -552,8 +597,8 @@ What the project has already comes from there and has no second copy here:
 The tests of `design` and of the pages in `app` run on the host. Robolectric draws with Android's own graphics code, and
 Roborazzi compares the result with the pictures in `src/test/screenshots` of each module. `design` has each group of
 controls in dark and light, at 100 and 200 percent text, without and with focus. `app` has each page at both text sizes
-on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, audiobooks and
-podcasts on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
+on a phone in dark and light, the pages outside the library also on a tablet in dark, those of magazines, books,
+audiobooks and podcasts on tablets in both looks, and those of a TV. The library with a song that plays is there on a tablet and an
 open foldable in both directions and on a phone held sideways, and the page of a film on an upright and a turned phone
 and on a tablet. `check` fails when a picture differs, and `build/outputs/roborazzi` of the module then holds the old
 and the new one side by side.
@@ -575,7 +620,7 @@ another library brings them along, and names the library and the module. The rul
 
 `android-client-quality` in `.github/workflows/ci.yaml` builds the app and runs `check` in an openSUSE Tumbleweed
 container. The CI selection assigns changes under `ui/android` to this job alone, and changes to `ui/design-tokens`,
-`packages/baander-client-core` or `packages/baander-audio-core` select it along with the jobs that already read them.
+`ui/book-view`, `packages/baander-client-core` or `packages/baander-audio-core` select it along with the jobs that already read them.
 `android-emulator.yml` runs the instrumented tests on a phone and a TV emulator, on GitHub only. `android-release.yml`
 makes a release from a tag.
 

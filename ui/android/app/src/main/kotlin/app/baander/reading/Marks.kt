@@ -1,9 +1,6 @@
 package app.baander.reading
 
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import app.baander.R
 import app.baander.core.ClientCore
 import app.baander.core.Item
@@ -13,13 +10,7 @@ import app.baander.core.perform
 
 /** What a member does with their bookmarks and highlights, in an open issue and in the list of all of them. */
 @Stable
-class Marks(private val core: ClientCore, private val news: News) {
-    /** The note about something on a [page] that the member is writing. It begins with what is there. */
-    class Writing(val page: Int, val note: String, internal val save: suspend (String) -> Item)
-
-    var writing by mutableStateOf<Writing?>(null)
-        private set
-
+class Marks(private val core: ClientCore, private val news: News, private val notes: Notes) {
     fun set(issue: String, page: Int) = news.work {
         val answer = core.call<Item>("reading.setBookmark", "issueId" to issue, "page" to page)
         news.tell(answer.text("message"), action = R.string.note_add) { write(issue, page, "") }
@@ -41,28 +32,13 @@ class Marks(private val core: ClientCore, private val news: News) {
     fun recolor(issue: String, id: String, color: String) =
         news.work { core.perform("reading.changeMark", "issueId" to issue, "markId" to id, "color" to color) }
 
-    fun write(issue: String, page: Int, note: String) {
-        writing = Writing(page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
-    }
+    fun write(issue: String, page: Int, note: String) =
+        notes.writeOnPage(page, note) { core.call("reading.setBookmark", "issueId" to issue, "page" to page, "note" to it) }
 
     /** For the highlight [id]. */
-    fun write(issue: String, page: Int, id: String, note: String) {
-        writing = Writing(page, note) { core.call("reading.changeMark", "issueId" to issue, "markId" to id, "note" to it) }
-    }
+    fun write(issue: String, page: Int, id: String, note: String) =
+        notes.writeOnPage(page, note) { core.call("reading.changeMark", "issueId" to issue, "markId" to id, "note" to it) }
 
     /** For the words that are selected in the open issue. With the note they become a highlight in the first color. */
-    fun writeForSelected(page: Int) {
-        writing = Writing(page, "") { core.call("reading.highlight", "color" to "yellow", "note" to it) }
-    }
-
-    fun stopWriting() {
-        writing = null
-    }
-
-    /** Throws a ClientFailure when the server does not take the note. */
-    suspend fun save(written: Writing, note: String) {
-        val answer = written.save(note)
-        if (writing === written) writing = null
-        news.tell(answer.text("message"))
-    }
+    fun writeForSelected(page: Int) = notes.writeOnPage(page, "") { core.call("reading.highlight", "color" to "yellow", "note" to it) }
 }

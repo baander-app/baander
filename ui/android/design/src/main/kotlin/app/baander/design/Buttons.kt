@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
@@ -222,6 +223,27 @@ fun ToggleButton(label: String, on: Boolean, onClick: () -> Unit, modifier: Modi
     ) {
         Text(label, TextRole.BodySm, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color, weight = 600)
         if (on) OnMark(color)
+    }
+}
+
+/** One of a few options beside each other, of which one [isChosen]. An option that is a color shows it as its [swatch]. */
+@Composable
+fun OptionButton(label: String, isChosen: Boolean, onChoose: () -> Unit, modifier: Modifier = Modifier, swatch: Color? = null) {
+    val colors = BaanderTheme.colors
+    val interactions = rememberInteractions()
+    val color = if (isChosen) colors.stateAccentText else colors.foreground
+    Box(
+        modifier
+            .defaultMinSize(TouchSize, TouchSize)
+            .selectable(isChosen, interactions, indication = null, role = Role.RadioButton, onClick = onChoose)
+            .states(interactions, Look.of(colors, rest = colors.secondary, isSelected = isChosen)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (swatch != null) Swatch(swatch, 16.dp)
+            Text(label, TextRole.BodySm, color = color, weight = 600)
+        }
+        if (isChosen) OnMark(color)
     }
 }
 

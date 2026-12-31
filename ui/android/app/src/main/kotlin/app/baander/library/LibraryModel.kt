@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonArray
  * a device that [isShared].
  */
 class LibraryModel(private val core: ClientCore, private val viewer: String, private val isShared: Boolean = false) {
-    val types = Shown(core.watch("library.mediaTypes", "filled" to true), isWhole = { it.value?.json?.get("filled") is JsonArray })
+    val types = Shown(core.watch("library.mediaTypes", "filled" to true, "reading" to true), isWhole = { it.value?.json?.get("filled") is JsonArray })
     val libraries = core.shown("library.libraries")
 
     /** What stands along the lower edge or in the sidebar. Null until the core knows what the account can see. */
@@ -25,6 +25,20 @@ class LibraryModel(private val core: ClientCore, private val viewer: String, pri
             val filled = types.value?.texts("filled").orEmpty()
             return Kind.entries.filter { (it.key == null || it.key in filled) && (it.isOnTv || !isShared) }
         }
+
+    /** Whether there are magazines, newspapers or comics to read, and whether there are books. */
+    val hasIssues get() = types.value?.item("reading")?.isTrue("issues") != false
+    val hasBooks get() = types.value?.item("reading")?.isTrue("books") == true
+
+    /** The sections of a [kind] without those that the account can see no library for. */
+    fun sectionsOf(kind: Kind): List<Section> = kind.sections.filter {
+        when (it) {
+            Section.AllTitles -> hasIssues
+            Section.Books -> hasBooks
+            else -> true
+        }
+    }
+
     val problem: Problem? get() = libraries.reading.failure
 
     /** The core reads the libraries once for each of the two. */

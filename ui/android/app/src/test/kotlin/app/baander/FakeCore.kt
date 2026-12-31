@@ -48,7 +48,7 @@ class FakeCore : ClientCore {
     /** What is being followed now, as `library.albums {"limit":100}`. */
     val following = mutableListOf<String>()
 
-    /** The pictures of the server. */
+    /** The pictures of the server, and the files of books. */
     val pictures = mutableMapOf<String, ByteArray>()
 
     /** The pages of an open issue. */
@@ -114,7 +114,7 @@ class FakeCore : ClientCore {
 
     override suspend fun take(name: String, parameters: JsonObject): ByteArray {
         calls += "$name $parameters"
-        val picture = if (name == "reading.picture") pageOf(parameters.getValue("page").jsonPrimitive.int) else pictures[parameters["address"]?.jsonPrimitive?.content]
+        val picture = if (name == "reading.picture") pageOf(parameters.getValue("page").jsonPrimitive.int) else pictures[(parameters["address"] ?: parameters["path"])?.jsonPrimitive?.content]
         return picture ?: throw ClientFailure("There is no such picture.", "not_found", 404)
     }
 

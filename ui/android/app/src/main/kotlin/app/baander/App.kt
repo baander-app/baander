@@ -14,6 +14,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import app.baander.books.BookAuthorsPage
+import app.baander.books.BookPage
+import app.baander.books.BookReaderPage
+import app.baander.books.BookSeriesPage
+import app.baander.books.BooksOfPage
 import app.baander.core.Account
 import app.baander.design.ArtworkShape
 import app.baander.design.BaanderTheme
@@ -78,8 +83,23 @@ sealed interface Page : NavKey {
     @Serializable data class PodcastShow(val id: String) : Page
     @Serializable data class PodcastEpisode(val id: String) : Page
 
-    /** The pages of all issues that have these words. */
-    @Serializable data class PageSearch(val words: String) : Page
+    /** The pages of all issues that have these words, and the passages of all books, which come first with [inBooks]. */
+    @Serializable data class PageSearch(val words: String, val inBooks: Boolean = false) : Page
+
+    /** An EPUB book, and the books of an author or a series, which the server knows by their names. */
+    @Serializable data class Book(val id: String) : Page
+    @Serializable data class BookAuthor(val name: String) : Page
+    @Serializable data class SeriesOfBooks(val name: String) : Page
+    @Serializable data object BookAuthors : Page
+    @Serializable data object AllSeriesOfBooks : Page
+
+    /**
+     * The pages of a book, which have the whole window. It opens at a [character] of a [section], or without one where the
+     * member stopped. The [words] that have found the place are marked, and with [listsFinds] all their finds are listed.
+     */
+    @Serializable data class BookReader(
+        val id: String, val section: Int = 0, val character: Int = 0, val words: String = "", val listsFinds: Boolean = false,
+    ) : Page
 
     /**
      * The pages of an issue, which have the whole window. It opens at a [page] that was found by its [words], or that a
@@ -96,6 +116,9 @@ sealed interface Page : NavKey {
 
     /** The film or the episode that this device has open, or had open when Android ended the app. */
     @Serializable data object Film : Page
+
+    /** It shows the pages of an issue or of a book. */
+    val isReader get() = this is Reader || this is BookReader
 }
 
 /** Draws the film that plays. Texts of the film stand above what the page has [covered] along the lower edge. */
@@ -188,8 +211,14 @@ private fun PersonalPage(
         is Page.BookSeries -> Inside { BooksPage(remember(page) { personal.bookSeries(page) }, page.name, isSeries = true, ways, onBack) }
         is Page.PodcastShow -> Inside { PodcastShowPage(remember(page) { personal.podcastShow(page) }, ways, onBack) }
         is Page.PodcastEpisode -> Inside { PodcastEpisodePage(remember(page) { personal.podcastEpisode(page) }, ways, onBack) }
-        is Page.PageSearch -> Inside { PageSearchPage(page.words, remember(page) { personal.pageSearch(page) }, ways, onBack) }
+        is Page.PageSearch -> Inside { PageSearchPage(page, remember(page) { personal.pageSearch(page) }, ways, onBack) }
         is Page.Reader -> ReaderPage(page, personal, onIssue, onBack)
+        is Page.Book -> Inside { BookPage(remember(page) { personal.book(page) }, ways, onBack) }
+        is Page.BookAuthor -> Inside { BooksOfPage(remember(page) { personal.booksOfAuthor(page) }, page.name, isSeries = false, ways, onBack) }
+        is Page.SeriesOfBooks -> Inside { BooksOfPage(remember(page) { personal.booksOfSeries(page) }, page.name, isSeries = true, ways, onBack) }
+        Page.BookAuthors -> Inside { BookAuthorsPage(ways, onBack) }
+        Page.AllSeriesOfBooks -> Inside { BookSeriesPage(ways, onBack) }
+        is Page.BookReader -> BookReaderPage(page, personal, onBack)
         Page.Countries -> Inside { CountriesPage(personal.library, ways, onBack) }
         Page.Settings -> SettingsPage(settings, appearance.look, start.session?.server.orEmpty(), onOpen, onAnotherServer, onBack)
         Page.QualityLimit -> QualityLimitPage(settings, onBack)

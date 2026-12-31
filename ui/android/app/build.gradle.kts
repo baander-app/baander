@@ -38,6 +38,11 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
+// The engine for books is a page for the browser view of the device. `yarn build:check` in that folder keeps it current.
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addStaticSourceDirectory("../../book-view/dist")
+}
+
 // Robolectric would download the Android that it runs by itself, without the checksums of this build.
 val robolectricAndroid = configurations.create("robolectricAndroid") {
     isCanBeConsumed = false
@@ -78,6 +83,7 @@ dependencies {
     implementation(libs.navigation3.runtime)
     implementation(libs.navigation3.ui)
     implementation(libs.okhttp)
+    implementation(libs.webkit)
 
     // The diagnostics page plays while it measures.
     debugImplementation(libs.media3.exoplayer)

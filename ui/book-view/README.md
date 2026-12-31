@@ -61,7 +61,7 @@ The page does not take the focus by itself, because the hosts differ:
 
 - The desktop app keeps the focus in QML and sends each key as `key`. With the focus in the page, Orca would keep the
   arrow keys for itself.
-- The Android app sends `focus` after `ready`, and hears the keys that the pages have no use for as the event `key`.
+- The Android app keeps the focus outside of the view, too, and sends each key as `key`.
 
 A screen reader that cannot reach into the view, as in the desktop app, gets its words from the app: `place.pages` has
 the text of each page, and `cursor` the word that the keys have led to.

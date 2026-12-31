@@ -195,9 +195,9 @@ private fun MenuEntry(item: MenuItem, hasIcons: Boolean, onClick: () -> Unit) {
 
 /** The surface of what lies over a page: the only one with a shadow, which lifts it off the page. */
 @Composable
-internal fun Modifier.overlaySurface(shape: Shape): Modifier {
+internal fun Modifier.overlaySurface(shape: Shape, fill: Color = BaanderTheme.colors.popover): Modifier {
     val colors = BaanderTheme.colors
     return dropShadow(shape, Shadow(radius = blur(24.dp), color = Color.Black.copy(alpha = 0.4f), offset = DpOffset(0.dp, 4.dp)))
-        .background(colors.popover, shape)
+        .background(fill, shape)
         .edge(colors.border, shape)
 }

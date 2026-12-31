@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,26 +42,31 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** The sections of an open kind, or the parts of a panel. They scroll sideways, and the open one is always in view. */
+/**
+ * The sections of an open kind, or the parts of a panel. They scroll sideways, and the open one is always in view. With
+ * [wraps] those that do not fit beside the others go on in another row instead.
+ */
 @Composable
-fun Tabs(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = BaanderTheme.pageMargin - 8.dp)
-            .selectableGroup(),
-    ) {
+fun Tabs(labels: List<String>, current: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, wraps: Boolean = false) {
+    val place = Modifier.padding(horizontal = BaanderTheme.pageMargin - 8.dp).selectableGroup()
+    if (wraps) {
+        FlowRow(modifier.fillMaxWidth().then(place)) {
+            labels.forEachIndexed { index, label -> TabWord(label, index == current, { onSelect(index) }) }
+        }
+        return
+    }
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(place)) {
         labels.forEachIndexed { index, label ->
             val view = remember { BringIntoViewRequester() }
             if (index == current) LaunchedEffect(Unit) { view.bringIntoView() }
-            Word(label, index == current, { onSelect(index) }, Modifier.bringIntoViewRequester(view)) {
-                Box(Modifier.matchParentSize().padding(horizontal = 10.dp)) {
-                    Line(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).fillMaxWidth())
-                }
-            }
+            TabWord(label, index == current, { onSelect(index) }, Modifier.bringIntoViewRequester(view))
         }
     }
+}
+
+@Composable
+private fun TabWord(label: String, isCurrent: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier) = Word(label, isCurrent, onSelect, modifier) {
+    Box(Modifier.matchParentSize().padding(horizontal = 10.dp)) { Line(Modifier.align(Alignment.BottomCenter).offset(y = (-6).dp).fillMaxWidth()) }
 }
 
 /**

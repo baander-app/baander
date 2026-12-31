@@ -25,7 +25,8 @@ data class PassagePiece(val text: String, val isMatch: Boolean)
  * A passage of a text with its [place], such as "Page 12", that leads there. The pieces are shown as they come, whatever
  * looks like markup in them. The place stands above the passage, or before it where a row [isWide]. At most so many [lines]
  * of the passage are shown. Something that is marked in a color has its [swatch] beside the place, and a [note] below the
- * passage. Holding the row, or the Menu key, opens [menu].
+ * passage. A place that is a name and no number has the type of a name in its [role]. Holding the row, or the Menu key, opens
+ * [menu].
  */
 @Composable
 fun PassageRow(
@@ -38,6 +39,7 @@ fun PassageRow(
     lines: Int = Int.MAX_VALUE,
     swatch: HighlightColors? = null,
     note: String = "",
+    role: TextRole = TextRole.MonoSm,
     menu: (@Composable () -> List<MenuItem>)? = null,
 ) {
     val colors = BaanderTheme.colors
@@ -62,7 +64,7 @@ fun PassageRow(
     } else {
         Column(row, Arrangement.Center) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(place, TextRole.MonoSm)
+                Text(place, role)
                 if (swatch != null) Swatch(swatch, 10.dp)
             }
             if (pieces.isNotEmpty()) PassageText(pieces, quiet, lines = lines)

@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
+import app.baander.books.BooksSection
 import app.baander.core.Account
 import app.baander.core.Problem
 import app.baander.design.BaanderTheme
@@ -41,7 +42,8 @@ fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () 
     val onSettings = { ways.open(Page.Settings) }
     val kinds = library.kinds ?: return UnknownLibrary(library.problem, library::retry, account, onSettings, onAnotherServer)
     val kind = place.kindAmong(kinds) ?: return NoLibraryPage(library::retry, onSettings)
-    val section = place.sectionOf(kind)
+    val offered = library.sectionsOf(kind)
+    val section = place.sectionAmong(offered, kind)
     val sections = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize()) {
         if (section != null) {
@@ -49,7 +51,7 @@ fun LibraryPage(place: Place, ways: Ways, account: Account, onAnotherServer: () 
             val isTablet = BaanderTheme.form == Form.Tablet
             Head(stringResource(if (isTablet && section != Section.Home) section.title else kind.title), account, onSettings)
             if (!isTablet) {
-                Tabs(kind.sections.map { stringResource(it.title) }, kind.sections.indexOf(section), { place.open(kind, kind.sections[it]) })
+                Tabs(offered.map { stringResource(it.title) }, offered.indexOf(section), { place.open(kind, offered[it]) })
             }
         }
         // Each section keeps the place that a person has scrolled to.
@@ -87,6 +89,7 @@ private fun SectionContent(kind: Kind, section: Section?, library: LibraryModel,
     }
     Kind.Reading -> when (section) {
         Section.AllTitles -> TitlesSection(ways)
+        Section.Books -> BooksSection(ways)
         Section.Bookmarks -> BookmarksSection(ways)
         else -> ReadingHome(ways, onSection)
     }

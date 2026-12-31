@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -219,13 +220,13 @@ internal class BarPlace(val around: Rect, val handles: List<Handle>, val free: R
 
 /**
  * Where a bar of this [size] stands: above what it is about, or below that and its handles, or in the middle over it when
- * neither has room. Null when nothing of it is in sight.
+ * neither has room. It keeps this [distance] from that. Null when nothing of it is in sight.
  */
-internal fun Density.placeBar(size: IntSize, about: BarPlace): IntOffset? {
+internal fun Density.placeBar(size: IntSize, about: BarPlace, distance: Dp = BarGap): IntOffset? {
     val around = about.around
     val free = about.free
     if (!around.overlaps(free)) return null
-    val gap = BarGap.toPx()
+    val gap = distance.toPx()
     val knobs = about.handles.map { it.knob.y }
     val radius = KnobRadius.toPx()
     val top = (knobs.map { it - radius } + around.top).min()
@@ -247,9 +248,9 @@ internal fun Density.placeBar(size: IntSize, about: BarPlace): IntOffset? {
  */
 @Composable
 internal fun SelectionBar(
-    model: ReaderModel,
+    model: PagesModel,
     news: News,
-    selection: Reader.Selection,
+    selection: Marked,
     first: FocusRequester,
     modifier: Modifier,
     placed: Density.(window: IntSize) -> BarPlace?,
@@ -287,7 +288,7 @@ internal fun SelectionBar(
 private val Sideways = listOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
 
 @Composable
-private fun BarButtons(model: ReaderModel, news: News, selection: Reader.Selection, first: FocusRequester) {
+private fun BarButtons(model: PagesModel, news: News, selection: Marked, first: FocusRequester) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val copy = {
@@ -303,7 +304,7 @@ private fun BarButtons(model: ReaderModel, news: News, selection: Reader.Selecti
     }
     val mayHighlight = selection.problemText.isEmpty()
     IconButton(Lucide.Copy, stringResource(R.string.selection_copy), copy, Modifier.focusRequester(first))
-    for ((value, label) in model.reader.highlightColors) {
+    for ((value, label) in model.pages.highlightColors) {
         ColorButton(swatchOf(value), label, isChosen = selection.isHighlight && value == selection.color, { model.highlight(value) }, enabled = mayHighlight)
     }
     IconButton(Lucide.Pencil, selection.noteLabel, model::writeNote, enabled = mayHighlight)

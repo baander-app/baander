@@ -49,19 +49,26 @@ enum class Order(val key: String, @param:StringRes val title: Int) {
 
 /**
  * The list [name] of the server, which somebody searches for words and puts into one of the [orders], if there are any. The
- * core writes its dates with these [dates].
+ * parameter [narrowedBy] leaves a part of it alone, such as what the member loves. The core writes its dates with these [dates].
  */
 @Stable
-class Browsed(private val core: ClientCore, private val name: String, val orders: List<Order> = emptyList(), private val dates: JsonObject? = null) {
+class Browsed(
+    private val core: ClientCore, private val name: String, val orders: List<Order> = emptyList(), private val dates: JsonObject? = null, private val narrowedBy: String? = null,
+) {
     val field = TextFieldState()
     var words by mutableStateOf("")
         private set
     var order by mutableStateOf(orders.firstOrNull())
         private set
+    var isNarrowed by mutableStateOf(false)
+        private set
     var list by mutableStateOf(read())
         private set
 
-    private fun read() = LongList(core, name, "q" to words, "sort" to order?.key, "dates" to dates, size = 48)
+    private fun read(): LongList {
+        val narrowed = if (narrowedBy != null && isNarrowed) arrayOf<Pair<String, Any?>>(narrowedBy to true) else emptyArray()
+        return LongList(core, name, "q" to words, "sort" to order?.key, "dates" to dates, *narrowed, size = 48)
+    }
 
     fun showAllBy(order: Order) {
         field.setTextAndPlaceCursorAtEnd("")
@@ -69,27 +76,29 @@ class Browsed(private val core: ClientCore, private val name: String, val orders
     }
 
     fun sortBy(order: Order) = show(words, order)
+    fun narrow(isNarrowed: Boolean) = show(words, order, isNarrowed)
 
     /** Android has ended the app since, and the model with it. */
-    fun restore(typed: String, order: Order?) {
-        if (words.isNotEmpty() || field.text.isNotEmpty() || this.order != orders.firstOrNull()) return
+    fun restore(typed: String, order: Order?, isNarrowed: Boolean) {
+        if (words.isNotEmpty() || field.text.isNotEmpty() || this.order != orders.firstOrNull() || this.isNarrowed) return
         field.setTextAndPlaceCursorAtEnd(typed)
-        show(typed.trim(), order)
+        show(typed.trim(), order, isNarrowed)
     }
 
     suspend fun follow() = field.wordsAtPauses().collect { show(it, order) }
 
-    private fun show(words: String, order: Order?) {
-        if (words == this.words && order == this.order) return
+    private fun show(words: String, order: Order?, isNarrowed: Boolean = this.isNarrowed) {
+        if (words == this.words && order == this.order && isNarrowed == this.isNarrowed) return
         this.words = words
         this.order = order
+        this.isNarrowed = isNarrowed
         list = read()
     }
 }
 
 /** The field that looks for words in a list. */
 @Composable
-internal fun WordsOf(field: TextFieldState, hint: String, modifier: Modifier = Modifier) {
+internal fun WordsOf(field: TextFieldState, hint: String, modifier: Modifier = Modifier, icon: Lucide? = Lucide.Search) {
     val focus = LocalFocusManager.current
     Field(
         field,
@@ -97,7 +106,7 @@ internal fun WordsOf(field: TextFieldState, hint: String, modifier: Modifier = M
         Modifier.widthIn(max = 480.dp).then(modifier),
         showLabel = false,
         placeholder = hint,
-        icon = Lucide.Search,
+        icon = icon,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         onSubmit = focus::clearFocus,
     )
@@ -121,37 +130,42 @@ internal fun FieldAndButtons(field: @Composable (Modifier) -> Unit, buttons: @Co
 
 /** Says a choice, such as the order of a list, and opens a sheet with the others. */
 @Composable
-internal fun ChoiceButton(icon: Lucide, text: String, title: String, choices: @Composable ColumnScope.(onDone: () -> Unit) -> Unit) {
+internal fun ChoiceButton(icon: Lucide?, text: String, title: String, choices: @Composable ColumnScope.(onDone: () -> Unit) -> Unit) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     Button(text, { isOpen = true }, icon = icon)
     if (isOpen) Sheet(title, { isOpen = false }) { choices { isOpen = false } }
 }
 
-/** The field and the order of a list that is [browsed]. */
+/** The field and the order of a list that is [browsed], and what [more] there is to choose. Without [icons] the words stand alone. */
 @Composable
-internal fun BrowseHead(browsed: Browsed, hint: String) = FieldAndButtons({ WordsOf(browsed.field, hint, it) }) {
-    val current = browsed.order ?: return@FieldAndButtons
-    val title = stringResource(R.string.order)
-    ChoiceButton(Lucide.ArrowUpDown, stringResource(R.string.order_of, stringResource(current.title)), title) { onDone ->
-        for (order in browsed.orders) {
-            RadioRow(stringResource(order.title), order == current, {
-                onDone()
-                browsed.sortBy(order)
-            })
+internal fun BrowseHead(browsed: Browsed, hint: String, icons: Boolean = true, more: @Composable () -> Unit = {}) =
+    FieldAndButtons({ WordsOf(browsed.field, hint, it, Lucide.Search.takeIf { icons }) }) {
+        browsed.order?.let { current ->
+            val title = stringResource(R.string.order)
+            ChoiceButton(Lucide.ArrowUpDown.takeIf { icons }, stringResource(R.string.order_of, stringResource(current.title)), title) { onDone ->
+                for (order in browsed.orders) {
+                    RadioRow(stringResource(order.title), order == current, {
+                        onDone()
+                        browsed.sortBy(order)
+                    })
+                }
+            }
         }
+        more()
     }
-}
 
 /** Keeps what somebody has typed and chosen for a [browsed] list, and looks for it. */
 @Composable
 internal fun Browsing(browsed: Browsed) {
     var typed by rememberSaveable { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(browsed.order) }
-    remember(browsed) { browsed.apply { restore(typed, order) } }
+    var isNarrowed by rememberSaveable { mutableStateOf(browsed.isNarrowed) }
+    remember(browsed) { browsed.apply { restore(typed, order, isNarrowed) } }
     LaunchedEffect(browsed) {
-        snapshotFlow { browsed.field.text.toString() to browsed.order }.collect { (nowTyped, nowOrder) ->
+        snapshotFlow { Triple(browsed.field.text.toString(), browsed.order, browsed.isNarrowed) }.collect { (nowTyped, nowOrder, nowNarrowed) ->
             typed = nowTyped
             order = nowOrder
+            isNarrowed = nowNarrowed
         }
     }
     WhileSeen(browsed, browsed::follow)

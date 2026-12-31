@@ -19,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.baander.Page
 import app.baander.R
+import app.baander.books.BegunBookCard
+import app.baander.books.BookCard
 import app.baander.core.FollowingGroups
 import app.baander.core.Item
 import app.baander.core.Shown
@@ -63,27 +65,57 @@ import app.baander.library.rowPadding
 import app.baander.library.shelf
 import app.baander.library.wide
 import app.baander.listening.ChoiceButton
+import app.baander.listening.Order
 import app.baander.start.outdented
+import java.time.Instant
+import java.time.format.DateTimeParseException
 
-/** The issues that somebody has begun, and the titles. The words of the field lead to the pages that have them. */
+/**
+ * The issues and books that somebody has begun, the books that came last, and the titles. The words of the field lead to the
+ * pages that have them.
+ */
 @Composable
 fun ReadingHome(ways: Ways, onSection: (Section) -> Unit) {
     val reading = ways.personal.reading
+    val books = ways.personal.books
+    val library = ways.personal.library
+    val ofIssues = if (library.hasIssues) listOf(reading.begun, reading.somePublications) else emptyList()
+    val ofBooks = if (library.hasBooks) listOf(books.begun, books.newest) else emptyList()
     val field = rememberTextFieldState()
     Column(Modifier.fillMaxSize()) {
         WordsField(field, { words ->
             if (words.isNotEmpty()) {
                 field.clearText()
-                ways.open(Page.PageSearch(words))
+                ways.open(Page.PageSearch(words, inBooks = !library.hasIssues))
             }
         }, wordsPlace)
-        StartPage(listOf(reading.begun, reading.somePublications)) {
-            shelf({ stringResource(R.string.shelf_continue_reading) }, "begun", reading.begun.rows) { BegunIssueCard(it, ways) }
-            shelf({ stringResource(R.string.shelf_titles) }, "titles", reading.somePublications.rows, { onSection(Section.AllTitles) }) {
+        StartPage(ofIssues + ofBooks) {
+            val issues = if (library.hasIssues) reading.begun.rows else emptyList()
+            val begun = if (library.hasBooks) (issues + books.begun.rows).sortedByDescending(Item::readAt) else issues
+            shelf({ stringResource(R.string.shelf_continue_reading) }, "begun", begun) {
+                if (it.item("publication") != null) BegunIssueCard(it, ways) else BegunBookCard(it, ways, Modifier.width(ArtworkShape.FrontPage.shelfWidth))
+            }
+            if (library.hasBooks) {
+                val onNewest = {
+                    books.all.showAllBy(Order.Newest)
+                    onSection(Section.Books)
+                }
+                shelf({ stringResource(R.string.shelf_new_books) }, "books", books.newest.rows, onNewest) {
+                    BookCard(it, ways, Modifier.width(ArtworkShape.FrontPage.shelfWidth))
+                }
+            }
+            if (library.hasIssues) shelf({ stringResource(R.string.shelf_titles) }, "titles", reading.somePublications.rows, { onSection(Section.AllTitles) }) {
                 PublicationCard(it, ways, Modifier.width(ArtworkShape.FrontPage.shelfWidth))
             }
         }
     }
+}
+
+/** When somebody last stood somewhere in it. */
+private fun Item.readAt(): Instant? = try {
+    Instant.parse(item("reading")?.text("updatedAt").orEmpty())
+} catch (_: DateTimeParseException) {
+    null
 }
 
 @Composable

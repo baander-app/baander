@@ -1,0 +1,561 @@
+package app.baander.reading
+
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseOut
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.areStatusBarsVisible
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.baander.Notices
+import app.baander.Personal
+import app.baander.R
+import app.baander.core.Item
+import app.baander.design.BaanderTheme
+import app.baander.design.BackBar
+import app.baander.design.Button
+import app.baander.design.ButtonKind
+import app.baander.design.IconButton
+import app.baander.design.Lucide
+import app.baander.design.Radius
+import app.baander.design.Text
+import app.baander.design.TextRole
+import app.baander.design.below
+import app.baander.viewing.Controls
+import app.baander.viewing.SystemBars
+import app.baander.viewing.heightOf
+import app.baander.viewing.keepsThere
+import app.baander.viewing.rememberControls
+import app.baander.viewing.rememberControlsTime
+import kotlinx.coroutines.flow.drop
+
+/** What the client core tells of every open reader, that of an issue as well as that of a book. */
+interface OpenPages {
+    /** What the buttons and a tap at the edges do. */
+    val leftTurn: Reader.Turn
+    val rightTurn: Reader.Turn
+    val taps: Int
+    val controlsRest: Long
+
+    /** The words that somebody has selected, or a highlight whose bar is open. */
+    val selection: Marked?
+
+    /** The keys move a cursor among the words of the page. */
+    val wordCursor: Boolean
+
+    /** Counts how often a key has asked for the bar over the [selection]. */
+    val barAsked: Int
+
+    /** What a screen reader says, and what a notice tells, each time that it counts on. */
+    val spoken: Reader.Told
+    val notice: Reader.Told
+    val highlightColors: List<Reader.ViewChoice>
+}
+
+/** The words that somebody has selected, or a highlight whose bar is open. */
+interface Marked {
+    val isHighlight: Boolean
+
+    /** A hand is changing it, and nothing should lie over the words. */
+    val moving: Boolean
+
+    /** That hand is a finger, which covers the words. */
+    val handles: Boolean
+
+    /** Those of a highlight. */
+    val color: String
+    val noteLabel: String
+    val removable: Boolean
+
+    /** Why these words cannot be highlighted. */
+    val problemText: String
+}
+
+/** What somebody does with the pages of an open reader, whatever they are from. */
+interface PagesModel {
+    val pages: OpenPages
+    fun turn(step: Int)
+
+    /** What a key means, as the core names it. With Shift it [extends] the selected words. */
+    fun press(key: String, extends: Boolean = false)
+
+    /** Back to where the last jump began. */
+    fun goBack()
+    fun toggleBookmark()
+
+    /** Which part of the panel comes first the next time, on this device. */
+    fun keepTab(key: String)
+
+    /** The words that are selected or highlighted, with the sentence about their copy. Null when they are gone. */
+    suspend fun selectedText(): Item?
+
+    /** Highlights the selected words, or gives the highlight that is open another color. */
+    fun highlight(color: String)
+
+    /** Has a note written for the selected words, which highlights them, or for the highlight that is open. */
+    fun writeNote()
+    fun removeHighlight()
+}
+
+/**
+ * The panel of an open reader: its [tabs], the open [tab] and the one that was open [last] on this device. It lies over the
+ * pages, which [isOver] says, or takes so much room [beside] them.
+ */
+internal class PanelPlace(
+    val tabs: List<PanelTab>, private val wanted: PanelTab?, val onTab: (PanelTab?) -> Unit, val last: String, val isOver: Boolean, val beside: Dp,
+) {
+    // Android can have kept one that this reader does not offer.
+    val tab get() = wanted?.takeIf { it in tabs }
+}
+
+/** What is in the upper bar beside the title and the way back. Before the pages are there it is nothing. */
+internal class ReaderBar(val bookmark: String, val isBookmarked: Boolean, @param:StringRes val search: Int, @param:StringRes val panel: Int, val onView: () -> Unit)
+
+/** The place of the pages below everything else, and what they tell the frame around them. */
+internal class PagesPlace(
+    val modifier: Modifier,
+    /** The bar over the upper edge lies over so much of them. */
+    val covered: () -> Dp,
+    /** What the bars and the edges of the screen leave free of a window. */
+    val free: Density.(IntSize) -> Rect,
+    /** A finger has begun something on the pages. */
+    val onTouch: () -> Unit,
+    val onHover: () -> Unit,
+    /** Somebody without a finger has opened a highlight. */
+    val onAskBar: () -> Unit,
+)
+
+/**
+ * An open reader in the whole window: its [pages], the bars and buttons over them that go away while nobody uses them, the
+ * panel, and what is told. The controls stay while [staysFor] is true, and come back when [wakes] has counted on. Something
+ * that is [over] the pages for a while gives the focus back to them.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReaderFrame(
+    model: PagesModel,
+    personal: Personal,
+    panel: PanelPlace,
+    bar: ReaderBar?,
+    onBack: () -> Unit,
+    staysFor: Boolean,
+    wakes: Int,
+    isTyped: Boolean,
+    title: @Composable () -> Unit,
+    pages: @Composable (PagesPlace) -> Unit,
+    barPlace: Density.(window: IntSize, free: Rect) -> BarPlace?,
+    waysOn: @Composable (Controls, Modifier) -> Unit,
+    bottomBar: @Composable (onDone: () -> Unit, Modifier) -> Unit,
+    over: @Composable BoxScope.(free: Density.(IntSize) -> Rect, onDone: () -> Unit) -> Unit = { _, _ -> },
+    panelContent: @Composable ColumnScope.(tab: PanelTab, onChosen: () -> Unit, first: FocusRequester, end: PaddingValues) -> Unit,
+) {
+    val shown = model.pages
+    val tab = panel.tab
+    val isCovered = tab != null && panel.isOver
+    var isUsingControls by remember { mutableStateOf(false) }
+    val controls = rememberControls(staysFor = isUsingControls || staysFor, rememberControlsTime(shown.controlsRest))
+    val place = remember { FocusRequester() }
+    SystemBars(areGone = !controls.isShown && !isCovered)
+    // A swipe from an edge of the screen brings Android's bars back, and they go away again with the controls.
+    val areBarsThere = WindowInsets.areStatusBarsVisible
+    LaunchedEffect(areBarsThere) { if (areBarsThere) controls.touch() }
+    LaunchedEffect(model) { snapshotFlow { model.pages.taps }.drop(1).collect { controls.toggle() } }
+    LaunchedEffect(wakes) { if (wakes > 0) controls.touch() }
+    var isUsingBar by remember { mutableStateOf(false) }
+    var isOnPages by remember { mutableStateOf(false) }
+    // The keys belong to the pages while neither a control nor the panel has them, and once the panel is closed.
+    LaunchedEffect(controls.isShown) { if (tab == null && !isUsingControls && !isUsingBar) place.requestFocus() }
+    LaunchedEffect(tab == null) { if (tab == null) place.requestFocus() }
+    // Somebody has opened the panel, and nothing in it has the focus yet.
+    var takesFocus by remember { mutableStateOf(false) }
+    val open = { wanted: PanelTab? ->
+        takesFocus = wanted != null
+        panel.onTab(wanted)
+    }
+    val openPanel = { open(if (tab == null || tab == PanelTab.Search) panel.tabs.lastShown(panel.last) else null) }
+    val openSearch = { open(if (tab == PanelTab.Search) null else PanelTab.Search) }
+    val close = { open(null) }
+    BackHandler(tab != null, close)
+    val selection = shown.selection
+    BackHandler((selection != null || shown.wordCursor) && !isCovered) { model.press("escape") }
+    val haptics = LocalHapticFeedback.current
+    val isSelecting = selection != null && !selection.isHighlight
+    LaunchedEffect(isSelecting) { if (isSelecting && selection.handles && selection.moving) haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    LaunchedEffect(model) {
+        var told = model.pages.notice.count
+        snapshotFlow { model.pages.notice }.collect {
+            if (it.count > told) personal.news.tell(it.text)
+            told = it.count
+        }
+    }
+    val buttons = remember { FocusRequester() }
+    val input = LocalInputModeManager.current
+    // A key or a screen reader has asked for the bar, which comes once the selection is at rest. A finger has not, and what
+    // somebody hears goes on.
+    var isBarAsked by remember { mutableStateOf(false) }
+    LaunchedEffect(model) { snapshotFlow { model.pages.barAsked }.drop(1).collect { isBarAsked = true } }
+    val showsBar = selection != null && !selection.moving
+    LaunchedEffect(isBarAsked, showsBar) {
+        if (!isBarAsked || !showsBar) return@LaunchedEffect
+        withFrameNanos {}
+        // The focus of a screen reader follows that of the keys, which there is none of while the screen is touched.
+        input.requestInputMode(InputMode.Keyboard)
+        buttons.requestFocus()
+        isBarAsked = false
+    }
+    Box(
+        Modifier.fillMaxSize().onKeyEvent { event ->
+            val act = when (event.plainKey) {
+                Key.B -> model::toggleBookmark
+                Key.O -> openPanel
+                Key.Backspace -> model::goBack
+                else -> return@onKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0 && bar != null) act()
+            true
+        },
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(end = panel.beside)
+                .below(isCovered)
+                .onPreviewKeyEvent { event ->
+                    val bringsControls = event.key == Key.Tab && !controls.isShown
+                    if (bringsControls && event.type == KeyEventType.KeyDown) controls.touch()
+                    bringsControls
+                }
+                .onKeyEvent { event ->
+                    val name = nameOf(event.plainKey) ?: return@onKeyEvent false
+                    // From a highlight they lead back to the pages, which can be others then.
+                    if (isOnPages) place.requestFocus()
+                    if (event.type == KeyEventType.KeyDown) model.press(name, extends = event.isShiftPressed && (selection != null || shown.wordCursor))
+                    true
+                },
+        ) {
+            var above by remember { mutableStateOf(0.dp) }
+            var below by remember { mutableStateOf(0.dp) }
+            val covered by animateDpAsState(if (controls.isShown) above else 0.dp, tween(120, easing = EaseOut))
+            // The bars count as if they were always there, so that nothing moves when they come and go.
+            val sides = edges.only(WindowInsetsSides.Horizontal)
+            val direction = LocalLayoutDirection.current
+            val free: Density.(IntSize) -> Rect = {
+                Rect(sides.getLeft(this, direction).toFloat(), above.toPx(), (it.width - sides.getRight(this, direction)).toFloat(), it.height - below.toPx())
+            }
+            pages(
+                PagesPlace(
+                    Modifier.fillMaxSize().readAsPart(4).onFocusChanged { isOnPages = it.hasFocus }.focusRequester(place).focusable(),
+                    { covered },
+                    free,
+                    onTouch = {
+                        isBarAsked = false
+                        place.requestFocus()
+                    },
+                    onHover = controls::touch,
+                    onAskBar = { isBarAsked = true },
+                ),
+            )
+            AnimatedVisibility(controls.isShown, Modifier.fillMaxSize(), fadeIn(fading), fadeOut(fading)) {
+                Box(Modifier.onFocusChanged { isUsingControls = it.hasFocus }) {
+                    TopBar(
+                        model, panel, bar, openPanel, openSearch, onBack,
+                        Modifier.align(Alignment.TopCenter).readAsPart(0).heightOf { above = it }.keepsThere(controls),
+                        title,
+                    )
+                    // They would lie over the handles, which a finger needs now, and beside the bar.
+                    if (selection == null && bar != null) {
+                        TurnButton(shown.leftTurn, model::turn, controls, isLeft = true)
+                        TurnButton(shown.rightTurn, model::turn, controls, isLeft = false)
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).heightOf { below = it }) {
+                        waysOn(controls, Modifier.readAsPart(6))
+                        bottomBar(place::requestFocus, Modifier.readAsPart(7).keepsThere(controls))
+                    }
+                }
+            }
+            if (selection != null && showsBar) {
+                // It loses the focus before it goes.
+                DisposableEffect(Unit) {
+                    onDispose {
+                        if (isUsingBar) place.requestFocus()
+                        isUsingBar = false
+                    }
+                }
+                val using = Modifier.onFocusChanged { if (it.hasFocus || model.pages.selection?.moving == false) isUsingBar = it.hasFocus }
+                SelectionBar(model, personal.news, selection, buttons, using.readAsPart(3)) { window -> barPlace(window, free(window)) }
+            }
+            over(free, place::requestFocus)
+            if (!isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(if (controls.isShown) below else 0.dp).readAsPart(5))
+        }
+        if (tab != null) {
+            ReaderPanel(
+                panel.tabs,
+                tab,
+                {
+                    if (it.key != null && it.key != panel.last) model.keepTab(it.key)
+                    panel.onTab(it)
+                },
+                panel.isOver,
+                takesFocus,
+                isTyped,
+                onFocused = { takesFocus = false },
+                close,
+                if (panel.isOver) Modifier.fillMaxSize() else Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(panel.beside),
+            ) { first ->
+                // It goes on below Android's bar, which is not always there.
+                val end = PaddingValues(8.dp, 12.dp, 8.dp, 16.dp + edges.asPaddingValues().calculateBottomPadding())
+                panelContent(tab, { if (panel.isOver) close() }, first, end)
+            }
+        }
+        Spoken(shown.spoken, Modifier.align(Alignment.BottomStart).readAsPart(8))
+        if (isCovered) Notices(personal, Modifier.align(Alignment.BottomCenter).noticePlace(edges.asPaddingValues().calculateBottomPadding()))
+    }
+}
+
+/** The panel has this place beside the pages in a window of this width, and lies over them in a narrower one. */
+internal val PanelWidth = 320.dp
+internal val PanelBesideFrom = 768.dp
+
+/** What Android and the camera take of the window at the end of a line. */
+internal val edgeAtEnd: Dp
+    @Composable get() = edges.asPaddingValues().calculateEndPadding(LocalLayoutDirection.current)
+
+private val fading = tween<Float>(120, easing = EaseOut)
+
+private fun Modifier.noticePlace(above: Dp) = padding(8.dp).padding(bottom = above).widthIn(max = 480.dp)
+
+/**
+ * The pages lie below the bars, so their place on the screen does not say when a screen reader comes to them. What stands over
+ * the middle of them comes first, because the highlights of a page follow it.
+ */
+internal fun Modifier.readAsPart(number: Int) = semantics {
+    isTraversalGroup = true
+    traversalIndex = number.toFloat()
+}
+
+/** A key with a modifier belongs to Android. */
+private val KeyEvent.plainKey get() = key.takeUnless { isCtrlPressed || isAltPressed || isMetaPressed }
+
+/** What a key on the pages means to the client core. */
+private fun nameOf(key: Key?): String? = when (key) {
+    Key.DirectionRight -> "right"
+    Key.DirectionLeft -> "left"
+    Key.DirectionDown -> "down"
+    Key.DirectionUp -> "up"
+    Key.PageDown, Key.Spacebar -> "pageDown"
+    Key.PageUp -> "pageUp"
+    Key.MoveHome -> "home"
+    Key.MoveEnd -> "end"
+    Key.Plus, Key.Equals, Key.NumPadAdd -> "zoomIn"
+    Key.Minus, Key.NumPadSubtract -> "zoomOut"
+    Key.Zero, Key.NumPad0 -> "zoomReset"
+    Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> "enter"
+    else -> null
+}
+
+/** The edges of the window that Android's bars take while they are there, so that nothing moves when they come and go. */
+internal val edges: WindowInsets
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout).union(WindowInsets.ime)
+
+@Composable
+private fun TopBar(
+    model: PagesModel, panel: PanelPlace, bar: ReaderBar?, onPanel: () -> Unit, onSearch: () -> Unit, onBack: () -> Unit, modifier: Modifier,
+    title: @Composable () -> Unit,
+) {
+    val colors = BaanderTheme.colors
+    val tab = panel.tab
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(colors.card)
+            .drawBehind { drawRect(colors.border, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
+            .windowInsetsPadding(edges.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .heightIn(min = 52.dp)
+            .padding(start = 4.dp, end = 4.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(Lucide.ChevronLeft, stringResource(R.string.back), onBack)
+        Column(Modifier.weight(1f).padding(horizontal = 4.dp)) { title() }
+        if (bar == null) return@Row
+        if (bar.bookmark.isNotEmpty()) IconButton(Lucide.Bookmark, bar.bookmark, model::toggleBookmark, solid = bar.isBookmarked)
+        if (PanelTab.Search in panel.tabs) IconButton(Lucide.Search, stringResource(bar.search), onSearch, on = tab == PanelTab.Search)
+        IconButton(Lucide.PanelRight, stringResource(bar.panel), onPanel, on = tab != null && tab != PanelTab.Search)
+        IconButton(Lucide.Settings2, stringResource(R.string.reader_view), bar.onView)
+    }
+}
+
+/** What is read, and in a line below it a part of that or its author. */
+@Composable
+internal fun ReaderTitle(title: String, line: String) {
+    Text(title, TextRole.Body, weight = 600, cut = true, heading = true)
+    if (line.isNotEmpty()) Text(line, TextRole.Caption, color = BaanderTheme.colors.mutedForeground, cut = true)
+}
+
+/** Above the lower bar: the way [back] after a jump at its start, and at its end the ways to the issues beside this one. */
+@Composable
+internal fun WaysOn(
+    back: String, onReturn: () -> Unit, controls: Controls, modifier: Modifier, neighbors: List<Reader.Neighbor> = emptyList(), onIssue: (String) -> Unit = {},
+) {
+    if (back.isEmpty() && neighbors.isEmpty()) return
+    val gap = Arrangement.spacedBy(8.dp)
+    Layout(
+        content = {
+            Box { if (back.isNotEmpty()) WayOn(back, controls, onReturn) }
+            Column(verticalArrangement = gap, horizontalAlignment = Alignment.End) {
+                for (neighbor in neighbors) WayOn(neighbor.label, controls) { onIssue(neighbor.issueId) }
+            }
+        },
+        modifier.fillMaxWidth().windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal)).padding(8.dp),
+    ) { ways, window ->
+        val (first, on) = ways.map { it.measure(Constraints(maxWidth = window.maxWidth)) }
+        // In a narrow window they stand below each other.
+        val between = gap.spacing.roundToPx()
+        val isRow = first.width + between + on.width <= window.maxWidth || first.width == 0 || on.width == 0
+        val height = if (isRow) maxOf(first.height, on.height) else first.height + between + on.height
+        layout(window.maxWidth, height) {
+            first.placeRelative(0, if (isRow) height - first.height else 0)
+            on.placeRelative(window.maxWidth - on.width, height - on.height)
+        }
+    }
+}
+
+@Composable
+private fun WayOn(label: String, controls: Controls, onClick: () -> Unit) =
+    OverPages(Modifier.keepsThere(controls)) { Button(label, onClick, kind = ButtonKind.Link) }
+
+/** The surface of a button that lies over the pages. */
+@Composable
+private fun OverPages(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    val shape = RoundedCornerShape(Radius.Md)
+    Box(modifier.background(BaanderTheme.colors.card, shape).border(1.dp, BaanderTheme.colors.border, shape), content = content)
+}
+
+/** Turns to the page at its side of the window, which is the next one or the one before. */
+@Composable
+private fun BoxScope.TurnButton(turn: Reader.Turn, onTurn: (Int) -> Unit, controls: Controls, isLeft: Boolean) = OverPages(
+    Modifier
+        .align(if (isLeft) Alignment.CenterStart else Alignment.CenterEnd)
+        .windowInsetsPadding(edges.only(WindowInsetsSides.Horizontal))
+        .padding(horizontal = 8.dp)
+        .readAsPart(if (isLeft) 1 else 2)
+        .keepsThere(controls),
+) {
+    IconButton(if (isLeft) Lucide.ChevronLeft else Lucide.ChevronRight, turn.label, { onTurn(turn.step) }, enabled = turn.possible)
+}
+
+/** The surface of the lower bar. */
+@Composable
+internal fun LowerBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    val colors = BaanderTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(colors.card)
+            .drawBehind { drawRect(colors.border, size = Size(size.width, 1.dp.toPx())) }
+            .windowInsetsPadding(edges.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        Arrangement.spacedBy(16.dp, Alignment.End),
+        Alignment.CenterVertically,
+        content,
+    )
+}
+
+/** Why something called [name] has no pages, and another try where that makes sense, which [again] names. */
+@Composable
+internal fun NoPages(name: String, message: String, again: String?, isBusy: Boolean, onRetry: () -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BackBar(null, onBack)
+        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).widthIn(max = 480.dp).padding(BaanderTheme.pageMargin),
+                Arrangement.spacedBy(16.dp),
+                Alignment.CenterHorizontally,
+            ) {
+                if (name.isNotEmpty()) Text(name, TextRole.Title, align = TextAlign.Center, heading = true)
+                Text(message, TextRole.Body, color = BaanderTheme.colors.destructive, align = TextAlign.Center)
+                if (again != null) Button(again, onRetry, enabled = !isBusy)
+            }
+        }
+    }
+}

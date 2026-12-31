@@ -198,7 +198,7 @@ fun AllOf(page: All, ways: TvWays) {
         } else {
             FavoriteMusic(ways)
         }
-        Section.Home, Section.Starred, Section.Stations, Section.AllTitles, Section.Bookmarks, Section.AllAudiobooks, Section.Authors, Section.BookSeries,
+        Section.Home, Section.Starred, Section.Stations, Section.AllTitles, Section.Books, Section.Bookmarks, Section.AllAudiobooks, Section.Authors, Section.BookSeries,
         Section.AllShows,
         -> Unit
     }
